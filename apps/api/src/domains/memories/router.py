@@ -21,6 +21,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.constants import MEMORY_LIST_MAX_ITEMS
 from src.core.dependencies import get_db
 from src.core.exceptions import (
     AuthorizationError,
@@ -37,8 +38,10 @@ from src.core.management_export_file import prepare_management_export_file
 from src.core.management_export_response import ManagementExportResponse
 from src.core.session_dependencies import get_current_active_session
 from src.domains.agents.tools.memory_tools import get_memory_categories
+from src.domains.memories.forgetting import fades_at, fading_days_of
 from src.domains.memories.import_commands import import_memories
 from src.domains.memories.import_file import MemoryImportFileError, parse_memory_import
+from src.domains.memories.lifetime_router import router as lifetime_router
 from src.domains.memories.management_commands import (
     lock_active_owned_memory,
     lock_memory_actor,
@@ -46,21 +49,23 @@ from src.domains.memories.management_commands import (
 )
 from src.domains.memories.management_embeddings import prepare_managed_embeddings
 from src.domains.memories.management_export import MemoryCSVExportRecord, memory_export_rows
-from src.domains.memories.read_models import build_retention_config as _build_retention_config
 from src.domains.memories.read_models import memory_to_response as _memory_to_response
 from src.domains.memories.repository import MemoryRepository
 from src.domains.memories.schemas import (
     MemoryCategoriesResponse,
     MemoryCategoryInfo,
+    MemoryCategoryType,
     MemoryCreate,
     MemoryDeleteAllResponse,
     MemoryImportResponse,
     MemoryListResponse,
+    MemoryPartCounts,
     MemoryPinRequest,
     MemoryPinResponse,
     MemoryResponse,
     MemoryUpdate,
 )
+from src.domains.memories.search_router import router as search_router
 from src.domains.memories.service import MemoryService, embedding_texts
 from src.domains.shared.provenance_repository import ProvenanceRepository
 from src.domains.shared.schemas import ProvenanceResponse
@@ -233,48 +238,49 @@ async def import_memories_file(
     "",
     response_model=MemoryListResponse,
     summary="List user memories",
-    description="Get all memories for the current user with optional category filter.",
+    description=(
+        "A page of the current user's memories, the strongest first (the directives, the "
+        "facts that last, then the passing ones, each newest first; a category narrows "
+        "it, newest first), with the exact counts of the whole set beside it: the total "
+        "the list reads from, each category, and each part of the memory screen."
+    ),
 )
 async def list_memories(
+    # One of the declared categories: a text someone typed is neither read nor logged.
     category: Annotated[
-        str | None,
+        MemoryCategoryType | None,
         Query(description="Filter by category"),
     ] = None,
     user: User = Depends(get_current_active_session),
     db: AsyncSession = Depends(get_db),
 ) -> MemoryListResponse:
-    """List all memories for the current user."""
+    """List a page of the current user's memories, with the exact counts of the set."""
     try:
         repo = MemoryRepository(db)
-
+        # A count shown is an aggregate over the whole set, never a page's size.
+        counts = await repo.count_live(user.id)
         if category:
-            filtered = await repo.get_by_category(user.id, category)
-            all_memories = await repo.get_all_for_user(user.id, limit=200)
+            filtered = await repo.get_by_category(user.id, category, limit=MEMORY_LIST_MAX_ITEMS)
         else:
-            filtered = await repo.get_all_for_user(user.id, limit=200)
-            all_memories = filtered
+            filtered = await repo.list_strongest_first(user.id, limit=MEMORY_LIST_MAX_ITEMS)
 
-        # Count by category across all memories
-        by_category: dict[str, int] = {}
-        for m in all_memories:
-            cat = m.category or "personal"
-            by_category[cat] = by_category.get(cat, 0) + 1
-
-        now = datetime.now(UTC)
-        config = _build_retention_config()
-        items = [_memory_to_response(m, now, config) for m in filtered]
+        items = [_memory_to_response(m, fading_days_of(user)) for m in filtered]
 
         logger.info(
             "memories_listed",
             user_id=str(user.id),
-            total=len(items),
+            listed=len(items),
+            total=counts.total,
             filter_category=category,
         )
 
         return MemoryListResponse(
             items=items,
-            total=len(items),
-            by_category=by_category,
+            total=counts.by_category.get(category, 0) if category else counts.total,
+            by_category=counts.by_category,
+            parts=MemoryPartCounts(
+                directives=counts.directives, lasting=counts.lasting, passing=counts.passing
+            ),
         )
 
     except Exception as e:
@@ -287,6 +293,16 @@ async def list_memories(
             operation="list",
             detail=APIMessages.failed_to_retrieve_memories(),
         )
+
+
+# The search over every memory is mounted HERE, ahead of ``/{memory_id}``, like the
+# lifetimes below: declared after it, ``search`` would be read as an identifier.
+router.include_router(search_router)
+
+
+# The lifetimes' static paths (``/settings``, ``/forgotten``) are mounted HERE, ahead
+# of ``/{memory_id}``: declared after it, each would be read as a memory's identifier.
+router.include_router(lifetime_router)
 
 
 # =============================================================================
@@ -313,7 +329,7 @@ async def get_memory(
         if not memory:
             raise_memory_not_found(memory_id)
 
-        return _memory_to_response(memory)
+        return _memory_to_response(memory, fading_days_of(user))
 
     except BaseAPIException:
         raise
@@ -364,7 +380,7 @@ async def create_memory(
             category=data.category,
         )
 
-        return _memory_to_response(memory)
+        return _memory_to_response(memory, fading_days_of(user))
 
     except BaseAPIException:
         raise
@@ -422,7 +438,7 @@ async def update_memory(
             updated_fields=list(data.model_dump(exclude_unset=True).keys()),
         )
 
-        return _memory_to_response(updated)
+        return _memory_to_response(updated, fading_days_of(user))
 
     except BaseAPIException:
         raise
@@ -446,7 +462,11 @@ async def update_memory(
     "/{memory_id}/pin",
     response_model=MemoryPinResponse,
     summary="Pin/unpin memory",
-    description="Toggle the pinned state of a memory. Pinned memories are protected from automatic purge.",
+    description=(
+        "Toggle the pinned state of a memory: pinned, it lasts; unpinned, it is a passing "
+        "fact that fades once nothing recalls it. A directive is always pinned: removing "
+        "its pin answers 409 DIRECTIVE_ALWAYS_PINNED."
+    ),
 )
 async def toggle_pin_memory(
     memory_id: str,
@@ -467,9 +487,14 @@ async def toggle_pin_memory(
             pinned=data.pinned,
         )
 
-        return MemoryPinResponse(id=str(memory.id), pinned=data.pinned)
+        return MemoryPinResponse(
+            id=str(memory.id),
+            pinned=memory.pinned,
+            fades_at=fades_at(memory, fading_days_of(user)),
+        )
 
-    except AuthorizationError, ResourceNotFoundError:
+    except AuthorizationError, ResourceNotFoundError, ResourceConflictError:
+        # A conflict is said as it is: a directive is always pinned (ADR-415).
         raise
     except ValueError, AttributeError:
         raise_memory_not_found(memory_id)

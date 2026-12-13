@@ -62,7 +62,7 @@ def test_system_prompt_base_only_when_no_extras():
     with (
         patch(f"{_RESP}.get_response_prompt", Mock(return_value="BASE")),
         patch(f"{_RESP}._should_inject_html_directive", Mock(return_value=False)),
-        patch(f"{_RESP}.inject_answer_annotations", Mock(side_effect=lambda p: p)),
+        patch(f"{_RESP}.inject_answer_declarations", Mock(side_effect=lambda p, **_: p)),
     ):
         out = _prompt()
     assert out == "BASE"
@@ -72,7 +72,7 @@ def test_system_prompt_appends_user_model_block():
     with (
         patch(f"{_RESP}.get_response_prompt", Mock(return_value="BASE")),
         patch(f"{_RESP}._should_inject_html_directive", Mock(return_value=False)),
-        patch(f"{_RESP}.inject_answer_annotations", Mock(side_effect=lambda p: p)),
+        patch(f"{_RESP}.inject_answer_declarations", Mock(side_effect=lambda p, **_: p)),
     ):
         out = _prompt(user_model_block="PORTRAIT")
     assert out == "BASE\n\nPORTRAIT"
@@ -131,15 +131,25 @@ def test_system_prompt_injects_html_directive_when_gated_on():
     assert "HTML_DIRECTIVE" in out
 
 
-def test_system_prompt_injects_psyche_instruction_when_enabled():
+def test_system_prompt_asks_for_the_psyche_self_report_exactly_when_it_colours_the_turn():
+    """The node asks the declarations door for the self-report when the psyche is on
+    for the account AND has a context to colour; the door owns the instruction and
+    where it goes (ADR-253 amendment 2026-12-13)."""
+    door = Mock(side_effect=lambda p, **_: p)
     with (
         patch(f"{_RESP}.get_response_prompt", Mock(return_value="BASE")),
         patch(f"{_RESP}._should_inject_html_directive", Mock(return_value=False)),
         patch(f"{_RESP}.settings.psyche_enabled", True),
-        patch(f"{_RESP}.load_prompt", Mock(return_value="PSYCHE_INSTR")),
+        patch(f"{_RESP}.inject_answer_declarations", door),
     ):
-        out = _prompt(user_psyche_enabled=True, psyche_context="present")
-    assert "PSYCHE_INSTR" in out
+        _prompt(user_psyche_enabled=True, psyche_context="present")
+        _prompt(user_psyche_enabled=True, psyche_context="")
+        _prompt(user_psyche_enabled=False, psyche_context="present")
+    assert [call.kwargs["psyche_requested"] for call in door.call_args_list] == [
+        True,
+        False,
+        False,
+    ]
 
 
 def test_system_prompt_hands_the_answered_mails_to_the_assembler():
@@ -292,7 +302,7 @@ async def test_an_earlier_answer_reaches_the_model_once_and_whole():
     }
     with (
         patch(f"{_RESP}._should_inject_html_directive", Mock(return_value=False)),
-        patch(f"{_RESP}.inject_answer_annotations", Mock(side_effect=lambda p: p)),
+        patch(f"{_RESP}.inject_answer_declarations", Mock(side_effect=lambda p, **_: p)),
     ):
         system_prompt = _prompt(state=state, user_query_for_prompt="second question")
     messages = await _prepare_conversational_messages(

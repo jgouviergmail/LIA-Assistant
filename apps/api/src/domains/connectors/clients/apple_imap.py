@@ -19,7 +19,7 @@ import json
 import ssl
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from typing import Final, Protocol
+from typing import Any, Final, Protocol
 from uuid import UUID
 
 import structlog
@@ -28,6 +28,7 @@ from imap_tools.errors import MailboxDeleteError, MailboxExpungeError
 from imap_tools.utils import check_command_status
 
 from src.core.config import settings
+from src.core.mail_vocabulary import SENT_LABEL, add_label
 from src.core.read_budget import current_read_owner
 from src.domains.connectors.clients.bounded_imap import BoundedMailBox
 from src.domains.connectors.clients.mail_folders import MailFolder, find_mail_folder
@@ -176,6 +177,68 @@ def special_folder(mailbox: _Session, role: str) -> str:
         if name in present:
             return name
     raise MailboxFolderUnavailableError(role)
+
+
+def is_sent_folder(mailbox: _Session, folder: str) -> bool:
+    """Whether ``folder`` is this server's Sent folder (RFC 6154 ``\\Sent``, ADR-412).
+
+    The INBOX never is, so ruling it out sends no command — a bounded read of the
+    INBOX pays nothing for it; any other folder costs one ``LIST``. A server with no
+    Sent folder holds none of the person's sent mail.
+
+    Args:
+        mailbox: An open IMAP session.
+        folder: The folder a message was read in.
+
+    Returns:
+        True when every message of ``folder`` is one the person sent.
+    """
+    if folder == INBOX:
+        return False
+    try:
+        return special_folder(mailbox, SENT_ROLE) == folder
+    except MailboxFolderUnavailableError:
+        return False
+
+
+def requests_sent_folder(requested: str | None) -> bool:
+    """Whether a query's ``label:`` / ``in:`` value names the Sent folder by its role."""
+    return requested is not None and _SEARCH_LOCATIONS.get(requested.casefold()) == SENT_ROLE
+
+
+def reads_sent_folder(mailbox: _Session, requested: str | None, folder: str) -> bool:
+    """Whether a search reads the Sent folder (ADR-412).
+
+    Asked by its role, it costs nothing; the INBOX is ruled out without a command; any
+    other folder costs one ``LIST`` (``is_sent_folder``).
+
+    Args:
+        mailbox: An open IMAP session.
+        requested: The query's ``label:`` / ``in:`` value, or None.
+        folder: The folder the search reads (``search_folder``).
+
+    Returns:
+        True when every message the search finds is one the person sent.
+    """
+    return requests_sent_folder(requested) or is_sent_folder(mailbox, folder)
+
+
+def marked_as_sent(messages: list[dict[str, Any]], *, sent: bool) -> list[dict[str, Any]]:
+    """The messages, each saying ``SENT`` when they were read in the Sent folder.
+
+    IMAP has no « sent » flag: the folder says it (ADR-412).
+
+    Args:
+        messages: Normalised messages, changed in place.
+        sent: Whether they were read in the Sent folder.
+
+    Returns:
+        The same messages.
+    """
+    if sent:
+        for message in messages:
+            add_label(message, SENT_LABEL)
+    return messages
 
 
 def search_folder(mailbox: _Session, requested: str | None) -> str:
@@ -343,6 +406,8 @@ __all__ = [
     "SENT_ROLE",
     "TRASH_ROLE",
     "checked_uid",
+    "is_sent_folder",
+    "marked_as_sent",
     "page_offset",
     "mailbox_scope",
     "mailbox_account_scope",
@@ -351,6 +416,8 @@ __all__ = [
     "open_imap_mailbox",
     "remove_messages",
     "require_targeted_removal",
+    "reads_sent_folder",
+    "requests_sent_folder",
     "search_folder",
     "select_message_folder",
     "special_folder",

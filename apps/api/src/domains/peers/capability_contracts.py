@@ -68,6 +68,14 @@ class PortableMCPConfig(ClosedContract):
         )
         return self
 
+    @field_validator("auth_type")
+    @classmethod
+    def _not_a_platform(cls, value: UserMCPAuthType) -> UserMCPAuthType:
+        # ADR-413: a platform's server is never shared — nor claimed by a received package.
+        if value is UserMCPAuthType.MANAGED:
+            raise ValueError("A server managed by a platform cannot be shared")
+        return value
+
     @field_validator("header_name")
     @classmethod
     def _header_name(cls, value: str | None) -> str | None:

@@ -166,6 +166,117 @@ Proven by `tests/unit/domains/agents/nodes/test_react_withheld_answer_data.py`
 and on the traced turn: the response's input now holds the reminder and the
 forecast, and the answer gives the day and its weather.
 
+## Amendment 2026-12-11 — the pass says it only reads, and an act is told by its outcome
+
+**Measured** (production, 2026-12-11, read-only). The booking turn of ADR-059
+amendment (l) declared « booking not done » in `<unresolved>`. The pass it bought
+called the browsing task again, and decision 6 refused it
+(`react_call_execution._recovery_guard`: a tool that can act). The refusal told the
+model the mechanism (« Recovery passes may read evidence only… report the unresolved
+action »), and the model wrote it into the answer: « this pass only allows reading the
+site, and a booking is a write ». The person read it as LIA's limit on that site. The
+recovery directive had never said that the pass only reads: enforced, not published
+(ADR-184).
+
+**Decision.**
+
+- The directive publishes the rule in the words the refusal states
+  (`RECOVERY_READ_ONLY_RULE`, « from now on in this turn only tools that read run »,
+  held to the directive by a test): told first, the model is not led to a call that
+  will be refused.
+- The refusal states the same rule, then what the answer tells: the act as the
+  earlier calls of the turn left it (done, awaiting the person, or not done, with what
+  blocked it and what they can do), never the refusal. The directive closes the same
+  way: the answer speaks of outcomes, never of the pass.
+- The refusal stays a call that never ran (`tool_call_not_run`): no verdict is counted.
+
+**Limits.** A pass still refuses a browsing task, even one that only reads. Whether a
+tool whose effect is decided inside the call (`EFFECT_DECIDED_INSIDE`) may run in a
+pass is left to the owner. The wording informs the model; a real turn shows whether
+the answer now speaks of the outcome alone.
+
+**Proven.** `tests/unit/domains/agents/prompts/test_react_recovery_doctrine.py`
+(`test_the_pass_publishes_that_it_only_reads`) and
+`tests/unit/domains/agents/nodes/test_react_checkpointed_execution.py`
+(`test_recovery_reads_only_and_preserves_completed_results`).
+
+## Amendment 2026-12-12 — a failure forces a pass only when the turn can still act on it
+
+**Measured** (ReAct audit of 2026-12-12, production, 7 days, aggregates read-only): 27 recovery
+passes for 78 finalized turns, none resolved (`react_recovery_turns_total`: 2 partial, 21 still
+unresolved). Of the 18 passes the code forced, 9 followed a refusal of LIA's own limiter on
+`fetch_web_page_tool`, whose window outlasts the pass: 0 of 23 refused reads recovered. Two
+defects stood behind decision 6:
+
+- every started read that FAILED forced a pass, whatever its code — a limiter window, a refused
+  access, a switched-off capability, a connector the account lacks: the same source refuses
+  again, and the turn cannot change it;
+- a failed read stood for the whole turn: when the loop corrected the call itself (the first
+  rung of ADR-310 — the same tool, other arguments, another signature), the code still forced a
+  pass after the correction, and `observed_recovery_outcome` reported a pass that corrected it
+  as `still_unresolved`.
+
+**Decision.**
+
+1. A read observation keeps its failure's structural code (`ReadObservation.error_code`, read by
+   `core/tool_outcome.error_code_of`, never from a text — ADR-303).
+2. `FAILED_READ_LEAVES_A_CHANCE` (`nodes/react_observed_gaps.py`) says for every `ToolErrorCode`
+   whether a failed read leaves its turn something a pass can do: the call corrected
+   (`INVALID_INPUT` and the other argument codes), a transient failure (`TIMEOUT`,
+   `EXTERNAL_API_ERROR`, `INTERNAL_ERROR`, …) do; a limiter window, an access or configuration
+   refusal, a switched-off capability, a source with no such item or nothing (`NOT_FOUND`,
+   `EMPTY_RESULT` — an empty read can answer a question) and a choice only the person can make
+   (`DISAMBIGUATION_REQUIRED`) do not. A third party's own code, or none (an observation a
+   checkpoint kept before the code was), keeps the pass it always had. Declared for every code,
+   checked at boot (`assert_failed_read_verdicts_completeness`, `StartupCompletenessError`).
+3. A failed read that a LATER read of the same tool answered (a result, empty or cut at the cap),
+   made by ANOTHER model message, is no gap: the observations keep the order the reads happened
+   in (`_book_read` re-books a read at the end) and the message that made each
+   (`ReadObservation.message_id`). A success before the failure, another tool's, a sibling of
+   the same message (several pages fetched at once, one refused: asked beside it, it corrects
+   nothing) or a read whose message was not recorded answers nothing.
+4. Unchanged: a goal left missing, failed or partial (the coverage); a gap the model declares
+   itself — no pass is forced on a refused read, and the model's own `<unresolved>` still buys
+   one; a page cut at the cap; the read-only pass.
+
+**Not measured, deduced** (owner's rule: a rule is played on real cases before it is
+recommended): the verdicts of the codes production did not show (2 passes of 27 came from
+« another failure »). Each follows from what the code means within a turn; a wrong `False`
+costs a pass the model can still buy by declaring the gap, a wrong `True` a pass forced as
+before.
+
+**Proofs**: `tests/unit/domains/agents/nodes/test_react_checkpointed_execution.py` — the
+limiter's refusal through the real execution path (its code recorded, no pass forced); each
+code the turn cannot change; the codes that keep their pass, an unknown code and an old
+observation; the model still declaring what a refused read left unknown; a failure answered by
+a later read of its tool (no pass, a pass that corrected it reported `resolved`); a success
+before the failure, another tool's success, a sibling of the same message and an unrecorded
+message answering nothing; a read retried in a later message after another success that fails
+again; the verdict of every code, and the boot refusing one without. Six mutants of the rule,
+the order, the message, the code's reading and the boot check, all detected. A real turn in dev
+(2026-12-12, the proof account, a page answering 403): the read kept `FORBIDDEN` and its
+message, and wrote no started-read gap; the pass that followed came from the request's own
+coverage (« the page's content: failed ») and the model's declaration, both kept.
+
+## Amendment 2026-12-13 — the withheld answer handed over: measured, not adopted
+
+The ReAct audit (lot 2b) proposed handing the loop's withheld answer to the response beside
+the reads, the verdict unchanged. **Measured** first: in production over 7 days, 30 ReAct
+answers of 88 were withheld by the coverage — never a final message reduced to its reasoning —
+and the response always received reads (19) or registry items (11). A bench on three real
+withheld turns in dev (the proof account; the real `response_node` run twice on the state just
+before it, in a separate process) answered the same with and without the loop's answer: a page
+refused (403), a source the account never connected, a question half obtained. The loop's own
+words carried mechanism (« this pass only allows reading ») the response, rightly, did not
+repeat. **Decision: the coverage keeps withholding the claim** (amendment 2026-11-16 stands).
+
+**Found by the same bench, not treated here** — reported to the owner: on the half-obtained
+turn (« the time in Tokyo, and what does that page say? »), both variants gave the time and
+said nothing of the page, although the response's directive held the page's `failed` verdict,
+the typed `FORBIDDEN` failure and the rule « say what succeeded as well as what failed ». The
+response does not yet hold that rule when another requested result succeeded; changing its
+prompt touches every engine and is left to the owner, with a bench across the response slots.
+
 ## Implementation references
 
 - [Requested outcome contracts](../../apps/api/src/domains/agents/analysis/requested_outcomes.py)

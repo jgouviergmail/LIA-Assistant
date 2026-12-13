@@ -34,9 +34,20 @@ def _values(
 
 
 def semantic_argument_values(
-    manifest: ToolManifest, arguments: Mapping[str, object]
+    manifest: ToolManifest, arguments: Mapping[str, object], *, include_null: bool = False
 ) -> Iterator[SemanticArgumentValue]:
-    """Keep actual positions and applicable roles; never reinterpret a container as text."""
+    """Keep actual positions and applicable roles; never reinterpret a container as text.
+
+    Args:
+        manifest: The consumer.
+        arguments: The call's arguments, resolved or as written.
+        include_null: Also yield a ``None`` at a leaf whose schema refuses null: a
+            chained source that resolved to nothing is judged there (ADR-335,
+            ``empty_source``) instead of reaching the tool unread.
+
+    Yields:
+        Each scalar at its concrete path, with the leaf's contract.
+    """
     budget = SchemaBudget()
     for parent in manifest.parameters:
         if parent.name not in arguments:
@@ -47,7 +58,9 @@ def semantic_argument_values(
             if leaf.path not in values:
                 continue
             selected = values[leaf.path]
-            if not schema_shape_matches(leaf.parameter.schema, selected):
+            if not (include_null and selected is None) and not schema_shape_matches(
+                leaf.parameter.schema, selected
+            ):
                 continue
             # A root array annotation describes its elements, not a serialized array.
             candidates = (

@@ -75,8 +75,8 @@ describe('ComparisonExplorer', () => {
   it('opens on LIA facing OpenClaw, never on four contenders at once', async () => {
     const { challengers, words } = await renderExplorer();
     const tiles = within(challengers).getAllByRole('button');
-    expect(tiles).toHaveLength(3);
-    ['OpenClaw', 'Hermes', 'Muse'].forEach((name, index) =>
+    expect(tiles).toHaveLength(5);
+    ['OpenClaw', 'Hermes', 'Muse', 'dots', 'Duet'].forEach((name, index) =>
       expect(tiles[index]).toHaveAccessibleName(name)
     );
     expect(within(challengers).getByRole('button', { name: 'OpenClaw' })).toHaveAttribute(
@@ -91,7 +91,7 @@ describe('ComparisonExplorer', () => {
     for (const item of items) expect(contendersOf(item)).toEqual(['LIA', 'OpenClaw']);
   });
 
-  it('asks nothing but the duel: the three challenger tiles are its only controls', async () => {
+  it('asks nothing but the duel: the five challenger tiles are its only controls', async () => {
     const { challengers } = await renderExplorer();
     expect(screen.getAllByRole('button')).toEqual(within(challengers).getAllByRole('button'));
   });
@@ -141,6 +141,20 @@ describe('ComparisonExplorer', () => {
     expect(within(stage()).queryByText(words.contenders.openclaw.quote)).not.toBeInTheDocument();
   });
 
+  it('stages the newcomers with their own words and statuses', async () => {
+    const { user, challengers, stage, words } = await renderExplorer();
+    await user.click(within(challengers).getByRole('button', { name: 'Duet' }));
+    const cards = within(stage()).getAllByRole('article');
+    expect(cards.map(card => card.getAttribute('aria-label'))).toEqual(['LIA', 'Claude Duet']);
+    expect(within(stage()).getByText(words.contenders.duet.quote)).toBeInTheDocument();
+    const family = itemOf(criteriaOf(words, 'Claude Duet'), words.rows.family.label);
+    expect(contendersOf(family)).toEqual(['LIA', 'Claude Duet']);
+    expect(within(family).getByText(words.rows.family.duet.head)).toBeInTheDocument();
+    await user.click(within(challengers).getByRole('button', { name: 'dots' }));
+    const agentic = itemOf(criteriaOf(words, 'OpenAI dots'), words.rows.agentic.label);
+    expect(within(agentic).getByText(words.rows.agentic.dots.punch)).toBeInTheDocument();
+  });
+
   it('says every status in words, not only by colour', async () => {
     const { user, challengers, words } = await renderExplorer();
     await user.click(within(challengers).getByRole('button', { name: 'Muse' }));
@@ -168,6 +182,8 @@ describe('ComparisonExplorer', () => {
       '/comparison-icons/openclaw.svg',
       '/comparison-icons/hermes-agent.png',
       '/comparison-icons/meta-muse.svg',
+      '/comparison-icons/openai-dots.svg',
+      '/comparison-icons/claude-duet.svg',
     ]);
     expect(marks(stage())).toEqual(['/v4-lia-brain.svg', '/comparison-icons/openclaw.svg']);
     expect(marks(itemOf(criteriaOf(words, 'OpenClaw'), words.rows.voice.label))).toEqual([
@@ -185,12 +201,12 @@ describe('ComparisonExplorer', () => {
   });
 
   it('knows every contender it can stage', () => {
-    expect(CONTENDER_IDS).toEqual(['lia', 'openclaw', 'hermes', 'muse']);
+    expect(CONTENDER_IDS).toEqual(['lia', 'openclaw', 'hermes', 'muse', 'dots', 'duet']);
   });
 
   it.each([
-    ['fr', '16 novembre 2026'],
-    ['en', 'November 16, 2026'],
+    ['fr', '13 décembre 2026'],
+    ['en', 'December 13, 2026'],
   ] as const)('dates its sources in the page’s language (%s)', async (lng, date) => {
     await renderExplorer(lng);
     expect(screen.getByText(new RegExp(date))).toBeInTheDocument();

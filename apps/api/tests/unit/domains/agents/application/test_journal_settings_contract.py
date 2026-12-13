@@ -15,6 +15,7 @@ from src.domains.agents.application.journal_settings_schemas import (
     JournalSettingsPatch,
 )
 from src.domains.journals.schemas import JournalSettingsUpdate
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -63,10 +64,20 @@ def test_journal_approval_renders_every_source_field_and_effect_note(language: s
         "journal_context_max_results": 5,
     }
     patch = JournalSettingsPatch.model_validate(values)
-    draft = build_action_content(uuid4(), JOURNAL_SETTINGS_OPERATION, patch, values, values)
-    rendered = str(
-        render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
-    )
-    assert labels["application_journal_settings_note"] in rendered
+
+    def rendered_from(before: dict[str, object]) -> str:
+        draft = build_action_content(uuid4(), JOURNAL_SETTINGS_OPERATION, patch, before, values)
+        return said(
+            render_application_preview(
+                draft.model_dump(mode="json"), labels, lambda value: value or ""
+            )
+        )
+
+    # Every setting the patch names is a row under its own label; CHANGING a
+    # setting the portrait rests on says the portrait will be rebuilt — the
+    # service marks it stale on a change only (``JOURNAL_PORTRAIT_SETTING_FIELDS``).
+    changed = rendered_from({**values, "journals_enabled": True})
+    assert labels["card.note.portrait_outdated"] in changed
     for field in JournalSettingField:
-        assert labels[f"application_field_{field.value}"] in rendered
+        assert labels[f"application_field_{field.value}"] in changed
+    assert labels["card.note.portrait_outdated"] not in rendered_from(values)

@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import apiClient, { ApiError, RequestConfig } from '@/lib/api-client';
 import type { QueryParamValue } from '@/lib/api-client';
 import { logger } from '@/lib/logger';
+import { AnswerRefused, readAnswer } from '@/lib/server-answer';
+import type { z } from '@/lib/zod';
 
 /** A value naming a request, compared by its JSON form. */
 export type RequestIdentityPart = string | number | boolean | null | undefined;
@@ -22,6 +24,14 @@ export interface UseApiQueryOptions<T> {
   params?: Record<string, QueryParamValue>;
   /** Passive search whose private inputs must travel in a body. Never use for an act. */
   read?: { method: 'POST'; body: object };
+  /**
+   * What the page accepts as an answer. The answer is read through it where it
+   * arrives: `data` is what the schema shaped, and an answer it refuses is a
+   * failed read (`error` is an `AnswerRefused`, the answer on screen stays)
+   * that the server is told of, since it only saw a successful request.
+   * Its identity names nothing: a new object on each render reads nothing again.
+   */
+  decode?: z.ZodType<T>;
   /** Additional request config */
   config?: RequestConfig;
   /** Callback on success */
@@ -77,18 +87,34 @@ export interface UseApiQueryResult<T> {
   setData: React.Dispatch<React.SetStateAction<T | undefined>>;
 }
 
+/** The answer as the caller's schema shapes it; untouched when no schema was given. */
+function readThrough<T>(
+  schema: z.ZodType<T> | undefined,
+  received: T,
+  endpoint: string,
+  posted: boolean
+): T {
+  if (!schema) return received;
+  return readAnswer(schema, received, { method: posted ? 'POST' : 'GET', endpoint });
+}
+
 /** Normalize and report a current request's failure at the API boundary. */
 function reportQueryFailure(
   error: Error,
   component: string,
   params: Record<string, QueryParamValue> | undefined
 ): Error {
+  // A refused answer keeps its type like an API error: the caller can tell a
+  // request that failed from one that succeeded and could not be read.
   const failure =
-    error instanceof ApiError ? error : new Error(error.message || 'Failed to fetch data');
+    error instanceof ApiError || error instanceof AnswerRefused
+      ? error
+      : new Error(error.message || 'Failed to fetch data');
   logger.error('api_query_failed', undefined, {
     component,
     parameter_count: Object.keys(params ?? {}).length,
     status: error instanceof ApiError ? error.status : undefined,
+    refused: error instanceof AnswerRefused ? error.code : undefined,
   });
   return failure;
 }
@@ -200,6 +226,7 @@ export function useApiQuery<T = unknown>(
     autoFetch = true,
     params,
     read,
+    decode,
     config,
     onSuccess,
     onError,
@@ -228,9 +255,11 @@ export function useApiQuery<T = unknown>(
   // triggering refetches.
   const onSuccessRef = useRef(onSuccess);
   const onErrorRef = useRef(onError);
+  const decodeRef = useRef(decode);
   useEffect(() => {
     onSuccessRef.current = onSuccess;
     onErrorRef.current = onError;
+    decodeRef.current = decode;
   });
 
   // Memoize params and config by their JSON representation to prevent
@@ -269,11 +298,13 @@ export function useApiQuery<T = unknown>(
           ...stableConfig,
           signal,
         };
-        const response = stableRead
+        const received = stableRead
           ? await apiClient.post<T>(endpoint, stableRead.body, requestConfig)
           : await apiClient.get<T>(endpoint, requestConfig);
 
         if (signal.aborted) return 'cancelled';
+        // Read where it arrives, once: a refused answer joins the failures below.
+        const response = readThrough(decodeRef.current, received, endpoint, !!stableRead);
         setData(response);
         setAnswered(requestKey);
         setFailure(null);

@@ -11,7 +11,10 @@ export function useApplicationAccountQuery<T>(
   componentName: string,
   enabled = true,
   onData?: (data: T) => void,
-  options: Pick<UseApiQueryOptions<T>, 'params' | 'read' | 'deps' | 'autoFetch' | 'refreshOn'> = {}
+  options: Pick<
+    UseApiQueryOptions<T>,
+    'params' | 'read' | 'decode' | 'deps' | 'autoFetch' | 'refreshOn'
+  > = {}
 ) {
   const { user } = useAuth();
   const ownerId = user?.id;
@@ -37,6 +40,7 @@ export function useApplicationAccountQuery<T>(
     autoFetch: options.autoFetch,
     params: options.params,
     read: options.read,
+    decode: options.decode,
     deps: [ownerId, ...(options.deps ?? [])],
     refreshOn: options.refreshOn,
     onSuccess,

@@ -456,12 +456,19 @@ function resolved(props: ExpressiveEyesProps) {
   };
 }
 
+/** The garments a fitted body wears: its scarf's collar and its frost crown's ring.
+ * Bare eyes have none, and their props keep their bounded defaults. */
+function garmentFits(props: ExpressiveEyesProps) {
+  const fitted = props.volumeCharacter ? props.layoutProfile : undefined;
+  return { scarf: fitted?.scarf, crown: fitted?.crown };
+}
+
 export function ExpressiveEyes(props: ExpressiveEyesProps) {
   const { expression, gaze, size, gazeDurationMs, className } = props;
   const view = resolved(props);
   const volume = volumePresentation(props);
   const avatar = avatarPresentation(props);
-  const scarfFit = props.volumeCharacter ? props.layoutProfile?.scarf : undefined;
+  const garments = garmentFits(props);
   const rootRef = useEyesRig({
     expression,
     styleId: view.styleId,
@@ -509,9 +516,9 @@ export function ExpressiveEyes(props: ExpressiveEyesProps) {
       <span className="lia-head-shadow" />
       <span className="lia-body-motion">
         <EyesEmote emote={view.emote} leaving={view.emoteLeaving} />
-        {view.life ? <WrappedScarf fit={scarfFit} /> : null}
+        {view.life ? <WrappedScarf fit={garments.scarf} /> : null}
         <span className="lia-head">
-          {view.life ? <AmbientAccessories fit={scarfFit} /> : null}
+          {view.life ? <AmbientAccessories fit={garments.scarf} crown={garments.crown} /> : null}
           <VolumeLayers appearance={volume} size={size} />
           {view.accessory ? (
             <span className="lia-accessory" data-accessory={view.accessory} />

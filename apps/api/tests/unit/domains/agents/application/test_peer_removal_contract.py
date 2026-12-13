@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -46,9 +47,12 @@ def test_removal_preview_and_editor_respect_private_scope(language):
     lines = render_application_preview(draft.model_dump(mode="json"), labels, lambda v: v or "")
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
     assert "<script>" not in html and "&lt;script&gt;" in html
-    assert labels["application_peer_removal_note"] in str(lines)
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.note.both_told"] in str(lines)
     assert "state_digest" not in str(lines) and "d" * 64 not in str(lines)
-    assert "calendar" in html and "task" in html
+    # Both sides' shares, in the screen's words — never the envelope's keys.
+    assert words["card.label.my_shares"] in html
+    assert words["card.label.their_shares"] in html
     editor = build_application_edit_prompt(
         draft.model_dump(mode="json"), "Remove another connection"
     )

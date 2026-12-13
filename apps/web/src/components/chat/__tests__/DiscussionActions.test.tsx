@@ -5,6 +5,11 @@ import { ICON_STYLES } from '@/lib/icon-style';
 import { IconStyleContext } from '@/lib/icon-style-context';
 const mutate = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/useApiMutation', () => ({ useApiMutation: () => ({ mutate }) }));
+const { reportRefusedAnswer } = vi.hoisted(() => ({ reportRefusedAnswer: vi.fn() }));
+vi.mock('@/lib/server-answer', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/server-answer')>()),
+  reportRefusedAnswer,
+}));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'owner' } }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -46,6 +51,27 @@ describe('personal discussion feedback', () => {
       screen.queryByRole('button', { name: 'discussions.feedback.not_now' })
     ).not.toBeInTheDocument();
   });
+  it('says a recorded answer it cannot read, and still offers the answers', async () => {
+    // A feedback a newer server records: the page cannot draw it as chosen, and says so.
+    render(<DiscussionActions metadata={{ ...metadata, discussion_feedback: 'later_maybe' }} />, {
+      wrapper: TooltipProvider,
+    });
+
+    expect(screen.getByRole('button', { name: 'discussions.feedback.useful' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    await waitFor(() =>
+      expect(reportRefusedAnswer).toHaveBeenCalledExactlyOnceWith(
+        {
+          method: 'GET',
+          endpoint: '/conversations/me/messages',
+          part: 'discussion_feedback',
+        },
+        'invalid_value'
+      )
+    );
+  });
   it('never claims success after a failed write', async () => {
     mutate.mockRejectedValueOnce(new Error('offline'));
     render(<DiscussionActions metadata={metadata} />, { wrapper: TooltipProvider });
@@ -68,18 +94,10 @@ it('sits at the right end of the bubble actions, wrapping as one block', () => {
   expect(group).not.toHaveClass('w-full');
 });
 
-it('reply only prefills an explicit quote and never sends or writes feedback', () => {
-  const prefill = vi.fn();
-  render(
-    <DiscussionActions
-      metadata={metadata}
-      content="A fictional personal opening"
-      onPrefillComposer={prefill}
-    />,
-    { wrapper: TooltipProvider }
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'discussions.reply' }));
-  expect(prefill).toHaveBeenCalledOnce();
+it('offers no reply of its own: the bubble Reply every answer carries is the one', () => {
+  render(<DiscussionActions metadata={metadata} />, { wrapper: TooltipProvider });
+  expect(screen.getAllByRole('button')).toHaveLength(4);
+  expect(screen.queryByRole('button', { name: /reply/i })).toBeNull();
   expect(mutate).not.toHaveBeenCalled();
 });
 

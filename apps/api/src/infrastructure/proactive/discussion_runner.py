@@ -4,6 +4,7 @@ import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Literal
 from uuid import UUID
 
@@ -63,6 +64,7 @@ from src.infrastructure.database.session import get_db_context
 from src.infrastructure.observability.metrics_proactive_discussions import (
     proactive_discussion_runs_total,
 )
+from src.infrastructure.owner_identity import OwnerIdentity
 from src.infrastructure.proactive.discussion_attention import DiscussionAuthority, InitiativeStopped
 from src.infrastructure.proactive.discussion_bounds import discussion_deadline_seconds
 from src.infrastructure.proactive.discussion_context import NativeContextStore
@@ -92,17 +94,18 @@ class ExternalReceipt(BaseModel):
     cost_usd: Decimal = Field(ge=0)
 
 
-def fits_context(payload: str) -> bool:
+def fits_context(payload: str, identity: OwnerIdentity | None = None) -> bool:
     """Whether a context call on this payload fits its slot's envelope.
 
     Args:
         payload: The complete user message.
+        identity: Who the person is, which the call states (ADR-412).
 
     Returns:
         False when the prompt would exceed its envelope.
     """
     try:
-        prepare_call("context", payload, ContextInterpretation)
+        prepare_call("context", payload, ContextInterpretation, identity=identity)
     except PromptBudgetExceeded:
         return False
     return True
@@ -148,7 +151,7 @@ class DiscussionAct:
             ),
         )
         self.store = NativeContextStore(
-            setup.claim, setup.policy, setup.controls.revision, setup.language
+            setup.claim, setup.policy, setup.controls.revision, setup.language, setup.identity
         )
         self.model = DiscussionLLM(
             setup.claim.owner_id,
@@ -157,6 +160,7 @@ class DiscussionAct:
             authorize=self.authority.check,
             # Only a person's request (button, tool, "incorrect" feedback) sets a refresh.
             source="user" if setup.context_only else "proactive",
+            identity=setup.identity,
         )
         self.paid_weather_reads = 0
         self.retry_after: datetime | None = None
@@ -281,7 +285,8 @@ class DiscussionAct:
                 knowledge=(),
                 snapshots=(),
                 language=self.setup.language,
-            )
+            ),
+            self.setup.identity,
         ):
             return ContextResult(False, outcome="prompt_full")
         if not await self.apply_read_controls():
@@ -310,7 +315,7 @@ class DiscussionAct:
             self.model,
             now=datetime.now(UTC),
             directives=self.setup.controls.text,
-            fits=fits_context,
+            fits=partial(fits_context, identity=self.setup.identity),
             seed_snapshots=seeds,
             # A rebuild decides nothing, and every proof it stores is read again at its
             # version before any later use: re-reading each pass's facts around each

@@ -17,6 +17,7 @@ from src.domains.agents.application.export_action import (
 )
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.agents.drafts.card_spec import Note
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -52,7 +53,14 @@ def test_export_preview_and_editor_keep_full_scope_and_credentials_out_of_the_mo
     ).model_dump(mode="json")
     labels = get_draft_preview_labels(language)
     lines = render_application_preview(content, labels, lambda value: value or "")
-    assert len(lines) == 2 and lines[0] == Note(text=labels["application_export_note"])
+    # Nothing to show but what follows the approval (ADR-410).
+    shown = said(lines)
+    for note in (
+        "card.note.export_reauth",
+        "card.note.export_ready_later",
+        "card.note.archive_personal_data",
+    ):
+        assert labels[note] in shown
     prompt = str(build_application_edit_prompt(content, "refresh"))
     assert str(content["actor_id"]) not in prompt and "password" not in prompt
     assert '"intent": {}' in prompt

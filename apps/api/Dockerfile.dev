@@ -159,14 +159,25 @@ RUN set -eux; \
     rm -f "${file}"; \
     node -v; npm -v
 
-# Install Claude Code CLI for DevOps remote server management
-# Auth is persisted via Docker volume (~/.claude/)
-# CLAUDE.md workspace is mounted via docker-compose
-# The version of Dockerfile.prod (see why it is pinned there).
+# The Claude Code CLI, for operations tasks in development (ADR-408): this
+# container stands in for a host. docker-compose.dev.yml mounts the operations
+# kit (infrastructure/claude-cli/host) at /opt/lia-ops, and the API starts its
+# gate as a local process; production installs the CLI on the host itself, and
+# its image carries none.
+# The version is the kit's (infrastructure/claude-cli/host/CLI_VERSION, the one
+# its rules were measured on), held equal by test_one_value_one_owner_guard.py.
+# Pinned because root installs it for good: an unversioned install only meant a
+# different CLI at each build (ADR-331: a refresh never goes back).
+# The package's install script places the CLI's native binary, and npm 12 runs
+# none it was not told to allow. Only this line installs through npm: an update
+# from Administration > Operations is the CLI's native `install`, which replaces
+# this install by the layout a host has (~/.local/bin/claude), never the CLI's
+# `update`, which reinstalls through npm with no flag (measured 2026-12-08: it
+# said « Successfully updated » and left a CLI that no longer started). A
+# recreated container starts again from this version.
 ARG CLAUDE_CODE_VERSION=2.1.287
 RUN npm install -g npm@${NPM_VERSION} \
-    && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
-    && mkdir -p /opt/claude-workspace
+    && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
 
 # Copy compiled lockfile (requirements-dev.lock.txt is self-contained: it
 # layers requirements-dev.txt on top of requirements.lock.txt via `task deps:lock`)

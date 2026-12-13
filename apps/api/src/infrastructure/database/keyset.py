@@ -20,8 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, tuple_
-from sqlalchemy.orm import InstrumentedAttribute
+from sqlalchemy import ColumnElement, SQLColumnExpression, tuple_
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,15 +47,16 @@ class Keyset:
 
 
 def older_than(
-    at: InstrumentedAttribute[datetime] | InstrumentedAttribute[datetime | None],
-    row_id: InstrumentedAttribute[UUID],
+    at: SQLColumnExpression[datetime] | SQLColumnExpression[datetime | None],
+    row_id: SQLColumnExpression[UUID],
     keyset: Keyset,
 ) -> ColumnElement[bool]:
     """The rows of a source strictly after ``keyset`` in newest-first order.
 
     Args:
-        at: The source's instant column.
-        row_id: The source's primary key.
+        at: The source's instant: a mapped column, or a column of a subquery that
+            merges several sources.
+        row_id: The source's identifier, which ends the ordering.
         keyset: Where it resumes.
 
     Returns:

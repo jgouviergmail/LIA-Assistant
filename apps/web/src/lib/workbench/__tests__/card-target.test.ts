@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { cardTargetHref, type CardToolTarget } from '../card-target';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { trackAnswerRefusal } = vi.hoisted(() => ({ trackAnswerRefusal: vi.fn() }));
+vi.mock('@/lib/product-telemetry', () => ({ trackAnswerRefusal }));
+vi.mock('@/lib/page-freshness', () => ({
+  checkPageFreshness: async () => false,
+  remindStalePage: () => {},
+}));
+
+import { cardTargetHref, resolveCardTarget, type CardToolTarget } from '../card-target';
+
+beforeEach(() => trackAnswerRefusal.mockClear());
 
 function target(overrides: Partial<CardToolTarget>): CardToolTarget {
   return {
@@ -54,7 +64,33 @@ describe('verified item addresses', () => {
     { ...target({}), kind: 'other' },
     { ...target({}), item_id: '' },
     { ...target({}), day: '2026-02-30' },
-  ])('refuses malformed wire data', value => {
-    expect(cardTargetHref(value, 'en', 'proof')).toBeNull();
+  ])('refuses malformed wire data, and says so', async value => {
+    const verdict = resolveCardTarget(
+      { available: true, target: value, reason: null },
+      'en',
+      'proof'
+    );
+
+    expect(verdict).toEqual({ href: null, reason: 'unavailable' });
+    await vi.waitFor(() =>
+      expect(trackAnswerRefusal).toHaveBeenCalledWith(
+        'POST',
+        '/workbench/card-target',
+        expect.any(String)
+      )
+    );
+  });
+
+  it('opens a verified target and says nothing', async () => {
+    const verdict = resolveCardTarget(
+      { available: true, target: target({}), reason: null },
+      'en',
+      'proof'
+    );
+
+    expect(verdict.href).toBe(cardTargetHref(target({}), 'en', 'proof'));
+    expect(verdict.href).not.toBeNull();
+    await Promise.resolve();
+    expect(trackAnswerRefusal).not.toHaveBeenCalled();
   });
 });

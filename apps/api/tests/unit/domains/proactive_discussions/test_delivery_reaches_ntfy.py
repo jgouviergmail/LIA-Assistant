@@ -60,7 +60,7 @@ class TestTheOpeningReachesNtfy:
         monkeypatch.setattr(module, "_may_send", AsyncMock(return_value=True))
         envelope = _envelope()
 
-        assert await module._send_pushes(envelope) is True
+        assert await module._send_pushes(envelope, toast=True) is True
 
         door.assert_awaited_once()
         assert door.await_args_list[-1].args == (envelope.owner_id,)
@@ -78,7 +78,7 @@ class TestTheOpeningReachesNtfy:
         monkeypatch.setattr(module, "push_to_ntfy", door)
         monkeypatch.setattr(module, "_may_send", AsyncMock(return_value=True))
 
-        await module._send_pushes(_envelope(sensitive=True))
+        await module._send_pushes(_envelope(sensitive=True), toast=True)
 
         kwargs = door.await_args_list[-1].kwargs
         assert kwargs["privacy"] is NotificationPrivacy.IN_APP_SENSITIVE
@@ -91,7 +91,7 @@ class TestTheOpeningReachesNtfy:
         monkeypatch.setattr(module, "push_to_ntfy", door)
         monkeypatch.setattr(module, "_may_send", AsyncMock(return_value=False))
 
-        assert await module._send_pushes(_envelope()) is False
+        assert await module._send_pushes(_envelope(), toast=True) is False
         door.assert_not_awaited()
 
     @pytest.mark.parametrize("failure", [NtfyTargetsUnreadable(), RuntimeError("bug")])
@@ -102,4 +102,4 @@ class TestTheOpeningReachesNtfy:
         monkeypatch.setattr(module, "push_to_ntfy", AsyncMock(side_effect=failure))
         monkeypatch.setattr(module, "_may_send", AsyncMock(return_value=True))
 
-        assert await module._send_pushes(_envelope()) is False
+        assert await module._send_pushes(_envelope(), toast=True) is False

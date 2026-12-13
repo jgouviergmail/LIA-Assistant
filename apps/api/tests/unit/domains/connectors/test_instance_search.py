@@ -53,6 +53,7 @@ def _answer(count: int, *, engines_down: int = 0) -> SearXNGAnswer:
                     "title": f"Title {n}",
                     "content": f"Excerpt {n}",
                     "metadata": "Il y a 2 heures | Outlet" if n == 0 else None,
+                    "publishedDate": "2026-12-08T06:30:00" if n == 1 else None,
                 }
                 for n in range(count)
             ],
@@ -87,6 +88,8 @@ async def test_a_search_hands_back_plain_links_within_the_count(
     assert [link.url for link in links] == [f"https://site{n}.example/page" for n in range(4)]
     assert links[0].note == "Il y a 2 heures | Outlet" and links[1].note == ""
     assert links[0].title == "Title 0" and links[0].snippet == "Excerpt 0"
+    # The date an engine gave travels as it gave it; none is never guessed.
+    assert links[1].published == "2026-12-08T06:30:00" and links[0].published is None
     assert client.asked == {
         "query": "grève SNCF",
         "language": "fr",

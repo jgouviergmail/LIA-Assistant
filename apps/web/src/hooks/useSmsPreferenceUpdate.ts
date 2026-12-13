@@ -6,7 +6,10 @@ import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import type { ApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { publishApplicationResources } from '@/lib/application-resources';
+import { readAnswer } from '@/lib/server-answer';
 import { smsPreferencesSchema, type SmsPreferences, type SmsSettings } from '@/types/sms';
+
+const PREFERENCES = '/sms/preferences';
 
 /** A settings click saves one field; source invalidation also reconciles lost acknowledgements. */
 export function useSmsPreferenceUpdate(
@@ -32,8 +35,10 @@ export function useSmsPreferenceUpdate(
       setSaving(true);
       setError(false);
       try {
-        const preferences = smsPreferencesSchema.parse(
-          await mutate('/sms/preferences', { field, value })
+        const preferences = readAnswer(
+          smsPreferencesSchema,
+          await mutate(PREFERENCES, { field, value }),
+          { method: 'PATCH', endpoint: PREFERENCES }
         );
         if (isCurrent() && latestData.current) acceptData({ ...latestData.current, preferences });
       } catch {

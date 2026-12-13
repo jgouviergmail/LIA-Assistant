@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 from src.core.constants import (
@@ -15,6 +15,7 @@ from src.core.constants import (
     NEWS_COLLECTION_BATCH_DEFAULT,
     NEWS_COLLECTION_TIMEOUT_SECONDS_DEFAULT,
     NEWS_COST_MARGIN_DEFAULT,
+    NEWS_FEED_BODY_PAGE_RATIO_DEFAULT,
     NEWS_HTTP_MAX_BYTES_DEFAULT,
     NEWS_HTTP_TIMEOUT_SECONDS_DEFAULT,
     NEWS_LABELLING_BATCH_DEFAULT,
@@ -36,6 +37,10 @@ from src.core.constants import (
     NEWS_TOMBSTONE_DAYS_DEFAULT,
     NEWS_TOPICS_MAX_BOUND,
     NEWS_TOPICS_MAX_DEFAULT,
+    NEWS_TRANSLATION_RETRY_WAIT_SECONDS_MAX,
+    NEWS_TRANSLATION_RETRY_WAIT_SECONDS_MIN,
+    NEWS_TRANSLATION_RETRY_WAITS_MAX,
+    NEWS_TRANSLATION_RETRY_WAITS_SECONDS_DEFAULT,
 )
 
 
@@ -125,6 +130,37 @@ class NewsSettings(BaseSettings):
         ge=1,
         description="Operational retention after explicit call settlement; unknown calls never expire.",
     )
+    news_translation_retry_waits_seconds: list[int] = Field(
+        default_factory=lambda: list(NEWS_TRANSLATION_RETRY_WAITS_SECONDS_DEFAULT),
+        max_length=NEWS_TRANSLATION_RETRY_WAITS_MAX,
+        description=(
+            "Waits before the automatic pass offers a refused translation again, one per further "
+            "attempt: a refusal after the last wait is final until the rules change, and an empty "
+            "list never offers a refused answer again. Env format: JSON list, e.g. [3600,86400]."
+        ),
+    )
+    news_feed_body_page_ratio: float = Field(
+        default=NEWS_FEED_BODY_PAGE_RATIO_DEFAULT,
+        ge=1.0,
+        le=20.0,
+        description=(
+            "A feed's own body is kept instead of its page's text only when it holds more than "
+            "this many times the page's visible characters: a page read only in part."
+        ),
+    )
+
+    @field_validator("news_translation_retry_waits_seconds")
+    @classmethod
+    def _bounded_waits(cls, waits: list[int]) -> list[int]:
+        """Each wait lets an answer vary, and ends while the article is still kept."""
+        if any(
+            not NEWS_TRANSLATION_RETRY_WAIT_SECONDS_MIN
+            <= wait
+            <= NEWS_TRANSLATION_RETRY_WAIT_SECONDS_MAX
+            for wait in waits
+        ):
+            raise ValueError("news_translation_retry_wait_out_of_bounds")
+        return waits
 
     @model_validator(mode="after")
     def _nested_allowances(self) -> NewsSettings:

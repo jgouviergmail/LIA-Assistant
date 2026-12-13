@@ -80,6 +80,7 @@ def _server(*, hitl: bool | None, iterative: bool, shape: bool | None) -> Simple
         timeout_seconds=30,
         hitl_required=hitl,
         iterative_mode=iterative,
+        managed_by=None,
         react_expand_iterative=shape,
         domain_description="Personal notes",
         auth_type="none",

@@ -26,7 +26,7 @@ from typing import Any, Final, Protocol
 from imap_tools import AND, OR, H, MailBox, MailMessage
 
 from src.core.field_names import FIELD_MAIL_IN_REPLY_TO
-from src.core.mail_vocabulary import DRAFT_LABEL, SENT_LABEL, labels_of
+from src.core.mail_vocabulary import DRAFT_LABEL, SENT_LABEL, add_label, labels_of
 from src.domains.connectors.clients.apple_imap import (
     DRAFTS_ROLE,
     SENT_ROLE,
@@ -117,13 +117,6 @@ def _places(mailbox: MailBox, first: Sequence[str], *, drafts: bool) -> list[_Pl
     return [_Place(name, sent=name == sent, drafts=name == unsent) for name in names]
 
 
-def _labelled(row: dict[str, Any], label: str) -> None:
-    """Say ``label`` of a message, once."""
-    labels = labels_of(row)
-    if label not in labels:
-        row["labelIds"] = [*labels, label]
-
-
 def _marked(row: dict[str, Any], hit: MailMessage, place: _Place) -> dict[str, Any]:
     """A message with what its listing does not say (``mail_conversation``).
 
@@ -131,9 +124,9 @@ def _marked(row: dict[str, Any], hit: MailMessage, place: _Place) -> dict[str, A
     """
     row["labelIds"] = list(labels_of(row))
     if place.sent:
-        _labelled(row, SENT_LABEL)
+        add_label(row, SENT_LABEL)
     if place.drafts:
-        _labelled(row, DRAFT_LABEL)
+        add_label(row, DRAFT_LABEL)
     if answers := answered_message_id(hit.headers):
         row[FIELD_MAIL_IN_REPLY_TO] = answers
     return row
@@ -189,7 +182,7 @@ def _search(
                     if marked and place.sent:
                         # Found again in the sent folder: the owner's own, whichever
                         # copy keeps its id (a message sent to oneself is held twice).
-                        _labelled(kept, SENT_LABEL)
+                        add_label(kept, SENT_LABEL)
             if len(hits) >= limit:
                 for opening in group:
                     found[opening].more = True
@@ -263,13 +256,19 @@ class AppleConversationMixin:
     """A conversation, walked back from its headers."""
 
     async def get_conversation(
-        self: _ConversationHost, message_id: str, max_messages: int
+        self: _ConversationHost,
+        message_id: str,
+        max_messages: int,
+        *,
+        thread_id: str | None = None,
     ) -> dict[str, Any]:
         """The conversation of a message, headers alone (``mail_conversation``).
 
         Args:
             message_id: Any message of it.
             max_messages: How many are kept, the newest.
+            thread_id: Accepted for parity: IMAP keeps no thread, so the conversation is
+                walked from the message's own headers (one session either way).
 
         Returns:
             ``{"messages": [...], "truncated": bool}``, oldest first, drafts left out.

@@ -30,14 +30,17 @@ LIA sends you relevant content on your favorite topics:
 
 **📬 Principle:**
 • Notifications sent **without you asking**
-• Content adapted to your interests
-• Personalized with LIA's active personality
+• Each one tells **one** recent article about one of your interests: the fact first, then what makes it matter, in a few sentences
+• Written in the voice of LIA's active personality
+• The notification's title is the interest itself
+• It starts from where your conversation stands, in a few simple words, so that it never drops in out of nowhere
+• When nothing new is worth telling, LIA stays silent rather than filling the space
 
-**📚 Content sources:**
-1. **Perplexity**: recent news and research
-2. **Brave Search**: up-to-date web results
-3. **Wikipedia**: encyclopedic articles
-4. **AI Reflection**: generated content if no source fits
+**📚 Where the articles come from:**
+1. **Brave Search** news, with your own Brave key
+2. **Perplexity**, with your own Perplexity key
+3. **The instance's web search**, when your administrator runs one and you have no Brave key
+4. With none of these, LIA writes a short note from what it knows, never presented as news
 
 **⏰ Triggering:**
 • Only within your time window (9am-10pm by default)
@@ -82,15 +85,19 @@ Each interest has a **weight** that evolves:
 
 **📈 Positive signals (+weight):**
 • Mentioning the topic in a conversation
-• Clicking "*I like this topic*" 👍
+• Clicking "*I like this topic*" 👍 — it also keeps the interest fresh, exactly as a mention does
 
 **📉 Negative signals (-weight):**
 • Clicking "*Less interested*" 👎
-• Temporal decay (0.5%/day without mention)
+• Temporal decay (0.5%/day without a mention or a thumbs-up)
+
+**🧮 A weight that follows your recent reactions:**
+• An interest keeps a limited number of signals (20 by default); beyond that, older ones make room
+• So a thumbs-down on a long-liked interest really lowers its weight, and a few thumbs-up bring it back
 
 **⏳ Temporal decay:**
-• If you stop talking about a topic, its weight decreases
-• Dormant interests after 15 days without mention
+• If you neither talk about a topic nor like what LIA tells you about it, its weight decreases
+• Dormant interests after 15 days without such a sign, once the weight is under 50%
 • Automatic deletion after 30 days of dormancy
 
 **🌙 Dormant ≠ lost:**
@@ -99,20 +106,21 @@ Each interest has a **weight** that evolves:
 
 **🎯 Selection for notification (variety-first):**
 • Your interests are grouped into **subjects** (e.g. several AI tools = one subject)
-• Recently notified subjects are set aside for a while, and rarely served
-  subjects get priority — so one passion never monopolizes your notifications
-• Within a subject, the least recently covered interest is favored
+• Every interest takes its turn: the ones with a higher weight a little more often,
+  and a subject holding many interests does not take all the room
+• An interest that was just told rests before it comes back; so does its subject
+• An interest with nothing new to tell rests too, and another one is tried
 
 ## How do I give feedback on a notification?
 When you receive a notification, give your opinion:
 
 **👍 "I like this topic":**
-• +2 positive signals
+• Counts as a positive signal and refreshes the interest
 • The topic will be suggested more often
 • Use when the message was interesting
 
 **👎 "Less interested":**
-• +2 negative signals
+• Counts as a negative signal: the weight goes down
 • The topic will be suggested less
 • Use if it wasn't relevant this time
 
@@ -136,15 +144,15 @@ LIA uses several anti-duplicate mechanisms:
 • 89% threshold by default: two similar topics → consolidation
 • "*Python*" and "*Python Programming*" = same interest
 
-**2. Content deduplication:**
-• SHA256 hash of content (exact comparison)
-• Semantic similarity (90% threshold by default)
-• Checked against the last 7 days (by default)
+**2. No article told twice:**
+• LIA remembers the articles it told you, across all your interests
+• The same story published by another outlet is recognized too
+• An article older than 7 days (by default) is no longer told
 
-**3. Cooldowns (defaults your administrator can adjust):**
+**3. Rests (defaults your administrator can adjust):**
 • **Global**: 1h minimum between 2 notifications
-• **Per topic**: 12h before discussing the same interest again
-• **Per subject**: 36h before revisiting the same theme
+• **Per interest**: at least 12h, and longer when you have many interests — about half the time it takes to go round all of them
+• **Per subject**: about half the time that subject takes to come back
 • **Daily quota**: max N notifications/day
 
 **📊 Result:**

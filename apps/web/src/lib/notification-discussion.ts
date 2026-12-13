@@ -55,10 +55,34 @@ export function notificationElsewhere(
   metadata: Record<string, unknown> | undefined,
   shown: ShownDiscussion
 ): NotificationPlace | null {
-  const target = metadata?.conversation_id;
-  if (typeof target === 'string' && target.length > 0) {
+  const target = notificationAnnexOf(metadata);
+  if (target !== null) {
     return target === shown.id ? null : { kind: 'discussion', id: target };
   }
-  // The server names an annex alone: a notification naming none went to Main.
   return shown.isMain ? null : { kind: 'main' };
+}
+
+/**
+ * The annex a notification went to, or `null` for Main: the server names an annex alone,
+ * so a notification naming none went to Main.
+ *
+ * @param metadata - The live event's metadata.
+ * @returns The annex's id, or null.
+ */
+export function notificationAnnexOf(metadata: Record<string, unknown> | undefined): string | null {
+  const target = metadata?.conversation_id;
+  return typeof target === 'string' && target.length > 0 ? target : null;
+}
+
+/**
+ * The chat route of a discussion, without the language prefix (the localized router adds
+ * it): Main without coordinates, an annex by `?conversation=` (`useDiscussionLocation`).
+ *
+ * @param annexId - The annex, or null for Main.
+ * @returns The route.
+ */
+export function discussionRoute(annexId: string | null): string {
+  return annexId === null
+    ? '/dashboard/chat'
+    : `/dashboard/chat?conversation=${encodeURIComponent(annexId)}`;
 }

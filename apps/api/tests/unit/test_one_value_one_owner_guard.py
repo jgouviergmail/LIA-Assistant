@@ -95,16 +95,15 @@ def test_the_uv_the_workflows_install_is_the_lock_writer() -> None:
 
 def test_the_dev_api_image_downloads_what_production_downloads() -> None:
     """Dockerfile.dev repeats Dockerfile.prod's downloads (the Whisper revision and
-    checksums, Silero, Node, the Docker key, the Claude Code CLI): every value both
-    declare is the production one, both start from the same Python image, and the
-    local download script fetches the same revision."""
+    checksums, Silero, Node, the Docker key): every value both declare is the
+    production one, both start from the same Python image, and the local download
+    script fetches the same revision."""
     prod, dev = _args("apps/api/Dockerfile.prod"), _args("apps/api/Dockerfile.dev")
     shared = prod.keys() & dev.keys()
     expected = {
         "HF_BASE_URL",
         "NODE_VERSION",
         "DOCKER_GPG_SHA256",
-        "CLAUDE_CODE_VERSION",
         "PIP_VERSION",
         "PIP_WHEEL_SHA256",
         "NPM_VERSION",
@@ -122,6 +121,21 @@ def test_the_dev_api_image_downloads_what_production_downloads() -> None:
     script = re.search(r'^HF_BASE_URL="([^"]+)"', _read("scripts/download-whisper-model.sh"), re.M)
     assert script, "scripts/download-whisper-model.sh no longer declares HF_BASE_URL"
     assert script.group(1) == prod["HF_BASE_URL"]
+
+
+def test_the_claude_cli_of_development_is_the_one_the_kit_was_measured_on() -> None:
+    """The operations kit owns the Claude CLI's version (ADR-408): its rules were
+    measured on it, a host is installed at it, and the kit runs nothing on a version
+    that has not passed its self-test. The development image is the only one that
+    still installs a CLI — the stand-in for a host — and it installs that one."""
+    owner = _read("infrastructure/claude-cli/host/CLI_VERSION").strip()
+    assert re.fullmatch(
+        r"\d+\.\d+\.\d+", owner
+    ), f"the kit's CLI_VERSION is not a version: {owner!r}"
+    assert _args("apps/api/Dockerfile.dev").get("CLAUDE_CODE_VERSION") == owner
+    assert "CLAUDE_CODE_VERSION" not in _args(
+        "apps/api/Dockerfile.prod"
+    ), "the production image installs no Claude CLI: the host's kit does"
 
 
 def test_the_local_secret_scan_runs_the_ci_s_gitleaks() -> None:

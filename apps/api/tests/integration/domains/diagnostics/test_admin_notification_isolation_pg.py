@@ -67,11 +67,19 @@ class _ArchiveFailsInSQLFor(ScriptedDispatcher):
         db: AsyncSession,
         conversation_id: UUID | None = None,
         origin: ConversationOrigin | None = None,
+        *,
+        administration_notice: bool = False,
     ) -> dict[str, object]:
         if user.id == self.failing:
             await db.execute(text("SELECT 1 / 0"))
         return await super()._archive_message(
-            user, content, metadata, db, conversation_id, origin=origin
+            user,
+            content,
+            metadata,
+            db,
+            conversation_id,
+            origin=origin,
+            administration_notice=administration_notice,
         )
 
 

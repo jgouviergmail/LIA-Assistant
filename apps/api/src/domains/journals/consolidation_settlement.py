@@ -1,5 +1,6 @@
 """Prepare provider work outside locks; publish one consistent maintenance result."""
 
+from collections.abc import Mapping
 from contextlib import suppress
 from time import monotonic
 from typing import Any
@@ -23,6 +24,7 @@ from src.domains.journals.maintenance_actions import (
 from src.domains.journals.maintenance_actions import validate_maintenance as validate_maintenance
 from src.domains.journals.models import JournalEntry
 from src.domains.journals.portrait_sources import PortraitSourceBundle
+from src.domains.journals.recurrence import NOTHING_CITED, CitedExchange
 from src.domains.journals.service import JournalService
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
@@ -42,9 +44,14 @@ async def settle_maintenance(
     manual: bool,
     personality_code: str | None,
     max_entry_chars: int,
+    cited: Mapping[str, CitedExchange] = NOTHING_CITED,
 ) -> tuple[int, str]:
-    """Any failed action rolls back this result, including its derived portrait."""
-    validate_maintenance(output, entries, max_entry_chars)
+    """Any failed action rolls back this result, including its derived portrait.
+
+    ``cited`` is the references the pass's history block showed: a recurrence is
+    checked against them again, then recorded through them (J7).
+    """
+    validate_maintenance(output, entries, max_entry_chars, cited=cited)
     by_id = {str(entry.id): entry for entry in entries}
     prepared: list[PreparedEmbeddings] = []
     # All provider work precedes the consent/owner lock. Preparation can be
@@ -74,6 +81,7 @@ async def settle_maintenance(
                 entries,
                 personality_code=personality_code,
                 max_entry_chars=max_entry_chars,
+                cited=cited,
             )
             # Fresh SQL sees this run's invalidation revision; identity-map
             # User objects deliberately do not follow bulk update arithmetic.
@@ -113,11 +121,13 @@ async def _apply_actions(
     *,
     personality_code: str | None,
     max_entry_chars: int,
+    cited: Mapping[str, CitedExchange],
 ) -> tuple[int, set[str]]:
     """Apply every action; return how many applied and which entries CHANGED.
 
     Only an action that changed its entry bars the claims citing it: a zero-effect
-    update is no change (review 2026-10-12 b).
+    update is no change (review 2026-10-12 b). A recorded recurrence is a change: the
+    confidence the claims may lean on moved.
     """
     applied_count = 0
     changed: set[str] = set()
@@ -132,6 +142,7 @@ async def _apply_actions(
             embeddings,
             personality_code=personality_code,
             limit=max_entry_chars,
+            cited=cited,
         )
         applied_count += applied
         if applied:

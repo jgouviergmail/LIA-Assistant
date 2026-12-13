@@ -137,6 +137,10 @@ interface LLMPricingData extends ReasoningSamplingPayload {
   supports_strict_mode: boolean;
   supports_streaming: boolean;
   supports_vision: boolean;
+  /** How many tools the model takes (ADR-404): deferred loading, and the most
+   *  tools LIA may bind eagerly (null = no known ceiling). */
+  supports_deferred_tools?: boolean;
+  max_tools?: number | null;
   // Pricing — semantic of the unit prices is given by `pricing_unit`
   // ('per_1m_tokens' for chat/text models, 'per_audio_minute' / 'per_audio_hour'
   // for STT/TTS).
@@ -165,6 +169,11 @@ export interface LLMPricingUpdateData extends ReasoningSamplingPayload {
   supports_strict_mode?: boolean;
   supports_streaming?: boolean;
   supports_vision?: boolean;
+  /** How many tools the model takes (ADR-404). An emptied ceiling cannot
+   *  travel as null (the backend drops nulls): `clear_max_tools` says it. */
+  supports_deferred_tools?: boolean;
+  max_tools?: number;
+  clear_max_tools?: boolean;
   pricing_unit?: 'per_1m_tokens' | 'per_audio_minute' | 'per_audio_hour';
   input_unit_price?: string;
   cached_input_unit_price?: string | null;

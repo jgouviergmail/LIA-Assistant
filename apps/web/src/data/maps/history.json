@@ -5210,6 +5210,304 @@
         "t.registers",
         "t.web"
       ]
+    },
+    {
+      "adr": 403,
+      "date": "2026-12-07",
+      "theme": "connectors",
+      "functional": [
+        "f.web",
+        "f.privacy"
+      ],
+      "technical": [
+        "t.browser",
+        "t.postgres",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 404,
+      "date": "2026-12-07",
+      "theme": "models",
+      "functional": [
+        "f.react",
+        "f.costs",
+        "f.llmconfig"
+      ],
+      "technical": [
+        "t.react",
+        "t.llmfactory",
+        "t.catalogue",
+        "t.postgres",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 405,
+      "date": "2026-12-07",
+      "theme": "memory",
+      "functional": [
+        "f.memory"
+      ],
+      "technical": [
+        "t.postgres",
+        "t.embeddings",
+        "t.scheduler"
+      ]
+    },
+    {
+      "adr": 406,
+      "date": "2026-12-07",
+      "theme": "experience",
+      "functional": [
+        "f.notifications",
+        "f.reminders",
+        "f.sms",
+        "f.chat"
+      ],
+      "technical": [
+        "t.push",
+        "t.sse",
+        "t.postgres",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 407,
+      "date": "2026-12-08",
+      "theme": "proactive",
+      "functional": [
+        "f.interests",
+        "f.heartbeat"
+      ],
+      "technical": [
+        "t.proactive"
+      ]
+    },
+    {
+      "adr": 408,
+      "date": "2026-12-08",
+      "theme": "reliability",
+      "functional": [
+        "f.operations",
+        "f.hitl",
+        "f.admin",
+        "f.notifications"
+      ],
+      "technical": [
+        "t.operations",
+        "t.hitl",
+        "t.postgres",
+        "t.scheduler",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 410,
+      "date": "2026-12-08",
+      "theme": "experience",
+      "functional": [
+        "f.application",
+        "f.hitl"
+      ],
+      "technical": [
+        "t.application",
+        "t.hitl",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 411,
+      "date": "2026-12-08",
+      "theme": "reliability",
+      "functional": [
+        "f.discussions",
+        "f.application",
+        "f.notifications",
+        "f.product"
+      ],
+      "technical": [
+        "t.web",
+        "t.fastapi",
+        "t.sse",
+        "t.alerts",
+        "t.docker"
+      ]
+    },
+    {
+      "adr": 412,
+      "date": "2026-12-09",
+      "theme": "trust",
+      "functional": [
+        "f.discussions",
+        "f.mail",
+        "f.calendar",
+        "f.chat",
+        "f.memory",
+        "f.heartbeat"
+      ],
+      "technical": [
+        "t.promptsys",
+        "t.llmfactory",
+        "t.connclients",
+        "t.proactive",
+        "t.fastapi"
+      ]
+    },
+    {
+      "adr": 413,
+      "date": "2026-12-09",
+      "theme": "connectors",
+      "functional": [
+        "f.mcp",
+        "f.connectors",
+        "f.chat"
+      ],
+      "technical": [
+        "t.mcp",
+        "t.connclients",
+        "t.application",
+        "t.web",
+        "t.postgres",
+        "t.redis"
+      ]
+    },
+    {
+      "adr": 414,
+      "date": "2026-12-09",
+      "theme": "connectors",
+      "functional": [
+        "f.mail",
+        "f.calendar",
+        "f.tasks",
+        "f.contacts",
+        "f.drive",
+        "f.moments"
+      ],
+      "technical": [
+        "t.connclients",
+        "t.web",
+        "t.metrics",
+        "t.redis",
+        "t.scheduler"
+      ]
+    },
+    {
+      "adr": 415,
+      "date": "2026-12-10",
+      "theme": "memory",
+      "functional": [
+        "f.memory",
+        "f.chat",
+        "f.activity"
+      ],
+      "technical": [
+        "t.postgres",
+        "t.scheduler",
+        "t.promptsys",
+        "t.llmfactory",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 416,
+      "date": "2026-12-10",
+      "theme": "memory",
+      "functional": [
+        "f.memory",
+        "f.chat",
+        "f.privacy"
+      ],
+      "technical": [
+        "t.postgres",
+        "t.scheduler",
+        "t.fastapi",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 417,
+      "date": "2026-12-10",
+      "theme": "memory",
+      "functional": [
+        "f.memory",
+        "f.chat",
+        "f.discussions"
+      ],
+      "technical": [
+        "t.postgres",
+        "t.embeddings",
+        "t.toolsys",
+        "t.promptsys",
+        "t.response",
+        "t.react",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 418,
+      "date": "2026-12-11",
+      "theme": "trust",
+      "functional": [
+        "f.hitl",
+        "f.provenance",
+        "f.privacy"
+      ],
+      "technical": [
+        "t.hitl",
+        "t.registers",
+        "t.postgres",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 419,
+      "date": "2026-12-11",
+      "theme": "security",
+      "functional": [
+        "f.security",
+        "f.privacy"
+      ],
+      "technical": [
+        "t.bff",
+        "t.postgres",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 420,
+      "date": "2026-12-11",
+      "theme": "platform",
+      "functional": [
+        "f.external_access",
+        "f.hitl",
+        "f.chat"
+      ],
+      "technical": [
+        "t.external_access",
+        "t.hitl",
+        "t.registers",
+        "t.redis",
+        "t.postgres",
+        "t.web"
+      ]
+    },
+    {
+      "adr": 421,
+      "date": "2026-12-11",
+      "theme": "experience",
+      "functional": [
+        "f.chat",
+        "f.mcp",
+        "f.web"
+      ],
+      "technical": [
+        "t.response",
+        "t.dataregistry",
+        "t.promptsys",
+        "t.mcp",
+        "t.web"
+      ]
     }
   ]
 }

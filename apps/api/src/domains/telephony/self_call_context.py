@@ -42,6 +42,7 @@ from src.core.i18n_telephony import get_context_headings
 from src.core.time_utils import format_datetime_for_display
 from src.domains.connectors.clients.calendar_lists import read_owned_events
 from src.domains.connectors.clients.event_order import soonest_first
+from src.domains.conversations.recent_exchanges import read_recent_exchanges
 from src.domains.shared.consultation_surfaces import record_surface_consultations
 from src.domains.shared.private_sessions import SessionKind, read_sessions, render_sessions
 from src.domains.telephony.budget import fit_lines, token_count
@@ -188,7 +189,7 @@ async def _fetch_recent_exchanges(
     language: str,
     conversation_id: UUID | None = None,
 ) -> list[str]:
-    """The last few visible exchanges, oldest first, through the repository.
+    """The last few visible exchanges, oldest first, through the one door that reads them.
 
     An assistant answer is often an HTML card or Markdown: the voice reads its
     WORDS, flattened by the caller's own flattener, never its markup. Each line
@@ -196,29 +197,22 @@ async def _fetch_recent_exchanges(
     the agenda and reminders sections use (lot 17): a call days after the chat
     must not hear « the dentist tomorrow » as tomorrow.
     """
-    from src.domains.conversations.repository import ConversationRepository
-    from src.infrastructure.cache.conversation_cache import get_conversation_id_cached
-    from src.infrastructure.database.session import get_db_context
-
-    if conversation_id is None:
-        cached = await get_conversation_id_cached(user_id)
-        conversation_id = UUID(cached) if cached is not None else None
-    if conversation_id is None:
-        return []
-    async with get_db_context() as db:
-        rows = await ConversationRepository(db).get_messages_for_conversation(
-            UUID(str(conversation_id)), limit=_RECENT_EXCHANGES_MAX, order_desc=True
+    exchanges = await read_recent_exchanges(
+        user_id,
+        flatten=flatten,
+        limit=_RECENT_EXCHANGES_MAX,
+        max_chars=_RECENT_EXCHANGE_MAX_CHARS,
+        conversation_id=conversation_id,
+    )
+    return [
+        (
+            f"[{format_datetime_for_display(exchange.written_at, timezone, language)}] "
+            if exchange.written_at
+            else ""
         )
-    lines: list[str] = []
-    for row in reversed(list(rows)):
-        content = " ".join(flatten(str(getattr(row, "content", "") or "")).split())
-        if content:
-            written = getattr(row, "created_at", None)
-            stamp = (
-                f"[{format_datetime_for_display(written, timezone, language)}] " if written else ""
-            )
-            lines.append(f"{stamp}{row.role}: {content[:_RECENT_EXCHANGE_MAX_CHARS]}")
-    return lines
+        + f"{exchange.role}: {exchange.text}"
+        for exchange in exchanges
+    ]
 
 
 def default_fetchers(

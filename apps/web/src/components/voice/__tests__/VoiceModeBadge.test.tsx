@@ -1,9 +1,10 @@
 /**
- * VoiceModeBadge — always in the header: greyed while hands-free mode is off
- * (a tap turns it on), an icon alone in every state, the tap-to-speak /
- * tap-to-stop transitions per state, the disabled processing state, and the
- * long press — pointer or held Space — that turns it off (with its announcement +
- * server sync).
+ * VoiceModeBadge — the chat header's microphone, always there, an icon alone.
+ * A tap speaks (a recording that ends at the first silence), a tap while it
+ * records cancels it with nothing sent; a long press — pointer or held Space —
+ * turns the wake word on or off where a phrase exists (or turns off one left
+ * on), announced and persisted. No touch is ever cancelled: the click after a
+ * finger's tap is the tap.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -27,24 +28,66 @@ import { VoiceModeBadge } from '../VoiceModeBadge';
 
 type VMHook = ReturnType<typeof useVoiceModeFn>;
 
+/** At rest in French: the wake word off, its phrase available for the language. */
 function vm(over: Partial<VMHook> = {}) {
   return {
-    isEnabled: true,
-    state: 'listening' as VMHook['state'],
+    isEnabled: false,
+    state: 'idle' as VMHook['state'],
     isRecording: false,
     isProcessing: false,
     isSpeaking: false,
-    isListening: true,
-    wakeWordState: 'listening' as VMHook['wakeWordState'],
-    wakePhrase: 'Dis LIA',
+    isListening: false,
+    wakeWordState: 'idle' as VMHook['wakeWordState'],
+    wakePhrase: null,
     stopWord: null,
     enable: vi.fn(),
     disable: vi.fn(),
     startRecording: vi.fn().mockResolvedValue(undefined),
     stopRecording: vi.fn(),
+    cancelRecording: vi.fn(),
     isSupported: true,
     ...over,
   };
+}
+
+/** The wake word on and listening for its phrase. */
+const LISTENING: Partial<VMHook> = {
+  isEnabled: true,
+  state: 'listening',
+  isListening: true,
+  wakeWordState: 'listening',
+  wakePhrase: 'Dis LIA',
+};
+
+/** A language with no phrase yet: the wake word is unavailable. */
+const NO_PHRASE: Partial<VMHook> = { wakeWordState: 'unavailable' };
+
+/** Recording, from a tap or the phrase. */
+const RECORDING: Partial<VMHook> = { state: 'recording', isRecording: true };
+
+/** A finger's tap as a phone reports it; each touch event says whether it was cancelled. */
+function fingerTap(badge: HTMLElement): { touchStart: boolean; touchEnd: boolean } {
+  const touchStart = fireEvent.touchStart(badge, { touches: [{ clientX: 0, clientY: 0 }] });
+  fireEvent.pointerDown(badge, { button: 0, pointerType: 'touch' });
+  fireEvent.pointerUp(badge, { button: 0, pointerType: 'touch' });
+  const touchEnd = fireEvent.touchEnd(badge, { touches: [] });
+  fireEvent.click(badge);
+  return { touchStart, touchEnd };
+}
+
+/** Holds a press for `ms` (fake timers), then releases it and lets the click follow. */
+function holdPointer(badge: HTMLElement, ms: number, pointerType = 'mouse'): void {
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(badge, { button: 0, pointerType });
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+    fireEvent.pointerUp(badge, { button: 0, pointerType });
+    fireEvent.click(badge);
+  } finally {
+    vi.useRealTimers();
+  }
 }
 
 beforeEach(() => {
@@ -54,27 +97,126 @@ beforeEach(() => {
   useVoiceMode.mockReturnValue(vm());
 });
 
-describe('VoiceModeBadge', () => {
-  it('stays in the header while hands-free mode is off, named by what a tap does', () => {
-    useVoiceMode.mockReturnValue(vm({ isEnabled: false, state: 'idle', isListening: false }));
+describe('VoiceModeBadge — a tap speaks', () => {
+  it('stays in the header at rest, grey, named by what a tap does', () => {
     renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    const badge = screen.getByRole('button', { name: 'chat.voice_mode.enable' });
+    const badge = screen.getByRole('button', { name: 'chat.voice_mode.click_to_speak' });
     expect(badge).toBeEnabled();
     expect(badge).toHaveAttribute('aria-pressed', 'false');
-    // Nothing to turn off yet, so the tooltip names the tap alone.
-    expect(badge).toHaveAttribute('title', 'chat.voice_mode.enable');
+    expect(badge.textContent).toBe('');
+    // What a tap does, then what a long press does.
+    expect(badge).toHaveAttribute(
+      'title',
+      'chat.voice_mode.click_to_speak\nchat.voice_mode.hold_to_enable_wake_word'
+    );
+    expect(badge).toHaveAccessibleDescription('chat.voice_mode.hold_to_enable_wake_word');
   });
 
-  it('a tap while off turns hands-free mode on and persists it', async () => {
+  it('a tap at rest starts a recording, and changes no preference', async () => {
+    const startRecording = vi.fn().mockResolvedValue(undefined);
     const enable = vi.fn();
-    useVoiceMode.mockReturnValue(
-      vm({ isEnabled: false, state: 'idle', isListening: false, enable })
-    );
+    useVoiceMode.mockReturnValue(vm({ startRecording, enable }));
     const { user } = renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: 'chat.voice_mode.enable' }));
+    await user.click(screen.getByRole('button', { name: 'chat.voice_mode.click_to_speak' }));
+    expect(startRecording).toHaveBeenCalledTimes(1);
+    expect(enable).not.toHaveBeenCalled();
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('a finger starts it: no touch is cancelled, so the click after the tap arrives', () => {
+    const startRecording = vi.fn().mockResolvedValue(undefined);
+    useVoiceMode.mockReturnValue(vm({ startRecording }));
+    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    // `fireEvent` answers false when a handler called preventDefault(): a
+    // cancelled touchend is what swallowed every tap on phones (2026-12-06).
+    expect(fingerTap(screen.getByRole('button'))).toEqual({ touchStart: true, touchEnd: true });
+    expect(startRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tap while the wake word listens speaks now, without the phrase', async () => {
+    const startRecording = vi.fn().mockResolvedValue(undefined);
+    const disable = vi.fn();
+    useVoiceMode.mockReturnValue(vm({ ...LISTENING, startRecording, disable }));
+    const { user } = renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    const badge = screen.getByRole('button', { name: 'chat.voice_mode.click_to_speak' });
+    expect(badge).toHaveAccessibleDescription(
+      'chat.voice_mode.hint_listening chat.voice_mode.hold_to_disable_wake_word'
+    );
+    await user.click(badge);
+    expect(startRecording).toHaveBeenCalledTimes(1);
+    expect(disable).not.toHaveBeenCalled();
+  });
+
+  it('names the stop command beside the phrase when the model ships it', () => {
+    useVoiceMode.mockReturnValue(vm({ ...LISTENING, stopWord: 'LIA, stop' }));
+    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    expect(screen.getByRole('button')).toHaveAccessibleDescription(
+      'chat.voice_mode.hint_listening_stop chat.voice_mode.hold_to_disable_wake_word'
+    );
+  });
+
+  it('a tap while recording cancels it: nothing sent, nothing turned off', async () => {
+    const cancelRecording = vi.fn();
+    const stopRecording = vi.fn();
+    const disable = vi.fn();
+    useVoiceMode.mockReturnValue(vm({ ...RECORDING, cancelRecording, stopRecording, disable }));
+    const { user } = renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    const badge = screen.getByRole('button', { name: 'chat.voice_mode.click_to_cancel' });
+    expect(badge).toHaveAttribute('aria-pressed', 'true');
+    expect(badge).toHaveAccessibleDescription('chat.voice_mode.hint_recording');
+    await user.click(badge);
+    expect(cancelRecording).toHaveBeenCalledTimes(1);
+    expect(stopRecording).not.toHaveBeenCalled();
+    expect(disable).not.toHaveBeenCalled();
+  });
+
+  it('a finger cancels it too', () => {
+    const cancelRecording = vi.fn();
+    useVoiceMode.mockReturnValue(vm({ ...RECORDING, cancelRecording }));
+    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    expect(fingerTap(screen.getByRole('button'))).toEqual({ touchStart: true, touchEnd: true });
+    expect(cancelRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the badge while the words are transcribed', () => {
+    useVoiceMode.mockReturnValue(vm({ state: 'processing', isProcessing: true }));
+    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'chat.voice_mode.processing' })).toBeDisabled();
+  });
+
+  it('tells speaking from listening by its icon, now that no label does', () => {
+    useVoiceMode.mockReturnValue(vm({ ...LISTENING, state: 'speaking', isSpeaking: true }));
+    const { container, unmount } = renderWithProviders(
+      <VoiceModeBadge onTranscription={vi.fn()} />
+    );
+    const speakingIcon = container.querySelector('svg')?.getAttribute('class');
+    unmount();
+    useVoiceMode.mockReturnValue(vm(LISTENING));
+    const listening = renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    const listeningIcon = listening.container.querySelector('svg')?.getAttribute('class');
+    expect(speakingIcon).toBeTruthy();
+    expect(speakingIcon).not.toBe(listeningIcon);
+  });
+
+  it('shows the initializing state while the wake-word model loads', () => {
+    useVoiceMode.mockReturnValue(vm({ ...LISTENING, wakeWordState: 'loading', wakePhrase: null }));
+    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    expect(screen.getByRole('button')).toHaveAccessibleDescription(
+      'chat.voice_mode.badge_initializing chat.voice_mode.hold_to_disable_wake_word'
+    );
+  });
+});
+
+describe('VoiceModeBadge — a long press turns the wake word on or off', () => {
+  it('turns it on, announced and persisted, and the click that follows is no tap', () => {
+    const enable = vi.fn();
+    const startRecording = vi.fn().mockResolvedValue(undefined);
+    useVoiceMode.mockReturnValue(vm({ enable, startRecording }));
+    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    holdPointer(screen.getByRole('button'), 500);
     expect(enable).toHaveBeenCalledTimes(1);
-    // Announced beside the badge, never toasted: a toast stacks over the badge
-    // and would swallow the next click (the one that turns the mode back on).
+    expect(startRecording).not.toHaveBeenCalled();
+    // Announced beside the badge, never toasted: a toast stacks over the badge.
     expect(screen.getByRole('status')).toHaveTextContent('settings.voice_mode.enabled_success');
     expect(toast.success).not.toHaveBeenCalled();
     expect(patch).toHaveBeenCalledWith('/auth/me/voice-mode-preference', {
@@ -82,110 +224,94 @@ describe('VoiceModeBadge', () => {
     });
   });
 
-  it('a long press while off never turns anything off — its release turns it on', () => {
-    const enable = vi.fn();
+  it('turns it off where it listens, announced and persisted', () => {
     const disable = vi.fn();
-    useVoiceMode.mockReturnValue(
-      vm({ isEnabled: false, state: 'idle', isListening: false, enable, disable })
-    );
+    useVoiceMode.mockReturnValue(vm({ ...LISTENING, disable }));
+    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    holdPointer(screen.getByRole('button'), 500, 'touch');
+    expect(disable).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('settings.voice_mode.disabled_success');
+    expect(patch).toHaveBeenCalledWith('/auth/me/voice-mode-preference', {
+      voice_mode_enabled: false,
+    });
+  });
+
+  it('a held finger asks for no context menu', () => {
+    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    expect(fireEvent.contextMenu(screen.getByRole('button'))).toBe(false);
+  });
+
+  it('a press released before the threshold is a tap', () => {
+    const enable = vi.fn();
+    const startRecording = vi.fn().mockResolvedValue(undefined);
+    useVoiceMode.mockReturnValue(vm({ enable, startRecording }));
     renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
     const badge = screen.getByRole('button');
     vi.useFakeTimers();
     try {
-      fireEvent.mouseDown(badge);
+      fireEvent.pointerDown(badge, { button: 0, pointerType: 'mouse' });
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      fireEvent.pointerUp(badge, { button: 0, pointerType: 'mouse' });
+      fireEvent.click(badge);
+      // Nothing left armed fires later.
       act(() => {
         vi.advanceTimersByTime(500);
       });
-      fireEvent.mouseUp(badge);
-      fireEvent.click(badge);
     } finally {
       vi.useRealTimers();
     }
-    expect(disable).not.toHaveBeenCalled();
-    expect(enable).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows an icon alone in every state — the words ride the accessible name', () => {
-    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    const badge = screen.getByRole('button', { name: 'chat.voice_mode.hint_listening' });
-    expect(badge.textContent).toBe('');
-  });
-
-  it('tells how to turn the mode off in its tooltip while it is on', () => {
-    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    expect(screen.getByRole('button')).toHaveAttribute(
-      'title',
-      'chat.voice_mode.hint_listening\nchat.voice_mode.hold_to_disable'
-    );
-  });
-
-  it('tells speaking from listening by its icon, now that no label does', () => {
-    useVoiceMode.mockReturnValue(vm({ state: 'speaking', isSpeaking: true, isListening: false }));
-    const { container, unmount } = renderWithProviders(
-      <VoiceModeBadge onTranscription={vi.fn()} />
-    );
-    const speakingIcon = container.querySelector('svg')?.getAttribute('class');
-    unmount();
-    useVoiceMode.mockReturnValue(vm());
-    const listening = renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    const listeningIcon = listening.container.querySelector('svg')?.getAttribute('class');
-    expect(speakingIcon).toBeTruthy();
-    expect(speakingIcon).not.toBe(listeningIcon);
-  });
-
-  it('starts recording on a tap while listening', async () => {
-    const startRecording = vi.fn().mockResolvedValue(undefined);
-    useVoiceMode.mockReturnValue(vm({ state: 'listening', startRecording }));
-    const { user } = renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: 'chat.voice_mode.hint_listening' }));
+    expect(enable).not.toHaveBeenCalled();
     expect(startRecording).toHaveBeenCalledTimes(1);
   });
 
-  it('names the stop command beside the phrase when the model ships it', () => {
-    useVoiceMode.mockReturnValue(vm({ stopWord: 'LIA, stop' }));
-    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    expect(
-      screen.getByRole('button', { name: 'chat.voice_mode.hint_listening_stop' })
-    ).toBeInTheDocument();
-  });
-
-  it('stops recording on a tap while recording', async () => {
-    const stopRecording = vi.fn();
-    useVoiceMode.mockReturnValue(vm({ state: 'recording', isRecording: true, stopRecording }));
-    const { user } = renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: 'chat.voice_mode.click_to_stop' }));
-    expect(stopRecording).toHaveBeenCalledTimes(1);
-  });
-
-  it('disables the badge while processing', () => {
-    useVoiceMode.mockReturnValue(vm({ state: 'processing', isProcessing: true }));
-    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'chat.voice_mode.processing' })).toBeDisabled();
-  });
-
-  it('turns hands-free mode off on a long press', () => {
-    const disable = vi.fn();
-    useVoiceMode.mockReturnValue(vm({ state: 'listening', disable }));
+  it.each([
+    ['the pointer leaves the badge', (badge: HTMLElement) => fireEvent.pointerLeave(badge)],
+    [
+      'the browser takes the pointer (a scroll)',
+      (badge: HTMLElement) => fireEvent.pointerCancel(badge),
+    ],
+    ['the badge loses the focus', (badge: HTMLElement) => fireEvent.blur(badge)],
+  ])('is cancelled when %s', (_why, interrupt) => {
+    const enable = vi.fn();
+    useVoiceMode.mockReturnValue(vm({ enable }));
     renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
     const badge = screen.getByRole('button');
     vi.useFakeTimers();
     try {
-      fireEvent.mouseDown(badge);
+      fireEvent.pointerDown(badge, { button: 0, pointerType: 'touch' });
+      interrupt(badge);
       act(() => {
         vi.advanceTimersByTime(500);
       });
     } finally {
       vi.useRealTimers();
     }
-    expect(disable).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('status')).toHaveTextContent('settings.voice_mode.disabled_success');
-    expect(toast.success).not.toHaveBeenCalled();
+    expect(enable).not.toHaveBeenCalled();
+  });
+
+  it('a secondary button never arms it', () => {
+    const enable = vi.fn();
+    useVoiceMode.mockReturnValue(vm({ enable }));
+    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
+    const badge = screen.getByRole('button');
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(badge, { button: 2, pointerType: 'mouse' });
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(enable).not.toHaveBeenCalled();
   });
 
   it('holding Space is the keyboard long press, and its release is no tap', () => {
-    const disable = vi.fn();
+    const enable = vi.fn();
     const startRecording = vi.fn().mockResolvedValue(undefined);
-    useVoiceMode.mockReturnValue(vm({ state: 'listening', disable, startRecording }));
+    useVoiceMode.mockReturnValue(vm({ enable, startRecording }));
     renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
     const badge = screen.getByRole('button');
     vi.useFakeTimers();
@@ -200,14 +326,14 @@ describe('VoiceModeBadge', () => {
     } finally {
       vi.useRealTimers();
     }
-    expect(disable).toHaveBeenCalledTimes(1);
+    expect(enable).toHaveBeenCalledTimes(1);
     expect(startRecording).not.toHaveBeenCalled();
   });
 
   it('a short Space press stays a tap', () => {
-    const disable = vi.fn();
+    const enable = vi.fn();
     const startRecording = vi.fn().mockResolvedValue(undefined);
-    useVoiceMode.mockReturnValue(vm({ state: 'listening', disable, startRecording }));
+    useVoiceMode.mockReturnValue(vm({ enable, startRecording }));
     renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
     const badge = screen.getByRole('button');
     vi.useFakeTimers();
@@ -218,134 +344,54 @@ describe('VoiceModeBadge', () => {
       });
       fireEvent.keyUp(badge, { key: ' ' });
       fireEvent.click(badge);
-      act(() => {
-        vi.advanceTimersByTime(500);
-      });
     } finally {
       vi.useRealTimers();
     }
-    expect(disable).not.toHaveBeenCalled();
+    expect(enable).not.toHaveBeenCalled();
     expect(startRecording).toHaveBeenCalledTimes(1);
   });
 
-  it('a held Space abandoned by a blur never fires', () => {
+  it('is never armed while a recording runs: holding it only cancels at release', () => {
     const disable = vi.fn();
-    useVoiceMode.mockReturnValue(vm({ state: 'listening', disable }));
+    const cancelRecording = vi.fn();
+    useVoiceMode.mockReturnValue(vm({ ...LISTENING, ...RECORDING, disable, cancelRecording }));
     renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    const badge = screen.getByRole('button');
-    vi.useFakeTimers();
-    try {
-      fireEvent.keyDown(badge, { key: ' ' });
-      fireEvent.blur(badge);
-      act(() => {
-        vi.advanceTimersByTime(500);
-      });
-    } finally {
-      vi.useRealTimers();
-    }
+    holdPointer(screen.getByRole('button'), 800);
     expect(disable).not.toHaveBeenCalled();
+    expect(cancelRecording).toHaveBeenCalledTimes(1);
   });
 
-  it('persists the preference server-side after a long press', async () => {
-    useVoiceMode.mockReturnValue(vm({ state: 'listening' }));
+  it('where no phrase exists it is not offered: holding it is a tap', () => {
+    const enable = vi.fn();
+    const startRecording = vi.fn().mockResolvedValue(undefined);
+    useVoiceMode.mockReturnValue(vm({ ...NO_PHRASE, enable, startRecording }));
     renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    vi.useFakeTimers();
-    try {
-      fireEvent.mouseDown(screen.getByRole('button'));
-      act(() => {
-        vi.advanceTimersByTime(500);
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(patch).toHaveBeenCalledWith('/auth/me/voice-mode-preference', {
-      voice_mode_enabled: false,
-    });
+    const badge = screen.getByRole('button', { name: 'chat.voice_mode.click_to_speak' });
+    expect(badge).toHaveAttribute('title', 'chat.voice_mode.click_to_speak');
+    expect(badge).not.toHaveAttribute('aria-describedby');
+    expect(fireEvent.contextMenu(badge)).toBe(true);
+    holdPointer(badge, 800);
+    expect(enable).not.toHaveBeenCalled();
+    expect(startRecording).toHaveBeenCalledTimes(1);
   });
 
-  it('a press released before the threshold never toggles', () => {
+  it('where no phrase exists, it still turns off a preference left on', () => {
     const disable = vi.fn();
-    useVoiceMode.mockReturnValue(vm({ state: 'listening', disable }));
+    useVoiceMode.mockReturnValue(
+      vm({ ...NO_PHRASE, isEnabled: true, state: 'listening', isListening: true, disable })
+    );
     renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    const badge = screen.getByRole('button');
-    vi.useFakeTimers();
-    try {
-      fireEvent.mouseDown(badge);
-      act(() => {
-        vi.advanceTimersByTime(200);
-      });
-      fireEvent.mouseUp(badge);
-      act(() => {
-        vi.advanceTimersByTime(500);
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(disable).not.toHaveBeenCalled();
+    // Nothing listens: the badge stays grey, and says what a long press does.
+    const badge = screen.getByRole('button', { name: 'chat.voice_mode.click_to_speak' });
+    expect(badge).toHaveAccessibleDescription('chat.voice_mode.hold_to_disable_wake_word');
+    holdPointer(badge, 500);
+    expect(disable).toHaveBeenCalledTimes(1);
   });
+});
 
-  it('cancels the long press when the pointer leaves the badge', () => {
-    const disable = vi.fn();
-    useVoiceMode.mockReturnValue(vm({ state: 'listening', disable }));
-    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    const badge = screen.getByRole('button');
-    vi.useFakeTimers();
-    try {
-      fireEvent.mouseDown(badge);
-      fireEvent.mouseLeave(badge);
-      act(() => {
-        vi.advanceTimersByTime(500);
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(disable).not.toHaveBeenCalled();
-  });
-
-  it('a touch press is cancellable too and suppresses the native selection', () => {
-    const disable = vi.fn();
-    useVoiceMode.mockReturnValue(vm({ state: 'listening', disable }));
-    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    const badge = screen.getByRole('button');
-    vi.useFakeTimers();
-    try {
-      fireEvent.touchStart(badge, { touches: [{ clientX: 0, clientY: 0 }] });
-      fireEvent.touchEnd(badge, { touches: [] });
-      act(() => {
-        vi.advanceTimersByTime(500);
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(disable).not.toHaveBeenCalled();
-  });
-
-  it('hints to hold while speaking instead of interrupting', async () => {
-    useVoiceMode.mockReturnValue(vm({ state: 'speaking', isSpeaking: true }));
-    const { user } = renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    await user.click(screen.getByRole('button', { name: 'chat.voice_mode.speaking' }));
-    expect(toast.info).toHaveBeenCalledWith('chat.voice_mode.hold_to_disable');
-  });
-
-  it('shows the initializing state while the wake-word model loads', () => {
-    useVoiceMode.mockReturnValue(vm({ wakeWordState: 'loading', wakePhrase: null }));
-    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'chat.voice_mode.badge_initializing' })).toBeTruthy();
-  });
-
-  it.each(['unavailable', 'idle'] as const)(
-    'offers tap-to-speak, never a permanent « initializing », when the wake word is %s',
-    wakeWordState => {
-      // No model for the language, no runtime, a refused or borrowed
-      // microphone: voice still works tap-to-speak.
-      useVoiceMode.mockReturnValue(vm({ wakeWordState, wakePhrase: null }));
-      renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
-      expect(screen.getByRole('button', { name: 'chat.voice_mode.click_to_speak' })).toBeTruthy();
-    }
-  );
-
+describe('VoiceModeBadge — what cannot be pressed', () => {
   it.each([true, false])(
-    'is disabled and says why when the browser cannot capture (mode on: %s)',
+    'is disabled and says why when the browser cannot capture (wake word on: %s)',
     isEnabled => {
       useVoiceMode.mockReturnValue(vm({ isSupported: false, isEnabled }));
       renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
@@ -355,11 +401,14 @@ describe('VoiceModeBadge', () => {
     }
   );
 
-  it.each([true, false])('is disabled when the caller disables it (mode on: %s)', isEnabled => {
-    useVoiceMode.mockReturnValue(vm({ isEnabled, state: isEnabled ? 'listening' : 'idle' }));
-    renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} disabled />);
-    expect(screen.getByRole('button')).toBeDisabled();
-  });
+  it.each([true, false])(
+    'is disabled when the caller disables it (wake word on: %s)',
+    isEnabled => {
+      useVoiceMode.mockReturnValue(vm(isEnabled ? LISTENING : {}));
+      renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} disabled />);
+      expect(screen.getByRole('button')).toBeDisabled();
+    }
+  );
 });
 
 /**
@@ -383,7 +432,6 @@ describe('VoiceModeBadge — error surfacing', () => {
     ['Connection closed', 'chat.voice_mode.error_connection'],
     ['boom', 'chat.voice_mode.error_generic'],
   ])('%s → %s', (message, expected) => {
-    useVoiceMode.mockReturnValue(vm());
     renderWithProviders(<VoiceModeBadge onTranscription={vi.fn()} />);
     raise(new Error(message));
     expect(toast.error).toHaveBeenCalledWith(expected);

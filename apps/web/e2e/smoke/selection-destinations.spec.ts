@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
+import { memoryLifetimeRoutes } from '../fixtures/settings-surfaces';
 import type { CreationProposal } from '../../src/lib/selection-assist/contracts';
 
 const SOURCE =
@@ -156,6 +157,7 @@ const ROUTES: MockRoute[] = [
     },
   },
   { url: '**/api/v1/memories/categories', method: 'GET', json: { categories: [] } },
+  ...memoryLifetimeRoutes,
   { url: '**/api/v1/reminders/detail*', method: 'GET', json: { reminders: [], total: 0 } },
   {
     url: '**/api/v1/workboard/tickets*',

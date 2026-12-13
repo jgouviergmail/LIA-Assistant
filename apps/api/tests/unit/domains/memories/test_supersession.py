@@ -150,11 +150,12 @@ class TestInvalidatedPurge:
 
 @pytest.mark.unit
 class TestSupersessionGuards:
-    """Structural guards (defense in depth over the callers' checks):
-    a pinned fact is user-locked, an already-invalidated fact is a stale
-    write — both are contract breaches, loud by design."""
+    """Structural guards (defense in depth over the callers' checks): an
+    already-invalidated fact is a stale write, a contract breach, loud by design.
+    A pinned fact is maintained like any other: the pin protects it from
+    forgetting and from nothing else (ADR-405)."""
 
-    async def test_pinned_memory_cannot_be_invalidated(self):
+    async def test_a_pinned_memory_is_invalidated(self):
         repo = MagicMock()
         repo.update = AsyncMock()
         with patch("src.domains.memories.service.MemoryRepository", return_value=repo):
@@ -162,23 +163,37 @@ class TestSupersessionGuards:
             memory = _memory()
             memory.pinned = True
 
-            with pytest.raises(ValueError, match="pinned"):
-                await service.invalidate_memory(memory)
+            await service.invalidate_memory(memory)
 
-        repo.update.assert_not_awaited()
+        assert memory.invalidated_at is not None
+        repo.update.assert_awaited_once_with(memory)
 
-    async def test_pinned_memory_cannot_be_superseded(self):
+    async def test_a_pinned_memory_is_superseded_and_keeps_its_pin(self):
+        async def persist(row: Memory) -> Memory:
+            row.id = uuid4()
+            return row
+
         repo = MagicMock()
-        repo.create = AsyncMock()
-        with patch("src.domains.memories.service.MemoryRepository", return_value=repo):
+        repo.create = AsyncMock(side_effect=persist)
+        repo.update = AsyncMock()
+        with (
+            patch("src.domains.memories.service.MemoryRepository", return_value=repo),
+            patch(
+                "src.domains.memories.service._generate_dual_embeddings",
+                new=AsyncMock(return_value=(None, None)),
+            ),
+        ):
             service = MemoryService(MagicMock())
             memory = _memory()
             memory.pinned = True
 
-            with pytest.raises(ValueError, match="pinned"):
-                await service.supersede_with_update(memory=memory, content="x")
+            successor = await service.supersede_with_update(
+                memory=memory, content="il habite à Lyon"
+            )
 
-        repo.create.assert_not_awaited()
+        assert successor.pinned is True
+        assert memory.invalidated_at is not None
+        assert memory.superseded_by_id == successor.id
 
     async def test_already_invalidated_memory_cannot_be_superseded_again(self):
         from datetime import UTC

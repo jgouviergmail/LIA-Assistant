@@ -62,6 +62,8 @@ export const CAPABILITY_ORDER: readonly { key: string; ring: 'inner' | 'outer' }
   { key: 'channels', ring: 'outer' },
   // ntfy (ADR-391): another way LIA reaches the person, beside the channels.
   { key: 'ntfy', ring: 'outer' },
+  // External access (spec 2026-11-29): the person's own devices, by a personal key.
+  { key: 'external_access', ring: 'outer' },
   { key: 'telephony', ring: 'outer' },
   // The live voice mode (ADR-299): a switch node beside the phone.
   { key: 'live', ring: 'outer' },

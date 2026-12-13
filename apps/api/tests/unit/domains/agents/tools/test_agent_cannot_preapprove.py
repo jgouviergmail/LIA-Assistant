@@ -85,8 +85,8 @@ class TestTheCardKnowsIt:
 
         assert routine_snapshot(before) != routine_snapshot(after)
 
-    @pytest.mark.parametrize("language", ["fr", "en", "es", "de", "it", "zh-CN"])
-    def test_switching_a_routine_on_names_what_it_confirms_for_itself(self, language: str) -> None:
+    @staticmethod
+    def _state_card(language: str, names: tuple[str, ...]) -> list[tuple[object, object]]:
         """The real card of the state command, through the renderer the chat draws."""
         from src.core.i18n_drafts import DRAFT_PREVIEW_LABELS
         from src.domains.agents.application.action_preparation import build_action_content
@@ -101,7 +101,6 @@ class TestTheCardKnowsIt:
         expected = RoutineSnapshot(
             id=uuid.uuid4(), title="Tidy", enabled=False, configuration_digest="a" * 64
         )
-        names = ("Notes", "Excalidraw")
         previous, desired = (
             RoutineStatePatch(
                 routine_state=RoutineStateValues(
@@ -117,21 +116,23 @@ class TestTheCardKnowsIt:
             previous.model_dump(mode="json"),
             desired.model_dump(mode="json"),
         )
-        labels = DRAFT_PREVIEW_LABELS[language]
-
         lines = render_application_preview(
-            draft.model_dump(mode="json"), labels, lambda value: value or ""
+            draft.model_dump(mode="json"), DRAFT_PREVIEW_LABELS[language], lambda value: value or ""
         )
+        return [(getattr(line, "label", None), getattr(line, "value", None)) for line in lines]
 
-        shown = [(getattr(line, "label", None), getattr(line, "value", None)) for line in lines]
-        assert (labels["application_routine_mcp_preapproval"], "Notes, Excalidraw") in shown
+    @pytest.mark.parametrize("language", ["fr", "en", "es", "de", "it", "zh-CN"])
+    def test_switching_a_routine_on_names_what_it_confirms_for_itself(self, language: str) -> None:
+        from src.core.i18n_drafts import DRAFT_PREVIEW_LABELS
+        from src.core.i18n_recurrence import get_recurrence_part
 
-    def test_its_card_shows_the_preapproved_servers(self) -> None:
-        from src.domains.agents.application.routine_card_rows import preapproval_rows
+        names = ("Notes", "Excalidraw")
+        listed = get_recurrence_part("list_separator", language).join(names)
+        label = DRAFT_PREVIEW_LABELS[language]["card.label.mcp_preapproval"]
+        assert (label, listed) in self._state_card(language, names)
 
-        rows = preapproval_rows(
-            ("Notes", "Excalidraw"), {"application_routine_mcp_preapproval": "L"}
-        )
+    def test_a_routine_that_confirms_nothing_for_itself_names_no_server(self) -> None:
+        from src.core.i18n_drafts import DRAFT_PREVIEW_LABELS
 
-        assert [(row.label, row.value) for row in rows] == [("L", "Notes, Excalidraw")]
-        assert preapproval_rows((), {"application_routine_mcp_preapproval": "L"}) == []
+        label = DRAFT_PREVIEW_LABELS["fr"]["card.label.mcp_preapproval"]
+        assert label not in [shown_label for shown_label, _ in self._state_card("fr", ())]

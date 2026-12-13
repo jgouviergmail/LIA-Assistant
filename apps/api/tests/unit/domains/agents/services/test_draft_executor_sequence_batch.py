@@ -87,3 +87,62 @@ class TestCancelledEntriesAreSkippedAndReported:
     async def test_a_homogeneous_batch_keeps_its_type(self) -> None:
         result, _ = await _run([_entry("confirm", "d1"), _entry("confirm", "d2")])
         assert result.draft_type == "email"
+
+
+class TestARefusalReleasesWhatTheDraftHeld:
+    """Some drafts hold something for the person's answer: a browsing act holds its page.
+
+    The executor of a confirmed draft ends that hold; a refusal must end it too, through
+    the same door — whether the draft was decided alone or among others (ADR-059 (k)).
+    """
+
+    async def _refuse(self, decision: dict[str, Any], release: AsyncMock) -> DraftExecutionResult:
+        from src.domains.agents.services.draft_executor_types import REFUSAL_RELEASES
+
+        with (
+            patch.dict(REFUSAL_RELEASES, {"browser_commitment": release}, clear=True),
+            patch.object(draft_executor, "ensure_executors_registered", lambda: None),
+            patch.object(
+                draft_executor,
+                "_execute_confirmed_draft",
+                AsyncMock(side_effect=AssertionError("a refused draft never runs")),
+            ),
+        ):
+            result = await execute_draft_if_confirmed(decision, {}, "run-1", "fr")
+        assert result is not None
+        return result
+
+    async def test_a_draft_refused_alone_releases_what_it_held(self) -> None:
+        release = AsyncMock()
+        entry = _entry("cancel", "d1", "browser_commitment")
+
+        result = await self._refuse(entry, release)
+
+        release.assert_awaited_once_with(entry["draft_content"])
+        assert result.action == "cancel" and result.success is True
+
+    async def test_a_draft_refused_among_others_releases_it_too(self) -> None:
+        release = AsyncMock()
+        refused = _entry("cancel", "d2", "browser_commitment")
+        batch = {
+            "action": DraftAction.CONFIRM_BATCH.value,
+            "batch": [_entry("cancel", "d1"), refused],
+        }
+
+        await self._refuse(batch, release)
+
+        release.assert_awaited_once_with(refused["draft_content"])
+
+    async def test_a_release_that_fails_never_fails_the_refusal(self) -> None:
+        release = AsyncMock(side_effect=RuntimeError("the browser is gone"))
+
+        result = await self._refuse(_entry("cancel", "d1", "browser_commitment"), release)
+
+        assert result.action == "cancel" and result.success is True
+
+    async def test_a_draft_that_holds_nothing_releases_nothing(self) -> None:
+        release = AsyncMock()
+
+        await self._refuse(_entry("cancel", "d1", "email"), release)
+
+        release.assert_not_awaited()

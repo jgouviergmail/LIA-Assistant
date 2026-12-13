@@ -31,7 +31,7 @@ from langgraph.errors import GraphInterrupt
 from prometheus_client import Counter, Histogram
 
 from src.core.application_interaction import pending_interaction_of
-from src.core.tool_outcome import error_code_of, explicit_success
+from src.core.tool_outcome import error_code_of, explicit_success, refusal_wait_of
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -353,7 +353,10 @@ def _record_returned_outcome(
                 duration_ms=duration_ms,
             )
     elif not succeeded:
-        logger.warning(
+        # A refusal of the tool's own window, before it ran, is a « not yet » a planned
+        # read waits through (ADR-017 amendment 2026-12-13): the decorator traced it.
+        log = logger.info if refusal_wait_of(result) is not None else logger.warning
+        log(
             "tool_returned_failure",
             tool_name=tool_name,
             agent_name=agent_name,

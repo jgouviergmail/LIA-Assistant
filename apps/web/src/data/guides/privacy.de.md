@@ -2,8 +2,8 @@
 
 > Ihre Daten. Ihr Assistent. Ihre Regeln.
 
-**Version**: 1.3
-**Datum**: 2026-11-03
+**Version**: 1.5
+**Datum**: 2026-12-11
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -51,6 +51,7 @@ LIA verarbeitet die folgenden Datenkategorien, um den Dienst und die optionalen 
 - Vom Planungssystem erzeugte Ausführungspläne
 - Ergebnisse von Aktionen der Agenten (E-Mail-Suche, Erstellung von Terminen usw.)
 - Gesprächsverlauf, der als Checkpoints in PostgreSQL gespeichert wird
+- Gesprächsarchiv: die Worte Ihrer Unterhaltungen, Ihre und die des Assistenten, über eine zurückgesetzte oder gelöschte Unterhaltung hinaus aufbewahrt, so viele Tage, wie Sie festlegen
 - Erinnerungen, Präferenzen, Dokumente und weitere Inhalte, die Sie zur Personalisierung des Assistenten bereitstellen
 
 **Verbindungsdaten für Dienste Dritter:**
@@ -58,6 +59,8 @@ LIA verarbeitet die folgenden Datenkategorien, um den Dienst und die optionalen 
 - OAuth-Zugriffs- und Aktualisierungstoken für Dienste mit OAuth, darunter Google Workspace und Microsoft 365
 - Anwendungsspezifische Passwörter oder andere Zugangsdaten für Konnektoren wie Apple iCloud sowie von Ihnen konfigurierte API-Schlüssel der Anbieter
 - Diese gespeicherten Geheimnisse werden mit Fernet verschlüsselt (AES-128-CBC mit HMAC-SHA256-Authentifizierung)
+- Die Website-Zugänge, die Sie im Tresor aufbewahren (die Website, Ihre Kennung und Ihr Passwort): Kennung und Passwort werden mit der eigenen authentifizierten Verschlüsselung des Tresors (AES-256-GCM) versiegelt, gebunden an Ihr Konto und an diesen Zugang; das Passwort wird nie wieder angezeigt, exportiert oder in ein Protokoll geschrieben, und der Server von LIA gibt es nur auf der Website ein, für die Sie es aufbewahrt haben, nach Ihrer Bestätigung oder einer von Ihnen erteilten Erlaubnis, ohne dass ein Modell es sieht
+- Der Authenticator-Schlüssel einer Website, wenn Sie ihn im Tresor aufbewahren: auf dieselbe Weise versiegelt, nie wieder angezeigt oder exportiert, dient er allein dem Server von LIA, den Code zu berechnen, den die Website nach dem Passwort verlangt; Ihr Passwort und Ihr zweiter Faktor für diese Website liegen dann am selben Ort
 
 **Daten optionaler Funktionen:**
 
@@ -123,6 +126,7 @@ Die Anwendungssitzung verwendet ein HttpOnly-Cookie. Langfristige Zugangsdaten f
 **Verschlüsselung sensibler Daten:**
 
 - Gespeicherte Konnektorzugangsdaten, Anbieter-Geheimnisse und festgelegte Standortfelder werden mit [Fernet](https://cryptography.io/en/latest/fernet/) verschlüsselt (AES-128-CBC + HMAC-SHA256-Authentifizierung)
+- Tresor-Zugänge (Kennung, Passwort und, falls aufbewahrt, Authenticator-Schlüssel einer Website) werden mit AES-256-GCM versiegelt, unter einem aus dem Schlüssel der Instanz abgeleiteten Schlüssel (HKDF-SHA256) und mit zugeordneten Daten, die jedes Siegel an Konto, Zugang und Feld binden: Ein verschobenes Siegel öffnet sich nicht
 - Passwörter werden mit bcrypt gehasht (adaptiver Kostenfaktor)
 - Der Zugriff auf die gehostete Anwendung erfolgt über HTTPS; der Schutz interner Verbindungen und von Sicherungskopien hängt von der Bereitstellung ab
 
@@ -187,6 +191,7 @@ Die Aufbewahrungsfristen richten sich nach der Art der Daten:
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
 | Benutzerkonto                                      | Persönliche Inhalte werden im Löschschritt bereinigt; der Kontodatensatz und Abrechnungsaufzeichnungen bleiben bis zum jeweils vorgesehenen Schritt der endgültigen Löschung oder zum Ablauf ihrer Aufbewahrungsfrist erhalten | Betrieb des Dienstes, Abrechnung und geltende gesetzliche Pflichten |
 | Gesprächsverlauf                                   | Bis zur Löschung durch den Benutzer oder zur Kontolöschung                                                                                                                                                                     | Kontinuität des Dienstes                                            |
+| Gesprächsarchiv                                    | Über das Zurücksetzen oder Löschen der Unterhaltung hinaus aufbewahrt, so viele Tage, wie Sie festlegen (standardmäßig 90); Sie können es ausschalten oder leeren                                                              | Gedächtnis des Gesagten                                             |
 | Verschlüsselte Konnektorzugangsdaten               | Bis zur Trennung des Dienstes oder zur Kontolöschung                                                                                                                                                                           | Zugriff auf verbundene Dienste                                      |
 | Gespeicherter Browserstandort                      | Wird bei einer Aktualisierung ersetzt und bei Deaktivierung der Speicherung gelöscht; seine Aktualität begrenzt die Nutzung                                                                                                    | Standortbezogene Anfragen ohne Standortverlauf                      |
 | Redis-Sitzungen                                    | Automatischer Ablauf gemäß den Sitzungs- und „Angemeldet bleiben“-Einstellungen                                                                                                                                                | Sicherheit                                                          |

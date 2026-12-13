@@ -154,3 +154,42 @@ proof wrote removed, the ledger restored key by key.
   `task habits:proposals:measure`, never editing a default to make a persona pass.
 - `habit_proposals_total{kind, transition}` counts every move, the chat's showings included
   (`shown_in_chat`); `habit_proposal_action_failures_total{kind, reason}` counts the refusals.
+
+## Amendment 2026-12-08 — a reaction is a thumb, or an answer typed under the notification
+
+`review_notifications` asks after twenty notifications met « no reaction », and a reaction
+was a thumb alone. Nobody gives one: none on the last hundred heartbeat notifications of the
+development instance (2026-12-08), and the production replay above already showed the rule
+holding for three active accounts of five. Three notifications in four end with a question,
+and its answer is typed in the chat — the reaction that exists, read as silence.
+
+- **The fact is stored as it happened.** When a request a person wrote themselves is about to
+  join a discussion, the turn asks what it directly follows
+  (`conversations/reply_target.latest_visible_message`, a tail read; a run's hidden rows are
+  stepped over). A heartbeat notification standing last keeps the instant
+  (`heartbeat_notifications.replied_at`, `heartbeat/engagement.note_reply`), once, conditional
+  on its owner. A routine's instruction is nobody's answer and an approval answers the card it
+  was shown: neither is asked. The mark never fails the turn it rides on.
+- **The reading applies the window.** `heartbeat/feedback_summary.read_proactive_feedback`
+  counts a notification as met with a reaction when it carries a thumb, or an answer within
+  `HEARTBEAT_REPLY_WINDOW_MINUTES` (60, a constant: nothing an operator tunes) of its sending —
+  a message written under it the next morning is the person coming back, not answering. The
+  instant stays whole, so the window can be recalibrated on the rows already written.
+- **What it does not claim.** « They wrote right under it » is a fact about the discussion,
+  never a reading of what they meant; a quick unrelated request counts. It lowers the false
+  « silent » verdicts, which is the error the rule was making, and it is the only signal
+  that needs no new gesture from anyone.
+- **The rows already sent** take their instant from the discussions that still hold them
+  (revision `5e1c8a3f9b74`), by the same reading; a discussion reset since leaves its
+  notifications unanswered rather than guessed.
+- **Read only while it can count** (same day, at the owner's request). Every message of every
+  person cost a read of their discussion, for a mark that counts only within the window. A
+  notification that leaves now opens the window for its own length (`note_replyable`, key
+  family `heartbeat:replyable`), and a message written outside every window reads nothing; a
+  cache that cannot say leaves the database to decide. **What is lost:** an answer written
+  after the window is no longer recorded, so a window recalibrated LONGER can be measured only
+  on the rows written after the change — the rows already written keep their instants, and
+  both readers already ignored a late answer.
+
+The bar (`HABITS_PROPOSAL_SILENT_MIN_NOTIFICATIONS`) and the rule itself are unchanged:
+recalibrating them is still `task habits:proposals:measure`.

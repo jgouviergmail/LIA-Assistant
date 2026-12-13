@@ -21,6 +21,7 @@ question: when a point is blocked, at most {question_max_chars} characters in th
 
 --- DYNAMIC CONTEXT (all variable data below) ---
 The person's language: {language_name}
+{owner_identity}
 
 The points the person wrote, in their words:
 {criteria}

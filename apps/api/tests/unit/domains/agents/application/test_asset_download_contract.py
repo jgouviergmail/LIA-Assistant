@@ -73,12 +73,10 @@ def test_download_preview_editor_registry_and_roundtrip_are_exact(language):
     )
     assert ApplicationActionDraftContent.model_validate(draft.model_dump(mode="json")) == draft
     labels = get_draft_preview_labels(language)
-    assert (
-        labels["application_asset_download_note"] and labels["application_field_asset_to_download"]
-    )
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
+    assert labels["application_unavailable"] not in str(rows)
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "f" * 64 not in html

@@ -2100,8 +2100,98 @@
     },
     "402": {
       "title": "News: gewählte Quellen und erfasste Kosten",
-      "summary": "News vereint deine Quellen, Themen und gespeicherten Kopien in einem Feed in deiner Sprache. Bereits passende Texte bleiben unverändert. Jede KI-Hilfe wird gewählt, ihre Zitate werden geprüft und ihre Kosten erfasst; ein unbekanntes Anbieterergebnis wird nie automatisch wiederholt. Das Budget des Kontos ist der einzige Hebel für alles, was News bezahlt, und die bezahlte Arbeit hält mit einem vollen Feed mit.",
-      "src": "310e99af5778"
+      "summary": "News vereint deine Quellen, Themen und gespeicherten Kopien in einem Feed in deiner Sprache. Bereits passende Texte bleiben unverändert. Jede KI-Hilfe wird gewählt, ihre Zitate werden geprüft und ihre Kosten erfasst; ein unbekanntes Anbieterergebnis wird nie automatisch wiederholt. Das Budget des Kontos ist der einzige Hebel für alles, was News bezahlt, und die bezahlte Arbeit hält mit einem vollen Feed mit. Ein geöffneter Artikel wird vollständig auf der Seite des Herausgebers gelesen, nie auf den Auszug des Feeds gekürzt, und eine abgelehnte Übersetzung wird von selbst erneut versucht, nur begrenzt oft.",
+      "src": "df8c99039d8c"
+    },
+    "403": {
+      "title": "Browser: Die Person übernimmt das Steuer",
+      "summary": "Bei einer Anmeldung oder einer Menschenprüfung übergibt der Agent die Seite der Person und pausiert seine Aufgabe. Eine Karte öffnet die Live-Ansicht der Seite: Sie meldet sich selbst an, und was sie tippt, wird nie protokolliert, gespeichert oder der KI gezeigt. Ist sie fertig, läuft die Aufgabe von selbst weiter. Auf Wunsch behält LIA diese Anmeldung verschlüsselt nur für diese Seite; die Einstellungen vergessen sie jederzeit.",
+      "src": "b53bad9cfb1e"
+    },
+    "404": {
+      "title": "Werkzeuge: bei Bedarf geladen oder begrenzt, je nach Modell",
+      "summary": "Für jedes KI-Modell weiß LIA jetzt, ob es seine Werkzeuge bei Bedarf laden kann und wie viele es auf einmal annimmt: bei den Anbietern nachgelesen und gemessen. Ein Modell, das bei Bedarf lädt, hat alle Werkzeuge zur Hand und liest nur die, nach denen es sucht; wo das Modell keines von beidem kann, wird der häufige Austausch mit Begründung zurückgenommen.",
+      "src": "91b16732b4b9"
+    },
+    "405": {
+      "title": "Gedächtnis: von Anfang an angeheftet, vergessen nur, wenn du es willst",
+      "summary": "Jede Erinnerung und jede Anweisung wird beim Anlegen angeheftet, ob du sie hinzufügst oder LIA sie aus einem Gespräch lernt. Das Anheften schützt nur vor dem Vergessen: LIA korrigiert weiter, führt Doppelte zusammen und nimmt zurück, was nicht mehr stimmt, angeheftet oder nicht. Löse eine Erinnerung, damit sie mit der Zeit verblasst, wenn sie ungenutzt bleibt.",
+      "src": "e56a333873e8"
+    },
+    "406": {
+      "title": "Benachrichtigungen: Du wählst, wie dich jedes Ereignis erreicht",
+      "summary": "Für jede Art von Ereignis (Erinnerungen, Routinen, empfangene SMS, Initiativen von LIA…) wählst du getrennt den Push auf deinen Geräten, die Blase in der App und das Banner. Ein gelbes Banner unter der Kopfleiste behält auf jeder Seite, was du noch nicht gelesen hast, bis du es liest oder dort öffnest, wo es geschrieben wurde. Der Assistent kann diese Einstellungen auch für dich ändern.",
+      "src": "d05583f48983"
+    },
+    "407": {
+      "title": "Interessen: wirklich neue Nachrichten und ein Wert, der deinen Reaktionen folgt",
+      "summary": "Wenn LIA dir von einem deiner Interessen erzählt, geht sie jetzt von einem datierten Artikel aus, den sie dir noch nicht erzählt hat, sagt das Wesentliche in wenigen Sätzen und schweigt, wenn es nichts Neues gibt. Alle deine Interessen kommen der Reihe nach dran, die beliebtesten etwas öfter, ohne dass ein einziges allen Platz einnimmt. Ein Daumen hoch hält den Wert eines Interesses oben, ein Daumen runter senkt ihn wirklich.",
+      "src": "4f0054a8e1e9"
+    },
+    "408": {
+      "title": "Betrieb: Die Claude-CLI handelt auf dem Server, und ihre Antwort kommt immer zurück",
+      "summary": "Ein Administrator bittet LIA im Chat, den Server anzusehen oder dort zu handeln. Was nur liest, läuft sofort; jede Aktion wartet auf deine Bestätigung, auf einer Karte mit den genauen Befehlen; manches läuft nie. Die CLI läuft auf dem Server selbst, unter Regeln, die sie nicht ändern kann, und die Antwort wird in die Diskussion geschrieben, selbst wenn die Aktion LIA neu gestartet hat.",
+      "src": "ba8bdc081f4c"
+    },
+    "410": {
+      "title": "Jede Einstellung, die LIA dich bestätigen lässt, hat ihre eigene lesbare Karte",
+      "summary": "Wenn LIA dich bat, eine Änderung an einer Einstellung zu bestätigen, zeigte die Karte rohe, unlesbare Daten. Jetzt hat jede mögliche Aktion ihre eigene Karte, mit den Worten des Bildschirms, den sie ändert: was sich ändert, von was zu was, und ein kurzer Satz für das, was keine Zeile zeigt. Ist die Aktion erledigt, gibt dir dieselbe Karte ihr Ergebnis, mit dem, was die Aktion hervorgebracht hat, etwa einer geschriebenen Zusammenfassung.",
+      "src": "613766dfa70f"
+    },
+    "411": {
+      "title": "Was eine Seite von ihrem Server ablehnt: gehalten, gesagt, nie eine Sackgasse",
+      "summary": "Eine Seite prüft, was der Server ihr schickt; lernte der Server ein neues Wort, das die Seite nicht kannte, lehnte sie die ganze Antwort ab, und niemand sah es: So blieben die Einstellungen der Diskussionen zehn Tage lang unlesbar. Jetzt wird jede Liste der Seite vor jeder Veröffentlichung an die des Servers gehalten, und eine Ablehnung, die trotzdem vorkommt, wird gezählt und gemeldet. Stammt deine Seite aus der Zeit vor einem Update, sagt LIA es dir und bietet an, sie neu zu laden, tut es aber nie an deiner Stelle.",
+      "src": "6791545a5b95"
+    },
+    "412": {
+      "title": "Wer du bist und auf welcher Seite einer Nachricht du stehst",
+      "summary": "Eine proaktive Unterhaltung stellte dir eine Mail, die du selbst verschickt hattest, so vor, als hätte ein Freund sie dir geschrieben: Nichts sagte der KI, wer du bist, und das Etikett „gesendet“ ging unterwegs verloren. Jetzt kennt LIA deinen Namen, deine Adressen und deine Nummer, und jeder Modellaufruf erklärt, was er davon erfährt; jede Mail sagt, ob sie von dir kommt, egal welches Postfach du nutzt, und jeder Termin sagt, ob du ihn organisierst. Nichts davon geht je an das, was einem anderen schreibt.",
+      "src": "ab3047cdd842"
+    },
+    "413": {
+      "title": "Composio: deine Apps werden MCP-Server",
+      "summary": "Mit deinem eigenen Composio-Schlüssel wählst du aus einem Katalog von mehr als zweitausend Apps (Gmail, Slack, Notion …) die aus, die LIA nutzen darf: Jede wird einer deiner MCP-Server, mit „Composio“ gekennzeichnet, und du wählst ihre Tools. Du kannst außerdem ein einzelnes Tool jedes Servers ausschalten, jeder Server zeigt das Symbol seines Produkts, und LIA sagt dir Bescheid, wenn ein Server ändert, was er anbietet.",
+      "src": "2c6d5842f48c"
+    },
+    "414": {
+      "title": "Nur erneut fragen, was sich geändert hat",
+      "summary": "Ein paar E-Mails nacheinander zu löschen, ließ den Bildschirm sekundenlang hängen: Nach jeder Geste fragte LIA Google erneut nach allen Zahlen ungelesener Nachrichten, Ordner für Ordner, und wartete am Ende hinter seinem eigenen Limit. Jetzt lässt eine Geste nur neu lesen, was sie verändert haben kann, dieselbe Information wird nur einmal abgefragt, und nichts wird so lange aufbewahrt, dass dir eine Änderung entginge. Eine Prüfung aller Werkzeuge bei allen Anbietern legt die nächsten Schritte fest.",
+      "src": "8a574348b128"
+    },
+    "415": {
+      "title": "Gedächtnis: Eine Erinnerung bleibt oder vergeht, und deine Anweisungen werden immer gelesen",
+      "summary": "Eine angeheftete Erinnerung bleibt; eine nicht angeheftete ist vorübergehend: Sie verblasst, sobald so viele Tage lang nichts an sie erinnert hat, wie du festlegst, und lässt sich eine Zeit lang wiederherstellen. Deine Anweisungen sind immer angeheftet, und LIA liest sie bei jedem Austausch alle, statt nur einige wiederzufinden. Schaltet der Administrator es ein, beurteilt LIA außerdem schon beim Lernen, ob etwas dauerhaft oder vorübergehend ist.",
+      "src": "47d5cc79e53c"
+    },
+    "416": {
+      "title": "Gedächtnis: Das Gesagte bleibt über seine Unterhaltung hinaus erhalten",
+      "summary": "LIA führt jetzt ein Gesprächsarchiv: jede Nachricht deiner Unterhaltungen, deine und ihre eigenen, mit Datum und Urheber. Es übersteht das Zurücksetzen ebenso wie das Löschen einer Unterhaltung und wird nach so vielen Tagen gelöscht, wie du festlegst (anfangs 90). Du kannst es im Gedächtnis-Bildschirm ausschalten oder leeren; es ist keine Tatsache, die LIA sich merkt, sondern nur das, was gesagt wurde.",
+      "src": "b8461a0d8b44"
+    },
+    "417": {
+      "title": "Gedächtnis: Das Gesagte lässt sich wiederfinden und kommt zurück, wenn du darauf zurückkommst",
+      "summary": "Die Suche im Chat und der Assistent finden einen Austausch jetzt auch dann, wenn seine Unterhaltung zurückgesetzt oder gelöscht wurde: Jedes Ergebnis nennt, wer es gesagt hat, wann und wo. Und wenn deine Nachricht einem früheren Austausch ähnelt, liest LIA bis zu drei davon erneut, mit Datum und Urheber, als das, was damals gesagt wurde, nie als feststehende Tatsache. Eine Bitte, die du wortgleich wiederholst, erhält eine neue Antwort, nicht die vom letzten Mal, und nichts davon kostet einen zusätzlichen Modellaufruf.",
+      "src": "0d53b939741e"
+    },
+    "418": {
+      "title": "Bestätigungen: Du wählst, wonach LIA nicht mehr fragt",
+      "summary": "Auf der Karte einer E-Mail, einer SMS, eines Anrufs, eines Termins, einer Aufgabe, eines Kontakts, einer Routine oder einer Erinnerung listet „Nicht mehr fragen…“ die Handlung und alle, die sie erreicht; sobald du bestätigst, fragt LIA dich vor dieser Handlung zu diesen Personen oder deinem eigenen Bereich nicht mehr. Du kannst es auch in deiner Anfrage sagen und dabei jeden Empfänger nennen; das Register bewahrt deine Worte. Ein Löschen und ein auf einer Website gesendetes Formular fragen immer. Einstellungen › Erlaubnisse listet deine Erlaubnisse, lässt dich eine hinzufügen und zieht sie sofort zurück.",
+      "src": "b0c4bc1c8ffa"
+    },
+    "419": {
+      "title": "Der Tresor: deine Website-Zugänge, versiegelt",
+      "summary": "Unter Einstellungen › Tresor bewahrst du für eine Website deine Kennung und dein Passwort auf, damit LIA sich dort anmelden kann. Auf der Anmeldeseite dieser Website fragt LIA dich mit einer Karte, ob es sich anmelden darf, dann tippt sein Server den Zugang ein: Kein Modell sieht ihn, und eine Routine tut es nur, wenn du es ihr erlaubt hast. Das Passwort wird versiegelt, sobald es aufbewahrt ist: Es wird nie wieder angezeigt, nie exportiert und nie in ein Protokoll geschrieben, und das Siegel öffnet sich nur für dein Konto und diesen Zugang. Du ersetzt oder löschst es, wann du willst; wenn du dein Konto löschst, wird dein Tresor gelöscht.",
+      "src": "639080d095f2"
+    },
+    "420": {
+      "title": "Externer Zugriff: deine Geräte sprechen im Klartext mit LIA",
+      "summary": "Ein iPhone-Kurzbefehl, den Siri startet, eine Android-App, ein ESP32 oder der Server deiner Website senden deine Nachricht als Text mit einem Schlüssel, den du unter Einstellungen › Externer Zugriff erstellst, und LIA antwortet als Text, als hättest du sie getippt. Ein Schlüssel liest nur, handelt wie in der App oder fragt auf der Stufe Vollständig nicht mehr vor den Handlungen, die du freigeben kannst; eine Löschung wartet immer in LIA. Antworten können knapp sein, und die Anleitung zeigt jedes Gerät.",
+      "src": "2f42399d95ab"
+    },
+    "421": {
+      "title": "Die Bilder und Videos eines Werkzeugs, an ihrem Platz in der Antwort",
+      "summary": "Wenn ein Werkzeug Fotos, Videos oder ein Diagramm zurückbringt (ein MCP-Server wie YouTube oder AllTrails, eine Websuche), zeigt LIA sie in seiner Antwort, neben dem, was sie veranschaulichen: Das Modell, das die Antwort schreibt, wählt, welche es zeigt, wo und in welcher Größe, vom Vorschaubild bis zur vollen Breite. Die Anzeige passt sich deinem Bildschirm an, auch dem Telefon; ein einzelnes Bild wird ganz gezeigt, ein Video öffnet sich auf seiner Website. Sie zu zeigen kostet keinen zusätzlichen Aufruf.",
+      "src": "23aae1d80ba2"
     }
   }
 }

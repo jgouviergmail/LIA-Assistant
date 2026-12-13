@@ -521,3 +521,45 @@ async def test_response_node_schedules_extraction_for_direct_user():
 
     mocks["memory"].assert_called_once()
     mocks["interest"].assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_the_response_profile_looks_up_the_people_the_turn_designates():
+    """2026-12-07: the memories that told who « my brother » is reach the response.
+
+    Found only to resolve the name, they used to be dropped before the answer.
+    """
+    import uuid
+    from contextlib import ExitStack
+
+    from src.domains.agents.analysis.resolved_references import (
+        ReferenceSource,
+        ReferenceValueKind,
+        ResolvedReferenceEntry,
+    )
+
+    entry = ResolvedReferenceEntry(
+        "my brother", "Jean", ReferenceValueKind.PERSON_NAME, ReferenceSource.MEMORY
+    )
+    state = MessagesState(
+        messages=[HumanMessage(content="Plan a dinner with my brother on Friday")],
+        agent_results={},
+        metadata={"user_id": "test-user"},
+        query_intelligence={"resolved_references": [entry.to_dict()]},
+    )
+    config = {"metadata": {"run_id": "test-run"}, "configurable": {"thread_id": "thread-1"}}
+
+    with (
+        installed_runtime_context(user_id=uuid.uuid4(), thread_id="thread-1", memory_enabled=True),
+        ExitStack() as stack,
+    ):
+        _setup_response_node_patches(stack)
+        build = stack.enter_context(
+            patch(
+                "src.domains.agents.services.response_context.build_psychological_profile",
+                AsyncMock(return_value=("PROFILE", Mock(value="neutral"), [])),
+            )
+        )
+        await response_node(state, config)
+
+    assert [call.kwargs["subjects"] for call in build.await_args_list] == [("my brother", "Jean")]

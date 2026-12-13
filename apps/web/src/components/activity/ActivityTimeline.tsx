@@ -4,8 +4,9 @@
  * ActivityTimeline — "what LIA did for you", as one chronological feed.
  *
  * The proactive subsystems (heartbeat, interests, journals, habits, open
- * loops, routines) each keep their own history; this feed is the single
- * place where their work becomes VISIBLE. Events group under local day
+ * loops, routines, and what LIA learned or let fade in its memory) each keep
+ * their own history; this feed is the single place where their work becomes
+ * VISIBLE. Events group under local day
  * headings, newest first; the chips above the feed carry the EXACT
  * per-kind totals over the window (ADR-185 — a truncated pool says so).
  *
@@ -19,10 +20,12 @@ import {
   AlertTriangle,
   Bell,
   BookOpen,
+  Brain,
   CalendarClock,
   CheckCircle2,
   CircleDot,
   History,
+  Hourglass,
   Repeat,
   Sparkles,
 } from '@/lib/icons';
@@ -54,6 +57,8 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   open_loop_created: CircleDot,
   open_loop_closed: CheckCircle2,
   scheduled_action_run: CalendarClock,
+  memory_learned: Brain,
+  memory_forgotten: Hourglass,
 };
 
 export interface ActivityTimelineProps {

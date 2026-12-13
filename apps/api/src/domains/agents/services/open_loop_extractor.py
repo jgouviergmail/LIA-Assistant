@@ -35,6 +35,8 @@ from src.domains.users.extraction_consent import snapshot_extraction_revision
 from src.infrastructure.llm.message_view import present_label, written_prefix
 from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
+from src.infrastructure.owner_identity import owner_identity_block
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 if TYPE_CHECKING:
     from src.domains.open_loops.repository import OpenLoopRepository
@@ -308,6 +310,8 @@ async def _run_extraction(
 
         system_prompt = render_system_prompt(zone=zone)
         user_prompt = load_prompt("open_loop_extraction_input").format(
+            # Who wrote decides who owes (ADR-412): told before the conversation.
+            owner_identity=owner_identity_block(await load_owner_identity(owner_id)),
             existing_loops=_format_existing_loops(existing),
             conversation_tail=_format_messages_tail(messages, zone=zone),
         )
@@ -348,6 +352,8 @@ async def _run_extraction(
             await track_proactive_tokens(
                 user_id=owner_id,
                 task_type="open_loop_extraction",
+                # The slot the statistics group by: without it the spend reads « no slot ».
+                llm_type="open_loop_extraction",
                 target_id=run_id,
                 conversation_id=None,
                 tokens_in=token_capture.tokens_in,

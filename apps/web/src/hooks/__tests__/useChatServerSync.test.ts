@@ -38,7 +38,8 @@ vi.mock('@/hooks/useNotifications', () => ({
 const toast = vi.hoisted(() => ({ info: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 
-import { proactiveToastPresentation, useChatServerSync } from '@/hooks/useChatServerSync';
+import { useChatServerSync } from '@/hooks/useChatServerSync';
+import { proactiveToastPresentation } from '@/hooks/useNotificationToasts';
 
 function options(overrides: Partial<UseChatServerSyncOptions> = {}): UseChatServerSyncOptions {
   return {
@@ -75,7 +76,11 @@ describe('useChatServerSync — notifications keep their toast and ask for a syn
 
     handlers().onReminder?.('<p>Appeler Marie</p>', 'r1');
 
-    expect(toast.info).toHaveBeenCalledWith('Appeler Marie', { duration: 5000 });
+    // Keyed by what it announces: a second listener of the same notification updates it.
+    expect(toast.info).toHaveBeenCalledWith('Appeler Marie', {
+      id: 'notification:reminder:r1:',
+      duration: 5000,
+    });
     expect(requestSync).toHaveBeenCalledWith('notification');
   });
 
@@ -89,6 +94,27 @@ describe('useChatServerSync — notifications keep their toast and ask for a syn
     expect(requestSync).toHaveBeenCalledTimes(2);
   });
 
+  it('keys a toast by what it announces, so a second listener updates it rather than stack one', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options())));
+
+    handlers().onProactiveNotification?.('Du nouveau', 'target', { interest_topic: 'Jardin' });
+    handlers().onProactiveNotification?.('Du nouveau', 'target', { interest_topic: 'Jardin' });
+
+    const ids = toast.info.mock.calls.map(call => (call[1] as { id?: string } | undefined)?.id);
+    expect(ids).toEqual(['notification:proactive:target', 'notification:proactive:target']);
+  });
+
+  it('a notification whose toast the person switched off syncs, and shows nothing', async () => {
+    await act(async () => renderHook(() => useChatServerSync(options())));
+
+    handlers().onReminder?.('<p>Appeler Marie</p>', 'r1', undefined, false);
+    handlers().onProactiveNotification?.('Du nouveau', 't', { interest_topic: 'Jardin' }, false);
+    handlers().onScheduledAction?.('Résumé du matin', 'a1', 'Briefing', undefined, false);
+
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(requestSync).toHaveBeenCalledTimes(3);
+  });
+
   it('a relayed live turn says its sentence and syncs (ADR-301)', async () => {
     await act(async () => renderHook(() => useChatServerSync(options())));
 
@@ -96,7 +122,10 @@ describe('useChatServerSync — notifications keep their toast and ask for a syn
       event: 'live_relay',
     });
 
-    expect(toast.info).toHaveBeenCalledWith('Ta session est dans le fil', { duration: 5000 });
+    expect(toast.info).toHaveBeenCalledWith('Ta session est dans le fil', {
+      id: 'notification:proactive:t',
+      duration: 5000,
+    });
     expect(requestSync).toHaveBeenCalledWith('notification');
   });
 });

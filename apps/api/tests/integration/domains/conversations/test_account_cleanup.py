@@ -1,11 +1,13 @@
 """Account removal cannot forget a retired runtime or an unfinished file writer."""
 
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select, update
+import structlog
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -353,6 +355,16 @@ async def test_account_file_failure_survives_retry_and_blocks_hard_erasure(
         assert await db.get(Attachment, file_id) is None
 
 
+async def _unverified(engine: AsyncEngine, owner: UUID, cutoff: datetime) -> None:
+    """Make a committed account an unverified signup older than the purge's cutoff."""
+    async with AsyncSession(engine) as db:
+        user = await db.get(User, owner)
+        assert user is not None
+        user.is_active, user.is_verified = False, False
+        user.created_at = cutoff - timedelta(days=1)
+        await db.commit()
+
+
 async def test_unverified_sweep_uses_runtime_cleanup_instead_of_blind_cascade(
     async_engine: AsyncEngine,
     committed_user_ids: list[UUID],
@@ -361,17 +373,51 @@ async def test_unverified_sweep_uses_runtime_cleanup_instead_of_blind_cascade(
 ) -> None:
     owner, _, runtimes = await _account(async_engine, committed_user_ids)
     cutoff = datetime.now(UTC) - timedelta(days=1)
+    await _unverified(async_engine, owner, cutoff)
     async with AsyncSession(async_engine, expire_on_commit=False) as db:
-        user = await db.get(User, owner)
-        assert user is not None
-        user.is_active, user.is_verified = False, False
-        user.created_at = cutoff - timedelta(days=1)
-        await db.commit()
         native = ObservedCleanup(db)
         monkeypatch.setattr(cleanup_port, "_runtime_cleanup", native)
-        assert await purge_unverified_account(db, owner, cutoff)
+        with structlog.testing.capture_logs() as logs:
+            started = time.monotonic()
+            assert await purge_unverified_account(db, owner, cutoff)
+            elapsed = time.monotonic() - started
         assert set(native.runtimes) == set(runtimes)
         assert await db.get(User, owner, populate_existing=True) is None
+    # The deletion frees what dead workers left BEFORE any lock, in sessions of
+    # its own: a lock the purge held across it made that release wait for its
+    # own caller — 30 s, then skipped (production, every purged signup).
+    events = {entry["event"] for entry in logs}
+    assert "orphan_work_recovery_failed" not in events
+    assert "database_bound_reached" not in events
+    assert elapsed < settings.database_lock_timeout_ms / 1000 / 2
+
+
+async def test_unverified_purge_deletes_nothing_once_the_signup_is_verified_under_its_lock(
+    async_engine: AsyncEngine,
+    committed_user_ids: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+    external_cleanup: None,
+) -> None:
+    owner, _, _ = await _account(async_engine, committed_user_ids)
+    cutoff = datetime.now(UTC) - timedelta(days=1)
+    await _unverified(async_engine, owner, cutoff)
+    release = NativeAccountCleanup.release_orphan_work
+
+    async def verified_meanwhile(self: NativeAccountCleanup, account: UUID) -> None:
+        # The person verifies their address after the purge selected the account
+        # and before the deletion takes its lock: the eligibility it rechecks there.
+        await release(self, account)
+        async with AsyncSession(async_engine) as other:
+            # Bounded: a purge still holding the account's row would deadlock its own call.
+            await other.execute(text("SET LOCAL lock_timeout = '2s'"))
+            await other.execute(update(User).where(User.id == account).values(is_verified=True))
+            await other.commit()
+
+    monkeypatch.setattr(NativeAccountCleanup, "release_orphan_work", verified_meanwhile)
+    async with AsyncSession(async_engine, expire_on_commit=False) as db:
+        assert not await purge_unverified_account(db, owner, cutoff)
+        user = await db.get(User, owner, populate_existing=True)
+        assert user is not None and not user.is_deleted and user.is_verified
 
 
 async def test_inactive_owner_cannot_publish_a_late_skill_directory(

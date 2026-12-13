@@ -64,6 +64,7 @@ from src.domains.agents.nodes.plan_resume import held_plan_of, resume_due, resum
 from src.domains.agents.orchestration import (
     create_orchestration_plan,
 )
+from src.domains.agents.semantic.plan_proof_scope import config_with_execution_evidence
 from src.domains.agents.utils.state_cleanup import (
     cleanup_dict_by_turn_id,
     cleanup_list_by_limit,
@@ -399,6 +400,8 @@ async def _handle_execution_plan(
             return choice.ask
         # The plan bound to the item the person designated (designation_repair).
         execution_plan = choice.plan_for(execution_plan)
+        # The plan resumes from the lookups' results: it reads their proofs too.
+        config = config_with_execution_evidence(config, choice.evidence)
 
         # ====================================================================
         # FOR_EACH HITL WITH PRE-EXECUTION
@@ -476,6 +479,7 @@ async def _handle_execution_plan(
                 )
                 pre_executed_steps = ctx.get("pre_executed_steps") or {}
                 pre_exec_registry = ctx.get("pre_exec_registry") or {}
+                config = config_with_execution_evidence(config, ctx.get("pre_exec_evidence"))
                 filtered_indices = original_selection_after_approval(
                     ctx, for_each_steps_requiring_hitl
                 )
@@ -491,7 +495,7 @@ async def _handle_execution_plan(
                 # ── First pass: pre-execute providers ONCE ──
                 # BugFix 2026-01-24: Also capture pre_exec_registry to preserve
                 # parent items (e.g., events) when child steps (e.g., routes) fail
-                for_each_steps, item_counts, for_each_registry = (
+                for_each_steps, item_counts, for_each_registry, for_each_evidence = (
                     await pre_execute_for_each_providers(
                         execution_plan=execution_plan,
                         for_each_steps=for_each_steps_requiring_hitl,
@@ -503,6 +507,7 @@ async def _handle_execution_plan(
                 )
                 # A lookup narrowed by « which one? » keeps its narrowed result.
                 pre_executed_steps = {**for_each_steps, **pre_executed_steps}
+                config = config_with_execution_evidence(config, for_each_evidence)
                 pre_exec_registry = merge_registry_items(for_each_registry, pre_exec_registry)
 
                 # Note: pre_exec_registry is passed to execute_plan_parallel separately
@@ -565,6 +570,7 @@ async def _handle_execution_plan(
                             "steps": for_each_steps_requiring_hitl,
                             "pre_executed_steps": pre_executed_steps,
                             "pre_exec_registry": pre_exec_registry,
+                            "pre_exec_evidence": for_each_evidence,
                             **preview_context,
                             "total_affected": total_affected,
                             "iteration": 0,

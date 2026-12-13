@@ -21,6 +21,8 @@ direction.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -36,7 +38,7 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.fixture(scope="module", autouse=True)
-def _global_catalogue():
+def _global_catalogue() -> Iterator[AgentRegistry]:
     """`tool_is_mutation` reads declared categories off the global catalogue."""
     from src.domains.agents.telephony.catalogue_manifests import (
         TELEPHONY_AGENT_MANIFEST,
@@ -138,6 +140,44 @@ class TestLegitimatePlansAreUntouched:
         assert (
             plan_writes_without_write_intent(_plan(CONTACTS), _intelligence(mutation=False)) == []
         )
+
+
+class TestABrowsingTaskIsNoKnownWrite:
+    """ADR-059 amendment (k): what a browsing task does is decided inside it, act by act.
+
+    Measured on a real routine, 2026-12-10: « find the free slots on that site » was
+    planned on the browsing task, refused three times as a write nobody asked for, then
+    sent to a clarification — in a routine nobody answers, so the run failed before any
+    page was opened. Every act that commits the person asks inside the task itself.
+    """
+
+    def test_a_read_request_planned_on_a_browsing_task_is_not_refused(self) -> None:
+        look = _step("step_1", "browser_task_tool", "browser_agent", {"task": "find the slots"})
+
+        assert plan_writes_without_write_intent(_plan(look), _intelligence(mutation=False)) == []
+
+    def test_a_write_planned_beside_it_is_still_caught(self) -> None:
+        look = _step("step_1", "browser_task_tool", "browser_agent", {"task": "find the slots"})
+
+        offenders = plan_writes_without_write_intent(
+            _plan(look, CALL), _intelligence(mutation=False)
+        )
+
+        assert offenders == ["place_phone_call_tool"]
+
+    def test_its_plan_is_reviewed_rather_than_waved_through(self) -> None:
+        from src.domains.agents.orchestration.semantic_validator import (
+            should_trigger_semantic_validation,
+        )
+
+        look = _step("step_1", "browser_task_tool", "browser_agent", {"task": "find the slots"})
+        intelligence = replace(
+            _intelligence(mutation=False), domains=["browser"], primary_domain="browser"
+        )
+
+        assert should_trigger_semantic_validation(
+            _plan(look), "find the slots", query_intelligence=intelligence
+        ) == (True, "unknown_tool_effect")
 
 
 class TestEdgeCases:

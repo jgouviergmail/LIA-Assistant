@@ -22,6 +22,7 @@ from src.domains.agents.tasks.parameter_descriptions import (
 
 rename_task_list_catalogue_manifest = ToolManifest(
     name="rename_task_list_tool",
+    result_class="Task",
     mutation_policy="reversible",
     mutation_policy_reason=REASON_UNDONE_BY_ONE_CALL,
     agent="task_agent",
@@ -74,6 +75,7 @@ rename_task_list_catalogue_manifest = ToolManifest(
 
 move_task_catalogue_manifest = ToolManifest(
     name="move_task_tool",
+    result_class="Task",
     mutation_policy="reversible",
     mutation_policy_reason=REASON_UNDONE_BY_ONE_CALL,
     agent="task_agent",

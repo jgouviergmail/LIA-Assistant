@@ -15,10 +15,15 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import inspect as sa_inspect
 
 from src.core.config import settings
 from src.domains.agents.utils.loop_guard import compute_call_digest
+
+if TYPE_CHECKING:
+    from src.infrastructure.database.session import Base
 
 
 def args_digest(tool_name: str, args: Mapping[str, Any] | None) -> str:
@@ -51,6 +56,30 @@ def payload_digest(payload: Any) -> str:
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str
     ).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()
+
+
+def row_state_digest(row: Base) -> str:
+    """Identity of a database row's state, for a compare-and-set witness.
+
+    Every column the row's model loads with it. A column the model DEFERS is a
+    heavy derived cache (an MCP server's vector envelope, refreshed by turns),
+    never a state a person previewed: it is left out, so a witness neither
+    loads megabytes nor touches a column its read did not select.
+
+    Args:
+        row: A row loaded by the ORM.
+
+    Returns:
+        64-character hex digest of the row's loaded state.
+    """
+    deferred = {prop.key for prop in sa_inspect(type(row)).column_attrs if prop.deferred}
+    return payload_digest(
+        {
+            column.key: getattr(row, column.key)
+            for column in row.__table__.columns
+            if column.key not in deferred
+        }
+    )
 
 
 def drafts_digest(contents: Sequence[Mapping[str, Any]]) -> str:

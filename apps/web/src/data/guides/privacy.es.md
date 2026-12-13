@@ -2,8 +2,8 @@
 
 > Tus datos. Tu asistente. Tus reglas.
 
-**Versión**: 1.3
-**Fecha**: 2026-11-03
+**Versión**: 1.5
+**Fecha**: 2026-12-11
 **Licencia**: AGPL-3.0 (código abierto)
 
 ---
@@ -51,6 +51,7 @@ LIA trata las siguientes categorías de datos para prestar el servicio y las fun
 - Planes de ejecución generados por el sistema de planificación
 - Resultados de las acciones realizadas por los agentes (búsqueda de correos, creación de eventos, etc.)
 - Historial de conversaciones, guardado como checkpoints en PostgreSQL
+- Historial de intercambios: las palabras de tus conversaciones, las tuyas y las del asistente, conservadas más allá de una conversación restablecida o eliminada, durante los días que elijas
 - Recuerdos, preferencias, documentos y otros contenidos que proporcionas para personalizar el asistente
 
 **Datos de conexión a servicios de terceros:**
@@ -58,6 +59,8 @@ LIA trata las siguientes categorías de datos para prestar el servicio y las fun
 - Tokens de acceso y de renovación OAuth para los servicios que utilizan OAuth, incluidos Google Workspace y Microsoft 365
 - Contraseñas específicas de aplicación u otras credenciales para conectores como Apple iCloud, y claves API de proveedores que configures
 - Estos secretos almacenados se cifran con Fernet (AES-128-CBC con autenticación HMAC-SHA256)
+- Los accesos a sitios que guarda en la Caja fuerte (el sitio, su identificador y su contraseña): el identificador y la contraseña se sellan con el cifrado autenticado propio de la caja fuerte (AES-256-GCM), ligado a su cuenta y a ese acceso; la contraseña nunca se vuelve a mostrar, ni se exporta, ni se escribe en un registro, y el servidor de LIA solo la escribe en el sitio para el que la guardó, tras su confirmación o un permiso que usted haya dado, sin que ningún modelo la vea
+- La clave del autenticador de un sitio, si la guarda en la Caja fuerte: sellada de la misma manera, nunca se vuelve a mostrar ni se exporta, y solo sirve al servidor de LIA para calcular el código que el sitio pide tras la contraseña; su contraseña y su segundo factor para ese sitio quedan entonces en el mismo lugar
 
 **Datos de funciones opcionales:**
 
@@ -123,6 +126,7 @@ La sesión de la aplicación utiliza una cookie HttpOnly, y las credenciales de 
 **Cifrado de datos sensibles:**
 
 - Las credenciales de conectores, los secretos de proveedores y los campos de ubicación designados que se almacenan se cifran con [Fernet](https://cryptography.io/en/latest/fernet/) (AES-128-CBC + autenticación HMAC-SHA256)
+- Los accesos de la Caja fuerte (el identificador, la contraseña y, si se guarda, la clave del autenticador de un sitio) se sellan con AES-256-GCM, con una clave derivada de la de la instancia (HKDF-SHA256) y datos asociados que ligan cada sello a la cuenta, al acceso y al campo: un sello desplazado no se abre
 - Las contraseñas se protegen con hash mediante bcrypt (factor de coste adaptativo)
 - El acceso a la aplicación alojada utiliza HTTPS; la protección de las conexiones internas y las copias de seguridad depende del despliegue
 
@@ -187,6 +191,7 @@ Los períodos de conservación se definen según la naturaleza de los datos:
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Cuenta de usuario                                     | El contenido personal se purga en la fase de eliminación; el registro de la cuenta y los registros de facturación permanecen hasta la fase de borrado o el vencimiento de conservación que les corresponda | Operación del servicio, contabilidad y obligaciones legales aplicables |
 | Historial de conversaciones                           | Hasta su eliminación por el usuario o la eliminación de la cuenta                                                                                                                                          | Continuidad del servicio                                               |
+| Historial de intercambios                             | Se conserva más allá del restablecimiento o la eliminación de su conversación, durante los días que elijas (90 por defecto); puedes desactivarlo o vaciarlo                                                | Memoria de lo que se dijo                                              |
 | Credenciales cifradas de los conectores               | Hasta la desconexión del servicio o la eliminación de la cuenta                                                                                                                                            | Acceso a los servicios conectados                                      |
 | Ubicación del navegador recordada                     | Se sustituye al actualizarse y se borra cuando se desactiva su almacenamiento voluntario; su vigencia limita su uso                                                                                        | Solicitudes basadas en ubicación sin historial de ubicaciones          |
 | Sesiones Redis                                        | Caducidad automática según los ajustes de sesión y de «Recordarme»                                                                                                                                         | Seguridad                                                              |

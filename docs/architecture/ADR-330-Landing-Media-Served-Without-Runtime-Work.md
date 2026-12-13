@@ -426,6 +426,41 @@ on disk, the manifest naming each master and nothing else, no stray file),
 `ChapterIllustration.test.tsx`, `EditorialChapters.test.tsx`,
 `gallery-sections.test.tsx` (the Grafana revision read from its manifest).
 
+## Amendment 2026-12-13 — the services LIA works with, and five duels, wear their own marks
+
+Owner requests: « un nouveau chapitre qui soit dédié à la mise en avant des services les plus connus
+avec lesquels LIA peut s'interfacer soit directement (connecteurs) soit via Composio (+2000 MCP) et
+bien entendu mentionner Composio », and « ajouter Dot de OpenAI dans le comparatif et Duet de Claude ».
+
+1. **A section, not a numbered chapter**: the integrations come right after the comparison
+   (`components/landing/integrations/`, anchor `#integrations`), because every numbered chapter wears
+   the owner's infographic in six languages (amendment 2026-12-05), which cannot be produced for a
+   new one. A decorative constellation (`aria-hidden`) carries the marks on three orbits — native
+   connectors, MCP servers, Composio — moved by transform and opacity alone and still under reduced
+   motion or `data-motion="paused"`; what a reader or a screen reader gets is three cards naming
+   every service in words, the person's devices, the open standards and a note on the marks.
+2. **The marks are served by the application, never fetched from a vendor at display time**: copied
+   once on 2026-12-13 from Composio's logo service or each vendor's own site into
+   `public/integrations/v1/`, with `manifest.json` recording each file's source, size and SHA-256.
+   Composio answers a generic grid for an app it has no logo for: that answer is refused, and the
+   vendor's own mark is taken instead. An SVG carries no active content (an empty `<script>` in the
+   Google Maps mark was removed and the change noted); the guard refuses any element or attribute
+   that would run if the file were opened on its own, and every digest is checked against the file.
+3. **A figure is a sourced floor**: Composio's catalogue is shown as `LANDING_STATS.composioApps`
+   (2,000), the floor of what Composio publishes (2,183 to 2,225 apps counted on 2026-12-13, 2,177
+   measured on 2026-12-09 under ADR-413), never a count typed into the copy.
+4. **The comparison faces five products**: OpenAI dots and Claude Duet join OpenClaw, Hermes Agent
+   and Meta Muse, still one duel at a time; on a phone the five tiles stand three then two. Every
+   claim of the table was read again in each product's own documentation on 2026-12-13
+   (`COMPARISON_SOURCES_READ_ON`). Duet's mark is its publisher's app icon; dots has none of its
+   own, so its tile shows OpenAI's favicon (NOTICE.md).
+
+Evidence: `integrations-data.test.ts` (every mark served and listed in the manifest with its
+digest, no active content, every family with services and an orbit, every chip inside its stage,
+the words in six locales), `IntegrationsSection.test.tsx`, `ComparisonExplorer.test.tsx`,
+`comparison-data.test.ts`, `pitch-sections.test.tsx`; the section looked at on a computer in the
+light theme and on a phone in the dark one.
+
 ## Alternatives rejected
 
 - **Committing the renditions.** 150–220 MB per 1080p file, past GitHub's
@@ -445,6 +480,8 @@ on disk, the manifest naming each master and nothing else, no stray file),
 
 ## Implementation references
 
+- `apps/web/src/components/landing/integrations/` (data, section, constellation, tests),
+  `apps/web/public/integrations/v1/` and its `manifest.json`, `apps/web/public/comparison-icons/`
 - `apps/web/scripts/build-article-images.mjs`, `apps/web/src/lib/blog/article-images.ts`,
   `apps/web/src/components/blog/ArticleIllustration.tsx`,
   `apps/web/src/data/__tests__/blog-article-images.guard.test.ts`

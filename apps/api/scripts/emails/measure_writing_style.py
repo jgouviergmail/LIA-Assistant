@@ -76,6 +76,7 @@ from src.domains.agents.emails.writing_style import (  # noqa: E402
 )
 from src.domains.agents.prompts import load_prompt  # noqa: E402
 from src.infrastructure.llm.message_text import coerce_content_to_text  # noqa: E402
+from src.infrastructure.owner_identity import OwnerIdentity
 
 Arm = Literal["plain", "profile", "examples"]
 ARMS: Final[tuple[Arm, ...]] = ("plain", "profile", "examples")
@@ -547,6 +548,9 @@ def draft_messages(
     rendered = load_prompt("mailbox_reply_draft_prompt").format(
         instruction=received.instruction,
         original=received_as_external(original),
+        # The bench's e-mails are received from someone else: production marks only an
+        # e-mail the person wrote (ADR-412), and renders nothing for the others.
+        original_authorship="",
         previous_reply=earlier_answer_as_external(original, None),
         sender_name=persona.name,
         user_language=get_language_name(persona.style.language),
@@ -571,8 +575,19 @@ def compose_prompt(persona: Persona, item: Compose, arm: ComposeArm, profile: st
 
 
 def profile_request(persona: Persona) -> list[BaseMessage]:
-    """Production's learning call on the persona's sent e-mails (``profile_messages``)."""
-    return profile_messages(sent_samples([{"body": mail} for mail in persona.sent]))
+    """Production's learning call on the persona's sent e-mails (``profile_messages``).
+
+    The persona is the person: production tells who the person is (ADR-412), here the
+    one thing a persona states of themself, their name.
+    """
+    identity = OwnerIdentity.build(
+        full_name=persona.name,
+        login_email=None,
+        account_addresses=(),
+        phone_number=None,
+        phone_verified=False,
+    )
+    return profile_messages(sent_samples([{"body": mail} for mail in persona.sent]), identity)
 
 
 def composed_body(answer: str) -> str:

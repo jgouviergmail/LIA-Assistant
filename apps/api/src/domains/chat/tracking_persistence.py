@@ -61,8 +61,11 @@ def acknowledge_usage(tracker: TrackingContext, batch: UsageBatch) -> None:
         return
     tracker._total_committed_records += len(batch.nodes)
     tracker._message_count_committed = True
-    if tracker._publish_run_records:
+    # Only what was billed is published: an empty list made every out-of-turn run an
+    # entry nobody reads, evicted with a warning (328 in a production week).
+    if tracker._publish_run_records and batch.google:
         _run_google_api_records.setdefault(tracker.run_id, []).extend(batch.google)
+    if tracker._publish_run_records and batch.tts:
         _run_tts_records.setdefault(tracker.run_id, []).extend(batch.tts)
     del tracker._node_records[: len(batch.nodes)]
     del tracker._google_api_records[: len(batch.google)]

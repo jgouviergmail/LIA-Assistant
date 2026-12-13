@@ -16,6 +16,7 @@ from src.domains.agents.application.memory_create_schemas import (
 from src.domains.agents.application.memory_spec import MEMORY_CREATE_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.memories.schemas import MemoryCreate
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -81,14 +82,11 @@ def test_creation_preview_shows_full_configuration_but_editor_has_no_minted_iden
     lines = render_application_preview(
         draft.model_dump(mode="json"), get_draft_preview_labels(language), lambda value: value or ""
     )
-    assert len(lines) == 3
-    for value in (
-        configuration.content,
-        configuration.trigger_topic,
-        configuration.usage_nuance,
-        str(identity),
-    ):
-        assert value in str(lines)
+    card = said(lines)
+    for value in (configuration.content, configuration.trigger_topic, configuration.usage_nuance):
+        assert value in card
+    # The minted identity names nothing a person reads: the card no longer shows it.
+    assert str(identity) not in card
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Revise my fact")
     assert str(identity) not in str(prompt) and str(draft.actor_id) not in str(prompt)
     assert configuration.content in str(prompt)

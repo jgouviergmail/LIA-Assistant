@@ -36,6 +36,8 @@ from src.domains.llm.pricing_sheet import (
     WEEKDAY_CODES,
     weekdays_from_codes,
 )
+from src.domains.llm.schemas import ModelPriceCreate
+from src.infrastructure.llm.tool_deferral import DEFERRAL_MECHANISMS, deferral_admissible
 from src.infrastructure.tabular_io.report import CellIssue, IssueCode, ParsedRow
 
 #: The plan's line for a rewrite of a model's windows (the time-slot sheet).
@@ -208,6 +210,7 @@ def build_change_plan(
             continue
         existing = current.get(row.key)
         _check_reasoning_ladder(row, issues)
+        _check_tool_deferral(row, existing, issues)
         if existing is None:
             _check_creatable(row, issues)
             changes.append(
@@ -279,6 +282,50 @@ def _check_reasoning_ladder(row: ParsedRow, issues: list[CellIssue]) -> None:
                 # Empty when no rule matches the model: the column would not be
                 # read at all, and saying so is more useful than an empty list.
                 "accepted": ", ".join(profile.levels),
+            },
+        )
+    )
+
+
+def _check_tool_deferral(
+    row: ParsedRow, existing: Mapping[str, Any] | None, issues: list[CellIssue]
+) -> None:
+    """Refuse deferred tool loading where the write path would (ADR-404).
+
+    The service refuses the flag on a model that calls no tool, or of a provider
+    LIA has no mechanism for (``deferral_admissible``, the one rule). A workbook
+    cell cannot hide that choice as the admin form does, so the preview refuses
+    it and names where LIA defers, instead of a file that passes review and
+    fails at apply (ADR-184).
+
+    Args:
+        row: One parsed row of the models sheet.
+        existing: The stored row, or None for a creation.
+        issues: Accumulator, appended in place.
+    """
+    if row.values.get("supports_deferred_tools") is not True:
+        return
+    calls_tools = row.values.get("supports_tools")
+    if calls_tools is None:
+        # An emptied cell is not sent: the model keeps its value, or a new one
+        # takes the creation default.
+        calls_tools = (
+            existing.get("supports_tools")
+            if existing is not None
+            else ModelPriceCreate.model_fields["supports_tools"].default
+        )
+    provider = str(row.values.get("provider") or (existing or {}).get("provider") or "")
+    if deferral_admissible(provider, bool(calls_tools)):
+        return
+    issues.append(
+        CellIssue(
+            IssueCode.DEFERRED_TOOLS_UNSUPPORTED,
+            sheet=MODELS_SHEET.name,
+            column="supports_deferred_tools",
+            params={
+                "key": row.key or "",
+                "row": str(row.row_number),
+                "providers": ", ".join(DEFERRAL_MECHANISMS),
             },
         )
     )

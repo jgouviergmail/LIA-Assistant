@@ -30,6 +30,7 @@ from src.domains.relations.providers.schemas import (
     ExchangedEmail,
     RelationContext,
 )
+from tests.helpers.owner_identity import install_owner_identity
 
 pytestmark = pytest.mark.unit
 
@@ -178,6 +179,7 @@ async def test_mail_found_by_name_says_where_it_stands_too(
         yield CategoryClient(client=mailbox, connector_type=None)
 
     monkeypatch.setattr(fallback, "open_category_client", _open)
+    install_owner_identity(monkeypatch, fallback)
 
     (found,) = await fallback.fetch_recent_emails(USER_ID, "Gerard") or []
 

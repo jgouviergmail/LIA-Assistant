@@ -41,6 +41,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
+from functools import partial
 from time import perf_counter
 from uuid import UUID, uuid4
 
@@ -115,6 +116,8 @@ from src.infrastructure.cache.pricing_cache import (
 from src.infrastructure.database.registry import import_all_models
 from src.infrastructure.database.session import AsyncSessionLocal, get_db_context
 from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
+from src.infrastructure.owner_identity_reader import read_owner_identity
 from src.infrastructure.proactive.discussion_control import ControlSnapshot, preview_controls
 from src.infrastructure.proactive.discussion_llm import DiscussionLLM, DiscussionSource
 from src.infrastructure.proactive.discussion_revalidation import _request as revalidation_request
@@ -146,6 +149,8 @@ class Shape:
     abstain: bool
     rule_cache_current: bool
     stored_items: int
+    #: Who the person is (ADR-412): every phase of a run is told it.
+    identity: OwnerIdentity
 
 
 @dataclass
@@ -319,8 +324,11 @@ class _MeasuredModel(DiscussionLLM):
         *,
         authorize: Callable[[], Awaitable[None]],
         source: DiscussionSource,
+        identity: OwnerIdentity,
     ) -> None:
-        super().__init__(owner_id, run_id, permit, authorize=authorize, source=source)
+        super().__init__(
+            owner_id, run_id, permit, authorize=authorize, source=source, identity=identity
+        )
         self.resolutions: Counter[str] = Counter()
         self.classified = 0
         self.classified_sensitive = 0
@@ -357,6 +365,7 @@ async def _shape(email: str, now: datetime) -> Shape:
             raise SystemExit("no account with that e-mail")
         await LLMConfigOverrideCache.load_from_db(db)
         await ModelCapabilitiesCache.load_from_db(db)
+        identity = await read_owner_identity(db, owner)
     # The tariffs the workers published: read, never republished (a measurement
     # must not touch the caches every worker shares).
     if not await load_published_pricing_cache():
@@ -399,6 +408,7 @@ async def _shape(email: str, now: datetime) -> Shape:
         abstain=bool(cache and cache.abstain),
         rule_cache_current=current,
         stored_items=len(stored),
+        identity=identity,
     )
 
 
@@ -439,7 +449,7 @@ async def _read(
         _NoModel(),
         now=now,
         directives=shape.controls.text,
-        fits=fits_context,
+        fits=partial(fits_context, identity=shape.identity),
         language=shape.language,
     )
     return merge_snapshots(await loop._recent())
@@ -507,7 +517,7 @@ async def _admit(
                 shape.owner,
                 restricted,
                 now=now,
-                signature=interpretation_signature(policy, shape.language),
+                signature=interpretation_signature(policy, shape.language, identity=shape.identity),
                 directives_revision=shape.controls.revision,
                 context_epoch=shape.context_epoch,
             )
@@ -544,10 +554,15 @@ async def _admit(
     return rows, tuple(admitted), len(to_interpret)
 
 
-def _measure(content: str) -> int:
-    """The prompt size the run's own measure gives, without its ceiling."""
+def _measure(content: str, identity: OwnerIdentity) -> int:
+    """The prompt size the run's own measure gives, without its ceiling.
+
+    The instructions carry who the person is, as every phase of a run does (ADR-412).
+    """
+    prompt = load_prompt("discussion_context_prompt", settings.discussion_context_prompt_version)
+    told = owner_identity_block(identity)
     return bounded_prompt_tokens(
-        load_prompt("discussion_context_prompt", settings.discussion_context_prompt_version),
+        f"{prompt}\n\n{told}" if told else prompt,
         content,
         schema=ContextInterpretation,
         window=sys.maxsize,
@@ -582,9 +597,9 @@ def _envelope(
         "slot_window": window,
         "slot_max_tokens": config.max_tokens,
         "ceiling": window - config.max_tokens - DISCUSSION_PROMPT_FRAMING_TOKENS,
-        "rules": _measure(shape.controls.text) - _measure(""),
-        "before_reading": _measure(_payload(shape, policy, ())),
-        "after_reading": _measure(_payload(shape, policy, pages)),
+        "rules": _measure(shape.controls.text, shape.identity) - _measure("", shape.identity),
+        "before_reading": _measure(_payload(shape, policy, ()), shape.identity),
+        "after_reading": _measure(_payload(shape, policy, pages), shape.identity),
     }
 
 
@@ -594,8 +609,10 @@ def _fact_costs(
     pages: tuple[SourceSnapshot, ...],
     facts: tuple[DiscussionEvidence, ...],
 ) -> list[int]:
-    base = _measure(_payload(shape, policy, pages))
-    return sorted(_measure(_payload(shape, policy, pages, (fact,))) - base for fact in facts)
+    base = _measure(_payload(shape, policy, pages), shape.identity)
+    return sorted(
+        _measure(_payload(shape, policy, pages, (fact,)), shape.identity) - base for fact in facts
+    )
 
 
 async def _report_read(
@@ -637,7 +654,9 @@ async def _report_read(
     )
     envelope = _envelope(shape, policy, pages)
     emit("envelope " + " ".join(f"{key}={value}" for key, value in envelope.items()))
-    bound = first_call_bound(shape.controls.text, policy, shape.language, now=now)
+    bound = first_call_bound(
+        shape.controls.text, policy, shape.language, now=now, identity=shape.identity
+    )
     run = settings.discussion_run_budget_usd
     emit(f"first call bound usd={bound:.6f}  run ceiling usd={run}")
     room = envelope["ceiling"] - envelope["after_reading"]
@@ -760,7 +779,9 @@ async def _measure_context(
     async def authorized() -> None:
         return None
 
-    model = _MeasuredModel(shape.owner, run_id, permit, authorize=authorized, source="user")
+    model = _MeasuredModel(
+        shape.owner, run_id, permit, authorize=authorized, source="user", identity=shape.identity
+    )
     loop = ContextLoop(
         shape.owner,
         run_id,
@@ -770,7 +791,7 @@ async def _measure_context(
         model,
         now=now,
         directives=shape.controls.text,
-        fits=fits_context,
+        fits=partial(fits_context, identity=shape.identity),
         language=shape.language,
         max_passes=permit.context_calls,
         cover_all=True,

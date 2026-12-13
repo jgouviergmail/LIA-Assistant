@@ -36,6 +36,8 @@ export interface EffectEntry {
   execution_mode: string;
   /** How the user authorised it, when they did. */
   approval_kind: string | null;
+  /** The person's own words that dispensed it from its card (ADR-418), when they did. */
+  approval_words: string | null;
   /** Why it failed or was refused. */
   error_code: string | null;
   /** When it was claimed — before it happened. */

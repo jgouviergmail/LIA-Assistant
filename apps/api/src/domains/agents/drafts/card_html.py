@@ -23,7 +23,8 @@ from enum import StrEnum
 
 from src.core.constants import RESPONSE_DISPLAY_MODE_MARKDOWN
 from src.core.text_clip import one_line
-from src.domains.agents.api.run_origin import out_of_turn_origin_ctx, plain_surface_ctx
+from src.domains.agents.api.access_scope import concise_answers
+from src.domains.agents.api.run_origin import out_of_turn_origin_ctx, renders_markup
 from src.domains.agents.context.runtime_context import runtime_display_mode
 from src.domains.agents.display.components.base import (
     compact_html,
@@ -52,6 +53,10 @@ class CardSurface(StrEnum):
 
     CHAT = "chat"  # renders HTML: the lia-card form
     PLAIN = "plain"  # renders no markup: the lot-13 Markdown form
+    #: A device whose key asks for concise answers, which may read aloud (ADR-420): a result
+    #: is one line, what became of the act and its summary; a card that ASKS stays whole,
+    #: being read in the app, where it is confirmed.
+    CONCISE = "concise"
 
 
 def card_surface() -> CardSurface:
@@ -59,9 +64,10 @@ def card_surface() -> CardSurface:
 
     Plain — the lot-13 Markdown — for a ticket run (its out-of-turn origin
     is HIDDEN: the board shows the rows, not the chat), for an external
-    channel (its handler declares ``plain_surface_ctx`` around the stream),
+    channel or a person's own device (its handler declares an ``AnswerSurface``),
     and for a person who chose the ``markdown`` rendering (they asked for
-    text). The chat's ``lia-card`` otherwise — including a relayed phone
+    text); concise for a person's own device whose key asks for concise
+    answers. The chat's ``lia-card`` otherwise — including a relayed phone
     turn (ADR-290), whose origin is out-of-turn but VISIBLE: its rows are
     the chat's, and so is their card.
 
@@ -69,8 +75,8 @@ def card_surface() -> CardSurface:
         The surface.
     """
     origin = out_of_turn_origin_ctx.get()
-    if (origin is not None and origin.hidden) or plain_surface_ctx.get():
-        return CardSurface.PLAIN
+    if (origin is not None and origin.hidden) or not renders_markup():
+        return CardSurface.CONCISE if concise_answers() else CardSurface.PLAIN
     if runtime_display_mode() == RESPONSE_DISPLAY_MODE_MARKDOWN:
         return CardSurface.PLAIN
     return CardSurface.CHAT
@@ -144,17 +150,18 @@ def _symbol(name: str) -> str:
 
 
 def _row_html(row: Row, separator: str) -> str:
-    icon_name = _ROW_ICONS.get(row.key or "")
+    # A row says its icon itself (an application card's fact), else its key names one.
+    icon_name = row.icon or _ROW_ICONS.get(row.key or "")
     icon = _symbol(icon_name) if icon_name else ""
     text = f"<strong>{escape_html(row.label)}</strong>{escape_html(separator)}{escape_html(shown_value(row.value))}"
     return f'<div class="lia-d-row">{icon}<span>{text}</span></div>'
 
 
 def _note_html(note: Note) -> str:
-    """A note as a detail row: a link wears the link icon; its emoji is the Markdown's."""
+    """A note as a detail row: a link wears the link icon, a statement the one it declares."""
     text = escape_html(shown_value(note.text))
     href = safe_url(note.href) if note.href else ""
-    icon = ""
+    icon = _symbol(note.icon) if note.icon else ""
     if href:
         text = f'<a href="{href}" target="_blank" rel="noopener">{text}</a>'
         icon = _symbol(Icons.LINK)
@@ -164,8 +171,17 @@ def _note_html(note: Note) -> str:
 def _block_html(block: Block) -> str:
     shown = shown_value(block.text, one_row=False)
     text = "<br>".join(escape_html(line) for line in shown.split("\n"))
-    icon_name = _ROW_ICONS.get(block.key or "", Icons.DESCRIPTION)
+    icon_name = block.icon or _ROW_ICONS.get(block.key or "", Icons.DESCRIPTION)
     return render_section_header(block.label, icon_name, "indigo") + render_desc_block(text)
+
+
+def _sheet(parts: list[str]) -> str:
+    """The framed sheet under a card's top — none at all when there is nothing to list.
+
+    An empty sheet still drew its padding under a rule: 25 px of nothing under
+    every result that states its outcome and no more (measured 2026-12-08).
+    """
+    return f'<div class="lia-draft__paper">{"".join(parts)}</div>' if parts else ""
 
 
 #: The illustration colour of a result, by its outcome mark.
@@ -178,6 +194,18 @@ _MARK_ICONS: dict[str, str] = {
     "⚠️": Icons.WARNING,
     "🚫": Icons.BLOCK,
     "❌": Icons.ERROR,
+    "⏳": Icons.SCHEDULE,
+}
+
+#: The tone of an outcome closing its draft's card, by its mark: the colour its
+#: icon takes (``lia-draft-outcome--<tone>``, the theme's semantic tokens). A
+#: wait is on the person — a page to open — so it takes the theme's colour.
+_MARK_TONES: dict[str, str] = {
+    "✅": "success",
+    "⚠️": "warning",
+    "🚫": "muted",
+    "❌": "error",
+    "⏳": "pending",
 }
 
 
@@ -246,31 +274,62 @@ def _item_html(item: ResultItem, separator: str, first: bool) -> str:
     return "".join(parts)
 
 
+def _draft_top(icon_name: str, title: str) -> str:
+    """The top of a draft's card — and of its result, which is the same card."""
+    return _card_top(icon_name or Icons.INFO, escape_html(shown_value(title)), "indigo")
+
+
+def _outcome_html(mark: str, headline: str) -> str:
+    """What became of a draft, as the last line of its card.
+
+    It stands where the confirmation card said how long its approval held: the
+    same detail row, its icon in the outcome's colour (owner rule 2026-12-08).
+
+    Args:
+        mark: The outcome's mark (✅ ⚠️ 🚫 ❌ ⏳).
+        headline: The outcome's sentence (``ResultSpec.headline``).
+
+    Returns:
+        One detail row of HTML.
+    """
+    tone = _MARK_TONES.get(mark, "muted")
+    icon = _symbol(_MARK_ICONS.get(mark, Icons.INFO))
+    return (
+        f'<div class="lia-d-row lia-draft-outcome lia-draft-outcome--{tone}">'
+        f"{icon}<span>{_headline_html(headline)}</span></div>"
+    )
+
+
 def to_html_result(spec: ResultSpec) -> str:
     """Draw a described execution result as the chat's ``lia-card``.
+
+    A draft's result is the card the person confirmed — its top, its lines —
+    closed by its outcome (owner rule 2026-12-08). With no draft to show, or
+    for a batch, the outcome heads the card: its icon, in its colour, and the
+    headline saying it in words (the emojis are the Markdown form's).
 
     Args:
         spec: The result's description.
 
     Returns:
-        One line of HTML: the outcome on top, then the single result's rows
-        and blocks, or one section per batch item with its key fields.
+        One line of HTML: the draft's top, its rows and blocks, then the
+        outcome; or the outcome on top, then the rows, or one section per batch
+        item with its key fields.
     """
-    # The outcome is the result's news: its icon, in its colour, heads the card
-    # and the headline says it in words (the emojis are the Markdown form's).
-    top = _card_top(
-        _MARK_ICONS.get(spec.mark, Icons.INFO),
-        _headline_html(spec.headline),
-        _MARK_COLORS.get(spec.mark, "indigo"),
-    )
     parts = _lines_html(spec.lines, spec.separator)
+    if spec.title:
+        top = _draft_top(spec.icon, spec.title)
+        parts.append(_outcome_html(spec.mark, spec.headline))
+    else:
+        top = _card_top(
+            _MARK_ICONS.get(spec.mark, Icons.INFO),
+            _headline_html(spec.headline),
+            _MARK_COLORS.get(spec.mark, "indigo"),
+        )
     parts.extend(
         _item_html(item, spec.separator, first=index == 0) for index, item in enumerate(spec.items)
     )
-    return compact_html(
-        f'<div class="lia-card lia-draft-result">{top}'
-        f'<div class="lia-draft__paper">{"".join(parts)}</div></div>'
-    )
+    return compact_html(f'<div class="lia-card lia-draft-result">{top}{_sheet(parts)}</div>')
 
 
 def to_html_card(spec: CardSpec) -> str:
@@ -284,9 +343,7 @@ def to_html_card(spec: CardSpec) -> str:
         and notes as detail rows, each block as a section over a description
         block.
     """
-    top = _card_top(spec.icon or Icons.INFO, escape_html(shown_value(spec.title)), "indigo")
     parts = _lines_html(spec.lines, spec.separator)
     return compact_html(
-        f'<div class="lia-card lia-draft">{top}'
-        f'<div class="lia-draft__paper">{"".join(parts)}</div></div>'
+        f'<div class="lia-card lia-draft">{_draft_top(spec.icon, spec.title)}{_sheet(parts)}</div>'
     )

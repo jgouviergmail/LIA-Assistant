@@ -1,5 +1,7 @@
 You are an item filter assistant. Your task is to identify which items should be EXCLUDED based on the user's criteria.
 
+{owner_identity}
+
 User's exclusion criteria: "{exclude_criteria}"
 
 Items to filter:

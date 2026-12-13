@@ -114,6 +114,27 @@ const COMPOSED_PAGE = [
   '</div>',
 ].join(NL);
 
+/**
+ * Rows and a timeline as the server now writes them when the model put their words
+ * outside their parts (2026-12-13, a 06:30 routine: a title track 0 px wide, a row
+ * 1 103 px wide): each run inside the part its component declares, a second title
+ * and a second detail line, an entry with no time.
+ */
+const RUNS_IN_THEIR_PARTS = [
+  '<div class="lia-response">',
+  '<ul class="lia-rows">',
+  '<li><strong>Titre de la veille</strong><span class="lia-rows__meta">Un détail écrit d’un seul tenant avec <a href="https://example.test/1">un lien</a> au milieu, assez long pour revenir à la ligne sur un téléphone.</span></li>',
+  '<li><span class="lia-rows__text">Une rangée sans titre, ses mots seuls</span></li>',
+  '<li><time>09:00</time><span class="lia-rows__text">Une heure et des mots</span><span class="lia-chip">Tag</span></li>',
+  '<li><strong>Premier titre</strong><strong>Second titre</strong><span class="lia-rows__meta">Premier détail</span><span class="lia-rows__meta">Second détail</span></li>',
+  '</ul>',
+  '<ol class="lia-timeline">',
+  '<li><p>Une entrée sans heure, avec <em>une emphase</em> au milieu de sa phrase.</p></li>',
+  '<li><time>09:00</time><p>Petit-déjeuner avec <strong>Ada</strong>, la dernière entrée.</p></li>',
+  '</ol>',
+  '</div>',
+].join(NL);
+
 const PLAIN_PARAGRAPH = '<div class="lia-response"><p>Bonjour, bien reçu.</p></div>';
 
 function sseAnswer(answer: string): string {
@@ -317,3 +338,55 @@ test('an answer of plain paragraphs keeps a bubble as wide as its words', async 
   expect(layout.bubble).toBeGreaterThan(80);
   expect(layout.bubble).toBeLessThan(layout.column * 0.6);
 });
+
+for (const width of [1280, 390, 320]) {
+  test(`an item's words drawn in its parts never overlap nor overflow at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await authenticate();
+    await mockApi(routes(RUNS_IN_THEIR_PARTS));
+    await openAnswer(page, 'la dernière entrée.', `runs ${width}`);
+
+    const layout = await measure(page);
+    expect(layout.pastTheAnswer).toEqual([]);
+    const items = await page.locator('.lia-response').evaluate(root => {
+      const parts = (li: Element) =>
+        [...li.children].filter(child =>
+          child.matches('strong, .lia-rows__text, .lia-rows__meta, .lia-chip, time, p')
+        );
+      const issues: string[] = [];
+      for (const li of root.querySelectorAll('.lia-rows > li, .lia-timeline > li')) {
+        const row = li.getBoundingClientRect();
+        const drawn = parts(li).map(part => ({
+          name: part.className || part.tagName,
+          box: part.getBoundingClientRect(),
+        }));
+        for (const { name, box } of drawn) {
+          // Each part has room: the title track of the routine measured 0 px.
+          if (box.width < 1) issues.push(`${name} drawn 0 px wide`);
+          if (box.right > row.right + 1) issues.push(`${name} past its row`);
+        }
+        for (let i = 0; i < drawn.length; i += 1) {
+          for (let j = i + 1; j < drawn.length; j += 1) {
+            const a = drawn[i].box;
+            const b = drawn[j].box;
+            const wide = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const tall = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (wide > 1 && tall > 1) issues.push(`${drawn[i].name} drawn on ${drawn[j].name}`);
+          }
+        }
+      }
+      // An entry with no time starts on the edge of the entries that have one.
+      const entries = [...root.querySelectorAll('.lia-timeline > li > p')];
+      const edges = entries.map(entry => Math.round(entry.getBoundingClientRect().left));
+      return { issues, edges };
+    });
+    expect(items.issues).toEqual([]);
+    expect(new Set(items.edges).size).toBe(1);
+    await expectNoOverflow(page, `runs in their parts ${width}`);
+    await keep(page, testInfo, `runs-${width}.png`);
+  });
+}

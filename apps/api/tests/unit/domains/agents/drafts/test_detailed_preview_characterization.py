@@ -108,6 +108,31 @@ _EMAIL_FULL_CONTENT: dict[str, Any] = {
     "is_html": False,
 }
 
+_BROWSER_COMMITMENT: dict[str, Any] = {
+    "site": "shop.example",
+    "url": "https://shop.example/panier",
+    "label": "Payer la commande",
+    "method": "post",
+    "action": "https://shop.example/commande",
+    "fields": [["Nom", "Jean Martin"], ["E-mail", "jean@example.test"]],
+    "ref": "e42",
+    "enter": False,
+    "fingerprint": "f" * 64,
+}
+
+_BROWSER_TAKEOVER: dict[str, Any] = {
+    "takeover_id": "t-1",
+    "site": "shop.example",
+    "reason": "sign_in",
+    "expires_at": "2026-12-10T10:10:00+00:00",
+}
+
+_BROWSER_SIGN_IN: dict[str, Any] = {
+    "site": "shop.example",
+    "identifier": "person@example.org",
+    "login_id": "00000000-0000-4000-8000-000000000419",
+}
+
 CASES: tuple[PreviewCase, ...] = (
     PreviewCase("application_invalid_en", DraftType.APPLICATION_ACTION, {}, language="en"),
     # ------------------------------------------------------------- Email send
@@ -148,6 +173,63 @@ CASES: tuple[PreviewCase, ...] = (
             "subject": "Re: Devis",
             "body": "Merci, c'est validé.",
         },
+    ),
+    # ---------------------------------------- Browser commitment (ADR-059, Q1)
+    # A form the browser would send: the site, the control, the values it sends,
+    # each drawn as data; the reference and the fingerprint are never shown.
+    PreviewCase("browser_commitment_fr", DraftType.BROWSER_COMMITMENT, _BROWSER_COMMITMENT),
+    PreviewCase(
+        "browser_commitment_en", DraftType.BROWSER_COMMITMENT, _BROWSER_COMMITMENT, language="en"
+    ),
+    # A page names its fields: its label is drawn as plain words, never as markup or a link.
+    PreviewCase(
+        "browser_commitment_hostile_label_en",
+        DraftType.BROWSER_COMMITMENT,
+        {
+            **_BROWSER_COMMITMENT,
+            "label": "Envoyer",
+            "fields": [["**Gagné** [ici](https://www.evil.example)", "x"]],
+        },
+        language="en",
+    ),
+    # Why LIA asks, last and in its own words: what the act carries of the person
+    # (amendment (k)), in the order the vocabulary states them whatever the draft's.
+    PreviewCase(
+        "browser_commitment_contact_fr",
+        DraftType.BROWSER_COMMITMENT,
+        {**_BROWSER_COMMITMENT, "reasons": ["contact"]},
+    ),
+    PreviewCase(
+        "browser_commitment_account_and_contact_en",
+        DraftType.BROWSER_COMMITMENT,
+        {**_BROWSER_COMMITMENT, "reasons": ["account", "contact", "unknown"]},
+        language="en",
+    ),
+    # A page handed to the person (ADR-403): the site and why, in LIA's words; the page's
+    # address and the request's identifier are never shown, and a reason the labels do
+    # not know is drawn as unknown, never as the raw value.
+    PreviewCase("browser_takeover_sign_in_fr", DraftType.BROWSER_TAKEOVER, _BROWSER_TAKEOVER),
+    PreviewCase(
+        "browser_takeover_human_check_en",
+        DraftType.BROWSER_TAKEOVER,
+        {**_BROWSER_TAKEOVER, "reason": "human_check"},
+        language="en",
+    ),
+    PreviewCase(
+        "browser_takeover_unknown_reason_en",
+        DraftType.BROWSER_TAKEOVER,
+        {**_BROWSER_TAKEOVER, "reason": "<b>other</b>"},
+        language="en",
+    ),
+    # ------------------------------------------- Sign-in with a kept login (ADR-419)
+    # The site and the identifier; no password is in the draft to draw.
+    PreviewCase("browser_sign_in_fr", DraftType.BROWSER_SIGN_IN, _BROWSER_SIGN_IN),
+    PreviewCase("browser_sign_in_en", DraftType.BROWSER_SIGN_IN, _BROWSER_SIGN_IN, language="en"),
+    # A3: the login keeps its site's authenticator key — the note says the code is typed too.
+    PreviewCase(
+        "browser_sign_in_with_code_fr",
+        DraftType.BROWSER_SIGN_IN,
+        {**_BROWSER_SIGN_IN, "authenticator": True},
     ),
     # ---------------------------------------------- Mailbox draft send (ADR-344)
     # The draft as the mailbox holds it: its files before the person's words;
@@ -811,7 +893,7 @@ CASES: tuple[PreviewCase, ...] = (
         language="en",
     ),
     # ------------------------------------------------------------------ DevOps
-    # FN-1: the task text is what the user approves, so it is never truncated.
+    # ADR-408: the request and the commands are what the person approves: never truncated.
     PreviewCase(
         "devops_task_full_fr",
         DraftType.DEVOPS_TASK,
@@ -820,15 +902,19 @@ CASES: tuple[PreviewCase, ...] = (
             "task": "Redémarre le conteneur lia-api-prod et vérifie les logs",
         },
     ),
-    # With model-authored context: it reaches the CLI system prompt, so it is
-    # part of what the user approves and must appear byte-for-byte.
+    # The commands are what the host will run (ADR-408): each one whole, a
+    # paragraph of its own, and drawn as data — a pipe, a star or a backtick
+    # is a character of the command, never markup.
     PreviewCase(
-        "devops_task_with_context_fr",
+        "devops_task_with_commands_fr",
         DraftType.DEVOPS_TASK,
         {
             "server": "prod-rpi5",
-            "task": "Vérifie les logs",
-            "context": "reste en lecture seule",
+            "task": "Le conteneur web ne répond plus",
+            "commands": [
+                "docker restart lia-web-prod",
+                "docker logs lia-web-prod --since 2m 2>&1 | grep -c '*ERROR*'",
+            ],
         },
     ),
     # Minimal: server only — the task row is omitted like every optional field.
@@ -1070,6 +1156,17 @@ CASES: tuple[PreviewCase, ...] = (
 # attachments row landing AFTER the body block, and the leading break every
 # single preview opened with.
 EXPECTED: dict[str, str] = {
+    "browser_commitment_fr": "- **Site**\xa0: shop.example\n- **Bouton**\xa0: Payer la commande\n- **Nom**\xa0: Jean Martin\n- **E-mail**\xa0: jean&#64;example.test",
+    "browser_commitment_en": "- **Site**: shop.example\n- **Button**: Payer la commande\n- **Nom**: Jean Martin\n- **E-mail**: jean&#64;example.test",
+    "browser_commitment_hostile_label_en": "- **Site**: shop.example\n- **Button**: Envoyer\n- **Gagné ici https www evil example**: x",
+    "browser_commitment_contact_fr": "- **Site**\xa0: shop.example\n- **Bouton**\xa0: Payer la commande\n- **Nom**\xa0: Jean Martin\n- **E-mail**\xa0: jean&#64;example.test\n- Cet envoi transmet un moyen de te joindre ou ton nom.",
+    "browser_commitment_account_and_contact_en": "- **Site**: shop.example\n- **Button**: Payer la commande\n- **Nom**: Jean Martin\n- **E-mail**: jean&#64;example.test\n- This sends a way to reach you or your name.\n- This acts under your account on this site.",
+    "browser_takeover_sign_in_fr": "- **Site**\xa0: shop.example\n- **Raison**\xa0: Une connexion à faire toi-même\n- Tu agis toi-même sur la page\xa0: rien de ce que tu tapes n'est montré à LIA, qui reprend quand tu as fini.",
+    "browser_takeover_human_check_en": "- **Site**: shop.example\n- **Why**: A human check (CAPTCHA) only you can pass\n- You act on the page yourself: nothing you type is shown to LIA, which goes on when you are done.",
+    "browser_takeover_unknown_reason_en": "- **Site**: shop.example\n- **Why**: ?\n- You act on the page yourself: nothing you type is shown to LIA, which goes on when you are done.",
+    "browser_sign_in_fr": "- **Site**\xa0: shop.example\n- **Identifiant**\xa0: person&#64;example.org\n- Le mot de passe que tu as gardé dans ton coffre est tapé par LIA, sur ce site seulement\xa0: aucun modèle ne le voit.",
+    "browser_sign_in_en": "- **Site**: shop.example\n- **Identifier**: person&#64;example.org\n- The password you kept in your vault is typed by LIA, on this site only: no model sees it.",
+    "browser_sign_in_with_code_fr": "- **Site**\xa0: shop.example\n- **Identifiant**\xa0: person&#64;example.org\n- Le mot de passe que tu as gardé dans ton coffre, et le code tiré de ta clé d'authentificateur, sont tapés par LIA, sur ce site seulement\xa0: aucun modèle ne les voit.",
     "application_invalid_en": "- This proposal is invalid. Request a new preview.",
     "email_full_fr": "- **Destinataire**\xa0: alice&#64;example.com\n- **Cc**\xa0: bob&#64;example.com\n- **Cci**\xa0: carol&#64;example.com\n- **Objet**\xa0: Projet LIA — point d'étape\n\n**Message**\n\nBonjour Alice,&#60;br/&#62;voici le point d'étape.",
     "email_minimal_en": "- **To**: dave&#64;example.com\n- **Subject**: Quick sync\n\n**Message**\n\nSee you at 10.",
@@ -1160,7 +1257,11 @@ EXPECTED: dict[str, str] = {
         "number.\n\n**Message**\n\nYes, around 8!"
     ),
     "devops_task_full_fr": "- **Serveur**\xa0: prod-rpi5\n- **Tâche**\xa0: Redémarre le conteneur lia-api-prod et vérifie les logs",
-    "devops_task_with_context_fr": "- **Serveur**\xa0: prod-rpi5\n- **Tâche**\xa0: Vérifie les logs\n- **Consignes**\xa0: reste en lecture seule",
+    "devops_task_with_commands_fr": (
+        "- **Serveur**\xa0: prod-rpi5\n- **Tâche**\xa0: Le conteneur web ne répond plus\n\n"
+        "**Commandes**\n\ndocker restart lia-web-prod\n\n"
+        "docker logs lia-web-prod --since 2m 2&#62;&1 | grep -c '&#42;ERROR&#42;'"
+    ),
     "devops_task_minimal_en": "- **Server**: staging",
     "tool_call_full_fr": "- **Outil**\xa0: era: cancel subscription\n- **Détails**\xa0: plan: premium, immediate: true",
     "tool_call_hostile_values_fr": '- **Outil**\xa0: era: cancel subscription\n- **Détails**\xa0: flag: false, nothing: null, nested: {"k": "v"}, body: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…',

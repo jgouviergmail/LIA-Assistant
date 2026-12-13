@@ -1,4 +1,4 @@
-Your tool budget is spent: no tool can be called any more. Write your final answer now, from what the research below established.
+Your budget for this task is spent: no tool can be called any more. Write your final answer now, from what the research below established.
 
 <task>
 {task}

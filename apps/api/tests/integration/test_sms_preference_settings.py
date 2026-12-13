@@ -28,11 +28,11 @@ def sms_session(test_user):
     app.dependency_overrides.pop(get_current_active_session, None)
 
 
-@pytest.mark.parametrize("field", ["ingestion_enabled", "assistant_enabled", "push_enabled"])
+@pytest.mark.parametrize("field", ["ingestion_enabled", "assistant_enabled"])
 async def test_one_settings_toggle_preserves_the_other_fields(
     async_client, db_session, test_user, sms_session, field
 ):
-    before = {"ingestion_enabled": True, "assistant_enabled": False, "push_enabled": False}
+    before = {"ingestion_enabled": True, "assistant_enabled": False}
     test_user.sms_preferences = before
     await db_session.commit()
     response = await async_client.patch(
@@ -50,7 +50,9 @@ async def test_one_settings_toggle_preserves_the_other_fields(
     [
         {"field": "assistant_enabled", "value": "true"},
         {"field": "is_superuser", "value": True},
-        {"field": "push_enabled", "value": False, "user_id": "other"},
+        {"field": "assistant_enabled", "value": False, "user_id": "other"},
+        # The push moved into the notification channels (ADR-406): no SMS field anymore.
+        {"field": "push_enabled", "value": False},
     ],
 )
 async def test_preference_input_is_strict_and_private(async_client, sms_session, payload):
@@ -75,7 +77,7 @@ async def test_settings_keep_delivery_cancellation_and_consent_invalidation(
     await SmsIngestionService(db_session).ingest(actor, [message()])
     revision = test_user.extraction_revision or 0
     response = await async_client.patch(
-        "/api/v1/sms/preferences", json={"field": "push_enabled", "value": False}
+        "/api/v1/sms/preferences", json={"field": "ingestion_enabled", "value": False}
     )
     assert response.status_code == 200
     assert (await db_session.scalar(select(IngestionDelivery))).state == "cancelled"
@@ -112,13 +114,14 @@ async def test_concurrent_toggles_from_two_sessions_preserve_both_intents(
                 first, committed_actor, SmsPreferenceUpdate(field="assistant_enabled", value=True)
             ),
             set_sms_preference(
-                second, committed_actor, SmsPreferenceUpdate(field="push_enabled", value=False)
+                second,
+                committed_actor,
+                SmsPreferenceUpdate(field="ingestion_enabled", value=False),
             ),
         )
     async with AsyncSession(async_engine) as read:
         actor = await read.get(User, committed_actor)
         assert actor.sms_preferences == {
-            "ingestion_enabled": True,
+            "ingestion_enabled": False,
             "assistant_enabled": True,
-            "push_enabled": False,
         }

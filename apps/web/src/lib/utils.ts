@@ -151,14 +151,20 @@ export function findNormalizedMatches(
   }
   map.push(normalizedPos); // end sentinel
 
-  const toOriginalStart = (ns: number): number => {
-    for (let i = 0; i < text.length; i++) if (map[i + 1] > ns) return i;
-    return text.length;
+  // The map never decreases, so each bound is found by bisection: a text holding
+  // thousands of matches is still read in one pass, not once per match.
+  const firstIndex = (holds: (index: number) => boolean): number => {
+    let low = 0;
+    let high = text.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (holds(middle)) high = middle;
+      else low = middle + 1;
+    }
+    return low;
   };
-  const toOriginalEnd = (ne: number): number => {
-    for (let i = 0; i < text.length; i++) if (map[i] >= ne) return i;
-    return text.length;
-  };
+  const toOriginalStart = (ns: number): number => firstIndex(i => map[i + 1] > ns);
+  const toOriginalEnd = (ne: number): number => firstIndex(i => map[i] >= ne);
 
   const ranges: Array<{ start: number; end: number }> = [];
   let searchFrom = 0;

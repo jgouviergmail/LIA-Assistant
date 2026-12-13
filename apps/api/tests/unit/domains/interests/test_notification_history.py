@@ -21,7 +21,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from src.domains.interests.repository import InterestNotificationRepository
+from src.domains.interests.notification_repository import InterestNotificationRepository
 
 pytestmark = pytest.mark.unit
 

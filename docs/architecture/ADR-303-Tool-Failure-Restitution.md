@@ -249,6 +249,13 @@ them (`FIELD_FOR_EACH_FAILED_ITEMS`): the mapper lists one failed step per item
 and counts plan steps for the status — the field states the partial, never the
 status, for a loop too.
 
+## Amendment 2026-12-06: a sub-loop's failure carries the same marker
+
+A sub-agent loop (browser, MCP task, skill runner, delegation) read every declared failure
+as a success: LangChain builds its messages from the tools' text. The runner's tool
+middleware now records what each call declared, through `explicit_success`, and marks the
+message `status="error"` as the main loop does. ADR-083, amendment 2026-12-06.
+
 ## Amendment 2026-11-05: a retry that worked is no failure of the turn
 
 The response model reads no tool result, so the failures directive is all it knows of a tool. A
@@ -340,3 +347,29 @@ client),
 `tests/unit/infrastructure/scheduler/test_out_of_turn_run.py::TestAnAnswerNobodyWroteIsAFailure`,
 `tests/unit/infrastructure/scheduler/test_scheduled_action_executor.py::TestAFailedRoutineSaysSo`
 and `tests/unit/domains/agents/nodes/test_react_final_message.py::TestTheTurnsNobodyWrote`.
+
+## Amendment 2026-12-12: a code is the model's to read, never the person's
+
+**Measured.** A pipeline step that raised reached the honesty directive as `INTERNAL_ERROR`,
+the code both engines file for any exception a call raises
+(`orchestration/parallel_executor.py`, `nodes/react_call_execution.py`,
+`tools/react_tool_wrapper.py`), with the executor's generic message. The directive stated no
+meaning for that code. Its catch-all asked the model to « quote the typed message », and on a
+real development turn (a question on the size of a LinkedIn network, 2026-12-12) the answer
+showed the person « INTERNAL_ERROR: The tool failed. ». The cards already kept a code out of
+sight (amendment of 2026-10-15); the prose did not.
+
+**Decision.** `runtime_failures_directive.txt` keeps codes and messages for the model:
+
+- rule 6 says the failure in plain words, in the person's language, and never writes a code
+  or a message's technical words;
+- `INTERNAL_ERROR` has its meaning: it failed for no known cause, so say so, plus only what
+  its message tells the person;
+- `NOT_FOUND` relays what DOES exist instead of quoting the tool's message.
+
+Pinned by `tests/unit/domains/diagnostics/test_failure_directive_wording.py`. The directive
+stays under the bound of `test_failure_directive_cost.py`.
+
+**Proved.** The same question was replayed in the pipeline. The step failed as
+`INTERNAL_ERROR`, and the answer said « … la consultation a échoué avec une erreur interne »
+with no code-like word and none of the executor's message.

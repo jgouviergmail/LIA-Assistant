@@ -53,6 +53,8 @@ export interface RefusalSwitchesProps {
   unmetRequirements?: Record<string, string[]>;
   /** Display name of an item. */
   labelFor: (item: string) => string;
+  /** What an item does, said under its name; omitted, an item has its name alone. */
+  hintFor?: (item: string) => string;
   /** Display name of a requirement, for the waiting note. */
   requirementLabelFor?: (requirement: string) => string;
   /** Note rendered under an unavailable item. */
@@ -93,6 +95,7 @@ function rowState(
     unavailable: Set<string>;
     unmetRequirements?: Record<string, string[]>;
     idPrefix: string;
+    hasHint: boolean;
     hasUnavailableNote: boolean;
     hasRequiresNote: boolean;
   }
@@ -104,7 +107,11 @@ function rowState(
   // Built from the notes actually rendered rather than from one test: an item
   // can legitimately carry both at once.
   const describedBy =
-    [showsUnavailable ? `${id}-note` : null, showsRequires ? `${id}-requires` : null]
+    [
+      options.hasHint ? `${id}-hint` : null,
+      showsUnavailable ? `${id}-note` : null,
+      showsRequires ? `${id}-requires` : null,
+    ]
       .filter(Boolean)
       .join(' ') || undefined;
   return {
@@ -123,6 +130,7 @@ export function RefusalSwitches({
   unavailable,
   unmetRequirements,
   labelFor,
+  hintFor,
   requirementLabelFor,
   unavailableNote,
   requiresNote,
@@ -151,6 +159,7 @@ export function RefusalSwitches({
           unavailable: unavailableSet,
           unmetRequirements,
           idPrefix,
+          hasHint: Boolean(hintFor),
           hasUnavailableNote: Boolean(unavailableNote),
           hasRequiresNote: Boolean(requiresNote),
         });
@@ -164,12 +173,19 @@ export function RefusalSwitches({
             )}
           >
             <RowIcon icon={icons?.[item]} permitted={state.permitted} />
-            {/* `min-w-0` so a long localized label truncates instead of pushing
-                the switch off a 320 px screen. */}
+            {/* `min-w-0` so a long localized label wraps instead of pushing the
+                switch off a 320 px screen: wrapped, never truncated — a name cut
+                short above the line that explains it reads as two half-sentences. */}
             <div className="min-w-0 flex-1">
-              <Label htmlFor={state.id} className="block cursor-pointer truncate text-sm">
+              <Label htmlFor={state.id} className="block cursor-pointer break-words text-sm">
                 {labelFor(item)}
               </Label>
+              {hintFor && (
+                // Wrapped, never truncated: a sentence cut short says nothing.
+                <span id={`${state.id}-hint`} className="block text-xs text-muted-foreground">
+                  {hintFor(item)}
+                </span>
+              )}
               {state.showsUnavailable && (
                 <span
                   id={`${state.id}-note`}

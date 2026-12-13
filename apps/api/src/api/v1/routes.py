@@ -15,6 +15,7 @@ from src.domains.agents.api.waiting_router import router as waiting_router
 from src.domains.agents.application.command_router import (
     router as application_commands_router,
 )
+from src.domains.agents.authority.router import router as act_authorizations_router
 from src.domains.agents.effects.admin_router import router as effects_admin_router
 from src.domains.agents.effects.chain_router import admin_router as chain_admin_router
 from src.domains.agents.effects.chain_router import router as chain_router
@@ -40,6 +41,7 @@ from src.domains.capabilities.router import router as capabilities_router
 from src.domains.chat.router import router as chat_router
 from src.domains.connectors.router import router as connectors_router
 from src.domains.conversations.catalogue_router import router as conversations_catalogue_router
+from src.domains.conversations.exchange_history_router import router as exchange_history_router
 from src.domains.conversations.lifecycle_router import router as conversations_lifecycle_router
 from src.domains.conversations.router import router as conversations_router
 from src.domains.feature_switches.public_state import public_capability_states
@@ -69,6 +71,9 @@ from src.domains.media.router import router as media_router
 from src.domains.memories.router import router as memories_router
 from src.domains.news.image_router import router as news_image_router
 from src.domains.news.read_router import router as news_read_router
+from src.domains.notifications.preferences_router import (
+    router as notification_preferences_router,
+)
 from src.domains.notifications.router import router as notifications_router
 from src.domains.personalities.router import router as personalities_router
 from src.domains.proactive_discussions.router import router as proactive_discussions_router
@@ -86,6 +91,7 @@ from src.domains.system_settings.router import router as system_settings_router
 from src.domains.tool_assists.style_learning import router as writing_style_learning_router
 from src.domains.training.router import router as training_router
 from src.domains.users.router import router as users_router
+from src.domains.vault.router import router as vault_router
 from src.domains.voice.admin_router import router as voice_admin_router
 from src.domains.voice.lia_voices_router import router as lia_voices_router
 from src.domains.voice.library_router import router as voice_library_router
@@ -98,6 +104,10 @@ from src.domains.world.configuration import (
 from src.domains.world.router import router as world_router
 from src.domains.writing.router import router as writing_router
 from src.domains.writing_style.router import router as writing_style_router
+
+# The device door's alerted series exist at zero on every worker, the door mounted or not
+# (ExternalAccessAuthRefusalsHigh, test_alerted_series_exported_at_zero_guard).
+from src.infrastructure.observability import metrics_external_access  # noqa: F401
 
 # The composition root wires the typed port without a llm_config -> voice import.
 install_speech_guard(LibrarySpeechGuard())
@@ -129,6 +139,12 @@ api_router.include_router(waiting_router)
 # The effect register (ADR-263): read-only, user-scoped, always mounted. It is
 # how a user checks what was done for them without taking the executor's word.
 api_router.include_router(effects_router)
+# ADR-418: the person's grants (« stop asking »). Always mounted: with the operator's
+# switch off they stay listed and revocable, and the route refuses a new one.
+api_router.include_router(act_authorizations_router)
+# ADR-419: the person's vault. Always mounted: with the operator's switch off the kept
+# logins stay listed and deletable, and the route refuses to keep or replace one.
+api_router.include_router(vault_router)
 # ADR-263 lot 4: the consultation register is a SECOND list, never a filter
 # on the first — the two count different things and must not be added up.
 api_router.include_router(treatments_router)
@@ -148,7 +164,16 @@ api_router.include_router(statistics_admin_router)
 api_router.include_router(conversations_router)
 api_router.include_router(conversations_lifecycle_router)
 api_router.include_router(conversations_catalogue_router)
+# What was said, kept beyond its discussion (ADR-416): on for every account, each
+# person switches theirs; no instance flag guards it.
+api_router.include_router(exchange_history_router)
 api_router.include_router(chat_router)
+# The person's takeover of a browser page and the sign-ins they kept (ADR-403): the
+# record is mounted with the browser; the takeover itself checks its own switch.
+if getattr(settings, "browser_enabled", False):
+    from src.domains.agents.browser.takeover_router import router as browser_takeover_router
+
+    api_router.include_router(browser_takeover_router)
 if getattr(settings, "world_enabled", False):
     api_router.include_router(world_router)
 # Reminders expose exactly ONE action (cancel by id) — the domain has no
@@ -170,6 +195,13 @@ api_router.include_router(interests_notifications_router)
 # concern from "which interests exist", and the main router is at its ceiling.
 api_router.include_router(interests_explainability_router)
 api_router.include_router(notifications_router)
+# ADR-406: every account chooses its channels per event, whatever the instance offers.
+api_router.include_router(notification_preferences_router)
+# ADR-406: the banner's notices, where the instance offers the banner.
+if settings.notification_banner_enabled:
+    from src.domains.notifications.notice_router import router as notice_router
+
+    api_router.include_router(notice_router)
 # ntfy (ADR-391): the deployment ceiling mounts the settings; the operator's switch guards them.
 if getattr(settings, "ntfy_enabled", False):
     from src.domains.notifications.ntfy_router import router as ntfy_router
@@ -273,6 +305,12 @@ if getattr(settings, "diagnostics_enabled", False):
     # Admin health/incident surface (superuser-only, read-only).
     api_router.include_router(diagnostics_admin_router)
 
+if getattr(settings, "devops_enabled", False):
+    from src.domains.devops.router import router as devops_admin_router
+
+    # Operations: the CLI's credential, the hosts, the runs' journal (superuser-only, ADR-408).
+    api_router.include_router(devops_admin_router)
+
 if getattr(settings, "mcp_enabled", False):
     from src.domains.user_mcp.admin_router import router as admin_mcp_router
 
@@ -281,6 +319,13 @@ if getattr(settings, "mcp_user_enabled", False):
     from src.domains.user_mcp.router import router as user_mcp_router
 
     api_router.include_router(user_mcp_router)
+
+# Composio, a managed platform of personal MCP servers (ADR-413): its catalogue,
+# connections and tools, on the person's own key.
+if getattr(settings, "mcp_user_enabled", False) and getattr(settings, "composio_enabled", False):
+    from src.domains.user_mcp.composio.router import router as composio_router
+
+    api_router.include_router(composio_router)
 if getattr(settings, "heartbeat_enabled", False):
     from src.domains.heartbeat.router import router as heartbeat_router
 
@@ -289,6 +334,16 @@ if getattr(settings, "channels_enabled", False):
     from src.domains.channels.router import router as channels_router
 
     api_router.include_router(channels_router)
+if getattr(settings, "external_access_enabled", False):
+    # External access (spec 2026-11-29): the settings routes; the device routes are below.
+    from src.domains.external_access.router import router as external_access_device_router
+    from src.domains.external_access.settings_router import (
+        router as external_access_settings_router,
+    )
+
+    api_router.include_router(external_access_settings_router)
+    # The plain-text door a person's own device calls, by personal key alone.
+    api_router.include_router(external_access_device_router)
 
 
 def _include_generated_assets() -> None:
@@ -611,6 +666,10 @@ async def get_client_config() -> dict:
             "channels_enabled": getattr(settings, "channels_enabled", False),
             # ntfy (ADR-391): gates the ntfy card of the notification settings.
             "ntfy_enabled": getattr(settings, "ntfy_enabled", False),
+            # External access (spec 2026-11-29): gates the keys section of the settings.
+            "external_access_enabled": getattr(settings, "external_access_enabled", False),
+            # ADR-406: the banner under the header, and its column in the grid.
+            "notification_banner_enabled": settings.notification_banner_enabled,
             "heartbeat_enabled": getattr(settings, "heartbeat_enabled", False),
             # The deployment ceiling of the home address: saving one geocodes it
             # through Google Places (ADR-307), which the administrator's switch
@@ -652,6 +711,9 @@ async def get_client_config() -> dict:
             "python_sandbox_egress_enabled": getattr(
                 settings, "python_sandbox_egress_enabled", False
             ),
+            # The browser (ADR-059) and the person's takeover of its pages (ADR-403): gate
+            # the settings list of the sign-ins kept per site, a RECORD shown with the browser.
+            "browser_enabled": getattr(settings, "browser_enabled", False),
             # Live voice mode (ADR-299): gates the chat button and the settings section.
             "live_enabled": getattr(settings, "live_enabled", False),
             "avatar_enabled": settings.avatar_enabled,
@@ -670,6 +732,9 @@ async def get_client_config() -> dict:
             # A routine started by a signed call (ADR-386): the deployment ceiling of
             # the form's third clock (the effective state is in `capabilities`).
             "routine_webhooks_enabled": getattr(settings, "routine_webhooks_enabled", False),
+            # Composio (ADR-413): the deployment ceiling of its connector and its
+            # catalogue (the effective state is in `capabilities`).
+            "composio_enabled": getattr(settings, "composio_enabled", False),
             # Weather alerts (2026-11-20): the deployment ceiling of their settings
             # section (the effective state is in `capabilities`).
             "weather_alerts_enabled": getattr(settings, "weather_alerts_enabled", False),

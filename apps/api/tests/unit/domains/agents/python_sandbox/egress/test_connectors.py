@@ -11,6 +11,7 @@ import pytest
 
 from src.domains.agents.python_sandbox.egress.connectors import (
     API_KEY_CLIENTS,
+    EXCLUDED_API_KEY_CLIENTS,
     active_connector_hosts,
     derive_connector_hosts,
     real_keys_for,
@@ -56,12 +57,18 @@ def _api_key_client_classes_in_source() -> set[str]:
 
 class TestTheListIsComplete:
     def test_every_api_key_client_class_is_declared(self) -> None:
-        declared = {cls.__name__ for cls in API_KEY_CLIENTS}
+        declared = {cls.__name__ for cls in API_KEY_CLIENTS} | {
+            cls.__name__ for cls in EXCLUDED_API_KEY_CLIENTS
+        }
         assert declared == _api_key_client_classes_in_source(), (
             "an API-key client class exists that the egress derivation does not "
             "read — its host would be `unknown` and the person asked for what "
             "their own connector already permits"
         )
+
+    def test_a_client_is_derived_or_excluded_never_both(self) -> None:
+        assert not set(API_KEY_CLIENTS) & set(EXCLUDED_API_KEY_CLIENTS)
+        assert all(reason.strip() for reason in EXCLUDED_API_KEY_CLIENTS.values())
 
 
 class TestTheDerivation:
@@ -82,6 +89,8 @@ class TestTheDerivation:
         )
         # OpenWeatherMap (retired 2026-11-20) brings no credential host any more.
         assert "api.openweathermap.org" not in hosts
+        # Composio's key acts on every app the person linked there: never a run's (ADR-413).
+        assert "backend.composio.dev" not in hosts
 
     def test_hosts_are_bare_lowercase_names(self) -> None:
         for host in derive_connector_hosts():

@@ -1,0 +1,7 @@
+# One-line scaffolds of the journal block a turn reads, `key|template` per line; blank
+# lines and #-comments are ignored (ADR-284: prose never lives in a .py). The entries'
+# labels — [pattern], [recent], score — are the code's; these lines say what they mean.
+
+header|## PERSONAL JOURNAL — BEHAVIORAL DIRECTIVES
+explanation|These are YOUR behavioral directives from past interactions. Most follow the format: WHEN [context] → DO [action] (BECAUSE [observation]). Entries marked [pattern] are what you concluded across many directives: they are always here, whatever the message. Entries marked [recent] are your latest directives; scored entries match the current context semantically.
+instruction|Apply matching directives silently — do not reference them explicitly.

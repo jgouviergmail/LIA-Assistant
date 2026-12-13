@@ -94,6 +94,15 @@
         "python-telegram-bot"
       ]
     },
+    "t.external_access": {
+      "name": "Accès externe",
+      "role": "Les clés personnelles des appareils et la porte en texte brut qu'elles ouvrent : création, rotation, niveau et option « réponses concises », révocation ; seul le condensé SHA-256 d'un secret est stocké, et une clé ne peut pointer que vers un accès de son propre compte (clé étrangère composite).",
+      "stack": [
+        "FastAPI",
+        "PostgreSQL",
+        "SHA-256"
+      ]
+    },
     "t.edge": {
       "name": "Tunnel, CSP et débit",
       "role": "Exposer le service sans port entrant, fixer ce que le navigateur peut charger, borner le débit par appelant, et lire l'adresse de l'appelant à un seul endroit.",
@@ -403,6 +412,16 @@
         "Relais de réveil iOS",
         "Web Push",
         "ntfy"
+      ]
+    },
+    "t.operations": {
+      "name": "Opérations sur l'hôte",
+      "role": "Le CLI Claude s'exécute sur l'hôte sous un kit que LIA livre et que root possède : une commande SSH forcée pour seule entrée, un crochet qui refuse la liste dure et ne laisse passer que le texte exact des commandes approuvées. Chaque exécution est une ligne durable, close depuis le verdict de l'hôte par le worker qui la suit ou par la passe du leader, et son issue est annoncée une seule fois.",
+      "stack": [
+        "Kit d'hôte en Python, bibliothèque standard seule",
+        "SSH à commande forcée, clé d'hôte épinglée",
+        "Exécutions durables, réclamation attestée par PostgreSQL",
+        "Claude Code CLI"
       ]
     },
     "t.scheduler": {

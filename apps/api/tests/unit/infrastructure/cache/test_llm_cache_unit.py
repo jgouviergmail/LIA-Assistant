@@ -12,11 +12,11 @@ Target: 80%+ coverage for infrastructure/cache/llm_cache.py
 """
 
 import asyncio
+from collections.abc import Iterator
 from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from prometheus_client import REGISTRY
 
 from src.infrastructure.cache.llm_cache import (
     _generate_cache_key,
@@ -24,6 +24,7 @@ from src.infrastructure.cache.llm_cache import (
     _serialize_arg,
     invalidate_llm_cache,
 )
+from tests.helpers.prometheus_children import cleared_prometheus_children
 
 # ============================================================================
 # Test Fixtures
@@ -57,15 +58,10 @@ class MockLangChainMessage:
 
 
 @pytest.fixture(autouse=True)
-def reset_metrics():
-    """Reset Prometheus metrics before each test to avoid pollution."""
-    for collector in list(REGISTRY._collector_to_names.keys()):
-        try:
-            if hasattr(collector, "_metrics"):
-                collector._metrics.clear()
-        except Exception:
-            pass
-    yield
+def reset_metrics() -> Iterator[None]:
+    """Each test starts with no series, and hands the registry back as it found it."""
+    with cleared_prometheus_children():
+        yield
 
 
 # ============================================================================

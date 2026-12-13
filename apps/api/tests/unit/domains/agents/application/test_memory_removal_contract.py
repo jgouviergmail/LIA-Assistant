@@ -17,6 +17,7 @@ from src.domains.agents.application.memory_removal_schemas import (
 from src.domains.agents.application.memory_spec import MEMORY_DELETE_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.agents.application.result_projection import public_application_values
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -56,12 +57,10 @@ def test_exact_fact_and_pin_are_visible_but_editor_and_result_do_not_reexpose_er
     preview = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
-    assert (
-        len(preview) == 3
-        and fact in str(preview)
-        and labels["application_memory_pinned"] in str(preview)
-    )
-    assert digest not in str(preview) and "configuration_digest" not in str(preview)
+    card = said(preview)
+    # The exact fact, and that it is pinned: said by the sentence a pinned memory earns.
+    assert fact in card and labels["card.note.pinned_memory_removed"] in card
+    assert digest not in card and str(snapshot.id) not in card
     messages = build_application_edit_prompt(draft.model_dump(mode="json"), "Another memory")
     assert digest not in str(messages) and fact not in str(messages)
     assert public_application_values(draft) == {"memory_id": str(snapshot.id), "deleted": True}

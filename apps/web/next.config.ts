@@ -6,11 +6,13 @@ import monitoringProof from './public/screenshots/proof/grafana-manifest.json';
 
 import {
   APP_HEADERS_SOURCE,
+  WIDGET_FRAME_CORP,
   WIDGET_FRAME_PATH,
   buildAppCsp,
   buildHsts,
   buildWidgetFrameCsp,
   resolveCoepMode,
+  widgetFrameCoep,
 } from './src/lib/csp';
 import { nonIndexedHeaderSources } from './src/lib/public-pages';
 
@@ -251,12 +253,18 @@ const nextConfig: NextConfig = {
           },
           // Parent responses carry a COEP value (see coepMode above); a nested
           // document must itself enable COEP or the browser refuses to load it
-          // in the frame. `require-corp` here is compatible with BOTH parent
-          // postures and was verified on Chromium and WebKit in all five
-          // combinations (ADR-136) — the shell loads and receives its payload.
+          // in the frame. The shell takes the app's own posture: a fixed
+          // `require-corp` refused every widget CDN script without a CORP header
+          // (AllTrails' Mapbox, 2026-12-11) — see widgetFrameCoep in src/lib/csp.ts.
           {
             key: 'Cross-Origin-Embedder-Policy',
-            value: 'require-corp',
+            value: widgetFrameCoep(coepMode),
+          },
+          // Framed sandboxed, the shell is another origin to Firefox, which refuses it
+          // under COEP without this (measured 2026-12-12) — see WIDGET_FRAME_CORP.
+          {
+            key: 'Cross-Origin-Resource-Policy',
+            value: WIDGET_FRAME_CORP,
           },
           {
             key: 'X-Content-Type-Options',

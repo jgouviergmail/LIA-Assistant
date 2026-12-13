@@ -113,6 +113,8 @@ invent a memory. Null when you emit neither.
 </AvailableReadOnlyTools>
 
 <UserContext purpose="personalization">
+{owner_identity}
+
 <UserInterests>
 {user_interests}
 </UserInterests>

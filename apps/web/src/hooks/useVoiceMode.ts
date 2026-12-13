@@ -119,6 +119,8 @@ export interface UseVoiceModeReturn {
   startRecording: () => Promise<void>;
   /** Stop recording and process */
   stopRecording: () => void;
+  /** Cancel the recording: nothing is transcribed or sent */
+  cancelRecording: () => void;
   /** Signal that TTS has finished */
   onTtsComplete: () => void;
   /** Check if microphone is supported */
@@ -308,6 +310,16 @@ export function useVoiceMode(options: UseVoiceModeOptions = {}): UseVoiceModeRet
   }, []);
 
   /**
+   * Back to where the mode rests once a recording is over: the phrase listening
+   * while the mode is on, idle otherwise — a tap records with the mode off too,
+   * and must not leave the pair state 'listening' / mode off behind. Read from
+   * the store: the service holds its callbacks from recording time.
+   */
+  const settle = useCallback(() => {
+    setState(useVoiceModeStore.getState().isEnabled ? 'listening' : 'idle');
+  }, [setState]);
+
+  /**
    * Handle transcription result.
    */
   const handleTranscription = useCallback(
@@ -337,23 +349,23 @@ export function useVoiceMode(options: UseVoiceModeOptions = {}): UseVoiceModeRet
           setState('speaking');
           onStartSpeaking();
         } else {
-          // No TTS - go back to listening immediately
+          // No TTS - go back to where the mode rests immediately
           logger.info('voice_mode_returning_to_listening', {
             component: 'useVoiceMode',
             reason: 'no_tts_callback',
           });
-          setState('listening');
+          settle();
         }
       } else {
-        // Empty transcription - go back to listening
+        // Empty transcription - go back to where the mode rests
         logger.info('voice_mode_returning_to_listening', {
           component: 'useVoiceMode',
           reason: 'empty_transcription',
         });
-        setState('listening');
+        settle();
       }
     },
-    [cleanupService, setState, onStartSpeaking, onTranscription]
+    [cleanupService, setState, settle, onStartSpeaking, onTranscription]
   );
 
   /**
@@ -736,6 +748,21 @@ export function useVoiceMode(options: UseVoiceModeOptions = {}): UseVoiceModeRet
     cleanupAudio();
   }, [state, setState, cleanupAudio]);
 
+  /**
+   * Cancel the recording without sending anything (a press by mistake): the
+   * audio is dropped, never transcribed — a transcription of silence can come
+   * back as words nobody said. The mode returns to where it rests.
+   */
+  const cancelRecording = useCallback(() => {
+    if (state !== 'recording') return;
+
+    logger.info('voice_mode_recording_cancelled', { component: 'useVoiceMode' });
+
+    cleanupAudio();
+    cleanupService();
+    settle();
+  }, [state, cleanupAudio, cleanupService, settle]);
+
   // Keep stopRecording ref updated for the max-duration timeout in startRecording
   useEffect(() => {
     stopRecordingRef.current = stopRecording;
@@ -874,6 +901,7 @@ export function useVoiceMode(options: UseVoiceModeOptions = {}): UseVoiceModeRet
     toggle,
     startRecording,
     stopRecording,
+    cancelRecording,
     onTtsComplete,
     isSupported,
   };

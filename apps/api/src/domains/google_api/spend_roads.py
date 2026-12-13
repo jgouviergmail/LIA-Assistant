@@ -98,7 +98,8 @@ GOOGLE_SPEND_ROADS: Final[dict[str, SpendRoad]] = {
     "domains/connectors/router.py": SpendRoad.CALLER,
     "domains/connectors/weather_provider.py": SpendRoad.CALLER,
     "domains/heartbeat/context_aggregator.py": SpendRoad.CALLER,
-    "domains/heartbeat/context_sources.py": SpendRoad.CALLER,
+    # The Routes call of the departure advice, asked inside the sweep's run.
+    "domains/heartbeat/departure.py": SpendRoad.CALLER,
     # A place's weather, read for the alerts inside their runner's accounting.
     "domains/weather_alerts/evaluation.py": SpendRoad.CALLER,
     "domains/weather_alerts/place_weather.py": SpendRoad.CALLER,
@@ -143,7 +144,7 @@ CALLER_ROAD_ACCOUNTANTS: Final[dict[str, tuple[str, ...]]] = {
         "infrastructure/scheduler/weather_alerts_runs.py",
     ),
     "domains/heartbeat/context_aggregator.py": ("infrastructure/proactive/runner.py",),
-    "domains/heartbeat/context_sources.py": ("infrastructure/proactive/runner.py",),
+    "domains/heartbeat/departure.py": ("infrastructure/proactive/runner.py",),
     "domains/weather_alerts/evaluation.py": ("infrastructure/scheduler/weather_alerts_runs.py",),
     "domains/weather_alerts/place_weather.py": ("infrastructure/scheduler/weather_alerts_runs.py",),
 }

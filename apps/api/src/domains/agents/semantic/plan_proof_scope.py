@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Protocol
 from uuid import uuid4
 
 from langchain_core.runnables import RunnableConfig
@@ -20,6 +20,9 @@ from src.domains.agents.semantic.manifest_semantics import available_manifest
 from src.domains.agents.semantic.observation_clock import observation_bounds
 from src.domains.agents.semantic.proof_state import (
     SEMANTIC_PROOF_CLOCK_KEY,
+    SEMANTIC_REGISTRY_PROOFS_KEY,
+    SEMANTIC_SOURCE_REVISION_KEY,
+    SEMANTIC_SOURCE_VALID_AFTER_KEY,
     ProofClock,
     SemanticReadProof,
     proof_clock_from_config,
@@ -33,7 +36,10 @@ from src.domains.agents.semantic.proof_state import (
 from src.domains.agents.semantic.proof_state import (
     effective_source_revision as effective_source_revision,
 )
-from src.domains.agents.semantic.value_bindings import binding_account_from_config
+from src.domains.agents.semantic.value_bindings import (
+    SEMANTIC_STEP_TOOLS_KEY,
+    binding_account_from_config,
+)
 
 
 @dataclass
@@ -86,8 +92,19 @@ def active_proof_config() -> RunnableConfig | None:
     return window.config if window is not None else None
 
 
-def plan_proof_config(config: RunnableConfig) -> RunnableConfig:
-    """Copy request config and give only this plan a shared JSON-compatible clock."""
+def plan_proof_config(
+    config: RunnableConfig, *, step_tools: Mapping[str, str] | None = None
+) -> RunnableConfig:
+    """Copy request config and give only this plan a shared JSON-compatible clock.
+
+    Args:
+        config: The request's config.
+        step_tools: Each step's tool, by step id, when a plan runs: a reference to a
+            step's structured copy is judged by its producer's declarations (ADR-335).
+
+    Returns:
+        The plan's own config.
+    """
     configurable = dict(config.get("configurable") or {})
     configurable[SEMANTIC_PROOF_CLOCK_KEY] = ProofClock(
         valid_after=effective_source_cutoff(config),
@@ -95,7 +112,73 @@ def plan_proof_config(config: RunnableConfig) -> RunnableConfig:
         active=0,
         proofs=effective_registry_proofs(config),
     )
+    if step_tools is not None:
+        configurable[SEMANTIC_STEP_TOOLS_KEY] = dict(step_tools)
     return {**config, "configurable": configurable, "metadata": dict(config.get("metadata") or {})}
+
+
+class ExecutionEvidenceSource(Protocol):
+    """A finished plan execution, as far as its proofs go (``ParallelExecutionResult``)."""
+
+    semantic_registry_proofs: dict[str, dict[str, object]]
+    semantic_source_revision: str | None
+    semantic_source_valid_after: str | None
+
+
+def execution_evidence(result: ExecutionEvidenceSource) -> dict[str, object]:
+    """What one plan execution proved about the cards it produced, as state keeps it.
+
+    Args:
+        result: The finished execution.
+
+    Returns:
+        Its proofs, revision and cutoff, under the keys a config carries them.
+    """
+    return {
+        SEMANTIC_REGISTRY_PROOFS_KEY: dict(result.semantic_registry_proofs),
+        SEMANTIC_SOURCE_REVISION_KEY: result.semantic_source_revision,
+        SEMANTIC_SOURCE_VALID_AFTER_KEY: result.semantic_source_valid_after,
+    }
+
+
+def config_with_execution_evidence(
+    config: RunnableConfig, evidence: Mapping[str, object] | None
+) -> RunnableConfig:
+    """The config of a plan resuming from an earlier pass of the same plan.
+
+    ADR-335 amendment 2026-12-06, measured on the real replay: a plan whose lookups
+    run first (« which one? », the FOR_EACH count) files their reads in that pass's
+    own clock, then resumes from their results. Its next clock starts from this
+    config (``plan_proof_config``): without the first pass's evidence, every card it
+    produced is unproven, and a FOR_EACH item chained from one is refused.
+
+    Args:
+        config: The plan's config.
+        evidence: ``execution_evidence`` of the earlier pass; None or empty when none ran.
+
+    Returns:
+        The config carrying the earlier pass's proofs beside its own, at its revision.
+    """
+    if not evidence:
+        return config
+    configurable = dict(config.get("configurable") or {})
+    proofs = effective_registry_proofs(config)
+    earlier = evidence.get(SEMANTIC_REGISTRY_PROOFS_KEY)
+    if isinstance(earlier, Mapping):
+        proofs.update(
+            {key: dict(value) for key, value in earlier.items() if isinstance(value, dict)}
+        )
+    # The next plan entry builds its own clock from these, never from a private one.
+    configurable.pop(SEMANTIC_PROOF_CLOCK_KEY, None)
+    configurable[SEMANTIC_REGISTRY_PROOFS_KEY] = proofs
+    revision = evidence.get(SEMANTIC_SOURCE_REVISION_KEY)
+    configurable[SEMANTIC_SOURCE_REVISION_KEY] = revision if isinstance(revision, str) else None
+    cutoff = evidence.get(SEMANTIC_SOURCE_VALID_AFTER_KEY)
+    if isinstance(cutoff, str):
+        configurable[SEMANTIC_SOURCE_VALID_AFTER_KEY] = cutoff
+    else:
+        configurable.pop(SEMANTIC_SOURCE_VALID_AFTER_KEY, None)
+    return {**config, "configurable": configurable}
 
 
 def record_registry_proofs(

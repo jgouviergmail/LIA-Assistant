@@ -60,7 +60,7 @@ def test_editorial_readers_and_boot_guards_across_fresh_profiles(enabled: bool) 
         "pair": True,
         "complete": True,
     }
-    assert report["boot_refused"] == ["invalid_property", "malformed_role"]
+    assert report["boot_refused"] == ["unheld_type", "malformed_role"]
 
 
 def _load_registry(enabled: bool) -> AgentRegistry:
@@ -162,7 +162,8 @@ def _boot_rejections(registry: AgentRegistry) -> list[str]:
     assert consumer is not None
     refused: list[str] = []
     for name, role in (
-        ("invalid_property", SemanticFieldRole("location", ("Contact",), predicates=("missing",))),
+        # A role accepting a type no card entity holds would refuse every chained source.
+        ("unheld_type", SemanticFieldRole("location", ("devops_session_id",))),
         ("malformed_role", SemanticFieldRole("")),
     ):
         bad = replace(

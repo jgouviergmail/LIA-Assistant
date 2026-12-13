@@ -1,0 +1,26 @@
+# One-line scaffolds of a browsing task that goes on after the person's answer, rendered by
+# domains/agents/tools/browser_journey.py (ADR-059 amendment (k)).
+# What a part reported and a control's own text come from pages: they are only ever placed
+# inside an external-content block; what LIA states of the journey comes after it. A task
+# is invoked again only when its act ran: a refusal or a failure is told by the engine
+# (call_resume_lines.txt), and no tool runs for it.
+# resume_task: what the browser agent reads as its task when the confirmed act was
+#   performed; {task} is the task as it was first asked. The block follows it.
+# resume_act: one confirmed act, in the block ({label} is the control's own text).
+# part_before / part_after: head, in the block, what was reported before and after the
+#   person's answer.
+# journey_end: closes the result of a part that went on and asks nothing more. The loop
+#   enforces it (`react_call_execution._journey_guard`).
+# resumed_cut: appended to the failure of a part that went on and did not reach its end.
+# *_hands: the same lines when what the task asked was not an act of LIA's but the person's
+#   own hands on the page (a sign-in, a human check: ADR-403); {site} is the page's site.
+resume_task|You are continuing a browsing task that stopped for the person to confirm one act. THE TASK, as first asked: {task} — WHAT HAPPENED SINCE: the person CONFIRMED the act and it was performed; the page you are on now is the page it led to. The block below holds what the earlier part reported and the confirmed act. WHAT TO DO NOW: finish the task from this page: follow what the confirmed act opened to its end, and report what the last page states (a confirmation, a receipt, a reference, an error). Begin no purchase, booking, registration or search the task does not ask for.
+resume_act|Then the person confirmed "{label}" on {site}: it was performed and led to {url}.
+part_before|Reported before the person answered (what it calls pending has since been decided):
+part_after|After the person confirmed and the act was performed:
+journey_end|The journey has reached its end: the last lines of the block above are what its last page states. No other browsing task runs in this turn.
+resumed_cut|Before that, the act the person confirmed WAS performed: say so. What the task reported before it and the confirmed act are in the block below.
+resume_task_hands|You are continuing a browsing task that stopped for the person to act on the page THEMSELF (a sign-in, a human check). THE TASK, as first asked: {task} — WHAT HAPPENED SINCE: the person took the page, acted on it with their own hands and gave it back; the page you are on now is as they left it, and nothing they typed is known to you. The block below holds what the earlier part reported. WHAT TO DO NOW: read the page as it is now, then go on with the task from there to its end and report what the last page states. Begin no purchase, booking, registration or search the task does not ask for.
+resume_hands|Then the person took the page on {site} themself and gave it back.
+part_after_hands|After the person gave the page back:
+resumed_cut_hands|Before that, the person took the page themself and gave it back: say so. What the task reported before it is in the block below.

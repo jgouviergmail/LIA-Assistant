@@ -1,4 +1,4 @@
-"""Parse, strip and carry the per-turn tone annotation.
+"""Read and carry the per-turn tone annotation.
 
 The tag travels IN BAND, appended after the answer:
 
@@ -21,21 +21,20 @@ content in the response node.
 Three invariants:
 
 - **Stripping removes the same span, wherever it runs.** Two independent
-  strippers is how a tag ends up in a database row — or in the chat voice: the
-  stream recognises the tag by ``TONE_TAG_MARKER`` and removes it up to its first
-  ``>`` across tokens, exactly the span ``TONE_STREAMING_PATTERN`` removes from the
-  persisted content (pinned by a test).
-- **A malformed tag is stripped anyway.** Returning the text untouched because
-  the attributes did not parse would put raw markup in front of the user; the
-  annotation is lost, the answer is not.
+  strippers is how a tag ends up in a database row — or in the chat voice: every
+  declaration leaves the stream and the stored answer through ONE reader
+  (``agents/services/answer_declarations.py``), pinned by tests on both sides.
+- **A malformed tag is stripped anyway**, whatever part of it the model garbled,
+  its opening included (ADR-253 amendment 2026-12-13): the annotation is lost,
+  the answer is not.
 - **An unknown register yields NO annotation**, never a made-up one. A face
   nobody designed is worse than no reaction at all.
 """
 
 from __future__ import annotations
 
-import re
 import time as _time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -50,28 +49,19 @@ from src.domains.agents.expressivity.vocabulary import (
 logger = structlog.get_logger(__name__)
 
 # =============================================================================
-# Tag patterns
+# The tag
 # =============================================================================
 
-#: The complete, well-formed tag. Mirrors ``PSYCHE_EVAL_TAG_PATTERN``.
-TONE_TAG_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"<lia_tone\s+([^/]*?)\s*/>",
-    re.DOTALL | re.IGNORECASE,
-)
+#: The tag's name, declared once: its opening and the declarations registry derive
+#: from it (``agents/services/answer_declarations.py``).
+TONE_TAG_NAME: Final[str] = "lia_tone"
 
-#: Attribute extraction inside the tag.
-TONE_ATTR_PATTERN: Final[re.Pattern[str]] = re.compile(r'(\w+)\s*=\s*"([^"]*)"')
+#: The tag's opening, as the token stream recognises it before it is complete.
+TONE_TAG_MARKER: Final[str] = f"<{TONE_TAG_NAME}"
 
-#: A started tag that never closed (an answer cut short): swept up to its first
-#: ``>``, or to the end — the span the token stream removes too.
-TONE_STREAMING_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"<lia_tone[^>]*/?>?",
-    re.IGNORECASE,
-)
-
-#: The tag's opening: the cleaner's cheap pre-test, and how the token stream
-#: recognises the tag before it is complete.
-TONE_TAG_MARKER: Final[str] = "<lia_tone"
+#: Every attribute the tag may carry: a line made of these alone is a tone
+#: declaration whatever envelope the model gave it (ADR-253 amendment 2026-12-13).
+TONE_ATTRIBUTES: Final[frozenset[str]] = frozenset({"register", "intensity", "accent"})
 
 # =============================================================================
 # The annotation
@@ -110,48 +100,30 @@ class ToneAnnotation:
 DEFAULT_INTENSITY: Final[float] = 0.5
 
 
-def parse_tone_annotation(content: str) -> tuple[ToneAnnotation | None, str]:
-    """Extract the tone tag and return the content without it.
+def tone_from_attributes(attributes: Mapping[str, str] | None) -> ToneAnnotation | None:
+    """Read what the tone tag declared into an annotation.
+
+    Finding and removing the tag — whatever envelope the model gave it — is the
+    answer's job (``agents/services/answer_declarations.py``, ADR-253 amendment
+    2026-12-13); its attributes arrive here, keys in lower case.
 
     Args:
-        content: The model's raw final answer, tag included.
+        attributes: The tag's attributes, or None when no tag was declared.
 
     Returns:
-        ``(annotation, cleaned_content)``. The annotation is None when there is
-        no tag or when its register is not in the vocabulary; the content is
-        ALWAYS returned stripped of any tag that was present, because leaving
-        markup in front of the user is the worse failure.
+        The annotation, or None when no register — or one outside the vocabulary
+        — was declared: a face nobody designed is worse than no reaction.
     """
-    if TONE_TAG_MARKER not in content.lower():
-        return None, content
-
-    # The LAST tag is the declaration: the instruction says it comes after the
-    # response, so anything earlier is the model QUOTING the marker — which a
-    # self-documenting assistant does the moment a user asks about it. Every
-    # occurrence is still stripped below; only the reading is disambiguated.
-    matches = list(TONE_TAG_PATTERN.finditer(content))
-    match = matches[-1] if matches else None
-    if not match:
-        # A marker without a well-formed tag: the model started one and did not
-        # finish it. Sweep the fragment and carry on without an annotation.
-        return None, TONE_STREAMING_PATTERN.sub("", content).strip()
-
-    cleaned = TONE_TAG_PATTERN.sub("", content).strip()
-    attributes = {
-        key.lower(): value for key, value in TONE_ATTR_PATTERN.findall(match.group(1) or "")
-    }
+    if not attributes:
+        return None
     register = normalize_register(attributes.get("register"))
     if register is None:
-        return None, cleaned
-
+        return None
     intensity = normalize_intensity(attributes.get("intensity"))
-    return (
-        ToneAnnotation(
-            register=register,
-            intensity=DEFAULT_INTENSITY if intensity is None else intensity,
-            accent=normalize_accent(attributes.get("accent")),
-        ),
-        cleaned,
+    return ToneAnnotation(
+        register=register,
+        intensity=DEFAULT_INTENSITY if intensity is None else intensity,
+        accent=normalize_accent(attributes.get("accent")),
     )
 
 

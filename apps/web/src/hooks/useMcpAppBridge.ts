@@ -273,19 +273,41 @@ async function _handleToolsCall(
       },
     };
   }
-  const text = apiResult.result ?? '';
-  const callToolResult: Record<string, unknown> = {
-    content: [{ type: 'text', text }],
+  return {
+    jsonrpc: '2.0',
+    id: msg.id,
+    result: _callToolResult(apiResult.result ?? '', apiResult.content, apiResult.meta),
+  };
+}
+
+/**
+ * The `CallToolResult` a widget expects (MCP Apps spec): the content blocks the server
+ * sent (its words as one text block when it sent nothing else), `structuredContent` when the
+ * words are a JSON object, and the result's `_meta` — where a map like AllTrails' reads its
+ * pins (owner request 2026-12-11).
+ *
+ * @param text - The result's words, or its JSON.
+ * @param content - The server's content blocks, when they reached the page.
+ * @param meta - The result's `_meta`, when it reached the page.
+ */
+function _callToolResult(
+  text: string,
+  content?: Record<string, unknown>[] | null,
+  meta?: Record<string, unknown> | null
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {
+    content: content?.length ? content : [{ type: 'text', text }],
   };
   try {
     const parsed = JSON.parse(text);
     if (typeof parsed === 'object' && parsed !== null) {
-      callToolResult.structuredContent = parsed;
+      result.structuredContent = parsed;
     }
   } catch {
     // Not JSON — text content only
   }
-  return { jsonrpc: '2.0', id: msg.id, result: callToolResult };
+  if (meta && Object.keys(meta).length > 0) result._meta = meta;
+  return result;
 }
 
 /** resources/read — proxy to the backend and wrap into MCP ReadResourceResult format. */
@@ -520,19 +542,16 @@ function _isExcalidrawCreateView(payload: McpAppRegistryPayload): boolean {
 
 /** Send tool-result notification (shared by normal and progressive paths). */
 function _sendToolResult(cw: Window, payload: McpAppRegistryPayload): void {
-  const resultParams: Record<string, unknown> = {
-    content: [{ type: 'text', text: payload.tool_result }],
-  };
-  try {
-    const parsed = JSON.parse(payload.tool_result);
-    if (typeof parsed === 'object' && parsed !== null) {
-      resultParams.structuredContent = parsed;
-    }
-  } catch {
-    // Not JSON — content-only is fine
-  }
   cw.postMessage(
-    { jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: resultParams },
+    {
+      jsonrpc: '2.0',
+      method: 'ui/notifications/tool-result',
+      params: _callToolResult(
+        payload.tool_result,
+        payload.tool_result_content,
+        payload.tool_result_meta
+      ),
+    },
     '*'
   );
 }

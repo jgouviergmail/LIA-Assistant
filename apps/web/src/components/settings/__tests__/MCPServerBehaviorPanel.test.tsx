@@ -252,3 +252,62 @@ describe('MCPServerBehaviorPanel — the choice of each tool (spec 2026-10-30 D6
     expect(screen.getByText(`${C}.suspended`)).toBeInTheDocument();
   });
 });
+
+describe('MCPServerBehaviorPanel — switching a tool off', () => {
+  it('offers a switch per tool, named by the tool, on while the tool is used', () => {
+    render(mcpBehaviorFixture({ tools: [mcpToolBehaviorFixture({ title: 'Delete a note' })] }), {
+      onToolEnabled: vi.fn(),
+    });
+
+    const toggle = screen.getByRole('switch', { name: `${P}.tool_state.label` });
+    expect(toggle).toBeChecked();
+  });
+
+  it('hands the tool and its new state', async () => {
+    const onToolEnabled = vi.fn();
+    const { user } = render(mcpBehaviorFixture(), { onToolEnabled });
+
+    await user.click(screen.getByRole('switch', { name: `${P}.tool_state.label` }));
+
+    expect(onToolEnabled).toHaveBeenCalledWith(
+      expect.objectContaining({ tool_name: 'delete_note' }),
+      false
+    );
+  });
+
+  it('says a switched-off tool is off and offers no confirmation choice for it', () => {
+    render(mcpBehaviorFixture({ tools: [mcpToolBehaviorFixture({ enabled: false })] }), {
+      onToolEnabled: vi.fn(),
+      onToolChoice: vi.fn(),
+    });
+
+    expect(screen.getByRole('switch', { name: `${P}.tool_state.label` })).not.toBeChecked();
+    expect(screen.getByText(`${P}.tool_state.off`)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('keeps the focus on a switch whose change is being saved', async () => {
+    const { user, rerender } = render(mcpBehaviorFixture(), { onToolEnabled: vi.fn() });
+    const toggle = screen.getByRole('switch', { name: `${P}.tool_state.label` });
+    await user.click(toggle);
+
+    rerender(
+      <MCPServerBehaviorPanel
+        behavior={mcpBehaviorFixture()}
+        loading={false}
+        t={keys.t}
+        onToolEnabled={vi.fn()}
+        busyTool="delete_note"
+      />
+    );
+
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('offers no switch where the panel is read-only', () => {
+    render(mcpBehaviorFixture());
+
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+});

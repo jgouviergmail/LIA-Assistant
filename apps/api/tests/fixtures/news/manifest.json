@@ -5,6 +5,8 @@
     {"file": "empty.rss", "format": "rss", "language": "pt-BR", "expected": "valid empty source"},
     {"file": "corrections.atom", "format": "atom", "language": "en", "expected": "stable ID, changed revision, future publication retained"},
     {"file": "japanese.json", "format": "json_feed", "language": "ja", "expected": "two items, absent metadata retained"},
+    {"file": "teaser.atom", "format": "atom", "language": "en", "expected": "a teaser body cut mid-word is an excerpt, never the whole article"},
+    {"file": "captions.rss", "format": "rss", "language": "fr", "expected": "Media RSS captions are never an item's body or lead; a lead they repeat is kept"},
     {"file": "listing.html", "format": "html_listing", "language": "de", "expected": "two same-origin articles, dead advertised feed"},
     {"file": "semantic-listing.html", "format": "html_listing", "language": "pt-BR", "expected": "two same-origin articles without advertised feed"},
     {"file": "ambiguous.html", "format": "html", "language": null, "expected": "unsupported listing"},

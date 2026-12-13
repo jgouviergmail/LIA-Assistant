@@ -49,6 +49,7 @@ from src.core.constants import (
     SESSION_DURATION_REMEMBER_ME,
     TURNSTILE_VERIFY_TIMEOUT_SECONDS_DEFAULT,
     TURNSTILE_VERIFY_TIMEOUT_SECONDS_MAX,
+    VAULT_ENABLED_DEFAULT,
     WEB_RISK_CLEAN_TTL_SECONDS_DEFAULT,
     WEB_RISK_TIMEOUT_SECONDS_DEFAULT,
     JwtAlgorithm,
@@ -246,6 +247,15 @@ class SecuritySettings(BaseSettings):
     fernet_key: str = Field(
         ...,
         description="Fernet encryption key for sensitive data",
+    )
+    vault_enabled: bool = Field(
+        default=VAULT_ENABLED_DEFAULT,
+        description=(
+            "Whether a person may keep site logins in their vault for LIA to sign in with "
+            "(ADR-419). Off: no login is kept or replaced; the kept ones stay listed and "
+            "deletable. The vault's key is derived from FERNET_KEY: rotating it makes every "
+            "kept login unreadable, said on the screen."
+        ),
     )
 
     @model_validator(mode="after")

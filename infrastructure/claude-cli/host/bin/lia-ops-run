@@ -1,0 +1,15 @@
+#!/usr/bin/python3 -I
+"""Entry of the operations kit's detached runner (see ``lia_ops/runner.py``).
+
+Started by the gate, never by hand. Run isolated (``-I``): the kit's own
+directory is the only addition to the interpreter's search path.
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from lia_ops.runner import main  # noqa: E402 - the path above comes first
+
+sys.exit(main())

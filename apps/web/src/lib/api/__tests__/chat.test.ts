@@ -30,6 +30,7 @@ import {
   fetchPendingHitl,
 } from '../chat';
 import { CHAT_SSE_STALL_TIMEOUT_MS } from '@/lib/constants';
+import { logger } from '@/lib/logger';
 
 const fetchMock = vi.fn();
 
@@ -218,6 +219,11 @@ describe('ChatSSEClient — transport failures', () => {
       name: 'NetworkError',
       i18nKey: 'errors.chat.network_error',
     });
+    expect(logger.error).toHaveBeenCalledWith(
+      'chat_sse_fetch_stream_error',
+      expect.any(TypeError),
+      expect.objectContaining({ component: 'ChatSSEClient' })
+    );
   });
 
   it('wraps a non-Error rejection rather than losing it', async () => {
@@ -436,6 +442,14 @@ describe('ChatSSEClient — reattaching to a background run', () => {
       i18nKey: 'errors.chat.run_gone',
       i18nParams: { status: 404 },
     });
+  });
+
+  it('never logs a run that finished in the background as a failure', async () => {
+    // Expected after a reload: the history now holds that answer. An error line here
+    // reads as an incident in the console and in the dev overlay.
+    await reattach(new Response(null, { status: 404 }));
+
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('reports an expired session while reattaching', async () => {

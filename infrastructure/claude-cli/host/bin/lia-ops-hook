@@ -1,0 +1,15 @@
+#!/usr/bin/python3 -I
+"""Entry of the operations kit's PreToolUse hook (see ``lia_ops/hook.py``).
+
+Run isolated (``-I``): the kit's own directory is the only addition to the
+interpreter's search path.
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from lia_ops.hook import main  # noqa: E402 - the path above comes first
+
+sys.exit(main())

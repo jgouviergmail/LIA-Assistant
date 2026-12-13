@@ -31,7 +31,11 @@ function distancePass(values: Float32Array, width: number, height: number, step:
     sample(step, -step, Math.SQRT2);
   }
 }
-export function silhouetteDepth(profile: VolumeProfile, x: number, y: number) {
+export function silhouetteDepth(
+  profile: Pick<VolumeProfile, 'scale' | 'alphaDistance'>,
+  x: number,
+  y: number
+) {
   const field = profile.alphaDistance;
   if (!field) return 1;
   const px = (x / (2.6 * profile.scale) + 0.5) * field.width - 0.5,

@@ -62,9 +62,10 @@ from src.domains.users.service import UserService
 
 pytestmark = pytest.mark.unit
 
-#: ``home_address`` is the one field with no column behind it: it is decrypted
-#: from ``home_location_encrypted``. It gets its own test below.
-DERIVED_FIELDS = frozenset({"home_address"})
+#: Two fields have no column behind them, each with its own test below:
+#: ``home_address`` is decrypted from ``home_location_encrypted``, and
+#: ``frequent_exchanges_available`` is the ReAct model's capacity (ADR-404).
+DERIVED_FIELDS = frozenset({"home_address", "frequent_exchanges_available"})
 
 #: A legal value that differs from the field's default, for every declared
 #: field. "Differs from the default" is what gives the test its power — a value
@@ -270,6 +271,20 @@ class TestTheDerivedHomeAddressStillWorks:
         profile = _service()._build_user_profile(_orm_user())
 
         assert profile.home_address is None
+
+
+class TestTheFrequentExchangesAvailability:
+    """ADR-404: the profile says whether frequent exchanges can be chosen — the
+    ReAct model's capacity, the same answer the API gives when it is written."""
+
+    @pytest.mark.parametrize("supported", [True, False])
+    def test_it_is_the_capacity_of_the_react_model(self, supported: bool) -> None:
+        with patch(
+            "src.domains.shared.schemas.frequent_exchanges_supported", return_value=supported
+        ):
+            profile = _service()._build_user_profile(_orm_user())
+
+        assert profile.frequent_exchanges_available is supported
 
 
 class TestTheAdminTableShowsEverySwitch:

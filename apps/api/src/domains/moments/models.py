@@ -49,12 +49,16 @@ from src.infrastructure.database.models import BaseModel
 class MomentKind(str, Enum):
     """What kind of instant this row anticipates.
 
-    One member in lot 1. The registry (``moments/kinds.py``) is what makes the
-    next ones additive: a kind is a detector, a due rule, a prompt section and a
-    label, declared together and checked at boot.
+    The registry (``moments/kinds.py``) is what makes a kind additive: a detector,
+    a revalidation, a headline, a guidance and a label, declared together and
+    checked at boot. Each is an instant a pass reading FORWARD cannot see: a
+    meeting that ended, an invitation still waiting for an answer as it nears, a
+    first morning back after a period away (owner request 2026-12-12).
     """
 
     EVENT_FOLLOWUP = "event_followup"
+    INVITATION_PENDING = "invitation_pending"
+    ABSENCE_RETURN = "absence_return"
 
 
 class MomentState(str, Enum):
@@ -88,6 +92,9 @@ class MomentSkipReason(str, Enum):
     CANCELLED = "cancelled"
     REVALIDATION_FAILED = "revalidation_failed"
     DISPATCH_FAILED = "dispatch_failed"
+    #: The decision could not be taken (a source broke, the model did not
+    #: answer): never ``llm_skip``, which says the model CHOSE silence.
+    DECISION_FAILED = "decision_failed"
 
 
 class ProactiveMoment(BaseModel):

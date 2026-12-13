@@ -84,6 +84,8 @@ const SETTINGS_TRANSLATION_SCOPES = [
   'settings.bookmarks',
   'settings.live_mode',
   'settings.capability_share',
+  'settings.external_access',
+  'settings.vault',
 ] as const;
 
 /** Personal settings also read by /more's interactive examples. */

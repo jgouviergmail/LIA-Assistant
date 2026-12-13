@@ -23,13 +23,21 @@ from src.core.config import settings
 from src.core.constants import PUSH_WAKE_MAIL_MAX_MESSAGES
 from src.core.prompt_store import read_prompt_file
 from src.domains.connectors.clients.mail_conversation import Conversation
-from src.domains.heartbeat import wake_context
+from src.domains.heartbeat import mail_context, wake_context
 from src.domains.heartbeat.context_prompt import _section_unread_emails
 from src.domains.heartbeat.mail_context import format_email_date, unread_mail_summaries
 from src.domains.heartbeat.schemas import HeartbeatContext
 from src.domains.push_channels.wake import WakePayload
+from tests.helpers.owner_identity import FICTIONAL_OWNER, install_owner_identity
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _nobody_known(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Who the person is is read from no database here (ADR-412)."""
+    install_owner_identity(monkeypatch, mail_context)
+
 
 _USER = SimpleNamespace(id=uuid.uuid4(), timezone="Europe/Paris")
 _DELTA = "src.domains.heartbeat.gmail_delta.delta_messages_or_none"
@@ -359,3 +367,20 @@ async def test_lia_s_own_sms_command_email_is_never_announced() -> None:
     listed = await _summaries(mailbox, wake=_wake(command, waiting))
 
     assert _subjects(listed) == ["subject waiting"]
+
+
+async def test_a_note_the_person_sent_themself_reaches_the_decision_as_theirs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A mail from the person's own address is never told as one sent to them (ADR-412)."""
+    install_owner_identity(monkeypatch, mail_context, FICTIONAL_OWNER)
+    note = {**_message("note", unread=True), "from": "Robin <robin@example.test>"}
+    mailbox = _mailbox()
+    mailbox.search_emails = AsyncMock(return_value={"messages": [note]})
+    with patch(_DELTA, AsyncMock(return_value=None)):
+        listed = await _summaries(mailbox)
+    sections: list[str] = []
+    _section_unread_emails(HeartbeatContext(unread_emails=listed or []), sections)
+
+    assert listed is not None and listed[0]["mail_authorship"] == "sent_by_owner"
+    assert "[Written by: the account owner, who sent it]" in sections[0]

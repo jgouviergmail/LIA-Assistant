@@ -38,13 +38,16 @@ export function TelemetryBootstrap(): null {
     const vitals = new Map<VitalMetric, number>();
     const observers: PerformanceObserver[] = [];
     let flushed = false;
+    // web-vitals' rule: a paint after the page was first hidden is no wait the person had. A
+    // page opened in a background tab paints when finally shown, counted from its navigation.
+    let firstHidden = document.visibilityState === 'hidden' ? 0 : Number.POSITIVE_INFINITY;
 
     if (sampled && typeof PerformanceObserver !== 'undefined') {
       try {
         const lcp = new PerformanceObserver(list => {
           const entries = list.getEntries();
           const last = entries[entries.length - 1];
-          if (last) vitals.set('lcp', last.startTime / 1000);
+          if (last && last.startTime < firstHidden) vitals.set('lcp', last.startTime / 1000);
         });
         lcp.observe({ type: 'largest-contentful-paint', buffered: true });
         observers.push(lcp);
@@ -67,7 +70,10 @@ export function TelemetryBootstrap(): null {
       }
     }
 
-    const flush = () => {
+    const flush = (event: Event) => {
+      if (document.visibilityState === 'hidden') {
+        firstHidden = Math.min(firstHidden, event.timeStamp);
+      }
       if (flushed || document.visibilityState !== 'hidden') return;
       flushed = true;
       trackVitals([...vitals.entries()].map(([metric, value]) => ({ metric, value })));

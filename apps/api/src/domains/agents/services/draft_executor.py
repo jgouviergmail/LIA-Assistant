@@ -36,6 +36,7 @@ Data Registry LOT 5.4: Write Operations
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -51,6 +52,12 @@ from src.domains.agents.context.runtime_context import (
 )
 from src.domains.agents.drafts.models import DraftAction
 from src.domains.agents.effects.digest import draft_digest
+from src.domains.agents.effects.draft_approval import (
+    DRAFT_CRITIQUE_KIND,
+    EXTERNAL_KEY_AUTHORIZATION_KIND,
+    MESSAGE_WAIVER_KIND,
+    STANDING_AUTHORIZATION_KIND,
+)
 from src.domains.agents.effects.runtime import EffectAlreadyClaimed
 from src.domains.agents.effects.scope import effect_scope, scope_from_config
 from src.domains.agents.services.draft_execution_result import (
@@ -59,6 +66,7 @@ from src.domains.agents.services.draft_execution_result import (
 from src.domains.agents.services.draft_executor_registry import ensure_executors_registered
 from src.domains.agents.services.draft_executor_types import (
     EXECUTOR_REGISTRY,
+    REFUSAL_RELEASES,
     register_executor,
 )
 from src.domains.agents.services.draft_result_adaptation import (
@@ -75,6 +83,12 @@ if TYPE_CHECKING:
     from src.domains.agents.context.access import TcmSession
 
 logger = structlog.get_logger(__name__)
+
+#: The kinds the dispatch node writes when something answered a card in the person's
+#: place: their grants or their own message's words (ADR-418), or a Complete key (ADR-420).
+_ANSWERED_WITHOUT_ITS_CARD = frozenset(
+    {STANDING_AUTHORIZATION_KIND, MESSAGE_WAIVER_KIND, EXTERNAL_KEY_AUTHORIZATION_KIND}
+)
 
 
 # The registry lives in `draft_executor_types` and its population in
@@ -108,6 +122,49 @@ def get_current_side_channel_queue() -> Any | None:
         (background execution, tests) — callers must treat it as optional.
     """
     return _CURRENT_SIDE_CHANNEL_QUEUE.get()
+
+
+def _approved(result: DraftExecutionResult, decision: Mapping[str, Any]) -> DraftExecutionResult:
+    """Hand a confirmed draft's result what the person approved.
+
+    The card of the outcome — done, refused or failed — is the card the person
+    confirmed (owner rule 2026-12-08), drawn again from what they approved. An
+    application command's data is a strict outcome that never carries its draft
+    (ADR-410), and a failed draft of any type carried nothing: its card named
+    nothing. The content reaches the RECORD only; the executor's data is kept.
+
+    Args:
+        result: The decision's result.
+        decision: The decided draft (``draft_content`` is what was approved).
+
+    Returns:
+        The same result, carrying the approved content when the decision holds one.
+    """
+    content = decision.get("draft_content")
+    if isinstance(content, dict):
+        result.draft_content = content
+    return result
+
+
+def _approval_of(decision: Mapping[str, Any], draft_id: str) -> dict[str, str]:
+    """How the act was approved: by the person's grants or words (ADR-418), else this card.
+
+    Only a kind the dispatch node writes in the person's place is read from the decision;
+    every other decision is the person's answer to the card that showed this draft. Either
+    way the draft is the reference: the strict families run only on an approval bound to
+    the draft they execute (``valid_draft_approval``).
+
+    Args:
+        decision: The decided draft.
+        draft_id: Its identifier, the reference of the approval.
+
+    Returns:
+        The ``approval_kind`` and ``approval_ref`` the effect is filed under.
+    """
+    kind = decision.get("approval_kind")
+    if kind not in _ANSWERED_WITHOUT_ITS_CARD:
+        kind = DRAFT_CRITIQUE_KIND
+    return {"approval_kind": str(kind), "approval_ref": draft_id}
 
 
 async def execute_draft_if_confirmed(
@@ -159,7 +216,10 @@ async def execute_draft_if_confirmed(
     )
 
     if action == "confirm":
-        return await _execute_confirmed_draft(draft_action_result, config, run_id, user_language)
+        return _approved(
+            await _execute_confirmed_draft(draft_action_result, config, run_id, user_language),
+            draft_action_result,
+        )
 
     elif action == DraftAction.CONFIRM_BATCH.value:
         return await _execute_confirmed_batch(draft_action_result, config, run_id, user_language)
@@ -187,16 +247,20 @@ async def execute_draft_if_confirmed(
                     FIELD_SUCCESS: False,
                     FIELD_ERROR_CODE: "CANCELLATION_UNAVAILABLE",
                 }
-                return DraftExecutionResult(
-                    success=False,
-                    draft_id=draft_id,
-                    draft_type=draft_type,
-                    action="cancel",
-                    result_data=refusal,
-                    error=refusal_message(refusal, user_language),
-                    user_language=user_language,
+                return _approved(
+                    DraftExecutionResult(
+                        success=False,
+                        draft_id=draft_id,
+                        draft_type=draft_type,
+                        action="cancel",
+                        result_data=refusal,
+                        error=refusal_message(refusal, user_language),
+                        user_language=user_language,
+                    ),
+                    draft_action_result,
                 )
         # User cancelled - return cancellation result for response
+        await _release_refused(draft_action_result)
         registry_drafts_executed_total.labels(
             draft_type=draft_type,
             outcome="cancelled",
@@ -635,8 +699,7 @@ async def _execute_confirmed_draft(
                     config,
                     idempotency_key=f"draft:{draft_id}",
                     approved=True,
-                    approval_kind="draft_critique",
-                    approval_ref=draft_id,
+                    **_approval_of(draft_action_result, draft_id),
                     draft_digest=draft_digest(draft_content),
                     # The caller HOLDS the run id; a resume's config does not
                     # carry one, and guessing filed the effect under the thread.
@@ -741,6 +804,28 @@ async def _execute_confirmed_draft(
         )
 
 
+async def _release_refused(draft: dict[str, Any]) -> None:
+    """End what a refused draft held for the person's answer.
+
+    Most drafts hold nothing while they wait. A browsing act holds its page as the person
+    is shown it, a page handed to them holds its waiting request: the executor ends that
+    hold once the draft is confirmed, and a refusal ends it here (``REFUSAL_RELEASES``,
+    ADR-059 amendment (k)). Best effort: the person's refusal stands whatever the release
+    meets.
+
+    Args:
+        draft: The refused draft's decision entry.
+    """
+    draft_type = str(draft.get("draft_type") or "")
+    release = REFUSAL_RELEASES.get(draft_type)
+    if release is None:
+        return
+    try:
+        await release(dict(draft.get("draft_content") or {}))
+    except Exception:
+        logger.exception("draft_refusal_release_failed", draft_type=draft_type)
+
+
 async def _execute_confirmed_batch(
     draft_action_result: dict[str, Any],
     config: RunnableConfig,
@@ -789,6 +874,7 @@ async def _execute_confirmed_batch(
 
     for i, single_draft in enumerate(batch):
         if single_draft.get("action") == DraftAction.CANCEL.value:
+            await _release_refused(single_draft)
             registry_drafts_executed_total.labels(
                 draft_type=single_draft.get("draft_type", "unknown"), outcome="cancelled"
             ).inc()
@@ -803,8 +889,9 @@ async def _execute_confirmed_batch(
             )
             continue
         try:
-            single_result = await _execute_confirmed_draft(
-                single_draft, config, run_id, user_language
+            single_result = _approved(
+                await _execute_confirmed_draft(single_draft, config, run_id, user_language),
+                single_draft,
             )
             results.append(single_result.to_agent_result())
         except Exception as e:

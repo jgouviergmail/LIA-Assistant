@@ -233,6 +233,27 @@ def _task_output(*draft_ids: str) -> UnifiedToolOutput:
     )
 
 
+def _journey_output(draft_type: str, stated: dict[str, Any] | None) -> UnifiedToolOutput:
+    """What a call returns when it asks one act and has more to do once it is settled."""
+    metadata: dict[str, Any] = {
+        "requires_confirmation": True,
+        "pending_drafts": [
+            {
+                "draft_id": "d1",
+                "draft_type": draft_type,
+                "draft_content": {"label": "Order"},
+                "draft_summary": "",
+                "registry_ids": ["d1"],
+                "tool_name": "journey_tool",
+                "step_id": None,
+            }
+        ],
+    }
+    if stated is not None:
+        metadata["call_report"] = stated
+    return UnifiedToolOutput.data_success(message="Cart filled.", metadata=metadata)
+
+
 class TestEveryDraftOfAStepIsRead:
     def test_drafts_of_reads_the_list_a_task_hands_up(self) -> None:
         from src.domains.agents.orchestration.step_results import drafts_of
@@ -264,6 +285,45 @@ class TestEveryDraftOfAStepIsRead:
             message="?", metadata={"requires_confirmation": True}
         )
         assert drafts_of(broken, "fake_tool", "s1") == []
+
+    def test_an_act_of_a_call_that_goes_on_carries_its_calls_record(self) -> None:
+        """ADR-059 (k): the engine keeps the record and invokes the call again."""
+        from src.domains.agents.orchestration.step_results import drafts_of
+        from src.domains.agents.tools.call_resume import CALL_REPORT_FIELD, asking
+
+        stated = asking({"task": "Order the book"}, "Cart filled.")
+
+        (draft,) = drafts_of(_journey_output("browser_commitment", stated), "journey_tool", "s1")
+
+        assert draft[CALL_REPORT_FIELD] == stated and draft["step_id"] == "s1"
+
+    def test_only_an_act_declared_to_resume_its_call_carries_one(self) -> None:
+        from src.domains.agents.orchestration.step_results import drafts_of
+        from src.domains.agents.tools.call_resume import CALL_REPORT_FIELD, asking
+
+        stated = asking({"task": "Delete the note"}, "Found it.")
+
+        (replayed,) = drafts_of(_journey_output("tool_call", stated), "task_tool", "s1")
+        (alone,) = drafts_of(_journey_output("browser_commitment", None), "journey_tool", "s1")
+
+        assert CALL_REPORT_FIELD not in replayed, "a replayed call's result is its step's"
+        assert CALL_REPORT_FIELD not in alone, "a call that states nothing ends with its card"
+
+    def test_the_record_reaches_the_plan_and_never_a_card(self) -> None:
+        """What a call reported may quote a third party's page: no payload carries it."""
+        record = {"arguments": {"task": "Order the book"}, "rounds": [{"report": "x", "acts": []}]}
+
+        info = pe.PendingDraftInfo(
+            draft_id="d1",
+            draft_type="browser_commitment",
+            draft_content={},
+            draft_summary="",
+            registry_ids=[],
+            call_report=record,
+        )
+
+        assert info.call_report == record
+        assert "call_report" not in info.model_dump()
 
     async def test_one_step_with_two_drafts_queues_two(self) -> None:
         projected = await _through_execute_tool(_task_output("d1", "d2"), {})

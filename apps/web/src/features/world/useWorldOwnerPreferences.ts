@@ -1,27 +1,30 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
+import { tryReadAnswer } from '@/lib/server-answer';
+import type { z } from '@/lib/zod';
 
-interface OwnedSchema<T> {
-  safeParse(value: unknown): { success: true; data: T } | { success: false };
-}
-/** Native query/mutation boundary shared by account-owned World preferences. */
+/**
+ * Native query/mutation boundary shared by account-owned World preferences. Both the read and
+ * the save's answer go through the door: a preference the world cannot read is said.
+ */
 export function useWorldOwnerPreferences<T extends { owner_id: string }, W>(
   ownerId: string,
   enabled: boolean,
   resource: 'home' | 'avatar' | 'experience',
-  schema: OwnedSchema<T>
+  schema: z.ZodType<T>
 ) {
   const { isCurrent } = useApplicationAccountLifetime(ownerId);
   const pending = useRef<AbortController | null>(null);
   const endpoint = '/world/' + resource;
-  const query = useApiQuery<unknown>(endpoint, {
+  const query = useApiQuery<T>(endpoint, {
     enabled,
     deps: [ownerId],
     componentName: 'WorldPreferences',
+    decode: schema,
   });
   const { refetch, acceptData } = query;
   const { mutate, loading } = useApiMutation<W, unknown>({
@@ -29,11 +32,8 @@ export function useWorldOwnerPreferences<T extends { owner_id: string }, W>(
     componentName: 'WorldPreferences',
     retainResponse: false,
   });
-  const result = useMemo(() => schema.safeParse(query.data), [query.data, schema]);
-  const value =
-    enabled && isCurrent() && result.success && result.data.owner_id === ownerId
-      ? result.data
-      : null;
+  const read = query.data;
+  const value = enabled && isCurrent() && read && read.owner_id === ownerId ? read : null;
   useEffect(
     () => () => {
       pending.current?.abort();
@@ -69,11 +69,11 @@ export function useWorldOwnerPreferences<T extends { owner_id: string }, W>(
     pending.current = controller;
     try {
       const response = await mutate(endpoint, payload, { signal: controller.signal });
-      const parsed = schema.safeParse(response);
       if (!isCurrent() || controller.signal.aborted) return null;
-      if (!parsed.success || parsed.data.owner_id !== ownerId)
+      const saved = tryReadAnswer(schema, response, { method: 'PUT', endpoint });
+      if (!saved || saved.owner_id !== ownerId)
         throw new Error('world_' + resource + '_unavailable');
-      return acceptData(parsed.data) ? parsed.data : null;
+      return acceptData(saved) ? saved : null;
     } finally {
       if (pending.current === controller) pending.current = null;
     }

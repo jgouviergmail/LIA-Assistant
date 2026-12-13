@@ -24,7 +24,12 @@ Two deliberate restrictions:
 - **Size.** ``html_content`` dominates the payload (a skill frame runs from a
   few kB to tens of kB). Beyond ``widget_persist_max_bytes`` the widget is
   dropped rather than bloating every history page — and the frontend then shows
-  its explicit "unavailable" state instead of a silent blank.
+  its explicit "unavailable" state instead of a silent blank. An MCP App is the
+  exception: its page is its server's ``ui://`` resource, so past the budget the
+  message keeps the widget's DATA and leaves the page to its server
+  (``html_deferred``), read again through the proxy when the widget shows (owner
+  request 2026-12-11: AllTrails' map weighs 1.9 MB). A server gone or switched
+  off since then refuses the read, and the widget says it is unavailable.
 
 Security note — ``is_system_skill`` is NOT trusted on read. It governs the
 iframe's ``credentialless`` attribute and ``allow-same-origin`` sandbox flag, so
@@ -58,12 +63,39 @@ PERSISTED_WIDGET_TYPES: frozenset[str] = frozenset(
 )
 
 
+#: Set on a persisted MCP App whose page was left to its server (see the module docstring).
+WIDGET_HTML_DEFERRED = "html_deferred"
+
+
 def _item_type(item: Any) -> str | None:
     """Read an item's type from either a serialized dict or a Pydantic model."""
     raw = getattr(item, "type", None)
     if raw is None and isinstance(item, dict):
         raw = item.get("type")
     return getattr(raw, "value", raw) if raw is not None else None
+
+
+def _json_size(item: dict[str, Any]) -> int:
+    """The bytes a widget takes in the message's JSON."""
+    return len(json.dumps(item, ensure_ascii=False).encode("utf-8"))
+
+
+def _with_page_left_to_its_server(item: dict[str, Any]) -> dict[str, Any] | None:
+    """An MCP App without its page, which its server serves again; None when it cannot.
+
+    Args:
+        item: A serialized widget past the budget.
+
+    Returns:
+        A NEW item whose ``html_content`` is empty and flagged deferred, or None when the
+        widget is no MCP App or names no resource to read its page from again.
+    """
+    payload = item.get("payload")
+    if _item_type(item) != RegistryItemType.MCP_APP.value or not isinstance(payload, dict):
+        return None
+    if not payload.get("resource_uri"):
+        return None
+    return {**item, "payload": {**payload, "html_content": "", WIDGET_HTML_DEFERRED: True}}
 
 
 def extract_persistable_widgets(
@@ -79,7 +111,8 @@ def extract_persistable_widgets(
             rehydrated widget is byte-identical to a live one.
         max_bytes: Per-widget budget on the JSON-encoded payload. A widget over
             budget is dropped (and logged), never truncated: half an
-            ``html_content`` renders worse than an honest failure state.
+            ``html_content`` renders worse than an honest failure state. An MCP
+            App over budget keeps its data and leaves its page to its server.
 
     Returns:
         ``{registry_id: serialized_item}``, empty when there is nothing to keep.
@@ -93,16 +126,26 @@ def extract_persistable_widgets(
             continue
         if not isinstance(item, dict):
             continue
-        size = len(json.dumps(item, ensure_ascii=False).encode("utf-8"))
-        if size > max_bytes:
-            logger.warning(
-                "widget_persist_skipped_too_large",
+        size = _json_size(item)
+        if size <= max_bytes:
+            kept[item_id] = item
+            continue
+        lighter = _with_page_left_to_its_server(item)
+        if lighter is not None and _json_size(lighter) <= max_bytes:
+            logger.info(
+                "widget_persisted_page_deferred",
                 registry_id=item_id,
                 size_bytes=size,
                 max_bytes=max_bytes,
             )
+            kept[item_id] = lighter
             continue
-        kept[item_id] = item
+        logger.warning(
+            "widget_persist_skipped_too_large",
+            registry_id=item_id,
+            size_bytes=size,
+            max_bytes=max_bytes,
+        )
     return kept
 
 

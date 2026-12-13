@@ -271,6 +271,10 @@ FERNET_KEY=fake-fernet
     # the driver parses. `bad_perms` returns the modes an unreported chmod
     # failure would leave behind — world-readable secrets — which is what the
     # driver must now refuse to deploy on.
+    #
+    # It also answers the operations kit's update (ADR-408) with the ONE word
+    # the kit's own update.sh ends on. KIT_MODE scripts it, apart from SSH_MODE:
+    #   (unset) KIT_CURRENT | failed KIT_FAILED | absent KIT_ABSENT | updated KIT_UPDATED
     function New-ShimSet([string]$Root) {
         $bin = Join-Path $Root "bin"
         New-Item -ItemType Directory $bin -Force | Out-Null
@@ -308,6 +312,10 @@ set /a N=N+1
 if %N% LSS 3 exit /b 7
 :ok
 echo BACKUP_CREATED
+if "%KIT_MODE%"=="" echo KIT_CURRENT
+if "%KIT_MODE%"=="failed" echo KIT_FAILED
+if "%KIT_MODE%"=="absent" echo KIT_ABSENT
+if "%KIT_MODE%"=="updated" echo KIT_UPDATED
 if "%SSH_MODE%"=="bad_perms" goto :badperms
 echo PERMS_ENV=600
 echo PERMS_DIR=700
@@ -358,6 +366,12 @@ if [ "$SSH_MODE" = "fail_twice" ]; then
   [ $N -lt 3 ] && exit 7
 fi
 echo BACKUP_CREATED
+case "${KIT_MODE:-}" in
+  failed) echo KIT_FAILED ;;
+  absent) echo KIT_ABSENT ;;
+  updated) echo KIT_UPDATED ;;
+  *) echo KIT_CURRENT ;;
+esac
 if [ "$SSH_MODE" = "bad_perms" ]; then
   echo PERMS_ENV=644
   echo PERMS_DIR=755
@@ -494,7 +508,7 @@ exit 0
         )
         $scriptPath = Join-Path $Proj "scripts/deploy/deploy-prod.ps1"
         $saved = @{}
-        foreach ($k in @("PATH", "USERPROFILE", "HOME", "SHIM_LOG", "SSH_MODE", "RETRY_COUNTER")) {
+        foreach ($k in @("PATH", "USERPROFILE", "HOME", "SHIM_LOG", "SSH_MODE", "KIT_MODE", "RETRY_COUNTER")) {
             $saved[$k] = [Environment]::GetEnvironmentVariable($k)
         }
         try {
@@ -676,17 +690,79 @@ Describe "deploy-prod.ps1 -DryRun" {
 }
 
 # ============================================================================
-# DevOps Claude CLI authentication (2026-10-02) -- the CLI runs on its OWN
-# token from .env.prod. The deploy used to scp the developer's
-# ~/.claude/.credentials.json: one OAuth session on two machines, dead on the
-# server at the first refresh on the workstation, while `claude auth status`
-# still read loggedIn.
+# Operations kit and CLI token (ADR-408). The Claude CLI of an operations task
+# runs ON the host, under a dedicated account and a root-owned kit; its
+# credential is LIA's to send with each run (a long-lived token: the
+# administration's, else CLAUDE_CODE_OAUTH_TOKEN in .env.prod). The deployment
+# therefore holds NOTHING of the CLI's: no session file (2026-10-02: the deploy
+# used to scp the developer's ~/.claude/.credentials.json, one OAuth session on
+# two machines, dead on the server at the first refresh on the workstation), no
+# state directory, no CLI in the image.
 # ============================================================================
-Describe "deploy-prod.ps1 DevOps CLI token" {
+Describe "deploy-prod.ps1 operations kit and CLI token" {
     It "never copies a developer's Claude session file (static)" {
         $src = Get-Content (Join-Path $RepoDeployDir "deploy-prod.ps1") -Raw
         $src | Should -Not -Match 'scp[^\r\n]*\.credentials\.json' `
             -Because "a copied session dies at the first refresh on either machine"
+    }
+
+    It "creates and hardens no Claude state directory on the host (static)" {
+        $src = Get-Content (Join-Path $RepoDeployDir "deploy-prod.ps1") -Raw
+        $code = ($src -split "`r?`n" | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+        $code | Should -Not -Match '~/\.claude' `
+            -Because "the CLI's state is the operations account's, on the host: the deployment owns none of it"
+    }
+
+    It "tells a kit that could not be updated, with the command, and deploys all the same" {
+        # Operations are optional, a deployment is not: a host whose operator
+        # cannot become root without a password keeps its kit, and is told.
+        $proj = New-DeploySandbox (Join-Path $TestDrive "kit-failed")
+        $bin = New-ShimSet (Join-Path $TestDrive "kit-failed")
+        $log = Join-Path $TestDrive "kit-failed.log"
+        $r = Invoke-DeployProd -Proj $proj -ShimBin $bin `
+            -Arguments @("-SkipEncrypt", "-RetryDelaySeconds", "0", "-MaxRetries", "1") `
+            -EnvOverrides @{ SHIM_LOG = $log; SSH_MODE = "fail_deploy"; KIT_MODE = "failed" }
+        $r.Output | Should -Match "kit d'operations de l'hote n'a PAS ete mis a jour"
+        $r.Output | Should -Match ([regex]::Escape("sudo sh ~/lia/infrastructure/claude-cli/host/install.sh"))
+        # It went on to the deployment itself (which this fixture then fails).
+        (Get-Content $log -Raw) | Should -Match "lia-deploy-launch"
+    }
+
+    It "says so, without alarm, when the host has no kit" {
+        $proj = New-DeploySandbox (Join-Path $TestDrive "kit-absent")
+        $bin = New-ShimSet (Join-Path $TestDrive "kit-absent")
+        $log = Join-Path $TestDrive "kit-absent.log"
+        $r = Invoke-DeployProd -Proj $proj -ShimBin $bin `
+            -Arguments @("-SkipEncrypt", "-RetryDelaySeconds", "0", "-MaxRetries", "1") `
+            -EnvOverrides @{ SHIM_LOG = $log; SSH_MODE = "fail_deploy"; KIT_MODE = "absent" }
+        $r.Output | Should -Match "Aucun kit d'operations sur l'hote"
+        $r.Output | Should -Not -Match "n'a PAS ete mis a jour"
+    }
+
+    It "leaves the host's kit alone when operations are switched off" {
+        $proj = New-DeploySandbox (Join-Path $TestDrive "kit-off")
+        $bin = New-ShimSet (Join-Path $TestDrive "kit-off")
+        $log = Join-Path $TestDrive "kit-off.log"
+        Add-Content (Join-Path $proj ".env.prod") "`nDEVOPS_ENABLED=false"
+        $r = Invoke-DeployProd -Proj $proj -ShimBin $bin `
+            -Arguments @("-SkipEncrypt", "-RetryDelaySeconds", "0", "-MaxRetries", "1") `
+            -EnvOverrides @{ SHIM_LOG = $log; SSH_MODE = "fail_deploy" }
+        $sent = Get-Content $log -Raw
+        $sent | Should -Not -Match "update\.sh"
+        $sent | Should -Match "lia-deploy-launch"
+    }
+
+    It "changes nothing on the host in a dry run" {
+        $proj = New-DeploySandbox (Join-Path $TestDrive "kit-dry")
+        $bin = New-ShimSet (Join-Path $TestDrive "kit-dry")
+        $log = Join-Path $TestDrive "kit-dry.log"
+        $r = Invoke-DeployProd -Proj $proj -ShimBin $bin -Arguments @("-DryRun") `
+            -EnvOverrides @{ SHIM_LOG = $log; SSH_MODE = "ok" }
+        $r.ExitCode | Should -Be 0
+        $r.Output | Should -Match ([regex]::Escape("[DRY RUN]"))
+        $r.Output | Should -Match "update\.sh"
+        $sent = if (Test-Path $log) { Get-Content $log -Raw } else { "" }
+        $sent | Should -Not -Match "update\.sh|mkdir -p ~/\.config/lia-ops"
     }
 
     It "warns when DevOps is on without CLAUDE_CODE_OAUTH_TOKEN" {
@@ -1190,6 +1266,28 @@ Describe "deploy-prod.ps1 bundle + transfer sequence (hermetic, deploy step fail
         # now read the modes back.
         $shimLog | Should -Match ([regex]::Escape("stat -c"))
         $r.Output | Should -Match "Permissions secrets durcies et verifiees"
+    }
+
+    It "keeps the host's operations kit equal to the one it ships, before the deployment (ADR-408)" {
+        # The Claude CLI of an operations task runs ON the host, under a kit the
+        # API of this very deployment drives: a host left on the previous kit
+        # would refuse the new API's protocol, or keep rules the new one closed.
+        # The kit's own update.sh decides (same kit: nothing; another: the
+        # installer, with the settings of its first run); it is run from the
+        # STAGING tree, the one this deployment ships.
+        $update = "sh ~/lia.staging/infrastructure/claude-cli/host/update.sh"
+        $shimLog | Should -Match ([regex]::Escape($update))
+        $shimLog | Should -Not -Match ([regex]::Escape("sh ~/lia/infrastructure/claude-cli/host/update.sh"))
+        $shimLog.IndexOf($update) | Should -BeLessThan $shimLog.IndexOf("lia-deploy-launch")
+        $r.Output | Should -Match "Kit d'operations de l'hote a jour"
+    }
+
+    It "gives the overlay's read-only mount a directory the operator owns" {
+        # docker-compose.devops.yml mounts ~/.config/lia-ops into the API. A
+        # source Docker had to create would be root's, and the kit's installer
+        # — run later, by hand — could no longer be told who owns it.
+        $shimLog | Should -Match ([regex]::Escape("mkdir -p ~/.config/lia-ops"))
+        $shimLog.IndexOf("mkdir -p ~/.config/lia-ops") | Should -BeLessThan $shimLog.IndexOf("lia-deploy-launch")
     }
 
     It "writes DOCKER_GID into the STAGING .env — the file the swap promotes" {

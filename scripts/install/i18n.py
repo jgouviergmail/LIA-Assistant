@@ -104,6 +104,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Offer News? The sources each person chooses (RSS, Atom, JSON Feed or a page listing articles), read in their own language; translations and AI help are billed to each person under a daily allowance they set (yes/no)",
         "fr": "Proposer News ? Les sources que chacun choisit (RSS, Atom, JSON Feed ou une page qui liste des articles), lues dans sa propre langue ; les traductions et l'aide de l'IA sont imputées à chaque personne, sous un budget quotidien qu'elle fixe (yes/no)",
     },
+    "question.composio": {
+        "en": "Offer Composio? Each person connects the apps of their own Composio project (more than 2,000: Slack, Jira, HubSpot...) as personal MCP servers, with their OWN Composio key; LIA asks before it acts (yes/no)",
+        "fr": "Proposer Composio ? Chaque personne branche les applications de son propre projet Composio (plus de 2 000 : Slack, Jira, HubSpot...) comme serveurs MCP personnels, avec SA PROPRE clé Composio ; LIA demande avant d'agir (yes/no)",
+    },
+    "question.external_access": {
+        "en": "Offer external access? Each person's own devices (a Siri Shortcut, an Android automation, an ESP32) send messages to LIA and read the answers in plain text over REST, each with a revocable key of its own; the API must be reachable from those devices (yes/no)",
+        "fr": "Proposer l'accès externe ? Les appareils de chaque personne (un raccourci Siri, une automatisation Android, un ESP32) envoient des messages à LIA et lisent ses réponses en texte brut par REST, chacun avec sa propre clé révocable ; l'API doit être joignable depuis ces appareils (yes/no)",
+    },
     "question.tmdb_api_key": {
         "en": "TMDB API key for Media's cinema (hidden; optional: press Enter to keep the TV guide alone; stays in the private .env)",
         "fr": "Clé d'API TMDB pour le cinéma de Média (masquée ; facultative : Entrée pour garder le seul programme TV ; reste dans le .env privé)",

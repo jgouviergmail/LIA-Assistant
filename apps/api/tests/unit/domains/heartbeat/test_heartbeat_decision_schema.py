@@ -112,6 +112,41 @@ class TestExtendedDecision:
 
 
 @pytest.mark.unit
+class TestAPriorityLeftOut:
+    """A notification's priority the model did not write is not a judgement of « low »."""
+
+    @pytest.mark.parametrize("unwritten", [{}, {"priority": None}], ids=["left out", "null"])
+    def test_a_notification_without_a_priority_is_not_read_as_low(
+        self, unwritten: dict[str, None]
+    ) -> None:
+        """A declared function may leave a defaulted field out; « low » would then cost the send."""
+        decision = HeartbeatDecision.model_validate(
+            {"action": "notify", "reason": "r", "message_draft": "m", **unwritten}
+        )
+
+        assert decision.priority == "medium"
+
+    def test_a_skip_without_a_priority_keeps_the_schema_default(self) -> None:
+        """A null is repaired on a skip too, where the priority says nothing."""
+        decision = HeartbeatDecision.model_validate(
+            {"action": "skip", "reason": "r", "priority": None}
+        )
+
+        assert decision.priority == "low"
+
+    def test_what_the_model_rated_low_stays_what_it_said(self) -> None:
+        """Repaired never means upgraded: the decision door reads the rating as written."""
+        decision = HeartbeatDecision(action="notify", reason="r", message_draft="m", priority="low")
+
+        assert decision.priority == "low"
+
+    def test_the_published_schema_is_unchanged(self) -> None:
+        priority = HeartbeatDecision.model_json_schema()["properties"]["priority"]
+
+        assert priority["enum"] == ["low", "medium", "high"]
+
+
+@pytest.mark.unit
 class TestLegacyRowsStillSerialize:
     """The canonical Literal is confined to the LLM structured output.
 

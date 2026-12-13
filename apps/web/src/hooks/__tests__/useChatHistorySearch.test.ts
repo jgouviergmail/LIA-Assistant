@@ -46,6 +46,7 @@ function searchRow(overrides: Partial<DiscussionSearchResult> = {}): DiscussionS
     conversation_kind: 'main',
     conversation_title: null,
     conversation_revision: 0,
+    in_discussion: true,
     ...overrides,
   };
 }
@@ -74,8 +75,6 @@ describe('useChatHistorySearch', () => {
 
   interface Overrides {
     isTyping?: boolean;
-    hasMoreOlder?: boolean;
-    hasOtherDiscussions?: boolean;
     historyReady?: boolean;
     canOpen?: boolean;
     currentDiscussionId?: string;
@@ -87,8 +86,6 @@ describe('useChatHistorySearch', () => {
         useChatHistorySearch({
           messages,
           isTyping: props.isTyping ?? false,
-          hasMoreOlder: props.hasMoreOlder ?? true,
-          hasOtherDiscussions: props.hasOtherDiscussions ?? false,
           historyReady: props.historyReady ?? true,
           currentDiscussionId: props.currentDiscussionId ?? HERE,
           openDiscussion: props.canOpen === false ? undefined : openDiscussion,
@@ -142,7 +139,10 @@ describe('useChatHistorySearch', () => {
     expect(result.current.loadedMatchCount).toBe(1);
   });
 
-  it('offers the server search from 2 chars, when there is history or another discussion to search', async () => {
+  it('offers the server search from 2 chars, whatever this discussion still shows', async () => {
+    // What a reset or a deleted discussion said is kept beyond it (ADR-417): the
+    // server may hold the words even when everything on screen is loaded and no
+    // other discussion exists.
     const { result } = renderSearch();
 
     act(() => result.current.setSearchQuery('r'));
@@ -152,18 +152,31 @@ describe('useChatHistorySearch', () => {
     act(() => result.current.setSearchQuery('reunion'));
     await settleDebounce();
     expect(result.current.serverSearchAvailable).toBe(true);
+  });
 
-    // Everything loaded, and no other discussion: the server has nothing more.
-    const { result: complete } = renderSearch({ hasMoreOlder: false });
-    act(() => complete.current.setSearchQuery('reunion'));
+  it('opens nothing for a result the chat no longer shows', async () => {
+    const { result } = renderSearch();
+    act(() => result.current.setSearchQuery('reunion'));
     await settleDebounce();
-    expect(complete.current.serverSearchAvailable).toBe(false);
 
-    // Everything loaded here, but another discussion may hold the words.
-    const { result: others } = renderSearch({ hasMoreOlder: false, hasOtherDiscussions: true });
-    act(() => others.current.setSearchQuery('reunion'));
-    await settleDebounce();
-    expect(others.current.serverSearchAvailable).toBe(true);
+    // Said in this discussion before its reset, then in one deleted since: no
+    // thread holds either, so neither jumps nor opens a discussion.
+    await act(async () => {
+      await result.current.jumpToResult(searchRow({ in_discussion: false }));
+      await result.current.jumpToResult(
+        searchRow({
+          in_discussion: false,
+          conversation_id: THERE,
+          conversation_kind: null,
+          conversation_revision: null,
+        })
+      );
+    });
+
+    expect(loadOlderMessages).not.toHaveBeenCalled();
+    expect(openDiscussion).not.toHaveBeenCalled();
+    expect(takeDiscussionJump(THERE)).toBeNull();
+    expect(result.current.historyView).toBe(false);
   });
 
   it('runs the server search and paginates with the opaque cursor', async () => {
@@ -278,7 +291,11 @@ describe('useChatHistorySearch', () => {
   });
 
   it('arrives at the message once its history is loaded, marking the words searched', async () => {
-    requestDiscussionJump({ conversationId: HERE, createdAt: '2026-06-01T10:00:00.000Z', term: 'devis' });
+    requestDiscussionJump({
+      conversationId: HERE,
+      createdAt: '2026-06-01T10:00:00.000Z',
+      term: 'devis',
+    });
     const view = renderSearch({ historyReady: false });
 
     await act(async () => {});
@@ -293,8 +310,32 @@ describe('useChatHistorySearch', () => {
     expect(takeDiscussionJump(HERE)).toBeNull();
   });
 
+  it('takes at once a jump left while its discussion is already on screen', async () => {
+    // The notice banner's « open » on a message of the discussion shown (ADR-406): nothing
+    // remounts, so the view must hear the jump rather than wait for an arrival.
+    const view = renderSearch();
+    await act(async () => {});
+    expect(loadOlderMessages).not.toHaveBeenCalled();
+
+    await act(async () => {
+      requestDiscussionJump({
+        conversationId: HERE,
+        createdAt: '2026-06-01T10:00:00.000Z',
+        term: '',
+      });
+    });
+
+    expect(loadOlderMessages).toHaveBeenCalledWith('2026-06-01T10:00:00.001Z');
+    expect(view.result.current.historyView).toBe(true);
+    expect(takeDiscussionJump(HERE)).toBeNull();
+  });
+
   it('never takes a jump left for another discussion', async () => {
-    requestDiscussionJump({ conversationId: THERE, createdAt: '2026-06-01T10:00:00.000Z', term: 'devis' });
+    requestDiscussionJump({
+      conversationId: THERE,
+      createdAt: '2026-06-01T10:00:00.000Z',
+      term: 'devis',
+    });
 
     renderSearch();
     await act(async () => {});

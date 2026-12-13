@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Connexion — code vers un autre site</title>
+</head>
+<body>
+<main>
+  <h1>Code de vérification</h1>
+  <form method="post" action="{{WIDGET}}/echo?code" aria-label="Code">
+    <p><label>Code <input type="text" name="otp" inputmode="numeric"
+       autocomplete="one-time-code"></label></p>
+    <button type="submit">Vérifier</button>
+  </form>
+</main>
+</body>
+</html>

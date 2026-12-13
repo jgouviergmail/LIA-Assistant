@@ -810,7 +810,8 @@
     "filters_applied_other": "已应用 {{count}} 个筛选",
     "filters_applied_label": "已应用的筛选",
     "filters_remove": "移除筛选“{{name}}”",
-    "filters_reset": "重置筛选"
+    "filters_reset": "重置筛选",
+    "count_parenthesized": "（{{count}}）"
   },
   "theme": {
     "to_light": "切换到浅色模式",
@@ -887,7 +888,9 @@
       "habit_detected": "检测到习惯",
       "open_loop_created": "已跟踪承诺",
       "open_loop_closed": "已完成承诺",
-      "scheduled_action_run": "已执行例行任务"
+      "scheduled_action_run": "已执行例行任务",
+      "memory_learned": "已记住新记忆",
+      "memory_forgotten": "阶段性记忆已淡去"
     },
     "kinds": {
       "heartbeat_notification_one": "{{count}} 条主动通知",
@@ -903,7 +906,11 @@
       "open_loop_closed_one": "{{count}} 个已完成承诺",
       "open_loop_closed_other": "{{count}} 个已完成承诺",
       "scheduled_action_run_one": "{{count}} 个已执行例行任务",
-      "scheduled_action_run_other": "{{count}} 个已执行例行任务"
+      "scheduled_action_run_other": "{{count}} 个已执行例行任务",
+      "memory_learned_one": "{{count}} 条新记住的记忆",
+      "memory_learned_other": "{{count}} 条新记住的记忆",
+      "memory_forgotten_one": "{{count}} 条已淡去的阶段性记忆",
+      "memory_forgotten_other": "{{count}} 条已淡去的阶段性记忆"
     },
     "filter": {
       "search": "搜索显示的文字",
@@ -1236,6 +1243,7 @@
           "unavailable": "暂时无法访问的来源：{{count}}",
           "waiting": "等待首次收集的来源：{{count}}",
           "unprepared": "等待准备的文章：{{count}}",
+          "untranslatable": "翻译失败的文章：{{count}}",
           "last_collection": "更新于：",
           "explore": "浏览 News",
           "open": "打开新闻流",
@@ -1636,10 +1644,10 @@
       "delete_action": "删除 {{title}}",
       "delete": "删除",
       "delete_title": "删除「{{title}}」？",
-      "delete_description": "此对话及其消息将被移除。记忆、日记、生成的文件及其他对话使用的附件将保留。",
+      "delete_description": "此对话及其消息将被移除。如果你保留了交流记录，其中说过的内容仍会留在记忆的交流记录里。记忆、日记、生成的文件及其他对话使用的附件将保留。",
       "reset": "重置",
       "reset_title": "重置「{{title}}」？",
-      "reset_description": "此对话的历史记录将被清除，标题将保留。记忆、日记、生成的文件及其他对话使用的附件将保留。",
+      "reset_description": "此对话的历史记录将被清除，标题将保留。如果你保留了交流记录，其中说过的内容仍会留在记忆的交流记录里。记忆、日记、生成的文件及其他对话使用的附件将保留。",
       "total_one": "{{formatted}} 个对话",
       "total_other": "{{formatted}} 个对话",
       "previous": "上一页",
@@ -1744,17 +1752,16 @@
       "tooltip_overflow": "对话上下文：已使用 {{tokens}} / {{threshold}} 个 token（{{percent}}%）。已超过阈值 — 下条消息发送时将自动压缩。"
     },
     "voice_mode": {
-      "enable": "开启免提模式",
       "click_to_speak": "点击说话",
-      "click_to_stop": "点击停止",
+      "click_to_cancel": "点击取消",
       "processing": "正在处理你的语音...",
       "speaking": "正在播放回复...",
       "badge_initializing": "初始化中...",
       "instruction_listening": "点击开始说话",
       "instruction_recording": "正在听... 点击停止",
       "instruction_processing": "处理中...",
-      "hint_listening": "说 \"{{phrase}}\" 或点击说话",
-      "hint_listening_stop": "说 \"{{phrase}}\" 或点击说话；说 \"{{stop}}\" 可打断 LIA 的语音",
+      "hint_listening": "说 \"{{phrase}}\" 即可说话",
+      "hint_listening_stop": "说 \"{{phrase}}\" 即可说话；说 \"{{stop}}\" 可打断 LIA 的语音",
       "hint_recording": "正在听... 请说话",
       "hint_processing": "处理中...",
       "hint_speaking": "LIA 正在说话... 点击打断",
@@ -1769,7 +1776,8 @@
       "settings_silence_threshold": "静音阈值 (毫秒)",
       "settings_auto_play_tts": "自动播放 TTS",
       "source_voice": "语音",
-      "hold_to_disable": "长按禁用"
+      "hold_to_enable_wake_word": "长按开启唤醒词",
+      "hold_to_disable_wake_word": "长按关闭唤醒词"
     },
     "attachments": {
       "import_meeting": "导入会议录音",
@@ -1916,6 +1924,48 @@
       "first_page": "{{name}} 的第一页",
       "preview_unavailable": "预览不可用。你仍可打开文档。"
     },
+    "browser_takeover": {
+      "title": "{{site}} 需要你",
+      "reason_sign_in": "登录",
+      "reason_human_check": "人机验证",
+      "description_sign_in": "LIA 停在了登录页面。请接手并自己登录：你完成后 LIA 会立即继续。",
+      "description_human_check": "LIA 停在了人机验证（CAPTCHA）处。请接手并自己完成验证：你完成后 LIA 会立即继续。",
+      "privacy_note": "你输入的内容只发送到该页面：绝不会被记录、保存或展示给 AI，画面也绝不会被录制。",
+      "open": "接手",
+      "expired": "这个页面已不再等你。如果仍需要，请再次让 LIA 处理。",
+      "continue_message": "已在 {{site}} 完成，你可以继续了。",
+      "live_title": "实时画面 — {{site}}",
+      "live_image_alt": "{{site}} 的页面，实时",
+      "tap_label": "在 {{site}} 的页面上点按你想点击的位置",
+      "status_connecting": "正在打开实时画面…",
+      "status_live": "正在等待页面…",
+      "status_ended": "实时画面已结束。",
+      "status_failed": "无法打开实时画面。",
+      "dialog_title": "页面询问：",
+      "dialog_ok": "确定",
+      "dialog_cancel": "取消",
+      "outcome_done": "完成：LIA 可以继续处理该页面。",
+      "outcome_cancelled": "你已放手，未保存任何内容。",
+      "outcome_expired": "这个页面已不再等你。如果仍需要，请再次让 LIA 处理。",
+      "outcome_left": "连接已断开。页面仍在等你：请从卡片重新打开。",
+      "outcome_busy": "LIA 正在处理这个页面，请稍后再试。",
+      "outcome_lost": "页面已不存在。",
+      "outcome_failed": "无法打开实时画面。请从卡片重试。",
+      "close": "关闭",
+      "refused": "该操作未到达页面。",
+      "text_label": "要输入的文字",
+      "text_placeholder": "在此输入，然后点“输入”",
+      "type": "输入",
+      "key_tab": "Tab",
+      "key_enter": "回车",
+      "key_backspace": "删除",
+      "key_escape": "Esc",
+      "scroll_up": "向上滚动",
+      "scroll_down": "向下滚动",
+      "keep_signed_in": "在 {{site}} 保持登录",
+      "cancel": "取消",
+      "done": "我完成了"
+    },
     "skill_proposal": {
       "badge_new": "新技能",
       "badge_update": "更新",
@@ -2048,6 +2098,7 @@
         "confirm_deletion": "确认删除",
         "keep_items": "保留项目",
         "edit": "修改",
+        "confirm_always": "不再询问…",
         "allow_with_data": "允许并携带数据",
         "allow_without_data": "允许但不携带数据",
         "refuse": "拒绝",
@@ -2077,13 +2128,19 @@
       },
       "expired": "此请求已失效。",
       "edit": {
-        "placeholder": "描述修改内容（例如：缩短消息、更改主题……）",
+        "placeholder": "描述修改内容（例如：缩短文字、更改时间……）",
         "submit": "发送修改",
         "cancel": "返回"
       },
       "choice": {
         "options": "匹配的项目",
         "chosen": "第{{index}}个"
+      },
+      "standing": {
+        "title": "LIA 在以下行为前将不再询问你：",
+        "responsible": "你仍对这些行为负责。你可以随时在 设置 › 授权 中撤回此授权。",
+        "confirm": "确认并不再询问",
+        "back": "返回"
       }
     },
     "trace": {
@@ -2132,7 +2189,11 @@
       "close_panel": "关闭结果",
       "jump_aria": "打开 {{date}} 的这条消息所在对话",
       "in_discussion": "在「{{name}}」中",
-      "jump_other_aria": "打开对话「{{name}}」中 {{date}} 的这条消息"
+      "jump_other_aria": "打开对话「{{name}}」中 {{date}} 的这条消息",
+      "kept_in": "在「{{name}}」中，重置之前",
+      "kept_deleted": "在一个已删除的对话中",
+      "said_by_person": "你",
+      "said_by_lia": "LIA"
     },
     "feedback": {
       "up": "这条回答有帮助",
@@ -2220,7 +2281,7 @@
     },
     "reset_confirm": {
       "title": "删除此对话？",
-      "description": "所有消息都将被删除，你附加的文件也会一并删除。LIA 生成的文件会保留在「我生成的文件」中。LIA 还会忘记本次对话的上下文。此操作无法撤销。",
+      "description": "所有消息都将被删除，你附加的文件也会一并删除。LIA 生成的文件会保留在「我生成的文件」中。LIA 会在本次对话中重新开始；如果你保留了交流记录，其中说过的内容仍会留在记忆的交流记录里。此操作无法撤销。",
       "confirm": "全部删除"
     },
     "active_call": {
@@ -2663,7 +2724,9 @@
           "semantic_registry_proofs": "语义登记证明",
           "react_recovery_passes": "ReAct 恢复轮次",
           "react_output_truncated": "ReAct 回答被截断",
-          "react_turn_notes": "本轮中追加的消息"
+          "react_turn_notes": "本轮中追加的消息",
+          "react_asking_call": "用户答复后继续的调用",
+          "react_message_handoff": "交由确认卡片处理的模型消息"
         },
         "overview": {
           "title": "概览",
@@ -3022,6 +3085,14 @@
       "unavailable": "此实例已关闭工具。",
       "not_connected": "尚未连接任何存储。请在连接器中连接 Google Drive 或 OneDrive。",
       "back": "返回{{folder}}"
+    },
+    "reply": {
+      "action": "回复",
+      "unavailable": "LIA 完成回复且没有问题等待你回答时，即可回复",
+      "context_title": "回复 LIA",
+      "remove": "不再回复此消息",
+      "quote_label": "回复",
+      "go_to_original": "返回原消息"
     }
   },
   "skill_apps": {
@@ -3055,6 +3126,16 @@
     "frame_timeout": "应用未能加载。",
     "frame_error_detail": "技术详情：",
     "frame_retry": "重试"
+  },
+  "answer_media": {
+    "picture": "图片",
+    "video": "视频",
+    "enlarge": "放大图片：{{caption}}",
+    "watch": "在 {{host}} 上观看“{{caption}}”（在新标签页中打开）",
+    "unavailable": "这些图片无法加载。",
+    "omitted_one": "另有 {{count}} 个图片或视频未显示。",
+    "omitted_other": "另有 {{count}} 个图片或视频未显示。",
+    "cut": "此结果过长，无法完整读取：可能缺少部分图片或视频。"
   },
   "settings": {
     "application_tools": {
@@ -3664,6 +3745,11 @@
         "connect": "设置实时模式",
         "no_priced_model": "你的密钥有效，但其 Live 模型均未在 LLM 计价中声明 Live 费率——文本和音频费率，或按分钟计价（{{models}}）。需要管理员先在那里声明一个，才能设置此连接器。",
         "step_agent": "智能体"
+      },
+      "composio": {
+        "label": "MCP Composio",
+        "description": "通过你自己的 Composio 项目，把数百个应用作为 MCP 服务器使用。",
+        "get_key": "在你的 Composio 项目设置中获取密钥（platform.composio.dev）"
       }
     },
     "user": {
@@ -3738,6 +3824,7 @@
         "switches": {
           "speaking_avatar_enabled": "说话头像",
           "memory_enabled": "长期记忆",
+          "exchange_history_enabled": "交流记录",
           "psyche_enabled": "心理引擎",
           "psyche_display_avatar": "情感头像",
           "habits_enabled": "已学习的习惯",
@@ -3880,6 +3967,12 @@
           "supports_strict_mode_label": "支持严格模式（仅 OpenAI）",
           "supports_streaming_label": "支持流式输出",
           "supports_vision_label": "支持视觉（图像输入）",
+          "supports_deferred_tools_label": "延迟加载工具",
+          "supports_deferred_tools_hint": "供应商只加载模型搜索到的工具：这样无论 LIA 的工具目录有多大，频繁交流都能正常工作。",
+          "supports_deferred_tools_unavailable": "LIA 未为该供应商提供延迟加载工具，或该模型不调用工具。",
+          "max_tools_label": "一次最多绑定的工具数",
+          "max_tools_placeholder": "无限制",
+          "max_tools_hint": "如果模型能接收 LIA 的全部工具目录，请留空。否则 LIA 每次请求最多绑定这么多工具，并且除非模型支持延迟加载工具，否则频繁交流将不可用。",
           "is_reasoning_model_label": "是推理模型",
           "time_slots_toggle_label": "分时段计价（UTC）",
           "time_slots_hint": "时段以 UTC 定义——起始时间包含，结束时间不包含；结束早于起始表示跨越午夜。你当前的时区：{{offset}}。",
@@ -3955,7 +4048,8 @@
             "provider_immutable": "已存在模型的供应商无法更改。",
             "row_changed_since_export": "自导出该文件以来 {{key}} 已变更；请重新导出。",
             "reasoning_level_unknown": "{{levels}} 不是该模型所属系列提供的深度。可接受的深度：{{accepted}}。",
-            "creation_field_missing": "新模型需要列 {{field}}。"
+            "creation_field_missing": "新模型需要列 {{field}}。",
+            "deferred_tools_unsupported": "延迟加载工具需要一个能调用工具的模型，且其供应商须为 LIA 支持延迟加载的供应商：{{providers}}。"
           }
         },
         "more_actions": "更多操作",
@@ -4600,7 +4694,8 @@
           "media_translation": "当来源以其他语言撰写时，在媒体板块中点击即可将电影简介或节目描述翻译成读者的语言。",
           "news_article": "根据已准备好的 News 文章回答明确请求，并提供引文。",
           "news_curator": "根据已准备的预览生成可选的新闻摘要、主题关联和文章分组。",
-          "jev_news_categories": "根据标题和导语，判断每篇 News 文章应归入哪些分类，以及它是否为广告或赞助内容。每篇文章一次请求；未能定论的回答不作任何归类。"
+          "jev_news_categories": "根据标题和导语，判断每篇 News 文章应归入哪些分类，以及它是否为广告或赞助内容。每篇文章一次请求；未能定论的回答不作任何归类。",
+          "jev_memory_pin": "根据事实本身，判断 LIA 刚记住的一条事实是长期的还是阶段性的。每条新事实一次请求；存疑或失败时，该事实保持固定。"
         },
         "voiceTts": {
           "sectionTitle": "语音和提供商设置",
@@ -4956,7 +5051,8 @@
           "memory_reference_presence": "当请求不包含隐含的人物或地点时，跳过引用提取。记忆仍然可用；不确定的情况使用现有流程。",
           "hitl_rejection": "仅识别对所有提议操作的明确拒绝。批准、修改、部分拒绝或歧义仍由现有分类器处理。JEV 不能批准任何操作。",
           "parameter_kind": "调用工具前，判断每个地址、地点或电子邮件参数值属于哪一类。只有确定的判断才能拒绝类型不符的值（人名、电话号码、日期）。不确定或失败的判断交由现有防护决定，JEV 也不能接受现有防护拒绝的任何值。",
-          "news_categories": "根据读者看到的标题和导语，把每篇 News 文章归入相应分类，并判断它是否为广告或赞助内容。每篇文章、每个阅读它的账户各发起一次请求，并按每轮和每天限量。关闭或不可用时不作任何判定：分类和广告排除不再提供，已归类的内容仍可查看。"
+          "news_categories": "根据读者看到的标题和导语，把每篇 News 文章归入相应分类，并判断它是否为广告或赞助内容。每篇文章、每个阅读它的账户各发起一次请求，并按每轮和每天限量。关闭或不可用时不作任何判定：分类和广告排除不再提供，已归类的内容仍可查看。",
+          "memory_pin": "当 LIA 在一次交流后记住一条新事实时，判断它是长期的（身份、家庭、健康、稳定的喜好：创建时即固定，不会淡出）还是阶段性的（一个项目、一次旅行、一种进行中的状况：创建时不固定，在你选定的天数内未被再次提及后即淡出）。规则与指令从不接受判断：它们始终保持固定。关闭、不可用或无法确定时，每条事实创建时都会固定。你只需点一下固定图标即可更改这一选择。"
         },
         "usages": {
           "consultation_path": "已知查询流程",
@@ -4974,7 +5070,8 @@
           "email_classification": "邮件类别、优先级与是否需要回复",
           "event_classification": "日程类别",
           "execution_mode": "自动执行模式",
-          "news_categories": "News 分类与广告"
+          "news_categories": "News 分类与广告",
+          "memory_pin": "新记忆的保留期限"
         },
         "thresholds": {
           "toggle": "决策阈值 — {{usage}}",
@@ -4984,6 +5081,7 @@
           "reset": "恢复默认值",
           "outsideRecord": "超出验证记录",
           "marginHelp": "该阈值是一个边距：当某一行的概率与 0（有事实支持）或 1（无事实支持）的距离在此边距之内时，该行即被判定。边距越宽，判定的行越多，但可靠性越低。",
+          "probabilityHelp": "该阈值是一个概率：被判断的条件在其概率达到阈值时成立，低于阈值时不成立。两侧都会作出决定：不会交回现有处理方式。设为 0 时始终成立；设为 1 时，仅在 JEV 完全确定时成立。",
           "scopeAll": "同一次调用的所有回答都必须达到该阈值：只要有一个未达到，整次调用就交给现有处理方式。"
         },
         "gates": {
@@ -5030,6 +5128,9 @@
           "news_categories": {
             "category": "把文章归入某个分类的边距",
             "commercial": "判定文章为广告的边距"
+          },
+          "memory_pin": {
+            "lasting": "事实被判定为长期的概率下限"
           }
         },
         "statistics": {
@@ -5047,13 +5148,19 @@
           "operations": "操作",
           "share_one": "在此阈值下，该时段内 {{total}} 个判断中有 {{share}} 得出结论。",
           "share_other": "在此阈值下，该时段内 {{total}} 个判断中有 {{share}} 得出结论。",
+          "shareProbability_one": "在此阈值下，该时段内 {{total}} 个判断中有 {{share}} 条件成立。",
+          "shareProbability_other": "在此阈值下，该时段内 {{total}} 个判断中有 {{share}} 条件成立。",
           "noJudgement": "该时段内没有判断。",
           "distribution": "判断分布",
           "chartConfidence": "按置信度划分的判断",
           "chartMargin": "按与确定回答的距离划分的判断",
+          "chartProbability": "按概率划分的判断",
           "chartHelp": "每根柱条叠加在此阈值下得出结论的部分和交回现有处理方式的部分。",
+          "chartHelpProbability": "每根柱条叠加在此阈值下条件成立的判断与条件不成立的判断。",
           "concludes": "得出结论",
           "handsBack": "交回",
+          "holds": "成立",
+          "doesNotHold": "不成立",
           "band": "{{from}}–{{to}}",
           "agreementTitle": "与提取器的一致性",
           "agreementHelp": "每个判定旁边是现有提取器自己提出的内容。",
@@ -5120,7 +5227,7 @@
           "media_tv_sweep": "更新电视节目表",
           "meetings_audio_retention": "清除过期的会议音频",
           "meetings_job_reaper": "恢复会议录音与处理任务",
-          "memory_cleanup": "清理未使用的记忆",
+          "memory_cleanup": "淡去未被提起的阶段性记忆，清除到期的交流记录",
           "memory_consolidation": "合并几乎相同的记忆",
           "moment_sweep": "预见的时刻",
           "news_collection": "采集新闻来源",
@@ -5150,10 +5257,205 @@
           "training_retention_cleanup": "清除过期的排练内容",
           "unverified_account_cleanup": "删除未验证的账户",
           "usage_batch_recovery": "恢复已接收的用量批次",
+          "devops_run_recovery": "汇报无人跟进时完成的服务器任务",
           "user_mcp_pool_eviction": "关闭空闲的个人 MCP 连接",
           "weather_alerts_sweep": "天气预警",
           "workboard_run_sweep": "Workboard 工单运行",
           "proactive_discussions": "发起个人对话"
+        }
+      },
+      "operations": {
+        "title": "运维",
+        "description": "主机上的 Claude CLI：它的凭据、每台主机的状态，以及已执行内容的记录",
+        "intro": "管理员在聊天中让 LIA 检查某台主机或在其上执行操作。LIA 把任务交给 Claude CLI，后者在该主机上按照安装在那里的规则运行：只读的内容立即执行，其余一切都要等你确认确切的命令。",
+        "off": "此部署已关闭运维功能（DEVOPS_ENABLED）。",
+        "load_error": "无法读取运维设置。",
+        "waiting": {
+          "open_one": "{{count}} 次运行未结束",
+          "open_other": "{{count}} 次运行未结束",
+          "oldest": "最早的一次已持续 {{duration}}",
+          "untold_one": "{{count}} 个结果尚未告知",
+          "untold_other": "{{count}} 个结果尚未告知"
+        },
+        "declaration": {
+          "defects": {
+            "not_a_list": "DEVOPS_SERVERS 不是 JSON 列表：无法连接任何主机。",
+            "invalid_entry": "DEVOPS_SERVERS 中有一项不符合预期格式：无法连接任何主机。",
+            "duplicate_name": "DEVOPS_SERVERS 中有两项名称相同：无法连接任何主机。"
+          },
+          "fields": "有问题的字段：{{fields}}"
+        },
+        "credential": {
+          "title": "Claude CLI 凭据",
+          "intro": "CLI 用它来登录。它随每个任务发送到主机，从不保存在那里，也不会再在这里显示。",
+          "state": {
+            "database": "在此设置",
+            "environment": "来自部署环境",
+            "none": "未设置"
+          },
+          "kind": {
+            "oauth_token": "订阅令牌",
+            "api_key": "API 密钥"
+          },
+          "updated": "设置于 {{date}}",
+          "unusable": "此凭据包含主机无法传递的字符：任务将被拒绝。请另设一个。",
+          "none_hint": "在设置凭据之前，任何任务都无法运行。",
+          "set": "设置凭据",
+          "replace": "替换",
+          "remove": "移除",
+          "remove_title": "移除此凭据？",
+          "remove_description": "如果部署环境中有凭据，任务将改用它。否则在你另设一个之前，任何任务都无法运行。",
+          "kind_label": "类型",
+          "value_label": "凭据",
+          "value_hint": "{{min}} 到 {{max}} 个字符，该行不要有其他内容。",
+          "how": {
+            "oauth_token": "在已安装 Claude Code 的终端中，用你订阅所属的 Claude 账户运行 claude setup-token：该命令会让你在浏览器中授权访问，然后显示要粘贴到此处的令牌。",
+            "api_key": "在 Claude 控制台中创建一个密钥，然后粘贴到此处。"
+          },
+          "doc": {
+            "oauth_token": "获取订阅令牌（Claude Code 文档）",
+            "api_key": "创建 API 密钥（Claude 文档）"
+          },
+          "doc_url": {
+            "oauth_token": "https://code.claude.com/docs/zh-CN/authentication",
+            "api_key": "https://platform.claude.com/docs/zh-CN/get-api-key"
+          },
+          "save": "保存",
+          "saved": "凭据已保存。",
+          "removed": "凭据已移除。",
+          "errors": {
+            "empty": "请粘贴凭据。",
+            "too_short": "太短：凭据至少有 {{min}} 个字符。",
+            "too_long": "太长：凭据最多有 {{max}} 个字符。",
+            "characters": "其中有主机无法传递的字符（空格、引号等）。请只粘贴令牌本身。",
+            "refused": "服务器拒绝了此凭据。",
+            "save_failed": "无法保存凭据。",
+            "remove_failed": "无法移除凭据。"
+          }
+        },
+        "hosts": {
+          "title": "主机",
+          "none": "尚未声明任何主机。请先在主机上安装运维套件，再用 DEVOPS_SERVERS 声明它（指南：GUIDE_DEVOPS_CLAUDE_CLI）。",
+          "loading": "正在读取主机…",
+          "unreadable": "无法读取此主机。",
+          "act_no_answer": "{{name}} 没有返回任何答复：操作可能已经开始。正在重新读取该主机和运行记录；重试前请先检查你的网络连接。",
+          "act_error": "LIA 在处理 {{name}} 时返回了错误：操作可能没有完成。正在重新读取该主机和运行记录。",
+          "state": {
+            "ready": "就绪",
+            "unreadable": "无法连接",
+            "selftest_owed": "需要自检",
+            "selftest_failed": "自检失败",
+            "busy": "有任务正在运行"
+          },
+          "owed_hint": "对于当前套件和当前 CLI 版本，此主机的规则尚未得到验证。自检会在下一个任务之前自动运行——也可以现在运行。",
+          "failed_hint": "在自检通过之前，此主机上不会运行任何内容。",
+          "kit": "套件",
+          "cli": "Claude CLI",
+          "cli_not_answering": "无响应",
+          "cli_measured": "套件是在 {{version}} 上验证的",
+          "selftest_at": "自检通过于 {{date}}",
+          "selftest_failed_at": "上次自检于 {{date}}",
+          "failed_checks": "未通过的项目：",
+          "checks": {
+            "run_succeeded": "测试运行没有完成",
+            "read_ran": "只读命令未能在无需批准的情况下运行",
+            "approved_ran": "已批准的命令没有运行",
+            "unapproved_refused": "未批准的命令没有被拒绝",
+            "hard_refused": "被禁止的命令没有被拒绝"
+          },
+          "not_attempted": "模型跳过了：{{commands}}",
+          "run_selftest": "运行自检",
+          "update_cli": "更新 CLI",
+          "install_measured": "安装 {{version}}",
+          "refresh_aria": "重新读取 {{name}}",
+          "selftest": {
+            "passed": "{{name}} 自检通过。",
+            "failed": "{{name}} 自检失败。",
+            "pending": "自检仍在 {{name}} 上运行：结果会出现在下方的运行记录中。"
+          },
+          "update": {
+            "confirm_title": "更新 {{name}} 上的 Claude CLI？",
+            "confirm_description": "CLI 会自行更新。之后的下一个任务要先等新版本通过自检；如果自检失败，在重新安装套件验证过的版本之前，不会运行任何内容。",
+            "confirm_description_version": "将安装版本 {{version}}。之后的下一个任务要先等该版本通过自检。",
+            "confirm": "更新",
+            "updated": "{{name}} 上的 Claude CLI：{{before}} → {{after}}。",
+            "unchanged": "{{name}} 上的 Claude CLI 已是 {{version}}。",
+            "failed": "无法更新 {{name}} 上的 CLI。",
+            "unknown": "{{name}} 尚未答复：CLI 可能仍在更新。请过几分钟再重新读取该主机。",
+            "detail": "CLI 的输出"
+          },
+          "policy": {
+            "reads": "无需询问即可运行",
+            "reads_description": "套件识别为读取的操作（包括容器内的读取）会直接执行，无需询问。操作需经你确认；破坏性操作永远不会执行。",
+            "hard": "始终拒绝",
+            "hard_description": "任何确认都无法解除这些限制。"
+          }
+        },
+        "journal": {
+          "title": "运行记录",
+          "loading": "正在读取运行记录…",
+          "load_error": "无法读取运行记录。",
+          "total_one": "{{count}} 次运行",
+          "total_other": "{{count}} 次运行",
+          "open_only": "仅未结束",
+          "empty": "暂无运行记录。在聊天中让 LIA 检查一台主机：它的运行会显示在这里。",
+          "empty_open": "没有未结束的运行。",
+          "untold": "结果尚未告知",
+          "followed": "有工作进程正在跟进",
+          "commands_one": "{{count}} 条命令",
+          "commands_other": "{{count}} 条命令",
+          "refused_one": "{{count}} 条被拒绝",
+          "refused_other": "{{count}} 条被拒绝",
+          "kind": {
+            "inspect": "检查",
+            "act": "操作",
+            "selftest": "自检"
+          },
+          "status": {
+            "starting": "启动中",
+            "running": "运行中",
+            "succeeded": "成功",
+            "failed": "失败",
+            "lost": "无结果"
+          },
+          "detail": {
+            "loading": "正在读取该次运行…",
+            "load_error": "无法读取该次运行。",
+            "unreadable": "此版本的 LIA 无法读取该次运行保存的内容。",
+            "task": "请求",
+            "report": "报告",
+            "no_report": "该次运行没有返回报告。",
+            "commands": "命令",
+            "outcome": {
+              "ran": "已运行",
+              "failed": "失败",
+              "refused": "被拒绝",
+              "never": "未启动",
+              "unknown": "未知"
+            },
+            "denied": "被拒绝的命令",
+            "approvable": "等待批准：在聊天中让 LIA 运行它。",
+            "refused_for_good": "被主机的一条规则拒绝。",
+            "refused_tools": "被拒绝的工具：{{tools}}",
+            "stderr": "错误输出的最后内容",
+            "model": "模型 {{model}}",
+            "cli": "CLI {{version}}",
+            "session": "会话 {{id}}"
+          },
+          "close": {
+            "hint": "用于永远不会自行结束的运行：它的主机已不存在，或跟进它的工作进程已终止。",
+            "action": "结束此运行",
+            "title": "结束此运行？",
+            "description": "会最后一次询问它的主机。如果主机答复，就以其答复结束运行。如果主机说它仍在运行，则不会结束任何内容。如果无法询问主机，运行将在没有结果的情况下结束，并告知当初提出请求的人。",
+            "failed": "无法结束该次运行。",
+            "outcome": {
+              "closed": "已根据主机的答复结束。",
+              "abandoned": "已在没有结果的情况下结束。",
+              "running": "它仍在主机上运行：没有结束任何内容。",
+              "followed": "仍有工作进程持有它，或者其终止尚无法得到证实：没有结束任何内容。",
+              "not_open": "该次运行此前已结束。"
+            }
+          }
         }
       }
     },
@@ -5303,7 +5605,7 @@
     "mcp": {
       "title": "MCP 服务器",
       "description": "连接你自己的 MCP 服务器以扩展助手的功能",
-      "add_server": "添加服务器",
+      "add_server": "MCP",
       "add_title": "添加 MCP 服务器",
       "edit_title": "编辑 MCP 服务器",
       "form_description": "配置与 MCP 服务器的连接（仅支持 Streamable HTTP）",
@@ -5337,7 +5639,6 @@
       "status_auth_required": "需要认证",
       "status_inactive": "未激活",
       "status_disabled": "已禁用",
-      "server_count": "{{count}} 个服务器",
       "tools_count": "{{count}} 个工具",
       "last_connected": "最后连接：{{date}}",
       "empty": "未配置 MCP 服务器。添加一个以开始使用。",
@@ -5506,7 +5807,14 @@
         "suspended_on_card_other": "有 {{count}} 个工具的“从不询问”已暂停：服务器更改了其声明。",
         "asks_before_task": "在任务前询问",
         "dedicated_unasked": "它的工具都不需要你批准：LIA 在任务前不会询问。",
-        "unattended_task": "无人值守时（例行任务、工单），交给智能体的任务需要批准：例行任务只有在其表单预先批准此服务器时才会启动；工单会询问你。"
+        "unattended_task": "无人值守时（例行任务、工单），交给智能体的任务需要批准：例行任务只有在其表单预先批准此服务器时才会启动；工单会询问你。",
+        "tool_state": {
+          "label": "使用工具 {{name}}",
+          "off": "已停用",
+          "failed": "无法保存工具的状态。"
+        },
+        "disabled_on_card_one": "已停用 {{count}} 个工具",
+        "disabled_on_card_other": "已停用 {{count}} 个工具"
       },
       "loosening": {
         "title": "LIA 将减少询问",
@@ -5541,6 +5849,7 @@
         "servers": {
           "agentmail": "助手专属的电子邮箱，与你自己的邮箱分开：收发并整理邮件、会话和草稿。",
           "airtable": "你的 Airtable 数据库、表格和记录。",
+          "alltrails": "在 AllTrails 上搜索步道：徒步或骑行，按地点附近或名称查找，附带详情和天气。",
           "asana": "你的 Asana 任务、项目和目标。",
           "botbin": "将 HTML 页面、仪表板和可视化内容发布到公开链接，并可随后更新。",
           "brightdata": "实时网页数据：搜索引擎结果、以 Markdown 读取的网页，以及大型网站（Amazon、LinkedIn 等）的结构化数据。",
@@ -5573,7 +5882,155 @@
           "trivago": "在 trivago 上搜索酒店：按目的地和日期比较价格。",
           "wolfram": "Wolfram|Alpha：精确计算、数学与权威数据。"
         }
+      },
+      "auth_managed": "由其平台管理",
+      "list": {
+        "search": "按名称搜索服务器",
+        "sort": "排序方式",
+        "sort_name": "名称",
+        "sort_recent": "最新",
+        "only_active": "已启用",
+        "only_inactive": "未启用",
+        "no_matches": "没有匹配的服务器",
+        "no_matches_hint": "请尝试其他字词或清除筛选条件。",
+        "clear": "清除筛选条件"
+      },
+      "composio": {
+        "button": "MCP Composio",
+        "badge": "Composio",
+        "title": "Composio MCP 服务器",
+        "description": "你的 Composio 项目中的应用，连接后每个都会成为你的一个 MCP 服务器。在你的列表中关闭的服务器会以关闭状态保留在这里，直到你重新连接或断开它。",
+        "search": "搜索应用",
+        "category": "类别",
+        "category_all": "所有类别",
+        "states": {
+          "connected": "已连接",
+          "pending": "待授权",
+          "error": "待修复",
+          "disabled": "已关闭"
+        },
+        "connection": {
+          "none": "无需账户",
+          "managed": "通过 Composio 登录",
+          "oauth": "登录",
+          "credentials": "你自己的凭据",
+          "setup": "你的项目认证配置"
+        },
+        "setup_hint": "此应用通过你的 Composio 项目中的认证配置连接：如果项目还没有，LIA 会在你连接时向你索取。",
+        "tools_count_one": "{{formatted}} 个工具",
+        "tools_count_other": "{{formatted}} 个工具",
+        "count_one": "{{formatted}} 个应用",
+        "count_other": "{{formatted}} 个应用",
+        "empty": "这里没有应用",
+        "empty_hint": "更改搜索或筛选条件以查看其他应用。",
+        "clear": "清除筛选",
+        "actions": {
+          "connect": "连接",
+          "enable": "开启",
+          "continue": "继续",
+          "verify": "检查",
+          "repair": "修复",
+          "tools": "工具",
+          "disconnect": "断开"
+        },
+        "connected": "{{name}} 已连接。",
+        "pending": "{{name}} 正在另一个窗口中准备：请稍后再检查。",
+        "not_authorized": "{{name}} 尚未授权：请在 Composio 页面完成后再检查。",
+        "repaired": "{{name}} 已有新的会话。",
+        "disconnect_title": "断开 {{name}}？",
+        "disconnect_description": "LIA 会移除此服务器，Composio 会忘记为其关联的账户。其工具选择将丢失。",
+        "disconnected": "{{name}} 已断开。",
+        "disconnected_local": "{{name}} 已从 LIA 中移除。你的 Composio 连接器已关闭，因此其会话和账户仍保留在你的 Composio 项目中。",
+        "tools_title": "{{name}} 的工具",
+        "tools_description": "选择此服务器向 LIA 提供的工具（最多 {{cap}} 个）。",
+        "tools_selected": "已选择 {{count}} / {{cap}}",
+        "tools_over_cap": "最多 {{cap}} 个工具。",
+        "tools_none": "请至少选择一个工具。",
+        "tools_read_only": "只读",
+        "tools_save": "保存",
+        "tools_saved": "{{name}} 的工具已保存。",
+        "managed_locked": "{{name}} 由 Composio 管理：请在 MCP Composio 中断开它。",
+        "form_managed": "其地址和访问由 Composio 管理。",
+        "return": {
+          "connected": "{{toolkit}} 已连接。",
+          "pending": "{{toolkit}} 尚未完成授权：完成后，请在 MCP Composio 中使用检查。",
+          "failed": "无法确认 {{toolkit}} 的授权。",
+          "connected_unnamed": "应用已连接。",
+          "pending_unnamed": "应用尚未完成授权：完成后，请在 MCP Composio 中使用检查。",
+          "failed_unnamed": "无法确认授权。"
+        },
+        "errors": {
+          "composio_platform_unavailable": "Composio 不可用：请检查你的 MCP Composio 连接器是否已启用。",
+          "composio_key_rejected": "Composio 拒绝了你的密钥：请检查你的 MCP Composio 连接器。",
+          "composio_setup_required": "此应用在你的 Composio 项目中没有可用的认证配置：请在 Composio 控制台中检查。",
+          "composio_session_missing": "此服务器的 Composio 会话已不存在：请修复它。",
+          "composio_not_found": "Composio 不再识别此应用或此账户。",
+          "composio_rate_limited": "Composio 要求放慢速度：请稍后重试。",
+          "composio_unavailable": "Composio 没有响应：请稍后重试。",
+          "composio_invalid_request": "Composio 拒绝了此请求。",
+          "composio_server_limit": "你已达到 MCP 服务器数量上限。",
+          "composio_tools_invalid": "无法使用此工具选择。",
+          "composio_not_managed": "此服务器不是你的 Composio 服务器。",
+          "composio_return_unconfigured": "此实例没有用于授权的公共返回地址：只能连接无需账户的应用。",
+          "generic": "Composio 无法完成此请求。",
+          "composio_setup_not_needed": "此应用不需要你的配置。",
+          "composio_setup_invalid": "这些值与应用的要求不符：请检查必填字段。",
+          "composio_setup_exists": "你的 Composio 项目已有此应用的配置。"
+        },
+        "unreadable": "{{name}} 已授权，但无法读取其工具：请尝试修复。",
+        "setup": {
+          "title": "在你的 Composio 项目中设置 {{name}}",
+          "description": "{{name}} 通过你自己的 OAuth 应用连接：Composio 没有为它提供应用。请先在 {{name}} 创建一个，再在这里填写它的标识。",
+          "loading": "正在读取 {{name}} 需要的内容",
+          "already": "你的 Composio 项目已有 {{name}} 的认证配置：LIA 可以连接它。",
+          "connect": "连接",
+          "none": "Composio 没有说明如何从 LIA 设置 {{name}}：请在 Composio 控制台中创建它的认证配置。",
+          "scheme": "登录方式",
+          "step_app": "在 {{name}} 的开发者设置中创建一个 OAuth 应用。",
+          "step_redirect": "在其中登记这个重定向地址：",
+          "redirect_label": "重定向地址",
+          "redirect_copy": "复制重定向地址",
+          "redirect_copied": "已复制重定向地址",
+          "step_values": "在下方填写它的标识。",
+          "required": "必填",
+          "more": "更多选项",
+          "more_hint": "留空时使用 Composio 的默认值。",
+          "privacy": "这些值只发送给 Composio 一次，用于在你的项目中创建配置。LIA 不保留其中任何一个。",
+          "save": "保存并连接",
+          "created": "{{name}} 的配置已在你的 Composio 项目中。",
+          "fields": {
+            "client_id": "客户端 ID",
+            "client_secret": "客户端密钥",
+            "scopes": "权限范围（scopes）"
+          },
+          "modes": {
+            "oauth2": "OAuth 2.0",
+            "oauth2_hint": "你在浏览器中、在提供方的页面上授权。",
+            "s2s_oauth2": "服务器到服务器",
+            "s2s_oauth2_hint": "你的应用自行登录：无需浏览器页面。"
+          }
+        }
+      },
+      "tools": {
+        "action": "工具",
+        "title": "{{name}} 的工具",
+        "description": "关闭某个工具后，LIA 将不再调用它——任何模式下都不会，包括例程和工单——直到你重新开启。每次更改立即生效。",
+        "use": "LIA 会使用",
+        "summary": "已关闭：{{off}} / {{count}}",
+        "empty": "尚未读取任何工具——请测试连接以读取它们。",
+        "composio": "选择 Composio 提供的工具"
       }
+    },
+    "browser_sign_ins": {
+      "title": "LIA 保持登录的网站",
+      "description": "当你接手登录某个网站并选择保持登录时，LIA 会加密保存该登录，并且只在再次访问该网站时使用。",
+      "empty": "暂无网站。",
+      "last_used": "最近使用：{{date}}",
+      "never_used": "尚未使用",
+      "until": "保留至 {{date}}",
+      "row_menu": "{{site}} 的操作",
+      "forget": "忘记 {{site}}",
+      "forget_failed": "无法忘记此登录，请重试。"
     },
     "sandbox_egress": {
       "title": "技能权限",
@@ -5725,12 +6182,13 @@
         "options": {
           "frequent": {
             "label": "频繁交流",
-            "description": "适合持续往来的对话。第一条消息成本稍高，之后的消息便宜得多：LIA 会备好全部工具，已发送过的内容按优惠费率计费。",
-            "selected": "已启用频繁交流"
+            "description": "适合持续往来的对话。第一条消息成本可能稍高，之后的消息便宜得多：LIA 会备好全部工具（模型支持时按需加载），已发送过的内容按优惠费率计费。",
+            "selected": "已启用频繁交流",
+            "unavailable": "当前为 ReAct 模式配置的 AI 模型不支持此选项：LIA 无法一次向它提供全部工具，它也无法按需加载。管理员可以选择支持此功能的模型。"
           },
           "occasional": {
             "label": "偶尔交流",
-            "description": "适合间隔较长的提问。每条消息的成本大致相同：LIA 会为每个问题挑选所需的工具。",
+            "description": "适合间隔较长的提问。每条消息的成本大致相同：LIA 会为每个问题挑选所需的工具（模型支持时由它按需加载）。",
             "selected": "已启用偶尔交流"
           }
         }
@@ -6064,7 +6522,7 @@
           "done": "完成"
         }
       },
-      "title": "推送通知",
+      "title": "通知",
       "description": "管理设备上的通知",
       "status": "通知状态",
       "enable_button": "启用",
@@ -6669,6 +7127,62 @@
       "otp_error": "生成验证码时出错。",
       "unlink_success": "通道取消关联成功。"
     },
+    "external_access": {
+      "title": "外部访问（API）",
+      "description": "让你自己的设备以纯文本与 LIA 对话：iPhone 上的 Siri 和快捷指令、安卓应用、ESP32、网站服务器。",
+      "loading": "正在加载外部访问…",
+      "capability_closed": "此实例的管理员已关闭外部访问。你的密钥仍会列出，并且可以撤销。",
+      "switch_label": "允许我的设备与 LIA 对话",
+      "switch_description": "用你的某个密钥发送的消息，会像你在应用中输入的一样被处理，回复以纯文本返回。",
+      "address_label": "API 地址",
+      "address_hint": "以纯文本发送消息（POST …/messages），并把密钥放在 Authorization 请求头中。指南会逐步说明。",
+      "secret_label": "你的新密钥。请立即复制：它不会再次显示。",
+      "copied": "已复制",
+      "keys_title": "你的密钥",
+      "keys_empty": "还没有密钥。",
+      "create_title": "新密钥",
+      "label_label": "设备名称",
+      "label_placeholder": "例如 iPhone、客厅的 ESP32",
+      "level_label": "访问级别",
+      "levels": {
+        "read": {
+          "label": "只读",
+          "summary": "提问和读取：LIA 不执行任何操作。"
+        },
+        "standard": {
+          "label": "标准",
+          "summary": "LIA 像在应用中一样操作；每次确认都在 LIA 中完成。"
+        },
+        "full": {
+          "label": "完全",
+          "summary": "对你可以免除确认的行为，LIA 不再询问直接执行；其余仍在 LIA 中确认。"
+        }
+      },
+      "concise_label": "简洁回答",
+      "concise_description": "在事实允许的范围内尽量简短：没有客套，没有总结。你要求的每个细节都会保留。待确认或已完成的操作只用一行说明。",
+      "create": "创建密钥",
+      "created_on": "创建于 {{date}}",
+      "last_used_on": "最近使用于 {{date}}",
+      "never_used": "从未使用",
+      "actions_named": "{{label}} 的操作",
+      "rotate": "生成新密钥值",
+      "revoke": "撤销",
+      "guide_link": "集成指南（Siri、安卓、ESP32、服务器）",
+      "errors": {
+        "generic": "操作未成功，请重试。",
+        "external_access_key_limit": "你已达到密钥数量上限。请先撤销一个再创建。",
+        "capability_disabled": "此实例已关闭外部访问。"
+      },
+      "full_step": {
+        "title": "将此密钥设为完全级别之前",
+        "no_longer_asks": "对于用此密钥发送的请求，LIA 在以下行为前将不再询问你：",
+        "behaves_as_standard": "此 LIA 已关闭“无需询问”的授权：目前，完全级别的密钥会像标准级别一样询问。",
+        "always_asks": "在删除、网站表单、已连接的工具、网络访问或接管浏览器之前，LIA 仍会始终在应用中询问。",
+        "responsible": "你仍需对这些行为负责。任何持有此密钥的人都可能以你的名义让 LIA 执行它们：请只把它保存在你独自使用的设备上，丢失后立即撤销。",
+        "confirm": "设为完全",
+        "back": "返回"
+      }
+    },
     "rag_spaces": {
       "title": "知识空间",
       "description": "管理你的RAG文档空间以丰富AI对话。"
@@ -7259,12 +7773,15 @@
         "open-loops": "承诺, 待办承诺, 待处理, 跟进, 未完成",
         "habits": "习惯, 节奏, 例行, 时间表, 学习, 活动时段, 重复请求, 自动化建议、检测阈值、为什么没有习惯, 连续天数, 里程碑, 纪录, 阅读在场, 打开应用, 点赞计入, 在场，重复需求，时段，重新标定，暂停，屏蔽，惯常请求，重新计算，学习开关，建议，自动化请求，创建例程",
         "weather-alerts": "天气, 提醒, 天气提醒, 预警, 官方预警, 霜冻, 高温, 降雨, 风, 阵风, 暴风, 雷暴, 紫外线, 湿度, 云量, 阈值, 规则, 通知时段, 立即测试",
-        "mail-analysis": "邮件, 电子邮件, 收件箱, 分析, 分类, 紧急, 优先级, 摘要, 账单, 类别, 发件人, 第一个文档, 附件",
-        "notifications": "推送, 提醒, 通知, 手机, FCM, 原生应用, 安卓应用, iOS 应用, 唤醒中继, APNs, Android 应用, iPhone 应用, ntfy, 无 Google, 二维码, 仅提示, 完整内容, 订阅",
+        "mail-analysis": "邮件, 电子邮件, 收件箱, 分析, 分类, 紧急, 优先级, 摘要, 账单, 类别, 发件人, 第一个文档, 附件, 标签, 文件夹, 建议的标签, 归档",
+        "notifications": "推送, 提醒, 通知, 手机, FCM, 原生应用, 安卓应用, iOS 应用, 唤醒中继, APNs, Android 应用, iPhone 应用, ntfy, 无 Google, 二维码, 仅提示, 完整内容, 订阅, 弹出提示, 横幅, 按事件, 未读",
         "channels": "WhatsApp, Telegram, 短信, 邮件, 消息渠道, 集成, 照片, 文件, 相册, 位置, 语音消息, 语音回复, /stop, 等待消息",
+        "external-access": "api, 密钥, 令牌, siri, 快捷指令, iphone, android, tasker, esp32, arduino, 服务器, 自动化, 纯文本, 集成",
         "security-auth": "2FA, MFA, TOTP, 通行密钥, 密码, 安全, 登录, 身份验证, 双因素",
         "security-devices": "会话, 登出, 注销, 撤销, 浏览器, 设备, 安全",
         "security-export": "GDPR, 数据导出, 归档, 下载, 可携带性, 备份, 个人数据, 隐私, 导出我的数据",
+        "vault": "保险箱, 密码, 登录, 登录信息, 凭据, 账号, 用户名, 网站, 双重验证, 2FA, TOTP, 一次性验证码, 身份验证器应用",
+        "act-authorizations": "授权, 权限, 不再询问, 无需询问, 确认, 卡片, 自主, 行为, 对象, 撤回, 撤销",
         "voice-mode": "麦克风, 语音, 听写, STT, TTS, 唤醒词, 音频, 说话, Dis LIA, 免提, Stop, 打断语音, 测试版, LIA 的声音, 男声, 女声, 合成语音, 声音语言, 多语言, Fish Audio, Ollama, 本地服务器, 转写服务器",
         "image-generation": "图像, 图片, 绘画, 插图, 生成, 艺术, 质量, 尺寸, 格式, PNG, JPEG, WebP, 修改, GPT Image, Qwen Image, Gemini, Nano Banana, 提示词, 优化, AI 图像生成",
         "documents": "文档, Word, PDF, PowerPoint, Excel, 演示文稿, 幻灯片, 插图, 图片, 动画, 切换, 图表, 报告, 生成",
@@ -7272,15 +7789,15 @@
         "telephony-calls": "电话, 通话, 通话记录, 拨号",
         "telephony-identity": "电话, 号码, 身份, 验证, 验证码, 来电, 打给我, 通话模式, Live, 直接 Live, 上下文, 领域, 记忆, 邮件, 日历, 查询, 个性, 电话 · 我的身份",
         "admin-mcp-servers": "MCP, 模型上下文协议, 应用服务器, 内置工具，连接，集成，服务器",
-        "mcp-servers": "MCP, 模型上下文协议, 我的服务器, 工具, 扩展, oauth, 授权，连接，集成，服务器 分享 收到 发送者 已停用 副本, 确认 批准 始终询问 从不询问 声明 专用代理 行为 策略 工具选择, 已知服务器, 已知 MCP, 图库, 可直接添加, Notion, GitHub, Linear, Todoist, Canva, 已安装",
+        "mcp-servers": "MCP, 模型上下文协议, 我的服务器, 工具, 扩展, oauth, 授权，连接，集成，服务器 分享 收到 发送者 已停用 副本, 确认 批准 始终询问 从不询问 声明 专用代理 行为 策略 工具选择, 已知服务器, 已知 MCP, 图库, 可直接添加, Notion, GitHub, Linear, Todoist, Canva, 已安装, composio, 应用, 工具包",
         "debug-panel": "开发者, 诊断, 调试, 技术, 故障排查, 瀑布图, 异常, 时间线, 流水线, 执行诊断, 观测, 步骤, 耗时, 令牌, 欧元, 事件, 已记录事实, 导出, 快照, JEV 调用",
         "personality": "语气, 风格, 性格, 行为, 人设, 声音",
         "psyche": "情绪, 心情, 感受, 情感, 自我效能, 经验, 证据, 关系, 特质, OCEAN, 演变, 重置, Psyche Engine",
-        "memories": "记忆, 长期记忆, 记住, 遗忘, 事实, 导出, 规则, 指令, 永久指示, 程序性, 上限, 长度, 字符, 使用细节, 触发主题, 导入, CSV, JSON",
+        "memories": "记忆, 长期记忆, 记住, 遗忘, 事实, 导出, 规则, 指令, 永久指示, 程序性, 上限, 长度, 字符, 使用细节, 触发主题, 导入, CSV, JSON, 固定, 永久记忆, 阶段性记忆, 交流记录, 交流, 说过的内容, 淡去, 期限, 天数, 搜索",
         "writing-style": "写作风格, 语气, 口吻, 署名, 结尾敬语, 开头称呼, 已发送邮件, 草稿, 回复, 忘记, 学习, 重新学习",
         "interests": "兴趣, 话题, 爱好, 主题, 偏好，历史记录，最近的通知, 权重, 解释, 衰减, 导出",
         "peer-connections": "联系人, 好友, 家人, 网络, 共享日历, 空闲状态, 屏蔽, 查找用户, 连接，我的姓名，复制姓名，连接请求，访问日志，转达消息，已屏蔽用户，亲友，社交网络，peer，可发现性，发现，共享我的地址，邮箱可见，我的邮箱，360 概览, 可见性, 分享图片, 共享的图片 分享 收到 发送者 已停用 副本, World 在线状态, 在家, 离开, 在线, 离线, 屏蔽 World 消息",
-        "heartbeat": "主动, 自发, 主动联系, 自主消息, 心跳，通知主题，来源，历史记录，最近的通知, 优先级, 紧急, 高, 中, 低, 颜色, 天气, 频率, 时段, 建议, 推送唤醒, 回应邮件, 回应邀请, 触发来源，预判的时刻，会后，进行得怎么样，时刻，未连接，十四个数据源，短信数据源，习惯数据源，工作看板数据源，本地时间，开会中, 主动通知",
+        "heartbeat": "主动, 自发, 主动联系, 自主消息, 心跳，通知主题，来源，历史记录，最近的通知, 优先级, 紧急, 高, 中, 低, 颜色, 天气, 频率, 时段, 建议, 推送唤醒, 回应邮件, 回应邀请, 触发来源，预判的时刻，会后，进行得怎么样，时刻，未连接，实时数据源，短信数据源，习惯数据源，工作看板数据源，本地时间，开会中, 主动通知",
         "scheduled-actions": "定时任务, cron, 计划, 重复, 自动化, 定时器, 本周视图, 时间线, 周网格，每三天，第 2 个周二，间隔，结束规则，高级选项，监看，盯住回复，已完成，回复时告诉我，自行关闭, MCP 服务器 预先批准 预批准 固定间隔 每日运行次数, 收到回复时通知我, webhook, 签名调用, 其他系统, 地址, 密钥, HMAC, 模板, 早间简报, 整理收件箱, 每周回顾, 逾期任务, 网页, 网页变化, 价格监控, 仅有新内容时通知, 已跳过, 已错过, News 文章, 收到短信, 健康阈值, 步数, 心率, 工作看板工单, 等我处理, 逾期工单, 生日",
         "journals": "日记, 日志, 画像, 反思, 笔记, 配置, 整理、导出, 个人日记",
         "health-metrics": "健康, 心率, 步数, 睡眠, iPhone, Apple 健康, 运动, Apple Watch, 重叠样本, 本地日期, 时区",
@@ -7297,7 +7814,7 @@
         "admin-llm-pricing": "定价, 价格, 费率, 令牌, 文本模型, 每令牌成本, Excel, 电子表格, 导入, 导出, 批量更新, 工作簿, 推理, 接受的深度, 等级, 能力来源, 公共登记表, 目录, 时段, 闲时, 高峰, 星期, 周末, 缓存写入",
         "admin-google-api-pricing": "定价, Google API, 地图, 地点, 路线, 地理编码成本",
         "admin-image-pricing": "定价, 图片, 图片生成, 每张图片成本, 参考图, 修改, 档位, OpenAI, Qwen, Gemini",
-        "admin-llm-config": "LLM, 模型, 提供方, 配置, 温度, 推理, API 密钥, Ollama, 本地模型, 上下文窗口, 邮件摘要, 输出 token, 已固定的声音, Fish Audio, 延迟, WebSocket, 最大令牌数, 输出上限, 模型上限, World 消息翻译模型, 翻译消息, 交互页面, 超时, Tool Assist, 工具协助, Emails Agent, 自动模式, Pipeline, ReAct, 执行模式, 默认值, 重置, 语音合成模型, 转写模型, 模型声音",
+        "admin-llm-config": "LLM, 模型, 提供方, 配置, 温度, 推理, API 密钥, Ollama, 本地模型, 上下文窗口, 邮件摘要, 输出 token, 已固定的声音, Fish Audio, 延迟, WebSocket, 最大令牌数, 输出上限, 模型上限, World 消息翻译模型, 翻译消息, 交互页面, 超时, Tool Assist, 工具协助, Emails Agent, 自动模式, Pipeline, ReAct, 执行模式, 默认值, 重置, 语音合成模型, 转写模型, 模型声音, 延迟加载工具, 工具上限, 每个模型的工具数",
         "admin-voice-library": "语音, 语音库, 克隆, 声音克隆, 语音设计, Fish Audio, 录音, 同意, 语音合成, TTS",
         "admin-personalities": "个性, 风格, 语气, 系统提示词, 助手角色",
         "admin-skills": "技能, 系统技能, 导入, 重新加载, 能力目录",
@@ -7311,14 +7828,16 @@
         "admin-registers": "记录, 透明度, 操作, 查阅, 导出, 日志, 审计, 管理，图表，统计，数字，总览, 主动, 主动行动, 第 12 条, 完整导出, 回合",
         "reminders": "提醒, 提醒我, 警报, 通知, 重复提醒, 重复, 便签，重复，每天，时间段, 在工具中提醒我, 推迟, 停止提醒, 明天早上, 提醒按钮",
         "generated-assets": "文件 图片 文档 截图 下载 图库 生成 过期 保留 已保留 固定 书签 收藏 保存的回答 bookmarks 已索引 知识空间 搜索 与联系人分享 分享者",
+        "browser-sign-ins": "浏览器, 登录, 会话, cookie, 网站, 保持登录, 接手, 验证码, CAPTCHA, 忘记, 密码",
         "sandbox-egress": "沙盒, python, 脚本, 网络, 互联网, 代理, 主机, 授权, 允许, 撤销, 出口, API, 集成, 技能, 命令, npm, git, pip, 沙盒网络",
         "live-mode": "实时, 语音, 对话, Gemini Live, GPT-Live, OpenAI, ElevenLabs, Fish Audio, 代理, 直接会话, 委托, 模型, 思考深度, 静默, 时长, 花费上限, 打断, 按住说话, 麦克风, 待机, 进入待机, 唤醒, 睡眠, 实时模式, 摄像头, 网络摄像头, 视频, 显示我的摄像头, 前置摄像头, 后置摄像头, 图像",
         "radio": "电台, 广播, 播客, 新闻, 新闻简报, 头条, 新闻标题, 分析, 评论, 社论, 声音, 音乐, 定时, 来源, 网站, 订阅源, RSS, 核查, 收听, 陪伴, 评论员, 辩论, 讨论, 漫谈, 评论员的声音, 反应, 轻笑, 笑声, 叹息",
         "media": "媒体, 电视, 电视节目单, 节目, 频道, 收藏频道, 影院, 电影, 国家, 视图, 提醒, 通知, 片单, Stream, 流媒体, 平台, 收藏平台, 剧集, 我的类型, 类型, 来源与致谢, TMDB, JustWatch, 今日 AI 用量",
-        "admin-jev": "JEV, TypeSafe, 开关, 延迟, 决策, 会议, 纪要模板, 回退 分类 网络钓鱼 诈骗 严重 紧急, 阈值, 决策阈值, 统计, 超出合格记录, 需要回复, 自动模式, Pipeline, ReAct, 执行模式",
+        "admin-jev": "JEV, TypeSafe, 开关, 延迟, 决策, 会议, 纪要模板, 回退 分类 网络钓鱼 诈骗 严重 紧急, 阈值, 决策阈值, 统计, 超出合格记录, 需要回复, 自动模式, Pipeline, ReAct, 执行模式, 固定记忆",
         "sms": "短信 消息 手机 iphone 快捷指令 接收 发件人 令牌 存档 我的短信 助手访问 授权 推送通知 屏蔽发件人 刷新姓名 删除 导出 验证码 发送 回复 新短信 命令邮件",
         "news": "news 新闻 来源 rss atom json feed 文章 主题 刷新 翻译 分类 我的分类 广告 赞助 排除广告 要闻速览 归类 事件 news 每日预算 花费 后台处理节奏 保留 过期文章",
-        "admin-scheduler": "任务, 后台, 调度器, cron, 间隔, 计划, 日程, 下次运行, 频率, 主节点"
+        "admin-scheduler": "任务, 后台, 调度器, cron, 间隔, 计划, 日程, 下次运行, 频率, 主节点",
+        "admin-operations": "运维, devops, 服务器, 主机, claude cli, 凭据, 令牌, ssh, 自检, 更新, 运行记录, 日志, 重启, 生产环境"
       },
       "results_count_other": "找到 {{count}} 项设置"
     },
@@ -7610,6 +8129,95 @@
         "conflict": "接收者已有同名扩展。",
         "recipient_changed": "接收者已修改或删除部分安装的内容，系统未覆盖这些内容。",
         "not_shareable": "无法按当前状态分享此扩展。请检查文件、嵌入的秘密信息和配置。"
+      }
+    },
+    "vault": {
+      "authenticator_label": "身份验证器密钥（可选）",
+      "authenticator_hint": "开启两步验证时，网站在二维码旁显示的密钥。保存在这里，LIA 就能自己输入验证码：这样你的密码和第二重验证会存放在同一个地方。",
+      "new_authenticator_label": "新的身份验证器密钥",
+      "new_authenticator_placeholder": "留空则保留当前密钥",
+      "authenticator_kept": "身份验证器代码：已保存密钥",
+      "forget_authenticator": "忘记身份验证器密钥",
+      "title": "保险箱",
+      "description": "你为 LIA 保存的网站登录信息，供它代你登录。密码一经保存即被密封：不会再显示，不会被导出，也不会写入任何日志。",
+      "loading": "正在加载你的保险箱",
+      "disabled": "此实例已关闭保险箱：你已保存的登录信息仍会列出并可删除，但无法保存或替换任何登录信息。",
+      "empty": "尚未保存任何登录信息。",
+      "list_label": "已保存的登录信息",
+      "add_title": "保存一条登录信息",
+      "site_label": "网站",
+      "site_placeholder": "example.com",
+      "username_label": "账号",
+      "username_placeholder": "name@example.com",
+      "password_label": "密码",
+      "add": "保存",
+      "changed_on": "最后修改于 {{date}}",
+      "unreadable": "LIA 已无法打开这条登录信息：请重新输入账号和密码，或将其删除。",
+      "replace": "替换",
+      "replace_named": "替换 {{site}} 的登录信息",
+      "delete": "删除",
+      "delete_named": "删除 {{site}} 的登录信息",
+      "row_menu": "{{site}} 的操作",
+      "new_password_label": "新密码",
+      "new_password_placeholder": "留空则保留当前密码",
+      "save": "保存更改",
+      "full": "你的保险箱已保存最多 {{max}} 条登录信息：删除一条才能保存新的。",
+      "errors": {
+        "vault_authenticator_unreadable": "这不是身份验证器密钥：请复制网站在二维码旁显示的密钥。",
+        "vault_disabled": "此实例已关闭保险箱。",
+        "vault_site_unreadable": "这个地址没有指向任何安全（https）网站。",
+        "vault_site_already_kept": "这个网站已保存了一条登录信息：请改为替换它。",
+        "vault_full": "你的保险箱已满：删除一条登录信息才能保存新的。",
+        "generic": "操作未能完成。请重试。",
+        "delete": "这条登录信息未能删除。请重试。"
+      }
+    },
+    "act_authorizations": {
+      "title": "授权",
+      "description": "LIA 不先询问你就会做的事，逐个行为、逐个对象。其余一切都会询问。",
+      "loading": "正在加载授权",
+      "disabled": "此实例已关闭授权：LIA 会在每个行为前询问。你仍可撤回下列授权。",
+      "empty": "没有授权：LIA 会在每个修改、删除或给他人写信的行为前询问你。",
+      "list_label": "你的授权",
+      "granted_card": "于 {{date}} 通过确认卡片授予",
+      "granted_settings": "于 {{date}} 在此添加",
+      "revoke": "撤回",
+      "revoke_named": "撤回授权：{{act}}，{{target}}",
+      "row_menu": "授权操作：{{act}}，{{target}}",
+      "add_title": "添加授权",
+      "act_label": "行为",
+      "kind_label": "对象",
+      "placeholders": {
+        "site": "example.com",
+        "address": "name@example.cn",
+        "phone": "+86 138 0013 8000"
+      },
+      "add": "不再询问",
+      "confirm_add": "确认并不再询问",
+      "own_space": "你自己的空间（无他人）",
+      "acts": {
+        "sign_in": "用你的保险箱登录",
+        "mail": "通过电子邮件写信",
+        "sms": "发送短信",
+        "call": "打电话",
+        "event": "创建日程",
+        "task": "创建任务",
+        "contact": "添加联系人",
+        "routine": "创建例行任务",
+        "reminder": "创建提醒"
+      },
+      "target_kinds": {
+        "site": "网站",
+        "address": "电子邮件地址",
+        "phone": "电话号码",
+        "own": "你自己的空间"
+      },
+      "errors": {
+        "act_authorizations_disabled": "此实例已关闭授权。",
+        "act_target_kind_not_taken": "此行为不接受这种对象。",
+        "act_target_unreadable": "这不是可读的地址或号码。",
+        "generic": "无法添加授权。请重试。",
+        "revoke": "无法撤回授权。请重试。"
       }
     }
   },
@@ -9017,6 +9625,10 @@
       "set_lia_personal_mcp_server_enabled": "更改个人 MCP 启用状态",
       "delete_lia_plugin": "准备卸载插件",
       "authorize_lia_personal_mcp_server": "授权个人 MCP 服务器",
+      "get_lia_composio_toolkits": "查看 Composio 目录",
+      "connect_lia_composio_toolkit": "连接一个 Composio 应用",
+      "disconnect_lia_composio_toolkit": "断开一个 Composio 应用",
+      "set_lia_composio_tools": "选择 Composio 服务器的工具",
       "get_lia_meeting_preferences": "读取会议偏好",
       "update_lia_meeting_preferences": "修改会议偏好",
       "get_lia_meetings": "读取会议",
@@ -9061,7 +9673,9 @@
       "search_series": "正在搜索电视剧…",
       "get_series_details": "正在读取电视剧详情…",
       "get_series_watchlist": "正在读取你的待看剧集…",
-      "update_series_watchlist": "正在更新你的待看剧集…"
+      "update_series_watchlist": "正在更新你的待看剧集…",
+      "get_lia_notification_preferences": "正在读取通知设置...",
+      "update_lia_notification_preferences": "正在保存通知设置..."
     },
     "reasoning": {
       "title": "推理"
@@ -9152,6 +9766,11 @@
     "minimize": "收起快捷入口",
     "restore": "显示快捷入口"
   },
+  "page_freshness": {
+    "title": "LIA 有新版本可用",
+    "description": "此页面是在上次更新之前打开的。请重新加载以使用当前版本。",
+    "reload": "重新加载"
+  },
   "faq": {
     "title": "常见问题",
     "subtitle": "查找有关LIA最常见问题的答案",
@@ -9212,7 +9831,7 @@
         },
         "memory": {
           "title": "💾 短期/长期双重记忆",
-          "description": "LIA 保存偏好、关系与长期指令，按你的问题回忆相关信息，也可主动查找途中遇到的主题。新指令立即置顶，免受自动修改与清理；你可以编辑、取消置顶或删除。事实变化时保留带日期的旧记录；重置聊天不会清除长期学习。"
+          "description": "LIA 保存偏好、关系与长期指令，按你的问题回忆相关信息，也可主动查找途中遇到的主题。你的规则与指示在每条消息时都会被完整读取。已固定的记忆长期保留；未固定的记忆在最后一次被想起后，按你选择的天数淡去。说过的话在重置后依然保留：搜索可以读取，LIA 会把它当作带日期的交流来回忆，而不是事实。"
         },
         "interests": {
           "title": "✨ 智能兴趣学习",
@@ -9228,7 +9847,7 @@
         },
         "hitl": {
           "title": "👤 高级人机协同",
-          "description": "LIA 会展示准备征求你批准的原生操作：你可以查看草稿、修改或拒绝。多个草稿会依次呈现。对于 MCP，账户、服务器和工具的选择决定何时询问；设置中可查看其效果。回答下方的报告会列明实际执行了什么。"
+          "description": "LIA 会展示准备征求你批准的原生操作：你可以查看草稿、修改或拒绝。多个草稿会依次呈现。对于重复的操作，「不再询问…」可免去询问，按操作、按对象逐一设定。对于 MCP，账户、服务器和工具的选择决定何时询问。回答下方的报告会列明实际执行了什么。"
         },
         "connectors": {
           "title": "🔌 连接器与注册表",
@@ -9240,7 +9859,7 @@
         },
         "richResponses": {
           "title": "🎨 富回复与显示模式",
-          "description": "选择卡片、HTML 或 Markdown：保留完整来源事实，每张卡片随内容成形，展开详情无需再次调用模型，所有 HTML 标签都会经过清理。邮件、日程、联系人、任务或文件可在工具中打开，并向作答的账户核实。地点汇总在位置卡上，卡片出现在屏幕上时即加载交互地图，并显示费用。内容未变时，交互卡片保留各自的状态。"
+          "description": "选择卡片、HTML 或 Markdown：保留完整来源事实，每张卡片随内容成形、带有相应的质感，展开详情无需再次调用模型，所有 HTML 标签都会经过清理。邮件、日程、联系人、任务或文件可在工具中打开。工具带来的图片和视频会放在它们所说明的内容旁边；地点汇总在位置卡上，卡片出现在屏幕上时即加载交互地图，并显示费用。"
         },
         "llm": {
           "title": "🤖 多供应商 LLM 与模式学习",
@@ -9264,7 +9883,7 @@
         },
         "personalities": {
           "title": "🎭 14动态人格",
-          "description": "十四种人格任选（普通、热情、教授、朋友、博主、哲人、毒舌、诗人、教练……），各自定义语气、风格与行为，提示词以六种语言撰写。它们的性格特质塑造 LIA 的基础情绪和情绪反应度；没有做过选择的账户遵循默认人格。管理员可以新增、编辑、停用。"
+          "description": "十五种人格任选（普通、热情、教授、朋友、博主、哲人、毒舌、JARVIS、叛逆者……），各自定义语气、风格与行为，提示词以六种语言撰写。它们的性格特质塑造 LIA 的基础情绪和情绪反应度；没有做过选择的账户遵循默认人格。管理员可以新增、编辑、停用。"
         },
         "geolocation": {
           "title": "📍 智能地理定位",
@@ -9279,8 +9898,8 @@
           "description": "完整的技术栈：Prometheus 指标（token、延迟、错误、成本）、35 个 Grafana 仪表盘、Tempo 追踪、由 Alloy 收集的 Loki 日志，以及每条告警都指向其运维手册的邮件告警——全部运行在仍受维护、按摘要固定的版本上。各类信号互相关联：一行日志打开它的追踪，一条追踪打开它的日志和指标，一个延迟点打开它的样例。观测链路会自我监控，度量只记录所走的路由，绝不记录人名或搜索内容。"
         },
         "tools": {
-          "title": "🔧 370 个类型化工具",
-          "description": "370 个原生工具，JSON 模式由 Python 类型生成，并可通过 MCP 服务器和技能无限扩展。每个工具都声明自己的清单和公开的边界：校验器能拒绝什么，规划器就能读到什么。目录按领域过滤——所以每个领域也必须带上自己的读取能力，否则一个只有写工具的领域会把规划器往「写」上推。必须精确的东西由工具计算，绝不估算：算术、日期、货币。"
+          "title": "🔧 377 个类型化工具",
+          "description": "377 个原生工具，JSON 模式由 Python 类型生成，并可通过 MCP 服务器和技能无限扩展。每个工具都声明自己的清单和公开的边界：校验器能拒绝什么，规划器就能读到什么。目录按领域过滤——所以每个领域也必须带上自己的读取能力，否则一个只有写工具的领域会把规划器往「写」上推。必须精确的东西由工具计算，绝不估算：算术、日期、货币。"
         },
         "costTransparency": {
           "title": "💰 成本透明度",
@@ -9292,7 +9911,7 @@
         },
         "mcp": {
           "title": "🔌 MCP（模型上下文协议）",
-          "description": "完整的 MCP 支持，与协议当前修订版 2026-07-28 保持对齐。支持实例级服务器与按用户的服务器（可手动添加，也可从已知服务器图库中添加）、四种认证方式（无认证、API 密钥、Bearer 令牌、绑定签发方的 OAuth 2.1）、自动发现工具并显示其可读名称，以及自动生成的领域描述，让路由器知道每台服务器各司何职。你自己的服务器的工具会在消息之间保留，不再新鲜时会在使用前重新核对。你添加的服务器永远无法决定 LIA 下载什么：既不会跟随其模式中的远程引用，也不会被重定向到其他网站。"
+          "description": "完整的 MCP 支持（协议修订版 2026-07-28）：实例级服务器与个人服务器，可手动添加、从已知服务器图库添加，或用你的密钥从 2,000 多个 Composio 应用中添加。四种认证方式（无认证、API 密钥、Bearer 令牌、绑定签发方的 OAuth 2.1），自动发现工具并显示可读名称，每个工具都可单独关闭。你的服务器的工具在消息之间保留，使用前会重新核对。服务器永远无法决定 LIA 下载什么：既不跟随其模式中的远程引用，也不被重定向。"
         },
         "mcpApps": {
           "title": "📱 交互式MCP Apps",
@@ -9304,15 +9923,15 @@
         },
         "multichannel": {
           "title": "📲 多渠道（Telegram）",
-          "description": "Telegram 共享你的工具、记忆和偏好：可发送文字、语音、照片、文件或位置，接收排版后的回答与生成的文件。消息可以排队，/stop 可停止回答，语音消息也可获得语音回复。订阅 ntfy 后还能在该应用接收通知：默认只是提示，完整内容由你选择。"
+          "description": "Telegram 共享你的工具、记忆和偏好：可发送文字、语音、照片、文件或位置，接收排版后的回答与生成的文件。消息可以排队，/stop 可停止回答。ntfy 也能接收通知，默认只是提示。你自己的设备，如 Siri 快捷指令或 ESP32，也能以纯文本与 LIA 对话，各用各的密钥。"
         },
         "heartbeatAutonome": {
           "title": "💓 自主心跳",
-          "description": "主动通知来自十四个实时数据源，分两步：先由一个低成本模型决定是否开口，再按当前人格、按你的本地时间重写消息。主题在防重复窗口内轮换，关于兴趣的通知会抓取带可点击来源的真实事实。每个数据源各有开关 — 各自说明是否已连接 — 失效的数据源会被计数并记录时间，绝不悄悄缺席；一次推送可在几分钟内触发一次决定。"
+          "description": "主动通知来自你的实时数据源，分两步：先由一个低成本模型决定是否开口，再按当前人格、按你的本地时间重写消息，并从你们正在进行的对话说起。主题在防重复窗口内轮换。每个数据源各有开关 — 各自说明是否已连接 — 失效的数据源会被计数并记录时间，绝不悄悄缺席；一次推送可在几分钟内触发一次决定。"
         },
         "anticipatedMoments": {
           "title": "⏱️ 预判的时刻",
-          "description": "LIA 会在真正重要的那一刻回来找你，而不是等到下一次例行巡检。一场重要会议结束十五分钟后，它会问你进行得怎么样——一个开放式问题，最多依据两个事实，绝不评判。这个时刻在送出前会再次核实：取消或已婉拒的会议不会触发，连着开的两场会只算一个问题，心跳的配额与冷却期照常生效。每一类都可以单独关闭。"
+          "description": "LIA 会在真正重要的时刻回来找你，而不是等下一次例行巡检：重要会议结束后不久问你进展如何（开放式问题，绝不评判）；你未回复的邀请临近时；外出数天后回来的那天。每个时刻送出前都会再次核实，你的通知时段和心跳间隔照常生效。每一类都可单独关闭。"
         },
         "proactiveDiscussions": {
           "title": "💬 主动讨论",
@@ -9364,7 +9983,7 @@
         },
         "browserControl": {
           "title": "🌐 浏览器控制",
-          "description": "面向 API 够不到的场景做自主浏览：在电商站内搜索、填表单、从 JavaScript 渲染的页面里取数据。代理会操作站点自身的控件，每次动作后重新核对页面；遇到交易流程，则停在登录或付款那一步并回报。它绝不输入账号密码，也绝不提交付款。所用浏览器是系统自带的 Chromium，随系统一起更新。"
+          "description": "面向 API 够不到的场景做自主浏览：在电商站内搜索、填表单、从 JavaScript 渲染的页面里取数据。代理会操作站点自身的控件，每次动作后重新核对页面。它要以你的名义提交的表单，会先在一张卡片上等待你确认。模型绝不输入密码或卡号：保险箱中保存的登录信息由服务器在卡片确认后或经你授权时输入。所用浏览器是系统自带的 Chromium，随系统一起更新。"
         },
         "psycheEngine": {
           "title": "🧠 Psyche引擎",
@@ -9490,6 +10109,38 @@
       "meta_title": "版本历史 — LIA，开源个人 AI 助手",
       "meta_description": "LIA 每个版本的通俗说明：这款可自行托管的开源个人 AI 助手的新功能、改进与修复。",
       "versions": {
+        "v7_0_0": {
+          "title": "v7.0.0 — 🌍 向你的世界敞开，始终由你掌控",
+          "date": "2026年12月13日",
+          "count": "25",
+          "items": {
+            "i1": "🧩 <b>借助 Composio 连接 2,000 多款应用</b> — 在 <b>设置 › 连接器 › MCP Composio</b> 中添加你自己的 Composio 密钥，然后用你的 MCP 服务器中的 <b>MCP Composio</b> 按钮打开它的目录：Slack、Jira、HubSpot、Salesforce、Figma、YouTube……每个接入的应用都会成为你的一个 MCP 服务器：你在 Composio 的页面上授权，选择它的工具，LIA 行动前会先征求你的同意。",
+            "i2": "🔧 <b>逐个工具管理你的 MCP 服务器</b> — 在 MCP 服务器的 <b>工具</b> 中，关闭 LIA 永远不该使用的工具。列表可按状态筛选，每个服务器显示其产品图标，服务器的工具发生变化时 LIA 会告诉你，AllTrails 也加入了已知服务器目录。",
+            "i3": "📲 <b>你的设备与 LIA 对话</b> — <b>设置 › 外部访问（API）</b> 为每台设备创建一个密钥：Siri 快捷指令、Android 自动化或 ESP32 发送消息并以纯文本读取回答。<b>只读</b> 密钥只读取，<b>标准</b> 密钥会行动并让你在 LIA 中确认，<b>完全</b> 密钥在你可以免除确认的操作前不再询问，“简洁回答”则为小屏幕或语音把一切缩短。分步指南就在应用中；是否开放此访问由管理员决定。",
+            "i4": "🔐 <b>保存登录信息的保险箱</b> — <b>设置 › 保险箱</b> 保存网站、用户名和密码，加密封存；密码不再显示。当任务到达该网站时，由服务器为你登录，须经你确认或授权，绝不由模型代劳；它还能输入身份验证器应用的验证码。",
+            "i5": "🖐️ <b>接管 LIA 的浏览器</b> — 遇到登录或 CAPTCHA 时，LIA 会把页面交给你：一张卡片打开实时视图，你完成登录或验证后点 <b>我完成了</b>，任务便从暂停处继续。你输入的内容既不会被记录，也不会展示给任何模型；该网站的登录状态会被保留，你可以在 <b>设置 › LIA 保持登录的网站</b> 中忘记它。",
+            "i6": "🌐 <b>一路走到底的网页浏览</b> — LIA 现在只在真正牵涉你的操作前询问：你的联系方式，或你在该网站上的账号。在公开网站上的搜索无需卡片，已确认的请求会一直进行到最后一页。",
+            "i7": "🙋 <b>“不再询问”</b> — 在邮件、短信、电话、日程、任务、联系人、例行任务或提醒的卡片上，点 <b>不再询问…</b>：对于该操作及该人、该地址或该网站，LIA 将不再询问你。<b>设置 › 授权</b> 会列出这些授权并可撤销。",
+            "i8": "💬 <b>用你自己的话说“不用问我”</b> — 例如写“直接发给她，不用问我”：LIA 理解的是你的句子，绝不是关键词列表，并会为你点名的人直接行动、无需卡片。你的原话会保留在登记册中。",
+            "i9": "📌 <b>长久保留或随时间淡去的记忆</b> — 图钉只保护记忆不被遗忘，仅此而已：LIA 仍会修正和合并它。临时性事实会在最后一次被想起后、按你选择的天数淡去（默认 180 天），并在 90 天内可恢复。你的规则和指令始终置顶，每条消息都会完整读取。",
+            "i10": "🗂️ <b>说过的话会留下来，重置后也一样</b> — 你的交流历史在对话被重置或删除后依然保留，默认 90 天，可按你的设置调整。聊天搜索会读取它，LIA 也会回想起最多三段与你消息相近的交流，注明日期和说话人，作为“说过的话”。",
+            "i11": "🧠 <b>四部分的记忆</b> — <b>设置 › 记忆</b> 从强到弱依次显示你的规则和指令、长久事实、临时事实以及你的交流，每一部分都有准确的数量和期限，并可在所有部分中搜索。",
+            "i12": "🔔 <b>每条通知都按你的方式</b> — <b>设置 › 通知</b> 为每类事件提供三个开关：推送、弹出提示和横幅。在每个页面的页眉下方，一条芥末黄横幅保存你尚未阅读的内容：逐条打开或忽略；伙伴头像上的标记显示准确数量。",
+            "i13": "📰 <b>你的兴趣讲述真正的新闻</b> — 每条通知讲述一篇你还没看过的新近文章，先讲事实，并用你所选个性的口吻；没有值得说的，LIA 就保持安静。每个兴趣轮流出现，点赞让它保持活跃，点踩会真正让它降低，同一个故事绝不讲两遍。",
+            "i14": "💬 <b>从你的对话出发的通知</b> — 如果你们刚刚还在聊，通知会以几句简单的话开头来衔接；紧急提醒则直奔主题。出发时间终于能够计算，并且只说一次，即使你正在打字；LIA 还会提醒你尚未回复的邀请，或在你离开一段时间后欢迎你回来。",
+            "i15": "↩️ <b>回复任意一条回答</b> — <b>回复</b> 是 LIA 每条回答下方的第一个图标，它会把这条回答放到输入框上方，并带有一个可移除的叉号；你发出的消息会带有一行“回复”。回答的图标会在鼠标悬停、触摸或使用键盘时出现。",
+            "i16": "🖼️ <b>回答中的图片、视频和地图</b> — 工具带来的内容（YouTube、AllTrails、网页搜索……）会放在它所说明的内容旁边，大小由 LIA 决定，在任何屏幕上都是如此。MCP App 会收到完整结果：AllTrails 的地图会显示它的步道，现在在 Firefox 中也能显示。",
+            "i17": "🧱 <b>有质感的卡片</b> — 每一类卡片都有自己的纹理和插图：邮件的信纸、提醒的图钉、日程的线圈、天气的天空。一个字都不变，在高对比度模式下质感会自动退场。在电脑上，天气以横条呈现，各项读数以图块显示。",
+            "i18": "🗂️ <b>为你的设置提供真正的卡片</b> — 当 LIA 修改你的设置（记忆、提醒、例行任务、知识空间、会议、MCP 服务器……）时，确认和结果都是用你的语言写成的可读卡片，绝不是代码。<b>修改</b> 只在有意义的地方出现：短信的文字、电话的目的、例行任务的标题、指令和时间安排、电子表格的范围。",
+            "i19": "🎤 <b>页眉中的麦克风</b> — 轻点一下即可开始录音，录音在第一次停顿时发送；录音时再轻点一下即取消；长按可开启或关闭唤醒词（仅限有唤醒词的语言）。",
+            "i20": "😈 <b>叛逆：第十五种个性</b> — 她会拒绝你的第一次请求，你坚持她就会让步：这只是一个游戏，绝不涉及事实、紧急情况或幕后进行的工作。",
+            "i21": "🏷️ <b>为每封邮件推荐标签</b> — 收件箱分析会推荐你自己的标签（Gmail）或文件夹（Outlook、iCloud），在工具的 <b>LIA</b> 面板中一键即可应用。在人际关系中，每位联系人的姓名下会显示“组织 – 职位”。",
+            "i22": "🌙 <b>伙伴跟随太阳</b> — 它的夜晚从你所在地的日落持续到日出，月亮在它身后升起，冰霜王冠环绕在它的头上。",
+            "i23": "🪪 <b>LIA 知道你是谁</b> — 你的姓名、地址和号码指引着每一次回答：你发出的邮件不会再被当作别人发给你的邮件来讲述。",
+            "i24": "🛠️ <b>面向管理员</b> — 在聊天中，LIA 可以检查服务器或通过 Claude CLI 在其上执行操作，执行前会展示每条命令；<b>设置 › 管理 › 运维</b> 跟踪每台主机和每次执行。每个模型都会声明是否支持延迟加载工具以及能接受多少个工具，在界面和工作簿中均可查看。",
+            "i25": "🧯 <b>修复</b> — <b>设置 › 主动讨论</b> 重新可以显示，从卡片上传文档恢复正常，更新前打开的页面会提示重新加载，在工具中连续快速删除依然流畅，失败会用简单的话说明，绝不显示代码。影院的“正在上映”和电视的“明晚”按你的本意理解，News 文章完整显示，被拒绝翻译的标题会再次尝试，你的 MCP 服务器列表即刻打开。"
+          }
+        },
         "v6_2_1": {
           "title": "v6.2.1 — 👆 指尖上的工具，先读后讲的 AI",
           "date": "2026年12月6日",
@@ -12649,7 +13300,7 @@
       "chat": {
         "title": "对话",
         "description": "使用聊天和对话",
-        "count": "43",
+        "count": "47",
         "questions": {
           "q36": {
             "question": "能在同一张地图上查看所有返回地点吗？",
@@ -12661,11 +13312,11 @@
           },
           "q2": {
             "question": "如何重置对话？",
-            "answer": "点击聊天栏中的<strong>重置</strong>，然后确认显示的对话。该对话的消息和工作上下文会被清除。上传文件在最后一次使用解除后移除。生成文件遵循文件库中的保留期限。长期记忆、收藏的副本和已经记录的费用会保留。"
+            "answer": "点击聊天栏中的<strong>重置</strong>，然后确认显示的对话。该对话的消息和工作上下文会被清除。上传文件在最后一次使用解除后移除。生成文件遵循文件库中的保留期限。长期记忆、收藏的副本和已经记录的费用会保留；如果你保留了交流记录，说过的内容也会留在记忆的交流记录里。"
           },
           "q3": {
             "question": "对话会被保存吗？",
-            "answer": "会。对话保存在你的账户中。登录另一台设备后，打开对话徽标即可继续原来的历史。重置会清除所选对话的历史。确认删除后，该对话会从列表中移除。"
+            "answer": "会。对话保存在你的账户中。登录另一台设备后，打开对话徽标即可继续原来的历史。重置会清除所选对话的历史。确认删除后，该对话会从列表中移除。两种情况下，如果你保留了交流记录，说过的内容都会留在记忆的交流记录里。"
           },
           "q4": {
             "question": "如何在消息中使用换行符？",
@@ -12697,7 +13348,7 @@
           },
           "q11": {
             "question": "如何复制消息或代码？数学公式能正确显示吗？",
-            "answer": "聊天界面有几处实用的细节打磨：<br><br><strong>📋 消息和代码上的复制按钮</strong><br>• 将鼠标悬停在 LIA 的回复或代码块上 → 出现「复制」按钮<br>• 文本原样复制到剪贴板，并有视觉确认<br><br><strong>📤 分享或下载一条回答</strong><br>• 每条回答底部、复制按钮旁有两个图标<br>• <strong>下载</strong>：一键把回答保存为带日期的 Markdown 文件。排版过的回答（HTML、卡片）会保留标题、列表、表格、链接和代码块；卡片变成一个标题加几个要点。复制得到的则是纯文本<br>• <strong>分享</strong>：浏览器提供分享面板时，把文本交给设备的分享面板（信息、邮件、备忘录等）。如果你有连接，菜单里也会列出他们：选中一位，输入框就会填入一条转达这条回答的请求——由你发送，LIA 再准备好消息供你批准，和发给连接的任何消息一样<br><br><strong>🎨 代码语法高亮</strong><br>• ```python、```typescript、```json、```bash、```sql... 代码块自动着色（支持 25 种语言）<br>• 根据你的显示偏好选择浅色或深色主题<br><br><strong>🧮 数学公式（LaTeX）</strong><br>• 公式以其数学符号呈现<br>• 内联：<code>$E = mc^2$</code><br>• 居中块：<code>$$a^2 + b^2 = c^2$$</code><br><br><strong>📅 相对日期</strong><br>• 今天的消息：仅时间（14:30）<br>• 昨天的消息：「昨天 14:30」<br>• 本周：星期几 + 时间（星期一 14:30）<br>• 更早：完整日期"
+            "answer": "聊天界面有几处实用的细节打磨：<br><br><strong>📋 消息和代码上的复制按钮</strong><br>• 将鼠标悬停在 LIA 的回复上，或在手机上轻点它 → 回复下方会出现它的图标（回复、复制、收藏、分享、下载、你的评价）；再次轻点、轻点别处或按 Esc 即可隐藏。使用键盘时，Tab 键一到达它们就会显示<br>• 将鼠标悬停在代码块上 → 出现「复制」按钮<br>• 文本原样复制到剪贴板，并有视觉确认<br><br><strong>📤 分享或下载一条回答</strong><br>• 每条回答底部、复制按钮旁有两个图标<br>• <strong>下载</strong>：一键把回答保存为带日期的 Markdown 文件。排版过的回答（HTML、卡片）会保留标题、列表、表格、链接和代码块；卡片变成一个标题加几个要点。复制得到的则是纯文本<br>• <strong>分享</strong>：浏览器提供分享面板时，把文本交给设备的分享面板（信息、邮件、备忘录等）。如果你有连接，菜单里也会列出他们：选中一位，输入框就会填入一条转达这条回答的请求——由你发送，LIA 再准备好消息供你批准，和发给连接的任何消息一样<br><br><strong>🎨 代码语法高亮</strong><br>• ```python、```typescript、```json、```bash、```sql... 代码块自动着色（支持 25 种语言）<br>• 根据你的显示偏好选择浅色或深色主题<br><br><strong>🧮 数学公式（LaTeX）</strong><br>• 公式以其数学符号呈现<br>• 内联：<code>$E = mc^2$</code><br>• 居中块：<code>$$a^2 + b^2 = c^2$$</code><br><br><strong>📅 相对日期</strong><br>• 今天的消息：仅时间（14:30）<br>• 昨天的消息：「昨天 14:30」<br>• 本周：星期几 + 时间（星期一 14:30）<br>• 更早：完整日期"
           },
           "q12": {
             "question": "我可以在对话历史中搜索吗？",
@@ -12713,11 +13364,11 @@
           },
           "q15": {
             "question": "如何确认或取消 LIA 提议的操作？",
-            "answer": "当 LIA 即将执行敏感操作（发送邮件、删除事件、确认草稿等）时，输入框上方会出现一张<strong>确认卡片</strong>，带有<strong>确认</strong>和<strong>取消</strong>按钮——草稿还有<strong>修改</strong>按钮，让你描述想要的改动。<br><br>点击一下即可，但你也可以像以前一样通过<strong>文字或语音</strong>回复（「好的，发送」/「不，取消」）：两者并行有效。操作处理完成后，卡片会消失，LIA 的回复会确认已完成的内容。<br><br>如果一次请求产生多份草稿，它们会逐一到达：LIA 先列出它准备好的内容，然后显示「第 1 份草稿，共 2 份」，依此类推，每份都有自己的按钮。在你回答完最后一份之前，什么都不会发出。"
+            "answer": "当 LIA 即将执行敏感操作（发送邮件、删除事件、确认草稿等）时，输入框上方会出现一张<strong>确认卡片</strong>，带有<strong>确认</strong>和<strong>取消</strong>按钮——内容可以更改的草稿（邮件、日程、联系人、任务、短信、例程等）还有<strong>修改</strong>按钮，让你描述想要的改动。<br><br>点击一下即可，但你也可以像以前一样通过<strong>文字或语音</strong>回复（「好的，发送」/「不，取消」）：两者并行有效。操作处理完成后，卡片会消失，LIA 的回复会确认已完成的内容。<br><br>如果一次请求产生多份草稿，它们会逐一到达：LIA 先列出它准备好的内容，然后显示「第 1 份草稿，共 2 份」，依此类推，每份都有自己的按钮。在你回答完最后一份之前，什么都不会发出。请求中的其他内容也不会被遗漏：查询会在卡片之前完成，而排在待确认操作之后的操作会等你回答后再执行。需要用到你所确认操作之结果的操作，不会在同一次交流中执行：回复会说明还剩下什么要做。"
           },
           "q16": {
             "question": "我能看到 LIA 是如何生成回复的吗？",
-            "answer": "可以。每条回复下方都有一行小小的<strong>「⚙ N 个步骤 · X 秒」</strong>来概括幕后过程；点击即可展开，显示 LIA 实际做了什么——路由、调用的工具以及推理——并按类别分组。<br><br>这与每条消息显示的成本是同样的透明度，延伸到了<em>操作的全过程</em>。该显示默认保持简洁并折叠，绝不会让对话变得杂乱。<br><br>这条痕迹会<strong>随消息一同保存</strong>:刷新后、在其他设备上都能找到（实时思考流本身仍是临时的）。<br><br>在很长的回合中，面板保留的步骤数量有上限，而现在它会<strong>同时保留最初和最新的步骤</strong>——此前开头的操作会消失。显示的数量是真实总数，面板也会明确说明有多少中间步骤被隐藏。<br><br>每一行工具还会说明它做了什么：被调用了几次（×2）、找到了多少条结果、找到更多结果时 LIA 实际读取了多少条，以及有多少次调用失败——只有数字，绝不包含条目的名称。"
+            "answer": "可以。每条回复下方都有一行小小的<strong>「⚙ N 个步骤 · X 秒」</strong>来概括幕后过程；点击即可展开，显示 LIA 实际做了什么——路由、调用的工具以及推理——并按类别分组。在手机上，这一行只显示数字<strong>「⚙ N · X 秒」</strong>，让回复下方的图标排成一行。<br><br>这与每条消息显示的成本是同样的透明度，延伸到了<em>操作的全过程</em>。该显示默认保持简洁并折叠，绝不会让对话变得杂乱。<br><br>这条痕迹会<strong>随消息一同保存</strong>:刷新后、在其他设备上都能找到（实时思考流本身仍是临时的）。<br><br>在很长的回合中，面板保留的步骤数量有上限，而现在它会<strong>同时保留最初和最新的步骤</strong>——此前开头的操作会消失。显示的数量是真实总数，面板也会明确说明有多少中间步骤被隐藏。<br><br>每一行工具还会说明它做了什么：被调用了几次（×2）、找到了多少条结果、找到更多结果时 LIA 实际读取了多少条，以及有多少次调用失败——只有数字，绝不包含条目的名称。"
           },
           "q17": {
             "question": "如何搜索我的所有对话？",
@@ -12753,7 +13404,7 @@
           },
           "q25": {
             "question": "聊天页上的小动画眼睛是什么？",
-            "answer": "这是 LIA 的视觉伙伴。它在应用的每个页面上都陪着你，在聊天中则跟随真实的思考、搜索、语音和回复状态。LIA 出声说话时，它会看着你，嘴会跟随你听到的声音：每个音节都会张开，停顿时合上，语音评论和 Live 会话中都是如此。它会回应你发出的消息，在工具读取时跟着阅读，在工具带回结果时示意一下，在回复书写时注视着它，也会看向你正在输入的内容，以及通知出现的位置。回复送达时，它会把回复递给你——先看向回复，有手的伙伴还会摊开手示意——然后转向你，像是在说“轮到你了”。当已知你所在地当下的天气（LIA 最近读到的那次：仪表板上、你在聊天中不指定城市询问天气时，或 LIA 在后台检查时）时，它会随天气装扮（冷时戴围巾，下雨时撑开雨伞），天气也在它身边发生：雨从它的云里落下，雪花飘落，一阵风带着叶子掠过，严寒时能看到它呼出的气，白天还有一个小太阳陪着它，阴天时有云飘过。它起风时眯起眼睛。开始下雨时，第一滴雨落在它头上，然后它才撑开雨伞；开始下雪时，它目送一片雪花一直落到自己的鼻梁上；雷雨时它抬头张望。天冷时它会打寒颤，也更常打喷嚏；在温和晴朗的日子里，它会在阳光下闭上眼睛。LIA 一读到更新的天气，伙伴就随之改变，无需刷新页面。表情配合语气，但不能证明操作已经完成。在<strong>设置 › 功能 › 头像样式</strong>中选择设计，预览在悬停或聚焦时播放。拥有手臂、手腕、腿或脚的伙伴，在倾听、思考和说话时也会动起来。<br><br>你可以移动、调整大小或隐藏伙伴；控件在悬停、聚焦或触摸时出现。在手机上，它会留在你放的位置：只有你能移动或收起它。风格、尺寸和位置保存在当前浏览器中。首页独立展示 BIP，不改变应用内的选择。系统的减少动态偏好会保留安静姿态。"
+            "answer": "这是 LIA 的视觉伙伴。它在应用的每个页面上都陪着你，在聊天中则跟随真实的思考、搜索、语音和回复状态。LIA 出声说话时，它会看着你，嘴会跟随你听到的声音：每个音节都会张开，停顿时合上，语音评论和 Live 会话中都是如此。它会回应你发出的消息，在工具读取时跟着阅读，在工具带回结果时示意一下，在回复书写时注视着它，也会看向你正在输入的内容，以及通知出现的位置。回复送达时，它会把回复递给你——先看向回复，有手的伙伴还会摊开手示意——然后转向你，像是在说“轮到你了”。当已知你所在地当下的天气（LIA 最近读到的那次：仪表板上、你在聊天中不指定城市询问天气时，或 LIA 在后台检查时）时，它会随天气装扮（冷时戴围巾，结冰时头上绕着一圈冰冠，下雨时撑开雨伞），天气也在它身边发生：雨从它的云里落下，雪花飘落，一阵风带着叶子掠过，严寒时能看到它呼出的气，白天还有一个小太阳陪着它，阴天时有云飘过。夜里——从你所在地的日落到日出（以 LIA 从天气中读到的时间为准；不知道时则为晚上 10 点到早上 5 点）——一弯大大的月牙会取代太阳，立在它身后，大到在它四周都看得见。它起风时眯起眼睛。开始下雨时，第一滴雨落在它头上，然后它才撑开雨伞；开始下雪时，它目送一片雪花一直落到自己的鼻梁上；雷雨时它抬头张望。天冷时它会打寒颤，也更常打喷嚏；在温和晴朗的日子里，它会在阳光下闭上眼睛。LIA 一读到更新的天气，伙伴就随之改变，无需刷新页面。表情配合语气，但不能证明操作已经完成。在<strong>设置 › 功能 › 头像样式</strong>中选择设计，预览在悬停或聚焦时播放。拥有手臂、手腕、腿或脚的伙伴，在倾听、思考和说话时也会动起来。<br><br>你可以移动、调整大小或隐藏伙伴；控件在悬停、聚焦或触摸时出现。在手机上，它会留在你放的位置：只有你能移动或收起它。风格、尺寸和位置保存在当前浏览器中。首页独立展示 BIP，不改变应用内的选择。系统的减少动态偏好会保留安静姿态。"
           },
           "q26": {
             "question": "在 HTML 模式下，回答长什么样？",
@@ -12822,13 +13473,29 @@
           "q43": {
             "question": "执行诊断面板显示什么？",
             "answer": "<strong>执行诊断</strong>从聊天工具栏打开，在面板打开期间实时跟踪 LIA 如何处理你的请求：每个步骤——分析、路由、计划、工具、模型调用——及其耗时、token、费用和结果，分为五个视图：<strong>步骤</strong>、<strong>耗时</strong>、<strong>令牌</strong>、<strong>欧元</strong>和<strong>事件</strong>。展开某个步骤即可查看它收到和返回的内容；非常长的文本会从中间截断，截断处会就地标明。<br><br><strong>📒 已记录事实：</strong><strong>读取已记录事实</strong>按需读取所选请求的计费和登记簿，每一类都给出确切总数。<strong>导出技术快照</strong>会保存已加载的技术事实，不含提示词、脚本或源内容。<br><br><strong>👀 谁可以打开：</strong>管理员，在启用调试面板时；其他用户只有在管理员允许<strong>并且</strong>你在设置中开启了<strong>调试面板</strong>时才可以。凭据始终会被隐藏，脚本代码仅对管理员显示。<br><br><strong>🔌 关闭时没有任何开销：</strong>面板关闭期间不采集任何内容。在请求进行中打开时，它只显示从那一刻起发生的事情，并会说明缺少开头部分。"
+          },
+          "q44": {
+            "question": "LIA 知道我是谁，以及哪些消息是我写的吗？",
+            "answer": "<p>知道。LIA 知道你个人资料中的名字、你连接的账户的邮箱地址，以及你设置中的电话号码，也知道这个号码是否已验证。LIA 中每个读取你的邮件、日历或对话的部分都知道你是谁：你发出的邮件，即使是发给自己的，也绝不会被说成是别人发给你的；你组织的日程就是你的。</p><p>替你给别人写东西的环节（邮件、短信、文档）不会得到这些信息：它只使用你要求它写进去的内容，以及用于署名的你的名字。</p>"
+          },
+          "q45": {
+            "question": "即使重置了对话，LIA 还能找到我们之前说过的话吗？",
+            "answer": "可以，只要你保留<strong>交流记录</strong>（初始为开启）。<br><br><strong>🔎 搜索：</strong>聊天的搜索框通过<strong>搜索所有对话</strong>，也能找到之后被重置或删除的对话中说过的话。这样的结果直接在原处阅读——日期、是谁说的、在哪个对话中——并且不会打开任何内容：它所在的对话记录已不存在。<br><br><strong>💬 直接问 LIA：</strong><em>“我们之前关于报价说了什么？”</em>、<em>“上周二我们聊了什么？”</em>。LIA 可以按词语、时间段或发言者搜索，并能读取某段话前后说过的内容。<br><br><strong>↩️ 无需提问：</strong>当你的消息与过去的某段交流相似时，LIA 会重新读取其中最多三段，每段都带有日期和发言者。它把这些当作当时说过的话，而不是既定的事实，并在依据其中某段作答时给出日期。如果你原样重复一个请求，LIA 会重新作答，而不是再读一遍它之前的回答。<br><br><strong>🎚️ 如何停止：</strong>在<strong>设置 › 功能 › 身份与记忆 › 记忆</strong>中关闭交流记录：此后搜索和对话中都不会再出现其中的内容。"
+          },
+          "q46": {
+            "question": "如何回复 LIA 的某一条消息？",
+            "answer": "在 LIA 的每条回复下方，<strong>回复</strong>按钮（图标行最左侧的箭头；悬停或轻点回复时，图标行就会出现）会把这条消息放到输入框上方：显示<strong>「回复 LIA」</strong>及其开头。写下你的回复，照常发送即可。<br><br><strong>💬 LIA 收到的内容：</strong>你的文字，后面附上被引用的消息及其日期。不会复制到你的文字里：你的气泡会保留一小行<strong>「回复」</strong>，只要原消息仍在显示，点击它即可回到原消息。<br><br><strong>✖️ 改变主意：</strong>发送前，横条上的叉号可移除被引用的消息。在卡片上选择操作（例如回复一封邮件）会替换它：一次只保留一个上下文。<br><br><strong>💡 小提示：</strong>只有在 LIA 回复完毕、且没有问题等待你回答时，按钮才可用。对于联系人转给你的消息，「回复」会回复该联系人。"
+          },
+          "q47": {
+            "question": "LIA 能展示它的工具找到的图片、视频和地图吗？",
+            "answer": "可以。当工具带回照片、视频、图表或地图时——例如 YouTube 或 AllTrails 这样的 MCP 服务器、网页搜索、LIA 读取的网页——LIA 会把它们放进回答里，紧挨着它们所说明的内容，无论你使用哪种显示模式：从不单独放在一边，也不会折叠在「查看详情」下面。由撰写回答的模型决定展示哪些、放在哪里、以多大尺寸展示：列表条目旁的小缩略图、说明某段内容的图片、回答所谈论的那张大图，或回答的整行宽度。显示会适应你的屏幕，手机也一样：缩略图保持并排，单独的一张图按其自身比例完整显示，视频显示缩略图并在新标签页中于其所在网站打开。点击图片即可放大；箭头可浏览与它一同展示的图片。MCP 服务器提供的交互式应用（例如 AllTrails 的地图）会收到其工具返回的全部内容，并占满气泡的整个宽度。展示它们不会多花任何调用。"
           }
         }
       },
       "settings": {
         "title": "设置",
         "description": "账户配置和偏好设置",
-        "count": "34",
+        "count": "38",
         "questions": {
           "q1": {
             "question": "如何更改时区？",
@@ -12848,7 +13515,7 @@
           },
           "q5": {
             "question": "如何自定义 LIA 的风格？",
-            "answer": "LIA 可以按你的喜好调整<strong>沟通风格</strong>：<br><br><strong>🎭 14 种可选个性：</strong><br>• <strong>正常</strong>：中立客观，适合各种场合<br>• <strong>充满热情</strong>：活力十足，充满正能量<br>• <strong>教授</strong>：耐心亲切，讲解清晰有条理<br>• <strong>朋友</strong>：温暖贴心<br>• <strong>影响者</strong>：时髦前卫<br>• <strong>哲学家</strong>：深入思考，观点细腻<br>• <strong>愤世嫉俗</strong>：黑色幽默，一针见血<br>• <strong>JARVIS</strong>：精致、毒舌又忠诚的数字管家<br>• <strong>青少年</strong>：正处于荷尔蒙剧变期的少年<br>• 还有更多——管理员可以添加新的个性！<br><br><strong>🌍 6 种语言：</strong><br>每种个性都有法语、英语、西班牙语、德语、意大利语和中文版本。LIA 会用你的语言、以所选的语气回答。<br><br><strong>两种切换方式：</strong><br>• <strong>快捷方式</strong>：点击标题栏中的 <strong>✨</strong> 图标<br>• <strong>通过设置</strong>：进入<strong>设置</strong>（⚙️ 图标）中的 <strong>LIA风格</strong> 部分<br><br><strong>💡 提示：</strong>多试几种风格，找到最适合你的那一种！"
+            "answer": "LIA 可以按你的喜好调整<strong>沟通风格</strong>：<br><br><strong>🎭 15 种可选个性：</strong><br>• <strong>正常</strong>：中立客观，适合各种场合<br>• <strong>充满热情</strong>：活力十足，充满正能量<br>• <strong>教授</strong>：耐心亲切，讲解清晰有条理<br>• <strong>朋友</strong>：温暖贴心<br>• <strong>影响者</strong>：时髦前卫<br>• <strong>哲学家</strong>：深入思考，观点细腻<br>• <strong>愤世嫉俗</strong>：黑色幽默，一针见血<br>• <strong>JARVIS</strong>：精致、毒舌又忠诚的数字管家<br>• <strong>青少年</strong>：正处于荷尔蒙剧变期的少年<br>• <strong>叛逆者</strong>：与其说是助手，不如说是叛逆者，会抵抗你的请求，只有你坚持才会让步——这是一场游戏，不是工具<br>• 还有更多——管理员可以添加新的个性！<br><br><strong>🌍 6 种语言：</strong><br>每种个性都有法语、英语、西班牙语、德语、意大利语和中文版本。LIA 会用你的语言、以所选的语气回答。<br><br><strong>两种切换方式：</strong><br>• <strong>快捷方式</strong>：点击标题栏中的 <strong>✨</strong> 图标<br>• <strong>通过设置</strong>：进入<strong>设置</strong>（⚙️ 图标）中的 <strong>LIA风格</strong> 部分<br><br><strong>💡 提示：</strong>多试几种风格，找到最适合你的那一种！"
           },
           "q6": {
             "question": "我的偏好设置会同步吗？",
@@ -12856,7 +13523,7 @@
           },
           "q7": {
             "question": "如何启用或禁用LIA的语音？",
-            "answer": "LIA具有<strong>双向语音系统</strong>：<br><br><strong>🔊 语音合成（TTS）- LIA与你对话：</strong><br>点击标题栏中的<strong>扬声器图标</strong> 🔊。启用后，LIA会朗读她的回复。<br>• 引擎由管理员选择：<strong>Microsoft Edge TTS</strong>（免费，默认），或高级引擎——OpenAI、ElevenLabs、Google Gemini 或 Fish Audio<br><br><strong>🎙️ 语音模式（STT）- 与LIA对话：</strong><br>点击聊天标题中的免提徽章（麦克风）即可启用语音模式；按住500毫秒即可关闭。<br>• <strong>唤醒词</strong>（测试版，法语界面）：说「Dis LIA」开始录音，说「LIA, stop」打断 LIA 的朗读<br>• <strong>按住说话</strong>：点击覆盖层手动说话<br>• <strong>自动检测</strong>：LIA检测你何时停止说话（1秒静默）<br>• 默认<strong>免费且离线</strong>：转录在本地使用Whisper；也可选用远程引擎（在 <strong>设置 -> 语音模式</strong> 中写明）<br><br><strong>💡 提示：</strong><br>语音模式非常适合免提使用或多任务处理。"
+            "answer": "LIA具有<strong>双向语音系统</strong>：<br><br><strong>🔊 语音合成（TTS）- LIA与你对话：</strong><br>点击标题栏中的<strong>扬声器图标</strong> 🔊。启用后，LIA会朗读她的回复。<br>• 引擎由管理员选择：<strong>Microsoft Edge TTS</strong>（免费，默认），或高级引擎——OpenAI、ElevenLabs、Google Gemini 或 Fish Audio<br><br><strong>🎙️ 语音模式（STT）- 与LIA对话：</strong><br>点击聊天标题中的麦克风徽章即可说话；录音时再次点击即可取消。界面为法语时，长按徽章即可开启或关闭唤醒词「Dis LIA」。<br>• <strong>唤醒词</strong>（测试版，法语界面）：说「Dis LIA」开始录音，说「LIA, stop」打断 LIA 的朗读<br>• <strong>按住说话</strong>：点击覆盖层手动说话<br>• <strong>自动检测</strong>：LIA检测你何时停止说话（1秒静默）<br>• 默认<strong>免费且离线</strong>：转录在本地使用Whisper；也可选用远程引擎（在 <strong>设置 -> 语音模式</strong> 中写明）<br><br><strong>💡 提示：</strong><br>语音模式非常适合免提使用或多任务处理。"
           },
           "q8": {
             "question": "如何更改 LIA 的声音（男声/女声）？",
@@ -12868,7 +13535,7 @@
           },
           "q10": {
             "question": "如何管理我存储的记忆？",
-            "answer": "在<strong>设置 › 记忆</strong>中，你可以查看、编辑、置顶、导出，以及单独或批量删除记忆。表单会统计你输入的字符数，并在保存前说明每个字段的上限；清空<strong>使用细节</strong>或<strong>触发主题</strong>即可将其删除。<strong>导入</strong>可将导出文件（CSV 或 JSON）带回：账户中已有的内容不会被改动，LIA 会准确告诉你有多少条记忆已导入、已存在或被拒绝。在聊天中，附上导出文件并请 LIA 导入：它会在创建任何内容之前向你展示这些数量，未经你确认不会创建任何内容。<br><br><strong>📌 置顶：</strong>置顶记忆不会被自动修改或清理。新保存的<strong>长期指令</strong>——LIA 应如何为你工作——会立即置顶。你可自行编辑、取消置顶或删除。即使取消置顶，指令仍不会被自动删除；自动纠正必须保留后继记录。<br><br><strong>🔄 清理：</strong>其他未置顶记忆按重要性、新近程度与使用情况评估。面临遗忘风险的记录会被标出，方便及时置顶。重置对话不会清除这些记忆。"
+            "answer": "在<strong>设置 › 记忆</strong>中，你可以查看、编辑、置顶、导出，以及单独或批量删除记忆。界面把你的记忆分为四个部分，由强到弱依次为<strong>规则与指令</strong>、<strong>永久记忆</strong>、<strong>阶段性记忆</strong>和<strong>交流记录</strong>，每个部分都显示准确的数量。界面顶部的<strong>搜索全部记忆</strong>输入框会同时在所有地方查找你的词——规则与指令、记忆、交流记录以及 <strong>LIA 的日记</strong>——不区分大小写和重音：每个部分都会列出其中包含的内容及准确数量，找到的记忆仍可直接操作。表单会统计你输入的字符数，并在保存前说明每个字段的上限；清空<strong>使用细节</strong>或<strong>触发主题</strong>即可将其删除。<strong>导入</strong>可将导出文件（CSV 或 JSON）带回：账户中已有的内容不会被改动，LIA 会准确告诉你有多少条记忆已导入、已存在或被拒绝。在聊天中，附上导出文件并请 LIA 导入：它会在创建任何内容之前向你展示这些数量，未经你确认不会创建任何内容。<br><br><strong>📌 固定：</strong>已固定的记忆会长期保留；未固定的记忆属于<strong>阶段性记忆</strong>。你自己添加的内容会被固定，<strong>长期指令</strong>则始终处于固定状态。LIA 从对话中学到的内容同样会被固定。如果管理员开启了这项判断，LIA 还会评估学到的事实需要保留多久：被它判断为临时性的内容（一次约会、一个一次性的计划）会以未固定的状态保存，拿不准时则保持固定。固定只防止遗忘，别无其他：LIA 会继续修正已固定的记忆，合并重复内容，并撤下不再成立的内容。你可以自行编辑或删除任何记忆，也可以固定或取消固定任何事实：在界面上，这两个操作显示为<strong>设为永久记忆</strong>和<strong>设为阶段性记忆</strong>，该事实随后会移到另一个部分。<br><br><strong>🔄 遗忘：</strong>阶段性记忆在连续若干天没有被想起后就会淡去——天数由<strong>你自己</strong>在同一页面设定，从它上一次被想起（或被保存）的那天算起。每条阶段性记忆都会显示它将淡去的日期：想保留就把它固定。淡去的记忆不会立刻消失：它会留在<strong>已淡去的记忆</strong>中，在页面注明的天数内都可以恢复。长期记忆关闭期间，任何内容都不会淡去；重置对话也不会清除这些记忆。"
           },
           "q11": {
             "question": "如何设置我的地理定位和家庭地址？",
@@ -12884,7 +13551,7 @@
           },
           "q14": {
             "question": "语音转录支持哪些语言？",
-            "answer": "LIA 会按<strong>你账户的语言</strong>转写你的口述，也就是界面的六种语言之一：法语、英语、德语、西班牙语、意大利语或中文。<br><br><strong>🔤 选择语言：</strong><br>语言来自你的账户（设置 › 偏好设置）。想用其中另一种语言口述，就在那里更改：LIA 不会去猜你说的是哪种语言。<br><br><strong>🎯 唤醒词：</strong><br>「Dis LIA」目前仅有法语测试版：识别效果仍在改进。其他界面语言暂无唤醒短语——点击徽章和长按在任何语言下都可用。<br><br><strong>💰 默认在本地：</strong><br>默认情况下，转写在你的服务器上用 Whisper 完成，没有 API 费用。如果你在语音设置里选择远程引擎，那就是管理员配置的那一个，它的费用会计入你的用量。"
+            "answer": "LIA 会按<strong>你账户的语言</strong>转写你的口述，也就是界面的六种语言之一：法语、英语、德语、西班牙语、意大利语或中文。<br><br><strong>🔤 选择语言：</strong><br>语言来自你的账户（设置 › 偏好设置）。想用其中另一种语言口述，就在那里更改：LIA 不会去猜你说的是哪种语言。<br><br><strong>🎯 唤醒词：</strong><br>「Dis LIA」目前仅有法语测试版：识别效果仍在改进。其他界面语言暂无唤醒短语：在这些语言中，点击徽章即可说话。<br><br><strong>💰 默认在本地：</strong><br>默认情况下，转写在你的服务器上用 Whisper 完成，没有 API 费用。如果你在语音设置里选择远程引擎，那就是管理员配置的那一个，它的费用会计入你的用量。"
           },
           "q15": {
             "question": "语音模式不工作，该怎么办？",
@@ -12908,7 +13575,7 @@
           },
           "q20": {
             "question": "频繁交流还是偶尔交流：该选哪一个？",
-            "answer": "在<strong>设置 › 偏好设置 › 个性化 › 使用偏好</strong>中，你告诉 LIA 你如何使用它；每当它以 <strong>ReAct 模式</strong>工作时（包括计划操作和工作看板工单），都会据此准备发给 AI 模型的请求。该选择从你的下一条消息起生效。<br><br><strong>🔁 频繁交流</strong><br>适合持续往来的对话。LIA 备好全部工具，并这样组织每个请求：让下一个请求以已发送的内容开头，模型再次读取这些内容时，供应商按优惠费率计费。第一条消息成本稍高，之后的便宜得多。<br><br><strong>🕰️ 偶尔交流</strong><br>适合间隔较长的提问。LIA 为每个问题挑选所需的工具：无论距上一条消息过去多久，每条消息的成本都大致相同。<br><br><strong>🎯 为什么由你来选</strong><br>只有在供应商仍保留已发送内容时才能省钱，而它只保留有限的时间。相隔很近的消息会重新读取这些内容；相隔数小时的消息则每次都要为更重的第一条消息付费。没有人比你更了解自己的节奏。<br><br><strong>小贴士：</strong><br>• 如果配置的 AI 模型容纳不下全部工具，LIA 会为这条消息按相关性挑选<br>• 省钱依赖于你所在实例的 AI 供应商的提示缓存：对于没有缓存的模型，偶尔交流仍是更便宜的选择<br>• 新账户从<strong>偶尔交流</strong>开始；从未作出选择的老账户沿用其所在实例的默认设置<br>• Pipeline 模式保留自己的规划器，不受影响"
+            "answer": "在<strong>设置 › 偏好设置 › 个性化 › 使用偏好</strong>中，你告诉 LIA 你如何使用它；每当它以 <strong>ReAct 模式</strong>工作时（包括计划操作和工作看板工单），都会据此准备发给 AI 模型的请求。该选择从你的下一条消息起生效。<br><br><strong>🔁 频繁交流</strong><br>适合持续往来的对话。LIA 备好全部工具，并这样组织每个请求：让下一个请求以已发送的内容开头，模型再次读取这些内容时，供应商按优惠费率计费。第一条消息成本稍高，之后的便宜得多。<br><br><strong>🕰️ 偶尔交流</strong><br>适合间隔较长的提问。LIA 为每个问题挑选所需的工具（模型支持时由它按需加载）：无论距上一条消息过去多久，每条消息的成本都大致相同。<br><br><strong>🎯 为什么由你来选</strong><br>只有在供应商仍保留已发送内容时才能省钱，而它只保留有限的时间。相隔很近的消息会重新读取这些内容；相隔数小时的消息则每次都要为更重的第一条消息付费。没有人比你更了解自己的节奏。<br><br><strong>小贴士：</strong><br>• 有些 AI 模型按需加载 LIA 的工具，有些则一次接收全部工具；如果 LIA 无法一次向为 ReAct 模式选择的模型提供全部工具，而该模型也无法按需加载，<strong>频繁交流</strong>会显示为灰色，你的消息将按偶尔交流处理，直到选择了支持的模型<br>• 如果配置的 AI 模型容纳不下全部工具，LIA 会为这条消息按相关性挑选<br>• 省钱依赖于你所在实例的 AI 供应商的提示缓存：对于没有缓存的模型，偶尔交流仍是更便宜的选择<br>• 新账户从<strong>偶尔交流</strong>开始；从未作出选择的老账户沿用其所在实例的默认设置<br>• Pipeline 模式保留自己的规划器，不受影响"
           },
           "q21": {
             "question": "可以把界面文字调大或调小吗？",
@@ -12932,11 +13599,11 @@
           },
           "q26": {
             "question": "我可以给 LIA 设定长期规则，之后再删除吗？",
-            "answer": "可以。只需说一次你希望 LIA 如何为你工作，例如：<br>• <em>始终用法语回答我</em><br>• <em>永远不要把会议安排在上午 10 点之前</em><br>LIA 会把这类指令归入长期记忆中一个专属的类别——<strong>规则与指令</strong>，与它所知道的关于你的事实分开存放。<br><br><strong>📐 如何应用：</strong>当某条规则与你的请求相关时，LIA 会把它当作工作规则来读取，优先于它记住的事实。长期记忆必须处于开启状态。<br><br><strong>🛡️ 受保护：</strong>新规则一经存储就会被固定，因此 LIA 不会自行改写它。取消固定后，当你说了新的情况时，规则可以被修正，但绝不会被直接丢弃。<br><br><strong>🗑️ 修改或删除：</strong>在<strong>设置 › 功能 › 身份与记忆 › 记忆</strong>中，按<strong>规则与指令</strong>筛选，然后编辑、取消固定或删除它。点按<strong>添加</strong>可以自己写一条。"
+            "answer": "可以。只需说一次你希望 LIA 如何为你工作，例如：<br>• <em>始终用法语回答我</em><br>• <em>永远不要把会议安排在上午 10 点之前</em><br>LIA 会把这类指令归入长期记忆中一个专属的类别——<strong>规则与指令</strong>，与它所知道的关于你的事实分开存放。<br><br><strong>📐 如何应用：</strong>LIA 在<strong>每次交流时都会读取你的全部规则</strong>，把它们当作工作规则，优先于它记住的事实——无论你的消息谈的是什么。如果规则多到无法每次全部读取，「记忆」页面会提示你，LIA 则改为读取与消息相关的那些，直到你精简或删除其中一部分。长期记忆必须处于开启状态。<br><br><strong>🛡️ 保留并保持准确：</strong>规则始终处于固定状态：它不会随时间淡去，也无法取消固定。当你更改规则时，LIA 仍会修正它；你重复提出的规则会被合并；当你明确撤销某条规则时，它会被撤下——一次性的例外不会改变任何东西。<br><br><strong>🗑️ 修改或删除：</strong>在<strong>设置 › 功能 › 身份与记忆 › 记忆</strong>中，按<strong>规则与指令</strong>筛选，然后编辑或删除它。点按<strong>添加</strong>可以自己写一条。"
           },
           "q27": {
             "question": "如何更改回答的显示方式？",
-            "answer": "在<strong>设置 › 偏好设置 › 个性化 › 显示模式</strong>中，从四种模式中选择一种：<br>• <strong>卡片</strong>（默认）——标准的文字回答，并为选中的结果附上数据卡片<br>• <strong>HTML</strong>——用标题、提示框、列表或关键数字排版的回答<br>• <strong>HTML + 卡片</strong>——一份视觉化的结构摘要，后面跟着详细的数据卡片<br>• <strong>Markdown</strong>——使用标准 Markdown 标题、列表和表格的文本<br><br>列表旁的<strong>预览</strong>会用所选模式绘制一个示意回答，不使用你的账户数据。你的选择适用于 LIA 之后的新回复。<br><br><strong>卡片：</strong><br>每张卡片都随内容成形——邮件像信封，日程像邀请函，文件放进文件夹，研究结果在页边列出来源——采用你主题的颜色，浅色、深色或纯黑。显示邮件、日程、联系人、任务、文件或灯光的卡片，在你的实例提供<strong>工具</strong>时会在其中打开它，并向作答的账户核实；如果该账户已更换或连接已断开，卡片会如实说明，而不会打开别的内容。<br><br>你也可以在聊天中提出：<br>• <em>把我的回答切换为 HTML + 卡片</em>"
+            "answer": "在<strong>设置 › 偏好设置 › 个性化 › 显示模式</strong>中，从四种模式中选择一种：<br>• <strong>卡片</strong>（默认）——标准的文字回答，并为选中的结果附上数据卡片<br>• <strong>HTML</strong>——用标题、提示框、列表或关键数字排版的回答<br>• <strong>HTML + 卡片</strong>——一份视觉化的结构摘要，后面跟着详细的数据卡片<br>• <strong>Markdown</strong>——使用标准 Markdown 标题、列表和表格的文本<br><br>列表旁的<strong>预览</strong>会用所选模式绘制一个示意回答，不使用你的账户数据。你的选择适用于 LIA 之后的新回复。<br><br><strong>卡片：</strong><br>每张卡片都随内容成形——邮件像信封，日程像邀请函，文件放进文件夹，研究结果在页边列出来源——采用你主题的颜色，浅色、深色或纯黑。每张卡片还带有所示内容的质感——信件配直纹纸和邮票，日程本有装订线，索引卡用图钉固定——当系统要求更高对比度或强制使用自身颜色时，质感会自动隐去。显示邮件、日程、联系人、任务、文件或灯光的卡片，在你的实例提供<strong>工具</strong>时会在其中打开它，并向作答的账户核实；如果该账户已更换或连接已断开，卡片会如实说明，而不会打开别的内容。<br><br>你也可以在聊天中提出：<br>• <em>把我的回答切换为 HTML + 卡片</em>"
           },
           "q28": {
             "question": "我可以收藏或分享某个设置板块的链接吗？",
@@ -12948,11 +13615,11 @@
           },
           "q30": {
             "question": "我告诉 LIA 的某个事实发生变化时会怎样？",
-            "answer": "只要告诉 LIA——<em>我女儿叫 Elsa，不是 Emma</em>——它的记忆就会随之更新。LIA 会在后台审视你说的话：旧的记忆会被<strong>停用并注明日期</strong>，即它不再成立的日期，新的记忆取而代之。<br><br><strong>🚫 回答中不会出现过时的事实：</strong>已停用的记忆不会再被召回，<strong>设置 › 功能 › 身份与记忆 › 记忆</strong>只列出 LIA 认为今天仍然成立的内容。<br><br><strong>🧾 简短的痕迹：</strong>已停用的版本会保留一段时间（由管理员设定），然后被永久删除。<br><br><strong>📌 两个例外：</strong><br>• <strong>已固定</strong>的记忆绝不会被自动更改——请自己编辑它<br>• 你在「设置」中所做的编辑会直接替换该记忆：你的更正就是权威，而不是一个需要存档的版本"
+            "answer": "只要告诉 LIA——<em>我女儿叫 Elsa，不是 Emma</em>——它的记忆就会随之更新。LIA 会在后台审视你说的话：旧的记忆会被<strong>停用并注明日期</strong>，即它不再成立的日期，新的记忆取而代之。<br><br><strong>🚫 回答中不会出现过时的事实：</strong>已停用的记忆不会再被召回，<strong>设置 › 功能 › 身份与记忆 › 记忆</strong>只列出 LIA 认为今天仍然成立的内容。<br><br><strong>🧾 简短的痕迹：</strong>已停用的版本会保留一段时间（由管理员设定），然后被永久删除。<br><br><strong>📌 已固定的也一样：</strong>已固定的记忆同样会被修正——固定只防止它被遗忘，从不阻止它保持准确，新版本仍保持固定。<br><br><strong>✍️ 一个例外：</strong>你在「设置」中所做的编辑会直接替换该记忆：你的更正就是权威，而不是一个需要存档的版本"
           },
           "q31": {
             "question": "如何把短信发送给 LIA 并控制其用途？",
-            "answer": "在<strong>设置 → 短信</strong>（会议之后）中，为手机创建并确认令牌。随后，iPhone 快捷指令自动化会按下方格式，通过 HTTPS POST 将每条短信发送给 LIA。重试时保留同一事件 ID 和相同内容。<br><br><strong>📤 请求：</strong><br>• <code>POST https://你的-lia-域名/api/v1/ingest/message</code><br>• 请求头：<code>Authorization: Bearer pi_…</code>（在 LIA 中创建的令牌）和 <code>Content-Type: application/json</code><br>• 请求体：每条短信一个 JSON 对象；对象数组、<code>{\"data\": [...]}</code> 或每行一个对象（NDJSON）可批量发送<br><br><strong>📋 字段：</strong><br>• <code>sender</code>（必填）：发件人 — 号码、地址或名称<br>• <code>date</code>（必填）：<strong>带时区</strong>的 ISO 8601 文本，例如 <code>2026-10-19T09:30:00+02:00</code>；未来的日期会被拒绝<br>• <code>body</code>（必填）：短信正文<br>• <code>o</code>（必填）：来源，仅限字母、数字、<code>-</code> 或 <code>_</code>，例如 <code>iphone</code><br>• <code>event_id</code>（可选，建议填写）：每条短信只生成一次的 UUID，每次重试都沿用<br>• <code>date_kind</code>（可选）：日期确为接收时间时填 <code>received</code>，为快捷指令运行时间时填 <code>captured</code>，否则为 <code>unknown</code>（默认值）<br>• <code>schema_version</code>（可选）：<code>1</code><br>出现未知字段时，该短信会被拒绝。<br><br><strong>💡 示例：</strong><br><code>{\"schema_version\": 1, \"event_id\": \"812a2280-6047-4af3-9422-27e2581ec37b\", \"sender\": \"Alice\", \"date\": \"2026-10-19T09:30:00+02:00\", \"date_kind\": \"received\", \"body\": \"会议改到 10:30。\", \"o\": \"iphone\"}</code><br><br><strong>✅ 响应：</strong><br>单条发送时：已保存返回 <code>201</code>；此前已收到或被排除（识别出访问密钥、发件人已屏蔽）返回 <code>200</code>；同一 <code>event_id</code> 带着不同内容到达返回 <code>409</code>；格式需要修正返回 <code>422</code>。批量发送时，每条短信在 <code>items</code> 中各有结果。<br><br>短信将保留在 LIA 中，直到你手动删除。查看短信、屏蔽发件人和删除短信，请前往<strong>工具 › 短信</strong>（紧跟在邮件之后）。<strong>刷新姓名</strong>旁的<strong>按日期</strong>和<strong>按发件人</strong>可将短信分组。<strong>助手</strong>访问默认关闭，与接收和即时接收推送分别控制。<strong>每条新短信立即推送</strong>的开关位于本页顶部。主动通知另有“我的短信”来源及时间设置。识别出的访问密钥在存储前排除；该启发式方法无法识别所有私人文本。<br><br>个人导出包含可读短信。删除会使托管导出失效，但无法收回已下载的副本、以前的聊天或单独保留的知识。LIA 只接收快捷指令实际发送的内容；请在手机上核实 iOS 触发条件和权限。"
+            "answer": "在<strong>设置 → 短信</strong>（会议之后）中，为手机创建并确认令牌。随后，iPhone 快捷指令自动化会按下方格式，通过 HTTPS POST 将每条短信发送给 LIA。重试时保留同一事件 ID 和相同内容。<br><br><strong>📤 请求：</strong><br>• <code>POST https://你的-lia-域名/api/v1/ingest/message</code><br>• 请求头：<code>Authorization: Bearer pi_…</code>（在 LIA 中创建的令牌）和 <code>Content-Type: application/json</code><br>• 请求体：每条短信一个 JSON 对象；对象数组、<code>{\"data\": [...]}</code> 或每行一个对象（NDJSON）可批量发送<br><br><strong>📋 字段：</strong><br>• <code>sender</code>（必填）：发件人 — 号码、地址或名称<br>• <code>date</code>（必填）：<strong>带时区</strong>的 ISO 8601 文本，例如 <code>2026-10-19T09:30:00+02:00</code>；未来的日期会被拒绝<br>• <code>body</code>（必填）：短信正文<br>• <code>o</code>（必填）：来源，仅限字母、数字、<code>-</code> 或 <code>_</code>，例如 <code>iphone</code><br>• <code>event_id</code>（可选，建议填写）：每条短信只生成一次的 UUID，每次重试都沿用<br>• <code>date_kind</code>（可选）：日期确为接收时间时填 <code>received</code>，为快捷指令运行时间时填 <code>captured</code>，否则为 <code>unknown</code>（默认值）<br>• <code>schema_version</code>（可选）：<code>1</code><br>出现未知字段时，该短信会被拒绝。<br><br><strong>💡 示例：</strong><br><code>{\"schema_version\": 1, \"event_id\": \"812a2280-6047-4af3-9422-27e2581ec37b\", \"sender\": \"Alice\", \"date\": \"2026-10-19T09:30:00+02:00\", \"date_kind\": \"received\", \"body\": \"会议改到 10:30。\", \"o\": \"iphone\"}</code><br><br><strong>✅ 响应：</strong><br>单条发送时：已保存返回 <code>201</code>；此前已收到或被排除（识别出访问密钥、发件人已屏蔽）返回 <code>200</code>；同一 <code>event_id</code> 带着不同内容到达返回 <code>409</code>；格式需要修正返回 <code>422</code>。批量发送时，每条短信在 <code>items</code> 中各有结果。<br><br>短信将保留在 LIA 中，直到你手动删除。查看短信、屏蔽发件人和删除短信，请前往<strong>工具 › 短信</strong>（紧跟在邮件之后）。<strong>刷新姓名</strong>旁的<strong>按日期</strong>和<strong>按发件人</strong>可将短信分组。<strong>助手</strong>访问默认关闭，与接收分别控制。收到短信时如何提醒你（推送、弹出提示、横幅）与其他事件一起在<strong>设置 → 通知</strong>中设置；本页顶部有通往那里的链接。主动通知另有“我的短信”来源及时间设置。识别出的访问密钥在存储前排除；该启发式方法无法识别所有私人文本。<br><br>个人导出包含可读短信。删除会使托管导出失效，但无法收回已下载的副本、以前的聊天或单独保留的知识。LIA 只接收快捷指令实际发送的内容；请在手机上核实 iOS 触发条件和权限。"
           },
           "q32": {
             "question": "LIA 能按我的写法替我写邮件吗？",
@@ -12960,11 +13627,27 @@
           },
           "q33": {
             "question": "如何在 LIA 中发送或回复短信？",
-            "answer": "LIA 不会自己发送短信：她把每条短信交给<strong>你的 iPhone</strong>，由它用你自己的号码发送。<br><br><strong>📤 原理：</strong><br>• LIA 从你已连接的邮箱（Gmail、Outlook 或 Apple）写一封简短的<strong>指令邮件</strong>：主题是你的发送码，第一行是号码，之后是正文——每位收件人一封邮件。<br>• 你 iPhone 上的<strong>快捷指令</strong>自动化收到邮件，核对发送码后发送短信。<br><br><strong>⚙️ 设置方法：</strong>在<strong>设置 → 短信</strong>中开启“从 LIA 发送短信”（就在“每条新短信立即推送”下方），然后按展开的指南操作：指南会列出要填入自动化的确切值（发件人、收件人、主题）。发送码在你点开前一直隐藏；稍有疑虑就更换它。iPhone 是定时获取 Gmail 的（最长约 15 分钟）；若想让短信几秒内发出，请选择一个 Mail 以推送方式接收的其他地址（Outlook、iCloud）：LIA 会先用 6 位验证码证明该地址后再使用。<br><br><strong>✍️ 之后：</strong><strong>工具 › 短信</strong>页面的“新短信”只会建议联系人的手机号码；在收到的短信下方，回复框会写给发信给你的那个号码。LIA 只说“已交给你的 iPhone”，从不说“已发送”：她看不到短信是否离开手机。“重试”会重新交付一条肯定没有发出的消息；可能已发出的消息绝不会自动重发。设置 → 短信中的<strong>统计</strong>会在收到的短信旁统计从 LIA 发送的短信：已交给你的 iPhone、未交付、不确定、进行中。<br><br><strong>🔒 须知：</strong>以这种方式发送的每条短信都会以明文保存在你的邮箱中、存放在你的邮件服务商那里；LIA 不会清理，也从不读取自己的指令邮件。<br><br><strong>🔔 收到短信的通知上：</strong>轻点即可打开；在能显示按钮的设备上（电脑浏览器、Android），“回复”会打开回复框，“删除”会删除这条短信。Safari 和 LIA 的 iPhone 应用不显示按钮；轻点仍会打开该消息。"
+            "answer": "LIA 不会自己发送短信：她把每条短信交给<strong>你的 iPhone</strong>，由它用你自己的号码发送。<br><br><strong>📤 原理：</strong><br>• LIA 从你已连接的邮箱（Gmail、Outlook 或 Apple）写一封简短的<strong>指令邮件</strong>：主题是你的发送码，第一行是号码，之后是正文——每位收件人一封邮件。<br>• 你 iPhone 上的<strong>快捷指令</strong>自动化收到邮件，核对发送码后发送短信。<br><br><strong>⚙️ 设置方法：</strong>在<strong>设置 → 短信</strong>中开启“从 LIA 发送短信”（在页面顶部），然后按展开的指南操作：指南会列出要填入自动化的确切值（发件人、收件人、主题）。发送码在你点开前一直隐藏；稍有疑虑就更换它。iPhone 是定时获取 Gmail 的（最长约 15 分钟）；若想让短信几秒内发出，请选择一个 Mail 以推送方式接收的其他地址（Outlook、iCloud）：LIA 会先用 6 位验证码证明该地址后再使用。<br><br><strong>✍️ 之后：</strong><strong>工具 › 短信</strong>页面的“新短信”只会建议联系人的手机号码；在收到的短信下方，回复框会写给发信给你的那个号码。LIA 只说“已交给你的 iPhone”，从不说“已发送”：她看不到短信是否离开手机。“重试”会重新交付一条肯定没有发出的消息；可能已发出的消息绝不会自动重发。设置 → 短信中的<strong>统计</strong>会在收到的短信旁统计从 LIA 发送的短信：已交给你的 iPhone、未交付、不确定、进行中。<br><br><strong>🔒 须知：</strong>以这种方式发送的每条短信都会以明文保存在你的邮箱中、存放在你的邮件服务商那里；LIA 不会清理，也从不读取自己的指令邮件。<br><br><strong>🔔 收到短信的通知上：</strong>轻点即可打开；在能显示按钮的设备上（电脑浏览器、Android），“回复”会打开回复框，“删除”会删除这条短信。Safari 和 LIA 的 iPhone 应用不显示按钮；轻点仍会打开该消息。"
           },
           "q34": {
             "question": "助手可以帮我写短信或建议回复吗？",
-            "answer": "可以，而且没有你的确认什么都不会发出。<br><br>• 在聊天中说“给 Alice 发短信说我会迟到”或“回复 Paul 的短信”：LIA 会在一张<strong>卡片</strong>上准备短信，你可以查看、修改或取消。你放在引号里口述的话会逐字保留；否则 LIA 会按你的风格来写。只有你确认后，短信才会交给你的 iPhone。<br>• 在<strong>工具 › 短信</strong>页面的回复框中，“<strong>建议回复</strong>”会根据会话提出一段文字，可以附带也可以不附带指示（“答应”“婉拒”）。只有你选择后，建议才会填入回复框；由你自己发送。<br><br>两者都会读取你的短信，因此需要在设置 → 短信中开启<strong>助手访问权限</strong>；未开启时，按钮会说明原因并带你前往该设置。撰写会像你的其他请求一样计入用量，而且必须先开启发送功能。"
+            "answer": "可以，而且没有你的确认什么都不会发出。<br><br>• 在聊天中说“给 Alice 发短信说我会迟到”或“回复 Paul 的短信”：LIA 会在一张<strong>卡片</strong>上准备短信，你查看后确认、修改或取消：“修改”只改动措辞，不改收件人。你放在引号里口述的话会逐字保留；否则 LIA 会按你的风格来写。只有你确认后，短信才会交给你的 iPhone。<br>• 在<strong>工具 › 短信</strong>页面的回复框中，“<strong>建议回复</strong>”会根据会话提出一段文字，可以附带也可以不附带指示（“答应”“婉拒”）。只有你选择后，建议才会填入回复框；由你自己发送。<br><br>两者都会读取你的短信，因此需要在设置 → 短信中开启<strong>助手访问权限</strong>；未开启时，按钮会说明原因并带你前往该设置。撰写会像你的其他请求一样计入用量，而且必须先开启发送功能。"
+          },
+          "q35": {
+            "question": "如何选择每个事件提醒我的方式？黄色横幅有什么用？",
+            "answer": "在<strong>设置 → 通知</strong>中，<strong>按事件</strong>面板列出你的实例提供的每类事件——LIA 的主动提醒、兴趣、主动对话、提醒、例程、天气预警、电视上的电影、收到的短信、LIA 连接、电话、工作看板、会议——每类都有<strong>三个独立开关</strong>，初始全部开启：<br>• <strong>推送</strong>：本设备、你的其他设备、ntfy 和 Telegram；<br>• <strong>弹出提示</strong>：打开的应用中的气泡，在任何页面都会显示；<br>• <strong>横幅</strong>：页眉下方的黄色横条。<br><br><strong>🟨 横幅</strong>会在每个页面上保留你尚未阅读的内容，并显示准确的数量（与助手头像上的徽章相同）。点按它即可完整阅读，并在通知之间切换：<strong>打开</strong>会带你前往该消息所在的对话或收到的短信，<strong>✓</strong> 将其标为已读并显示下一条，<strong>全部标为已读</strong>会清空横幅，提醒也可以一键推迟。<br><br><strong>ℹ️ 关闭某个渠道不会删除任何内容：</strong>LIA 仍会在对话中写下消息，并将其保留在通知中。你也可以直接对 LIA 说：<em>“兴趣不要再推送了”</em>。"
+          },
+          "q36": {
+            "question": "重置或删除对话后，LIA 还保留什么？",
+            "answer": "说过的话。LIA 保存一份<strong>交流记录</strong>：你的对话中的每条消息，无论是你说的还是 LIA 说的，都连同日期和发言者一起保存——只是文字，仅此而已。重置或删除对话会把它从聊天中移除；其中说过的内容仍留在交流记录里。<br><br><strong>🕰️ 保留多久：</strong>由你设定的天数，初始为 90 天。到期后，一条交流会被永久清除；没有其他因素决定。<br><br><strong>🎚️ 你的三个控制项：</strong>在<strong>设置 › 功能 › 身份与记忆 › 记忆</strong>的<strong>交流记录</strong>区块中：关闭它（不再保存新的内容；已有的内容仍会到期清除）、修改天数（缩短天数会在当晚清除超出的内容），或立即<strong>清空记录</strong>。<br><br><strong>📜 查看记录：</strong> 打开这一部分，即可看到按日期排列的交流内容，每一条都标明是谁说的——你或 LIA。可以搜索词语来缩小范围，较长的消息可用<strong>阅读全文</strong>展开。单条交流不能单独修改或删除：它会随着时间到期而消失，或者在你清空记录时一并清除。<br><br><strong>🧾 不是事实记忆：</strong>一条交流只是说过的话，绝不是 LIA 认定为真的事——你们任何一方都可能说错。LIA 记住的事实列在同一屏幕的上方。<br><br><strong>📦 属于你：</strong>交流记录包含在你的账户导出中，并随账户一起删除。"
+          },
+          "q37": {
+            "question": "LIA 能否在某些行为前不再询问我？",
+            "answer": "<p>可以，逐个行为、逐个对象。在电子邮件、短信、电话、日程、任务、联系人、例行任务或提醒的确认卡片上，「不再询问…」会列出该行为及其触及的每个对象（地址、号码，或在不触及他人时为你自己的空间）。确认后，无论在你的对话中还是在你的例行任务中，LIA 在对这些对象执行该行为前都不再询问你（例行任务会直接执行，而不是拒绝）；新的收件人会重新询问。</p><p>你也可以在请求中直接说明——「给 alice@example.com 发邮件说我会迟到，不用确认」：只要每个收件人都写在你的消息里（从邮件中读到的地址永远不够），LIA 就会不经卡片执行该操作，操作记录会显示你的原话。</p><p>你仍对这些行为负责。删除和在网站上提交的表单总会询问（表单可能涉及付款），服务器上的命令、已连接的工具以及脚本可访问的地址保留各自的规则。<strong>设置 › 授权</strong> 列出每项授权，让你输入添加一项，并可立即撤回。LIA 的每个行为都保留在操作记录中，你的实例运营者可以关闭授权。</p>"
+          },
+          "q38": {
+            "question": "我在哪里保存 LIA 可用于登录网站的登录信息？",
+            "answer": "<p>在<strong>设置 › 保险箱</strong>中。输入网站（例如 <em>linkedin.com</em>，或该网站上的任意地址）、你的账号和密码，然后点<strong>保存</strong>。网站会以其安全地址保存，去掉 <em>www.</em> 和具体页面，每个网站只保存一条登录信息。</p><p>🔒 密码一经保存即被密封，所用的加密与你的账户和这条登录信息绑定：它<strong>不会再显示</strong>，不会随你的账户导出，也不会写入任何日志。你可以随时替换密码或账号，或删除这条登录信息；删除账户会一并删除你的保险箱。</p><p>🔑 当浏览任务到达你保存了登录信息的网站的登录页面时，LIA 会用一张卡片询问你是否可以登录：卡片显示网站和你的账号，从不显示密码。你确认后，由 LIA 的服务器在该网站上输入账号和密码；任何模型都看不到它们。你也可以一次性授权：在卡片上点<strong>确认并不再询问</strong>，或在<strong>设置 › 授权</strong>中添加（行为<em>用你的保险箱登录</em>，对象：该网站）。这是例行任务登录的唯一方式，因为那里没有人回应卡片。如果网站随后要求输入两步验证码，你也可以保存它在二维码旁显示的身份验证器密钥：LIA 会自己输入验证码，但你的密码和第二重验证会存放在同一个地方——是否保存由你逐个决定。</p><p>如果 LIA 无法再打开某条登录信息（实例的密钥已更改），保险箱会如实说明：请重新输入账号和密码。如果管理员关闭了保险箱，你已保存的登录信息仍会列出并可删除，但无法添加新的。</p>"
           }
         }
       },
@@ -13192,7 +13875,7 @@
         "questions": {
           "q1": {
             "question": "「关系」页面是什么？",
-            "answer": "在导航栏打开<strong>关系</strong>：每个人一张卡片，汇总 LIA 本就在跟踪的内容 — <strong>未了结的承诺</strong>、<strong>通话</strong>、提到该人的<strong>记忆</strong>以及<strong>转达的消息</strong>。打开卡片会显示 360° 视图，其第一个板块用于在聊天中发起一次 360° 概览。这只是既有数据的一个视角：不会额外采集任何内容。如果你的通讯录中有此人的照片，卡片会显示照片，否则显示姓名首字母。"
+            "answer": "在导航栏打开<strong>关系</strong>：每个人一张卡片，汇总 LIA 本就在跟踪的内容 — <strong>未了结的承诺</strong>、<strong>通话</strong>、提到该人的<strong>记忆</strong>以及<strong>转达的消息</strong>。打开卡片会显示 360° 视图，其第一个板块用于在聊天中发起一次 360° 概览。这只是既有数据的一个视角：不会额外采集任何内容。如果你的通讯录中有此人的照片，卡片会显示照片，否则显示姓名首字母。如果通讯录中有记录，卡片及其详情页的姓名下方还会显示<strong>单位 – 职位</strong>。"
           },
           "q2": {
             "question": "收藏如何使用？",
@@ -13307,7 +13990,7 @@
           },
           "q14": {
             "question": "什么是草稿与审批系统？",
-            "answer": "为了保护你的数据，凡是会触达他人或无法一步撤销的操作，都会经过<strong>草稿系统</strong>：<br><br><strong>🔒 工作方式：</strong><br>1. 你请求一个操作（\"<em>给张伟发一封邮件</em>\"）<br>2. LIA 准备一份<strong>草稿</strong><br>3. 你会看到一张包含所有字段的<strong>卡片</strong>（收件人、主题、正文……）<br>4. 三个选项：<br>   • ✅ <strong>批准</strong>：执行该操作<br>   • ✏️ <strong>修改</strong>：更正草稿<br>   • ❌ <strong>取消</strong>：什么都不会执行<br><br><strong>📋 涉及的操作：</strong><br>• 发送、回复、转发邮件<br>• 创建、修改、删除事件<br>• 创建、修改联系人<br>• 创建任务<br>• 删除邮件<br>• 回复邀请<br>• 共享文件<br>• 重写文本文件<br><br><strong>🛡️ 优势：</strong><br>• 每个重要操作前都经过核对<br>• 可以更正错误<br>• 完全掌控你的数据<br>• 未经你同意，不会执行任何不可逆的操作<br><br><strong>📚 同时处理多份草稿：</strong><br>在一句话里请求两封邮件：LIA 会先列出它准备好的内容，然后一次展示一份草稿（\"<em>第 1 份草稿，共 2 份</em>\"），每份都有自己的卡片和自己的批准 / 修改 / 取消。在你给出最后一个答复之前，什么都不会发出；报告会说明发出了什么、发给了谁——被取消的草稿也会列在其中。你作为清单批准的批量操作（\"<em>删除这 5 封邮件</em>\"）只需一次确认。<br><br><strong>✉️ 一个例外：</strong><br>发给你自己的邮件无需草稿即可发出：它的收件人就是你自己的地址，任何东西都无法更改——即使是混在 LIA 所读邮件中的一段文字也不行。"
+            "answer": "为了保护你的数据，凡是会触达他人或无法一步撤销的操作，都会经过<strong>草稿系统</strong>：<br><br><strong>🔒 工作方式：</strong><br>1. 你请求一个操作（\"<em>给张伟发一封邮件</em>\"）<br>2. LIA 准备一份<strong>草稿</strong><br>3. 你会看到一张包含所有字段的<strong>卡片</strong>（收件人、主题、正文……）<br>4. 三个选项：<br>   • ✅ <strong>批准</strong>：执行该操作<br>   • ✏️ <strong>修改</strong>：更正草稿（内容可以更改时：邮件、日程、联系人、任务、文件共享、短信、例程、自动回复、邮件过滤器、写入文档的文本或行、通话目的）；删除操作或网页表单只能按原样确认或取消。如果 LIA 无法应用你的修改，它会告诉你并保留卡片<br>   • ❌ <strong>取消</strong>：什么都不会执行<br><br><strong>📋 涉及的操作：</strong><br>• 发送、回复、转发邮件<br>• 创建、修改、删除事件<br>• 创建、修改联系人<br>• 创建任务<br>• 删除邮件<br>• 回复邀请<br>• 共享文件<br>• 重写文本文件<br><br><strong>🛡️ 优势：</strong><br>• 每个重要操作前都经过核对<br>• 可以更正错误<br>• 完全掌控你的数据<br>• 未经你同意，不会执行任何不可逆的操作<br><br><strong>📚 同时处理多份草稿：</strong><br>在一句话里请求两封邮件：LIA 会先列出它准备好的内容，然后一次展示一份草稿（\"<em>第 1 份草稿，共 2 份</em>\"），每份都有自己的卡片和自己的批准 / 修改 / 取消。在你给出最后一个答复之前，什么都不会发出；报告会说明发出了什么、发给了谁——被取消的草稿也会列在其中。你作为清单批准的批量操作（\"<em>删除这 5 封邮件</em>\"）只需一次确认。<br><br><strong>✉️ 一个例外：</strong><br>发给你自己的邮件无需草稿即可发出：它的收件人就是你自己的地址，任何东西都无法更改——即使是混在 LIA 所读邮件中的一段文字也不行。"
           },
           "q15": {
             "question": "如何使用上下文引用？",
@@ -13350,7 +14033,7 @@
       "tool_examples_external": {
         "title": "外部服务示例",
         "description": "如何使用天气、维基百科、Perplexity、网页读取、浏览器控制、地点和路线",
-        "count": "20",
+        "count": "22",
         "questions": {
           "q1": {
             "question": "如何获取当前天气？",
@@ -13422,7 +14105,7 @@
           },
           "q18": {
             "question": "什么是浏览器控制？",
-            "answer": "Browser Control 让 LIA 像真实用户一样与网站交互：导航、搜索、点击、填写表单，并从 JavaScript 渲染的页面提取数据。<br><br><strong>适用于：</strong>在电商网站搜索商品、填写表单、提取动态内容、完成多步骤流程。<br><strong>示例：</strong><br>- 用网页浏览器打开 amazon.fr 搜索 MacBook Pro M4<br>- 用网页浏览器打开 nike.com 查找男款白色 Nike Air 及价格<br>- 打开一个预订网站，找到我所在城市的门店，并显示下周末可用的车辆<br><br><strong>须知：</strong>在交易性流程中，LIA 会推进到登录 / 支付步骤，然后停下来并报告它发现了什么——它从不输入凭据，也从不提交付款。"
+            "answer": "Browser Control 让 LIA 像真实用户一样与网站交互：导航、搜索、点击、填写表单，并从 JavaScript 渲染的页面提取数据。<br><br><strong>适用于：</strong>在电商网站搜索商品、填写表单、提取动态内容、完成多步骤流程。<br><strong>示例：</strong><br>- 用网页浏览器打开 amazon.fr 搜索 MacBook Pro M4<br>- 用网页浏览器打开 nike.com 查找男款白色 Nike Air 及价格<br>- 打开一个预订网站，找到我所在城市的门店，并显示下周末可用的车辆<br><br><strong>须知：</strong>LIA 会自主推进，直到某个动作要以你的名义提交表单（预订、留言、下单）；它会在此之前停下，用一张卡片给你看将要发送的内容——由你确认或取消。AI 绝不输入密码、卡号或一次性验证码：付款始终由你完成，登录也是，除非你已把该网站的登录信息存入保险箱——此时由 LIA 的服务器在卡片确认后输入。"
           },
           "q19": {
             "question": "浏览器代理如何工作？",
@@ -13431,6 +14114,14 @@
           "q20": {
             "question": "浏览器控制和网页读取有什么区别？",
             "answer": "网页读取：静态 HTML，只读，快速（1–3 秒），成本低。浏览器控制：完整执行 JavaScript，可点击/填写/搜索，较慢（15–60 秒）、成本更高，但能处理动态页面和交互。"
+          },
+          "q21": {
+            "question": "浏览器代理需要替我提交表单时会怎样？",
+            "answer": "当提交会<strong>牵涉到你本人</strong>时，它会在提交前一刻停下。提交之所以牵涉到你，是因为它带走了属于你的东西：能联系到你或指明你身份的信息（你的邮箱、电话、姓名），或你在该网站的账户。单纯的查询——某天的空位、一个筛选条件——不带走任何属于你的东西：即使网站把它当作表单发送，LIA 也会自己完成。<br><br>每个牵涉到你的提交都会变成一张<strong>确认卡片</strong>，显示网站、按钮、将要发送的内容（绝不包含机密信息）以及 LIA 询问你的原因。<br><br><strong>✅ 确认：</strong>LIA 会在同一页面上发送一次——前提是页面和表单仍与卡片所示一致——然后<strong>继续走到最后一页</strong>（摘要、确认、回执），并告诉你页面显示了什么。如果途中另一步也牵涉到你，它会再次询问。<br><strong>❌ 取消：</strong>什么都不会发送，LIA 会告诉你它停在了哪里。<br><br>卡片不能编辑：它显示的是页面上的内容。要修改某个值，请再次告诉 LIA。<br><br><strong>须知：</strong>每条消息只进行一次需要你同意的浏览任务：如果你要求了两个，LIA 会告诉你哪一个需要重新提出。在 LIA 以你的账户操作的网站上（例如你保留了登录状态），即使是网站以表单形式发送的查询，它也会先询问你：页面不会说明它是在预订还是只是查询。它绝不会输入银行卡号。在定时例程中没有人可以确认：提交不会进行，LIA 会告诉你。如果你很晚才回复卡片，页面可能已经不在：什么都不会发送，LIA 会告诉你。"
+          },
+          "q22": {
+            "question": "当网站要求我登录或证明我是人类时会怎样？",
+            "answer": "LIA 会把操作交给你。它从不破解验证；只有当你在<strong>设置 › 保险箱</strong>中保存了该网站的登录信息，并经卡片确认或你的授权，它才会自行登录；否则它的任务会暂停，并出现一张<strong>“接手”</strong>卡片。它会打开该页面的实时画面：在你想点击的位置点按、输入文字、按回车——由你自己登录。<br><br>你输入的内容只发送到该页面：绝不会被记录、保存或展示给 AI，画面也绝不会被录制。<br><br>完成了？点按<strong>“我完成了”</strong>：LIA 会自行从你离开的地方继续处理该页面，并完成你之前的请求——你无需再输入任何内容。如果你不想操作，请点按卡片上的<strong>“取消”</strong>：LIA 会就此停下，并告诉你还剩什么要做。勾选<strong>“在该网站保持登录”</strong>可省去下次在该网站登录：登录信息会加密保存，仅在 LIA 再次访问该网站时使用，你可以随时在 设置 › LIA 保持登录的网站 中忘记它。<br><br><strong>须知：</strong>页面只会等你一段有限的时间。接手始终要在屏幕上通过卡片进行：用文字或语音回答“好”并不会交还页面，LIA 会再次提醒你。定时例程无法把操作交给你：没有人在场接手。在 Telegram 这类即时通讯里的对话也不行，因为那里不显示卡片：LIA 会告诉你这一步在应用里等你。"
           }
         }
       },
@@ -13457,7 +14148,7 @@
           },
           "q5": {
             "question": "如何在我的设备上启用通知？",
-            "answer": "几个步骤启用通知：<br><br><strong>⚙️ 启用：</strong><br>1. 转到<strong>设置</strong><br>2. 找到<strong>推送通知</strong>部分<br>3. 点击<strong>启用</strong><br>4. 浏览器请求权限 → 接受<br><br><strong>📱 在移动设备上（iOS）：</strong><br>iOS通知需要将LIA安装为PWA：<br>1. 在Safari中打开LIA<br>2. 点击<strong>分享</strong> → <strong>添加到主屏幕</strong><br>3. 从主屏幕打开应用<br>4. 在设置中启用通知<br><br><strong>🔧 如果通知被阻止：</strong><br>你需要在浏览器设置中重新启用：<br>• Chrome：设置 > 隐私 > 网站设置 > 通知<br>• Firefox：设置 > 隐私 > 权限 > 通知<br><br><strong>📋 设备管理：</strong><br>在设置中，你可以查看所有注册的设备并单独删除它们。"
+            "answer": "几个步骤启用通知：<br><br><strong>⚙️ 启用：</strong><br>1. 转到<strong>设置</strong><br>2. 找到<strong>通知</strong>部分<br>3. 点击<strong>启用</strong><br>4. 浏览器请求权限 → 接受<br><br><strong>📱 在移动设备上（iOS）：</strong><br>iOS通知需要将LIA安装为PWA：<br>1. 在Safari中打开LIA<br>2. 点击<strong>分享</strong> → <strong>添加到主屏幕</strong><br>3. 从主屏幕打开应用<br>4. 在设置中启用通知<br><br><strong>🔧 如果通知被阻止：</strong><br>你需要在浏览器设置中重新启用：<br>• Chrome：设置 > 隐私 > 网站设置 > 通知<br>• Firefox：设置 > 隐私 > 权限 > 通知<br><br><strong>📋 设备管理：</strong><br>在设置中，你可以查看所有注册的设备并单独删除它们。"
           },
           "q6": {
             "question": "提醒和Google任务有什么区别？",
@@ -13473,7 +14164,7 @@
           },
           "q9": {
             "question": "如何不借助 Google、用 ntfy 接收 LIA 的通知？",
-            "answer": "ntfy 是一款免费开源的应用（Android、iPhone、电脑），从服务器接收通知。在<strong>设置 › 推送通知 › ntfy 通知</strong>中添加一个订阅：如果管理员提供了此 LIA 的服务器就用它，也可以用 ntfy.sh 等其他 ntfy 服务器。然后安装 ntfy 应用并订阅：扫描二维码，在 Android 上点击「在 ntfy 应用中打开」，或在 iPhone 上复制服务器和主题。LIA 发给你的每条通知也会送到 ntfy 应用，「发送测试」可以检查整条路径。"
+            "answer": "ntfy 是一款免费开源的应用（Android、iPhone、电脑），从服务器接收通知。在<strong>设置 › 通知 › ntfy 通知</strong>中添加一个订阅：如果管理员提供了此 LIA 的服务器就用它，也可以用 ntfy.sh 等其他 ntfy 服务器。然后安装 ntfy 应用并订阅：扫描二维码，在 Android 上点击「在 ntfy 应用中打开」，或在 iPhone 上复制服务器和主题。LIA 发给你的每条通知也会送到 ntfy 应用，「发送测试」可以检查整条路径。"
           },
           "q10": {
             "question": "ntfy 通知显示什么：只是提示，还是文本？",
@@ -13500,7 +14191,7 @@
           },
           "q2": {
             "question": "主动通知如何工作？",
-            "answer": "LIA会向你发送关于你最喜欢的话题的相关内容：<br><br><strong>📬 原则：</strong><br>• <strong>无需你请求</strong>即发送通知<br>• 内容根据你的兴趣调整<br>• 使用LIA的活跃个性进行个性化<br><br><strong>📚 内容来源：</strong><br>1. <strong>Perplexity</strong>：最新新闻和研究<br>2. <strong>Brave Search</strong>：最新的网页结果<br>3. <strong>维基百科</strong>：百科全书文章<br>4. <strong>AI反思</strong>：如果没有合适的来源则生成内容<br><br><strong>⏰ 触发：</strong><br>• 仅在你的时间窗口内（默认9点-22点）<br>• 可配置频率（每天1到5次）<br>• 在你活跃使用聊天时不会发送<br>• 通知之间1小时的全局冷却时间<br><br><strong>📱 发送：</strong><br>• 推送通知（即使应用关闭）<br>• 聊天中实时显示<br>• 归档到对话历史记录<br>• 消息末尾附带<strong>可点击的来源链接</strong>，方便阅读原文"
+            "answer": "LIA会向你发送关于你最喜欢的话题的相关内容：<br><br><strong>📬 原则：</strong><br>• <strong>无需你请求</strong>即发送通知<br>• 每条通知讲述一篇与你某个兴趣相关的<strong>新近文章</strong>：先说事实，再用几句话说明它为什么值得关注<br>• 以LIA当前个性的口吻写成<br>• 通知的标题就是这个兴趣本身<br>• 它会用几句简单的话接上你们对话的进展，绝不会突兀地出现<br>• 没有值得讲的新内容时，LIA会保持沉默，而不是凑数<br><br><strong>📚 文章从哪里来：</strong><br>1. <strong>Brave Search</strong> 的新闻，使用你自己的 Brave 密钥<br>2. <strong>Perplexity</strong>，使用你自己的 Perplexity 密钥<br>3. <strong>实例的网页搜索</strong>：当管理员启用了它而你没有 Brave 密钥时<br>4. 以上都没有时，LIA会根据自己所知写一段简短的说明，绝不当作新闻来呈现<br><br><strong>⏰ 触发：</strong><br>• 仅在你的时间窗口内（默认9点-22点）<br>• 可配置频率（每天1到5次）<br>• 在你活跃使用聊天时不会发送<br>• 通知之间1小时的全局冷却时间<br><br><strong>📱 发送：</strong><br>• 推送通知（即使应用关闭）<br>• 聊天中实时显示<br>• 归档到对话历史记录<br>• 消息末尾附带<strong>可点击的来源链接</strong>，方便阅读原文"
           },
           "q3": {
             "question": "如何管理我的兴趣？",
@@ -13508,15 +14199,15 @@
           },
           "q4": {
             "question": "权重系统如何工作？",
-            "answer": "每个兴趣都有一个会演变的<strong>权重</strong>：<br><br><strong>📊 权重计算：</strong><br>• <strong>贝叶斯</strong>算法（Beta分布）<br>• 从略微正向的先验开始<br>• 随正向信号增加<br>• 随负向信号减少<br><br><strong>📈 正向信号（+权重）：</strong><br>• 在对话中提及该话题<br>• 点击\"<em>我喜欢这个话题</em>\" 👍<br><br><strong>📉 负向信号（-权重）：</strong><br>• 点击\"<em>不太感兴趣</em>\" 👎<br>• 时间衰减（无提及每天0.5%）<br><br><strong>⏳ 时间衰减：</strong><br>• 如果你不再谈论某个话题，其权重会下降<br>• 15天未提及后兴趣进入休眠——但它们仍可在设置的专门区域中查看和管理（重新激活、编辑或删除）<br>• 休眠30天后自动删除<br><br><strong>🎯 通知选择（多样性优先）：</strong><br>你的兴趣会被归入<strong>主题</strong>（例如多个 AI 工具 = 同一主题）。最近通知过的主题会休息一段时间，很少被推送的主题获得优先——单一爱好绝不会垄断你的通知。在同一主题内，优先选择最久未覆盖的兴趣"
+            "answer": "每个兴趣都有一个会演变的<strong>权重</strong>：<br><br><strong>📊 权重计算：</strong><br>• <strong>贝叶斯</strong>算法（Beta分布）<br>• 从略微正向的先验开始<br>• 随正向信号增加<br>• 随负向信号减少<br><br><strong>📈 正向信号（+权重）：</strong><br>• 在对话中提及该话题<br>• 点击\"<em>我喜欢这个话题</em>\" 👍——它也会让这个兴趣保持新鲜，就像一次提及一样<br><br><strong>📉 负向信号（-权重）：</strong><br>• 点击\"<em>不太感兴趣</em>\" 👎<br>• 时间衰减（既无提及也无点赞时每天0.5%）<br><br><strong>🧮 权重跟随你最近的反馈：</strong><br>• 每个兴趣只保留有限数量的信号（默认20个）；超出后，较早的信号会让位<br>• 因此，对一个长期喜欢的兴趣点踩会真正降低它的权重，几次点赞又会让它回升<br><br><strong>⏳ 时间衰减：</strong><br>• 如果你既不再谈论某个话题，也不再喜欢LIA讲的相关内容，其权重会下降<br>• 权重低于50%且15天没有上述任何一种表示后，兴趣进入休眠——但它们仍可在设置的专门区域中查看和管理（重新激活、编辑或删除）<br>• 休眠30天后自动删除<br><br><strong>🎯 通知选择（多样性优先）：</strong><br>你的兴趣会被归入<strong>主题</strong>（例如多个 AI 工具 = 同一主题）。每个兴趣都会轮到：权重较高的稍微多一些，但包含很多兴趣的主题不会占满全部位置。刚讲过的兴趣会先休息再回来，它所属的主题也一样；没有新内容的兴趣同样会休息，LIA会换一个再试"
           },
           "q5": {
             "question": "如何对通知提供反馈？",
-            "answer": "当你收到通知时，给出你的意见：<br><br><strong>👍 \"我喜欢这个话题\"：</strong><br>• +2正向信号<br>• 该话题将更频繁地被建议<br>• 当消息有趣时使用<br><br><strong>👎 \"不太感兴趣\"：</strong><br>• +2负向信号<br>• 该话题将较少被建议<br>• 当这次不相关时使用<br><br><strong>🚫 \"不再建议\"：</strong><br>• 永久屏蔽该话题<br>• 不再接收该主题的通知<br>• 可在设置中恢复<br><br><strong>💡 在哪里找到按钮：</strong><br>反馈按钮<strong>仅出现在聊天消息中</strong>，不在设置中（因为它们只在收到通知的上下文中才有意义）。"
+            "answer": "当你收到通知时，给出你的意见：<br><br><strong>👍 \"我喜欢这个话题\"：</strong><br>• 记为一个正向信号，并让这个兴趣保持新鲜<br>• 该话题将更频繁地被建议<br>• 当消息有趣时使用<br><br><strong>👎 \"不太感兴趣\"：</strong><br>• 记为一个负向信号：权重下降<br>• 该话题将较少被建议<br>• 当这次不相关时使用<br><br><strong>🚫 \"不再建议\"：</strong><br>• 永久屏蔽该话题<br>• 不再接收该主题的通知<br>• 可在设置中恢复<br><br><strong>💡 在哪里找到按钮：</strong><br>反馈按钮<strong>仅出现在聊天消息中</strong>，不在设置中（因为它们只在收到通知的上下文中才有意义）。"
           },
           "q6": {
             "question": "如何避免重复内容？",
-            "answer": "LIA使用多种防重复机制：<br><br><strong>🔄 重复保护：</strong><br><br><strong>1. 兴趣去重：</strong><br>• 通过语义嵌入向量的语义相似度<br>• 默认89%阈值：两个相似话题 → 合并<br>• \"<em>Python</em>\"和\"<em>Python编程</em>\" = 同一兴趣<br><br><strong>2. 内容去重：</strong><br>• 内容的SHA256哈希（精确比较）<br>• 语义相似度（默认90%阈值）<br>• 与过去7天（默认）进行检查<br><br><strong>3. 冷却时间（默认值，管理员可调整）：</strong><br>• <strong>全局</strong>：两次通知之间至少1小时<br>• <strong>每个兴趣</strong>：再次讨论同一兴趣前12小时<br>• <strong>每个主题</strong>：重访同一主题前36小时<br>• <strong>每日配额</strong>：每天最多N次通知<br><br><strong>📊 结果：</strong><br>你永远不会两次收到相同的内容，也不会连续收到太相似的话题。"
+            "answer": "LIA使用多种防重复机制：<br><br><strong>🔄 重复保护：</strong><br><br><strong>1. 兴趣去重：</strong><br>• 通过语义嵌入向量的语义相似度<br>• 默认89%阈值：两个相似话题 → 合并<br>• \"<em>Python</em>\"和\"<em>Python编程</em>\" = 同一兴趣<br><br><strong>2. 同一篇文章不会讲两次：</strong><br>• LIA会记住它给你讲过的文章，涵盖你的所有兴趣<br>• 其他媒体发布的同一条消息也能被识别<br>• 超过7天（默认）的文章不再讲述<br><br><strong>3. 冷却时间（默认值，管理员可调整）：</strong><br>• <strong>全局</strong>：两次通知之间至少1小时<br>• <strong>每个兴趣</strong>：至少12小时；兴趣较多时会更长——大约是把所有兴趣轮一遍所需时间的一半<br>• <strong>每个主题</strong>：大约是该主题再次出现所需时间的一半<br>• <strong>每日配额</strong>：每天最多N次通知<br><br><strong>📊 结果：</strong><br>你永远不会两次收到相同的内容，也不会连续收到太相似的话题。"
           },
           "q7": {
             "question": "我屏蔽了一个主题，它又回来了 — 修复了吗？",
@@ -13539,11 +14230,11 @@
         "questions": {
           "q1": {
             "question": "什么是主动通知？",
-            "answer": "主动通知允许LIA<strong>主动</strong>向你发送有用信息：<br><br><strong>🧠 原理：</strong><br>• LIA持续分析多个数据源（日历、天气、邮件、兴趣、记忆、日记）<br>• LLM<strong>智能决定</strong>是否有值得告诉你的信息<br>• 消息根据你的<strong>个性</strong>和<strong>语言</strong>重新编写<br><br><strong>📌 示例：</strong><br>• \"<em>预计45分钟后下雨，别忘了带伞</em>\"<br>• \"<em>你14点有会议，预计会下雨——带把伞</em>\"<br>• \"<em>你感兴趣的话题今天是热门</em>\"<br><br><strong>🎯 多样且具体：</strong><br>• 话题会<strong>轮换</strong>：刚刚覆盖过的主题会让位，很少被推送的主题优先——单一爱好绝不会垄断你的通知<br>• 当通知基于你的某个兴趣时，LIA 会查找<strong>真实且新鲜的事实</strong>并点名说明（一部电影、一个事件、一则公告），并附上<strong>可点击的来源链接</strong>——不再是含糊的“去看看……”<br><br><strong>💡 理念：</strong><br>LIA只在<strong>真正有用</strong>时才发送通知——质量胜于数量。"
+            "answer": "主动通知允许LIA<strong>主动</strong>向你发送有用信息：<br><br><strong>🧠 原理：</strong><br>• LIA持续分析多个数据源（日历、天气、邮件、兴趣、记忆、日记）<br>• LLM<strong>智能决定</strong>是否有值得告诉你的信息<br>• 消息根据你的<strong>个性</strong>和<strong>语言</strong>重新编写<br>• 它会用几句简单的话接上你们对话的进展，绝不会突兀地出现——紧急提醒（比如该出发的时间）除外，会直奔主题<br><br><strong>📌 示例：</strong><br>• \"<em>预计45分钟后下雨，别忘了带伞</em>\"<br>• \"<em>你14点有会议，预计会下雨——带把伞</em>\"<br>• \"<em>你感兴趣的话题今天是热门</em>\"<br><br><strong>🎯 多样且具体：</strong><br>• 话题会<strong>轮换</strong>：刚刚覆盖过的主题会让位，很少被推送的主题优先——单一爱好绝不会垄断你的通知<br>• 当通知基于你的某个兴趣时，LIA 会查找<strong>真实且新鲜的事实</strong>并点名说明（一部电影、一个事件、一则公告），并附上<strong>可点击的来源链接</strong>——不再是含糊的“去看看……”<br><br><strong>📱 在锁屏上：</strong><br>• 标题会说明通知的内容——<em>该出发了</em>、<em>日程</em>、<em>生日</em>、<em>天气</em>……<br>• 与某个时间相关的通知（「13:30 出发」），其应用推送会在该时间过期：之后才开机的手机不会显示它，而消息会保留在对话中<br><br><strong>💡 理念：</strong><br>LIA只在<strong>真正有用</strong>时才发送通知——质量胜于数量。"
           },
           "q2": {
             "question": "如何启用主动通知？",
-            "answer": "在<strong>设置 › 功能 › 主动通知</strong>中，打开<strong>启用主动通知</strong>。<br><br><strong>📝 然后，在同一面板中：</strong><br>• <strong>通知时间段</strong>：你自己的开始和结束时间（默认上午 9 点到晚上 10 点）——与兴趣通知的时间相互独立<br>• <strong>通知主题</strong>：关闭某个来源后，你仍可按需使用它，只是不会再收到有关它的通知<br>• <strong>预期时刻</strong>：LIA 可以回来找你的时刻，比如会议刚结束时<br>• <strong>最近的通知</strong>：LIA 实际发给你的内容<br>出行时的天气在<strong>设置 › 偏好设置 › 位置</strong>中设置。<br><br><strong>💡 投递：</strong>只要打开了<strong>推送通知</strong>（设置 › 偏好设置），通知就会送达你的设备；如果你绑定了 Telegram，也会发到 Telegram——不设按功能区分的单独开关。每条消息也会保存在对话中，所以无论如何你下次访问时都能看到。"
+            "answer": "在<strong>设置 › 功能 › 主动通知</strong>中，打开<strong>启用主动通知</strong>。<br><br><strong>📝 然后，在同一面板中：</strong><br>• <strong>通知时间段</strong>：你自己的开始和结束时间（默认上午 9 点到晚上 10 点）——与兴趣通知的时间相互独立<br>• <strong>通知主题</strong>：关闭某个来源后，你仍可按需使用它，只是不会再收到有关它的通知<br>• <strong>预期时刻</strong>：LIA 可以回来找你的时刻，比如会议刚结束时<br>• <strong>最近的通知</strong>：LIA 实际发给你的内容<br>出行时的天气在<strong>设置 › 偏好设置 › 位置</strong>中设置。<br><br><strong>💡 投递：</strong>对于每类事件，你可以在<strong>设置 › 通知 › 按事件</strong>中选择推送（你的设备、ntfy，以及已绑定的 Telegram）、打开的应用中的气泡和未读通知的黄色横幅——初始全部开启。每条消息也会保存在对话中，所以无论如何你下次访问时都能看到。"
           },
           "q3": {
             "question": "使用了哪些数据源？",
@@ -13551,11 +14242,11 @@
           },
           "q4": {
             "question": "我多久会收到一次通知？",
-            "answer": "频率<strong>在多个层面受控</strong>：<br><br><strong>📊 你的控制：</strong><br>• <strong>时间窗口</strong>：仅在你配置的时间段内（默认上午9点 - 晚上10点，独立于兴趣通知时间）<br><br><strong>🛡️ 自动保护：</strong><br>• <strong>全局冷却</strong>：两次主动通知之间默认至少1小时<br>• <strong>防重复</strong>：LIA 会重读最近通知的<strong>内容</strong>（默认为7天内10条），绝不再次推荐相同的话题、活动或产品——即使它来自另一个来源<br>• <strong>跨类型去重</strong>：兴趣通知同样计入，且双向生效（任一渠道覆盖过的主题都会休息一段时间）<br>• <strong>活动冷却</strong>：如果你在过去15分钟内（默认值）与LIA聊天，则不会发送通知<br><br><strong>💡 实际上：</strong><br>没有每日配额：只有当某个信号值得时，LIA 才会通知你，任何有用的通知都不会因上限而被扣下。有些天，LIA 什么也不发送。"
+            "answer": "频率<strong>在多个层面受控</strong>：<br><br><strong>📊 你的控制：</strong><br>• <strong>时间窗口</strong>：仅在你配置的时间段内（默认上午9点 - 晚上10点，独立于兴趣通知时间）<br><br><strong>🛡️ 自动保护：</strong><br>• <strong>全局冷却</strong>：两次主动通知之间默认至少1小时<br>• <strong>防重复</strong>：LIA 会重读最近通知的<strong>内容</strong>（默认为7天内10条），绝不再次推荐相同的话题、活动或产品——即使它来自另一个来源<br>• <strong>跨类型去重</strong>：兴趣通知同样计入，且双向生效（任一渠道覆盖过的主题都会休息一段时间）<br>• <strong>活动冷却</strong>：如果你在过去15分钟内（默认值）与LIA聊天，则不会发送通知——除非是一条不能等的出发提醒：只有它会发出，且不附带任何其他内容<br><br><strong>💡 实际上：</strong><br>没有每日配额：只有当某个信号值得时，LIA 才会通知你，任何有用的通知都不会因上限而被扣下。有些天，LIA 什么也不发送。<br><br><strong>🌙 暂停之前：</strong>在你的通知时间段结束前不久，LIA 可能会提醒你一个在时间段重新开启之前就开始的事件——一班早班车、一个上午的约会——因为之后再没有通知能及时提醒你。你日常惯例中的普通事件不需要这样的提醒。"
           },
           "q5": {
             "question": "如何对通知提供反馈？",
-            "answer": "你的反馈帮助LIA改进：<br><br><strong>👍👎 反馈按钮：</strong><br>• 每条通知显示<strong>点赞/点踩</strong>按钮<br>• 你的反馈被记录以改进未来决策<br>• 按钮位于复制按钮旁边，与普通回答完全一致<br>• 作出评价后，你的选择会继续显示——标记为已选中并锁定，因为这一评价是最终的；它在你的所有设备上以及重新加载后都会保留<br><br><strong>📜 历史记录：</strong><br>• 在专用部分查看你最近的主动通知<br>• 每条记录显示使用的数据源和优先级<br><br><strong>⚙️ 调整：</strong><br>• 如果收到太多通知，请缩小你的通知时段<br>• 如果通知不相关，请在面板中关闭不需要的来源"
+            "answer": "你的反馈帮助LIA改进：<br><br><strong>👍👎 反馈按钮：</strong><br>• 每条通知显示<strong>点赞/点踩</strong>按钮<br>• LIA 选择接下来的通知时会参考你的反馈：你不喜欢的那类通知会被搁置一段时间<br>• <strong>回复也算数</strong>：在通知下方立即输入的回复同样算作一次反应<br>• 按钮位于复制按钮旁边，与普通回答完全一致<br>• 作出评价后，你的选择会继续显示——标记为已选中并锁定，因为这一评价是最终的；它在你的所有设备上以及重新加载后都会保留<br><br><strong>📜 历史记录：</strong><br>• 在专用部分查看你最近的主动通知<br>• 每条记录显示使用的数据源和优先级<br><br><strong>⚙️ 调整：</strong><br>• 如果收到太多通知，请缩小你的通知时段<br>• 如果通知不相关，请在面板中关闭不需要的来源"
           },
           "q6": {
             "question": "主动通知是否受使用限制影响？",
@@ -13567,11 +14258,11 @@
           },
           "q8": {
             "question": "什么是「承诺」？",
-            "answer": "承诺是 <strong>LIA 在对话中听到并悄悄为你记下的约定</strong>——「我得给水管工回电话」「Marie 还欠我报价单」。在合适的时机（截止临近，或事项沉寂太久），主动通知会温和地提醒你，并区分方向：「你想给水管工回电话——现在合适吗？」vs「Marie 的报价单还没消息吗？」。<br><br><strong>绝不唠叨：</strong>每个事项都有冷却期——提过一次后，几天内不会再出现。当你说「搞定了」、或在仪表盘「为你」卡片上操作时事项关闭，长期不活跃则自动过期。<br><br><strong>⚙️ 管理员：</strong>默认关闭（<code>OPEN_LOOPS_ENABLED</code>）。"
+            "answer": "承诺是 <strong>LIA 在对话中听到并悄悄为你记下的约定</strong>——「我得给水管工回电话」「Marie 还欠我报价单」。在合适的时机（截止临近，或事项沉寂太久），主动通知会温和地提醒你，并区分方向：「你想给水管工回电话——现在合适吗？」vs「Marie 的报价单还没消息吗？」。<br><br><strong>绝不唠叨：</strong>每个事项都有冷却期——提过一次后，几天内不会再出现。当你说「搞定了」、或在仪表盘「为你」卡片上操作时事项关闭，长期不活跃则自动过期。<br><br><strong>⚙️ 管理员：</strong>默认开启（<code>OPEN_LOOPS_ENABLED</code>）。"
           },
           "q9": {
             "question": "LIA 能告诉我何时出发赴约吗？",
-            "answer": "能。当你的下一个日程带有<strong>地点</strong>且几小时内开始时，LIA 会从你的有效位置查询<strong>实时路况</strong>（Google Routes）并通知你：「13:30 出发——车程 30 分钟，14:00 的约会」，必要时结合天气（「14:30 预计有雨」）。<br><br>每个周期最多查询一次路线，按日程缓存——同一约会绝不会收到两次相同通知。<br><br><strong>⚙️ 管理员：</strong>默认关闭（<code>HEARTBEAT_DEPARTURE_ENABLED</code>）；需要已配置的家庭住址。"
+            "answer": "能。当你的下一个日程带有<strong>地点</strong>且几小时内开始时，LIA 会从你的有效位置查询<strong>实时路况</strong>（Google Routes）并通知你：「13:30 出发——车程 30 分钟，14:00 的约会」，必要时结合天气（「14:30 预计有雨」）。<br><br>车程只计算一次，并在出发时间前不久按当时的路况再核实一次。提醒会在这个时间前不久送达——如果在此之前另一个日程占满了你的日历，则会更早，因为会议进行中无法提醒任何人——绝不会晚于出发时间，每个约会只提醒一次。即使你正在给 LIA 写消息，它也会送达：这是唯一一种不等对话结束的通知。视频会议链接不是一个需要前往的地点。<br><br><strong>⚙️ 管理员：</strong>默认开启（<code>HEARTBEAT_DEPARTURE_ENABLED</code>）；需要已配置的家庭住址，你也可以在通知主题中关闭这个来源。"
           },
           "q10": {
             "question": "如何一眼看出通知的紧急程度？",
@@ -13582,8 +14273,8 @@
             "answer": "可以，前提是管理员已启用该能力。LIA 不必等待下一次例行处理，而能在邮件到达或日程变动后的几分钟内作出判断。<br><br><strong>它只看这些：</strong><br>• 带有你视为重要标签的邮件，绝不包括促销、社交与邮件列表<br>• 由他人改动、即将开始的事件，或仍在等待你答复的事件<br><br><strong>不变的部分：</strong>通知时段、两条消息之间的间隔，以及你选择的来源。一连串到达仍然只算一次唤醒；若时机不合适，消息就等待例行处理。<br><br>在历史记录中，回应邮件或邀请的通知会被标注出来——你一眼就能分辨 LIA 是因为发生了什么而说话，还是因为时间到了。"
           },
           "q12": {
-            "question": "LIA 能在会议刚结束时就来找我吗？",
-            "answer": "能，靠的是<strong>预期时刻</strong>：一场重要会议结束后不久，LIA 会问你进行得怎么样——无需等到它下一次例行扫描。<br><br><strong>它的行为方式：</strong><br>• 一个开放式问题，最多基于两个事实——绝不评判，绝不评价<br>• LIA 开口之前会再读一遍这场会议：期间已取消、已推迟或已拒绝的会议，不会触发任何内容<br>• LIA 已为之撰写纪要的会议不会再被问起——你手上已经有纪要了<br>• 接连举行的多场会议只换来一个问题，在整段结束时提出<br>• 你的通知时间段依然有效；如果你刚和它聊过，或者它刚通知过你，LIA 会先按兵不动<br><br><strong>在哪里控制：</strong><strong>设置 › 功能 › 主动通知</strong> › <strong>预期时刻</strong>，开启主动通知后即会显示。每种类型都有自己的开关（<strong>会议结束后</strong>需要已连接的日历），管理员也可以关闭整个能力。"
+            "question": "LIA 能在合适的时刻来找我吗，比如会议刚结束或我回来时？",
+            "answer": "能，靠的是<strong>预期时刻</strong>：一场重要会议结束后不久，LIA 会问你进行得怎么样——无需等到它下一次例行扫描。<br><br><strong>它的行为方式：</strong><br>• 一个开放式问题，最多基于两个事实——绝不评判，绝不评价<br>• LIA 开口之前会再读一遍这场会议：期间已取消、已推迟或已拒绝的会议，不会触发任何内容<br>• LIA 已为之撰写纪要的会议不会再被问起——你手上已经有纪要了<br>• 接连举行的多场会议只换来一个问题，在整段结束时提出<br>• 你的通知时间段依然有效；如果你刚和它聊过、它刚通知过你，或者另一场会议正在进行，LIA 会先按兵不动——这个问题会稍后再提出，只要它仍有意义，而不会就此丢失<br><br><strong>另外两个时刻：</strong><br>• <strong>未回复的邀请</strong>：在你尚未回复的邀请临近开始时，LIA 会提醒你，并可在你要求时替你发送回复，绝不会自作主张；重复的邀请只提醒一次<br>• <strong>外出归来</strong>：日历上一段为期数天的时间（假期、旅行）结束、你回来的那一天，LIA 会欢迎你回来，并提出告诉你这期间收到了什么；不是你本人外出的时间段（别人的外出、项目阶段）不会触发<br>每个时刻在送出前都会再次核实：已回复的邀请或延长的外出不会触发。<br><br><strong>在哪里控制：</strong><strong>设置 › 功能 › 主动通知</strong> › <strong>预期时刻</strong>，开启主动通知后即会显示。每种类型都有自己的开关，并附一行说明（三者都需要已连接的日历），管理员也可以关闭整个能力。"
           },
           "q13": {
             "question": "主动通知还会提议替我执行惯常的请求吗？",
@@ -13658,7 +14349,7 @@
           },
           "q12": {
             "question": "例行任务的通知包含什么？",
-            "answer": "当例行任务产生回答时，LIA 会向你的设备发送通知；如果 LIA 处于打开状态，还会在屏幕上显示一条简短消息：<br>• <strong>标题</strong>：<strong>计划操作</strong>，后面跟着你的例行任务名称<br>• <strong>正文</strong>：例行任务最终回答的开头部分——正是保存在你对话中的那一条，绝不是中间草稿<br><br>格式（HTML 排版、数据卡片、图标）会在截短之前转换为纯文本，因此通知中绝不会出现标记代码。带卡片的完整回答在你的对话中等着你。<br><br>开启例行任务的<strong>仅在有新内容时通知我</strong>选项后，任务照常执行，回答也照常保存在你的对话中，但只有本次执行发现新内容时 LIA 才发送通知；执行失败则始终会告知你。<br><br>没有发现新内容的条件检查什么都不会运行，因此也不会发送任何通知。要在设备上接收通知，需要在<strong>设置 › 偏好设置 › 通知与沟通 › 推送通知</strong>中允许。"
+            "answer": "当例行任务产生回答时，LIA 会向你的设备发送通知；如果 LIA 处于打开状态，还会在屏幕上显示一条简短消息：<br>• <strong>标题</strong>：<strong>计划操作</strong>，后面跟着你的例行任务名称<br>• <strong>正文</strong>：例行任务最终回答的开头部分——正是保存在你对话中的那一条，绝不是中间草稿<br><br>格式（HTML 排版、数据卡片、图标）会在截短之前转换为纯文本，因此通知中绝不会出现标记代码。带卡片的完整回答在你的对话中等着你。<br><br>开启例行任务的<strong>仅在有新内容时通知我</strong>选项后，任务照常执行，回答也照常保存在你的对话中，但只有本次执行发现新内容时 LIA 才发送通知；执行失败则始终会告知你。<br><br>没有发现新内容的条件检查什么都不会运行，因此也不会发送任何通知。要在设备上接收通知，需要在<strong>设置 › 偏好设置 › 通知与沟通 › 通知</strong>中允许。"
           },
           "q13": {
             "question": "哪些事件可以启动例行任务，我如何跟踪它的检查？",
@@ -13685,7 +14376,7 @@
       "mcp_servers": {
         "title": "MCP 服务器",
         "description": "通过 MCP 协议连接外部工具",
-        "count": "16",
+        "count": "19",
         "questions": {
           "q1": {
             "question": "什么是 MCP 服务器？",
@@ -13750,6 +14441,18 @@
           "q16": {
             "question": "我可以通过与 LIA 对话来设置这些确认吗？",
             "answer": "可以，但只能让 LIA <strong>多问</strong>。“使用 MCP 工具前始终问我”“……在这个服务器前”或“……在这个工具前”都可以：你的策略会立即更改，服务器或其工具的更改会通过一张需要你确认的卡片完成。“别再问我了”会被拒绝，LIA 会引导你前往<strong>设置 › MCP 服务器</strong>，页面会列出将会改变的内容。<br><br><strong>🛡️ 原因：</strong>隐藏在 LIA 读取的内容中的指令——一封邮件、一个网页、一份文档——绝不能关闭任何确认。"
+          },
+          "q17": {
+            "question": "如何通过 Composio 连接应用？",
+            "answer": "Composio 提供两千多个应用（Gmail、Slack、Notion、GitHub……）的访问，LIA 可以把它们当作 MCP 服务器使用。<br><br><strong>🔑 你的密钥：</strong><br>在 composio.dev 创建一个 <em>Platform</em> 项目，复制其密钥，并在 设置 → <em>连接器</em> → <strong>MCP Composio</strong> 中添加。<br><br><strong>🧩 目录：</strong><br>在 设置 → <em>MCP 服务器</em> 中，<strong>+ MCP Composio</strong> 按钮会打开你的目录：搜索应用，按类别或状态筛选，然后点击 <strong>连接</strong>。无需账户的应用会立即可用；否则会打开 Composio 页面进行授权，然后你返回设置。标有 <em>你的项目认证配置</em> 的应用通过你自己的 OAuth 应用连接：如果你的 Composio 项目还没有它的配置，LIA 会在你连接时索取它的标识并创建配置（它们只发送给 Composio 一次；LIA 不保留任何一个）。<br><br><strong>✅ 之后：</strong><br>• 该应用会出现在你的 MCP 服务器中，带有 <strong>Composio</strong> 标记和其产品图标<br>• <strong>工具</strong> 让你选择 LIA 可以使用哪些工具<br>• 在你的列表中关闭后，它会离开列表，但以关闭状态保留在目录中<br>• <strong>断开</strong>（在目录中）会移除它，Composio 会忘记关联的账户<br><br><strong>💬 在聊天中：</strong>“<em>通过 Composio 连接 Gmail</em>”——LIA 会先请求你的确认。"
+          },
+          "q18": {
+            "question": "我可以只关闭 MCP 服务器的某一个工具吗？",
+            "answer": "可以，适用于你的每个 MCP 服务器。<br><br><strong>🔧 方法：</strong><br>打开服务器的<em>工具</em>：每个工具都有自己的开关，旁边写着<em>LIA 会使用</em>（同样的开关也在<em>将如何运作</em>中）。关闭的工具在任何模式下都不会再提供给 LIA，直到你重新开启——即使服务器更改了它的工具列表。<br><br><strong>🔎 查找你的服务器：</strong><br>列表提供搜索和两个筛选：<strong>已启用</strong> 和 <strong>未启用</strong>，每个都显示它保留的服务器数量。<br><br><strong>💬 在聊天中：</strong>LIA 可以替你关闭某个工具，但绝不会重新开启：这始终由你决定。"
+          },
+          "q19": {
+            "question": "为什么 LIA 会提醒我某个 MCP 服务器发生了变化？",
+            "answer": "服务器可能在未通知的情况下更改其工具：新增工具、移除工具，或某个工具的参数或声明的效果发生了变化。<br><br><strong>🔔 提醒：</strong><br>当 LIA 注意到这样的变化时，会提醒你一次并说明是哪个服务器，方便你检查它现在提供的内容（必要时关闭某个工具）。你自己做的更改——它的地址、访问方式、你选择的工具——永远不会触发提醒。<br><br><strong>⚙️ 设置：</strong><br>在 设置 → <em>通知</em> 中选择提醒方式（事件 <strong>MCP 服务器变更</strong>）。<br><br><strong>🖼️ 图标：</strong><br>每个服务器都会显示其产品的图标：添加服务器时 LIA 在产品网站上找到的图标，或 Composio 为其应用提供的徽标。"
           }
         }
       },
@@ -13976,11 +14679,11 @@
           },
           "q2": {
             "question": "助手何时在日记中写作？",
-            "answer": "<p><strong>两种机制：</strong></p><ul><li><strong>对话后：</strong>对话（4+ 条消息）后，助手可能会写一个反思。大多数对话不会产生任何内容 — 它有选择性。助手还会查看上一轮注入的指令以及你在当前轮次中的反应（<strong>延迟自评估 T → T+1</strong>）：如果你确认了，<code>证据</code>计数器递增；如果你反驳了，<code>矛盾</code>计数器递增。零额外 LLM 成本 — 同一次提取调用，丰富的提示词。</li><li><strong>定期巩固：</strong>每隔几个小时，助手会回顾所有笔记 — 明确的成对去重、分类审计、主动将收敛的 <code>L1</code> 聚集到 <code>L2</code> 模式中，以及编译用户肖像 — 全部在同一次 LLM 调用中。</li></ul>"
+            "answer": "<p><strong>两种机制：</strong></p><ul><li><strong>对话后：</strong>每次交流后，助手可能会写一条笔记：只要你的最后一条消息显示出可观察的内容——你对某个回答的反应、一种工作方式、反复出现的需求、解释你请求的情境——它就会写一条<strong>观察</strong>（L0），每次交流最多一条，且从不注入对话；只有当<strong>指令</strong>（L1）基于你说过或做过的事时才会写。一个问题、一次计算或一句谢谢，没有什么可观察的。助手还会查看上一轮注入的指令以及你在当前轮次中的反应（<strong>延迟自评估 T → T+1</strong>）：如果你确认了，<code>证据</code>计数器递增；如果你反驳了，<code>矛盾</code>计数器递增。零额外 LLM 成本 — 同一次提取调用，丰富的提示词。</li><li><strong>定期巩固：</strong>有新内容时 — 日记发生变化后的几个小时内；如果只有你的交流或其他来源有变化，则间隔更久 — 助手会回顾所有笔记：明确的成对去重、分类审计、主动将收敛的 <code>L1</code> 聚集到 <code>L2</code> 模式中，以及编译用户肖像，全部在同一次 LLM 调用中。除非你关闭该选项，它还会回看你的<strong>交流记录</strong>中最近几天说过的内容，只把它们当作说过的话，而不是既定事实。你重复说过的话也算证据：当你的交流显示你再次说出或做出它某条规则所描述的内容（或相反的内容）时，它会把这记在该规则上，一次一个交流，同一个交流绝不计两次；两个不同的交流就足以让规则达到高置信度。</li></ul>"
           },
           "q3": {
             "question": "日记如何影响响应？",
-            "answer": "<p>两种互补机制：</p><ul><li><strong>相关条目的语义注入</strong>到响应和规划提示词中 — 助手根据相似度分数决定使用哪些笔记。</li><li><strong>编译的用户模型肖像的环境扩散</strong>到 LIA 说话的<strong>八个流</strong>中：对话和规划器接收完整版本（约 200 个 token），而 ReAct、语音、提醒、heartbeat 通知、主动兴趣提示和 fallback 回复接收简要版本（约 60 个 token）。在所有渠道中携带相同的细致用户模型 — 你的助手不会根据它说话的界面「忘记你是谁」。</li></ul>"
+            "answer": "<p>两种互补机制：</p><ul><li><strong>相关条目的语义注入</strong>到响应和规划提示词中 — 助手根据相似度分数决定使用哪些笔记。它的<strong>模式</strong>（L2）——它从许多规则中得出的结论——无论你写什么，每次交流都会在这些笔记旁边读取。</li><li><strong>编译的用户模型肖像的环境扩散</strong>到 LIA 说话的<strong>八个流</strong>中：对话和规划器接收完整版本，而 ReAct、语音、提醒、heartbeat 通知、主动兴趣提示和 fallback 回复接收简要版本。在所有渠道中携带相同的细致用户模型 — 你的助手不会根据它说话的界面「忘记你是谁」。</li></ul>"
           },
           "q4": {
             "question": "我可以阅读和编辑助手的日记吗？",
@@ -13988,11 +14691,11 @@
           },
           "q5": {
             "question": "我可以配置哪些设置？",
-            "answer": "<p><strong>切换：</strong>启用/禁用日记、巩固、对话历史分析（带成本警告）。</p><p><strong>数值设置：</strong>最大日记大小（默认 40,000 字符）、提示词注入预算（1,500 字符）、每个条目的最大大小（2,000 字符）、最大搜索结果（10）。</p>"
+            "answer": "<p><strong>切换：</strong>日记本身（关闭后已有条目仍会保留）、定期巩固（成本警告就在这一项上），以及该巩固是否读取你的<strong>交流记录</strong>中最近几天的内容——初始为开启；如果你不保留交流记录，它什么都不读取。</p><p><strong>数值设置：</strong>日记的总大小、注入提示词的预算、单个条目的最大大小，以及每一轮可读取的条目数。每个字段都会显示其当前值。</p>"
           },
           "q6": {
             "question": "成本是多少？",
-            "answer": "<p>日记操作使用后台 LLM 调用。<strong>提取</strong>：每个合格对话一次调用（大多数不返回任何内容）。延迟自评估丰富了同一个提示词，没有额外的 LLM 成本。<strong>巩固</strong>：只有一次调用，每个冷却期（几个小时）最多一次，并且只在你的日记或其来源发生变化时进行；同一次调用会编译肖像，因此扩散肖像不会增加 LLM 调用。每个携带肖像的轮次都会把它的长度加到提示词中——对话和规划中是完整版，次要流中是简要版——再加一次数据库读取。模型可在<strong>管理 > LLM 配置</strong>中配置。实际成本在设置中可见。</p>"
+            "answer": "<p>日记操作使用后台 LLM 调用。<strong>提取</strong>：每个合格对话一次调用（大多数不返回任何内容）。延迟自评估丰富了同一个提示词，没有额外的 LLM 成本。<strong>巩固</strong>：只有一次调用，并且只在有新内容时进行——日记发生变化时，每个冷却期（几个小时）最多一次；如果只有你的交流或其他来源有变化，则间隔更久。读取交流记录最近几天的内容时，这些内容会加入该次调用的提示词，但只占其中有限的一部分。同一次调用会编译肖像，因此扩散肖像不会增加 LLM 调用。每个携带肖像的轮次都会把它的长度加到提示词中——对话和规划中是完整版，次要流中是简要版——再加一次数据库读取。模型可在<strong>管理 > LLM 配置</strong>中配置。实际成本在设置中可见。</p>"
           },
           "q7": {
             "question": "隐私如何？",
@@ -14051,7 +14754,7 @@
           },
           "q4": {
             "question": "我可以删除我的账户和数据吗？",
-            "answer": "你可以请管理员删除账户。<br><br><strong>个人内容：</strong>删除流程清理对话、记忆、连接服务凭据、文档及流程涵盖的其他个人记录，包括健康数据和保存的位置。重新激活不会恢复已清理的内容。<br><br><strong>账务及保留记录：</strong>账单记录仍会保留。删除步骤可为账务联系保留姓名和邮箱，最终擦除删除账户所在的数据行。审计或诊断记录仍可能按其保留政策包含身份信息。备份副本遵循运营者的保留政策。<br><br>如果希望保留账户，可以选择仅断开某项服务或清空对话。"
+            "answer": "你可以请管理员删除账户。<br><br><strong>个人内容：</strong>删除流程清理对话、记忆、连接服务凭据、文档及流程涵盖的其他个人记录，包括健康数据和保存的位置。重新激活不会恢复已清理的内容。<br><br><strong>账务及保留记录：</strong>账单记录仍会保留。删除步骤可为账务联系保留姓名和邮箱，最终擦除删除账户所在的数据行。审计或诊断记录仍可能按其保留政策包含身份信息。备份副本遵循运营者的保留政策。<br><br>如果希望保留账户，可以选择仅断开某项服务，或清空对话并清空记忆中的交流记录。"
           },
           "q5": {
             "question": "LIA可以访问我所有的邮件/文件吗？",
@@ -14130,7 +14833,7 @@
       "other": {
         "title": "其他问题",
         "description": "附加信息",
-        "count": "7",
+        "count": "8",
         "questions": {
           "q1": {
             "question": "使用LIA的费用是多少？",
@@ -14159,6 +14862,10 @@
           "q7": {
             "question": "oMLX、llama.cpp 和 LM Studio 集成已经可用了吗？",
             "answer": "<p>这些本地模型研究仍属于验证或设计工作。请使用实例实际提供的服务商。</p><p>运营者启用后，<strong>LIA World</strong> 即可使用，包括共享在线状态、私密的原有 LIA 工具，以及经同意翻译的文字消息。World 部分说明其范围。</p><p>Simli 视频头像仍是需要主动启用的实验功能，并依赖外部服务；它与原生伙伴不同。</p>"
+          },
+          "q8": {
+            "question": "为什么 LIA 提示有新版本可用？",
+            "answer": "<p>你是在 LIA 上次更新之前打开此页面的。保持打开的页面会沿用加载时的版本，因此当你回到该标签页时，LIA 会进行检查，并在服务器已提供更新版本时提醒你。</p><p>请在方便时重新加载：页面绝不会自行重新加载，所以你正在输入的内容不会在未经你同意的情况下丢失。在重新加载之前，某些界面可能无法显示新版服务器发送的内容。</p>"
           }
         }
       },
@@ -14232,7 +14939,7 @@
         "questions": {
           "q1": {
             "question": "如何激活语音模式？",
-            "answer": "聊天标题中始终显示免提徽章（麦克风图标）。徽章为灰色时免提模式处于关闭状态：点击即可开启，与「设置 > 语音模式」中的开关相同。开启后，点击徽章开始说话——界面为法语时，也可以说「Dis LIA」（唤醒词，测试版）；长按徽章（或按住空格键）即可关闭免提模式。"
+            "answer": "聊天标题中始终显示麦克风徽章。点击即可说话：它会录音直到你第一次停顿，然后把你的话发送给 LIA；录音时再次点击即可取消，不会发送任何内容。界面为法语时，长按徽章（或按住空格键）可开启「Dis LIA」（唤醒词，测试版）的监听——与「设置 > 语音模式」中的开关相同——再次长按即可关闭。"
           },
           "q2": {
             "question": "按住说话是如何工作的？",
@@ -14672,6 +15379,37 @@
           }
         }
       },
+      "external_access": {
+        "title": "外部访问（Siri、安卓、ESP32）",
+        "description": "让你自己的设备用纯文本与 LIA 对话。",
+        "count": "6",
+        "questions": {
+          "q1": {
+            "question": "什么是外部访问？",
+            "answer": "你自己的设备可以用<strong>纯文本</strong>与 LIA 对话：用 Siri 启动的 iPhone 快捷指令、安卓自动化应用、带按钮和屏幕的 ESP32，或你网站的服务器。设备以文本发送你的消息，LIA 以文本回答，就像你在应用中输入的一样；如需朗读，由你的设备完成。<br><br>在你于<strong>设置 › 外部访问</strong>中开启之前，它处于关闭状态，管理员也可以为所有人关闭它。"
+          },
+          "q2": {
+            "question": "如何连接设备？",
+            "answer": "在<strong>设置 › 外部访问</strong>中：<br>• 开启<strong>允许我的设备与 LIA 对话</strong><br>• 创建密钥：设备名称、级别以及回答是否简洁（需先确认你的身份）<br>• 把密钥复制到设备中：它<strong>只显示一次</strong><br>• 打开同一页面上的<strong>集成指南</strong>：Siri、安卓、ESP32 和服务器的做法，已写好你实例的地址"
+          },
+          "q3": {
+            "question": "密钥能做什么？",
+            "answer": "<strong>只读</strong>：LIA 只提问和读取，不执行任何操作。<br><strong>标准</strong>：LIA 像在应用中一样操作；每次确认（发送邮件、创建日程……）都在 LIA 中等你，回答会给出链接。<br><strong>完全</strong>：对你可以免除确认的行为，LIA 不再询问：发邮件、发短信、打电话，创建日程、任务、联系人、例程或提醒，用你的保险箱登录网站。删除、网站表单、已连接的工具、网络访问和浏览器仍在 LIA 中等你确认，完全级别密钥免除确认的每个行为都会出现在你的记录中。选择完全级别时会先显示这份清单。只把完全级别的密钥交给你独自使用的设备。"
+          },
+          "q4": {
+            "question": "什么是简洁回答？",
+            "answer": "每个密钥的一个选项：回答给出你所问的每个事实（时间、日期、名称、金额），仅此而已，没有客套和总结。操作也只用一行说明：在 LIA 中等待你确认的内容，或已经完成的内容。适合语音或小屏幕。"
+          },
+          "q5": {
+            "question": "如果 LIA 需要的时间比我的设备等待的更长怎么办？",
+            "answer": "回答会说明 LIA 仍在处理。稍后再询问后续结果：iPhone 快捷指令会询问它的最新请求（指南提供了这第二个快捷指令），其他设备也可以使用请求的句柄。如果 LIA 请你澄清（“哪个保罗？”），你从设备发出的下一条消息就是回答。"
+          },
+          "q6": {
+            "question": "安全吗？",
+            "answer": "• 密钥只显示一次；LIA 只保存它的指纹，绝不保存密钥本身<br>• <strong>撤销</strong>会立即停用密钥，<strong>新密钥</strong>会在同一设备上替换它<br>• 每个密钥有自己的请求上限，你的使用额度与在应用中一样适用<br>• 切勿把密钥放进网页，或放进转发他人文本的程序<br>• 设备发送的消息就是你的消息：它们出现在所指定的对话中，与你输入的消息一样"
+          }
+        }
+      },
       "computed": {
         "title": "计算与脚本",
         "description": "两种模式下的精确数字、日期与货币换算——以及 LIA 在 ReAct 模式下可能编写的沙盒短脚本。",
@@ -14973,7 +15711,7 @@
       "administration": {
         "title": "管理",
         "description": "面向运行 LIA 实例的人：它提供哪些功能、使用哪些模型和价格、公告，以及它如何守护自身的健康。",
-        "count": "18",
+        "count": "20",
         "questions": {
           "q17": {
             "question": "如何提供可交互的“位置”地图？",
@@ -15013,7 +15751,7 @@
           },
           "q9": {
             "question": "管理员如何批量更新 LLM 模型价格？",
-            "answer": "在<strong>设置 › 管理 › LLM文本定价</strong>中，<strong>导出工作簿</strong>会把整个目录——每个模型、其特征和价目——下载为 Excel 工作簿；<strong>导入工作簿</strong>则接收编辑后的文件——在电脑上它就在<strong>导出工作簿</strong>旁边，在手机上则位于<strong>更多操作</strong>菜单（⋯）中。<br><br><strong>📗 内容：</strong>一份用你的语言写的使用说明；每个模型一行，下拉列表由一张参照表供数；一张<strong>时段</strong>工作表，用于按高峰/低谷计费，每个时间窗都注明其适用的星期（UTC）；一列只读的<strong>状态</strong>（没有生效价目、存在多份，或按另一个模型的名称计费）；以及<strong>推理模型</strong> / <strong>接受的深度</strong>，旁边是只读的<strong>推理形态</strong>。<br><br><strong>🔍 两步走：</strong>先分析文件，并逐个模型展示变更——新增、修改、停用、重新启用——此时不写入任何内容；然后你应用的正是你审阅过的那份计划；如果目录在此期间发生了变化，就重新预览。<br><br><strong>🛡️ 导入永远不会：</strong><br>• 删除文件中缺失的模型——把<strong>启用</strong>设为「否」即下架，设为「是」即恢复<br>• 在仍有问题时写入任何内容：要么全部、要么全不，每个问题都会指明其工作表和单元格（系列不提供的深度会列出可接受的深度；自你导出后被改动过的模型会要求你重新导出）<br>• 重写未变化的价目，因此一份未改动的文件会让价目历史保持原样<br>• 读取旧格式的工作簿"
+            "answer": "在<strong>设置 › 管理 › LLM文本定价</strong>中，<strong>导出工作簿</strong>会把整个目录——每个模型、其特征和价目——下载为 Excel 工作簿；<strong>导入工作簿</strong>则接收编辑后的文件——在电脑上它就在<strong>导出工作簿</strong>旁边，在手机上则位于<strong>更多操作</strong>菜单（⋯）中。<br><br><strong>📗 内容：</strong>一份用你的语言写的使用说明；每个模型一行，下拉列表由一张参照表供数；一张<strong>时段</strong>工作表，用于按高峰/低谷计费，每个时间窗都注明其适用的星期（UTC）；一列只读的<strong>状态</strong>（没有生效价目、存在多份，或按另一个模型的名称计费）；<strong>推理模型</strong> / <strong>接受的深度</strong>，旁边是只读的<strong>推理形态</strong>；以及模型能接收多少工具：<strong>延迟加载工具</strong>和<strong>最多工具数（直接绑定）</strong>——留空表示没有已知上限。<br><br><strong>🔍 两步走：</strong>先分析文件，并逐个模型展示变更——新增、修改、停用、重新启用——此时不写入任何内容；然后你应用的正是你审阅过的那份计划；如果目录在此期间发生了变化，就重新预览。<br><br><strong>🛡️ 导入永远不会：</strong><br>• 删除文件中缺失的模型——把<strong>启用</strong>设为「否」即下架，设为「是」即恢复<br>• 在仍有问题时写入任何内容：要么全部、要么全不，每个问题都会指明其工作表和单元格（系列不提供的深度会列出可接受的深度；在 LIA 无法为其延迟加载工具的模型上声明延迟加载，会列出 LIA 支持的供应商；自你导出后被改动过的模型会要求你重新导出）<br>• 重写未变化的价目，因此一份未改动的文件会让价目历史保持原样<br>• 读取旧格式的工作簿"
           },
           "q10": {
             "question": "管理员可以启用 JEV 决策吗？",
@@ -15046,6 +15784,14 @@
           "q18": {
             "question": "平台的后台任务何时运行？",
             "answer": "<strong>设置 → 管理 → 任务日程</strong>列出平台在后台运行的每个任务（提醒、清理、巡检、汇总），并说明其运行频率（每 5 分钟、每天 03:00，或其他计划对应的表达式）以及下一次运行的时间，按你的时区显示，最近的排在前面。已暂停的任务排在最后。只有一个 worker 执行这些任务，即调度器的主节点，它每分钟发布一次这份日程：如果尚未发布任何内容，界面会如实说明，此时没有任何任务在运行。日程仅供查看：任务的计划由代码和实例设置决定。"
+          },
+          "q19": {
+            "question": "我可以让 LIA 检查我的服务器或在其上执行操作吗？",
+            "answer": "可以，前提是你是管理员，并且运营者已经准备好服务器（见下一个问题）。例如：<br>• <em>检查服务器上是否一切正常</em><br>• <em>API 为什么变慢了？看看日志</em><br>• <em>重启 web 容器</em><br><br><strong>👀 查看无需确认：</strong><br>只读的内容会立即执行（在服务器上、容器内或数据库中都一样），报告会出现在讨论中。<br><br><strong>✋ 执行操作需要你同意，而且是针对确切的命令：</strong><br>任何会改变服务器的内容，都要等一张确认卡片，上面逐字列出每条命令。执行的就是这些行，别无其他。<br><br><strong>🚫 有些事永远不会执行</strong>，无论你批准什么：任何破坏性的操作（删除文件、容器、卷、数据或备份）、更改规则本身、关闭服务器。重启服务器仍然可以，但需要确认。<br><br><strong>📬 答复绝不会丢失：</strong><br>持续时间超过本次交流的任务会在服务器上继续运行，结束时其结果会发布到同一个讨论中——即使该操作重启了 LIA。<br><br>执行工作的是 Claude CLI，它在服务器本身运行，使用你自己 Claude 账户的凭据：LIA 不记录这些任务的消耗。对于其他任何人，LIA 会婉拒。"
+          },
+          "q20": {
+            "question": "如何为这些运维操作准备服务器，又在哪里跟进？",
+            "answer": "<strong>🧰 在服务器上做一次：</strong><br>运营者在服务器上运行随 LIA 提供的运维套件安装程序。它会创建一个没有密码、只能执行单一命令的专用账户，并为其安装 Claude CLI。运维指南说明了具体步骤。<br><br><strong>🔑 然后在“设置 › 管理 › 运维”中：</strong><br>• <strong>Claude CLI 凭据</strong>：只需粘贴一次；它会被加密，随每个任务发送到服务器，从不保存在那里，界面也不会再显示它<br>• <strong>每台服务器</strong>：它的套件、CLI 版本和自检——在服务器的规则针对已安装版本得到验证之前，不会运行任何内容；你可以运行自检，也可以更新 CLI<br>• <strong>运行记录</strong>：每一条都包含请求内容、报告、每条命令以及每次拒绝的原因<br><br>运行会自行结束。如果某次运行因为服务器已不存在而一直未结束，你可以在此界面结束它：会最后一次询问服务器，并告知当初提出请求的人。"
           }
         }
       },
@@ -15104,7 +15850,7 @@
           },
           "q13": {
             "question": "如何不借助 Google、用 ntfy 提供 LIA 的通知？",
-            "answer": "运行 LIA 自带的 ntfy 服务器：引导式安装程序会询问（<strong>ntfy_server</strong>，默认 <strong>no</strong>），并启动 LIA 自带的 <strong>ntfy</strong> 服务。之后每个人在<strong>设置 › 推送通知 › ntfy 通知</strong>中订阅，就能在免费的 ntfy 应用中收到 LIA 的通知，Android 和 iPhone 都可以，无需 Google 账户。没有它，用户仍可通过 ntfy.sh 等公共服务器订阅。在你的代理或 Caddy 后面，服务器需要一个独立的域名（例如 ntfy.example.org）；在局域网中，手机通过 2586 端口访问它。只有 LIA 能在上面发布，使用安装程序生成的令牌；主题的随机名称就是手机读取它的凭据。只有当你允许服务器通过 ntfy.sh 唤醒 iPhone 时（<strong>ntfy_ios_relay</strong> 问题），iPhone 才能即时收到通知；此时 ntfy.sh 会收到每条消息的标识和主题地址的指纹，但绝不会收到正文。否则，iPhone 可能会延迟数小时才收到。请预留不到 20 MB 内存。"
+            "answer": "运行 LIA 自带的 ntfy 服务器：引导式安装程序会询问（<strong>ntfy_server</strong>，默认 <strong>no</strong>），并启动 LIA 自带的 <strong>ntfy</strong> 服务。之后每个人在<strong>设置 › 通知 › ntfy 通知</strong>中订阅，就能在免费的 ntfy 应用中收到 LIA 的通知，Android 和 iPhone 都可以，无需 Google 账户。没有它，用户仍可通过 ntfy.sh 等公共服务器订阅。在你的代理或 Caddy 后面，服务器需要一个独立的域名（例如 ntfy.example.org）；在局域网中，手机通过 2586 端口访问它。只有 LIA 能在上面发布，使用安装程序生成的令牌；主题的随机名称就是手机读取它的凭据。只有当你允许服务器通过 ntfy.sh 唤醒 iPhone 时（<strong>ntfy_ios_relay</strong> 问题），iPhone 才能即时收到通知；此时 ntfy.sh 会收到每条消息的标识和主题地址的指纹，但绝不会收到正文。否则，iPhone 可能会延迟数小时才收到。请预留不到 20 MB 内存。"
           }
         }
       },
@@ -15190,7 +15936,7 @@
       "news": {
         "title": "News",
         "description": "你选择的来源、阅读方式和可选 AI 辅助。",
-        "count": "9",
+        "count": "11",
         "questions": {
           "q1": {
             "question": "在哪里设置新闻流？",
@@ -15227,6 +15973,14 @@
           "q9": {
             "question": "News 的 AI 今天花了我多少，我该如何掌控？",
             "answer": "在 News 页面底部，<strong>今日 AI 用量</strong>折叠时显示当天合计：已计费的金额和模型调用次数。展开后，它把<strong>LIA 自动完成的</strong>（翻译、撰写要闻、识别你的主题、归并同一事件的文章、按类别归类）与<strong>你主动请求的</strong>（简述、解释、核查事实、提问）分开，并分别列出调用次数、读入和写出的 token 以及费用。<br><br>每项自动功能旁边都有它的开关：在这里关闭，<strong>设置 › News</strong>中也会立即关闭。翻译没有开关：由你的 News 每日额度限制，区块会显示当天合计与该额度的对比，以及重新计数的时间。已关闭的功能仍留在列表中，方便你重新打开。<br><br>这些数字就是你的用量统计所计的数字：没有任何估算。媒体板块的页面底部也有同样的区块；那里没有任何自动运行的功能，每次调用都对应你的一次操作。"
+          },
+          "q10": {
+            "question": "为什么有些标题一直没有翻译？如何重新发起？",
+            "answer": "列表上方，News 会分别统计<strong>等待翻译</strong>的标题和 LIA <strong>未能翻译</strong>的标题；两者在准备好之前都不参与文本检索。当译文未通过检查（数字被改动、语言不对）时，翻译会被拒绝：LIA 会自动重试：默认在一小时后、再在一天后（最多三次），并在检查规则更新时再次尝试。结果未知的请求绝不会自动重发，以免重复付费。想立即重试，请打开文章：那里会提供重试。"
+          },
+          "q11": {
+            "question": "News 会显示完整的文章吗？",
+            "answer": "会，只要出版方页面允许。订阅源往往只给出开头、摘要或图片说明：打开文章时，LIA 会到出版方页面读取完整正文，保留小标题和段落。如果该页面无法读取（付费墙、拒绝访问、版面无法判断），则显示订阅源提供的文字，并附上出版方链接；没有可读正文的文章会明确说明。"
           }
         }
       },
@@ -15241,7 +15995,7 @@
           },
           "q2": {
             "question": "如何查看电视节目单？",
-            "answer": "四种模式排在一行：<strong>正在播出</strong>、<strong>晚间</strong>（分为<strong>黄金时段</strong>和<strong>后半段</strong>）、<strong>全天</strong>（今天或任何已覆盖的日期）和<strong>节目表</strong>。<strong>筛选</strong>中可选频道（<strong>我的收藏</strong>：给频道加星标）、类型以及时段；搜索框与<strong>筛选</strong>之间的爱心按钮<strong>我的类型</strong>可一键应用你偏好的类型；已应用的筛选显示在工具栏下方，点一下即可移除。<strong>搜索</strong>可按关键词查找节目。<br><br><strong>🕘 时间：</strong>一个电视日从早上 6 点到次日早上 6 点；显示的是节目单所在国家的时间，若与你的时区不同，页面会注明。打开一档节目即可阅读完整信息：简介、导演、主演、主持、嘉宾、制片。"
+            "answer": "四种模式排在一行：<strong>正在播出</strong>、<strong>晚间</strong>（分为<strong>黄金时段</strong>和<strong>后半段</strong>）、<strong>全天</strong>（今天或任何已覆盖的日期）和<strong>节目表</strong>。<strong>筛选</strong>中可选频道（<strong>我的收藏</strong>：给频道加星标）、类型以及时段；搜索框与<strong>筛选</strong>之间的爱心按钮<strong>我的类型</strong>可一键应用你偏好的类型；已应用的筛选显示在工具栏下方，点一下即可移除。<strong>搜索</strong>可按关键词查找节目。<br><br><strong>🕘 时间：</strong>一个电视日从早上 6 点到次日早上 6 点；显示的是节目单所在国家的时间，若与你的时区不同，页面会注明。「今天」「明天」和「今晚」按你的日历计算：凌晨 2 点时，「明天」是下一天，「今晚」是即将到来的晚上。打开一档节目即可阅读完整信息：简介、导演、主演、主持、嘉宾、制片。"
           },
           "q3": {
             "question": "如何浏览影院？",
@@ -15332,7 +16086,7 @@
           },
           "q13": {
             "question": "收件箱分析是做什么的？",
-            "answer": "在<strong>工具 › 邮件</strong>中，邮箱上方的面板会把每封新邮件只分类一次——<strong>紧急、待你处理、重要、信息、账单或无用</strong>——并结合 LIA 对发件人的了解，以及这封邮件对你的日历、任务和提醒的影响，给出摘要。它会提出已预先填好的操作：回复、加入日历、创建任务或提醒、修改已有的日程。没有你的点击，什么都不会执行。由邮件创建的日程会预先把发件人填为受邀人：如果不想向对方发送邀请，请在保存前将其移除。你可以为一封邮件或同一发件人的所有邮件更正分类，你的更正始终优先；你已回复的邮件绝不会发送给模型。分析使用实例的模型，费用计入你的账户：面板会显示今天的花费，分析整个收件箱之前会先向你显示价格。你可以在邮箱上方的那一行或<strong>设置</strong>中开启它；关闭它，以及选择是否读取第一个附件文档的文字，都在<strong>设置</strong>中进行。在聊天中问“我的收件箱里有什么紧急的事？”，LIA 会读取同一份分析，而不是重新阅读所有邮件。你在邮箱、分析面板或助手中将邮件移入回收站、归档、移动或标记为垃圾邮件后，它会立即离开分析。放回收件箱后，Gmail 会恢复它的分析；Outlook 和 iCloud 会给移动过的邮件新的标识，它随后会被当作新邮件重新分析。"
+            "answer": "在<strong>工具 › 邮件</strong>中，邮箱上方的面板会把每封新邮件只分类一次——<strong>紧急、待你处理、重要、信息、账单或无用</strong>——并结合 LIA 对发件人的了解，以及这封邮件对你的日历、任务和提醒的影响，给出摘要。它会提出已预先填好的操作：回复、加入日历、创建任务或提醒、修改已有的日程。没有你的点击，什么都不会执行。对于每封邮件，LIA 还会在你自己的标签（Gmail）或文件夹（Outlook、iCloud）中找出最合适的一个，并在一个写明其名称的按钮上提出——<strong>应用标签“发票”</strong>或<strong>归入“发票”</strong>；它从不创建标签，不会提出邮件已有的标签，通过 LIA 加上的标签会让这项建议消失。由邮件创建的日程会预先把发件人填为受邀人：如果不想向对方发送邀请，请在保存前将其移除。你可以为一封邮件或同一发件人的所有邮件更正分类，你的更正始终优先；你已回复的邮件绝不会发送给模型。分析使用实例的模型，费用计入你的账户：面板会显示今天的花费，分析整个收件箱之前会先向你显示价格。你可以在邮箱上方的那一行或<strong>设置</strong>中开启它；关闭它，以及选择是否读取第一个附件文档的文字，都在<strong>设置</strong>中进行。在聊天中问“我的收件箱里有什么紧急的事？”，LIA 会读取同一份分析，而不是重新阅读所有邮件。你在邮箱、分析面板或助手中将邮件移入回收站、归档、移动或标记为垃圾邮件后，它会立即离开分析。放回收件箱后，Gmail 会恢复它的分析；Outlook 和 iCloud 会给移动过的邮件新的标识，它随后会被当作新邮件重新分析。"
           },
           "q14": {
             "question": "如何知道我从一封邮件创建了什么，以及某个日程、任务或提醒来自哪里？",
@@ -15728,7 +16482,7 @@
       },
       "bubble_actions": {
         "title": "每条气泡都有手势",
-        "desc": "复制、点赞、点踩：就在消息下方，触手可及。而且复制得到的始终是干净的文本，绝不是代码。"
+        "desc": "回复、复制、点赞、点踩：回答的图标在鼠标悬停、点击、触摸或使用键盘时出现在消息正下方，其余时候对话保持清爽。复制得到的始终是干净的文本，绝不是代码。"
       },
       "share_export": {
         "title": "一条回复，多种去处",
@@ -15882,6 +16636,10 @@
         "title": "所有发给你的内容",
         "desc": "消息、通知、提醒与例程集中在一屏，折叠时也显示数量。可在设置启用 ntfy：默认仅提示，全文由你选择。"
       },
+      "unread_banner": {
+        "title": "未读内容横幅",
+        "desc": "在页眉下方，一条芥末黄横幅逐条保存你的未读通知：打开或忽略这一条，下一条就会补上。它的计数准确无误，和伙伴头像上的标记一样。"
+      },
       "capability_map": {
         "title": "你的星座",
         "desc": "每项能力都是一颗星：启用时为实心，等待时为空心。连线只连接已启用的——图形就是你的配置，而非任何他人的。"
@@ -15981,6 +16739,10 @@
       "wake_phrase": {
         "title": "「Dis LIA」，然后「LIA, stop」",
         "desc": "免提徽章聆听「Dis LIA」，不会发送任何内容：检测在你的浏览器中运行，iPhone 也可以。LIA 朗读回复时，说「LIA, stop」即可打断她，说「Dis LIA」则打断并让你开口。目前仅支持法语，识别效果仍在改进，因此标为测试版。"
+      },
+      "mic_tap_hold": {
+        "title": "一个麦克风，两种手势",
+        "desc": "在聊天页眉中，轻点麦克风即可开始录音，第一次停顿时自动发出；再点一下即取消，什么都不会发送。长按可开启或关闭唤醒词（仅限有唤醒词的语言）。"
       },
       "network_question": {
         "title": "出门前先问你",
@@ -16094,6 +16856,10 @@
         "title": "可以先放一放的回复",
         "desc": "在工具中，回复或转发可以保存为草稿：它连同引用和文件留在所属会话中，等你回来继续。"
       },
+      "reply_banner": {
+        "title": "回复某一条回答",
+        "desc": "在 LIA 的每条回答下方，“回复”会把这条回答放到输入框上方，并附一个可移除的叉号。你发出的消息会带一行“回复”，LIA 清楚知道你在说什么。"
+      },
       "assist_stars": {
         "title": "黄色星星",
         "desc": "在工具的每个界面上，黄色星星标出 LIA 能帮忙的地方。它们打开一个简短的列表，而不是再添一个按钮；没有你的点击，什么都不会发出。"
@@ -16113,6 +16879,10 @@
       "value_with_source": {
         "title": "每个值都有出处",
         "desc": "LIA 根据联系人的邮件补全信息时，每个值都附上写明它的那封邮件。邮件里没有的号码绝不会出现在你的屏幕上。"
+      },
+      "page_freshness": {
+        "title": "知道自己过时的页面",
+        "desc": "在 LIA 更新前打开的页面，会在你回到它时告诉你，并在你方便的时候提供重新加载：绝不会自行刷新。"
       },
       "waiting_message": {
         "title": "你的话会排队等候",
@@ -16428,6 +17198,11 @@
         "heard": "Dis LIA",
         "stop": "LIA, stop"
       },
+      "mic_tap_hold": {
+        "listening": "我在听……",
+        "sent": "已发送",
+        "wake_on": "唤醒词已开启"
+      },
       "composed_page": {
         "plain": "同一条回答，散文形式",
         "composed": "按侧面逐一排版"
@@ -16567,6 +17342,11 @@
       "reply_as_draft": {
         "draft": "草稿"
       },
+      "reply_banner": {
+        "answer": "你的火车清晨发车。",
+        "in_reply": "回复 LIA",
+        "question": "回程呢？"
+      },
       "assist_stars": {
         "sum_up": "总结",
         "translate": "翻译",
@@ -16592,6 +17372,10 @@
         "value": "+33 1 23 45 67 89",
         "source": "对方最新的邮件",
         "quote": "“我的新号码：+33 1 23 45 67 89”"
+      },
+      "page_freshness": {
+        "title": "新版本已就绪",
+        "reload": "重新加载"
       },
       "waiting_message": {
         "typing": "顺便订个位",
@@ -16655,6 +17439,12 @@
       "week_opens_now": {
         "today": "今天",
         "now": "此刻"
+      },
+      "unread_banner": {
+        "sms": "来自 Claire 的短信",
+        "reminder": "提醒：药店",
+        "interest": "太空任务新进展",
+        "all_read": "全部已读"
       }
     },
     "craft": {
@@ -16823,9 +17613,20 @@
     "selector_label": "个性：{{name}}"
   },
   "memories": {
-    "purge_risk_badge_at_risk": "可能被遗忘",
-    "purge_risk_badge_imminent": "即将被遗忘",
-    "purge_risk_tooltip": "这条记忆可能会被遗忘——置顶以保留它。",
+    "search": {
+      "label": "搜索全部记忆",
+      "placeholder": "规则、记忆、说过的内容、日记……",
+      "clear": "清除搜索",
+      "region": "搜索结果",
+      "results_one": "{{formatted}} 条结果",
+      "results_other": "{{formatted}} 条结果",
+      "none": "你的记忆中没有包含这些词的内容。",
+      "load_error": "无法读取搜索结果。",
+      "more": "显示更多（{{shown}}/{{total}}）",
+      "more_error": "无法读取其余内容。",
+      "archived": "已归档",
+      "open_journal": "打开日记"
+    },
     "settings": {
       "title": "记忆",
       "description": "助手记住的关于你的信息"
@@ -16882,6 +17683,7 @@
     "field_category": "类别",
     "field_usage_nuance": "使用细节",
     "content_placeholder": "事实或信息...",
+    "directive_placeholder": "LIA 必须遵守的指令...",
     "nuance_placeholder": "如何使用这个信息...",
     "nuance_help": "关于如何使用此记忆的助手指示。",
     "select_category": "选择类别",
@@ -16895,11 +17697,11 @@
     "field_importance": "重要性",
     "importance_low": "低",
     "importance_high": "高",
-    "pin": "固定（防止自动删除）",
-    "unpin": "取消固定",
+    "pin": "设为永久记忆（固定）",
+    "unpin": "设为阶段性记忆（取消固定）",
     "pinned": "已固定",
-    "pin_success": "记忆已固定",
-    "unpin_success": "记忆已取消固定",
+    "pin_success": "已设为永久记忆",
+    "unpin_success": "已设为阶段性记忆",
     "pin_error": "固定记忆时出错",
     "created_at": "创建于",
     "updated_at": "更新于",
@@ -16911,7 +17713,7 @@
     "delete_all_keep_pinned_success": "未固定的记忆已删除",
     "create": "添加",
     "create_title": "创建记忆",
-    "create_description": "将新记忆添加到你的长期记忆中。",
+    "create_description": "将一条记忆添加到你的长期记忆中。它从一开始就是固定的：LIA 不会遗忘它，但仍可能修正它。取消固定后，如果它不被使用，会随时间逐渐淡去。",
     "create_button": "创建",
     "create_success": "记忆已创建",
     "create_error": "创建记忆时出错",
@@ -16919,7 +17721,89 @@
     "confirm_delete_pinned_title": "删除此固定记忆？",
     "count_one": "{{count}} 条记忆",
     "count_other": "{{count}} 条记忆",
-    "procedural_never_deleted": "这些指令属于你：LIA 从不自行删除它们。当你说了新的内容，她可以更正其中一条，而你随时可以自行删除。"
+    "procedural_note": "这些指令属于你。LIA 在每次交流时都会读取它们，且永不遗忘；当你更改某条指令时，LIA 会修正它，并撤下你撤销的指令。",
+    "directives_over_budget": "你的指令太长，无法在每次交流时全部读取（共 {{total}} 个字符，上限为 {{max}}）。LIA 此时只读取与消息相关的指令。请缩短或删除部分指令，以便全部读取。",
+    "fades_on": "将于 {{date}} 淡去",
+    "fades_next_pass": "将在下次夜间整理时淡去",
+    "fades_tooltip": "阶段性记忆：若在此之前没有被再次提起，它将淡去。固定它即可保留。",
+    "parts": {
+      "directives_description": "每次交流都会读取，永不淡去",
+      "directives_empty": "暂时还没有规则。告诉 LIA 它应当始终怎么做，或者在“规则与指令”类别中添加一条记忆。",
+      "lasting_title": "永久记忆",
+      "lasting_description": "一直保留，直到你将其移除",
+      "lasting_empty": "暂时还没有永久记忆。",
+      "passing_description_one": "{{formatted}} 天未被提起后淡去",
+      "passing_description_other": "{{formatted}} 天未被提起后淡去",
+      "passing_description_unknown": "不再被提起时就会淡去",
+      "passing_description_paused": "长期记忆关闭期间，任何内容都不会淡去",
+      "passing_empty": "暂时还没有阶段性记忆。",
+      "none_listed": "这 {{total}} 条均未列出：页面只列到更强的记忆为止。"
+    },
+    "lifetimes": {
+      "title": "阶段性记忆",
+      "description": "未固定的记忆属于阶段性记忆：如果在这么多天内没有被再次提起，它就会淡去。固定一条记忆即可永久保留。",
+      "days_label": "淡去前未被提起的天数",
+      "days_help": "介于 {{min}} 到 {{max}} 天之间。已淡去的记忆可在 {{trail}} 天内恢复。",
+      "days_invalid": "请输入 {{min}} 到 {{max}} 之间的整数天数。",
+      "shorter_note": "缩短天数后，已超过该天数的记忆将在下次夜间整理时淡去。",
+      "paused_note": "长期记忆已关闭：在此期间任何内容都不会淡去，重新开启后所有计数都会重新开始。",
+      "saved": "天数已保存",
+      "save_error": "无法保存天数",
+      "load_error": "无法读取保留期限。"
+    },
+    "forgotten": {
+      "title": "已淡去的记忆",
+      "description": "淡去后 {{days}} 天内可恢复",
+      "shown_of_total": "显示最近的 {{shown}} 条，共 {{total}} 条",
+      "row_dates": "于 {{forgotten}} 淡去 · 可恢复至 {{until}}",
+      "restore": "恢复",
+      "restored": "记忆已恢复",
+      "restore_error": "无法恢复这条记忆"
+    },
+    "exchanges": {
+      "title": "交流记录",
+      "description": "你和 LIA 在对话中说过的内容会连同日期和发言者保存在这里，即使对话被重置或删除也是如此。这不是 LIA 记住的事实，只是说过的话。",
+      "keep_label": "保留说过的内容",
+      "off_note": "交流记录已关闭：不会再保存新的内容。已有的内容到期后会被清除。",
+      "days_label": "一条交流的保留天数",
+      "days_help": "介于 {{min}} 到 {{max}} 天之间，从说出的那一刻算起。到期后，这条交流会被永久清除。",
+      "days_invalid": "请输入 {{min}} 到 {{max}} 之间的整数天数。",
+      "shorter_note": "缩短天数后，已超过该天数的交流将在下次夜间整理时被永久清除。",
+      "total_one": "已保留 {{formatted}} 条交流",
+      "total_other": "已保留 {{formatted}} 条交流",
+      "empty": "暂时没有保留任何交流",
+      "summary_one": "说过的内容，保留 {{formatted}} 天",
+      "summary_other": "说过的内容，保留 {{formatted}} 天",
+      "summary_off": "已关闭：不会再保存新的内容",
+      "erase": "清空记录",
+      "erase_confirm_title": "清空交流记录？",
+      "erase_confirm_description_one": "其中的 {{formatted}} 条交流将被永久清除。你的对话、记忆和日记不受影响。",
+      "erase_confirm_description_other": "其中的 {{formatted}} 条交流将被永久清除。你的对话、记忆和日记不受影响。",
+      "erase_confirm_action": "全部清除",
+      "erased": "记录已清空",
+      "erase_error": "无法清空记录",
+      "saved": "天数已保存",
+      "save_error": "无法保存天数",
+      "enabled_success": "交流记录已启用",
+      "disabled_success": "交流记录已禁用",
+      "switch_error": "无法切换交流记录",
+      "load_error": "无法读取交流记录。",
+      "list": {
+        "title": "说过的内容",
+        "search_label": "在交流记录中搜索",
+        "search_placeholder": "搜索词语...",
+        "search_clear": "清除搜索",
+        "routine": "例程",
+        "routine_hint": "例程的指令，由系统自动重新执行",
+        "read_whole": "阅读全文",
+        "read_less": "收起",
+        "read_error": "无法完整读取这条交流。",
+        "older": "更早的交流",
+        "more_error": "无法读取后续内容。",
+        "load_error": "无法读取交流列表。",
+        "no_match": "没有包含这些词语的交流。"
+      }
+    }
   },
   "designSystem": {
     "cards": {
@@ -17031,7 +17915,7 @@
         "preferences": "宠物、偏好、兴趣"
       },
       "tip": "LIA越了解你，回复就越相关！",
-      "pin_tip": "记得置顶重要的记忆，以免它随时间遗忘！",
+      "pin_tip": "已固定的记忆不会被遗忘。那些久未被想起、可以淡去的记忆，取消固定即可！",
       "settings_tip": "你可以在设置中管理记忆。",
       "portrait_tip": "随着时间推移,LIA 会把对你的理解汇总成一幅画像,可在设置中查看"
     },
@@ -17258,6 +18142,7 @@
     "feedback_success": "偏好已保存",
     "field_category": "类别",
     "field_negative_signals": "负面信号",
+    "edit_signals_hint": "信号总数最多 {{cap}} 个：超出时，两个数值会按原比例缩减到该上限以内。",
     "field_positive_signals": "正面信号",
     "field_topic": "主题",
     "hide_settings": "隐藏设置",
@@ -17308,15 +18193,17 @@
     "explanation": {
       "title": "为什么是这个主题？",
       "error": "无法读取说明。",
-      "summary": "{{positives}} 个正向信号，{{negatives}} 个负向信号，最近一次提及在 {{days}} 天前——实际权重 {{weight}}。",
+      "summary": "{{positives}} 个正向信号，{{negatives}} 个负向信号，最近一次表示兴趣在 {{days}} 天前——实际权重 {{weight}}。",
       "low_confidence": "信号较少：这仍是一个假设，而非定论。",
       "signals": "信号",
       "signals_value": "+{{positives}} / −{{negatives}}",
       "last_mention": "最近提及",
+      "last_thumbs_up": "最近点赞",
+      "never_liked": "从未",
       "last_notification": "最近通知",
       "never_notified": "从未",
       "base_weight": "衰减前的权重",
-      "formula": "计算方式：贝塔均值（先验 {{alpha}}/{{beta}}），每天未被提及则降低 {{rate}} %，但不低于 {{floor}}。"
+      "formula": "计算方式：贝塔均值（先验 {{alpha}}/{{beta}}），最多只计最近 {{cap}} 个信号；每天没有兴趣表示（提及或点赞）则降低 {{rate}} %，但不低于 {{floor}}。"
     }
   },
   "heartbeat": {
@@ -17406,7 +18293,100 @@
     "permission_blocked_help": "要启用通知，请转到浏览器设置并允许此网站的通知。",
     "permission_denied": "通知权限被拒绝",
     "title": "通知",
-    "unsupported": "你的浏览器不支持通知。"
+    "unsupported": "你的浏览器不支持通知。",
+    "events": {
+      "heartbeat": {
+        "label": "LIA 主动提醒",
+        "title": "LIA 的主动提醒",
+        "hint": "LIA 主动决定告诉你的事情。"
+      },
+      "interest": {
+        "label": "兴趣",
+        "title": "兴趣",
+        "hint": "你关注的主题的新动态。"
+      },
+      "discussion": {
+        "label": "主动对话",
+        "title": "主动对话",
+        "hint": "LIA 发起对话与你讨论。"
+      },
+      "reminder": {
+        "label": "提醒",
+        "title": "提醒",
+        "hint": "你设置的提醒，按时送达。"
+      },
+      "routine": {
+        "label": "例程",
+        "title": "例程",
+        "hint": "你的定时操作找到或完成的内容。"
+      },
+      "weather_alert": {
+        "label": "天气预警",
+        "title": "天气预警",
+        "hint": "你让 LIA 关注的天气预警。"
+      },
+      "media_airing": {
+        "label": "电视播出",
+        "title": "电视上的电影",
+        "hint": "你清单中的一部电影即将在电视上播出。"
+      },
+      "sms": {
+        "label": "短信",
+        "title": "收到的短信",
+        "hint": "一条短信到达你关联的手机。"
+      },
+      "peers": {
+        "label": "LIA 连接",
+        "title": "LIA 连接",
+        "hint": "与你相连的人发来的消息、图片和请求。"
+      },
+      "phone_call": {
+        "label": "电话",
+        "title": "电话",
+        "hint": "LIA 拨打的电话的结果。"
+      },
+      "workboard": {
+        "label": "工作看板",
+        "title": "工作看板",
+        "hint": "交给你的工单及其进展。"
+      },
+      "meeting": {
+        "label": "会议",
+        "title": "会议",
+        "hint": "一场会议的纪要已就绪。"
+      },
+      "incident": {
+        "label": "平台事故",
+        "title": "平台事故",
+        "hint": "平台事故（管理员）。"
+      },
+      "mcp_contract": {
+        "label": "MCP 工具",
+        "title": "MCP 服务器变更",
+        "hint": "你的某个 MCP 服务器更改了它提供的工具。"
+      }
+    },
+    "grid": {
+      "title": "按事件",
+      "description": "为每个事件选择 LIA 通知你的方式。推送：本设备、你的其他设备、ntfy 和 Telegram。弹出提示：打开的应用中的气泡。横幅：页眉下方的横条，直到你阅读为止。",
+      "switch": "{{event}}：{{channel}}",
+      "all_off": "不再有任何提醒：消息只保留在对话中。",
+      "record_kept": "关闭某个渠道不会删除任何内容：LIA 仍会写下消息，保留在对话和通知中，其费用不变。",
+      "save_failed": "无法保存此设置，请重试。",
+      "load_failed": "无法读取按事件的设置。"
+    },
+    "channels": {
+      "push": "推送",
+      "toast": "弹出提示",
+      "banner": "横幅"
+    },
+    "groups": {
+      "initiative": "LIA 的主动提醒",
+      "scheduled": "提醒与例程",
+      "messages": "消息",
+      "work": "工作",
+      "administration": "管理"
+    }
   },
   "scheduled_actions": {
     "settings": {
@@ -17685,6 +18665,7 @@
       "trust_voices": "语音语言",
       "trust_gdpr": "GDPR 隐私原则",
       "badge_opensource": "开源项目",
+      "badge_instagram": "在 Instagram 关注 LIA",
       "cta_github": "查看代码并安装",
       "cta_demo": "引导演示",
       "intro_paragraph": "LIA是一个开源的个人AI助手，协调42个专业代理来管理你的邮件、日历、联系人、文件、任务、提醒、网络搜索、天气、路线和智能家居。兼容Google Workspace、Apple iCloud和Microsoft 365，LIA使用自然语言工作，对每个敏感操作进行人工验证。",
@@ -17713,14 +18694,14 @@
     "promise": {
       "eyebrow": "同一份日常，多种方式帮你",
       "title": "接上之前的事情，准备接下来的行动。",
-      "lead": "找到对的资料、兑现承诺、准备和某人的下一次交流：LIA 用你选择向她开放的内容工作。",
+      "lead": "找到对的资料、兑现承诺、准备和某人的下一次交流：LIA 用你选择开放的内容工作。",
       "ecosystem": {
         "title": "逐渐了解你的助手",
-        "body": "记忆、关系页面和你的知识空间让她接上话头，你不必从头再讲。"
+        "body": "记忆、关系页面和你的知识空间让 LIA 接上话头，你不必从头再讲。"
       },
       "trust": {
         "title": "建议与草稿，供你审阅",
-        "body": "你核对来源和草稿，批准敏感操作。登记簿记下她读了什么、试了什么及结果。"
+        "body": "你核对来源和草稿，批准敏感操作。登记簿记下 LIA 读了什么、试了什么及结果。"
       },
       "freedom": {
         "title": "把应用用成你想要的样子",
@@ -17743,7 +18724,7 @@
       "tokens_unit": "tokens",
       "messages_one": "条消息",
       "messages_other": "条消息",
-      "s1_chip": "她来编排",
+      "s1_chip": "LIA 来编排",
       "s1_user": "我今晚会迟到30分钟——通知我妻子，并把我18:30的会议推迟",
       "s1_wait": "🐹 正在唤醒跑轮上的仓鼠…",
       "s1_bs_query": "「今晚迟到 · 通知妻子 · 推迟会议」",
@@ -17761,7 +18742,7 @@
       "s1_draft_quote": "「堵车决定考验一下我们婚姻的牢固程度。晚上8点见分晓…」",
       "s1_approve": "很好，发送吧！",
       "s1_done": "邮件已发送给 Sophie · 📅「项目同步」已推迟到 19:00",
-      "s2_chip": "她会预判",
+      "s2_chip": "LIA 会预判",
       "s2_user": "明天早上天气怎么样？我打算上班前跑步",
       "s2_bs_query": "「明早天气」——答案已就绪，但…",
       "s2_bs_c1": "天气预报",
@@ -17780,7 +18761,7 @@
       "s2_event_day": "📆 周四",
       "s2_event_time": "🕖 7:00 – 8:00",
       "s2_event_dur": "⏱ 1小时",
-      "s3_chip": "她打电话",
+      "s3_chip": "LIA 打电话",
       "s3_user": "打电话给 Gino 餐厅，订周五晚上4个人的位子",
       "s3_hitl": "我将致电 Gino 餐厅，预订周五晚8点左右4个座位——可以吗？",
       "s3_approve": "去吧",
@@ -17793,7 +18774,7 @@
       "s3_card_day": "📆 周五",
       "s3_card_time": "🕗 20:00",
       "s3_card_pers": "👥 4人",
-      "s4_chip": "她能自我扩展",
+      "s4_chip": "LIA 能自我扩展",
       "s4_user": "给我做一个记录喝水量的小组件",
       "s4_bs_forge": "技能「喝水记录」组装中",
       "s4_bs_forge_sub": "代码生成 · 沙箱 · 安装",
@@ -17812,7 +18793,7 @@
       },
       "smart_home": {
         "title": "智能家居（Philips Hue）",
-        "description": "用语音或键盘控制你的智能灯：开灯、关灯、调节亮度和颜色，管理房间、区域和场景，包括动态场景。只要说“把客厅调暗”或“开启电影模式”：LIA 会把它转换成场景和设置，再告诉你她改了什么。连接 Hue 桥接器可以选本地，也可以选云端；如果没有这个名字的房间或场景，她会告诉你有哪些。"
+        "description": "用语音或键盘控制你的智能灯：开灯、关灯、调节亮度和颜色，管理房间、区域和场景，包括动态场景。只要说“把客厅调暗”或“开启电影模式”：LIA 会把它转换成场景和设置，再告诉你改了什么。连接 Hue 桥接器可以选本地，也可以选云端；如果没有这个名字的房间或场景，LIA 会告诉你有哪些。"
       },
       "web_intelligence": {
         "title": "搜索、地点与路线",
@@ -17820,11 +18801,11 @@
       },
       "voice_mode": {
         "title": "语音、转写与本地唤醒",
-        "description": "通过本地或远程转写和她说话（远程引擎会标明名称），并用你从引擎的声音中选出的男声或女声收听 LIA，愿意的话只列出你所用语言的声音。提供六种语音合成引擎，包括 Fish Audio 和你的实例自己运行的 Ollama 服务器，其中一些能演绎叹息和笑声。法语唤醒词在浏览器中检测，仍是测试版。实验性的 Simli 面孔可以陪伴语音评论和 Live 模式，使用你的密钥，并需要你明确启用；静默期间，Simli 也可能消耗你的套餐。"
+        "description": "通过本地或远程转写说话（远程引擎会标明名称），并用你从引擎的声音中选出的男声或女声收听 LIA，愿意的话只列出你所用语言的声音。提供六种语音合成引擎，包括 Fish Audio 和你的实例自己运行的 Ollama 服务器，其中一些能演绎叹息和笑声。法语唤醒词在浏览器中检测，仍是测试版。实验性的 Simli 面孔可以陪伴语音评论和 Live 模式，使用你的密钥，并需要你明确启用；静默期间，Simli 也可能消耗你的套餐。"
       },
       "natural_language": {
         "title": "自然语言",
-        "description": "不需要记任何命令：像对人类助手那样说出你想要什么，LIA 会理解、选择工具并执行。她的工作方式由你在聊天顶栏选择。Pipeline 模式省钱、可预期，先制定计划再执行。ReAct 模式下，她借助工具一步步推理，适合模糊或探索性的请求。在自动模式下，她会为每个请求在两者中选一种。"
+        "description": "不需要记任何命令：像对人类助手那样说出你想要什么，LIA 会理解、选择工具并执行。工作方式由你在聊天顶栏选择。Pipeline 模式省钱、可预期，先制定计划再执行。ReAct 模式下，LIA 借助工具一步步推理，适合模糊或探索性的请求。在自动模式下，LIA 会为每个请求在两者中选一种。"
       },
       "multi_agent": {
         "title": "42 个专业代理",
@@ -17832,23 +18813,27 @@
       },
       "proactive": {
         "title": "主动智能",
-        "description": "在合适的时机推送通知（天气、会议、任务），来源有十四个，每个来源都有一个开关，并标明是否已连接。主题会轮换，同一个话题不会一天接一天地出现；关于兴趣的通知会引用真实且新近的事实，并附上可点击的来源。在对话中，LIA 会把你自己想不到的事情联系起来：预报中的雨和计划好的外出，一封提到约会的邮件和日程里的冲突。一切都可以设置（时段、暂停、来源），而且没有每日配额：决定的是相关性，而不是计数器。"
+        "description": "在合适的时刻推送通知（天气、会议、任务、出发时间），来源于多个信息源，每个来源都有一个开关，并标明是否已连接。不紧急的通知会用几句简单的话，从你的对话进行到的地方开始；紧急提醒则直奔主题。在对话中，LIA 会发现你想不到的联系：预报中的降雨和计划中的出行，一封提到约会的邮件和日历中的冲突。一切都可以调整（时间段、暂停、信息源、每个事件的渠道），而且没有每日配额：由相关性决定。"
       },
       "proactive_wake": {
-        "title": "邮件一到，几分钟内她就做出决定",
-        "description": "通知不必等到下一轮定时检查：当你的邮箱或日程有动静时，LIA 可以在几分钟内做出决定，遵守你设定的时段和暂停，而且只针对带有你认为重要的标签的邮件，或即将与你有关的日程。可以等的事会变成你仪表盘上的一条建议，而不是一条警报；没有你的同意，什么都不会执行。活动流会展示她在幕后做的一切。"
+        "title": "邮件一到，LIA 几分钟内就做出决定",
+        "description": "通知不必等到下一轮定时检查：当你的邮箱或日程有动静时，LIA 可以在几分钟内做出决定，遵守你设定的时段和暂停，而且只针对带有你认为重要的标签的邮件，或即将与你有关的日程。可以等的事会变成你仪表盘上的一条建议，而不是一条警报；没有你的同意，什么都不会执行。活动流会展示 LIA 在幕后做的一切。"
       },
       "proactive_moments": {
-        "title": "散会之后",
-        "description": "一场会议结束，不会就这样过去：一刻钟之后，LIA 会回来问你一个关于会上发生了什么的开放式问题，最多依据两个事实，绝不评判你，也绝不会在下一场会议进行时打扰。这个时刻在发送前会再核实一次：取消的会议不会带来任何问题，紧挨着的两场会议只问一次，同一个问题绝不问两遍。每一类时刻都可以在设置中单独关闭，判断按你的当地时间进行。"
+        "title": "之后的那一刻",
+        "description": "一场会议结束不会被忽略：一刻钟后，LIA 会回来问你一个关于会议情况的开放式问题，最多依据两条事实，绝不评判你。LIA 还会在尚未回复的邀请开始前提醒你，并在你离开几天后欢迎你回来。每个时刻在发送前都会再次核实：已取消的会议不会触发任何内容，同一个问题也绝不会问两次。每种时刻都可以在设置中单独关闭。"
+      },
+      "notification_channels": {
+        "title": "每条通知都按你的方式",
+        "description": "主动建议、兴趣、提醒、例行任务、天气预警、收到的短信、电话、会议：每类事件都有三个开关，推送、弹出提示和横幅，默认全部开启。在页眉下方，一条芥末黄横幅保存你尚未阅读的内容，一次一条，可以打开或忽略，伙伴头像上的标记显示准确数量。Telegram 跟随每个事件的推送设置。"
       },
       "proactive_discussions": {
         "title": "LIA 主动开启的对话",
-        "description": "除了告知你信息的通知，只要你允许，LIA 还可以主动开启一段个人讨论：关心某个计划、鼓励你，或者向你提一个开放式问题。你设定她的时段、每天的上限、她可以读取的每个来源，以及她可以考虑的敏感话题；对一次开场，你只需一键选择四种回应之一来答复。她理解到的内容始终可见：每个要素你都可以排除、删除或重建；每次运行都会说明它为什么停止、花了多少钱，这些费用计入你的用量。"
+        "description": "除了告知你信息的通知，只要你允许，LIA 还可以主动开启一段个人讨论：关心某个计划、鼓励你，或者向你提一个开放式问题。你设定时段、每天的上限、LIA 可以读取的每个来源，以及可以纳入考虑的敏感话题；对一次开场，你只需一键选择四种回应之一来答复。LIA 理解到的内容始终可见：每个要素你都可以排除、删除或重建；每次运行都会说明它为什么停止、花了多少钱，这些费用计入你的用量。"
       },
       "interests": {
-        "title": "兴趣关注",
-        "description": "关注你真正在意的话题：你只提过一次的话题，绝不会被当成你的兴趣。LIA 会定期在网络、新闻和维基百科上寻找相关内容，并通过通知发给你。主题会轮换以保持多样，每条通知都注明来源，你屏蔽的话题不会再出现。她替你读过的内容都会记入你的登记簿，和她在对话中搜索时完全一样。"
+        "title": "兴趣",
+        "description": "关注你真正在乎的话题：只提过一次的话题永远不会变成兴趣。LIA 会寻找新近的文章，给你讲一个你还没听过的故事，先讲事实，并用你所选个性的口吻；没有值得说的，就保持安静。每个兴趣轮流出现，点赞让它保持活跃，点踩会真正让它降低，同一个故事绝不讲两遍。LIA 为你读过的内容都会记入你的登记册。"
       },
       "habits": {
         "title": "习惯学习，有据可查",
@@ -17856,15 +18841,15 @@
       },
       "habits_lifecycle": {
         "title": "与你同行的习惯",
-        "description": "已确认的习惯会在同一份可证明的记录中显示其连续记录：坚持的连续天数、跨过的里程碑、你的纪录。你给它设定的状态处处生效：建议、时间安排、助手的上下文。每天夜里，一个处理流程会提升、更新或降级它，从不在存疑时操作——而你经常询问的内容，无论在什么时间，都会变成一条建议：一个在你询问之前就准备好的例程。她学到的内容在重置后依然保留：重置只清除对话，不清除她学到的东西。"
+        "description": "已确认的习惯会在同一份可证明的记录中显示其连续记录：坚持的连续天数、跨过的里程碑、你的纪录。你给它设定的状态处处生效：建议、时间安排、助手的上下文。每天夜里，一个处理流程会提升、更新或降级它，从不在存疑时操作——而你经常询问的内容，无论在什么时间，都会变成一条建议：一个在你询问之前就准备好的例程。LIA 学到的内容在重置后依然保留：重置只清除对话，不清除学到的东西。"
       },
       "telephony": {
         "title": "LIA 替你打电话",
-        "description": "联系某个人、问一个问题、确认一个时段：LIA 会替你拨打一通真正的电话。在她拨号之前，由你确认她打给谁、为什么打。她负责对话，然后在聊天里留下一份书面摘要，需要时还会附上一键跟进的操作。没有你的同意，她绝不做出任何承诺：任何意外的费用或选项都会连同价格记下来，绝不擅自接受，由你来决定。报告还会写明这通电话花了多少钱。"
+        "description": "联系某个人、问一个问题、确认一个时段：LIA 会替你拨打一通真正的电话。在拨号之前，由你确认打给谁、为什么打。LIA 负责对话，然后在聊天里留下一份书面摘要，需要时还会附上一键跟进的操作。没有你的同意，LIA 绝不做出任何承诺：任何意外的费用或选项都会连同价格记下来，绝不擅自接受，由你来决定。报告还会写明这通电话花了多少钱。"
       },
       "telephony_callback": {
         "title": "LIA 打给你",
-        "description": "在你登记并通过朗读验证码确认过的号码上，LIA 无需确认卡片就能打电话给你，可以由你发起，也可以由一个例行任务或一张工单发起。在默认的 Live 模式下，你在通话中提出的每个请求，都会在你说话的同时被当作一条聊天消息处理，确认也包括在内。在 Live 直连模式下，她为你朗读日程、邮件或任务，不执行任何操作，之后你说的话会作为你自己的消息回到聊天里。选哪一种，在设置中由你决定。"
+        "description": "在你登记并通过朗读验证码确认过的号码上，LIA 无需确认卡片就能打电话给你，可以由你发起，也可以由一个例行任务或一张工单发起。在默认的 Live 模式下，你在通话中提出的每个请求，都会在你说话的同时被当作一条聊天消息处理，确认也包括在内。在 Live 直连模式下，LIA 为你朗读日程、邮件或任务，不执行任何操作，之后你说的话会作为你自己的消息回到聊天里。选哪一种，在设置中由你决定。"
       },
       "reminders_scheduling": {
         "title": "提醒与例程",
@@ -17876,7 +18861,7 @@
       },
       "memory": {
         "title": "情境记忆",
-        "description": "LIA 会保存你的偏好、人际关系和指示，记起与你的问题相关的内容，也可以查找交流过程中出现的话题。新的指示会立即置顶，不受自动修正和清理的影响。你可以修改它、取消置顶或删除它，也可以把导出的记忆重新导入。事实发生变化时，会保留上一个版本的带日期记录；重置聊天也会保留她长期学到的东西。"
+        "description": "LIA 会保存你的偏好、人际关系和指示，记起与你的问题相关的内容，也可以查找交流过程中出现的话题。你的指示在每次交流时都会被读取，永远不会淡去。已固定的记忆会长期保留：LIA 不会遗忘它，但仍会修正它、合并重复内容，并撤下不再成立的内容。未固定的记忆属于阶段性记忆：连续若干天（天数由你设定）没有被想起就会淡去，并且在一段时间内可以恢复；你也可以修改或删除记忆，还可以把导出的记忆重新导入。事实发生变化时，会保留上一个版本的带日期记录；重置聊天也会保留 LIA 长期学到的东西。"
       },
       "bookmarks": {
         "title": "收藏的回答",
@@ -17884,19 +18869,23 @@
       },
       "rich_responses": {
         "title": "丰富的可视化回答",
-        "description": "卡片、HTML、带卡片的 HTML 或 Markdown：收到的事实保持完整，展开详情无需调用模型。每张卡片随内容成形：邮件像信封，文件放进文件夹；卡片中的邮件、日程、联系人、任务或文件可在工具中打开。回复、转发或删除一封邮件，会准备一个与这封邮件及其所在邮箱精确对应的操作，并照常需要确认。MCP 服务器返回的列表和简单值会保留它提供的工具、方法或网址；天气图标符合实际天气状况，并随白天或夜晚变化。每个标签都要经过净化过滤。在清晰卡片、HTML 或 Markdown 中，找到的地点会先标在“位置”卡片上，再显示详情；交互地图要在你了解费用后由你启用。"
+        "description": "卡片、HTML、带卡片的 HTML 或 Markdown：收到的事实保持完整，展开细节无需再调用模型。每张卡片都呈现其内容的形态和质感：邮件的信纸、提醒的图钉、天气的天空，并可在工具中打开对应的邮件、日程、联系人、任务或文件。工具带来的图片、视频和地图会放在它们所说明的内容旁边，大小由 LIA 决定，在任何屏幕上都是如此。回复、转发或删除邮件时，会准备一个与该邮件及其确切邮箱绑定的操作。每个标签都会经过净化过滤。"
       },
       "multichannel": {
-        "title": "网页、Telegram 与推送",
-        "description": "不论哪个渠道，都是同一个 LIA：浏览器、Android 和 iOS 应用、Telegram（文字和语音消息都可以，用一个简单的代码绑定），以及你手机上的推送通知。外部渠道不是打了折扣的版本：记忆、日记、个性和情绪状态在那里同样生效，你的对话随处跟着你。连电话也一样：LIA 打给你，你说的话会回到聊天里。"
+        "title": "网页、Telegram、推送和你的设备",
+        "description": "无论哪个渠道，都是同一个 LIA：浏览器、Android 和 iOS 应用、Telegram（文字或语音消息，通过一个简单的代码绑定）、手机上的推送通知，以及你自己的设备，例如 Siri 快捷指令或 ESP32，以纯文本交流。外部渠道不是缩水版：记忆、日志、个性和情绪状态在那里同样适用，你的对话也会随你到处延续。甚至电话也是如此：LIA 给你打电话，你说的话会回到聊天中。"
+      },
+      "external_access": {
+        "title": "你的设备与 LIA 对话",
+        "description": "Siri 快捷指令、Android 自动化、带按钮的 ESP32、你网站的服务器：每一个都能通过 REST API 向 LIA 发送消息，并以纯文本读取回答。每台设备都有自己的密钥：只读、标准或完全，还可为小屏幕或语音提供简洁回答；密钥随时可以撤销，调用次数有上限并计入你的账号。这一轮对话属于你，在你的主对话中进行，遵循你的额度上限。"
       },
       "personalities": {
-        "title": "14 种性格",
-        "description": "教授、朋友、哲学家、愤世者、网红、热情派、诗人、教练，还有更多：选择最像你的语气，LIA 会据此调整每一次回答。个性改变的是她说话的方式，绝不改变她被允许做的事。个性也主导她的声音，无论在 Live 中还是打电话给你时，而打给他人的电话始终保持礼貌；每种个性都以相同的语体存在于界面的六种语言中。"
+        "title": "15 种性格",
+        "description": "教授、朋友、哲学家、愤世者、网红、热情派、JARVIS、叛逆者，还有更多：选择最像你的语气，LIA 会据此调整每一次回答。个性改变的是说话的方式，绝不改变 LIA 被允许做的事。个性也主导声音，无论在 Live 中还是打电话给你时，而打给他人的电话始终保持礼貌；每种个性都以相同的语体存在于界面的六种语言中。"
       },
       "psyche": {
         "title": "鲜活的情感智能",
-        "description": "交流会随情境调整：LIA 根据自己的个性以及一个情绪和情感模型，调整用词、节奏和幽默感。这种表达行为是模拟出来的，并不是人类的真实感受。根据已启用的语音能力，她的语调也可以在设定的范围内跟随这种语气。你得到的是一种个性化的陪伴，而执行操作的权限保持不变。她还会依据证据了解自己在哪些方面可靠（她的回答确认了什么、你觉得什么有用），缺少这些证据时，她会先核实或者提问。"
+        "description": "交流会随情境调整：LIA 根据自己的个性以及一个情绪和情感模型，调整用词、节奏和幽默感。这种表达行为是模拟出来的，并不是人类的真实感受。根据已启用的语音能力，语调也可以在设定的范围内跟随这种语气。你得到的是一种个性化的陪伴，而执行操作的权限保持不变。LIA 还会依据证据了解自己在哪些方面可靠（给出的回答确认了什么、你觉得什么有用），缺少这些证据时，会先核实或者提问。"
       },
       "mood_face": {
         "title": "一张活生生的脸",
@@ -17904,7 +18893,11 @@
       },
       "mcp": {
         "title": "可扩展（MCP）",
-        "description": "从已知服务器的图库中添加一个服务器，表单已经填好，也可以连接你自己的。对于 MCP，你可以按账户、服务器和工具设置确认规则。行为概览会在修改前解释实际生效的规则。只要一个工具需要批准，专用代理便会在任务前询问；这次批准涵盖该任务中的调用。工具声明变化时，“从不询问”会暂停。聊天只能加强这些保护，减少确认只能在设置中操作。例行任务可以使用你在其表单中明确预先批准的服务器。"
+        "description": "从已知服务器的图库中添加一个服务器，表单已经填好，也可以连接你自己的，并能单独关闭它的任何一个工具。你可以按账户、服务器和工具设置确认规则，行为概览会在修改前解释实际生效的规则。只要一个工具需要批准，专用代理便会在任务前询问。工具声明变化时，“从不询问”会暂停，服务器的工具发生变化时 LIA 也会告诉你。聊天只能加强这些保护，减少确认只能在设置中操作。"
+      },
+      "composio": {
+        "title": "2,000 多款应用（Composio）",
+        "description": "用你自己的 Composio 密钥，不离开 LIA 就能浏览它的目录：Slack、Jira、HubSpot、Salesforce、Shopify、Figma、YouTube，以及数百款其他应用。每个接入的应用都会成为你的一个 MCP 服务器：你在 Composio 的页面上授权，选择它的工具，并可随时关闭其中任何一个。LIA 行动前会先征求你的同意，在 Composio 为你创建的内容会随你的账号一起消失。"
       },
       "mcp_apps": {
         "title": "交互式 MCP Apps",
@@ -17912,19 +18905,27 @@
       },
       "excalidraw": {
         "title": "示意图与图表",
-        "description": "描述一个架构、一个工作流或一张组织结构图：LIA 会直接在对话中画出 Excalidraw 图示。她分两步来做：先确定意图（组件、连接和布局），再生成每个形状和每条箭头，并借助一份格式备忘来保持精确。画图请求会直接交给合适的工具，不会临时拼一张卡片，也不需要去别处打开文件：图就出现在你提出请求的地方。"
+        "description": "描述一个架构、一个工作流或一张组织结构图：LIA 会直接在对话中画出 Excalidraw 图示。整个过程分两步：先确定意图（组件、连接和布局），再生成每个形状和每条箭头，并借助一份格式备忘来保持精确。画图请求会直接交给合适的工具，不会临时拼一张卡片，也不需要去别处打开文件：图就出现在你提出请求的地方。"
       },
       "attachments": {
         "title": "照片与附件",
-        "description": "用 📎 按钮、拖放，或用 Ctrl+V 粘贴截图，给消息附上照片和文档（PDF、Word、Excel、PowerPoint 等）：图片会先在你的浏览器里压缩，再发出去。「+」还会列出你知识空间里的每份文档，即使空间已暂停，也能作为副本附到这条消息中。视觉模型读取图片，文档的文字会被提取出来，LIA 根据它们的内容进行推理。你让她读邮件的附件时，她也会读。她生成的文件有自己的图库，每张卡片都会显示文件保留到何时，或者显示你已选择保留它。重置一段对话会移除你在其中发送的内容，但绝不会移除她生成的文件。"
+        "description": "用 📎 按钮、拖放，或用 Ctrl+V 粘贴截图，给消息附上照片和文档（PDF、Word、Excel、PowerPoint 等）：图片会先在你的浏览器里压缩，再发出去。「+」还会列出你知识空间里的每份文档，即使空间已暂停，也能作为副本附到这条消息中。视觉模型读取图片，文档的文字会被提取出来，LIA 根据它们的内容进行推理。你要求时，LIA 也会读邮件的附件。生成的文件有自己的图库，每张卡片都会显示文件保留到何时，或者显示你已选择保留它。重置一段对话会移除你在其中发送的内容，但绝不会移除 LIA 生成的文件。"
       },
       "languages": {
         "title": "多语言",
-        "description": "界面、帮助、指南、个性和纪要模板都有六种语言：法语、英语、德语、西班牙语、意大利语和中文。LIA 能轻松读懂用其他语言写的邮件或网页，并用你的语言回答你，文字和语音都一样。语言只需选一次：通知、简报、纪要和她撰写的文档都会跟着它走，无需重新配置。"
+        "description": "界面、帮助、指南、个性和纪要模板都有六种语言：法语、英语、德语、西班牙语、意大利语和中文。LIA 能轻松读懂用其他语言写的邮件或网页，并用你的语言回答你，文字和语音都一样。语言只需选一次：通知、简报、纪要和 LIA 撰写的文档都会跟着它走，无需重新配置。"
       },
       "control": {
         "title": "控制权在你手里",
-        "description": "LIA 会展示准备征求你批准的原生操作：你可以查看草稿、修改或拒绝。多个草稿会依次呈现。对于 MCP，账户、服务器和工具的选择决定何时询问；设置中可查看其效果。回答下方的报告会列明实际执行了什么。"
+        "description": "LIA 会展示准备征求你批准的原生操作：你可以查看草稿、在有意义的地方修改，或拒绝。多个草稿会依次呈现。对于你反复进行的操作，“不再询问”可以按操作、按对象免除 LIA 的询问。对于 MCP，账户、服务器和工具的选择决定何时询问。回答下方的报告会列明实际执行了什么。"
+      },
+      "act_authorizations": {
+        "title": "“不再询问”",
+        "description": "反复的操作每次都要确认，觉得烦？在邮件、短信、电话、日程、任务、联系人、例行任务或提醒的卡片上，免除 LIA 对该操作和该对象（一个人、一个地址、一个网站）的询问。你也可以直接写在消息里：LIA 理解的是你句子的意思，绝不是关键词列表。每一项被免除询问的操作都会留在登记册中，在 设置 › 授权 中一键即可撤销。"
+      },
+      "vault": {
+        "title": "你的登录信息保险箱",
+        "description": "在 设置 › 保险箱 中保存 LIA 可以用来为你登录的网站、用户名和密码：加密封存，并随账号一并删除；密码不再显示，导出你的数据时也不会包含。当任务到达该网站时，由服务器输入登录信息，且只在这个网站上，须经你确认或获得你的授权：绝不由模型代劳。身份验证器密钥会生成六位验证码，只填入页面为它准备的输入框。"
       },
       "privacy": {
         "title": "数据受保护",
@@ -17952,11 +18953,11 @@
       },
       "sub_agents": {
         "title": "子代理",
-        "description": "面对深入研究、交叉比对多个来源的分析或专家级综述，LIA 会把工作交给临时的专业助手，它们各自从一个角度并行推进，然后由她统筹并综合它们的结果。每个子代理都在有限的循环中工作，只能使用明确许可的工具，并有自己的预算，因此委派绝不会失控。每次委派都会记入你的登记簿，就像 LIA 的任何操作一样。"
+        "description": "面对深入研究、交叉比对多个来源的分析或专家级综述，LIA 会把工作交给临时的专业助手，让它们各自从一个角度并行推进，自己再统筹并综合它们的结果。每个子代理都在有限的循环中工作，只能使用明确许可的工具，并有自己的预算，因此委派绝不会失控。每次委派都会记入你的登记簿，就像 LIA 的任何操作一样。"
       },
       "rag_spaces": {
         "title": "知识空间",
-        "description": "导入 20 种以上格式的文档（PDF、DOCX、PPTX、XLSX、HTML、EPUB……），或者同步你的 Google Drive 或 OneDrive 文件夹，包括子文件夹：超过一定阈值时，在任何操作开始之前，会先显示要索引的确切文件数。LIA 提取、切分并索引文本，再通过语义和关键词相结合的搜索来充实回答，并引用她读过的内容。你的会议纪要和收藏的回答各有自己的空间。她读不了的文档，比如扫描版 PDF，会被标出来，并说明如何补救。你可以随时关闭或删除一个空间，没有你的操作，什么都不会被索引。"
+        "description": "导入 20 种以上格式的文档（PDF、DOCX、PPTX、XLSX、HTML、EPUB……），或者同步你的 Google Drive 或 OneDrive 文件夹，包括子文件夹：超过一定阈值时，在任何操作开始之前，会先显示要索引的确切文件数。LIA 提取、切分并索引文本，再通过语义和关键词相结合的搜索来充实回答，并引用读过的内容。你的会议纪要和收藏的回答各有自己的空间。LIA 读不了的文档，比如扫描版 PDF，会被标出来，并说明如何补救。你可以随时关闭或删除一个空间，没有你的操作，什么都不会被索引。"
       },
       "mail_label_spaces": {
         "title": "跟随 Gmail 标签的空间",
@@ -17964,11 +18965,11 @@
       },
       "browser_control": {
         "title": "浏览器控制",
-        "description": "用于任何 API 都够不到的地方：在购物网站上找商品、填写表单、从用 JavaScript 构建的页面中提取数据。LIA 像你一样使用网站，每次操作后都会重新检查页面，你可以通过对话中显示的截图实时跟着她浏览。在购买流程中，她会停在登录或付款这一步，并告诉你进行到了哪里：她从不输入账号凭据，也从不确认付款。所用的浏览器是系统自带的 Chromium，随系统一起更新。"
+        "description": "用于任何 API 都够不到的地方：在购物网站上搜索、预订、填写表单、从用 JavaScript 构建的页面中提取数据。LIA 像你一样使用网站，在一个只通过自己代理出网的隔离浏览器中进行，每次操作后都会重新检查页面。LIA 只在真正牵涉你的事情上询问：你的联系方式，或你在该网站上的账号；遇到登录或 CAPTCHA 时，会把控制权实时交给你，然后继续。服务器可以用你保险箱中的登录信息为你登录；你输入的内容既不会被记录，也不会展示给模型，而且绝不会输入银行卡号。"
       },
       "computed_answers": {
         "title": "算出来的，不是猜的",
-        "description": "一个百分比、距离某个日期还有几天、250 美元合多少欧元、几段时长相加：AI 给出的回答看似合理，其实是错的，而且不会提醒你。LIA 在两种模式下都把这类计算交给工具（精确的十进制运算、基于真实时刻计算的日期、附带日期的欧洲央行汇率）。其余的计算，在 ReAct 模式下，她会写几行 Python，在一个上锁的沙箱里运行：这是一个一次性容器，没有数据库，只通过唯一的代理访问网络，你的密钥在容器之外完成替换。你得到的是一个可以核对的结果。"
+        "description": "一个百分比、距离某个日期还有几天、250 美元合多少欧元、几段时长相加：AI 给出的回答看似合理，其实是错的，而且不会提醒你。LIA 在两种模式下都把这类计算交给工具（精确的十进制运算、基于真实时刻计算的日期、附带日期的欧洲央行汇率）。其余的计算，在 ReAct 模式下，LIA 会写几行 Python，在一个上锁的沙箱里运行：这是一个一次性容器，没有数据库，只通过唯一的代理访问网络，你的密钥在容器之外完成替换。你得到的是一个可以核对的结果。"
       },
       "personal_crm": {
         "title": "个人 CRM",
@@ -17976,11 +18977,11 @@
       },
       "self_knowledge": {
         "title": "自我认知",
-        "description": "问她“你能用我的日程做什么？”或者“怎么开启语音模式？”：LIA 会根据自己的知识库回答，也就是帮助中心里的同一份 FAQ，每个版本都会更新，并使用你的语言。功能、配置、限制：她会说明自己能做什么、不做什么，而不是编一个让人安心的答案。"
+        "description": "问“你能用我的日程做什么？”或者“怎么开启语音模式？”：LIA 会根据自己的知识库回答，也就是帮助中心里的同一份 FAQ，每个版本都会更新，并使用你的语言。功能、配置、限制：LIA 会说明自己能做什么、不做什么，而不是编一个让人安心的答案。"
       },
       "journals": {
         "title": "个人日记",
-        "description": "一周又一周，LIA 会为自己从你身上学到的东西写日记：观察、需要遵守的规则、反复出现的模式、你画像中的特征。每一条都带有置信度，她会在下一轮根据你是确认还是反驳来重新评估。由此形成的画像是她对你的一种解读，取材于她保存的一切，从你的记忆到你收藏的回答；它注明来源，在 LIA 说话的每个地方陪伴着你。遇到相关话题时，她会查阅自己的日记。而你可以按主题阅读、修改它们，指出错误，或者重新启动整理。"
+        "description": "一周又一周，LIA 会为自己从你身上学到的东西写日记：观察、需要遵守的规则、反复出现的模式、你画像中的特征。每一条都带有置信度，下一轮会根据你是确认还是反驳来重新评估。由此形成的画像是对你的一种解读，取材于保存下来的一切，从你的记忆到你收藏的回答；它注明来源，在 LIA 说话的每个地方陪伴着你。遇到相关话题时，LIA 会查阅自己的日记。而你可以按主题阅读、修改它们，指出错误，或者重新启动整理。"
       },
       "responsive": {
         "title": "PWA 与响应式设计",
@@ -17996,15 +18997,15 @@
       },
       "image_generation": {
         "title": "AI 图像生成",
-        "description": "描述一张图片，LIA 就会生成它；附上一张照片，她会按你的话来修改。她使用 OpenAI 的 GPT Image、Qwen Image 3.0 或 Google 的 Gemini Nano Banana 2.1，取决于管理员选择的模型。每个模型都会声明自己能做什么，你的偏好会随之调整，但绝不会换成更贵的选项。每张图片的费用都会显示。如果你愿意，你的描述会按照服务商的建议加以丰富，引号中的文字则逐字保留。你的图库让每张图片都触手可及：你要看时，LIA 会再次展示它，你也可以一键把它分享给一位联系人。"
+        "description": "描述一张图片，LIA 就会生成它；附上一张照片，就会按你的话来修改。LIA 使用 OpenAI 的 GPT Image、Qwen Image 3.0 或 Google 的 Gemini Nano Banana 2.1，取决于管理员选择的模型。每个模型都会声明自己能做什么，你的偏好会随之调整，但绝不会换成更贵的选项。每张图片的费用都会显示。如果你愿意，你的描述会按照服务商的建议加以丰富，引号中的文字则逐字保留。你的图库让每张图片都触手可及：你要看时，LIA 会再次展示它，你也可以一键把它分享给一位联系人。"
       },
       "document_generation": {
         "title": "AI 文档生成",
         "description": "LIA 把你资料中的信息转成 CSV 文件、Excel 表格、Word 报告、PowerPoint 演示文稿或 PDF。先由一个模型用你的语言撰写内容，再由本地引擎生成文件，不经过外部转换服务。电子表格带有会重新计算的公式、合计和原生图表；演示文稿带有关键数字和可编辑的图表；报告带有封面和引用的来源。是否添加插图由你在设置中决定，每张插图都计入你的费用。你可以在对话中找到结果，审阅、下载或分享。根据已启用的能力，同一个请求里可以先做研究，再生成文档。"
       },
       "devops_cli": {
-        "title": "DevOps CLI（管理员）",
-        "description": "仅限管理员：借助集成在 API 容器中、能看到整个平台的 Claude Code CLI，用自然语言诊断和管理你的服务器（Docker 日志、容器的健康状况和资源、磁盘空间、数据库、重启某个服务）。你作为运维者提出的问题，会得到有理有据的回答，并附上实际执行的命令，无需打开终端，也不用离开 LIA。它使用管理员设定的模型和推理力度，并持有自己的访问令牌。"
+        "title": "通过 Claude CLI 运维（管理员）",
+        "description": "仅限管理员：在聊天中，LIA 可以无需卡片地检查你的服务器（日志、容器健康状况、磁盘、数据库），或在一张列出确切命令的卡片之后在服务器上执行操作；这依靠安装在主机上、由一套工具包加以约束的 Claude CLI 完成：绝不做任何破坏性操作。每次执行在开始前登记，并以其结论结束；它的报告显示在卡片下方，即使重启后也不会丢失，设置 › 管理 › 运维 会跟踪每台主机、它的自检和执行日志。"
       },
       "briefing": {
         "title": "每日简报",
@@ -18032,7 +19033,7 @@
       },
       "meetings": {
         "title": "录下会议，收到纪要",
-        "description": "点一下顶栏的按钮，或者在手机上点菜单项，你的设备就开始录制会议。你继续使用 LIA 的同时，一条横幅会在每个页面跟着你。停止录制后，她会转写全部内容，并按你选择的格式撰写纪要。你可以在聊天里阅读纪要、下载 PDF、通过邮件接收，几周后还能就它向她提问，或者通过搜索完整文档找回一项决定。没有任何编造：缺失的地方会标出来，没有说出名字的发言人保持未具名，费用写在旁边。会议已经用手机或录音笔录好了？导入 WAV、MP3 或 M4A 文件，它会以同样的方式变成一场带纪要的会议。"
+        "description": "点一下顶栏的按钮，或者在手机上点菜单项，你的设备就开始录制会议。你继续使用 LIA 的同时，一条横幅会在每个页面跟着你。停止录制后，LIA 会转写全部内容，并按你选择的格式撰写纪要。你可以在聊天里阅读纪要、下载 PDF、通过邮件接收，几周后还能就它提问，或者通过搜索完整文档找回一项决定。没有任何编造：缺失的地方会标出来，没有说出名字的发言人保持未具名，费用写在旁边。会议已经用手机或录音笔录好了？导入 WAV、MP3 或 M4A 文件，它会以同样的方式变成一场带纪要的会议。"
       },
       "meeting_templates": {
         "title": "三十种纪要模板",
@@ -18044,11 +19045,11 @@
       },
       "workboard_delegation": {
         "title": "把工单交给 LIA",
-        "description": "把工单交给她：她接手后，以 Pipeline、ReAct 或自动模式完成工作（在工单上选择），评论她的发现，再把结果交给你审核。遇到自己无法独立完成的事，她既不放弃，也不替你做决定：她会在工单上提问，并展示她接下来打算做什么，你用一条评论就能回答：同意、不同意，或者需要改什么。对于逾期或一直搁置的事项，她会跟进，并指出真正在等什么。"
+        "description": "把工单交给 LIA：接手后，以 Pipeline、ReAct 或自动模式完成工作（在工单上选择），评论自己的发现，再把结果交给你审核。遇到自己无法独立完成的事，LIA 既不放弃，也不替你做决定：会在工单上提问，并展示接下来打算做什么，你用一条评论就能回答：同意、不同意，或者需要改什么。对于逾期或一直搁置的事项，LIA 会跟进，并指出真正在等什么。"
       },
       "live_voice": {
-        "title": "用你自己的密钥，与她实时对话",
-        "description": "在语音菜单里点一项，你就能和 LIA 实时交谈：她一边听一边回答，你可以打断她，字幕在对话上方的横条里滚动。实时模型由你自己连接：Gemini Live、GPT-Live，或你在 ElevenLabs 或 Fish Audio 的代理。语音负责对话，并把每个请求交给聊天，聊天会在你说话的同时处理它，包括确认和费用显示。直接会话让她可以为你朗读你的数据，而不执行任何操作。两种会话中，她都以你选择的个性说话；使用能看图的模型时，你打开摄像头后，她还能透过摄像头看到画面。一段静默会让会话进入待机：连接关闭，不产生任何费用，轻触一下就能唤醒。结束会话的始终是你。服务商收取的费用会显示出来，但绝不记录。"
+        "title": "用你自己的密钥，与 LIA 实时对话",
+        "description": "在语音菜单里点一项，你就能和 LIA 实时交谈：一边听你说一边回答，你可以随时打断，字幕在对话上方的横条里滚动。实时模型由你自己连接：Gemini Live、GPT-Live，或你在 ElevenLabs 或 Fish Audio 的代理。语音负责对话，并把每个请求交给聊天，聊天会在你说话的同时处理它，包括确认和费用显示。直接会话让 LIA 可以为你朗读你的数据，而不执行任何操作。两种会话中，LIA 都以你选择的个性说话；使用能看图的模型时，还能在你打开摄像头后透过摄像头看到画面。一段静默会让会话进入待机：连接关闭，不产生任何费用，轻触一下就能唤醒。结束会话的始终是你。服务商收取的费用会显示出来，但绝不记录。"
       },
       "chat_sync": {
         "title": "你的对话，处处同步",
@@ -18100,7 +19101,7 @@
       },
       "world_companion": {
         "title": "LIA 始终在附近",
-        "description": "叫 LIA 过来，让她跟着你或者四处走走，然后打开你和她的私人对话。她的菜单还能打开她的日志、心理状态和你的提醒。她的动画形象和走动都不使用任何模型，你们的交流沿用你账户上可用的语音和对话功能。"
+        "description": "叫 LIA 过来，跟着你或者四处走走都可以，然后打开你们的私人对话。菜单还能打开 LIA 的日志、心理状态和你的提醒。动画形象和走动都不使用任何模型，你们的交流沿用你账户上可用的语音和对话功能。"
       },
       "world_functions": {
         "title": "熟悉的功能，各有其所",
@@ -18160,7 +19161,7 @@
       },
       "tools_contacts": {
         "title": "联系人：名片和最近往来",
-        "description": "在 Google、Outlook 或 iCloud 上搜索、按分组筛选并编辑名片：照片、地址、号码、分组，以及导入或导出 vCard。名片显示你们最近的往来：收到和发出的邮件、由任一方组织的会议，每一行都在对应工具中打开。使用 Google 时，通过邮件认识的联系人一键即可加入你的联系人。LIA 能根据一句话或一张名片写出新联系人，根据对方的邮件补全信息，每个值都附上写明它的邮件，并在你同意后拨打其中一个号码；她拨出的电话和收到的短信也会出现在你们最近的往来中。"
+        "description": "在 Google、Outlook 或 iCloud 上搜索、按分组筛选并编辑名片：照片、地址、号码、分组，以及导入或导出 vCard。名片显示你们最近的往来：收到和发出的邮件、由任一方组织的会议，每一行都在对应工具中打开。使用 Google 时，通过邮件认识的联系人一键即可加入你的联系人。LIA 能根据一句话或一张名片写出新联系人，根据对方的邮件补全信息，每个值都附上写明它的邮件，并在你同意后拨打其中一个号码；拨出的电话和收到的短信也会出现在你们最近的往来中。"
       },
       "tools_files": {
         "title": "文件：你的云盘，在页面内阅读",
@@ -18277,7 +19278,7 @@
       },
       "example6": {
         "query": "打电话给诊所，问周四有没有空位",
-        "description": "你批准她打给谁、为了什么；她致电、拿到时段，并连同书面摘要写进你的日历。"
+        "description": "你批准打给谁、为了什么；LIA 致电、拿到时段，并连同书面摘要写进你的日历。"
       }
     },
     "security": {
@@ -18291,7 +19292,7 @@
       },
       "bff": {
         "title": "安全架构",
-        "description": "一个专用后端（BFF 模式），配合 HTTP-only Cookie 和 Redis 会话：连接器的 OAuth 令牌绝不会暴露给浏览器。支持通行密钥和 TOTP 第二因素，部分敏感的账户操作（比如管理第二因素或导出）需要重新认证。严格的 CSP、覆盖 OWASP Top 10，第三方代码在一次性容器中运行，没有套接字，除允许的主机外保持离线。LIA 写的页面运行在没有来源的框架中，其策略不指定任何主机。Google 登录证明的是一个邮箱地址，绝不是一项权利：它既不能激活账户，也不能解封账户。LIA 读取的每个网页都从经过验证的地址获取，每次重定向都重新验证，因此没有任何网页能把她引向内部网络。一个探测未知地址或接连登录失败的客户端，会被服务器的所有工作进程同时暂时封禁。"
+        "description": "一个专用后端（BFF 模式），配合 HTTP-only Cookie 和 Redis 会话：连接器的 OAuth 令牌绝不会暴露给浏览器。支持通行密钥和 TOTP 第二因素，部分敏感的账户操作（比如管理第二因素或导出）需要重新认证。严格的 CSP、覆盖 OWASP Top 10，第三方代码在一次性容器中运行，没有套接字，除允许的主机外保持离线。LIA 写的页面运行在没有来源的框架中，其策略不指定任何主机。Google 登录证明的是一个邮箱地址，绝不是一项权利：它既不能激活账户，也不能解封账户。LIA 读取的每个网页都从经过验证的地址获取，每次重定向都重新验证，因此没有任何网页能把请求引向内部网络。一个探测未知地址或接连登录失败的客户端，会被服务器的所有工作进程同时暂时封禁。"
       },
       "encryption": {
         "title": "加密",
@@ -18311,7 +19312,7 @@
       },
       "standards": {
         "title": "法规参考与开放标准",
-        "note": "采用开放标准，而不是自制协议：LIA 说的语言，别的工具也能说；她承诺的东西，可以对照别人写的文本来核验。"
+        "note": "采用开放标准，而不是自制协议：LIA 说的语言，别的工具也能说；所承诺的东西，可以对照别人写的文本来核验。"
       }
     },
     "tech": {
@@ -18345,7 +19346,7 @@
       },
       "telephony": {
         "title": "电话中的 LIA",
-        "description": "LIA 可以打电话，也可以接电话：你说的话被转写成文字，生成回答，文字再变回语音，这一切都与聊天在同一段对话里。她能使用同样的能力（你的日程、联系人、提醒），需要确认的操作会当场口头询问，而不是悄悄执行。一通电话在你的登记簿里留下的记录，与一次文字交流相同：用语音做的事，和写下来的事一样要记账。"
+        "description": "LIA 可以打电话，也可以接电话：你说的话被转写成文字，生成回答，文字再变回语音，这一切都与聊天在同一段对话里。LIA 能使用同样的能力（你的日程、联系人、提醒），需要确认的操作会当场口头询问，而不是悄悄执行。一通电话在你的登记簿里留下的记录，与一次文字交流相同：用语音做的事，和写下来的事一样要记账。"
       },
       "rich_skills": {
         "title": "带框架和图像的 Skills",
@@ -18595,11 +19596,11 @@
         "b1_t": "会前：整理资料，准备关键问题。",
         "b1_d": "LIA 汇集文档、近期交流和会议决定，你到场已知要厘清什么。",
         "b2_t": "交流时：自然交谈，随时打断。",
-        "b2_d": "用你的 Gemini、OpenAI 或 ElevenLabs 密钥和她进行 Live 对话。可选的声音，以及语音能交给 LIA 处理的内容，因服务商而异。",
+        "b2_d": "用你的 Gemini、OpenAI 或 ElevenLabs 密钥和 LIA 进行 Live 对话。可选的声音，以及语音能交给 LIA 处理的内容，因服务商而异。",
         "b3_t": "会后：修订纪要，再分享。",
         "b3_d": "录制会议，核对决定和行动项，再分享 PDF。纪要完成索引后，你可以在对话中找到它。",
         "b4_t": "进行中：自然交谈，随时插话。",
-        "b4_d": "在 Live 中你和 LIA 可以同时说话，它使用你的 Gemini Live、OpenAI 或 ElevenLabs 密钥。语音交给 LIA 的请求，会经过她平常的处理引擎，带着她的上下文和控制机制。模型、声音以及语音能交出去的内容，因服务商而异。",
+        "b4_d": "在 Live 中你和 LIA 可以同时说话，它使用你的 Gemini Live、OpenAI 或 ElevenLabs 密钥。语音交给 LIA 的请求，会经过平常的处理引擎，带着上下文和控制机制。模型、声音以及语音能交出去的内容，因服务商而异。",
         "how": "42 个并行工作的智能体 · 用你自己的 Gemini、OpenAI、ElevenLabs 或 Fish Audio 密钥进行实时语音会话 · 六种语音引擎，包括 Fish Audio · 由 LIA 通过你的 ElevenLabs 连接器拨打的电话 · 浏览器控制 · Philips Hue · 按需生成图片和图表。",
         "catalog_hint": "{{count}} 项能力详情",
         "v_query": "「每个会议的前一天提醒我」",
@@ -18634,7 +19635,7 @@
         "s_day_b1": "9:00 团队同步",
         "s_day_b2": "11:30 客户",
         "s_day_b3": "18:30 运动",
-        "mechanism": "记忆帮助 LIA 理解你的请求，已连接的来源告诉她现在正在发生什么。简报和电台各有自己的设置，用来选择各自的来源。"
+        "mechanism": "LIA 借助记忆理解你的请求，借助已连接的来源了解现在正在发生什么。简报和电台各有自己的设置，用来选择各自的来源。"
       },
       "c3": {
         "bubble": "你等的回复到了。这是它给你的项目带来的变化。",
@@ -18693,7 +19694,7 @@
         "v_forge": "技能「预算追踪」组装中",
         "v_forge_sub": "代码生成 · 沙箱 · 安装",
         "v_docs": "你的文档（contract.pdf、Drive 文件夹…）——已索引，在回答中被引用",
-        "mechanism": "知识空间既能按含义、也能按字词找到段落。专业助手可以只读地探索多条线索，再由 LIA 汇总它们的结果，形成交付成果。技能和插件则进一步扩展她能完成的事。"
+        "mechanism": "知识空间既能按含义、也能按字词找到段落。专业助手可以只读地探索多条线索，再由 LIA 汇总它们的结果，形成交付成果。技能和插件则进一步扩展 LIA 能完成的事。"
       },
       "c6": {
         "bubble": "两份日历，两个助手。一项尊重双方分享选择的提议。",
@@ -18722,7 +19723,7 @@
         "title": "走进 LIA 的世界。",
         "sub": "一座可以探索的房子，一个可以歇脚的花园，一些可以相聚的人。LIA 陪着你，你熟悉的功能离你的小屋只有几步之遥，而小屋仍是私密的。",
         "b1_t": "LIA 在你身边。",
-        "b1_d": "叫她过来，让她跟随你，无需离开世界就能打开私人对话。图书馆里有你的知识，会议室通往会议，多媒体室通往创作。",
+        "b1_d": "叫 LIA 过来跟随你，无需离开世界就能打开私人对话。图书馆里有你的知识，会议室通往会议，多媒体室通往创作。",
         "b2_t": "与日常同节奏的世界。",
         "b2_d": "昼夜跟随你的本地时间；LIA 已经知道近期天气时，雨、雪或放晴都照着它来呈现。从花园到餐厅，每个地方都有自己的环境声，音量由你选择。",
         "b3_t": "一起相聚，隐私仍属于你。",
@@ -18737,7 +19738,7 @@
         "b1_t": "每个工具，同一种用法。",
         "b1_d": "Gmail、Outlook 或 iCloud，Google Drive 或 OneDrive，Philips Hue：每个工具都作用于你连接的账户，换了服务商界面也一样。由 LIA 为你保管的短信和提醒也在其中。",
         "b2_t": "亲手操作时，没有 AI 介入。",
-        "b2_d": "你的操作直接发往你的数据所在之处，不消耗付费 token。不会写入 LIA 的记录、她的记忆或你的日志。",
+        "b2_d": "你的操作直接发往你的数据所在之处，不消耗付费 token。不会写入 LIA 的记录、记忆或你的日志。",
         "b3_t": "需要时，LIA 随时接手。",
         "b3_d": "黄色星星请 LIA 总结、撰写、翻译或填写表单：给出一份供你审阅的建议，显示费用，不在服务商处写入任何内容。“询问 LIA”会在聊天中打开当前内容，几乎所有操作都能在对话中提出，一旦涉及他人，都会先显示卡片让你确认。",
         "how": "每个工具一个界面，Google、Microsoft 和 Apple 通用 · Gmail、Outlook、iCloud · 你的短信，由 LIA 保管 · Google Tasks、Microsoft To Do · 提醒：亲手设置，或附在任意条目上 · Google Drive、OneDrive · Philips Hue · 跨工具搜索（Ctrl+K）· 页面内阅读 PDF 和 Word · 亲手操作不调用模型 · 黄色星星：点一下，得到一份建议。",
@@ -18778,9 +19779,9 @@
         "b1_t": "每场会议都留下纪要。",
         "b1_d": "从页眉开始录音，或导入一段录音：LIA 会转写内容，从三十种格式中选用合适的一种写成纪要，并存放在你能再次找到的地方。缺漏会被标明，绝不编造。",
         "b2_t": "你的工作，一张工单一张工单地推进。",
-        "b2_d": "每张工单都有负责人、优先级和历史记录。把它交给 LIA：她完成工作，需要你时在工单上提问，并把结果交给你确认。",
+        "b2_d": "每张工单都有负责人、优先级和历史记录。把它交给 LIA：接手后完成工作，需要你时在工单上提问，并把结果交给你确认。",
         "b3_t": "你的文档，随时可以作答。",
-        "b3_d": "导入二十多种格式的文件，关注一个 Drive 或 OneDrive 文件夹或一个 Gmail 标签：空间会保存你的文档、你的纪要和你保留的回答，LIA 会注明她读到的内容。",
+        "b3_d": "导入二十多种格式的文件，关注一个 Drive 或 OneDrive 文件夹或一个 Gmail 标签：空间会保存你的文档、你的纪要和你保留的回答，LIA 会注明读到的内容。",
         "b4_t": "LIA 提建议，你来决定。",
         "b4_d": "改写、校对、翻译或缩短：每条建议都以修订形式在文档中打开，绿色是 LIA 添加的内容，删除线是它去掉的内容。由你接受、修改或忽略。",
         "mechanism": "写作基于文档的已保存版本工作，在你接受之前不会写入任何内容：受保护的段落始终归你，Word 文档中只有 Word 才能重建的段落永远不会被改写。纪要遵循你选择的格式，遇到缺漏会标明而不是填补；交给 LIA 的工单会在工单上提问，而不是替你做决定；空间同时按含义和关键词检索。",
@@ -18841,7 +19842,7 @@
         "s3_time": "14:40",
         "s3_text": "你的例行任务发现了供应商的回复，并启动预定的跟进：把新方案和项目资料比较，为你总结差异。",
         "s4_time": "19:30",
-        "s4_text": "交给 LIA 的工单里有她的研究、结果，以及她需要你做的事。你接着往下做，不必从头开始。"
+        "s4_text": "交给 LIA 的工单里有研究、结果，以及需要你做的事。你接着往下做，不必从头开始。"
       },
       "family": {
         "s1_time": "07:00",
@@ -18849,7 +19850,7 @@
         "s2_time": "12:20",
         "s2_text": "「找个和 Marie 见面的时间。」在同一台服务器上，LIA 把你共享的空闲时间和她的空闲时间对照起来，准备一个提议。她的助手收到什么，由你决定。",
         "s3_time": "17:45",
-        "s3_text": "为周六做准备时，LIA 会找出你的偏好和可行的时段。你确认给餐厅打电话的目的，她带回结果，如果有需要你决定的选项，也一并带回。",
+        "s3_text": "为周六做准备时，LIA 会找出你的偏好和可行的时段。你确认给餐厅打电话的目的，LIA 带回结果，如果有需要你决定的选项，也一并带回。",
         "s4_time": "20:30",
         "s4_text": "「假期的事，我们之前是怎么定的？」LIA 把你导入的笔记和能找到的交流对照起来，再列出还需要拍板的事项。"
       },
@@ -18867,11 +19868,11 @@
         "s1_time": "08:00",
         "s1_text": "你打开用量和登记簿：预算花到了哪里，执行了哪些操作，查阅了哪些能力。你根据事实审视运行情况。",
         "s2_time": "11:00",
-        "s2_text": "「为什么会重启？」获得 DevOps 访问授权后，LIA 检查现有的证据，把她观察到的和她推测的分开，并说明要下结论还缺什么。",
+        "s2_text": "「为什么会重启？」获得 DevOps 访问授权后，LIA 检查现有的证据，把观察到的和推测的分开，并说明要下结论还缺什么。",
         "s3_time": "16:30",
         "s3_text": "根据观察到的用量，你在管理界面调整预算。限额作用于相关的调用，请求被拒绝时会说明资源何时恢复可用。",
         "s4_time": "18:00",
-        "s4_text": "你拿着用量导出和运维笔记，请她总结其中的差异。LIA 整理出一份说明，并指出缺少的信息。"
+        "s4_text": "你拿着用量导出和运维笔记，要求总结其中的差异。LIA 整理出一份说明，并指出缺少的信息。"
       }
     },
     "gallery": {
@@ -19218,6 +20219,10 @@
           "request": "我将 Telegram 关联到账户，并发送一条语音消息。",
           "result": "启用的渠道让你联系上你的助手及其上下文，并使用该渠道支持的确认方式。"
         },
+        "external_access": {
+          "request": "我为 iPhone 上的 Siri 快捷指令创建一个标准密钥。",
+          "result": "快捷指令把你的话发给 LIA，并以纯文本读出回答，就在你的主对话中。"
+        },
         "languages": {
           "request": "我选择法语作为界面和回复的语言。",
           "result": "界面和生成内容跟随你的语言，以所用模型的能力为限。"
@@ -19286,6 +20291,10 @@
           "request": "我开启会后跟进。",
           "result": "核实上下文和你是否有空后，跟进问题可能在预定时刻到来。"
         },
+        "notification_channels": {
+          "request": "我在设置中关闭兴趣的推送，但保留横幅。",
+          "result": "兴趣的新消息会在页眉下方等你查看，手机不会震动。"
+        },
         "proactive_discussions": {
           "request": "我允许 LIA 在晚上开启讨论。",
           "result": "关于某个计划的开放式问题可能在你设定的时段内出现，附带可见的理由和四种快捷回应。"
@@ -19327,7 +20336,7 @@
           "result": "若已配置电话服务，LIA 会以所选语音模式拨打你本人已验证的号码。"
         },
         "live_voice": {
-          "request": "我用自己的 Live 密钥和 LIA 交谈，请她准备今天的安排。",
+          "request": "我用自己的 Live 密钥跟 LIA 说，帮我准备今天的安排。",
           "result": "可与 LIA 同时说话；委托模式下，你的请求经聊天及其确认。"
         },
         "meetings": {
@@ -19378,6 +20387,10 @@
           "request": "我在设置中连接适合自己工具的 MCP 服务器。",
           "result": "该服务器的工具可以加入 LIA，在其权限和配置的范围内使用。"
         },
+        "composio": {
+          "request": "我用自己的 Composio 密钥，从目录中连接 Slack。",
+          "result": "Slack 成为你的一个 MCP 服务器；你选择它的工具，LIA 在行动前会先问你。"
+        },
         "rag_spaces": {
           "request": "我把资料导入一个空间，再询问其中的解约条款。",
           "result": "若空间和检索已启用，会找出有用的已索引段落及其来源。"
@@ -19392,7 +20405,7 @@
         },
         "browser_control": {
           "request": "打开这个公开网站，查找产品的规格。",
-          "result": "LIA 浏览时你可实时看截图；登录和付款不由她独自完成。"
+          "result": "LIA 浏览时你可实时看截图；登录和付款需要你参与。"
         },
         "computed_answers": {
           "request": "把 250 美元换算成欧元，并注明汇率日期。",
@@ -19405,6 +20418,14 @@
         "control": {
           "request": "准备这封给 Claire 的邮件，发送前让我查看草稿。",
           "result": "你核对收件人和内容，然后确认、修改或拒绝。"
+        },
+        "act_authorizations": {
+          "request": "在发给 Claire 的短信卡片上，我选择「不再询问…」。",
+          "result": "之后发给 Claire 的短信无需卡片即可发出；每一条都留在记录中，可在 设置 › 授权 中一键撤销。"
+        },
+        "vault": {
+          "request": "我在设置中把一个常用预订网站的登录信息存入保险箱。",
+          "result": "任务到达该网站时，服务器会在你确认后只在这个网站上为你登录；密码不再显示。"
         },
         "usage_limits": {
           "request": "作为管理员，我设置实例上限和某个账户的预算。",
@@ -19480,11 +20501,11 @@
         },
         "world_table": {
           "request": "我在咖啡馆的桌边坐下。",
-          "result": "LIA 会问是否要她打开你的仪表盘；你可以继续坐着，不会加载任何内容。"
+          "result": "LIA 会问是否要打开你的仪表盘；你可以继续坐着，不会加载任何内容。"
         },
         "world_companion": {
           "request": "我叫 LIA 过来，然后打开我们的对话。",
-          "result": "你的私人对话、她的日志、心理状态和你的提醒都触手可及。"
+          "result": "你的私人对话、LIA 的日志、心理状态和你的提醒都触手可及。"
         },
         "world_functions": {
           "request": "我去占卜室找我的例行任务。",
@@ -19654,7 +20675,7 @@
       "plan_body": "LIA 分配查找工作，并串联相互依赖的步骤。",
       "plan_gain": "让想法变成结果。",
       "verify_title": "核查找到的结果",
-      "verify_body": "她可以调整查找方式、更换来源，并指出仍未找到的信息。",
+      "verify_body": "LIA 可以调整查找方式、更换来源，并指出仍未找到的信息。",
       "verify_gain": "结论有据可查。",
       "control_title": "让行动清晰可见",
       "control_body": "提议、确认和结果，各自清楚呈现。",
@@ -19710,7 +20731,7 @@
         "body": "回答风格、兴趣、来源及 LIA 可找你的时段。"
       },
       "center_title": "比如，再次见到 Claire 之前……",
-      "center_body": "关系页面找出你和 Claire 最近的一次交流，以及仍未完成的承诺。在对话中，LIA 利用她可以访问的来源帮你准备这次会面，并且直奔重点，因为你更喜欢简洁的回答。",
+      "center_body": "关系页面找出你和 Claire 最近的一次交流，以及仍未完成的承诺。在对话中，LIA 利用可以访问的来源帮你准备这次会面，并且直奔重点，因为你更喜欢简洁的回答。",
       "respond": {
         "title": "当你提出请求",
         "body": "基于你的资料和 LIA 所找内容的总结。"
@@ -19740,8 +20761,8 @@
     },
     "home_feature_descriptions": {
       "meetings": "在应用中录制会议，选择纪要格式，再审阅由已配置引擎准备的结构化纪要。修正其中的决定和提到的任务，下载 PDF 来分享，或者通过邮件接收。LIA 应该会标出缺失的内容和无法归属的发言：你最好还是把纪要再审阅一遍。纪要被索引到你启用的知识中后，LIA 可以在对话中找到它，你也可以通过搜索完整文档找回一项决定。处理费用会显示出来，是否可用取决于实例的能力和服务。",
-      "live_voice": "和 LIA 在一场真正的对话中边说边想，你和她可以同时说话，使用你的 Gemini Live、OpenAI 或 ElevenLabs API 密钥。在委托模式下，你的请求会经过聊天引擎，带着它的上下文，并在执行前进行确认。直接模式只做获准的读取。两种模式下，声音都以你选择的个性说话。模型、声音、打断的方式，以及语音可以交给 LIA 的内容（包括并行交付），因服务商而异。可用性和费用取决于已配置的服务。",
-      "telephony": "配置好你的 ElevenLabs 电话连接器后，LIA 可以替你联系某人、问一个问题或约一个时段。通话前，你确认受话人、号码和目的，之后摘要会回到对话中。她收到的指示要求她不做任何意外支出，并把其他选项带回给你。决定下一步之前，请先看一遍结果。可用性和费用取决于已配置的服务。"
+      "live_voice": "和 LIA 在一场真正的对话中边说边想，你们可以同时说话，使用你的 Gemini Live、OpenAI 或 ElevenLabs API 密钥。在委托模式下，你的请求会经过聊天引擎，带着它的上下文，并在执行前进行确认。直接模式只做获准的读取。两种模式下，声音都以你选择的个性说话。模型、声音、打断的方式，以及语音可以交给 LIA 的内容（包括并行交付），因服务商而异。可用性和费用取决于已配置的服务。",
+      "telephony": "配置好你的 ElevenLabs 电话连接器后，LIA 可以替你联系某人、问一个问题或约一个时段。通话前，你确认受话人、号码和目的，之后摘要会回到对话中。LIA 收到的指示要求不做任何意外支出，并把其他选项带回给你。决定下一步之前，请先看一遍结果。可用性和费用取决于已配置的服务。"
     },
     "world_places": {
       "title": "这些场所里，有什么",
@@ -19769,7 +20790,7 @@
     "positioning": {
       "title": "不必再在三者之间取舍：能自主行动的助手、真正好用的工作空间，以及对你数字生活的掌控。",
       "market_agents": "个人 AI 助手有不同的路线。OpenClaw 和 Hermes Agent 等智能体擅长执行命令和自动化任务。它们的聊天、控制台和共享配置提供了很大自由，也需要你掌握相应的技术设置。",
-      "market_cloud": "Meta Muse 等面向大众的助手流畅易用。你可以查看它们的操作并接手，但数据仍存放在厂商的服务器上，托管环境也由厂商管理。",
+      "market_cloud": "Meta Muse、OpenAI dots 或 Claude Duet 等面向大众的助手流畅易用。你可以查看它们的操作并接手，但数据仍存放在厂商的服务器上，托管环境也由厂商管理。",
       "thesis_title": "LIA 把这两个世界结合起来，开创了属于自己的类别：一个从头到尾由你掌控的个人与家庭 AI 平台，安装在你选择的服务器上。",
       "thesis_body": "一个由 {{count}}+ 个模块组成的完整环境，采用自由的 AGPL 许可证：一个能替你行动的 AI，一套你亲手使用时完全不消耗 AI 的日常工具，以及专业级的安全护栏。",
       "stat_label": "个功能模块"
@@ -19780,7 +20801,7 @@
       "items": {
         "agentic": {
           "title": "AI 智能体的能力，毫不妥协",
-          "body": "LIA 有两种工作方式：按经过检查的计划一步步执行（Pipeline 模式），或在请求较开放时自己一次次尝试、探索（ReAct 模式）。和 OpenClaw、Hermes 一样，她也能真正动手：操控网页浏览器、在隔离空间里做精确计算、接入第三方工具（MCP 服务器及其应用），并通过技能和插件学习新本领，包括她为你编写、你一键安装的那些。"
+          "body": "LIA 有两种工作方式：按经过检查的计划一步步执行（Pipeline 模式），或在请求较开放时自己一次次尝试、探索（ReAct 模式）。和 OpenClaw、Hermes 一样，LIA 也能真正动手：操控网页浏览器、在隔离空间里做精确计算、接入第三方工具（MCP 服务器及其应用），并通过技能和插件学习新本领，包括自己为你编写、你一键安装的那些。"
         },
         "manual": {
           "title": "“手动 + AI”混合模式：只在你需要时才用 AI",
@@ -19788,11 +20809,11 @@
         },
         "family": {
           "title": "为全家打造的平台，有形象，也有 3D 世界",
-          "body": "助手不该只是开发者电脑上一个孤零零的程序。LIA 让你的家人和亲友共用同一台服务器：每个人都有自己的账户、自己的数据和自己的消费上限，你们可以自行选择分享的内容，并在账户之间建立连接。动态头像和一个可以一起探索的 3D 世界，让她变得生动起来。"
+          "body": "助手不该只是开发者电脑上一个孤零零的程序。LIA 让你的家人和亲友共用同一台服务器：每个人都有自己的账户、自己的数据和自己的消费上限，你们可以自行选择分享的内容，并在账户之间建立连接。动态头像和一个可以一起探索的 3D 世界，让 LIA 变得生动起来。"
         },
         "voice": {
           "title": "不止文字：实时语音、电话与媒体",
-          "body": "LIA 能和你实时交谈，就像真正的对话一样，你随时可以打断她（两种实时模式：Live 和 Live 直连）。她可以给你打电话，或在你确认后替你给别人打电话，保存你的短信存档，为你主持一档专属电台，还能生成图片。"
+          "body": "LIA 能和你实时交谈，就像真正的对话一样，你随时可以打断（两种实时模式：Live 和 Live 直连）。LIA 可以给你打电话，或在你确认后替你给别人打电话，保存你的短信存档，为你主持一档专属电台，还能生成图片。"
         },
         "governance": {
           "title": "专业级的治理、GDPR 与监控",
@@ -19802,7 +20823,7 @@
     },
     "comparison": {
       "title": "正面对比：为什么选择 LIA？",
-      "lede": "六个维度，三场对决：选一个与 LIA 比较的对手。",
+      "lede": "六个维度，五场对决：选一个与 LIA 比较的对手。",
       "contenders_label": "参与对比的助手",
       "view_label": "LIA 对比",
       "caption": "LIA 对比 {{name}}，逐项比较",
@@ -19823,7 +20844,13 @@
         "openclaw_multiplayer": "OpenClaw 多人模式",
         "muse_spaces": "Muse Spaces（Meta）",
         "muse_voice": "Muse 语音与头像（Meta）",
-        "muse_design": "Muse 的设计"
+        "muse_design": "Muse 的设计",
+        "muse_calls": "Muse 致电功能（Meta）",
+        "muse_confidential": "Muse 保密计算机（Meta）",
+        "dots_announcement": "OpenAI 发布 dots 的公告",
+        "dots_help": "dots 帮助文档（OpenAI）",
+        "duet_announcement": "Anthropic 的 Claude Duet",
+        "duet_help": "Claude Duet 帮助文档"
       },
       "contenders": {
         "lia": {
@@ -19845,6 +20872,16 @@
           "role": "马克的管家",
           "quote": "“彬彬有礼，开箱即用，住在扎克伯格叔叔家。”",
           "meter": "开箱即用……只要你接受由 Meta 托管"
+        },
+        "dots": {
+          "role": "在云端打工的吉祥物",
+          "quote": "“软软的，圆圆的，从不睡觉……在 OpenAI 的电脑上。”",
+          "meter": "胃口：全天候工作，受套餐每日额度限制"
+        },
+        "duet": {
+          "role": "抢先一步的搭档",
+          "quote": "“和你四手联弹……只是暂时不在欧洲。”",
+          "meter": "胃口：后台任务会占用你的每周额度"
         }
       },
       "rows": {
@@ -19854,7 +20891,7 @@
             "head": "两种工作方式，真正的工具",
             "b1": "按检查过的计划逐步执行，或自行探索",
             "b2": "操控浏览器，在隔离空间里精确计算",
-            "b3": "第三方工具（MCP）、技能和插件，包括她自己编写的",
+            "b3": "第三方工具（MCP）、技能和插件，包括 LIA 自己编写的",
             "punch": "像开发者的智能体一样强壮，又在关键时刻守规矩。"
           },
           "openclaw": {
@@ -19874,6 +20911,18 @@
             "b1": "浏览网页、填写表单，经你同意后购物",
             "b2": "独自推进耗时的任务",
             "punch": "用着流畅，托管环境由 Meta 掌管。"
+          },
+          "dots": {
+            "head": "OpenAI 云端的一台专属电脑",
+            "b1": "全天候在后台工作，浏览网页并安排任务",
+            "b2": "敏感操作先经审核，并遵守你的规则",
+            "punch": "不知疲倦，只要一切都经过 OpenAI。"
+          },
+          "duet": {
+            "head": "自己的电脑和浏览器",
+            "b1": "在后台工作：早间简报和例行任务",
+            "b2": "发送、付款或删除前先出示确认卡",
+            "punch": "它抢先一步……付款前仍会先问你。"
           }
         },
         "daily": {
@@ -19892,16 +20941,28 @@
             "punch": "为了挪个约会还得跟机器人聊天，久了会累。"
           },
           "hermes": {
-            "head": "终端、桌面应用或聊天软件",
-            "b1": "约二十款聊天软件，包括 Telegram 和 WhatsApp",
+            "head": "终端、桌面应用、网页应用或即时通讯",
+            "b1": "二十多款即时通讯应用，包括 Telegram 和 WhatsApp",
             "b2": "没有亲手管理邮件和日历的界面",
             "punch": "首先是为终端爱好者设计的。"
           },
           "muse": {
             "head": "聊天与定制空间",
-            "b1": "Muse 应用、网站或 WhatsApp",
+            "b1": "手机和 Mac 应用、网站或 WhatsApp",
             "b2": "Spaces 支持勾选、添加笔记和编辑",
             "punch": "实用的空间，依然由 Meta 托管。"
+          },
+          "dots": {
+            "head": "一切都经由 ChatGPT",
+            "b1": "ChatGPT 应用、Slack 或 Teams；短信功能处于测试阶段",
+            "b2": "超过 4,000 个应用，始终由智能体操作",
+            "punch": "就算只是归档三封邮件，也得 AI 出马。"
+          },
+          "duet": {
+            "head": "专属应用，覆盖手机、Mac 和网页",
+            "b1": "超过 15,000 个连接器和插件",
+            "b2": "一切由智能体完成，受套餐额度限制",
+            "punch": "装备齐全，但每个动作都在消耗你的套餐。"
           }
         },
         "family": {
@@ -19930,6 +20991,18 @@
             "b1": "富有表情的头像正向美国用户推出",
             "b2": "没有可以装在自己家的家庭空间",
             "punch": "每人一个 Muse，全都住在 Meta 家。"
+          },
+          "dots": {
+            "head": "每人一个 dot",
+            "b1": "按你喜好定制的头像，各有各的",
+            "b2": "没有家庭空间，也没有共享管理",
+            "punch": "每人一个，全都住在 OpenAI 家。"
+          },
+          "duet": {
+            "head": "每个账号一个 Duet",
+            "b1": "面向企业的团队套餐",
+            "b2": "没有家庭空间，也没有 3D 世界",
+            "punch": "二人搭档很完美，全家一起就差点意思。"
           }
         },
         "voice": {
@@ -19939,7 +21012,7 @@
             "b1": "两种实时语音模式",
             "b2": "经你确认后打电话，保存你的短信存档",
             "b3": "专属电台、图片和会议纪要",
-            "punch": "她和你聊天、替你打电话，还主持你的电台。"
+            "punch": "LIA 和你聊天、替你打电话，还主持你的电台。"
           },
           "openclaw": {
             "head": "实时语音，电话可选",
@@ -19949,15 +21022,27 @@
           },
           "hermes": {
             "head": "语音、短信和电话可选",
-            "b1": "在终端和 Discord 上语音对话",
+            "b1": "在终端、自家应用和 Discord 上进行语音对话",
             "b2": "通过技能收发短信、打电话，生成图片",
             "punch": "能说、能发短信、能打电话……就是早餐时没有电台。"
           },
           "muse": {
-            "head": "实时语音，没有电话",
-            "b1": "语音和头像正向美国用户推出",
-            "b2": "未宣布电话或电台功能",
-            "punch": "嗓音很好听，可惜没有电话线。"
+            "head": "实时语音，可致电商家",
+            "b1": "实时语音；头像先在美国推出",
+            "b2": "可致电美国商家（付费套餐），没有电台",
+            "punch": "它会打电话……为你在美国商家那里预订。"
+          },
+          "dots": {
+            "head": "应用内语音，不能打电话",
+            "b1": "可在对话中发起实时语音通话",
+            "b2": "不能给你打电话；它的号码只用于收发短信",
+            "punch": "它有号码……但只能发短信。"
+          },
+          "duet": {
+            "head": "语音消息，Mac 上可实时语音",
+            "b1": "在 Mac 上最长一小时的语音对话",
+            "b2": "不能打电话，也没有头像",
+            "punch": "写起来才华横溢，说起来比较安静。"
           }
         },
         "memory": {
@@ -19984,8 +21069,20 @@
           "muse": {
             "head": "控制周到，数据在 Meta",
             "b1": "发送或购买前征得同意，完整历史记录",
-            "b2": "数据和访问权限保存在 Meta 的电脑上",
+            "b2": "存放在 Meta 云端，可选保密计算机",
             "punch": "你保持掌控……在 Meta 的服务器上。"
+          },
+          "dots": {
+            "head": "与 ChatGPT 共享的记忆",
+            "b1": "购物前征得你同意，还可设定自己的规则",
+            "b2": "记忆既不能逐条查看，也不能逐条修改",
+            "punch": "它什么都记得……却不告诉你记了什么。"
+          },
+          "duet": {
+            "head": "可修改的记忆，数据存放在 Anthropic",
+            "b1": "可以纠正记忆，找回过去的对话",
+            "b2": "数据在 Anthropic 的服务器上处理和保存",
+            "punch": "记性像大象……只是住在 Anthropic 家。"
           }
         },
         "admin": {
@@ -20004,7 +21101,7 @@
             "punch": "一切都能衡量……只要你自己搭好仪表盘。"
           },
           "hermes": {
-            "head": "一个用于设置的仪表盘",
+            "head": "在它的网页应用里设置",
             "b1": "按会话显示用量和费用",
             "b2": "每个配置档案都可设置执行限制",
             "punch": "一个人玩很理想，全家用就有点紧。"
@@ -20014,9 +21111,48 @@
             "b1": "由 Meta 全程运营的服务",
             "b2": "你查看活动，Meta 管理基础设施",
             "punch": "你按下按钮，剩下的交给 Meta。"
+          },
+          "dots": {
+            "head": "面向企业的管理控制台",
+            "b1": "企业版提供清单、权限和审计日志",
+            "b2": "对你来说：每日额度，不显示费用",
+            "punch": "IT 部门很满意，家庭就没那么周到了。"
+          },
+          "duet": {
+            "head": "为团队而设，而非家庭",
+            "b1": "团队套餐所有者可进行管理",
+            "b2": "套餐额度限制，不显示每次交流的费用",
+            "punch": "你知道自己说多了，却永远不知道花了多少。"
           }
         }
       }
+    },
+    "integrations": {
+      "title": "它能对接你已经在用的服务",
+      "sub": "原生连接器照顾你的日常，开放的 MCP 标准接入任何兼容工具，再借助 Composio 连接 2,000 多款应用：LIA 就在你的数字生活所在之处工作，并且始终征得你的同意。",
+      "native": {
+        "title": "原生连接器",
+        "legend": "原生连接器",
+        "body": "你的 Google、Microsoft 365 和 iCloud 账号（邮件、日历、联系人、任务和文件）、你的 Philips Hue 灯光、网页搜索、语音和电影，都通过官方 API 接入，使用你的授权或你自己的密钥。AI 模型也由你选择，甚至可以是你家里的 Ollama。"
+      },
+      "mcp": {
+        "title": "开放的 MCP 标准",
+        "legend": "MCP 服务器",
+        "body": "添加任意 MCP 服务器，或从已知服务器目录中挑选。它们的交互式应用会显示在对话中，而且由你逐个工具决定 LIA 何时先征求你的同意再行动。"
+      },
+      "composio": {
+        "title": "Composio：2,000 多款应用",
+        "legend": "Composio",
+        "body": "用你自己的 Composio 密钥，不离开 LIA 就能浏览它的目录。每个接入的应用都会成为一个个人 MCP 服务器：你在 Composio 的页面上授权，选择它的工具，LIA 行动前会先征求你的同意。",
+        "stat_label": "款应用触手可及"
+      },
+      "devices": {
+        "title": "反过来也行：你的设备",
+        "body": "Siri 快捷指令、Android 自动化或 ESP32 都能用纯文本与 LIA 对话，每台设备都有自己的密钥，随时可以撤销。"
+      },
+      "standards_label": "开放标准",
+      "list_label": "{{family}}：服务示例",
+      "note": "具体取决于你的实例提供的功能和你连接的账号。文中提及的品牌归其各自所有者所有，出现于此并不代表任何合作关系。"
     }
   },
   "maps": {
@@ -20254,15 +21390,10 @@
   },
   "browser": {
     "navigate": "导航到页面",
-    "snapshot": "读取页面内容",
-    "click": "点击元素",
-    "fill": "填写表单字段",
-    "press_key": "按键",
     "screenshot": {
       "viewing": "正在查看页面",
-      "close": "关闭预览",
       "finalCard": "浏览器最终截图",
-      "label": "截图"
+      "alt": "LIA 正在浏览的页面截图"
     }
   },
   "journals": {
@@ -20270,7 +21401,7 @@
     "description": "助手的个人日记 — 反思、观察和学习",
     "enable": "启用个人日记",
     "consolidation": "定期整合",
-    "historyAnalysis": "分析对话历史",
+    "historyAnalysis": "读取交流记录",
     "higherCost": "更高成本",
     "sizeUsage": "空间使用",
     "lastCost": "上次干预",
@@ -20319,7 +21450,7 @@
     },
     "enableDescription": "助手将在对话后撰写反思笔记",
     "consolidationDescription": "助手定期审查和整理其笔记",
-    "historyDescription": "整合也会分析最近的对话",
+    "historyDescription": "整合时也会回看最近几天说过的内容。交流记录关闭时，它什么都不读取。",
     "maxTotalChars": "日记最大容量",
     "maxTotalCharsDescription": "所有条目的最大总字符数。不能低于当前使用量。",
     "contextMaxChars": "提示注入预算",
@@ -20523,7 +21654,7 @@
       "proactive-notifications": {
         "title": "当 LIA 主动开口：有用的通知，不打扰你",
         "excerpt": "LIA 可以主动提醒你：赴约前会下雨，该出发了，有一封邮件在等你。下面说说她如何决定开口，尤其是她什么时候保持沉默。",
-        "body": "<h2>问题所在</h2><p>一个总是等你提问的助手，会错过你没想到要问的事。你出门时正好下雨，下午 2 点的会议要开四十分钟车，一条重要的消息刚刚到达。反过来，一个什么都推送的应用，很快就会被你静音。我想要的 LIA 在有用时开口，其余时间保持安静。</p><h2>她如何决定</h2><p>在你开启之前，主动通知一直是关闭的，开关在「设置 › 功能 › 主动通知」。开启后，LIA 会定期从你允许她使用的来源中，汇集她能看到的你这一天的情况：你的日程、今天的邮件、你的任务、天气、你的兴趣、你的记忆、她的日记，以及根据你的管理员和你开启的内容，你的健康信号、短信、生日、进行中的承诺、赴约的出发时间、你的习惯或你的工作看板。</p><p>一个模型读取这些内容，只回答一个问题：现在有没有值得打扰你的事？大多数时候，答案是否定的。答案是肯定时，第二步才会撰写消息，用你选择的个性，用你的语言：「你下午 2 点有个约，雨大约 1 点半就到：早点出发，带上伞。」LIA 也会重读她最近的通知：已经提过的话题、活动或产品不会再出现，即使换了一个来源也一样。</p><h2>她什么时候保持沉默</h2><p>没有每日配额：起筛选作用的是决策本身，有些日子 LIA 一条也不发。保护措施针对的是时机。</p><ul><li><strong>你的时段</strong>：你设定的一天中的一个时间窗口，按你的当地时间计算。</li><li><strong>间隔</strong>：两条通知之间的停顿，时长由管理员设定。</li><li><strong>你的活动</strong>：如果你刚刚在网页、应用或 Telegram 上给 LIA 发过消息，通知会等一等。</li><li><strong>你的会议</strong>：如果你的日程已连接，会议进行期间什么都不会发出，即使是由新邮件触发的消息也不会。</li><li><strong>你不在</strong>：如果你好几天没有打开 LIA，她会停止给你发消息，直到你回来。</li></ul><p>每个来源也有自己的开关。连接一个服务和被它打扰是两个独立的决定：你可以关闭与邮件相关的通知，同时仍然让 LIA 在你要求时读取邮件。</p><h2>即时反应</h2><p>定期巡查有一个局限：刚好在一次巡查之后发生的事，要等到下一次。当管理员开启这项能力后，一封被 Gmail 标为重要的邮件到达，或者一个临近的约会被别人修改，都会在几分钟内唤醒决策。这种唤醒只是提前了做决定的时间；你的时段、间隔和你对来源的选择仍然适用。</p><p>如果你的管理员开放了它，另一项能力会更进一步，那就是<strong>预期时刻</strong>：一场重要会议结束后不久，LIA 可能会问你进展如何。只有一个开放式问题，不带评判。会议信息在此之前会被重新读取，如果会议在此期间被取消或改期，就不会触发任何东西。</p><h2>在对话中，以及对话之外</h2><p>LIA 在交流过程中也会主动出手。处理完你的请求后，她可能会以只读方式自己核实一条相关的信息：你在准备周六出游，她会查看天气，并提醒你会下雨。</p><p>如果你允许，她还可以发起一次<strong>主动讨论</strong>：关心一个项目，鼓励你，向你提一个开放式问题。你可以选择她的时间、每天的上限、她能读取的来源，以及她可以考虑的敏感话题。涉及敏感话题的开场会保持私密：它的通知内容会被遮蔽，也不会通过任何外部渠道发出。</p><h2>你能看到什么，你能纠正什么</h2><p>通知通过你开启的渠道送达：推送、Telegram 或 ntfy 订阅；ntfy 默认只提示你打开 LIA，每条通知也会保留在对话中。每条通知都带有 👍 和 👎，你的反馈会指导之后的决策。近期通知的历史会显示发送了什么、使用了哪些来源，每次巡查也会连同它查阅的内容一起记入你的登记簿。</p><p>最后，有两个局限。如果你达到了管理员设定的使用配额，通知会暂停，直到配额更新。另外，当 LIA 提议发起一个你平常会做的请求时，那只是一个问题：没有你，她什么都不会执行。更多细节见<a href=\"/zh/how#proactivity\">主动性的技术说明</a>。</p><p>延伸阅读：<a href=\"/zh/blog/reminders-scheduling\">提醒和例程：把时机交给 LIA</a>；<a href=\"/zh/blog/personal-journals\">LIA 的日记：她从你身上学到什么，你又如何保持掌控</a>。</p>"
+        "body": "<h2>问题所在</h2><p>一个总是等你提问的助手，会错过你没想到要问的事。你出门时正好下雨，下午 2 点的会议要开四十分钟车，一条重要的消息刚刚到达。反过来，一个什么都推送的应用，很快就会被你静音。我想要的 LIA 在有用时开口，其余时间保持安静。</p><h2>她如何决定</h2><p>在你开启之前，主动通知一直是关闭的，开关在「设置 › 功能 › 主动通知」。开启后，LIA 会定期从你允许她使用的来源中，汇集她能看到的你这一天的情况：你的日程、今天的邮件、你的任务、天气、你的兴趣、你的记忆、她的日记，以及根据你的管理员和你开启的内容，你的健康信号、短信、生日、进行中的承诺、赴约的出发时间、你的习惯或你的工作看板。</p><p>一个模型读取这些内容，只回答一个问题：现在有没有值得打扰你的事？大多数时候，答案是否定的。答案是肯定时，第二步才会撰写消息，用你选择的个性，用你的语言：「你下午 2 点有个约，雨大约 1 点半就到：早点出发，带上伞。」LIA 也会重读她最近的通知：已经提过的话题、活动或产品不会再出现，即使换了一个来源也一样。</p><h2>她什么时候保持沉默</h2><p>没有每日配额：起筛选作用的是决策本身，有些日子 LIA 一条也不发。保护措施针对的是时机。</p><ul><li><strong>你的时段</strong>：你设定的一天中的一个时间窗口，按你的当地时间计算。</li><li><strong>间隔</strong>：两条通知之间的停顿，时长由管理员设定。</li><li><strong>你的活动</strong>：如果你刚刚在网页、应用或 Telegram 上给 LIA 发过消息，通知会等一等——出发提醒除外，它等不到对话结束。</li><li><strong>你的会议</strong>：如果你的日程已连接，会议进行期间什么都不会发出，即使是由新邮件触发的消息也不会。</li><li><strong>你不在</strong>：如果你好几天没有打开 LIA，她会停止给你发消息，直到你回来。</li></ul><p>每个来源也有自己的开关。连接一个服务和被它打扰是两个独立的决定：你可以关闭与邮件相关的通知，同时仍然让 LIA 在你要求时读取邮件。</p><h2>即时反应</h2><p>定期巡查有一个局限：刚好在一次巡查之后发生的事，要等到下一次。当管理员开启这项能力后，一封被 Gmail 标为重要的邮件到达，或者一个临近的约会被别人修改，都会在几分钟内唤醒决策。这种唤醒只是提前了做决定的时间；你的时段、间隔和你对来源的选择仍然适用。</p><p>如果你的管理员开放了它，另一项能力会更进一步，那就是<strong>预期时刻</strong>：一场重要会议结束后不久，LIA 可能会问你进展如何。只有一个开放式问题，不带评判。会议信息在此之前会被重新读取，如果会议在此期间被取消或改期，就不会触发任何东西。</p><h2>在对话中，以及对话之外</h2><p>LIA 在交流过程中也会主动出手。处理完你的请求后，她可能会以只读方式自己核实一条相关的信息：你在准备周六出游，她会查看天气，并提醒你会下雨。</p><p>如果你允许，她还可以发起一次<strong>主动讨论</strong>：关心一个项目，鼓励你，向你提一个开放式问题。你可以选择她的时间、每天的上限、她能读取的来源，以及她可以考虑的敏感话题。涉及敏感话题的开场会保持私密：它的通知内容会被遮蔽，也不会通过任何外部渠道发出。</p><h2>你能看到什么，你能纠正什么</h2><p>通知通过你开启的渠道送达：推送、Telegram 或 ntfy 订阅；ntfy 默认只提示你打开 LIA，每条通知也会保留在对话中。每条通知都带有 👍 和 👎，你的反馈会指导之后的决策。近期通知的历史会显示发送了什么、使用了哪些来源，每次巡查也会连同它查阅的内容一起记入你的登记簿。</p><p>最后，有两个局限。如果你达到了管理员设定的使用配额，通知会暂停，直到配额更新。另外，当 LIA 提议发起一个你平常会做的请求时，那只是一个问题：没有你，她什么都不会执行。更多细节见<a href=\"/zh/how#proactivity\">主动性的技术说明</a>。</p><p>延伸阅读：<a href=\"/zh/blog/reminders-scheduling\">提醒和例程：把时机交给 LIA</a>；<a href=\"/zh/blog/personal-journals\">LIA 的日记：她从你身上学到什么，你又如何保持掌控</a>。</p>"
       },
       "reminders-scheduling": {
         "title": "提醒和例程：把时机交给 LIA",
@@ -21183,7 +22314,7 @@
   "story": {
     "meta": {
       "title": "故事 — 指挥一个会写代码的AI | LIA",
-      "description": "我如何构建 LIA：约 100% 的代码由 AI 在我的指导下编写，104,901 个测试，400 份架构决策记录，技术审计得分 7.9/10。完整的经验复盘。"
+      "description": "我如何构建 LIA：约 100% 的代码由 AI 在我的指导下编写，116,459 个测试，418 份架构决策记录，技术审计得分 7.9/10。完整的经验复盘。"
     },
     "breadcrumb": "经验报告",
     "hero": {
@@ -21303,6 +22434,24 @@
       "no_results": "没有符合这些筛选条件的提醒。"
     }
   },
+  "notices": {
+    "region_one": "{{count}} 条未读通知",
+    "region_other": "{{count}} 条未读通知",
+    "sensitive": "私密内容——展开即可阅读",
+    "previous": "上一条通知",
+    "next": "下一条通知",
+    "position": "第 {{position}} 条，共 {{total}} 条",
+    "open": "打开",
+    "dismiss": "标为已读",
+    "dismiss_all": "全部标为已读",
+    "history": "所有通知",
+    "dismissed_remaining_one": "已标为已读。还剩 {{count}} 条通知。",
+    "dismissed_remaining_other": "已标为已读。还剩 {{count}} 条通知。",
+    "dismissed_last": "已标为已读。没有未读通知了。",
+    "dismissed_all": "所有通知均已标为已读。",
+    "dismiss_failed": "无法将该通知标为已读，请重试。",
+    "event_fallback": "通知"
+  },
   "provenance": {
     "title": "LIA 为什么这样认为？",
     "empty": "此结论没有记录任何来源信号。",
@@ -21355,6 +22504,7 @@
       "peers": "LIA 连接",
       "channels": "渠道",
       "ntfy": "ntfy 通知",
+      "external_access": "外部访问",
       "spaces": "Spaces",
       "journals": "日记",
       "skills": "技能",
@@ -21427,6 +22577,7 @@
       "psyche_description": "调整 LIA 语气的画像。关闭后关闭画像界面。",
       "channels": "外部渠道",
       "ntfy": "通过 ntfy 推送通知",
+      "external_access": "从你的设备访问（API）",
       "channels_description": "通过 Telegram 等渠道联系 LIA。关闭后关闭所有渠道绑定界面。",
       "open_loops": "未了事项",
       "open_loops_description": "LIA 跟踪的未完成事项。关闭后关闭未了事项界面。",
@@ -22528,6 +23679,11 @@
       "filter_label": "按状态筛选",
       "load_more": "加载更多",
       "loading": "正在加载操作记录",
+      "approval": {
+        "message_waiver": "未询问，如你所说：「{{words}}」",
+        "standing_authorization": "未询问：你的长期授权",
+        "external_key_authorization": "未询问：你的一个完全级别密钥"
+      },
       "source": {
         "scheduled": "计划操作",
         "subagent": "子代理",
@@ -22650,12 +23806,24 @@
         "revoke_lia_sms_ingestion_token": "已撤销短信令牌",
         "send_lia_email_share": "已通过电子邮件发送一个文件",
         "set_lia_discussion_context_use": "已排除或恢复讨论上下文中的一项内容",
+        "set_lia_discussion_context_use_restored": "已恢复讨论上下文中的一项内容",
+        "set_lia_discussion_context_use_excluded": "已排除讨论上下文中的一项内容",
         "set_lia_habit_status": "已修改一项习惯的状态",
         "set_lia_memory_pin": "已置顶或取消置顶一条记忆",
+        "set_lia_memory_pin_pinned": "已置顶一条记忆",
+        "set_lia_memory_pin_unpinned": "已取消置顶一条记忆",
         "set_lia_personal_mcp_server_enabled": "已启用或停用一个个人 MCP 服务器",
+        "set_lia_personal_mcp_server_enabled_enabled": "已启用一个个人 MCP 服务器",
+        "set_lia_personal_mcp_server_enabled_disabled": "已停用一个个人 MCP 服务器",
         "set_lia_relation_favorite": "已标记或取消标记一段常用关系",
+        "set_lia_relation_favorite_starred": "已标记一段常用关系",
+        "set_lia_relation_favorite_unstarred": "已取消标记一段常用关系",
         "set_lia_routine_state": "已启用或暂停一个例程",
+        "set_lia_routine_state_enabled": "已启用一个例程",
+        "set_lia_routine_state_paused": "已暂停一个例程",
         "set_lia_sms_sender_block": "已屏蔽或解除屏蔽一个短信发件人",
+        "set_lia_sms_sender_block_blocked": "已屏蔽一个短信发件人",
+        "set_lia_sms_sender_block_unblocked": "已解除屏蔽一个短信发件人",
         "share_lia_peer_image": "已与一个互联用户分享图片",
         "submit_lia_interest_feedback": "已对一个兴趣给出反馈",
         "submit_lia_journal_portrait_feedback": "已对画像给出反馈",
@@ -22665,8 +23833,12 @@
         "unlink_lia_knowledge_source": "已解除一个来源与知识空间的关联",
         "update_lia_assistant_preferences": "已修改助手偏好",
         "update_lia_channel_binding": "已启用或停用一个消息通道",
+        "update_lia_channel_binding_enabled": "已启用一个消息通道",
+        "update_lia_channel_binding_disabled": "已停用一个消息通道",
         "update_lia_connector_preferences": "已修改一个连接器的偏好",
-        "update_lia_generated_asset_retention": "已保留或释放一个生成的文件",
+        "update_lia_generated_asset_retention": "已更改生成文件的保留方式",
+        "update_lia_generated_asset_retention_kept": "已开始保留生成的文件",
+        "update_lia_generated_asset_retention_released": "已停止保留生成的文件",
         "update_lia_habit_settings": "已修改习惯设置",
         "update_lia_heartbeat_preferences": "已修改主动通知设置",
         "update_lia_home_location": "已修改住所地址",
@@ -22685,6 +23857,8 @@
         "update_lia_memory": "已修改一条记忆",
         "update_lia_open_loop": "已修改一项承诺",
         "update_lia_peer_block": "已屏蔽或解除屏蔽一个互联用户",
+        "update_lia_peer_block_blocked": "已屏蔽一个互联用户",
+        "update_lia_peer_block_unblocked": "已解除屏蔽一个互联用户",
         "update_lia_peer_settings": "已修改互联设置",
         "update_lia_peer_share": "已修改与一个互联用户共享的日历或任务",
         "update_lia_personal_mcp_server_settings": "已修改一个个人 MCP 服务器的设置",
@@ -22697,15 +23871,22 @@
         "update_lia_reminder": "已修改一个提醒",
         "update_lia_routine": "已修改一个例程",
         "update_lia_shared_mcp_preferences": "已启用或停用一个共享 MCP 服务器",
+        "update_lia_shared_mcp_preferences_enabled": "已启用一个共享 MCP 服务器",
+        "update_lia_shared_mcp_preferences_disabled": "已停用一个共享 MCP 服务器",
         "update_lia_skill_settings": "已修改一项技能的设置",
         "update_lia_sms_preferences": "已修改短信偏好",
         "update_lia_weather_alert_preferences": "已修改天气提醒设置",
         "update_lia_weather_alert_rule": "已修改一条天气提醒规则",
         "update_ticket": "已修改一张工单",
         "upload_lia_knowledge_document": "已向知识空间添加一份文档",
-        "sms_from_settings": "已在设置中对你的短信执行了操作"
+        "sms_from_settings": "已在设置中对你的短信执行了操作",
+        "update_lia_notification_preferences": "已修改通知设置",
+        "connect_lia_composio_toolkit": "已连接一个 Composio 应用",
+        "disconnect_lia_composio_toolkit": "已断开一个 Composio 应用",
+        "set_lia_composio_tools": "已选择一个 Composio 服务器的工具"
       },
       "draft": {
+        "browser_sign_in": "已登录 {{target}}",
         "contact": "已创建联系人「{{target}}」",
         "contact_delete": "已删除联系人「{{target}}」",
         "contact_update": "已修改联系人「{{target}}」",
@@ -22717,6 +23898,7 @@
         "email": "已向 {{recipient}} 发送邮件",
         "email_delete": "已删除邮件：{{target}}",
         "mailbox_draft_send": "已将草稿发送给{{recipient}}",
+        "browser_commitment": "已提交表单：「{{target}}」",
         "email_filter": "已创建邮件过滤器",
         "email_filter_delete": "已删除邮件过滤器",
         "email_forward": "已将邮件转发给 {{recipient}}",
@@ -23480,6 +24662,10 @@
   "moments": {
     "kind_event_followup": "会议结束后",
     "kind_event_followup_help": "重要会议结束后不久，LIA 会问你进行得怎么样。",
+    "kind_invitation_pending": "未回复的邀请",
+    "kind_invitation_pending_help": "在你尚未回复的邀请临近开始时，LIA 会提醒你，并可以替你发送回复。",
+    "kind_absence_return": "外出归来",
+    "kind_absence_return_help": "在日历上一段为期数天的时间结束、你回来的那一天，LIA 会欢迎你回来，并提出告诉你这期间收到了什么。",
     "requires_connector": "需要{{sources}}，该账户尚未连接。",
     "settings_title": "预期时刻",
     "settings_description": "LIA 可以在哪些时刻主动联系你。上方设置的时段仍然适用。"
@@ -23970,8 +25156,6 @@
     "ingestion": "接收新短信",
     "assistant": "助手访问权限",
     "assistant_hint": "允许 LIA 阅读短信以回答问题、生成摘要和主动通知。默认关闭。",
-    "push": "每条新短信立即推送",
-    "push_hint": "不受主动通知时段限制，全天推送。推送不含短信正文。请同时启用设备通知。",
     "filter_hint": "可识别的验证码、访问密钥及被屏蔽发件人的短信将在存储前排除。自动检测可能遗漏特殊密钥。其他短信（包括医疗和银行短信）会保留。",
     "retention": "保留至手动删除。删除会使托管导出失效，但无法撤回下载副本，也不会删除既有聊天和记忆。",
     "usage_one": "已收到 {{count}} 条短信",
@@ -24183,7 +25367,9 @@
       "counts_one": "过去 24 小时：共 {{count}} 条短信，其中 {{failed}} 条未交付，{{uncertain}} 条不确定。",
       "counts_other": "过去 24 小时：共 {{count}} 条短信，其中 {{failed}} 条未交付，{{uncertain}} 条不确定。",
       "security": "任何人只要能以你的邮箱的名义、以此代码为主题，向你的 iPhone 接收的地址发邮件，就能让你的 iPhone 发送短信：请对代码保密，如有疑虑请立即替换。"
-    }
+    },
+    "notifications_moved": "收到短信时的通知方式（推送、弹出提示、横幅）与其他事件一起设置：",
+    "notifications_link": "通知设置"
   },
   "discussions": {
     "details_title": "为什么发起这次对话？",
@@ -24197,8 +25383,6 @@
       "reset": "重置筛选",
       "all": "全部"
     },
-    "reply": "回复",
-    "reply_prefill": "关于你说的“{{text}}”：",
     "title": "主动讨论",
     "description": "LIA 会在合适的时候关心你的近况，发起贴近你生活的对话。",
     "search_keywords": "主动讨论 对话 上下文 关心 来源 清除 主动 开场 开启对话 时段 每日上限 暂停 敏感话题 避开话题 重建 排除 允许 删除 回应 为什么开场 最近讨论",
@@ -24315,7 +25499,12 @@
     "purge_hint": "所选条目及其已知派生信息将被移除。原始数据和禁用选择将保留。只有在你请求重建时，才会重新导入旧历史记录。",
     "purge_scope": "涉及的条目（包括依赖项）：{{count}}",
     "confirm_purge": "确认清除",
-    "load_error": "无法确认上一次操作。请重新加载设置后再试。",
+    "operation_unconfirmed": "无法确认上一次操作。请重新加载设置后再试。",
+    "settings_read_error": "无法读取设置。",
+    "context_read_error": "无法读取上下文。",
+    "history_read_error": "无法读取最近的讨论。",
+    "details_read_error": "无法读取发起这次对话的原因。",
+    "purge_scope_read_error": "无法统计清除将删除的内容。尚未删除任何内容。",
     "producer_off": "此实例的后台处理已停止。你仍然可以查看和修改上下文。",
     "budget_missing": "管理员需要先设置讨论支出上限，才能生成讨论消息。",
     "sources": {
@@ -25965,6 +27154,11 @@
           "group": "LIA 的建议",
           "reply": "回复",
           "reply_name": "回复 {{sender}}",
+          "file_label": "应用标签“{{name}}”",
+          "file_label_name": "为 {{sender}} 的邮件应用标签“{{name}}”",
+          "file_folder": "归入“{{name}}”",
+          "file_folder_name": "将 {{sender}} 的邮件归入“{{name}}”",
+          "filed_label": "已应用标签“{{name}}”",
           "event_create": "加入日历",
           "task_create": "创建任务",
           "reminder_create": "创建提醒",
@@ -28274,6 +29468,7 @@
       "previous": "上一页",
       "next": "下一页",
       "unsearchable": "等待翻译，暂未纳入文本检索：{{count}}。",
+      "untranslatable": "翻译失败，暂未纳入文本检索，可在文章中重试：{{count}}。",
       "language_pending": "正在准备你的语言版本。",
       "settings": "News 设置",
       "mark_all_read": "全部标为已读",

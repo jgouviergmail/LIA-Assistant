@@ -14,6 +14,11 @@
  *   Re-measured 2026-11-06: 38 manifests (`agent_count` of `catalogue_initialized`
  *   on dev).
  * - tools: tool manifests the running catalogue actually EXPOSES, not the count
+ *   Re-measured 2026-12-13 (v7.0.0): 377 native tool manifests and 42 agent
+ *   manifests from initialize_catalogue in a cold, test-configured interpreter
+ *   with every flag of CATALOGUE_FEATURE_FLAGS on. Joined, among others: the four
+ *   Composio tools (its catalogue, connecting and disconnecting an app, choosing
+ *   its tools).
  *   Re-measured 2026-12-03 (v6.1.0): 370 native tool manifests and 42 agent
  *   manifests from initialize_catalogue in a cold, test-configured interpreter
  *   with every flag of CATALOGUE_FEATURE_FLAGS on (NEWS_ENABLED included). Joined:
@@ -137,6 +142,10 @@
  *   over the 471 of v1.29.0 (instance ceiling, administrable capabilities and
  *   demonstrator envelope, ADR-216/217/218; 466 at v1.27.7).
  * - tests: SUM of both suites, rounded DOWN (the landing renders it as "N+").
+ *   Measured for v7.0.0: backend 88,727 in 5,461 files
+ *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-13)
+ *   + frontend 27,732 in 2,002 files (vitest list, 2026-12-13)
+ *   = 116,459; rounded strictly down to 116,400.
  *   Measured for v6.2.1: backend 78,544 in 5,090 files
  *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-05)
  *   + frontend 26,357 in 1,923 files (vitest, 2026-12-05)
@@ -498,20 +507,27 @@
  *   (AUDIT_REPORT_URL below). No landing band renders the score today; the
  *   texts that quote it (README, story/how guides, the getting-started FAQ
  *   answer and story.meta.description in the 6 locales) follow this value.
+ * - composioApps: a FLOOR of Composio's catalogue, the one figure the home page's
+ *   integrations section quotes (« 2,000+ »). Measured 2026-12-09 through its API
+ *   with a test key: 2,177 toolkits (ADR-413); read 2026-12-13 on its public pages:
+ *   « 2,000+ apps » in its own wording, 2,225 toolkits listed on
+ *   composio.dev/toolkits, 2,183 in its documentation. It is Composio's
+ *   catalogue, not LIA's: lower it the day Composio's own wording does.
  */
 
 export const LANDING_STATS = {
   agents: 42,
-  tools: 370,
+  tools: 377,
   providers: 7,
   voiceLanguages: 99,
-  metrics: 690,
+  metrics: 710,
   uiLanguages: 6,
-  tests: 104900,
-  adrs: 400,
-  releases: 302,
+  tests: 116400,
+  adrs: 418,
+  releases: 303,
   auditScore: '7.9/10',
   auditAreas: 24,
+  composioApps: 2000,
 } as const;
 
 /**
@@ -524,3 +540,6 @@ export const LANDING_PLANETARIUM_ENABLED = false;
 /** Public audit report — target of the ProofSection audit tile. */
 export const AUDIT_REPORT_URL =
   'https://github.com/jgouviergmail/LIA-Assistant/blob/main/docs/audit/README.md';
+
+/** LIA's own Instagram account — target of the hero's follow badge. */
+export const LIA_INSTAGRAM_URL = 'https://www.instagram.com/liamyassistant';

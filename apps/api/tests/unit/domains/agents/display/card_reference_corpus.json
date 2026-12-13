@@ -291,7 +291,8 @@
             },
             "index": 1,
             "event_id": "invitation-seven-guests",
-            "date": "2026-11-21T09:30:00+00:00"
+            "date": "2026-11-21T09:30:00+00:00",
+            "where": "La Verrière, 18 rue des Tilleuls"
           }
         ]
       }
@@ -514,6 +515,32 @@
       }
     },
     "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"reminders\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">notifications</span></span> Rappels</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-reminder  \" data-reminder-id=\"00000000-0000-0000-0000-000000000047\"><div class=\"lia-reminder__note\"><div class=\"lia-illus lia-illus--amber lia-reminder__bookmark\"><span class=\"material-symbols-outlined\" style=\"font-size:20px;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 20\">notifications</span></div><div class=\"lia-reminder__body\"><div class=\"lia-reminder__heading\"><span class=\"lia-chip lia-chip--amber\"><span class=\"material-symbols-outlined\">schedule</span>lundi 08 novembre 2027 à 09:30</span><span class=\"lia-reminder__label\">Préparer la visite du jardin : confirmer les accès, relire le plan, prévenir les bénévoles et apporter le carnet des plantations. Vérifier aussi les horaires de chacun et les clés de la verrière. REMINDER_COMPLETE_CONTENT.</span></div><div style=\"font-size:var(--lia-text-xs);color:var(--lia-text-muted);margin-top:var(--lia-space-xs)\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">calendar_month</span></span> Créé : lundi 01 novembre 2027 à 14:15</div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">date_range</span><span>Toutes les semaines, le lundi et jeudi, à 09:30</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Europe/Paris</span></div></div></div></div><div class=\"lia-suggested-actions\"><button type=\"button\" class=\"lia-action-btn lia-action-btn--reminders\" data-action=\"cancel_reminder:00000000-0000-0000-0000-000000000047\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>Annuler</button></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+  },
+  {
+    "id": "news",
+    "language": "fr",
+    "domains": {
+      "news_articles": {
+        "news_articles": [
+          {
+            "id": "news_saved_0000000000000000000000000000005b",
+            "owner_id": "00000000-0000-0000-0000-00000000005c",
+            "language": "fr",
+            "title": "Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc",
+            "preview": "La ligne relie la gare à la rive gauche en vingt minutes.",
+            "source_label": "Journal de la Presqu'île",
+            "published_at": "2026-11-07T09:30:00Z",
+            "source_language": "fr",
+            "translation": "ready",
+            "content_kind": "excerpt",
+            "subscription_id": null,
+            "categories": [],
+            "commercial": null
+          }
+        ]
+      }
+    },
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"news_articles\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">newspaper</span></span> Actualités</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-news \"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">newspaper</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"/fr/dashboard/news/saved/00000000-0000-0000-0000-00000000005b\">Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc</a><div class=\"lia-card-top__subtitle\">samedi 7 novembre 2026</div><div class=\"lia-card-top__badges\"><span class=\"lia-chip lia-chip--blue\">Journal de la Presqu&#x27;île</span></div></div></div><div class=\"lia-card-text\">La ligne relie la gare à la rive gauche en vingt minutes.</div></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "weather_details",
@@ -822,6 +849,7 @@
               }
             ],
             "index": 1,
+            "where": "Le Jardin des Saveurs, 12 rue du Jardin, Lyon",
             "currentOpeningHours": {
               "weekdayDescriptions": [
                 "Dimanche: fermé",
@@ -870,7 +898,7 @@
         ]
       }
     },
-    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\">Locations</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"Ouvrir dans Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Latitude</dt><dd>45.757800</dd></div><div><dt>Longitude</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Itinéraire</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span> Adresses</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"Ouvrir dans Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Latitude</dt><dd>45.757800</dd></div><div><dt>Longitude</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Itinéraire</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "gallery",
@@ -2677,7 +2705,8 @@
             },
             "index": 1,
             "event_id": "invitation-seven-guests",
-            "date": "2026-11-21T09:30:00+00:00"
+            "date": "2026-11-21T09:30:00+00:00",
+            "where": "La Verrière, 18 rue des Tilleuls"
           }
         ]
       }
@@ -2900,6 +2929,32 @@
       }
     },
     "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"reminders\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">notifications</span></span> Reminders</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-reminder  \" data-reminder-id=\"00000000-0000-0000-0000-000000000047\"><div class=\"lia-reminder__note\"><div class=\"lia-illus lia-illus--amber lia-reminder__bookmark\"><span class=\"material-symbols-outlined\" style=\"font-size:20px;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 20\">notifications</span></div><div class=\"lia-reminder__body\"><div class=\"lia-reminder__heading\"><span class=\"lia-chip lia-chip--amber\"><span class=\"material-symbols-outlined\">schedule</span>Monday 08 November 2027 at 09:30</span><span class=\"lia-reminder__label\">Préparer la visite du jardin : confirmer les accès, relire le plan, prévenir les bénévoles et apporter le carnet des plantations. Vérifier aussi les horaires de chacun et les clés de la verrière. REMINDER_COMPLETE_CONTENT.</span></div><div style=\"font-size:var(--lia-text-xs);color:var(--lia-text-muted);margin-top:var(--lia-space-xs)\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">calendar_month</span></span> Created: Monday 01 November 2027 at 14:15</div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">date_range</span><span>Every week, on Monday and Thursday, at 09:30</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Europe/Paris</span></div></div></div></div><div class=\"lia-suggested-actions\"><button type=\"button\" class=\"lia-action-btn lia-action-btn--reminders\" data-action=\"cancel_reminder:00000000-0000-0000-0000-000000000047\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>Cancel</button></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+  },
+  {
+    "id": "news",
+    "language": "en",
+    "domains": {
+      "news_articles": {
+        "news_articles": [
+          {
+            "id": "news_saved_0000000000000000000000000000005b",
+            "owner_id": "00000000-0000-0000-0000-00000000005c",
+            "language": "en",
+            "title": "Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc",
+            "preview": "La ligne relie la gare à la rive gauche en vingt minutes.",
+            "source_label": "Journal de la Presqu'île",
+            "published_at": "2026-11-07T09:30:00Z",
+            "source_language": "fr",
+            "translation": "ready",
+            "content_kind": "excerpt",
+            "subscription_id": null,
+            "categories": [],
+            "commercial": null
+          }
+        ]
+      }
+    },
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"news_articles\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">newspaper</span></span> News</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-news \"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">newspaper</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"/en/dashboard/news/saved/00000000-0000-0000-0000-00000000005b\">Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc</a><div class=\"lia-card-top__subtitle\">Saturday, November 7, 2026</div><div class=\"lia-card-top__badges\"><span class=\"lia-chip lia-chip--blue\">Journal de la Presqu&#x27;île</span></div></div></div><div class=\"lia-card-text\">La ligne relie la gare à la rive gauche en vingt minutes.</div></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "weather_details",
@@ -3208,6 +3263,7 @@
               }
             ],
             "index": 1,
+            "where": "Le Jardin des Saveurs, 12 rue du Jardin, Lyon",
             "currentOpeningHours": {
               "weekdayDescriptions": [
                 "Dimanche: fermé",
@@ -3256,7 +3312,7 @@
         ]
       }
     },
-    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\">Locations</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"Open in Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Latitude</dt><dd>45.757800</dd></div><div><dt>Longitude</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Directions</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span> Addresses</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"Open in Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Latitude</dt><dd>45.757800</dd></div><div><dt>Longitude</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Directions</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "gallery",
@@ -5063,7 +5119,8 @@
             },
             "index": 1,
             "event_id": "invitation-seven-guests",
-            "date": "2026-11-21T09:30:00+00:00"
+            "date": "2026-11-21T09:30:00+00:00",
+            "where": "La Verrière, 18 rue des Tilleuls"
           }
         ]
       }
@@ -5286,6 +5343,32 @@
       }
     },
     "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"reminders\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">notifications</span></span> Erinnerungen</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-reminder  \" data-reminder-id=\"00000000-0000-0000-0000-000000000047\"><div class=\"lia-reminder__note\"><div class=\"lia-illus lia-illus--amber lia-reminder__bookmark\"><span class=\"material-symbols-outlined\" style=\"font-size:20px;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 20\">notifications</span></div><div class=\"lia-reminder__body\"><div class=\"lia-reminder__heading\"><span class=\"lia-chip lia-chip--amber\"><span class=\"material-symbols-outlined\">schedule</span>Montag 08 November 2027 um 09:30</span><span class=\"lia-reminder__label\">Préparer la visite du jardin : confirmer les accès, relire le plan, prévenir les bénévoles et apporter le carnet des plantations. Vérifier aussi les horaires de chacun et les clés de la verrière. REMINDER_COMPLETE_CONTENT.</span></div><div style=\"font-size:var(--lia-text-xs);color:var(--lia-text-muted);margin-top:var(--lia-space-xs)\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">calendar_month</span></span> Erstellt: Montag 01 November 2027 um 14:15</div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">date_range</span><span>Wöchentlich, am Montag und Donnerstag, um 09:30</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Europe/Paris</span></div></div></div></div><div class=\"lia-suggested-actions\"><button type=\"button\" class=\"lia-action-btn lia-action-btn--reminders\" data-action=\"cancel_reminder:00000000-0000-0000-0000-000000000047\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>Abbrechen</button></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+  },
+  {
+    "id": "news",
+    "language": "de",
+    "domains": {
+      "news_articles": {
+        "news_articles": [
+          {
+            "id": "news_saved_0000000000000000000000000000005b",
+            "owner_id": "00000000-0000-0000-0000-00000000005c",
+            "language": "de",
+            "title": "Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc",
+            "preview": "La ligne relie la gare à la rive gauche en vingt minutes.",
+            "source_label": "Journal de la Presqu'île",
+            "published_at": "2026-11-07T09:30:00Z",
+            "source_language": "fr",
+            "translation": "ready",
+            "content_kind": "excerpt",
+            "subscription_id": null,
+            "categories": [],
+            "commercial": null
+          }
+        ]
+      }
+    },
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"news_articles\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">newspaper</span></span> Nachrichten</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-news \"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">newspaper</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"/de/dashboard/news/saved/00000000-0000-0000-0000-00000000005b\">Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc</a><div class=\"lia-card-top__subtitle\">Samstag, 7. November 2026</div><div class=\"lia-card-top__badges\"><span class=\"lia-chip lia-chip--blue\">Journal de la Presqu&#x27;île</span></div></div></div><div class=\"lia-card-text\">La ligne relie la gare à la rive gauche en vingt minutes.</div></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "weather_details",
@@ -5594,6 +5677,7 @@
               }
             ],
             "index": 1,
+            "where": "Le Jardin des Saveurs, 12 rue du Jardin, Lyon",
             "currentOpeningHours": {
               "weekdayDescriptions": [
                 "Dimanche: fermé",
@@ -5642,7 +5726,7 @@
         ]
       }
     },
-    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\">Locations</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"In Maps öffnen\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Breitengrad</dt><dd>45.757800</dd></div><div><dt>Längengrad</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Wegbeschreibung</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span> Adressen</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"In Maps öffnen\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Breitengrad</dt><dd>45.757800</dd></div><div><dt>Längengrad</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Wegbeschreibung</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "gallery",
@@ -7449,7 +7533,8 @@
             },
             "index": 1,
             "event_id": "invitation-seven-guests",
-            "date": "2026-11-21T09:30:00+00:00"
+            "date": "2026-11-21T09:30:00+00:00",
+            "where": "La Verrière, 18 rue des Tilleuls"
           }
         ]
       }
@@ -7672,6 +7757,32 @@
       }
     },
     "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"reminders\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">notifications</span></span> Recordatorios</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-reminder  \" data-reminder-id=\"00000000-0000-0000-0000-000000000047\"><div class=\"lia-reminder__note\"><div class=\"lia-illus lia-illus--amber lia-reminder__bookmark\"><span class=\"material-symbols-outlined\" style=\"font-size:20px;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 20\">notifications</span></div><div class=\"lia-reminder__body\"><div class=\"lia-reminder__heading\"><span class=\"lia-chip lia-chip--amber\"><span class=\"material-symbols-outlined\">schedule</span>lunes 08 noviembre 2027 a las 09:30</span><span class=\"lia-reminder__label\">Préparer la visite du jardin : confirmer les accès, relire le plan, prévenir les bénévoles et apporter le carnet des plantations. Vérifier aussi les horaires de chacun et les clés de la verrière. REMINDER_COMPLETE_CONTENT.</span></div><div style=\"font-size:var(--lia-text-xs);color:var(--lia-text-muted);margin-top:var(--lia-space-xs)\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">calendar_month</span></span> Creado: lunes 01 noviembre 2027 a las 14:15</div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">date_range</span><span>Cada semana, el lunes y jueves, a las 09:30</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Europe/Paris</span></div></div></div></div><div class=\"lia-suggested-actions\"><button type=\"button\" class=\"lia-action-btn lia-action-btn--reminders\" data-action=\"cancel_reminder:00000000-0000-0000-0000-000000000047\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>Cancelar</button></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+  },
+  {
+    "id": "news",
+    "language": "es",
+    "domains": {
+      "news_articles": {
+        "news_articles": [
+          {
+            "id": "news_saved_0000000000000000000000000000005b",
+            "owner_id": "00000000-0000-0000-0000-00000000005c",
+            "language": "es",
+            "title": "Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc",
+            "preview": "La ligne relie la gare à la rive gauche en vingt minutes.",
+            "source_label": "Journal de la Presqu'île",
+            "published_at": "2026-11-07T09:30:00Z",
+            "source_language": "fr",
+            "translation": "ready",
+            "content_kind": "excerpt",
+            "subscription_id": null,
+            "categories": [],
+            "commercial": null
+          }
+        ]
+      }
+    },
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"news_articles\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">newspaper</span></span> Noticias</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-news \"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">newspaper</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"/es/dashboard/news/saved/00000000-0000-0000-0000-00000000005b\">Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc</a><div class=\"lia-card-top__subtitle\">sábado, 7 de noviembre de 2026</div><div class=\"lia-card-top__badges\"><span class=\"lia-chip lia-chip--blue\">Journal de la Presqu&#x27;île</span></div></div></div><div class=\"lia-card-text\">La ligne relie la gare à la rive gauche en vingt minutes.</div></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "weather_details",
@@ -7980,6 +8091,7 @@
               }
             ],
             "index": 1,
+            "where": "Le Jardin des Saveurs, 12 rue du Jardin, Lyon",
             "currentOpeningHours": {
               "weekdayDescriptions": [
                 "Dimanche: fermé",
@@ -8028,7 +8140,7 @@
         ]
       }
     },
-    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\">Locations</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"Abrir en Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Latitud</dt><dd>45.757800</dd></div><div><dt>Longitud</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Indicaciones</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span> Direcciones</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"Abrir en Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Latitud</dt><dd>45.757800</dd></div><div><dt>Longitud</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Indicaciones</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "gallery",
@@ -9835,7 +9947,8 @@
             },
             "index": 1,
             "event_id": "invitation-seven-guests",
-            "date": "2026-11-21T09:30:00+00:00"
+            "date": "2026-11-21T09:30:00+00:00",
+            "where": "La Verrière, 18 rue des Tilleuls"
           }
         ]
       }
@@ -10058,6 +10171,32 @@
       }
     },
     "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"reminders\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">notifications</span></span> Promemoria</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-reminder  \" data-reminder-id=\"00000000-0000-0000-0000-000000000047\"><div class=\"lia-reminder__note\"><div class=\"lia-illus lia-illus--amber lia-reminder__bookmark\"><span class=\"material-symbols-outlined\" style=\"font-size:20px;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 20\">notifications</span></div><div class=\"lia-reminder__body\"><div class=\"lia-reminder__heading\"><span class=\"lia-chip lia-chip--amber\"><span class=\"material-symbols-outlined\">schedule</span>lunedì 08 novembre 2027 alle 09:30</span><span class=\"lia-reminder__label\">Préparer la visite du jardin : confirmer les accès, relire le plan, prévenir les bénévoles et apporter le carnet des plantations. Vérifier aussi les horaires de chacun et les clés de la verrière. REMINDER_COMPLETE_CONTENT.</span></div><div style=\"font-size:var(--lia-text-xs);color:var(--lia-text-muted);margin-top:var(--lia-space-xs)\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">calendar_month</span></span> Creato: lunedì 01 novembre 2027 alle 14:15</div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">date_range</span><span>Ogni settimana, il lunedì e giovedì, alle 09:30</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Europe/Paris</span></div></div></div></div><div class=\"lia-suggested-actions\"><button type=\"button\" class=\"lia-action-btn lia-action-btn--reminders\" data-action=\"cancel_reminder:00000000-0000-0000-0000-000000000047\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>Annulla</button></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+  },
+  {
+    "id": "news",
+    "language": "it",
+    "domains": {
+      "news_articles": {
+        "news_articles": [
+          {
+            "id": "news_saved_0000000000000000000000000000005b",
+            "owner_id": "00000000-0000-0000-0000-00000000005c",
+            "language": "it",
+            "title": "Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc",
+            "preview": "La ligne relie la gare à la rive gauche en vingt minutes.",
+            "source_label": "Journal de la Presqu'île",
+            "published_at": "2026-11-07T09:30:00Z",
+            "source_language": "fr",
+            "translation": "ready",
+            "content_kind": "excerpt",
+            "subscription_id": null,
+            "categories": [],
+            "commercial": null
+          }
+        ]
+      }
+    },
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"news_articles\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">newspaper</span></span> Notizie</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-news \"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">newspaper</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"/it/dashboard/news/saved/00000000-0000-0000-0000-00000000005b\">Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc</a><div class=\"lia-card-top__subtitle\">sabato, 7 novembre 2026</div><div class=\"lia-card-top__badges\"><span class=\"lia-chip lia-chip--blue\">Journal de la Presqu&#x27;île</span></div></div></div><div class=\"lia-card-text\">La ligne relie la gare à la rive gauche en vingt minutes.</div></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "weather_details",
@@ -10366,6 +10505,7 @@
               }
             ],
             "index": 1,
+            "where": "Le Jardin des Saveurs, 12 rue du Jardin, Lyon",
             "currentOpeningHours": {
               "weekdayDescriptions": [
                 "Dimanche: fermé",
@@ -10414,7 +10554,7 @@
         ]
       }
     },
-    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\">Locations</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"Apri in Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Latitudine</dt><dd>45.757800</dd></div><div><dt>Longitudine</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Indicazioni</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span> Indirizzi</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"Apri in Maps\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>Latitudine</dt><dd>45.757800</dd></div><div><dt>Longitudine</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>Indicazioni</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "gallery",
@@ -12221,7 +12361,8 @@
             },
             "index": 1,
             "event_id": "invitation-seven-guests",
-            "date": "2026-11-21T09:30:00+00:00"
+            "date": "2026-11-21T09:30:00+00:00",
+            "where": "La Verrière, 18 rue des Tilleuls"
           }
         ]
       }
@@ -12444,6 +12585,32 @@
       }
     },
     "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"reminders\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">notifications</span></span> 提醒</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-reminder  \" data-reminder-id=\"00000000-0000-0000-0000-000000000047\"><div class=\"lia-reminder__note\"><div class=\"lia-illus lia-illus--amber lia-reminder__bookmark\"><span class=\"material-symbols-outlined\" style=\"font-size:20px;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 20\">notifications</span></div><div class=\"lia-reminder__body\"><div class=\"lia-reminder__heading\"><span class=\"lia-chip lia-chip--amber\"><span class=\"material-symbols-outlined\">schedule</span>2027年11月8日 星期一 09:30</span><span class=\"lia-reminder__label\">Préparer la visite du jardin : confirmer les accès, relire le plan, prévenir les bénévoles et apporter le carnet des plantations. Vérifier aussi les horaires de chacun et les clés de la verrière. REMINDER_COMPLETE_CONTENT.</span></div><div style=\"font-size:var(--lia-text-xs);color:var(--lia-text-muted);margin-top:var(--lia-space-xs)\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">calendar_month</span></span> 已创建：2027年11月1日 星期一 14:15</div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">date_range</span><span>每周 星期一和星期四，09:30</span></div><div class=\"lia-d-item\"><span class=\"material-symbols-outlined\">schedule</span><span>Europe/Paris</span></div></div></div></div><div class=\"lia-suggested-actions\"><button type=\"button\" class=\"lia-action-btn lia-action-btn--reminders\" data-action=\"cancel_reminder:00000000-0000-0000-0000-000000000047\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">delete</span></span>取消</button></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+  },
+  {
+    "id": "news",
+    "language": "zh-CN",
+    "domains": {
+      "news_articles": {
+        "news_articles": [
+          {
+            "id": "news_saved_0000000000000000000000000000005b",
+            "owner_id": "00000000-0000-0000-0000-00000000005c",
+            "language": "zh-CN",
+            "title": "Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc",
+            "preview": "La ligne relie la gare à la rive gauche en vingt minutes.",
+            "source_label": "Journal de la Presqu'île",
+            "published_at": "2026-11-07T09:30:00Z",
+            "source_language": "fr",
+            "translation": "ready",
+            "content_kind": "excerpt",
+            "subscription_id": null,
+            "categories": [],
+            "commercial": null
+          }
+        ]
+      }
+    },
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"news_articles\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">newspaper</span></span> 新闻</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-news \"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">newspaper</span></div><div class=\"lia-card-top__info\"><a class=\"lia-card-top__title\" href=\"/zh/dashboard/news/saved/00000000-0000-0000-0000-00000000005b\">Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc</a><div class=\"lia-card-top__subtitle\">2026年11月7日 星期六</div><div class=\"lia-card-top__badges\"><span class=\"lia-chip lia-chip--blue\">Journal de la Presqu&#x27;île</span></div></div></div><div class=\"lia-card-text\">La ligne relie la gare à la rive gauche en vingt minutes.</div></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "weather_details",
@@ -12752,6 +12919,7 @@
               }
             ],
             "index": 1,
+            "where": "Le Jardin des Saveurs, 12 rue du Jardin, Lyon",
             "currentOpeningHours": {
               "weekdayDescriptions": [
                 "Dimanche: fermé",
@@ -12800,7 +12968,7 @@
         ]
       }
     },
-    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\">Locations</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"在地图中打开\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>纬度</dt><dd>45.757800</dd></div><div><dt>经度</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>路线</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
+    "html": "<div class=\"lia-multi-domain lia--desktop\">\n  <div class=\"lia-sections\">\n    <hr class=\"lia-section-separator\">\n<div class=\"lia-section\" data-domain=\"locations\">\n  <h3 class=\"lia-section__title\"><span class=\"lia-icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span> 地址</h3>\n  <hr class=\"lia-section-separator\">\n  <div class=\"lia-section__cards\">\n    <div class=\"lia-response-wrapper\" data-card-version=\"2\"><div class=\"lia-card lia-place lia-location \"><div class=\"lia-location-map\" data-location-map=\"{&quot;version&quot;:1,&quot;label&quot;:&quot;Lyon&quot;,&quot;address&quot;:&quot;Place Bellecour, 69002 Lyon&quot;,&quot;position&quot;:{&quot;lat&quot;:45.7578,&quot;lng&quot;:4.832}}\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\" rel=\"noopener\" class=\"lia-route__map-link\"><img src=\"/api/v1/connectors/google-location/static-map?lat=45.7578&amp;lng=4.832&amp;width=800&amp;height=400\" alt=\"在地图中打开\" class=\"lia-route__map-image\" loading=\"lazy\" /></a></div><div class=\"lia-route__map\"><img src=\"/api/v1/connectors/street-view?location=45.7578,4.832\" alt=\"Street View\" class=\"lia-route__map-image\" loading=\"lazy\" /></div><div class=\"lia-location__label\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--blue\"><span class=\"material-symbols-outlined\">navigation</span></div><div class=\"lia-card-top__info\"><h3 class=\"lia-card-top__title\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Lyon</a></h3></div></div><p class=\"lia-location__address\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" target=\"_blank\">Place Bellecour, 69002 Lyon</a></p><div class=\"lia-chip-row\"><span class=\"lia-chip\"><span class=\"material-symbols-outlined\">public</span>France</span></div><div class=\"lia-location__coordinates\"><dl><div><dt>纬度</dt><dd>45.757800</dd></div><div><dt>经度</dt><dd>4.832000</dd></div></dl><span class=\"material-symbols-outlined\" aria-hidden=\"true\">my_location</span></div></div></div><div class=\"lia-suggested-actions\"><a href=\"https://www.google.com/maps/@45.7578,4.832,15z\" class=\"lia-action-btn lia-action-btn--locations\" target=\"_blank\" rel=\"noopener\"><span class=\"lia-action-btn__icon\" aria-hidden=\"true\"><span class=\"material-symbols-outlined\">map</span></span>路线</a></div></div>\n  </div>\n</div>\n  </div>\n  <hr class=\"lia-section-separator\">\n</div>"
   },
   {
     "id": "gallery",

@@ -255,11 +255,11 @@ All under `/api/v1/workbench`, behind the capability guard and the session cooki
 | Mail | `GET /mail/folders` | The folder pane: system places, then the person's own folders, by path (`truncated` when Graph's walk stopped at its bound) |
 | | `GET /mail/messages` | One page of a folder, narrowed by the person's words and chips |
 | | `GET /mail/message` · `GET /mail/message/html` | One message (reading marks nothing read) · its HTML for the isolated frame |
-| | `GET /mail/conversation` | What was said around a message: headers alone, oldest first, drafts left out, one page of the newest (`truncated` states the cut) |
+| | `GET /mail/conversation` | What was said around a message: headers alone, oldest first, drafts left out, one page of the newest (`truncated` states the cut); the page names the thread its row knows (`thread_id`), so Gmail and Outlook never read the message to learn it ([ADR-369 amendment 2026-12-09](../architecture/ADR-369-Workbench-The-Persons-Own-Door-To-Their-Services.md)) |
 | | `POST /mail/reply-marks` | Where the rows of a page stand in their conversations, read APART from the listing (a read that posts: a page of ids fits no address): the marks to draw — answered, an answer drafted, a reply received — offered as the `reply_marks` feature while the capability is on, and nothing when the mailbox cannot tell ([reply state](./MAIL_REPLY_STATE.md)) |
 | | `GET /mail/message/images` | The images a message's HTML names, as `data:` addresses, under `WORKBENCH_MAIL_INLINE_MAX_BYTES` (what is left out is counted) |
 | | `GET /mail/message/unsubscribe` · `POST /mail/unsubscribe` | How a message says it can be left · its one-click POST (RFC 8058), by the message alone, through `pinned_stream` |
-| | `GET /mail/counts` | What the mailbox leaves unread, keyed as the pane names each folder (`truncated` when one was left out) |
+| | `GET /mail/counts` | What the mailbox leaves unread, keyed as the pane names each folder (`truncated` when one was left out); after an act, only the figures it may have changed (`folder`, repeated, at most `counts_folders_max`, published) — Gmail answers one label per call ([ADR-369 amendment 2026-12-09](../architecture/ADR-369-Workbench-The-Persons-Own-Door-To-Their-Services.md)) |
 | | `POST /mail/read-state` · `POST /mail/star` | Read state, star — each message answered |
 | | `POST /mail/move` | A selection sent to a place, as the pane names it (`to`, `origin`): each message answered, with what it is called from now on (`moved`) |
 | | `POST /mail/delete-forever` · `POST /mail/empty-trash` | Deleting for good, messages of the trash alone (`permanent_delete`: Outlook and iCloud) · the trash, within `WORKBENCH_MAIL_EMPTY_TRASH_MAX`, saying what remains |

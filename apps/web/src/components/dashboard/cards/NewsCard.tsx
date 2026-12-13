@@ -28,6 +28,7 @@ import { formatDate, formatNumber } from '@/lib/format';
 import { Bookmark, Newspaper, SlidersHorizontal, Sparkles } from '@/lib/icons';
 import { sameLanguage } from '@/lib/language-match';
 import { newsArticleHref, newsSettingsHref } from '@/lib/news/navigation';
+import { untranslatedCounts } from '@/lib/news/translation-counts';
 import { cn } from '@/lib/utils';
 import type { Language } from '@/i18n/settings';
 import type { CardSection, NewsBrief, NewsData } from '@/types/briefing';
@@ -178,11 +179,13 @@ function Brief({ brief, lng }: { brief: NewsBrief; lng: Language }) {
 function NewsStatus({ data }: { data: NewsData }) {
   const { t } = useTranslation();
   const { page, sources } = data;
+  const { waiting, untranslatable } = untranslatedCounts(page);
   const notes = [
     data.collection !== 'active' ? t(`${KEY}.${data.collection}`) : null,
     sources.unavailable > 0 ? t(`${KEY}.unavailable`, { count: sources.unavailable }) : null,
     sources.unread > 0 ? t(`${KEY}.waiting`, { count: sources.unread }) : null,
-    page.unsearchable > 0 ? t(`${KEY}.unprepared`, { count: page.unsearchable }) : null,
+    waiting > 0 ? t(`${KEY}.unprepared`, { count: waiting }) : null,
+    untranslatable > 0 ? t(`${KEY}.untranslatable`, { count: untranslatable }) : null,
     page.total === 0 ? t(`${KEY}.empty`) : null,
   ].filter((note): note is string => note !== null);
   if (notes.length === 0) return null;

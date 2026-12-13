@@ -86,6 +86,8 @@ from src.infrastructure.llm.message_view import present_label
 from src.infrastructure.llm.usage_metadata import UsageTokens, tokens_from_response
 from src.infrastructure.observability.debug_model import ObservedModel
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 logger = get_logger(__name__)
 
@@ -328,6 +330,8 @@ async def _persist_interest_tokens(
         ) as tracker:
             await tracker.record_node_tokens(
                 node_name="interest_extraction",
+                # The slot the statistics group by: without it the spend reads « no slot ».
+                llm_type="interest_extraction",
                 observed_model=observed_model,
                 model_name=model_name,
                 prompt_tokens=usage.prompt,
@@ -384,13 +388,16 @@ def _render_extraction_prompt(
     *,
     zone: tzinfo,
     now: datetime | None = None,
+    identity: OwnerIdentity | None = None,
 ) -> str:
     """Render the same complete policy and state for the extractor and observer.
 
     The present is written in the person's zone, beside an exchange stamped in it
-    (ADR-381 amendment): one clock for every relative date.
+    (ADR-381 amendment): one clock for every relative date. Who the person is is told
+    (ADR-412): their own name, company or address is never one of their interests.
     """
     return _get_extraction_prompt().format(
+        owner_identity=owner_identity_block(identity) if identity else "",
         conversation=conversation,
         existing_interests="\n".join(existing_texts) if existing_texts else _no_known_interest(),
         current_datetime=present_label(zone, now),
@@ -482,7 +489,13 @@ async def _analyze_interests_core(
     conversation = _format_messages_for_extraction(context_messages, zone=zone)
 
     # Build prompt from external file
-    prompt = _render_extraction_prompt(conversation, existing_texts, user_language, zone=zone)
+    prompt = _render_extraction_prompt(
+        conversation,
+        existing_texts,
+        user_language,
+        zone=zone,
+        identity=await load_owner_identity(user_uuid),
+    )
 
     # Resolve the effective state before cache lookup: identical final user
     # text can refer to different context or a changed interest to update/delete.

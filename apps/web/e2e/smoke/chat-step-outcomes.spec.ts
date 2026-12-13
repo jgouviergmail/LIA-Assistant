@@ -15,6 +15,7 @@
  * No backend, LLM, or paid provider is contacted.
  */
 import { test, expect, type MockRoute } from '../fixtures';
+import { revealAnswerActions } from '../fixtures/chat';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
 
 const CONVERSATION = {
@@ -106,6 +107,9 @@ const PERSISTED_ANSWER = {
 };
 
 async function openTrace(page: import('@playwright/test').Page): Promise<void> {
+  // The trace's toggle is one of the answer's icon actions: they show once it is selected
+  // (owner request 2026-12-12).
+  await revealAnswerActions(page, "J'ai trouvé 12 e-mails.");
   const toggle = page.getByRole('button', { name: "Afficher les détails d'exécution" });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();

@@ -17,6 +17,7 @@ from src.core.classification_projection import (
 )
 from src.core.i18n import resolve_language
 from src.core.i18n_v3 import V3Messages
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, read_mail_authorship
 from src.core.mail_reply_state import REPLY_STATE_KEY, read_reply_state
 from src.core.task_due import task_due_day
 from src.core.time_utils import format_time_with_date_context
@@ -301,6 +302,7 @@ def format_email_item(raw_msg: dict[str, Any], user_tz: ZoneInfo, language: str)
         sender_name=sender_name,
         classification=email_classification(raw_msg.get("classification")),
         reply_state=read_reply_state(raw_msg.get(REPLY_STATE_KEY)),
+        mail_authorship=read_mail_authorship(raw_msg.get(MAIL_AUTHORSHIP_KEY)),
         sender_email=sender_email,
         subject=subject,
         received_local=received_local,

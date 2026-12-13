@@ -38,6 +38,7 @@
 @import './lia-cards-knowledge.css';
 @import './lia-cards-location.css';
 @import './lia-cards-media.css';
+@import './lia-cards-material.css';
 @import './lia-cards-motion.css';
 @import './dashboard-header.css';
 /* Expressive-eyes widget animation system (self-contained reduced-motion block) */
@@ -223,6 +224,18 @@
      yellow reading at 1.3:1 on these grounds. Both measured in `design-contrast.guard.test.ts`. */
   --color-assist-star: oklch(58% 0.115 85);
   --color-assist-star-fill: oklch(86% 0.17 95);
+
+  /* The notice banner (ADR-406): the fourth FIXED-palette chrome element, one mustard strip
+     whatever the accent AND the mode — declared here only, so light, dark and OLED read the
+     same values (owner decision 2026-12-07: identical everywhere, near-black words). Each pair
+     the banner draws is measured in `design-contrast.guard.test.ts`. */
+  --color-notice: oklch(78% 0.15 86);
+  --color-notice-hover: oklch(72% 0.15 85);
+  --color-notice-foreground: oklch(24% 0.03 80);
+  /* Secondary words clear AA on the hover tone too: an unfolded headline stays under the
+     pointer that unfolded it (axe in the browser measured 4.34:1 at 36 %). */
+  --color-notice-muted: oklch(33% 0.06 78);
+  --color-notice-edge: oklch(58% 0.12 84);
 }
 
 @layer theme {
@@ -674,6 +687,13 @@
   /* Base palette hint for native form controls; .dark overrides to dark. */
   :root {
     color-scheme: light;
+    /* The bars that stick under the dashboard header, stacked: the notice banner (ADR-406),
+       the recording banner (ADR-259) and the radio's bar (ADR-324). Each publishes its own
+       MEASURED height on the root while it shows; whatever sits or sticks below them reads
+       this sum, never a list of its own (a list missed a bar twice). */
+    --dashboard-bars-h: calc(
+      var(--notice-banner-h, 0px) + var(--meeting-banner-h, 0px) + var(--radio-banner-h, 0px)
+    );
   }
 
   /* Horizontal clipping WITHOUT a scroll container on `body` (ADR-171).
@@ -1067,9 +1087,15 @@
 
   /* Cards contain their inline size for responsive queries. They cannot
      supply an intrinsic width to a shrink-to-fit bubble: a short answer
-     otherwise squeezes the whole card to the heading's width. */
+     otherwise squeezes the whole card to the heading's width. A widget's
+     frame is the same case: an iframe's intrinsic 300 px squeezed AllTrails'
+     map beside a one-line answer, and so is a media block, sized on its own
+     width: a Markdown answer's « full » chart was held to its longest line
+     (both measured 2026-12-11). */
   .message-bubble-assistant:has(.lia-card),
-  .message-bubble-assistant:has(.lia-page-app-widget) {
+  .message-bubble-assistant:has(.lia-page-app-widget),
+  .message-bubble-assistant:has(.lia-mcp-app-widget),
+  .message-bubble-assistant:has(.lia-media) {
     width: 100%;
     max-width: 100%;
   }
@@ -1091,6 +1117,8 @@
     .message-bubble:has(table),
     .message-bubble-assistant:has(.lia-card),
     .message-bubble-assistant:has(.lia-page-app-widget),
+    .message-bubble-assistant:has(.lia-mcp-app-widget),
+    .message-bubble-assistant:has(.lia-media),
     .message-bubble-assistant:has(.lia-response > :not(p)) {
       width: 95%;
       max-width: 95%;
@@ -1313,22 +1341,107 @@
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
-  .message-bubble:hover {
-    box-shadow:
-      0 4px 12px -2px rgba(0, 0, 0, 0.1),
-      0 0 20px -5px var(--color-primary);
+  /* Where a pointer can hover: a touch screen keeps the last tapped element « hovered »,
+     and that sticky glow read as a selection the tap had just let go (measured
+     2026-12-12 at 390 px). There the glow belongs to the selection alone. */
+  @media (hover: hover) {
+    .message-bubble:hover {
+      box-shadow:
+        0 4px 12px -2px rgba(0, 0, 0, 0.1),
+        0 0 20px -5px var(--color-primary);
+    }
+
+    .message-bubble-assistant:hover {
+      box-shadow:
+        0 4px 12px -2px rgba(0, 0, 0, 0.1),
+        0 0 25px -5px var(--color-primary);
+    }
+
+    .dark .message-bubble:hover {
+      box-shadow:
+        0 4px 12px -2px rgba(0, 0, 0, 0.3),
+        0 0 25px -5px var(--color-primary);
+    }
   }
 
-  .message-bubble-assistant:hover {
+  /* A selected answer glows as a hovered one does: it is the one its actions belong to. */
+  .message-bubble-assistant[data-selected] {
     box-shadow:
       0 4px 12px -2px rgba(0, 0, 0, 0.1),
       0 0 25px -5px var(--color-primary);
   }
 
-  .dark .message-bubble:hover {
+  .dark .message-bubble-assistant[data-selected] {
     box-shadow:
       0 4px 12px -2px rgba(0, 0, 0, 0.3),
       0 0 25px -5px var(--color-primary);
+  }
+
+  /* ============================================
+     Answer toolbar (owner request 2026-12-12)
+     An answer's icon actions (ChatMessage `AssistantActionRow`) fold to nothing — no
+     height, no separator — and show on hover where a pointer can hover, on keyboard
+     focus anywhere in the bubble, on selection (a click or a tap, `chat-bubble-selection`),
+     and while one of them is open, busy or says an error. Never `visibility: hidden` nor
+     `display: none`: the keyboard must be able to reach them, and the focus is what
+     shows them. `overflow: clip` rather than `hidden`: a box that cannot scroll is a box
+     the focus cannot scroll out of line. The bubble keeps the width the row asks for:
+     showing it never moves the bubble sideways, only its bottom edge.
+     ============================================ */
+  .chat-bubble-toolbar {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 160ms ease,
+      opacity 160ms ease;
+  }
+
+  .chat-bubble-toolbar > * {
+    min-height: 0;
+    overflow: clip;
+  }
+
+  /* The intention delay: a pointer crossing the thread on its way elsewhere opens nothing. */
+  @media (hover: hover) {
+    .message-bubble-assistant:hover .chat-bubble-toolbar {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transition-delay: 120ms;
+    }
+  }
+
+  /* Rules apart, never one selector list: a browser that cannot read `:has()` drops a
+     whole list, and the selection would go with it. */
+  .message-bubble-assistant[data-selected] .chat-bubble-toolbar {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+
+  .message-bubble-assistant:has(:focus-visible) .chat-bubble-toolbar {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+
+  .chat-bubble-toolbar:has([aria-expanded='true'], [aria-busy='true'], [role='alert']) {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+
+  /* Under the actions that stay in sight, the toolbar adds its icons without a second rule. */
+  .chat-bubble-persistent:not(:empty) + .chat-bubble-toolbar .chat-bubble-toolbar-row {
+    margin-top: 0.25rem;
+    padding-top: 0;
+    border-top-width: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chat-bubble-toolbar {
+      transition: none;
+    }
   }
 
   /* ============================================

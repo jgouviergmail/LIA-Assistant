@@ -43,6 +43,8 @@ def _row(name: str = "Notes") -> Any:
         name=name,
         url="https://notes.example/mcp",
         auth_type="none",
+        managed_by=None,
+        managed_item=None,
         status="active",
         is_enabled=True,
         plugin_id=None,
@@ -75,6 +77,8 @@ def _service() -> MagicMock:
         "oauth_scopes": None,
         "oauth_redirections": [],
     }
+    # No tool is switched off: the card reads the states with the choices.
+    service.repository.disabled_tools = AsyncMock(return_value={})
     return service
 
 
@@ -101,6 +105,7 @@ async def test_the_list_reads_every_server_s_choices_once() -> None:
         patch("src.domains.user_mcp.router.UserMCPServerService", return_value=service),
         patch("src.domains.user_mcp.router.capability_origins", AsyncMock(return_value={})),
         patch("src.domains.user_mcp.router.capability_shares", AsyncMock(return_value={})),
+        patch("src.domains.user_mcp.router.icon_views", AsyncMock(return_value={})),
     ):
         listed = await list_servers(user, MagicMock())  # type: ignore[arg-type]
 
@@ -115,6 +120,7 @@ async def test_a_single_row_answer_counts_the_same_way() -> None:
     with (
         patch("src.domains.user_mcp.projection.capability_origins", AsyncMock(return_value={})),
         patch("src.domains.user_mcp.projection.capability_shares", AsyncMock(return_value={})),
+        patch("src.domains.user_mcp.projection.icon_views", AsyncMock(return_value={})),
     ):
         response = await owned_server_response(MagicMock(), row, service)  # type: ignore[arg-type]
 

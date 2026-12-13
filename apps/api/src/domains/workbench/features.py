@@ -45,6 +45,7 @@ from src.core.constants import (
     WORKBENCH_FILE_NAME_MAX_CHARS,
     WORKBENCH_MAIL_ATTACHMENTS_MAX,
     WORKBENCH_MAIL_BODY_MAX_CHARS,
+    WORKBENCH_MAIL_COUNTS_FOLDERS_MAX,
     WORKBENCH_MAIL_QUERY_MAX_CHARS,
     WORKBENCH_MAIL_RECIPIENT_MAX_CHARS,
     WORKBENCH_MAIL_RECIPIENTS_MAX,
@@ -297,9 +298,11 @@ _CALENDAR_BOUNDS: Final = {
 }
 #: A file's or a folder's name (the routes refuse beyond).
 _FILE_BOUNDS: Final = {"file_name_max_chars": WORKBENCH_FILE_NAME_MAX_CHARS}
-#: The words a mail search takes, and a message's parts (the routes refuse beyond).
+#: The words a mail search takes, a message's parts, and the unread figures a read after an
+#: act names — past it the page reads them all (the routes refuse beyond).
 _MAIL_TEXT_BOUNDS: Final = {
     "search_max_chars": WORKBENCH_MAIL_QUERY_MAX_CHARS,
+    "counts_folders_max": WORKBENCH_MAIL_COUNTS_FOLDERS_MAX,
     "recipient_query_min_chars": EMAIL_SHARE_RECIPIENT_QUERY_MIN_CHARS,
     "recipients_max": WORKBENCH_MAIL_RECIPIENTS_MAX,
     "recipient_max_chars": WORKBENCH_MAIL_RECIPIENT_MAX_CHARS,

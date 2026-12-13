@@ -26,6 +26,8 @@ interface Props {
   inspection: MCPServerInspection;
   /** The account the choices made here belong to. */
   ownerId: string | undefined;
+  /** Told once a tool was switched off or back on: the list re-reads its counts. */
+  onToolStateChanged?: () => void;
   onClose: () => void;
   t: TFunction;
 }
@@ -38,7 +40,13 @@ interface Props {
  * describe is the one the test could not read. Each tool offers its own choice here
  * (spec 2026-10-30 D6) — the person's page, never the assistant's card.
  */
-export function MCPServerBehaviorDialog({ inspection, ownerId, onClose, t }: Props) {
+export function MCPServerBehaviorDialog({
+  inspection,
+  ownerId,
+  onToolStateChanged,
+  onClose,
+  t,
+}: Props) {
   const { server, test } = inspection;
   return (
     <Dialog open onOpenChange={open => !open && onClose()}>
@@ -65,7 +73,12 @@ export function MCPServerBehaviorDialog({ inspection, ownerId, onClose, t }: Pro
             </div>
           )}
           {(!test || test.success) && (
-            <MCPServerBehaviorEditor serverId={server.id} ownerId={ownerId} t={t} />
+            <MCPServerBehaviorEditor
+              serverId={server.id}
+              ownerId={ownerId}
+              onToolStateChanged={onToolStateChanged}
+              t={t}
+            />
           )}
         </div>
         <DialogFooter>

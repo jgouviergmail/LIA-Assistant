@@ -386,9 +386,10 @@ class JournalService:
         status: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        words: str | None = None,
     ) -> tuple[list[JournalEntry], int]:
-        """List entries with optional filters and pagination."""
-        return await self.repo.get_for_user(user_id, theme, status, limit, offset)
+        """List entries with optional filters (words included) and pagination."""
+        return await self.repo.get_for_user(user_id, theme, status, limit, offset, words)
 
     async def get_all_active(self, user_id: UUID) -> list[JournalEntry]:
         """Get all active entries for a user (for consolidation)."""

@@ -70,21 +70,4 @@ describe('memory invalidation belongs to its account', () => {
     expect(patch).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
   });
-
-  it('keeps the active category when rereading a confirmed change', async () => {
-    const { result } = renderHook(() => useMemories());
-    await waitFor(() => expect(result.current.memories).toHaveLength(1));
-    act(() => result.current.setCategoryFilter('personal'));
-    await waitFor(() =>
-      expect(get).toHaveBeenCalledWith(
-        expect.stringContaining('category=personal'),
-        expect.anything()
-      )
-    );
-    get.mockClear();
-    act(() => publishApplicationResources('one', new Set(['memories'])));
-    await waitFor(() =>
-      expect(get).toHaveBeenCalledWith('/memories?category=personal', expect.anything())
-    );
-  });
 });

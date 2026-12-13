@@ -47,6 +47,7 @@ def sample_server():
     server.timeout_seconds = 30
     server.hitl_required = None
     server.plugin_id = None
+    server.managed_by = None
     server.extra_headers = None
     return server
 

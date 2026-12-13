@@ -26,6 +26,7 @@ class JevUsage(StrEnum):
     EVENT_CLASSIFICATION = "event_classification"
     EXECUTION_MODE = "execution_mode"
     NEWS_CATEGORIES = "news_categories"
+    MEMORY_PIN = "memory_pin"
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,12 @@ JEV_USAGES: dict[JevUsage, JevUsageSpec] = {
         "jev_news_categories",
         "settings.admin.jev.usages.news_categories",
         SystemSettingKey.JEV_NEWS_CATEGORIES_THRESHOLDS,
+    ),
+    JevUsage.MEMORY_PIN: JevUsageSpec(
+        SystemSettingKey.JEV_MEMORY_PIN_ENABLED,
+        "jev_memory_pin",
+        "settings.admin.jev.usages.memory_pin",
+        SystemSettingKey.JEV_MEMORY_PIN_THRESHOLDS,
     ),
 }
 

@@ -18,6 +18,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from src.core.constants import EMAIL_RECIPIENTS_READ_MAX_CHARS, EXTERNAL_CONTENT_OPEN_TAG
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, MailAuthorship
 from src.domains.agents.emails import writing_style
 from src.domains.agents.emails.previous_reply import PreviousReply
 from src.domains.agents.emails.reply_drafting import (
@@ -50,7 +51,7 @@ async def _draft(**overrides: Any) -> tuple[str, dict[str, Any]]:
         patch.object(writing_style, "writing_style_for", style),
     ):
         body = await draft_reply_body(
-            ORIGINAL,
+            overrides.get("original", ORIGINAL),
             instruction=overrides.get("instruction", "say yes"),
             sender_name="Jeanne",
             user_language="fr",
@@ -67,7 +68,7 @@ async def test_the_persons_style_is_read_just_before_the_received_email() -> Non
     system, human = seen["call"].args[1]
     text = str(human.content)
     assert "signs « Seb »" not in str(system.content)
-    assert text.index("signs « Seb »") < text.index("The received e-mail:")
+    assert text.index("signs « Seb »") < text.index("The e-mail:")
     assert "never their facts" in text
 
 
@@ -76,7 +77,7 @@ async def test_without_a_style_the_prompt_is_what_it_was() -> None:
 
     _system, human = seen["call"].args[1]
     assert "How the person writes" not in str(human.content)
-    assert "\n\nThe received e-mail:" in str(human.content)
+    assert "\n\nThe e-mail:" in str(human.content)
 
 
 async def test_the_writer_reads_the_accounts_style_and_learns_nothing() -> None:
@@ -111,11 +112,49 @@ async def test_the_reply_comes_back_trimmed() -> None:
     assert body == "Hi Paul,\n\nFriday works."
 
 
+class TestTheirOwnEmail:
+    """A reply to an e-mail the person sent follows it up (ADR-412): told as received, the
+    writer answered and thanked the person in their own follow-up."""
+
+    async def test_an_email_they_sent_is_told_as_theirs_with_whom_it_went_to(self) -> None:
+        own = {
+            **ORIGINAL,
+            "from": "Jeanne <jeanne@example.com>",
+            "to": "Paul Durand <paul@example.com>",
+            MAIL_AUTHORSHIP_KEY: MailAuthorship.SENT_BY_OWNER.value,
+        }
+
+        _body, seen = await _draft(original=own)
+
+        text = str(seen["call"].args[1][1].content)
+        assert "\n\nThe e-mail (written by the account owner, who sent it):\n" in text
+        assert "To: Paul Durand <paul@example.com>" in text
+
+    def test_any_reader_of_the_email_is_told_who_wrote_it(self) -> None:
+        """The assists' forms read it too: an event or a task from the person's own e-mail."""
+        own = {**ORIGINAL, MAIL_AUTHORSHIP_KEY: MailAuthorship.SENT_BY_OWNER.value}
+
+        lines = received_as_external(own, recipients=True).splitlines()
+
+        written = lines.index("Written by: the account owner, who sent it")
+        assert lines[written - 1].startswith("From: ")
+        assert "Written by" not in received_as_external(ORIGINAL, recipients=True)
+
+    async def test_an_email_they_received_carries_no_mark_and_no_recipients(self) -> None:
+        received = {**ORIGINAL, "to": "Jeanne <jeanne@example.com>"}
+
+        _body, seen = await _draft(original=received)
+
+        text = str(seen["call"].args[1][1].content)
+        assert "\n\nThe e-mail:\n" in text and "written by" not in text
+        assert "To: Jeanne" not in text
+
+
 class TestWhomItWentTo:
     """What a form reads of a message's recipients (owner, 2026-11-07)."""
 
     def test_a_reply_reads_no_recipient_and_a_form_reads_them_all(self) -> None:
-        mail = {**ORIGINAL, "to": "Ana <ana@example.com>", "cc": "carl@example.com"}
+        mail: dict[str, Any] = {**ORIGINAL, "to": "Ana <ana@example.com>", "cc": "carl@example.com"}
         mail["attachments"] = [{"filename": "agenda.pdf"}, {"filename": ""}, "broken"]
 
         plain = received_as_external(mail)
@@ -160,6 +199,7 @@ class TestWhatThePersonAlreadyAnswered:
                 config=RunnableConfig(),
                 previous_reply=previous,
             )
+        assert structured.await_args is not None
         system, human = structured.await_args.args[1]
         return str(system.content), str(human.content)
 

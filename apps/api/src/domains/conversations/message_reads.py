@@ -32,7 +32,7 @@ from sqlalchemy.sql.selectable import Exists
 from src.core.constants import LIVE_TURN_MESSAGE_TYPE, UNICODE_WHITESPACE
 from src.core.conversation_target import ConversationKind
 from src.core.field_names import FIELD_RUN_ID
-from src.core.sql_search import LIKE_ESCAPE, escape_like
+from src.core.sql_search import containing
 from src.domains.chat.models import MessageTokenSummary
 from src.domains.conversations.models import Conversation, ConversationMessage
 from src.infrastructure.database.keyset import Keyset
@@ -81,14 +81,7 @@ def out_of_graph_rows(stmt: _SelectT) -> _SelectT:
 
 
 def matching_content(stmt: _SelectT, search: str | None) -> _SelectT:
-    """Narrow to messages whose content contains ``search``.
-
-    Case-insensitive AND accent-insensitive: ``unaccent()`` on both sides, the
-    approach the admin user search already uses (the extension is installed by
-    migration ``add_unaccent_ext_001``). LIKE wildcards in the reader's term are
-    escaped through the shared helper, so ``50%`` matches the literal text
-    rather than everything — the board's title search reads the same way, and
-    a second copy of the escaping is how the two come to disagree.
+    """Narrow to messages whose content contains ``search`` (``core.sql_search.containing``).
 
     Args:
         stmt: The statement to narrow.
@@ -99,12 +92,7 @@ def matching_content(stmt: _SelectT, search: str | None) -> _SelectT:
     """
     if not search:
         return stmt
-    escaped = escape_like(search)
-    return stmt.where(
-        func.unaccent(ConversationMessage.content).ilike(
-            func.unaccent(f"%{escaped}%"), escape=LIKE_ESCAPE
-        )
-    )
+    return stmt.where(containing(ConversationMessage.content, search))
 
 
 def shown_history_only(stmt: _SelectT) -> _SelectT:

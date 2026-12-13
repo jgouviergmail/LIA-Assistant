@@ -22,34 +22,25 @@ from __future__ import annotations
 
 import calendar
 import hashlib
-import html
 import io
-import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from typing import Any
 
 import feedparser
 
-from src.domains.radio.constants import URL_MAX_BYTES
 from src.domains.shared.commercial_content import editorial_excerpt, is_commercial_content
 
-#: Bounds of what an item may carry into the store.
-TITLE_MAX_CHARS: Final[int] = 300
-SUMMARY_MAX_CHARS: Final[int] = 1500
-
-# A '<' in prose cannot consume the next tag (and repeated openers must
-# remain linear). Decode references only AFTER stripping real markup.
-_TAG_RE: Final[re.Pattern[str]] = re.compile(r"<[A-Za-z/!][^<>]*>")
-#: Every control character (C0, DEL, C1) read as a space: PostgreSQL refuses NUL
-#: in a text, and no reader wants the others — one of them in one item would
-#: make the whole feed's stories a batch the database refuses.
-CONTROL_CHARACTERS: Final[dict[int, str]] = dict.fromkeys((*range(0x20), *range(0x7F, 0xA0)), " ")
-_WS_RE: Final[re.Pattern[str]] = re.compile(r"\s+")
-#: Query parameters that only say where a click came from.
-_TRACKING_PREFIXES: Final[tuple[str, ...]] = ("utm_", "at_", "fbclid", "gclid", "mc_")
+# The text, address and identity of an article: one implementation for every reader of
+# the web (the interests' stories read it too), named here for the newsroom's.
+from src.domains.shared.web_articles import (
+    CONTROL_CHARACTERS,
+    SUMMARY_MAX_CHARS,
+    TITLE_MAX_CHARS,
+    canonical_url,
+    fingerprint,
+    plain_text,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,61 +62,6 @@ class ParsedItem:
     summary: str
     published_at: datetime
     fingerprint: str
-
-
-def plain_text(value: str, limit: int) -> str:
-    """HTML to one line of plain text, unescaped, bounded at a word boundary.
-
-    Args:
-        value: Raw feed text (may hold tags and entities).
-        limit: Maximum characters.
-
-    Returns:
-        The text, ending in an ellipsis when it was cut.
-    """
-    unescaped = html.unescape(_TAG_RE.sub(" ", value)).translate(CONTROL_CHARACTERS)
-    text = _WS_RE.sub(" ", unescaped).strip()
-    if len(text) <= limit:
-        return text
-    cut = text[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:")
-    return cut + "…"
-
-
-def canonical_url(link: str, base: str) -> str | None:
-    """An absolute http(s) URL without tracking parameters or fragment.
-
-    Args:
-        link: The item's link (may be relative).
-        base: The feed's URL, to resolve a relative link against.
-
-    Returns:
-        The canonical URL, or ``None`` when it is not a web URL (a control
-        character included: no request can carry it) or is longer
-        than the newsroom keeps (:data:`URL_MAX_BYTES`).
-    """
-    absolute = urljoin(base, link.strip())
-    parts = urlsplit(absolute)
-    if parts.scheme not in ("http", "https") or not parts.netloc:
-        return None
-    query = urlencode(
-        [
-            (key, value)
-            for key, value in parse_qsl(parts.query, keep_blank_values=True)
-            if not key.lower().startswith(_TRACKING_PREFIXES)
-        ]
-    )
-    url = urlunsplit((parts.scheme, parts.netloc.lower(), parts.path, query, ""))
-    if any(ord(char) in CONTROL_CHARACTERS for char in url):
-        return None
-    return url if len(url.encode("utf-8")) <= URL_MAX_BYTES else None
-
-
-def fingerprint(title: str) -> str:
-    """The same story under two outlets' punctuation, case and accents."""
-    folded = unicodedata.normalize("NFKD", title.casefold())
-    letters = "".join(c for c in folded if not unicodedata.combining(c))
-    words = re.findall(r"\w+", letters)
-    return " ".join(words)[:200]
 
 
 def _published(entry: Any, fetched_at: datetime) -> datetime:

@@ -846,11 +846,16 @@ ${scan.summary}`
     // which reads it on opening — so the count proves the timeline LANDED
     // before the scan rather than its loading placeholder.
     await expect(page.getByText(/sera en retard/)).toHaveCount(2);
-    // The CONTACT CARD's own spelling (middle dot), not the bare company
-    // name: the debrief above it names the same employer in its « good to
-    // know » list, so the bare string now matches two elements and the
-    // assertion stopped saying which section it was waiting for.
-    await expect(page.getByText('Menuisier · Menuiserie Dupont')).toBeVisible();
+    // Scoped to the CONTACT CARD, the job line in the CRM's one spelling: the
+    // header states the same line under the name (owner request 2026-12-11)
+    // and the debrief names the same employer in its « good to know » list,
+    // so an unscoped string would not say which section it was waiting for.
+    await expect(
+      page
+        .getByRole('button', { name: /Contact card/ })
+        .locator('xpath=ancestor::section[1]')
+        .getByText('Menuiserie Dupont – Menuisier')
+    ).toBeVisible();
 
     const detail = await scanPage(page, testInfo, '/dashboard/relations#detail');
     expect(

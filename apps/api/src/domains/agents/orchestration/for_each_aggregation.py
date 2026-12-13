@@ -24,10 +24,15 @@ from src.core.field_names import (
     FIELD_FOR_EACH_FAILED_ITEMS,
     FIELD_RESULT,
     FIELD_STEP_ID,
+    FIELD_STEP_WORDS,
     FIELD_SUCCESS,
 )
 
 logger = structlog.get_logger(__name__)
+
+#: The keys a loop keeps one value of per item: a step's words, and its result (the
+#: words of a tool without a result of its own, or the tool's own answer).
+_ONE_PER_ITEM = frozenset({FIELD_RESULT, FIELD_STEP_WORDS})
 
 
 def aggregate_for_each_results(
@@ -91,12 +96,13 @@ def aggregate_for_each_results(
 
 
 def _merge_item_results(results: list[dict[str, object]]) -> dict[str, object]:
-    """Merge successful items: lists concatenated, confirmations collected, else the last.
+    """Merge successful items: lists concatenated, one per item kept, else the last.
 
-    A key whose every value is a list concatenates them. ``result`` keeps every
-    confirmation (a list when there are several — one reminder per item must
-    reach the answer, not only the last one). Any other key keeps its last
-    non-None value.
+    A key whose every value is a list concatenates them. ``result`` and a step's
+    words (``FIELD_STEP_WORDS``) keep one value per item (a list when there are
+    several — one reminder per item must reach the answer, not only the last one;
+    one answer per item stays one per item, ADR-074 amendment 2026-12-12). Any
+    other key keeps its last non-None value.
 
     Args:
         results: The successful items' entries, in item order.
@@ -120,8 +126,8 @@ def _merged_value(key: str, values: list[object]) -> object:
         values: Its value in each item that carries it, in item order.
 
     Returns:
-        The concatenated lists, the confirmation(s), or the last non-None value;
-        None when every value was None (the key is then left out).
+        The concatenated lists, the value(s) kept per item, or the last non-None
+        value; None when every value was None (the key is then left out).
     """
     lists = [value for value in values if isinstance(value, list)]
     if len(lists) == len(values):
@@ -129,7 +135,7 @@ def _merged_value(key: str, values: list[object]) -> object:
     present = [value for value in values if value is not None]
     if not present:
         return None
-    if key == FIELD_RESULT and all(isinstance(value, str) for value in present):
+    if key in _ONE_PER_ITEM:
         return present if len(present) > 1 else present[0]
     return present[-1]
 

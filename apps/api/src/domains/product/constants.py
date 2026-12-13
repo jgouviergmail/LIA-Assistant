@@ -240,6 +240,21 @@ CLIENT_TIMING_METRICS: frozenset[str] = frozenset(
 SEARCH_SURFACES: frozenset[str] = frozenset({"settings"})
 SEARCH_OUTCOMES: frozenset[str] = frozenset({"results", "zero_results", "result_used"})
 
+#: A refused answer: the request succeeded and the page's own schema did not accept
+#: what the server sent. The methods a page may name its request by.
+ANSWER_REFUSAL_METHODS: frozenset[str] = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
+#: The longest path a refusal may name; it is resolved to the server's own route
+#: template and never kept as sent.
+ANSWER_REFUSAL_PATH_MAX_CHARS: int = 512
+#: The shape of a validator's issue code: a bounded token, logged, never a label.
+ANSWER_REFUSAL_CODE_PATTERN: str = r"^[a-z_]{1,40}$"
+#: The shape of the reader a nested part names (several readers share one answer):
+#: a bounded token the page declares, logged, never a label.
+ANSWER_REFUSAL_PART_PATTERN: str = r"^[a-z_]{1,40}$"
+#: Refusals filed from one batch. A page reports a refusal once per request and
+#: code, so more in one batch is a loop or an abuse: the rest is dropped.
+MAX_ANSWER_REFUSALS_PER_BATCH: int = 5
+
 
 def assert_product_registries_complete() -> None:
     """Fail loudly when a vocabulary and its registry drift apart.

@@ -16,6 +16,7 @@ from src.domains.agents.application.journal_removal_schemas import (
 from src.domains.agents.application.journal_removal_spec import JOURNAL_DELETE_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.journals.removal_snapshot import JournalRemovalSnapshot
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -47,10 +48,11 @@ def test_complete_removal_preview_and_editor_do_not_expose_private_fingerprints(
         {"journal_entries_to_delete": None},
     )
     labels = get_draft_preview_labels(language)
-    preview = str(
+    preview = said(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert "203" in preview and labels["application_journal_removal_note"] in preview
+    # How many entries go, and that removing them all is final.
+    assert "203" in preview and labels["card.note.permanent"] in preview
     assert "digest" not in preview and snapshot.digest not in preview
     prompt = build_application_edit_prompt(
         draft.model_dump(mode="json"), "Delete only the selected entry instead"

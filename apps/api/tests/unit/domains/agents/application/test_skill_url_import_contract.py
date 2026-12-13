@@ -66,15 +66,13 @@ def test_exact_url_consent_and_checkpoint_keep_private_witnesses_private(languag
     )
     assert ApplicationActionDraftContent.model_validate(draft.model_dump(mode="json")) == draft
     labels = get_draft_preview_labels(language)
-    assert (
-        labels["application_skill_url_import_note"] and labels["application_field_skill_url_import"]
-    )
     rendered = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
     prompt = str(
         build_application_edit_prompt(draft.model_dump(mode="json"), "Refresh this same URL")
     )
+    assert labels["application_unavailable"] not in rendered
     for private in ("state_digest", "package_digest", "a" * 64, "b" * 64):
         assert private not in rendered and private not in prompt
     assert changed_resources(draft) == ["skills"]

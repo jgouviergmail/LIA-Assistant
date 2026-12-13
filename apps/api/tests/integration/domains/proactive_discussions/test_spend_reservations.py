@@ -184,6 +184,136 @@ async def test_settlement_is_idempotent_and_unknown_usage_keeps_the_unreconciled
         )
 
 
+async def test_a_run_in_flight_is_not_read_as_the_day_spent(
+    async_engine: AsyncEngine, discussion_owner: UUID
+) -> None:
+    # Measured on dev 2026-12-12: every run reserved ~20 USD, the whole of the person's
+    # day, and the settings read that hold as spent: « your day's ceiling is reached »
+    # during every rebuild the person had just asked for, with a few cents spent.
+    current = await claim(async_engine, discussion_owner)
+    limits = BudgetLimits(
+        owner_daily=Decimal("1"), instance_daily=Decimal("1"), run_max=Decimal("1")
+    )
+    async with AsyncSession(async_engine) as db:
+        repository = SpendRepository(db)
+        held = await repository.reserve(
+            current, estimate=Decimal("1"), limits=limits, now=NOW, minimum=Decimal("0.05")
+        )
+        assert isinstance(held, SpendReservation) and held.amount == Decimal("1")
+        assert await repository.issue(current, amount=Decimal("0.03"), now=NOW)
+        await db.commit()
+        availability = await repository.availability(
+            discussion_owner, limits=limits, now=NOW, minimum=Decimal("0.05")
+        )
+    # What the run has not issued comes back when it settles: the next run is not stopped.
+    assert availability.owner_available and availability.instance_available
+
+
+async def test_what_a_run_in_flight_issued_still_weighs_on_the_next_one(
+    async_engine: AsyncEngine, discussion_owner: UUID
+) -> None:
+    current = await claim(async_engine, discussion_owner)
+    limits = BudgetLimits(
+        owner_daily=Decimal("1"), instance_daily=Decimal("1"), run_max=Decimal("1")
+    )
+    async with AsyncSession(async_engine) as db:
+        repository = SpendRepository(db)
+        assert isinstance(
+            await repository.reserve(current, estimate=Decimal("1"), limits=limits, now=NOW),
+            SpendReservation,
+        )
+        # Issued is what calls may already have billed: 0.03 left cannot pay a 0.05 call.
+        assert await repository.issue(current, amount=Decimal("0.97"), now=NOW)
+        await db.commit()
+        availability = await repository.availability(
+            discussion_owner, limits=limits, now=NOW, minimum=Decimal("0.05")
+        )
+    assert not availability.owner_available and not availability.instance_available
+
+
+async def test_an_uncertain_settlement_keeps_weighing_what_it_could_not_reconcile(
+    async_engine: AsyncEngine, discussion_owner: UUID
+) -> None:
+    current = await claim(async_engine, discussion_owner)
+    limits = BudgetLimits(
+        owner_daily=Decimal("1"), instance_daily=Decimal("1"), run_max=Decimal("1")
+    )
+    async with AsyncSession(async_engine) as db:
+        repository = SpendRepository(db)
+        assert isinstance(
+            await repository.reserve(current, estimate=Decimal("1"), limits=limits, now=NOW),
+            SpendReservation,
+        )
+        assert await repository.issue(current, amount=Decimal("0.97"), now=NOW)
+        await db.commit()
+        assert await repository.settle(
+            current.owner_id, current.run_id, actual=Decimal("0"), uncertain=True
+        )
+        await db.commit()
+        availability = await repository.availability(
+            discussion_owner, limits=limits, now=NOW, minimum=Decimal("0.05")
+        )
+    # Settled, the run is no longer in flight: its unreconciled 0.97 is a bill to come.
+    assert not availability.owner_available
+
+
+async def test_another_accounts_run_in_flight_is_not_read_as_the_instance_day_spent(
+    async_engine: AsyncEngine, discussion_owner: UUID, committed_user_ids: list[UUID]
+) -> None:
+    other = uuid4()
+    async with AsyncSession(async_engine) as db:
+        db.add(User(id=other, email=f"budget-{other}@example.test", is_active=True))
+        await db.commit()
+    committed_user_ids.append(other)
+    theirs = await claim(async_engine, other)
+    limits = BudgetLimits(
+        owner_daily=Decimal("1"), instance_daily=Decimal("1"), run_max=Decimal("1")
+    )
+    async with AsyncSession(async_engine) as db:
+        repository = SpendRepository(db)
+        assert isinstance(
+            await repository.reserve(theirs, estimate=Decimal("1"), limits=limits, now=NOW),
+            SpendReservation,
+        )
+        await db.commit()
+        availability = await repository.availability(
+            discussion_owner, limits=limits, now=NOW, minimum=Decimal("0.05")
+        )
+    assert availability.owner_available and availability.instance_available
+
+
+async def test_another_accounts_run_in_flight_never_lightens_this_accounts_own_day(
+    async_engine: AsyncEngine, discussion_owner: UUID, committed_user_ids: list[UUID]
+) -> None:
+    other = uuid4()
+    async with AsyncSession(async_engine) as db:
+        db.add(User(id=other, email=f"budget-{other}@example.test", is_active=True))
+        await db.commit()
+    committed_user_ids.append(other)
+    mine, theirs = await claim(async_engine, discussion_owner), await claim(async_engine, other)
+    limits = BudgetLimits(
+        owner_daily=Decimal("1"), instance_daily=Decimal("10"), run_max=Decimal("1")
+    )
+    async with AsyncSession(async_engine) as db:
+        repository = SpendRepository(db)
+        for current in (mine, theirs):
+            assert isinstance(
+                await repository.reserve(current, estimate=Decimal("1"), limits=limits, now=NOW),
+                SpendReservation,
+            )
+        assert await repository.issue(mine, amount=Decimal("0.97"), now=NOW)
+        await db.commit()
+        assert await repository.settle(
+            mine.owner_id, mine.run_id, actual=Decimal("0"), uncertain=True
+        )
+        await db.commit()
+        availability = await repository.availability(
+            discussion_owner, limits=limits, now=NOW, minimum=Decimal("0.05")
+        )
+    # What the other run will give back is the instance's, never this account's room.
+    assert not availability.owner_available and availability.instance_available
+
+
 async def test_crash_recovery_releases_only_unissued_work_and_late_known_usage_still_settles(
     async_engine: AsyncEngine, discussion_owner: UUID
 ) -> None:

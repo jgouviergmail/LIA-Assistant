@@ -16,7 +16,7 @@ from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, raiseload
 
-from src.domains.heartbeat.models import HeartbeatNotification
+from src.domains.heartbeat.models import HeartbeatNotification, HeartbeatTrigger
 from src.domains.shared.display_queries import display_name_key, read_display_page
 from src.domains.shared.display_query import DisplayQuery
 
@@ -51,7 +51,7 @@ class HeartbeatNotificationRepository:
         tokens_out: int = 0,
         model_name: str | None = None,
         notification_id: UUID | None = None,
-        trigger: str = "tick",
+        trigger: HeartbeatTrigger = "tick",
     ) -> HeartbeatNotification:
         """Create an audit record for a sent heartbeat notification.
 
@@ -72,6 +72,9 @@ class HeartbeatNotificationRepository:
                 same value — the feedback route resolves the card by that id.
                 ``None`` falls back to the model default, which is only safe
                 when no card will ever point at the row.
+            trigger: What woke the decision — ``tick``, ``push`` (ADR-261) or
+                ``moment`` (ADR-281). The history reads it to say a
+                notification answered an event rather than a clock.
 
         Returns:
             Created HeartbeatNotification instance.
@@ -91,6 +94,7 @@ class HeartbeatNotificationRepository:
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             model_name=model_name,
+            trigger=trigger,
         )
         self.db.add(notification)
         await self.db.flush()
@@ -319,3 +323,30 @@ class HeartbeatNotificationRepository:
             .values(user_feedback=feedback, feedback_at=datetime.now(UTC))
         )
         return result.rowcount > 0  # type: ignore[attr-defined, no-any-return]
+
+    async def mark_replied(self, notification_id: UUID, user_id: UUID, at: datetime) -> bool:
+        """Keep the instant the person answered a notification, once.
+
+        Conditional on the owner and on the row carrying no instant yet: a later
+        message must not move it, and an id from another account touches nothing.
+
+        Args:
+            notification_id: The notification the person's message directly followed.
+            user_id: Its owner.
+            at: When they wrote.
+
+        Returns:
+            True when the instant was written; False when the row is not theirs,
+            does not exist, or was already answered.
+        """
+        marked = await self.db.execute(
+            update(HeartbeatNotification)
+            .where(
+                HeartbeatNotification.id == notification_id,
+                HeartbeatNotification.user_id == user_id,
+                HeartbeatNotification.replied_at.is_(None),
+            )
+            .values(replied_at=at)
+            .returning(HeartbeatNotification.id)
+        )
+        return marked.scalar_one_or_none() is not None

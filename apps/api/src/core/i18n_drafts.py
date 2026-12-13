@@ -11,137 +11,24 @@ import re
 
 from src.core.i18n import resolve_language
 from src.core.i18n_application import (
-    APPLICATION_CHANNEL_UNLINK,
-    APPLICATION_CONNECTOR_UNLINK,
     APPLICATION_DRAFT_COPY,
-    APPLICATION_EXPIRY_LABELS,
-    APPLICATION_EXPORT_DOWNLOAD,
-    APPLICATION_EXPORT_REQUEST,
     APPLICATION_FIELD_LABELS,
-    APPLICATION_INTEREST_BULK,
-    APPLICATION_INTEREST_CREATION,
-    APPLICATION_INTEREST_FEEDBACK,
-    APPLICATION_INTEREST_REACTIVATION,
-    APPLICATION_INTEREST_REMOVAL,
-    APPLICATION_INTEREST_UPDATE,
-    APPLICATION_LIVE_CONNECTOR,
-    APPLICATION_LIVE_PREFERENCES,
     APPLICATION_LOCATION_CLEAR,
-    APPLICATION_MEMORY_BULK,
-    APPLICATION_MEMORY_CREATION,
-    APPLICATION_MEMORY_PIN,
-    APPLICATION_MEMORY_REMOVAL,
-    APPLICATION_MEMORY_UPDATE,
-    APPLICATION_NOTIFICATION_DEVICE_REMOVE,
-    APPLICATION_NUMBER_STATUS,
-    APPLICATION_OTHER_SESSIONS,
-    APPLICATION_PHONE_NUMBER,
-    APPLICATION_PHONE_PREFERENCES,
-    APPLICATION_REMINDER_CREATION,
-    APPLICATION_REMINDER_REMOVAL,
-    APPLICATION_REMINDER_UPDATE,
-    APPLICATION_ROUTINE_CREATION,
-    APPLICATION_ROUTINE_MCP_PREAPPROVAL,
-    APPLICATION_ROUTINE_REMOVAL,
-    APPLICATION_ROUTINE_RUN,
-    APPLICATION_ROUTINE_STATE,
-    APPLICATION_ROUTINE_UPDATE,
-    APPLICATION_ROUTINE_WEBHOOK_NOTE,
-    APPLICATION_SESSION_CLOSED,
-    APPLICATION_SESSION_REVOKE,
     APPLICATION_UNAVAILABLE,
 )
-from src.core.i18n_asset_delete import ASSET_DELETE_COPY
-from src.core.i18n_asset_download import ASSET_DOWNLOAD_COPY
-from src.core.i18n_asset_retention import ASSET_RETENTION_COPY
-from src.core.i18n_bookmark_delete import BOOKMARK_DELETE_COPY
-from src.core.i18n_bookmark_download import BOOKMARK_DOWNLOAD_COPY
-from src.core.i18n_bookmark_keep import BOOKMARK_KEEP_COPY
-from src.core.i18n_document_archive import DOCUMENT_ARCHIVE_COPY
-from src.core.i18n_document_delete import DOCUMENT_DELETE_COPY
-from src.core.i18n_document_download import DOCUMENT_DOWNLOAD_COPY
-from src.core.i18n_document_move import DOCUMENT_MOVE_COPY
-from src.core.i18n_document_upload import DOCUMENT_UPLOAD_COPY
-from src.core.i18n_email_share_send import EMAIL_SHARE_SEND_COPY
-from src.core.i18n_habit_actions import HABIT_ACTION_COPY
-from src.core.i18n_habit_forgetting import HABIT_FORGET_COPY, HABIT_FORGET_COUNTS
-from src.core.i18n_habit_recompute import HABIT_RECOMPUTE_COPY
-from src.core.i18n_habit_settings import HABIT_SETTINGS_COPY
-from src.core.i18n_health_removal import HEALTH_REMOVAL_COPY
-from src.core.i18n_health_token import HEALTH_TOKEN_COPY
-from src.core.i18n_health_token_creation import HEALTH_TOKEN_CREATION_COPY
-from src.core.i18n_journal_consolidation import JOURNAL_CONSOLIDATION_COPY
-from src.core.i18n_journal_creation import JOURNAL_CREATION_COPY
-from src.core.i18n_journal_export import JOURNAL_EXPORT_COPY
-from src.core.i18n_journal_feedback import JOURNAL_FEEDBACK_COPY
-from src.core.i18n_journal_removal import JOURNAL_REMOVAL_COPY
-from src.core.i18n_journal_settings import JOURNAL_SETTINGS_COPY
-from src.core.i18n_journal_update import JOURNAL_UPDATE_COPY
-from src.core.i18n_management_export import MANAGEMENT_EXPORT_COPY
-from src.core.i18n_meeting_deletion import MEETING_DELETION_COPY
-from src.core.i18n_meeting_email import MEETING_EMAIL_COPY
-from src.core.i18n_meeting_pdf import MEETING_PDF_COPY
-from src.core.i18n_meeting_preferences import MEETING_PREFERENCE_COPY
-from src.core.i18n_meeting_reformat import MEETING_REFORMAT_COPY
-from src.core.i18n_meeting_regeneration import MEETING_REGENERATION_COPY
-from src.core.i18n_meeting_report_restore import MEETING_REPORT_RESTORE_COPY
-from src.core.i18n_meeting_report_update import MEETING_REPORT_UPDATE_COPY
-from src.core.i18n_meeting_retry import MEETING_RETRY_COPY
-from src.core.i18n_meeting_template_actions import MEETING_TEMPLATE_ACTION_COPY
-from src.core.i18n_meeting_transcripts import MEETING_TRANSCRIPT_COPY
-from src.core.i18n_memory_export import MEMORY_EXPORT_COPY
-from src.core.i18n_memory_import import MEMORY_IMPORT_COPY
-from src.core.i18n_open_loop import OPEN_LOOP_COPY
-from src.core.i18n_peer_block import PEER_BLOCK_COPY
-from src.core.i18n_peer_image import PEER_IMAGE_COPY
-from src.core.i18n_peer_preferences import PEER_PREFERENCES_COPY
-from src.core.i18n_peer_removal import PEER_REMOVAL_COPY
-from src.core.i18n_peer_request import PEER_REQUEST_COPY
-from src.core.i18n_peer_response import PEER_RESPONSE_COPY
-from src.core.i18n_peer_share import PEER_SHARE_COPY
-from src.core.i18n_personal_mcp import (
-    PERSONAL_MCP_CONFIGURATION_COPY,
-    PERSONAL_MCP_CONNECTION_COPY,
-    PERSONAL_MCP_DELETE_COPY,
-    PERSONAL_MCP_DESCRIPTION_COPY,
-    PERSONAL_MCP_OAUTH_COPY,
-    PERSONAL_MCP_OAUTH_DISCONNECT_COPY,
-    PERSONAL_MCP_SETTINGS_COPY,
-    PERSONAL_MCP_STATE_COPY,
+from src.core.i18n_application_cards import (
+    APPLICATION_CANCEL_WORDS,
+    APPLICATION_CARD_TITLES,
+    APPLICATION_CARD_WORDS,
+    CARD_LANGUAGE_KEY,
+    card_cancel_key,
+    card_summary_key,
 )
-from src.core.i18n_plugin_delete import PLUGIN_DELETE_COPY
-from src.core.i18n_plugin_import import PLUGIN_FILE_IMPORT_COPY, PLUGIN_IMPORT_COPY
-from src.core.i18n_psyche_reset import PSYCHE_RESET_COPY
+from src.core.i18n_habit_settings import HABIT_SETTINGS_COPY
+from src.core.i18n_journal_settings import JOURNAL_SETTINGS_COPY
+from src.core.i18n_peer_preferences import PEER_PREFERENCES_COPY
 from src.core.i18n_psyche_settings import PSYCHE_SETTINGS_COPY
-from src.core.i18n_psyche_summary import PSYCHE_SUMMARY_COPY
-from src.core.i18n_recording_device import RECORDING_DEVICE_COPY
-from src.core.i18n_relation_context_refresh import RELATION_CONTEXT_REFRESH_COPY
-from src.core.i18n_relation_debrief_build import RELATION_DEBRIEF_BUILD_COPY
-from src.core.i18n_relation_favorite import RELATION_FAVORITE_COPY
-from src.core.i18n_relation_grouping import RELATION_GROUPING_COPY
-from src.core.i18n_relation_settings import RELATION_SETTINGS_COPY
-from src.core.i18n_skill_delete import SKILL_DELETE_COPY
-from src.core.i18n_skill_download import SKILL_DOWNLOAD_COPY
-from src.core.i18n_skill_file_upload import SKILL_FILE_UPLOAD_COPY
-from src.core.i18n_skill_library_import import SKILL_LIBRARY_IMPORT_COPY
-from src.core.i18n_skill_personal import SKILL_PERSONAL_COPY
-from src.core.i18n_skill_restore import SKILL_RESTORE_COPY
-from src.core.i18n_skill_url_import import SKILL_URL_IMPORT_COPY
-from src.core.i18n_sms import SMS_APPROVAL_NOTE
-from src.core.i18n_source_delete import SOURCE_DELETE_COPY
-from src.core.i18n_source_link import SOURCE_LINK_COPY
-from src.core.i18n_source_sync import SOURCE_SYNC_COPY
-from src.core.i18n_source_unlink import SOURCE_UNLINK_COPY
-from src.core.i18n_space_create import SPACE_CREATE_COPY
-from src.core.i18n_space_delete import SPACE_DELETE_COPY
-from src.core.i18n_space_update import SPACE_UPDATE_COPY
 from src.core.i18n_types import Language
-from src.core.i18n_weather_alert_drafts import WEATHER_ALERT_DRAFT_LABELS
-from src.core.i18n_workboard_comment import WORKBOARD_COMMENT_COPY
-from src.core.i18n_workboard_create import WORKBOARD_CREATE_COPY
-from src.core.i18n_workboard_delete import WORKBOARD_DELETE_COPY
-from src.core.i18n_workboard_update import WORKBOARD_UPDATE_COPY
-from src.core.i18n_writing_style_actions import WRITING_STYLE_ACTION_COPY
 from src.core.text_clip import ELLIPSIS, one_line, spell_unseen
 
 # ============================================================================
@@ -157,6 +44,9 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Réponse envoyée avec succès",
         "email_forward": "Transféré avec succès",
         "mailbox_draft_send": "Brouillon envoyé avec succès",
+        "browser_commitment": "Formulaire envoyé",
+        "browser_takeover": "Page rendue à LIA",
+        "browser_sign_in": "Connexion faite avec ton accès gardé",
         "email_delete": "Supprimé avec succès",
         "event": "'{summary}' créé avec succès",
         "event_update": "'{summary}' modifié avec succès",
@@ -183,6 +73,9 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Reply sent successfully",
         "email_forward": "Forwarded successfully",
         "mailbox_draft_send": "Draft sent successfully",
+        "browser_commitment": "Form sent",
+        "browser_takeover": "Page handed back to LIA",
+        "browser_sign_in": "Signed in with your kept login",
         "email_delete": "Deleted successfully",
         "event": "'{summary}' created successfully",
         "event_update": "'{summary}' updated successfully",
@@ -209,6 +102,9 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Respuesta enviada con éxito",
         "email_forward": "Reenviado con éxito",
         "mailbox_draft_send": "Borrador enviado con éxito",
+        "browser_commitment": "Formulario enviado",
+        "browser_takeover": "Página devuelta a LIA",
+        "browser_sign_in": "Sesión iniciada con tu acceso guardado",
         "email_delete": "Eliminado con éxito",
         "event": "'{summary}' creado con éxito",
         "event_update": "'{summary}' actualizado con éxito",
@@ -235,6 +131,9 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Antwort erfolgreich gesendet",
         "email_forward": "Erfolgreich weitergeleitet",
         "mailbox_draft_send": "Entwurf erfolgreich gesendet",
+        "browser_commitment": "Formular gesendet",
+        "browser_takeover": "Seite an LIA zurückgegeben",
+        "browser_sign_in": "Mit deinem aufbewahrten Zugang angemeldet",
         "email_delete": "Erfolgreich gelöscht",
         "event": "'{summary}' erfolgreich erstellt",
         "event_update": "'{summary}' erfolgreich aktualisiert",
@@ -261,6 +160,9 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Risposta inviata con successo",
         "email_forward": "Inoltrata con successo",
         "mailbox_draft_send": "Bozza inviata con successo",
+        "browser_commitment": "Modulo inviato",
+        "browser_takeover": "Pagina restituita a LIA",
+        "browser_sign_in": "Connessione eseguita con il tuo accesso conservato",
         "email_delete": "Eliminata con successo",
         "event": "'{summary}' creato con successo",
         "event_update": "'{summary}' aggiornato con successo",
@@ -287,6 +189,9 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "回复发送成功",
         "email_forward": "转发成功",
         "mailbox_draft_send": "草稿已成功发送",
+        "browser_commitment": "表单已提交",
+        "browser_takeover": "页面已交还给 LIA",
+        "browser_sign_in": "已使用你保存的登录信息登录",
         "email_delete": "删除成功",
         "event": "'{summary}' 创建成功",
         "event_update": "'{summary}' 更新成功",
@@ -311,6 +216,59 @@ DRAFT_SUCCESS_MESSAGES: dict[Language, dict[str, str]] = {
 }
 
 # ============================================================================
+# CONCISE OUTCOMES
+# ============================================================================
+# What became of an act, in one word, for a device whose key asks for concise
+# answers (external access, ADR-420): the word heads the act's one-line summary,
+# joined by the reader's punctuation (``label_separator``). Keyed by the statuses
+# a result is marked with (``drafts/result_renderer._STATUS_MARKS``, import-checked).
+
+DRAFT_CONCISE_OUTCOMES: dict[Language, dict[str, str]] = {
+    "fr": {
+        "success": "Fait",
+        "error": "Échec",
+        "cancelled": "Annulé",
+        "waiting": "En attente",
+        "partial_error": "Fait en partie",
+    },
+    "en": {
+        "success": "Done",
+        "error": "Failed",
+        "cancelled": "Cancelled",
+        "waiting": "Waiting",
+        "partial_error": "Partly done",
+    },
+    "es": {
+        "success": "Hecho",
+        "error": "Error",
+        "cancelled": "Cancelado",
+        "waiting": "En espera",
+        "partial_error": "Hecho en parte",
+    },
+    "de": {
+        "success": "Erledigt",
+        "error": "Fehlgeschlagen",
+        "cancelled": "Abgebrochen",
+        "waiting": "Ausstehend",
+        "partial_error": "Teilweise erledigt",
+    },
+    "it": {
+        "success": "Fatto",
+        "error": "Errore",
+        "cancelled": "Annullato",
+        "waiting": "In attesa",
+        "partial_error": "Fatto in parte",
+    },
+    "zh-CN": {
+        "success": "已完成",
+        "error": "失败",
+        "cancelled": "已取消",
+        "waiting": "等待中",
+        "partial_error": "部分完成",
+    },
+}
+
+# ============================================================================
 # CANCEL MESSAGES
 # ============================================================================
 # Messages displayed when a draft action is cancelled by the user.
@@ -321,6 +279,9 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Réponse annulée",
         "email_forward": "Transfert annulé",
         "mailbox_draft_send": "Envoi du brouillon annulé",
+        "browser_commitment": "Envoi du formulaire annulé",
+        "browser_takeover": "Prise en main abandonnée",
+        "browser_sign_in": "Connexion annulée",
         "email_delete": "Suppression annulée",
         "event": "Création annulée",
         "event_update": "Modification annulée",
@@ -347,6 +308,9 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Reply cancelled",
         "email_forward": "Forwarding cancelled",
         "mailbox_draft_send": "Sending the draft cancelled",
+        "browser_commitment": "Sending the form cancelled",
+        "browser_takeover": "Takeover declined",
+        "browser_sign_in": "Sign-in cancelled",
         "email_delete": "Deletion cancelled",
         "event": "Creation cancelled",
         "event_update": "Modification cancelled",
@@ -373,6 +337,9 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Respuesta cancelada",
         "email_forward": "Reenvío cancelado",
         "mailbox_draft_send": "Envío del borrador cancelado",
+        "browser_commitment": "Envío del formulario cancelado",
+        "browser_takeover": "Toma de control rechazada",
+        "browser_sign_in": "Inicio de sesión cancelado",
         "email_delete": "Eliminación cancelada",
         "event": "Creación cancelada",
         "event_update": "Modificación cancelada",
@@ -399,6 +366,9 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Antwort abgebrochen",
         "email_forward": "Weiterleitung abgebrochen",
         "mailbox_draft_send": "Senden des Entwurfs abgebrochen",
+        "browser_commitment": "Senden des Formulars abgebrochen",
+        "browser_takeover": "Übernahme abgelehnt",
+        "browser_sign_in": "Anmeldung abgebrochen",
         "email_delete": "Löschung abgebrochen",
         "event": "Erstellung abgebrochen",
         "event_update": "Änderung abgebrochen",
@@ -425,6 +395,9 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "Risposta annullata",
         "email_forward": "Inoltro annullato",
         "mailbox_draft_send": "Invio della bozza annullato",
+        "browser_commitment": "Invio del modulo annullato",
+        "browser_takeover": "Presa di controllo rifiutata",
+        "browser_sign_in": "Connessione annullata",
         "email_delete": "Eliminazione annullata",
         "event": "Creazione annullata",
         "event_update": "Modifica annullata",
@@ -451,6 +424,9 @@ DRAFT_CANCEL_MESSAGES: dict[Language, dict[str, str]] = {
         "email_reply": "回复已取消",
         "email_forward": "转发已取消",
         "mailbox_draft_send": "草稿发送已取消",
+        "browser_commitment": "表单提交已取消",
+        "browser_takeover": "已放弃接手",
+        "browser_sign_in": "已取消登录",
         "email_delete": "删除已取消",
         "event": "创建已取消",
         "event_update": "修改已取消",
@@ -508,6 +484,81 @@ DRAFT_ALREADY_CLAIMED_MESSAGES: dict[Language, str] = {
 }
 
 
+#: A sign-in with a kept login that did not happen (ADR-419): why, nothing typed said.
+BROWSER_SIGN_IN_FAILED_MESSAGES: dict[Language, dict[str, str]] = {
+    "fr": {
+        "stale": "La page n'est plus sur ce site, ou l'accès gardé a été supprimé ou remplacé : rien n'a été tapé. Redemande-le pour reprendre.",
+        "disabled": "Le coffre est désactivé sur cette instance : rien n'a été tapé.",
+        "unreadable": "LIA ne peut plus ouvrir l'accès gardé pour ce site : rien n'a été tapé. Ressaisis-le dans Réglages › Coffre.",
+        "no_form": "La page ne montre aucun formulaire de connexion de ce site : rien n'a été tapé.",
+        "elsewhere": "Ce formulaire n'est pas celui du site, ou envoie ailleurs : rien n'a été tapé.",
+        "no_password_step": "Après l'identifiant, le site n'a demandé aucun mot de passe : le mot de passe n'a pas été tapé.",
+        "failed": "La connexion n'a pas pu se faire sur la page : le mot de passe n'a pas été envoyé.",
+    },
+    "en": {
+        "stale": "The page is no longer on this site, or the kept login was deleted or replaced: nothing was typed. Ask again to start over.",
+        "disabled": "The vault is switched off on this instance: nothing was typed.",
+        "unreadable": "LIA can no longer open the login kept for this site: nothing was typed. Type it again in Settings › Vault.",
+        "no_form": "The page shows no sign-in form of this site: nothing was typed.",
+        "elsewhere": "This form is not the site's own, or sends elsewhere: nothing was typed.",
+        "no_password_step": "After the identifier, the site asked for no password: the password was not typed.",
+        "failed": "The sign-in could not be made on the page: the password was not sent.",
+    },
+    "es": {
+        "stale": "La página ya no está en este sitio, o el acceso guardado se eliminó o se reemplazó: no se escribió nada. Pídelo de nuevo para volver a empezar.",
+        "disabled": "La caja fuerte está desactivada en esta instancia: no se escribió nada.",
+        "unreadable": "LIA ya no puede abrir el acceso guardado para este sitio: no se escribió nada. Vuelve a escribirlo en Ajustes › Caja fuerte.",
+        "no_form": "La página no muestra ningún formulario de inicio de sesión de este sitio: no se escribió nada.",
+        "elsewhere": "Este formulario no es el del sitio, o envía a otra parte: no se escribió nada.",
+        "no_password_step": "Tras el identificador, el sitio no pidió ninguna contraseña: la contraseña no se escribió.",
+        "failed": "No se pudo iniciar sesión en la página: la contraseña no se envió.",
+    },
+    "de": {
+        "stale": "Die Seite ist nicht mehr auf dieser Website, oder der aufbewahrte Zugang wurde gelöscht oder ersetzt: Es wurde nichts eingetippt. Frag erneut, um neu zu beginnen.",
+        "disabled": "Der Tresor ist auf dieser Instanz ausgeschaltet: Es wurde nichts eingegeben.",
+        "unreadable": "LIA kann den für diese Website aufbewahrten Zugang nicht mehr öffnen: Es wurde nichts eingetippt. Gib ihn unter Einstellungen › Tresor erneut ein.",
+        "no_form": "Die Seite zeigt kein Anmeldeformular dieser Website: Es wurde nichts eingetippt.",
+        "elsewhere": "Dieses Formular gehört nicht zur Website oder sendet anderswohin: Es wurde nichts eingetippt.",
+        "no_password_step": "Nach der Kennung hat die Website kein Passwort verlangt: Das Passwort wurde nicht eingetippt.",
+        "failed": "Die Anmeldung konnte auf der Seite nicht erfolgen: Das Passwort wurde nicht gesendet.",
+    },
+    "it": {
+        "stale": "La pagina non è più su questo sito, oppure l'accesso conservato è stato eliminato o sostituito: non è stato digitato nulla. Chiedilo di nuovo per ricominciare.",
+        "disabled": "La cassaforte è disattivata su questa istanza: non è stato digitato nulla.",
+        "unreadable": "LIA non riesce più ad aprire l'accesso conservato per questo sito: non è stato digitato nulla. Riscrivilo in Impostazioni › Cassaforte.",
+        "no_form": "La pagina non mostra alcun modulo di accesso di questo sito: non è stato digitato nulla.",
+        "elsewhere": "Questo modulo non è quello del sito, o invia altrove: non è stato digitato nulla.",
+        "no_password_step": "Dopo l'identificativo, il sito non ha chiesto alcuna password: la password non è stata digitata.",
+        "failed": "Non è stato possibile accedere sulla pagina: la password non è stata inviata.",
+    },
+    "zh-CN": {
+        "stale": "页面已不在该网站上，或已保存的登录信息已被删除或替换：未输入任何内容。请重新提出请求。",
+        "disabled": "此实例已关闭保险箱：没有输入任何内容。",
+        "unreadable": "LIA 已无法打开为该网站保存的登录信息：未输入任何内容。请在 设置 › 保险箱 中重新输入。",
+        "no_form": "页面上没有该网站的登录表单：未输入任何内容。",
+        "elsewhere": "该表单不属于此网站，或会发送到别处：未输入任何内容。",
+        "no_password_step": "输入账号后，网站没有要求输入密码：未输入密码。",
+        "failed": "无法在页面上完成登录：密码未发送。",
+    },
+}
+
+
+#: A confirmed browser commitment whose page changed since its card (ADR-059): not sent.
+BROWSER_COMMITMENT_STALE_MESSAGES: dict[Language, str] = {
+    "fr": "La page a changé depuis la confirmation demandée, ou n'est plus ouverte : rien n'a "
+    "été envoyé. Redemande-le pour reprendre.",
+    "en": "The page changed since the confirmation was asked, or is no longer open: nothing "
+    "was sent. Ask again to start over.",
+    "es": "La página ha cambiado desde que se pidió la confirmación, o ya no está abierta: no "
+    "se ha enviado nada. Pídelo de nuevo para volver a empezar.",
+    "de": "Die Seite hat sich seit der Bestätigungsfrage geändert oder ist nicht mehr "
+    "geöffnet: Es wurde nichts gesendet. Frag erneut, um neu zu beginnen.",
+    "it": "La pagina è cambiata da quando è stata chiesta la conferma, o non è più aperta: "
+    "non è stato inviato nulla. Chiedilo di nuovo per ricominciare.",
+    "zh-CN": "自请求确认以来页面已更改或已关闭：未提交任何内容。请重新提出请求。",
+}
+
+
 # ============================================================================
 # DRAFT SUMMARY LABELS
 # ============================================================================
@@ -560,6 +611,9 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "email_filter": "Filtre email : {criteria}",
         "email_filter_delete": "Suppression du filtre : {criteria}",
         "tool_call": "Action : {tool}",
+        "browser_commitment": "Envoi de « {label} » sur {site}",
+        "browser_takeover": "Prise en main de {site}",
+        "browser_sign_in": "Se connecter à {site} en tant que {identifier}",
         "sandbox_egress": "Accès internet : {hosts}",
         "spreadsheet_write": "Écriture dans {file} ({sheet})",
         "document_append": "Ajout dans {file}",
@@ -601,6 +655,9 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "email_filter": "Email filter: {criteria}",
         "email_filter_delete": "Delete filter: {criteria}",
         "tool_call": "Action: {tool}",
+        "browser_commitment": "Send “{label}” on {site}",
+        "browser_takeover": "Take the wheel on {site}",
+        "browser_sign_in": "Sign in to {site} as {identifier}",
         "sandbox_egress": "Internet access: {hosts}",
         "spreadsheet_write": "Write to {file} ({sheet})",
         "document_append": "Append to {file}",
@@ -642,6 +699,9 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "email_filter": "Filtro de correo: {criteria}",
         "email_filter_delete": "Eliminar filtro: {criteria}",
         "tool_call": "Acción: {tool}",
+        "browser_commitment": "Enviar «{label}» en {site}",
+        "browser_takeover": "Tomar el control en {site}",
+        "browser_sign_in": "Iniciar sesión en {site} como {identifier}",
         "sandbox_egress": "Acceso a internet: {hosts}",
         "spreadsheet_write": "Escritura en {file} ({sheet})",
         "document_append": "Añadir en {file}",
@@ -683,6 +743,9 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "email_filter": "E-Mail-Filter: {criteria}",
         "email_filter_delete": "Filter löschen: {criteria}",
         "tool_call": "Aktion: {tool}",
+        "browser_commitment": "„{label}“ auf {site} senden",
+        "browser_takeover": "Steuer auf {site} übernehmen",
+        "browser_sign_in": "Bei {site} als {identifier} anmelden",
         "sandbox_egress": "Internetzugriff: {hosts}",
         "spreadsheet_write": "Schreiben in {file} ({sheet})",
         "document_append": "Hinzufügen in {file}",
@@ -724,6 +787,9 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "email_filter": "Filtro email: {criteria}",
         "email_filter_delete": "Eliminazione filtro: {criteria}",
         "tool_call": "Azione: {tool}",
+        "browser_commitment": "Inviare «{label}» su {site}",
+        "browser_takeover": "Prendere il controllo su {site}",
+        "browser_sign_in": "Accedere a {site} come {identifier}",
         "sandbox_egress": "Accesso a internet: {hosts}",
         "spreadsheet_write": "Scrittura in {file} ({sheet})",
         "document_append": "Aggiunta in {file}",
@@ -765,6 +831,9 @@ DRAFT_SUMMARY_LABELS: dict[Language, dict[str, str]] = {
         "email_filter": "邮件过滤器：{criteria}",
         "email_filter_delete": "删除过滤器：{criteria}",
         "tool_call": "操作：{tool}",
+        "browser_commitment": "在 {site} 上提交「{label}」",
+        "browser_takeover": "接手 {site} 的页面",
+        "browser_sign_in": "以 {identifier} 登录 {site}",
         "sandbox_egress": "互联网访问：{hosts}",
         "spreadsheet_write": "写入 {file}（{sheet}）",
         "document_append": "追加到 {file}",
@@ -850,7 +919,20 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "stdout": "Résultat",
         "traceback": "Erreur",
         "details": "Détails",
-        "context": "Consignes",
+        "site": "Site",
+        "control": "Bouton",
+        "commits_contact": "Cet envoi transmet un moyen de te joindre ou ton nom.",
+        "commits_account": "Cet envoi agit sous ton compte sur ce site.",
+        "takeover_reason": "Raison",
+        "takeover_sign_in": "Une connexion à faire toi-même",
+        "takeover_human_check": "Une vérification humaine (CAPTCHA) à passer toi-même",
+        "identifier": "Identifiant",
+        "sign_in_note": "Le mot de passe que tu as gardé dans ton coffre est tapé par LIA, sur ce site seulement : aucun modèle ne le voit.",
+        "sign_in_note_with_code": "Le mot de passe que tu as gardé dans ton coffre, et le code tiré de ta clé d'authentificateur, sont tapés par LIA, sur ce site seulement : aucun modèle ne les voit.",
+        "takeover_note": "Tu agis toi-même sur la page : rien de ce que tu tapes n'est montré à LIA, qui reprend quand tu as fini.",
+        "browser_takeover_question": "Cette étape t'appartient : veux-tu prendre la main depuis la carte ?",
+        "browser_takeover_still_waits": "La page t'attend toujours : c'est depuis la carte que tu prends la main, et je reprends dès que tu as fini. Veux-tu la prendre, ou annuler ?",
+        "commands": "Commandes",
         "video_conference": "Visioconférence",
         "video_conference_included": "Incluse",
         "all_day": "journée entière",
@@ -942,7 +1024,20 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "stdout": "Output",
         "traceback": "Error",
         "details": "Details",
-        "context": "Instructions",
+        "site": "Site",
+        "control": "Button",
+        "commits_contact": "This sends a way to reach you or your name.",
+        "commits_account": "This acts under your account on this site.",
+        "takeover_reason": "Why",
+        "takeover_sign_in": "A sign-in only you can do",
+        "takeover_human_check": "A human check (CAPTCHA) only you can pass",
+        "identifier": "Identifier",
+        "sign_in_note": "The password you kept in your vault is typed by LIA, on this site only: no model sees it.",
+        "sign_in_note_with_code": "The password you kept in your vault, and the code drawn from your authenticator key, are typed by LIA, on this site only: no model sees them.",
+        "takeover_note": "You act on the page yourself: nothing you type is shown to LIA, which goes on when you are done.",
+        "browser_takeover_question": "This step is yours: will you take the wheel from the card?",
+        "browser_takeover_still_waits": "The page is still waiting for you: the wheel is taken from the card, and I go on as soon as you are done. Will you take it, or cancel?",
+        "commands": "Commands",
         "video_conference": "Video call",
         "video_conference_included": "Included",
         "all_day": "all day",
@@ -1034,7 +1129,20 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "stdout": "Resultado",
         "traceback": "Error",
         "details": "Detalles",
-        "context": "Instrucciones",
+        "site": "Sitio",
+        "control": "Botón",
+        "commits_contact": "Este envío transmite una forma de contactarte o tu nombre.",
+        "commits_account": "Este envío actúa con tu cuenta en este sitio.",
+        "takeover_reason": "Motivo",
+        "takeover_sign_in": "Un inicio de sesión que solo tú puedes hacer",
+        "takeover_human_check": "Una verificación humana (CAPTCHA) que solo tú puedes superar",
+        "identifier": "Identificador",
+        "sign_in_note": "LIA escribe la contraseña que guardaste en tu caja fuerte, solo en este sitio: ningún modelo la ve.",
+        "sign_in_note_with_code": "La contraseña que guardaste en tu caja fuerte, y el código sacado de tu clave del autenticador, los escribe LIA, solo en este sitio: ningún modelo los ve.",
+        "takeover_note": "Actúas tú mismo en la página: nada de lo que escribes se muestra a LIA, que continúa cuando terminas.",
+        "browser_takeover_question": "Este paso te corresponde: ¿quieres tomar el control desde la tarjeta?",
+        "browser_takeover_still_waits": "La página te sigue esperando: el control se toma desde la tarjeta, y continúo en cuanto termines. ¿Quieres tomarlo o cancelar?",
+        "commands": "Comandos",
         "video_conference": "Videollamada",
         "video_conference_included": "Incluida",
         "all_day": "todo el día",
@@ -1126,7 +1234,20 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "stdout": "Ergebnis",
         "traceback": "Fehler",
         "details": "Details",
-        "context": "Vorgaben",
+        "site": "Website",
+        "control": "Schaltfläche",
+        "commits_contact": "Damit wird eine Kontaktmöglichkeit oder dein Name übermittelt.",
+        "commits_account": "Das geschieht mit deinem Konto auf dieser Website.",
+        "takeover_reason": "Grund",
+        "takeover_sign_in": "Eine Anmeldung, die nur du vornehmen kannst",
+        "takeover_human_check": "Eine Menschenprüfung (CAPTCHA), die nur du bestehen kannst",
+        "identifier": "Kennung",
+        "sign_in_note": "LIA tippt das Passwort aus deinem Tresor ein, nur auf dieser Website: Kein Modell sieht es.",
+        "sign_in_note_with_code": "Das Passwort aus deinem Tresor und den Code aus deinem Authenticator-Schlüssel gibt LIA nur auf dieser Website ein: Kein Modell sieht sie.",
+        "takeover_note": "Du handelst selbst auf der Seite: Nichts, was du tippst, wird LIA gezeigt; LIA macht weiter, wenn du fertig bist.",
+        "browser_takeover_question": "Dieser Schritt gehört dir: Möchtest du das Steuer über die Karte übernehmen?",
+        "browser_takeover_still_waits": "Die Seite wartet noch auf dich: Das Steuer übernimmst du über die Karte, und ich mache weiter, sobald du fertig bist. Möchtest du es übernehmen oder abbrechen?",
+        "commands": "Befehle",
         "video_conference": "Videokonferenz",
         "video_conference_included": "Inbegriffen",
         "all_day": "ganztägig",
@@ -1218,7 +1339,20 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "stdout": "Risultato",
         "traceback": "Errore",
         "details": "Dettagli",
-        "context": "Istruzioni",
+        "site": "Sito",
+        "control": "Pulsante",
+        "commits_contact": "Questo invio trasmette un modo per contattarti o il tuo nome.",
+        "commits_account": "Questo invio agisce con il tuo account su questo sito.",
+        "takeover_reason": "Motivo",
+        "takeover_sign_in": "Un accesso che puoi fare solo tu",
+        "takeover_human_check": "Una verifica umana (CAPTCHA) che puoi superare solo tu",
+        "identifier": "Identificativo",
+        "sign_in_note": "LIA digita la password conservata nella tua cassaforte, solo su questo sito: nessun modello la vede.",
+        "sign_in_note_with_code": "La password che hai conservato nella tua cassaforte, e il codice tratto dalla tua chiave dell'autenticatore, li digita LIA, solo su questo sito: nessun modello li vede.",
+        "takeover_note": "Agisci tu stesso sulla pagina: nulla di ciò che digiti viene mostrato a LIA, che riprende quando hai finito.",
+        "browser_takeover_question": "Questo passaggio spetta a te: vuoi prendere il controllo dalla scheda?",
+        "browser_takeover_still_waits": "La pagina ti aspetta ancora: il controllo si prende dalla scheda, e riprendo appena hai finito. Vuoi prenderlo o annullare?",
+        "commands": "Comandi",
         "video_conference": "Videoconferenza",
         "video_conference_included": "Inclusa",
         "all_day": "tutto il giorno",
@@ -1310,7 +1444,20 @@ DRAFT_PREVIEW_LABELS: dict[Language, dict[str, str]] = {
         "stdout": "结果",
         "traceback": "错误",
         "details": "详情",
-        "context": "附加说明",
+        "site": "网站",
+        "control": "按钮",
+        "commits_contact": "此操作会发送你的联系方式或姓名。",
+        "commits_account": "此操作将以你在该网站的账户进行。",
+        "takeover_reason": "原因",
+        "takeover_sign_in": "需要你本人登录",
+        "takeover_human_check": "需要你本人通过人机验证（CAPTCHA）",
+        "identifier": "账号",
+        "sign_in_note": "LIA 只在此网站上输入你保存在保险箱中的密码：任何模型都看不到它。",
+        "sign_in_note_with_code": "你保存在保险箱中的密码，以及由你的身份验证器密钥生成的代码，由 LIA 仅在此网站上输入：任何模型都看不到它们。",
+        "takeover_note": "你亲自在页面上操作：你输入的内容不会展示给 LIA，你完成后它会继续。",
+        "browser_takeover_question": "这一步需要你本人完成：要从卡片接手吗？",
+        "browser_takeover_still_waits": "页面仍在等你：请从卡片上接手，你完成后我会立即继续。你要接手，还是取消？",
+        "commands": "命令",
         "video_conference": "视频会议",
         "video_conference_included": "包含",
         "all_day": "全天",
@@ -1372,221 +1519,11 @@ for _language, _application_copy in APPLICATION_DRAFT_COPY.items():
     DRAFT_CANCEL_MESSAGES[_language]["application_action"] = _application_copy.cancelled
     DRAFT_SUMMARY_LABELS[_language]["application_action"] = _application_copy.summary
     DRAFT_PREVIEW_LABELS[_language].update(
-        application_before=_application_copy.before,
-        application_after=_application_copy.after,
         application_unavailable=APPLICATION_UNAVAILABLE[_language],
-        application_expiry=APPLICATION_EXPIRY_LABELS[_language],
         application_location_clear=APPLICATION_LOCATION_CLEAR[_language],
-        application_channel_unlink=APPLICATION_CHANNEL_UNLINK[_language],
-        application_connector_unlink=APPLICATION_CONNECTOR_UNLINK[_language],
-        application_notification_device_remove=APPLICATION_NOTIFICATION_DEVICE_REMOVE[_language],
-        application_live_preferences=APPLICATION_LIVE_PREFERENCES[_language],
-        application_live_connector=APPLICATION_LIVE_CONNECTOR[_language],
-        application_phone_preferences=APPLICATION_PHONE_PREFERENCES[_language],
-        application_phone_number=APPLICATION_PHONE_NUMBER[_language],
-        application_session_revoke=APPLICATION_SESSION_REVOKE[_language],
-        application_session_closed=APPLICATION_SESSION_CLOSED[_language],
-        application_other_sessions_note=APPLICATION_OTHER_SESSIONS[_language].note,
-        application_other_sessions_count=APPLICATION_OTHER_SESSIONS[_language].count_label,
-        application_current_session_kept=APPLICATION_OTHER_SESSIONS[_language].current,
-        application_export_note=APPLICATION_EXPORT_REQUEST[_language].note,
-        application_management_export_note=MANAGEMENT_EXPORT_COPY[_language].note,
-        application_interests_export_title=MANAGEMENT_EXPORT_COPY[_language].interests,
-        application_journal_feedback_note=JOURNAL_FEEDBACK_COPY[_language][1],
-        application_sms_note=SMS_APPROVAL_NOTE[_language],
-        application_health_token_note=HEALTH_TOKEN_COPY[_language][1],
-        application_health_token_creation_note=HEALTH_TOKEN_CREATION_COPY[_language][1],
-        application_field_health_token_to_create=HEALTH_TOKEN_CREATION_COPY[_language][0],
-        application_field_health_token_to_revoke=HEALTH_TOKEN_COPY[_language][0],
-        application_health_removal_note=HEALTH_REMOVAL_COPY[_language][1],
-        application_field_health_samples_to_delete=HEALTH_REMOVAL_COPY[_language][0],
-        application_psyche_summary_note=PSYCHE_SUMMARY_COPY[_language][1],
-        application_field_psyche_summary=PSYCHE_SUMMARY_COPY[_language][0],
-        application_field_journal_feedback=JOURNAL_FEEDBACK_COPY[_language][0],
-        application_journal_consolidation_note=JOURNAL_CONSOLIDATION_COPY[_language][1],
-        application_field_journal_consolidation=JOURNAL_CONSOLIDATION_COPY[_language][0],
-        application_journal_export_note=JOURNAL_EXPORT_COPY[_language].note,
-        application_journals_export_title=JOURNAL_EXPORT_COPY[_language].title,
-        application_memory_export_note=MEMORY_EXPORT_COPY[_language].note,
-        application_memories_export_title=MEMORY_EXPORT_COPY[_language].title,
-        application_export_download_note=APPLICATION_EXPORT_DOWNLOAD[_language].note,
-        application_export_download_title=APPLICATION_EXPORT_DOWNLOAD[_language].title,
-        application_export_title=APPLICATION_EXPORT_REQUEST[_language].title,
-        application_routine_note=APPLICATION_ROUTINE_STATE[_language].note,
-        application_routine_title=APPLICATION_ROUTINE_STATE[_language].title,
-        application_routine_enabled=APPLICATION_ROUTINE_STATE[_language].enabled,
-        application_routine_disabled=APPLICATION_ROUTINE_STATE[_language].disabled,
-        application_routine_creation_note=APPLICATION_ROUTINE_CREATION[_language].note,
-        application_routine_creation_title=APPLICATION_ROUTINE_CREATION[_language].title,
-        application_routine_webhook_note=APPLICATION_ROUTINE_WEBHOOK_NOTE[_language],
-        application_reminder_creation_note=APPLICATION_REMINDER_CREATION[_language].note,
-        application_reminder_creation_title=APPLICATION_REMINDER_CREATION[_language].title,
-        application_reminder_removal_note=APPLICATION_REMINDER_REMOVAL[_language],
-        application_reminder_update_note=APPLICATION_REMINDER_UPDATE[_language],
-        application_memory_pin_note=APPLICATION_MEMORY_PIN[_language].note,
-        application_memory_bulk_note=APPLICATION_MEMORY_BULK[_language].note,
-        application_field_memories_to_delete=APPLICATION_MEMORY_BULK[_language].title,
-        application_memory_removal_note=APPLICATION_MEMORY_REMOVAL[_language],
-        application_field_memory_to_delete=APPLICATION_MEMORY_CREATION[_language].title,
-        application_memory_update_note=APPLICATION_MEMORY_UPDATE[_language],
-        application_field_memory_configuration=APPLICATION_MEMORY_CREATION[_language].title,
-        application_memory_creation_note=APPLICATION_MEMORY_CREATION[_language].note,
-        application_interest_creation_note=APPLICATION_INTEREST_CREATION[_language].note,
-        application_interest_bulk_note=APPLICATION_INTEREST_BULK[_language].note,
-        application_interest_feedback_note=APPLICATION_INTEREST_FEEDBACK[_language].note,
-        application_open_loop_note=OPEN_LOOP_COPY[_language][1],
         application_field_habits_enabled=HABIT_SETTINGS_COPY[_language][0],
-        application_habit_settings_note=HABIT_SETTINGS_COPY[_language][1],
-        application_psyche_settings_note=PSYCHE_SETTINGS_COPY[_language][4],
-        application_relation_settings_note=RELATION_SETTINGS_COPY[_language][2],
-        application_relation_favorite_note=RELATION_FAVORITE_COPY[_language][1],
-        application_relation_grouping_note=RELATION_GROUPING_COPY[_language][1],
-        application_relation_debrief_build_note=RELATION_DEBRIEF_BUILD_COPY[_language][1],
-        application_peer_preferences_note=PEER_PREFERENCES_COPY[_language][2],
-        application_peer_request_note=PEER_REQUEST_COPY[_language][1],
-        application_peer_response_note=PEER_RESPONSE_COPY[_language][1],
-        application_field_peer_response=PEER_RESPONSE_COPY[_language][0],
-        application_peer_share_note=PEER_SHARE_COPY[_language][1],
-        application_field_peer_share=PEER_SHARE_COPY[_language][0],
-        application_peer_removal_note=PEER_REMOVAL_COPY[_language][1],
-        application_field_peer_removal=PEER_REMOVAL_COPY[_language][0],
-        application_peer_block_note=PEER_BLOCK_COPY[_language][1],
-        application_peer_image_note=PEER_IMAGE_COPY[_language][1],
-        application_workboard_create_note=WORKBOARD_CREATE_COPY[_language][1],
-        application_space_create_note=SPACE_CREATE_COPY[_language][1],
-        application_field_space_create=SPACE_CREATE_COPY[_language][0],
-        application_document_download_note=DOCUMENT_DOWNLOAD_COPY[_language][1],
-        application_asset_download_note=ASSET_DOWNLOAD_COPY[_language][1],
-        application_field_asset_to_download=ASSET_DOWNLOAD_COPY[_language][0],
-        application_document_upload_note=DOCUMENT_UPLOAD_COPY[_language][1],
-        application_source_unlink_note=SOURCE_UNLINK_COPY[_language][1],
-        application_field_source_to_unlink=SOURCE_UNLINK_COPY[_language][0],
-        application_source_link_note=SOURCE_LINK_COPY[_language][1],
-        application_field_source_to_link=SOURCE_LINK_COPY[_language][0],
-        application_source_sync_note=SOURCE_SYNC_COPY[_language][1],
-        application_field_source_to_sync=SOURCE_SYNC_COPY[_language][0],
-        application_source_delete_note=SOURCE_DELETE_COPY[_language][1],
-        application_field_source_to_delete=SOURCE_DELETE_COPY[_language][0],
-        application_asset_retention_note=ASSET_RETENTION_COPY[_language][1],
-        application_field_asset_retention=ASSET_RETENTION_COPY[_language][0],
-        application_asset_delete_note=ASSET_DELETE_COPY[_language][1],
-        application_bookmark_keep_note=BOOKMARK_KEEP_COPY[_language][1],
-        application_field_skill_personal_state=SKILL_PERSONAL_COPY[_language][0],
-        application_field_personal_mcp_state=PERSONAL_MCP_STATE_COPY[_language][0],
-        application_personal_mcp_state_note=PERSONAL_MCP_STATE_COPY[_language][1],
-        application_field_personal_mcp_configuration=PERSONAL_MCP_CONFIGURATION_COPY[_language][0],
-        application_personal_mcp_configuration_note=PERSONAL_MCP_CONFIGURATION_COPY[_language][1],
-        application_field_personal_mcp_oauth=PERSONAL_MCP_OAUTH_COPY[_language][0],
-        application_personal_mcp_oauth_note=PERSONAL_MCP_OAUTH_COPY[_language][1],
-        application_field_meeting_delete=MEETING_DELETION_COPY[_language][0],
-        application_field_device_recording=RECORDING_DEVICE_COPY[_language][0],
-        application_recording_device_note=RECORDING_DEVICE_COPY[_language][1],
-        application_meeting_deletion_note=MEETING_DELETION_COPY[_language][1],
-        application_field_meeting_reformat=MEETING_REFORMAT_COPY[_language][0],
-        application_meeting_reformat_note=MEETING_REFORMAT_COPY[_language][1],
-        application_field_meeting_regeneration=MEETING_REGENERATION_COPY[_language][0],
-        application_meeting_regeneration_note=MEETING_REGENERATION_COPY[_language][1],
-        application_field_meeting_retry=MEETING_RETRY_COPY[_language][0],
-        application_meeting_retry_note=MEETING_RETRY_COPY[_language][1],
-        application_field_meeting_email_send=MEETING_EMAIL_COPY[_language][0],
-        application_meeting_email_note=MEETING_EMAIL_COPY[_language][1],
-        application_field_meeting_pdf_download=MEETING_PDF_COPY[_language][0],
-        application_meeting_pdf_note=MEETING_PDF_COPY[_language][1],
-        application_field_meeting_report_update=MEETING_REPORT_UPDATE_COPY[_language][0],
-        application_meeting_report_update_note=MEETING_REPORT_UPDATE_COPY[_language][1],
-        application_field_meeting_report_restore=MEETING_REPORT_RESTORE_COPY[_language][0],
-        application_meeting_report_restore_note=MEETING_REPORT_RESTORE_COPY[_language][1],
-        application_field_meeting_transcript_delete=MEETING_TRANSCRIPT_COPY[_language][0],
-        application_meeting_transcript_delete_note=MEETING_TRANSCRIPT_COPY[_language][1],
-        application_field_meeting_preferences=MEETING_PREFERENCE_COPY[_language][0],
-        application_meeting_preferences_note=MEETING_PREFERENCE_COPY[_language][1],
-        application_field_meeting_template_create=MEETING_TEMPLATE_ACTION_COPY[_language][0],
-        application_field_meeting_template_update=MEETING_TEMPLATE_ACTION_COPY[_language][1],
-        application_field_meeting_template_delete=MEETING_TEMPLATE_ACTION_COPY[_language][2],
-        application_meeting_template_create_note=MEETING_TEMPLATE_ACTION_COPY[_language][3],
-        application_meeting_template_update_note=MEETING_TEMPLATE_ACTION_COPY[_language][3],
-        application_meeting_template_delete_note=MEETING_TEMPLATE_ACTION_COPY[_language][3],
-        application_field_personal_mcp_settings=PERSONAL_MCP_SETTINGS_COPY[_language][0],
-        application_personal_mcp_settings_note=PERSONAL_MCP_SETTINGS_COPY[_language][1],
-        application_field_personal_mcp_server_delete=PERSONAL_MCP_DELETE_COPY[_language][0],
-        application_personal_mcp_delete_note=PERSONAL_MCP_DELETE_COPY[_language][1],
-        application_field_personal_mcp_description=PERSONAL_MCP_DESCRIPTION_COPY[_language][0],
-        application_personal_mcp_description_note=PERSONAL_MCP_DESCRIPTION_COPY[_language][1],
-        application_field_personal_mcp_connection=PERSONAL_MCP_CONNECTION_COPY[_language][0],
-        application_personal_mcp_connection_note=PERSONAL_MCP_CONNECTION_COPY[_language][1],
-        application_field_personal_mcp_oauth_disconnect=PERSONAL_MCP_OAUTH_DISCONNECT_COPY[
-            _language
-        ][0],
-        application_personal_mcp_oauth_disconnect_note=PERSONAL_MCP_OAUTH_DISCONNECT_COPY[
-            _language
-        ][1],
-        application_skill_update_note=SKILL_PERSONAL_COPY[_language][1],
-        application_field_skill_to_delete=SKILL_DELETE_COPY[_language][0],
-        application_skill_delete_note=SKILL_DELETE_COPY[_language][1],
-        application_field_skill_to_restore=SKILL_RESTORE_COPY[_language][0],
-        application_skill_restore_note=SKILL_RESTORE_COPY[_language][1],
-        application_field_memories_import=MEMORY_IMPORT_COPY[_language][0],
-        application_memory_import_note=MEMORY_IMPORT_COPY[_language][1],
-        application_field_plugin_to_delete=PLUGIN_DELETE_COPY[_language][0],
-        application_plugin_delete_note=PLUGIN_DELETE_COPY[_language][1],
-        application_field_plugin_url_import=PLUGIN_IMPORT_COPY[_language][0],
-        application_plugin_url_import_note=PLUGIN_IMPORT_COPY[_language][1],
-        application_field_plugin_file_upload=PLUGIN_FILE_IMPORT_COPY[_language][0],
-        application_plugin_file_upload_note=PLUGIN_FILE_IMPORT_COPY[_language][1],
-        application_field_skill_file_upload=SKILL_FILE_UPLOAD_COPY[_language][0],
-        application_skill_file_upload_note=SKILL_FILE_UPLOAD_COPY[_language][1],
-        application_field_skill_url_import=SKILL_URL_IMPORT_COPY[_language][0],
-        application_skill_url_import_note=SKILL_URL_IMPORT_COPY[_language][1],
-        application_field_skill_library_import=SKILL_LIBRARY_IMPORT_COPY[_language][0],
-        application_skill_library_import_note=SKILL_LIBRARY_IMPORT_COPY[_language][1],
-        application_field_skill_to_download=SKILL_DOWNLOAD_COPY[_language][0],
-        application_skill_download_note=SKILL_DOWNLOAD_COPY[_language][1],
-        application_bookmark_download_note=BOOKMARK_DOWNLOAD_COPY[_language][1],
-        application_field_saved_answer_to_download=BOOKMARK_DOWNLOAD_COPY[_language][0],
-        application_email_share_send_note=EMAIL_SHARE_SEND_COPY[_language][1],
-        application_field_email_to_send=EMAIL_SHARE_SEND_COPY[_language][0],
-        application_field_saved_answer_to_keep=BOOKMARK_KEEP_COPY[_language][0],
-        application_bookmark_delete_note=BOOKMARK_DELETE_COPY[_language][1],
-        application_field_saved_answer_to_delete=BOOKMARK_DELETE_COPY[_language][0],
-        application_field_assets_to_delete=ASSET_DELETE_COPY[_language][0],
-        application_field_document_to_upload=DOCUMENT_UPLOAD_COPY[_language][0],
-        application_field_document_to_download=DOCUMENT_DOWNLOAD_COPY[_language][0],
-        application_document_archive_note=DOCUMENT_ARCHIVE_COPY[_language][1],
-        application_field_archive_to_download=DOCUMENT_ARCHIVE_COPY[_language][0],
-        application_document_delete_note=DOCUMENT_DELETE_COPY[_language][1],
-        application_field_documents_to_delete=DOCUMENT_DELETE_COPY[_language][0],
-        application_document_move_note=DOCUMENT_MOVE_COPY[_language][1],
-        application_field_documents_to_move=DOCUMENT_MOVE_COPY[_language][0],
-        application_space_delete_note=SPACE_DELETE_COPY[_language][1],
-        application_field_space_delete=SPACE_DELETE_COPY[_language][0],
-        application_space_update_note=SPACE_UPDATE_COPY[_language][1],
-        application_field_space_update=SPACE_UPDATE_COPY[_language][0],
-        application_workboard_comment_note=WORKBOARD_COMMENT_COPY[_language][1],
-        application_field_workboard_comment=WORKBOARD_COMMENT_COPY[_language][0],
-        application_workboard_delete_note=WORKBOARD_DELETE_COPY[_language][1],
-        application_field_workboard_delete=WORKBOARD_DELETE_COPY[_language][0],
-        application_workboard_update_note=WORKBOARD_UPDATE_COPY[_language][1],
-        application_field_workboard_update=WORKBOARD_UPDATE_COPY[_language][0],
-        application_field_workboard_create=WORKBOARD_CREATE_COPY[_language][0],
-        application_field_peer_image=PEER_IMAGE_COPY[_language][0],
-        application_field_peer_block=PEER_BLOCK_COPY[_language][0],
-        application_field_peer_request=PEER_REQUEST_COPY[_language][0],
         application_field_discovery_enabled=PEER_PREFERENCES_COPY[_language][0],
         application_field_email_visible=PEER_PREFERENCES_COPY[_language][1],
-        application_relation_context_refresh_note=RELATION_CONTEXT_REFRESH_COPY[_language][1],
-        application_field_relation_context=RELATION_CONTEXT_REFRESH_COPY[_language][0],
-        application_field_relation_debrief=RELATION_DEBRIEF_BUILD_COPY[_language][0],
-        application_field_relation_grouping=RELATION_GROUPING_COPY[_language][0],
-        application_field_relation_favorite=RELATION_FAVORITE_COPY[_language][0],
-        application_field_relation_debrief_enabled=RELATION_SETTINGS_COPY[_language][0],
-        application_field_relation_overview_scope=RELATION_SETTINGS_COPY[_language][1],
-        application_journal_settings_note=JOURNAL_SETTINGS_COPY[_language][7],
-        application_field_journal_entries_to_delete=JOURNAL_REMOVAL_COPY[_language][0],
-        application_journal_removal_note=JOURNAL_REMOVAL_COPY[_language][1],
-        application_field_journal_entry_to_create=JOURNAL_CREATION_COPY[_language][0],
-        application_journal_creation_note=JOURNAL_CREATION_COPY[_language][1],
-        application_field_journal_entry=JOURNAL_UPDATE_COPY[_language][0],
-        application_journal_update_note=JOURNAL_UPDATE_COPY[_language][1],
         **{
             f"application_field_{field}": JOURNAL_SETTINGS_COPY[_language][index]
             for index, field in enumerate(
@@ -1601,63 +1538,27 @@ for _language, _application_copy in APPLICATION_DRAFT_COPY.items():
                 )
             )
         },
-        application_psyche_reset_note=PSYCHE_RESET_COPY[_language][1],
-        application_field_psyche_reset=PSYCHE_RESET_COPY[_language][0],
         application_field_psyche_enabled=PSYCHE_SETTINGS_COPY[_language][0],
         application_field_psyche_display_avatar=PSYCHE_SETTINGS_COPY[_language][1],
         application_field_psyche_sensitivity=PSYCHE_SETTINGS_COPY[_language][2],
         application_field_psyche_stability=PSYCHE_SETTINGS_COPY[_language][3],
-        application_field_habit=HABIT_ACTION_COPY[_language][0],
-        application_habit_status_note=HABIT_ACTION_COPY[_language][1],
-        application_habit_delete_note=HABIT_ACTION_COPY[_language][2],
-        application_field_habit_data=HABIT_FORGET_COPY[_language][0],
-        application_habit_forget_note=HABIT_FORGET_COPY[_language][1],
-        application_habit_count=HABIT_FORGET_COUNTS[_language][0],
-        application_habit_profile_count=HABIT_FORGET_COUNTS[_language][1],
-        application_habit_activity_count=HABIT_FORGET_COUNTS[_language][2],
-        application_field_habit_recompute=HABIT_RECOMPUTE_COPY[_language][0],
-        application_habit_recompute_note=HABIT_RECOMPUTE_COPY[_language][1],
-        application_writing_style_learn_note=WRITING_STYLE_ACTION_COPY[_language].learn_note,
-        application_writing_style_forget_note=WRITING_STYLE_ACTION_COPY[_language].forget_note,
-        application_writing_style_mails_to_read=WRITING_STYLE_ACTION_COPY[_language].mails_to_read,
-        application_writing_style_nothing_learned=WRITING_STYLE_ACTION_COPY[
-            _language
-        ].nothing_learned,
-        application_writing_style_replaces=WRITING_STYLE_ACTION_COPY[_language].replaces,
-        application_writing_style_learned_on=WRITING_STYLE_ACTION_COPY[_language].learned_on,
-        application_writing_style_mails_read=WRITING_STYLE_ACTION_COPY[_language].mails_read,
-        application_field_open_loop=OPEN_LOOP_COPY[_language][0],
-        application_interest_reactivation_note=APPLICATION_INTEREST_REACTIVATION[_language].note,
-        application_field_interest_to_reactivate=APPLICATION_INTEREST_REACTIVATION[_language].title,
-        application_field_interest_feedback=APPLICATION_INTEREST_FEEDBACK[_language].title,
-        application_field_interests_to_delete=APPLICATION_INTEREST_BULK[_language].title,
-        application_interest_removal_note=APPLICATION_INTEREST_REMOVAL[_language].note,
-        application_field_interest_to_delete=APPLICATION_INTEREST_REMOVAL[_language].title,
-        application_interest_update_note=APPLICATION_INTEREST_UPDATE[_language].note,
-        application_field_interest_configuration=APPLICATION_INTEREST_UPDATE[_language].title,
-        application_field_interest_to_create=APPLICATION_INTEREST_CREATION[_language].title,
-        application_field_memory_to_create=APPLICATION_MEMORY_CREATION[_language].title,
-        application_field_memory_pin=APPLICATION_MEMORY_PIN[_language].title,
-        application_memory_pinned=APPLICATION_MEMORY_PIN[_language].pinned,
-        application_memory_unpinned=APPLICATION_MEMORY_PIN[_language].unpinned,
-        application_field_reminder_to_delete=APPLICATION_REMINDER_CREATION[_language].title,
-        application_routine_removal_note=APPLICATION_ROUTINE_REMOVAL[_language],
-        application_routine_update_note=APPLICATION_ROUTINE_UPDATE[_language],
-        application_routine_mcp_preapproval=APPLICATION_ROUTINE_MCP_PREAPPROVAL[_language],
-        application_routine_run_note=APPLICATION_ROUTINE_RUN[_language].note,
-        application_field_routine_to_delete=APPLICATION_ROUTINE_STATE[_language].title,
-    )
-    DRAFT_PREVIEW_LABELS[_language].update(
-        {
-            f"application_number_{key}": value
-            for key, value in APPLICATION_NUMBER_STATUS[_language].items()
-        }
     )
     DRAFT_PREVIEW_LABELS[_language].update(
         {
             f"application_field_{key}": value
             for key, value in APPLICATION_FIELD_LABELS[_language].items()
         }
+    )
+    # The declared cards of the application operations (ADR-410): their words,
+    # the language the table itself speaks, each operation's title and what a
+    # refusal is headed with.
+    DRAFT_PREVIEW_LABELS[_language].update(APPLICATION_CARD_WORDS[_language])
+    DRAFT_PREVIEW_LABELS[_language][CARD_LANGUAGE_KEY] = _language
+    DRAFT_SUMMARY_LABELS[_language].update(
+        {card_summary_key(key): value for key, value in APPLICATION_CARD_TITLES[_language].items()}
+    )
+    DRAFT_CANCEL_MESSAGES[_language].update(
+        {card_cancel_key(key): value for key, value in APPLICATION_CANCEL_WORDS[_language].items()}
     )
 
 
@@ -1749,10 +1650,6 @@ _TASK_DETAIL_LABELS: dict[Language, dict[str, str]] = {
     },
 }
 for _language, _labels in _TASK_DETAIL_LABELS.items():
-    DRAFT_PREVIEW_LABELS[_language].update(_labels)
-
-# The assistant's weather alert cards (2026-11-20).
-for _language, _labels in WEATHER_ALERT_DRAFT_LABELS.items():
     DRAFT_PREVIEW_LABELS[_language].update(_labels)
 
 #: What an event's card says of a series, by language (ADR-369, lot 10).
@@ -1941,6 +1838,26 @@ def get_draft_cancel_message(
     return messages.get(draft_type, messages["_default"])
 
 
+def get_concise_outcome(status: str, language: str | None = None) -> str:
+    """What became of an act, in one word, for a device asking for concise answers.
+
+    Args:
+        status: The result's status (``success``, ``error``, ``cancelled``…).
+        language: Target language code (default: the declared language).
+
+    Returns:
+        The word (« Fait », « Échec »…).
+
+    Raises:
+        KeyError: A status no outcome was written for — never guessed.
+
+    Example:
+        >>> get_concise_outcome("success", "fr")
+        "Fait"
+    """
+    return DRAFT_CONCISE_OUTCOMES[resolve_language(language)][status]
+
+
 def get_draft_error_message(
     language: str | None = None,
 ) -> str:
@@ -1972,6 +1889,33 @@ def get_draft_already_claimed_message(language: str | None = None) -> str:
     """
     lang = resolve_language(language)
     return DRAFT_ALREADY_CLAIMED_MESSAGES[lang]
+
+
+def get_browser_commitment_stale_message(language: str | None = None) -> str:
+    """The localized sentence for a confirmed form whose page changed (ADR-059).
+
+    Args:
+        language: Target language code; the declared language when absent.
+
+    Returns:
+        The localized message.
+    """
+    return BROWSER_COMMITMENT_STALE_MESSAGES[resolve_language(language)]
+
+
+def get_browser_sign_in_failed_message(reason: str, language: str | None = None) -> str:
+    """The localized sentence for a sign-in with a kept login that did not happen (ADR-419).
+
+    Args:
+        reason: Why: ``stale``, ``unreadable``, ``no_form``, ``elsewhere``,
+            ``no_password_step`` or ``failed``; any other reads as ``failed``.
+        language: Target language code; the declared language when absent.
+
+    Returns:
+        The localized message.
+    """
+    messages = BROWSER_SIGN_IN_FAILED_MESSAGES[resolve_language(language)]
+    return messages.get(reason, messages["failed"])
 
 
 def get_draft_summary_label(

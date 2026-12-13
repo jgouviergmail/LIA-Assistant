@@ -258,7 +258,12 @@ export function MeetingRecorderBannerSlot({ lng }: { lng: Language }) {
     pendingSegments: state.pendingSegments,
   };
   return (
-    <div ref={wrapperRef} className="sticky top-16 z-40 rounded-lg bg-background">
+    // Under the notice banner when it shows (ADR-406), which sticks first.
+    <div
+      ref={wrapperRef}
+      className="sticky z-40 rounded-lg bg-background"
+      style={{ top: 'calc(4rem + var(--notice-banner-h, 0px))' }}
+    >
       <MeetingRecordingBanner lng={lng} recorder={recorder} />
     </div>
   );

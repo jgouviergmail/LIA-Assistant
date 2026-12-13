@@ -65,7 +65,15 @@ MESSAGE_READERS: Final[dict[str, MessageReader]] = {
         ReadScope.VISIBLE_ONLY,
         frozenset({ConversationReadScope.ACCOUNT}),
         "finds the person's words and LIA's answers across the account's active discussions, "
-        "for the history search field and the assistant's lookup; only what the chat shows",
+        "for the history search field and the assistant's lookup; only what the chat shows, "
+        "beside what the exchange history kept of a message the chat no longer shows",
+    ),
+    "src.domains.conversations.exchange_recall": MessageReader(
+        ReadScope.VISIBLE_ONLY,
+        frozenset({ConversationReadScope.TARGET}),
+        "bounds what a turn recalls from the exchange history by the instants of the "
+        "person's last visible messages in the turn's own discussion (what the model "
+        "still reads there); never reads their content",
     ),
     "src.domains.conversations.lifecycle": MessageReader(
         ReadScope.WHOLE_RECORD,
@@ -103,6 +111,12 @@ MESSAGE_READERS: Final[dict[str, MessageReader]] = {
         "validates a message-owned composition target from an owned visible assistant answer; "
         "a hidden run is never a browser selection",
     ),
+    "src.domains.agents.services.reply_context_service": MessageReader(
+        ReadScope.VISIBLE_ONLY,
+        frozenset({ConversationReadScope.TARGET}),
+        "reads the one visible assistant answer a person's new message replies to, in the "
+        "discussion it is written in — a run's hidden row is never something they answer",
+    ),
     "src.domains.voice_sessions.summary": MessageReader(
         ReadScope.WHOLE_RECORD,
         frozenset({ConversationReadScope.TARGET}),
@@ -116,6 +130,19 @@ MESSAGE_READERS: Final[dict[str, MessageReader]] = {
         "the notifications the person was told, which the radio comes back to (ADR-324) — "
         "a hidden run row is not something they were told",
     ),
+    "src.domains.conversations.run_answers": MessageReader(
+        ReadScope.VISIBLE_ONLY,
+        frozenset({ConversationReadScope.TARGET}),
+        "finds the answer a run wrote in the discussion it answered in, so the banner's "
+        "notice points at it (ADR-406), and the answer or question a person's own device "
+        "waits for (external access) — a hidden synthetic question is never the answer",
+    ),
+    "src.domains.notifications.notice_reader": MessageReader(
+        ReadScope.VISIBLE_ONLY,
+        frozenset({ConversationReadScope.ACCOUNT}),
+        "the banner previews the message an unread notice points at, in Main or an annex "
+        "(ADR-406) — only what the chat shows, from the account's own conversations",
+    ),
     "src.domains.radio.readers.reminders": MessageReader(
         ReadScope.VISIBLE_ONLY,
         frozenset({ConversationReadScope.MAIN}),
@@ -126,6 +153,12 @@ MESSAGE_READERS: Final[dict[str, MessageReader]] = {
         ReadScope.VISIBLE_ONLY,
         frozenset({ConversationReadScope.ACCOUNT}),
         "when the person was last active — a run's synthetic question is not them speaking",
+    ),
+    "src.domains.conversations.reply_target": MessageReader(
+        ReadScope.VISIBLE_ONLY,
+        frozenset({ConversationReadScope.TARGET}),
+        "the row a person's new message directly follows in the discussion it is written in "
+        "— a run's hidden rows are not what they answer (ADR-375 amendment 2026-12-08)",
     ),
     "src.domains.heartbeat.context_sources": MessageReader(
         ReadScope.WHOLE_RECORD,

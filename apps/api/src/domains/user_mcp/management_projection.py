@@ -18,7 +18,18 @@ from src.infrastructure.mcp.personal_metadata_contract import (
 def _public_server(original: UserMCPServerResponse, tools_offset: int) -> PersonalMCPReadItem:
     end = tools_offset + len(original.tools)
     values = original.model_dump(
-        exclude={"url", "last_error", "tools", "shared_origin", "shared_with"}
+        exclude={
+            "url",
+            "last_error",
+            "tools",
+            "shared_origin",
+            "shared_with",
+            # The page's decoration, never the model's: a data URI costs tokens, says nothing.
+            "icon",
+            "known_icon",
+            "icon_due",
+            "platform_logo",
+        }
     )
     return PersonalMCPReadItem(
         **values,
@@ -50,6 +61,7 @@ async def read_personal_mcp_metadata(
         raise ResourceNotFoundError("user_mcp_server", str(server_id))
     # The page's own count of suspended tool choices, read the same way (spec D6).
     choices = await service.repository.tool_choices([row.id for row in rows])
+    disabled = await service.repository.disabled_tools([row.id for row in rows])
     return (
         tuple(
             _public_server(
@@ -60,6 +72,7 @@ async def read_personal_mcp_metadata(
                     tools_limit=tools_limit,
                     include_tool_schemas=False,
                     tool_choices=choices.get(row.id),
+                    disabled_tools=disabled.get(row.id, frozenset()),
                 ),
                 tools_offset,
             )

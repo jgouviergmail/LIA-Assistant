@@ -242,7 +242,8 @@ class TestPlanSemanticValidator:
         """Bypass pre-LLM validation checks for all tests in this class.
 
         These tests focus on LLM validation logic (timeout, fallback, prompt building).
-        Insufficient content and for_each pattern detection are tested separately.
+        Insufficient content, for_each pattern detection and the chained-link meaning
+        check (ADR-335, ``tests/unit/.../test_plan_link_check.py``) are tested separately.
         """
         with (
             patch(
@@ -252,6 +253,10 @@ class TestPlanSemanticValidator:
             patch(
                 "src.domains.agents.orchestration.semantic_validator.validate_for_each_patterns",
                 return_value=(True, None, None),
+            ),
+            patch(
+                "src.domains.agents.orchestration.semantic_validator.unadmitted_link_rejection",
+                return_value=None,
             ),
         ):
             yield

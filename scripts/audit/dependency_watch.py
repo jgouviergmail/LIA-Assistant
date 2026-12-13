@@ -18,7 +18,8 @@ consult, the first five against the exact versions the repository pins:
 - what the repository itself mutes (amendment 2026-11-23): the advisories
   ``pnpm audit`` is told to skip, the peer ranges pnpm is told to allow, the
   updates Dependabot is told to hold back, the Dependabot alerts dismissed on
-  GitHub, and the advisories accepted from GitHub's global database alone. A
+  GitHub, the advisories accepted from GitHub's global database alone, and the
+  advisories ``pip-audit`` is told to skip, read at OSV (2026-12-13). A
   gate that is muted never reports again, so nothing said when its reason
   ended: on 2026-11-23 two ignored advisories had muted nothing for a month —
   one withdrawn, one whose corrected range the lockfile had left — under a
@@ -152,6 +153,14 @@ _MUTING_SETTINGS = ("auditConfig", "peerDependencyRules")
 _DEPENDABOT = ".github/dependabot.yml"
 _HOLDS = f"{_DEPENDABOT} ignore"
 _GLOBAL_ADVISORY = "https://api.github.com/advisories/"
+#: The task that runs pip-audit, which the Security workflow calls (ADR-151): an
+#: ``--ignore-vuln`` written there is the one mute of that gate.
+_AUDIT_TASK = "security:scan:backend"
+_AUDIT_IGNORED = f"Taskfile.yml {_AUDIT_TASK} --ignore-vuln"
+_IGNORE_VULN = re.compile(r"--ignore-vuln(?:=|\s+)(\S+)")
+_AUDITED_LOCK = re.compile(r"(?:^|\s)-r\s+(\S+)")
+#: OSV, the database pip-audit reads: PyPA's PYSEC ids among others.
+_OSV_VULN = "https://api.osv.dev/v1/vulns/"
 #: An acceptance whose review date is this close is announced before it fails.
 _REVIEW_NOTICE_DAYS = 14
 _NESTED_COMPOSE = (
@@ -1013,6 +1022,10 @@ class Declared:
     holds: tuple[Hold, ...] = ()
     #: ``package@version -> peer -> range`` the locked packages declare.
     peer_ranges: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: The advisories ``pip-audit`` is told to skip (``--ignore-vuln``).
+    audit_ignored: tuple[str, ...] = ()
+    #: ``name -> versions`` of the lockfiles ``pip-audit`` reads: what an ignore can mute.
+    audit_locked: Mapping[str, set[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -1202,6 +1215,7 @@ def inventory(root: Path) -> Inventory:
     )
     dependabot = yaml.safe_load((root / _DEPENDABOT).read_text(encoding="utf-8")) or {}
     holds = update_holds(dependabot, direct, scopes)
+    audit_ignored, audit_locked = pip_audit_scope(task, root)
     origin = manifest.get("repository")
     return Inventory(
         python,
@@ -1209,13 +1223,51 @@ def inventory(root: Path) -> Inventory:
         images,
         in_production,
         _product_lines(root, images),
-        declared(manifest, pnpm, holds, workspace, pnpm_peer_ranges(pnpm_lock)),
+        replace(
+            declared(manifest, pnpm, holds, workspace, pnpm_peer_ranges(pnpm_lock)),
+            audit_ignored=audit_ignored,
+            audit_locked=audit_locked,
+        ),
         sorted(browser),
         # A fork's workflow reads the fork's own alerts.
         os.environ.get("GITHUB_REPOSITORY")
         or github_repo(origin.get("url") if isinstance(origin, dict) else origin),
         {key: frozenset(places) for key, places in origins.items()},
     )
+
+
+def pip_audit_scope(
+    task: Mapping[str, Any], root: Path
+) -> tuple[tuple[str, ...], dict[str, set[str]]]:
+    """What ``pip-audit`` is told to skip, and what it reads, from the task that runs it.
+
+    Args:
+        task: ``Taskfile.yml``.
+        root: The repository root.
+
+    Returns:
+        The ignored advisory ids, and ``name -> versions`` of the lockfiles the
+        command audits: an ignore keeps a reason only while one of them is affected.
+
+    Raises:
+        LookupError: The task is gone, or its command audits no lockfile.
+    """
+    entry = (task.get("tasks") or {}).get(_AUDIT_TASK)
+    if not isinstance(entry, Mapping):
+        raise LookupError(f"Taskfile.yml no longer declares {_AUDIT_TASK}")
+    command = " ".join(
+        cmd if isinstance(cmd, str) else str((cmd or {}).get("cmd") or "")
+        for cmd in entry.get("cmds") or []
+    )
+    api_dir = str((task.get("vars") or {}).get("API_DIR") or ".")
+    directory = root / str(entry.get("dir") or ".").replace("{{.API_DIR}}", api_dir)
+    locks = _AUDITED_LOCK.findall(command)
+    if not locks:
+        raise LookupError(f"{_AUDIT_TASK} audits no lockfile")
+    audited: dict[str, set[str]] = {}
+    for lock in locks:
+        _merge(audited, parse_lock(directory / lock))
+    return tuple(sorted(set(_IGNORE_VULN.findall(command)))), audited
 
 
 # --------------------------------------------------------------------------- advisories
@@ -1628,14 +1680,22 @@ _WRITTEN_IN = {"peer-rule": _PEER_RULES, "update-hold": _HOLDS}
 
 
 def _ignore_is_dated(
-    ghsa: str, acceptances: Iterable[Mapping[str, Any]], pnpm: Mapping[str, set[str]]
+    ref: str,
+    acceptances: Iterable[Mapping[str, Any]],
+    locked: Mapping[str, set[str]],
+    ecosystem: str = "npm",
 ) -> bool:
-    """Whether an acceptance of this advisory names a version ``pnpm-lock.yaml`` holds."""
+    """Whether an acceptance of this advisory names a version the lockfiles it mutes hold."""
+    wanted = {_canonical(ecosystem, name): versions for name, versions in locked.items()}
     for entry in acceptances:
-        ecosystem, _, package = str(entry["subject"]).partition(":")
+        written_in, _, package = str(entry["subject"]).partition(":")
         name, _, version = package.rpartition("@")
-        written = entry["kind"] == "advisory" and entry.get("ref", "") == ghsa
-        if written and ecosystem == "npm" and version in pnpm.get(name, ()):
+        written = entry["kind"] == "advisory" and entry.get("ref", "") == ref
+        if (
+            written
+            and written_in == ecosystem
+            and version in wanted.get(_canonical(ecosystem, name), ())
+        ):
             return True
     return False
 
@@ -1646,9 +1706,10 @@ def undated(mutes: Declared, acceptances: Iterable[Mapping[str, Any]]) -> list[s
     The offline half, a pull-request gate: a mute is added together with its
     reason and its review date, or not at all. Whether it still mutes anything
     is the network's answer (``declared_findings``). A peer rule and a held
-    update are matched on the key the judgement uses (``judge``); an ignored
-    advisory, whose package only the network names, on an acceptance of it for
-    a version the lockfile holds.
+    update are matched on the key the judgement uses (``judge``); an advisory
+    ``pnpm audit`` or ``pip-audit`` is told to skip, whose package only the
+    network names, on an acceptance of it for a version the lockfiles it mutes
+    hold.
 
     Args:
         mutes: What the repository mutes, read offline.
@@ -1664,6 +1725,11 @@ def undated(mutes: Declared, acceptances: Iterable[Mapping[str, Any]]) -> list[s
         for ghsa in mutes.ignored
         if not _ignore_is_dated(ghsa, entries, mutes.pnpm)
     ]
+    missing += [
+        f"{_AUDIT_IGNORED} {ident}: no dated acceptance names a version the audited lockfiles hold"
+        for ident in mutes.audit_ignored
+        if not _ignore_is_dated(ident, entries, mutes.audit_locked, "pip")
+    ]
     offline = [
         *peer_rule_findings(mutes.peer_rules, mutes.pnpm, mutes.peer_ranges),
         *hold_findings(mutes.holds),
@@ -1675,6 +1741,94 @@ def undated(mutes: Declared, acceptances: Iterable[Mapping[str, Any]]) -> list[s
             where = _WRITTEN_IN[finding.kind]
             missing.append(f"{where} {finding.subject} ({finding.ref}): no dated acceptance")
     return missing
+
+
+def _osv_ranges(entry: Mapping[str, Any]) -> str:
+    """The ECOSYSTEM ranges of one OSV ``affected`` entry, in the form ``satisfies`` reads."""
+    spans: list[str] = []
+    for span in entry.get("ranges") or []:
+        if span.get("type") != "ECOSYSTEM":
+            continue
+        lower: str | None = None
+        for event in span.get("events") or []:
+            if "introduced" in event:
+                lower = str(event["introduced"])
+            elif lower is not None and ("fixed" in event or "last_affected" in event):
+                upper = f"<{event['fixed']}" if "fixed" in event else f"<={event['last_affected']}"
+                spans.append(upper if lower == "0" else f">={lower} {upper}")
+                lower = None
+        if lower is not None:  # introduced, never fixed: every version from there on
+            spans.append(f">={lower}")
+    return " || ".join(spans)
+
+
+def osv_advisory_findings(
+    record: Mapping[str, Any], python: Mapping[str, set[str]]
+) -> list[Finding]:
+    """The locked Python versions one OSV record still names, listed or inside a range.
+
+    Args:
+        record: ``GET https://api.osv.dev/v1/vulns/<id>``.
+        python: ``name -> versions`` locked.
+
+    Returns:
+        One ``advisory`` finding per locked version the record names; none once
+        it is withdrawn.
+    """
+    if record.get("withdrawn"):
+        return []
+    ident = str(record.get("id") or "")
+    detail = _quoted(str(record.get("summary") or record.get("details") or ident))
+    wanted = {_canonical("pip", name): (name, versions) for name, versions in python.items()}
+    found: set[Finding] = set()
+    for entry in record.get("affected") or []:
+        package = entry.get("package") or {}
+        hit = wanted.get(_canonical("pip", str(package.get("name") or "")))
+        if package.get("ecosystem") != "PyPI" or hit is None:
+            continue
+        name, versions = hit
+        listed = {str(version) for version in entry.get("versions") or []}
+        spans = _osv_ranges(entry)
+        for version in versions:
+            if version in listed or (spans and satisfies(spans, version) is True):
+                found.add(Finding("advisory", f"pip:{name}@{version}", detail, ident))
+    return sorted(found)
+
+
+def unused_audit_ignore(
+    ident: str, record: Mapping[str, Any] | None, audited: Mapping[str, set[str]]
+) -> Finding | None:
+    """Why an advisory ``pip-audit`` is told to skip mutes nothing any more.
+
+    Args:
+        ident: The ignored advisory.
+        record: Its OSV record, ``None`` when OSV does not know the id.
+        audited: ``name -> versions`` of the lockfiles ``pip-audit`` reads.
+
+    Returns:
+        The finding that asks for its removal, or ``None`` while it still mutes
+        a version those lockfiles hold.
+    """
+    if record is None:
+        why = "unknown to OSV"
+    elif record.get("withdrawn"):
+        why = f"withdrawn on {str(record['withdrawn'])[:10]}"
+    elif not osv_advisory_findings(record, audited):
+        why = "no version of the lockfiles pip-audit reads is affected"
+    else:
+        return None
+    return Finding(UNUSED, _AUDIT_IGNORED, f"{why}: remove it from Taskfile.yml", ident)
+
+
+def _osv_record(ident: str, get: Get) -> Mapping[str, Any] | None:
+    """One OSV record; ``None`` when OSV does not know the id."""
+    answer = get(_OSV_VULN + quote(ident, safe=""), {})
+    if answer.status == 404:
+        return None
+    if answer.status != 200:
+        raise LookupError(f"HTTP {answer.status}")
+    record: Mapping[str, Any] = answer.json()
+    return record
 
 
 def _global_advisory(ghsa: str, get: Get, headers: Mapping[str, str]) -> Mapping[str, Any] | None:
@@ -1824,7 +1978,10 @@ def declared_findings(
     Three lists name advisories of GitHub's GLOBAL database, which no other
     source of this watch reads: the ones ``pnpm audit`` is told to skip, the
     ones whose Dependabot alert was dismissed, and the ones accepted in writing
-    that no repository source reported. Each is read there. An ignored advisory
+    that no repository source reported. Each is read there. A fourth list, the
+    advisories ``pip-audit`` is told to skip, is read at OSV, the database
+    ``pip-audit`` itself reads (an unreviewed record carries no range on
+    GitHub, so the global database would leave it unread). An ignored advisory
     that mutes nothing is to remove; every locked version one still names is a
     finding like any other, accepted and dated or to decide. An advisory the
     database does not answer for is named unread, and so is an alert dismissed
@@ -1876,6 +2033,19 @@ def declared_findings(
         findings += [
             finding
             for finding in global_advisory_findings(record or {}, locked)
+            if (finding.kind, finding.subject, finding.ref) not in known
+        ]
+    audit_ignored = list(inv.declared.audit_ignored)
+    records = _parallel(lambda ident: _osv_record(ident, get), audit_ignored)
+    for ident, (osv, failure) in zip(audit_ignored, records, strict=True):
+        cover.count(ident, failure)
+        if failure is not None:
+            continue
+        unused = unused_audit_ignore(ident, osv, inv.declared.audit_locked)
+        findings += [unused] if unused else []
+        findings += [
+            finding
+            for finding in osv_advisory_findings(osv or {}, inv.python)
             if (finding.kind, finding.subject, finding.ref) not in known
         ]
     return findings, cover

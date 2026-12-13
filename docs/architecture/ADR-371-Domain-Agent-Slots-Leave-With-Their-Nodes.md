@@ -76,3 +76,24 @@ for a slot nobody declares.
   defaults.
 - `EMAILS_AGENT_PROMPT_VERSION` leaves the templates. A live `.env` still carrying it is harmless:
   `Settings` ignores what it does not declare.
+
+## Amendment 2026-12-06 — the browser's second door leaves
+
+The question this decision left « for another day » was the browser's: the legacy road
+(`create_orchestration_plan` mapping three browser intentions to `browser_agent`), the graph node
+it led to, and `build_browser_agent`, registered at boot with five page tools of its own. The
+router emits `action` or `conversation` only, so no turn ever took that road, while the browser
+task (`browser_task_tool`) runs the browser through its own loop (`ReactSubAgentRunner`, ADR-083),
+with fifteen page tools and the session's task lock, view budget and view memory the node never
+had (ADR-059 amendments of 2026-12-06).
+
+**Decision.** The node, its edges, `graphs/browser_agent_builder.py`, its registration in
+`startup/agents.py` (the pool's cleanup job stays), the `browser_agent` entry of
+`build_generic_agent`'s slot map and the `INTENTION_BROWSER*` constants are gone. No compiled agent
+is a graph node any more: `build_graph` adds none, and `test_graph_build.py` now refuses every
+agent node, the browser's included. The `browser_agent` SLOT stays: the browser task's loop asks
+it.
+
+**Left open, written.** `create_orchestration_plan` and `get_next_agent_from_plan` now carry no
+agent at all; the turn's metrics still read their (empty) plan. Removing that legacy road touches
+those metrics and the checkpoints that hold an `orchestration_plan`: a decision of its own.

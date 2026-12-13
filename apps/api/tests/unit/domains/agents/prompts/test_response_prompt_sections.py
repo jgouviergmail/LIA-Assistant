@@ -69,13 +69,18 @@ class TestOneWrapperPerContext:
             ("journal_context", "JournalContext", None),
             ("knowledge_context", "WebSearchContext", "KnowledgeEnrichment"),
             ("app_knowledge_context", "AppKnowledge", None),
+            ("past_exchanges", "PastExchanges", None),
         ],
     )
     def test_context_is_wrapped_exactly_once(
         self, kwarg: str, tag: str, legacy_inner_tag: str | None
     ) -> None:
         prompt = get_response_prompt(user_language="fr", user_query="q", **{kwarg: "CONTENT-42"})
-        assert prompt.count(f"<{tag}") == 1, prompt.count(f"<{tag}")
+        # Counted where contexts are wrapped: <DataAuthority> names <UserDocuments>
+        # as a citable source in the static prefix (2026-12-07), which wraps nothing.
+        tail = _tail(prompt)
+        assert tail.count(f"<{tag}") == 1, tail.count(f"<{tag}")
+        assert tail.count(f"</{tag}>") == 1
         assert prompt.count(f"</{tag}>") == 1
         if legacy_inner_tag:
             assert f"<{legacy_inner_tag}" not in prompt

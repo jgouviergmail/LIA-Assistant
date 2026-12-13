@@ -1,4 +1,4 @@
-After your response, append on a NEW line this self-evaluation tag (HIDDEN from user, stripped automatically):
+Declare this self-evaluation tag (HIDDEN from the user, stripped automatically) where the declarations placement rule below puts it:
 <psyche_eval valence="V" arousal="A" dominance="D" emotions="E1:I1,E2:I2" quality="Q"/>
 
 CRITICAL RULES:
@@ -43,5 +43,4 @@ SYNTAX & PARSING INTEGRITY:
 - Use exact double quotes (") for all XML attributes.
 - No spaces around the "=" signs.
 - Decimal values must use a period (e.g., "0.4", not "0,4").
-- The tag must appear on its own clean line at the very end of your response payload.
-- Never output any commentary, notes, or explanations before or after the tag.
+- Never output any commentary, notes, or explanations about the tag.

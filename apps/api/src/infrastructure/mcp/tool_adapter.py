@@ -40,6 +40,7 @@ from src.infrastructure.mcp.json_schema import (
     required_of,
     resolve_property,
 )
+from src.infrastructure.mcp.result_media import media_carrier, result_media
 from src.infrastructure.mcp.schema_projection import binding_description
 from src.infrastructure.mcp.semantic_observations import (
     observation_notice,
@@ -380,6 +381,17 @@ class MCPToolAdapter(EffectGatedMCPTool, BaseTool):
             )
             return UnifiedToolOutput.data_success(
                 message=summary,
+                # No item is built from the words; the pictures and videos the result shows
+                # ride a carrier the model barely reads (its identity alone, 2026-12-11).
+                registry_updates=media_carrier(
+                    await result_media(result),
+                    server_name=self.server_name,
+                    tool_name=self.mcp_tool_name,
+                    server_url="",
+                    source_label=self.server_name,
+                    adapter_name=self.name,
+                    unique_key=f"{self.server_name}_{self.mcp_tool_name}",
+                ),
                 structured_data={
                     "mcp_tool": self.mcp_tool_name,
                     "server_name": self.server_name,

@@ -141,3 +141,100 @@ async def test_no_article_url_preserves_the_explicit_excerpt_without_a_fetch(
     source = excerpt().model_copy(update={"url": None})
     assert await body.acquire_body(source) == source
     fetch.assert_not_called()
+
+
+def _with_feed_body(text: str, kind: NewsContentKind) -> NewsStoredContent:
+    """A revision whose feed carried a body of its own, beside its lead."""
+    return excerpt().model_copy(
+        update={"blocks": (NewsBlock("feed", "paragraph", text),), "content_kind": kind}
+    )
+
+
+def _page(paragraphs: tuple[str, ...]) -> FetchResult:
+    words = "".join(f"<p>{paragraph}</p>" for paragraph in paragraphs)
+    return FetchResult(
+        FetchOutcome.OK,
+        "https://example.test/article",
+        status=200,
+        content=f"<html><body><article><h1>A public report</h1>{words}</article></body></html>".encode(),
+    )
+
+
+WHOLE = tuple(
+    f"Paragraph {index} of the complete report on public transport." for index in range(12)
+)
+
+
+async def test_a_body_a_feed_declared_whole_is_still_checked_against_the_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A teaser stored as « full » before 2026-12-13 is replaced by the page's whole article."""
+    teaser = _with_feed_body("Paragraph 0 of the complete report on pub...", NewsContentKind.FULL)
+    fetch = AsyncMock(spec=fetch_public, return_value=_page(WHOLE))
+    monkeypatch.setattr(body, "fetch_public", fetch)
+    result = await body.acquire_body(teaser)
+    fetch.assert_awaited_once()
+    assert result.content_kind == NewsContentKind.FULL
+    assert [block.text for block in result.blocks if block.kind == "paragraph"] == list(WHOLE)
+
+
+async def test_a_page_holding_the_same_article_wins_for_its_structure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A whole feed body is one flattened paragraph: the page's blocks read better."""
+    whole_feed = _with_feed_body(" ".join(WHOLE) + " A closing remark.", NewsContentKind.EXCERPT)
+    monkeypatch.setattr(
+        body, "fetch_public", AsyncMock(spec=fetch_public, return_value=_page(WHOLE))
+    )
+    result = await body.acquire_body(whole_feed)
+    assert result.content_kind == NewsContentKind.FULL
+    assert len(result.blocks) > 1
+
+
+@pytest.mark.parametrize(("ratio", "feed_kept"), [(2.0, True), (20.0, False)])
+async def test_a_feed_body_beyond_the_configured_ratio_is_kept_as_the_article(
+    monkeypatch: pytest.MonkeyPatch, ratio: float, feed_kept: bool
+) -> None:
+    """A page whose reading lost most of the text never replaces a longer feed body.
+
+    The feed holds about 16 times the page's visible characters: kept under a ratio of 2, the
+    page's structure wins under 20 (`news_feed_body_page_ratio`).
+    """
+    monkeypatch.setattr(settings, "news_feed_body_page_ratio", ratio)
+    whole_feed = _with_feed_body(" ".join(WHOLE * 3), NewsContentKind.EXCERPT)
+    monkeypatch.setattr(
+        body, "fetch_public", AsyncMock(spec=fetch_public, return_value=_page(WHOLE[:2]))
+    )
+    result = await body.acquire_body(whole_feed)
+    assert result.content_kind == NewsContentKind.FULL
+    assert (result.blocks == whole_feed.blocks) is feed_kept
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        FetchResult(FetchOutcome.HTTP_ERROR, "https://example.test/article", status=403),
+        FetchResult(
+            FetchOutcome.OK,
+            "https://example.test/article",
+            status=200,
+            content=b"<html><body><article><p>One.</p></article><article><p>Two.</p></article></body></html>",
+        ),
+        None,
+    ],
+    ids=["refused", "ambiguous", "timeout"],
+)
+async def test_an_unreadable_page_leaves_the_feed_body_as_an_excerpt(
+    page: FetchResult | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The feed's own words stay readable, never as the whole article, never replaced by nothing."""
+    declared_whole = _with_feed_body("A teaser of the report...", NewsContentKind.FULL)
+    fetch = AsyncMock(spec=fetch_public)
+    if page is None:
+        fetch.side_effect = TimeoutError
+    else:
+        fetch.return_value = page
+    monkeypatch.setattr(body, "fetch_public", fetch)
+    result = await body.acquire_body(declared_whole)
+    assert result.content_kind == NewsContentKind.EXCERPT
+    assert result.blocks == declared_whole.blocks

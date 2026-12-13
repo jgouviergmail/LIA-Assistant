@@ -49,6 +49,7 @@ DRAFT_FAMILIES: dict[str, ActivityFamily] = {
             "email_reply",
             "email_forward",
             "mailbox_draft_send",
+            "browser_commitment",
             "event_answer",
             "file_share",
             "phone_call",
@@ -85,6 +86,8 @@ DRAFT_FAMILIES: dict[str, ActivityFamily] = {
     "document_replace": "creating",
     "devops_task": "exploring",
     "sandbox_egress": "exploring",
+    "browser_takeover": "exploring",
+    "browser_sign_in": "exploring",  # LIA signs in on the page the task is browsing (ADR-419)
     "tool_call": "generic",
     "application_action": "generic",
 }

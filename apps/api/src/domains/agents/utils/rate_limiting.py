@@ -7,8 +7,12 @@ abuse and protect external APIs (Google Contacts, Gmail, Calendar, etc.).
 Architecture (LangGraph v1.0 Best Practices):
     - Per-user rate limits (isolated by user_id)
     - Per-tool rate limits (different limits for different operations)
-    - Sliding window algorithm (more accurate than fixed window)
-    - Graceful degradation (a declared failure instead of an exception, ADR-303)
+    - Sliding window algorithm (more accurate than fixed window), ONE window for every
+      worker in Redis once the lifespan installs it, each worker's own while Redis
+      cannot answer (ADR-017 amendment 2026-12-13)
+    - Graceful degradation (a declared failure instead of an exception, ADR-303); a
+      refusal says it came before the run, so a planned pure read waits for its slot
+      (``rate_regulation``)
     - Metrics integration (track rate limit hits)
     - Configuration via Settings (environment variables)
 
@@ -27,8 +31,8 @@ Usage:
         pass
 """
 
+import math
 import time
-from collections import defaultdict
 from collections.abc import Callable
 from functools import wraps
 from typing import Any
@@ -37,6 +41,7 @@ import structlog
 from langchain.tools import ToolRuntime
 
 from src.core.config import settings as _app_settings
+from src.core.field_names import FIELD_REFUSED_BEFORE_RUN, FIELD_RETRY_AFTER_SECONDS
 from src.domains.agents.constants import (
     RATE_LIMIT_DEFAULT_READ_WINDOW_SECONDS,
     RATE_LIMIT_SCOPE_USER,
@@ -45,13 +50,13 @@ from src.domains.agents.context.runtime_context import tool_user_id_str
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.infrastructure.observability.metrics_agents import agent_tool_rate_limit_hits
+from src.infrastructure.rate_limiting.tool_window import local_windows, take_slot
 
 logger = structlog.get_logger(__name__)
 
-
-# In-memory rate limit tracking (per-tool, per-user)
-# Structure: {(tool_name, user_id): [(timestamp1, timestamp2, ...)]}
-_rate_limit_tracker: dict[tuple[str, str], list[float]] = defaultdict(list)
+# Each worker's own windows (per-tool, per-user): the fallback while Redis cannot
+# answer, kept by the window module (``infrastructure/rate_limiting/tool_window``).
+_rate_limit_tracker = local_windows
 
 
 def rate_limit(
@@ -131,9 +136,11 @@ def rate_limit(
         - agent_tool_rate_limit_hits{tool_name, user_id_hash, scope}
 
     Note:
-        - Rate limits are stored in-memory (reset on server restart)
-        - For production: Consider using Redis for distributed rate limiting
-        - Sliding window ensures smooth distribution of calls
+        - Every worker counts in ONE Redis sliding window (``tool_rate_limit:{tool}:{scope}``)
+          once the lifespan installs it; while Redis cannot answer, each worker counts in
+          its own (the bound then holds per worker, never « admit all »)
+        - A refusal is marked ``refused_before_run`` with ``retry_after_seconds``: a planned
+          pure read waits for its slot (``rate_regulation``, ADR-017 amendment 2026-12-13)
     """
 
     def decorator(func: Callable) -> Callable:
@@ -193,18 +200,9 @@ def rate_limit(
             # Get current timestamp
             now = time.time()
 
-            # Get call history for this key
-            call_history = _rate_limit_tracker[limit_key]
-
-            # Remove calls outside the time window (sliding window)
-            window_start = now - resolved_window_seconds
-            call_history[:] = [ts for ts in call_history if ts > window_start]
-
-            # Check if rate limit exceeded
-            if len(call_history) >= resolved_max_calls:
-                # Calculate retry_after (time until oldest call expires)
-                oldest_call = call_history[0]
-                retry_after_seconds = int(resolved_window_seconds - (now - oldest_call) + 1)
+            wait = await take_slot(limit_key, resolved_max_calls, resolved_window_seconds, now)
+            if wait is not None:
+                retry_after_seconds = math.ceil(wait) + 1
 
                 # Track rate limit hit in metrics
                 user_id_hash = str(hash(str(user_id)))[:8]
@@ -214,8 +212,9 @@ def rate_limit(
                     scope=scope,
                 ).inc()
 
-                # Log rate limit hit
-                logger.warning(
+                # Information, not a warning: a planned read is re-run once the
+                # window frees a slot (``rate_regulation``); the counter keeps the hits.
+                logger.info(
                     "rate_limit_exceeded",
                     tool_name=tool_name,
                     user_id_preview=str(user_id)[:8],
@@ -233,10 +232,7 @@ def rate_limit(
                     scope=scope,
                 )
 
-            # Rate limit not exceeded - record this call and execute
-            call_history.append(now)
-
-            # Execute the tool
+            # Admitted (and counted by the window): execute the tool
             return await func(*args, **kwargs)
 
         return wrapper
@@ -277,7 +273,9 @@ def _refusal(
         ),
         error_code=ToolErrorCode.RATE_LIMIT_EXCEEDED,
         metadata={
-            "retry_after_seconds": retry_after_seconds,
+            # Refused before the tool ran: re-running it cannot repeat an act.
+            FIELD_REFUSED_BEFORE_RUN: True,
+            FIELD_RETRY_AFTER_SECONDS: retry_after_seconds,
             "max_calls": max_calls,
             "window_seconds": window_seconds,
             "scope": scope,
@@ -287,9 +285,10 @@ def _refusal(
 
 def get_rate_limit_status(tool_name: str, user_id: str) -> dict[str, Any]:
     """
-    Get current rate limit status for a tool and user.
+    Get the status of THIS worker's own window for a tool and user.
 
-    Useful for debugging and monitoring.
+    The window every worker shares lives in Redis (``tool_window.redis_window``); this one counts
+    only the calls this worker admitted while Redis could not answer.
 
     Args:
         tool_name: Name of the tool to check.
@@ -322,7 +321,9 @@ def get_rate_limit_status(tool_name: str, user_id: str) -> dict[str, Any]:
 
 def reset_rate_limits(tool_name: str | None = None, user_id: str | None = None) -> None:
     """
-    Reset rate limits for debugging or admin operations.
+    Reset THIS worker's own windows (the fallback while Redis cannot answer).
+
+    The shared window in Redis is untouched: its keys expire with their window.
 
     Args:
         tool_name: Optional tool name to reset (if None, resets all tools).

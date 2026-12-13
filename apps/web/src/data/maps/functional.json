@@ -57,6 +57,22 @@
       ]
     },
     {
+      "id": "f.external_access",
+      "group": "g.converse",
+      "icon": "smartphone",
+      "domains": [
+        "external_access"
+      ],
+      "surfaces": [
+        "/dashboard/settings"
+      ],
+      "deps": [
+        "f.chat",
+        "f.hitl",
+        "f.security"
+      ]
+    },
+    {
       "id": "f.routing",
       "group": "g.converse",
       "icon": "compass",
@@ -872,7 +888,8 @@
       "icon": "lock-keyhole",
       "domains": [
         "auth",
-        "users"
+        "users",
+        "vault"
       ],
       "surfaces": [
         "/login",
@@ -952,6 +969,22 @@
       ],
       "deps": [
         "f.admin"
+      ]
+    },
+    {
+      "id": "f.operations",
+      "group": "g.trust",
+      "icon": "wrench",
+      "domains": [
+        "devops"
+      ],
+      "surfaces": [
+        "/dashboard/settings"
+      ],
+      "deps": [
+        "f.admin",
+        "f.hitl",
+        "f.notifications"
       ]
     },
     {

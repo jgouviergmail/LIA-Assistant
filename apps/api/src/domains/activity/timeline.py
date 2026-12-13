@@ -1,8 +1,7 @@
 """Pure merge/sort/pagination for the activity timeline (Lot 1-A1).
 
-I/O-free by design (same doctrine as ``domains/memories/retention.py``):
-the service fetches per-source event lists, this module merges them
-deterministically. Exact per-kind totals come from complete source reads
+I/O-free by design: the service fetches per-source event lists, this module
+merges them deterministically. Exact per-kind totals come from complete source reads
 (ADR-185: counts are exact or absent; rows only are paged).
 """
 

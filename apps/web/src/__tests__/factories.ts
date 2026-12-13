@@ -111,6 +111,8 @@ export function makeLLMPricing(over: Partial<LLMModelPricing> = {}): LLMModelPri
     supports_strict_mode: false,
     supports_streaming: true,
     supports_vision: true,
+    supports_deferred_tools: false,
+    max_tools: null,
     is_reasoning_model: false,
     reasoning_enum_values: null,
     reasoning_doc_i18n_key: null,

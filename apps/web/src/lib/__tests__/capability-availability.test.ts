@@ -116,8 +116,28 @@ describe('a capability whose deployment flag is not published', () => {
 describe("a router its capability's ceiling does not mount", () => {
   const offered = { mcp: { enabled: true, family: 'reach' } };
 
-  it('is the personal MCP servers, and nothing else', () => {
-    expect(CAPABILITY_ROUTER_FLAGS).toEqual({ mcp: ['mcp_user_enabled'] });
+  it('is the personal MCP servers, and Composio mounted only with them', () => {
+    expect(CAPABILITY_ROUTER_FLAGS).toEqual({
+      mcp: ['mcp_user_enabled'],
+      composio: ['mcp_user_enabled'],
+    });
+  });
+
+  it('never offers Composio where the personal MCP servers are not mounted (ADR-413)', () => {
+    const composio = { composio: { enabled: true, family: 'reach' } };
+
+    expect(
+      capabilityAvailable(
+        { features: { composio_enabled: true, mcp_user_enabled: false }, capabilities: composio },
+        'composio'
+      )
+    ).toBe(false);
+    expect(
+      capabilityAvailable(
+        { features: { composio_enabled: true, mcp_user_enabled: true }, capabilities: composio },
+        'composio'
+      )
+    ).toBe(true);
   });
 
   it('closes what the map offers once the deployment mounts no router', () => {

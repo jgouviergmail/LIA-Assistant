@@ -122,6 +122,8 @@ def _personal() -> tuple[UserMCPToolsContext, str]:
         domain_description="Personal notes",
         auth_type="none",
         react_expand_iterative=None,
+        # The person's own server (ADR-413): no platform manages it.
+        managed_by=None,
     )
     entry = SimpleNamespace(
         tools=[

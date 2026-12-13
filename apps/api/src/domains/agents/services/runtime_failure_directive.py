@@ -77,7 +77,12 @@ async def build_run_honesty_block(state: dict[str, Any]) -> str:
         # failures block may speak of the PLATFORM alone (a degradation): told
         # to the model, no failure of the run.
         note_run_admission()
-    blocks = [truncation, build_requested_outcomes_block(state), failures, not_run]
+    blocks = [
+        truncation,
+        build_requested_outcomes_block(state),
+        failures,
+        not_run,
+    ]
     return "\n\n".join(block for block in blocks if block)
 
 

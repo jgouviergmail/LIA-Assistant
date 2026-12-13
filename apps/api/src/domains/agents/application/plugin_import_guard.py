@@ -21,9 +21,9 @@ from src.domains.agents.application.plugin_read import require_plugin_access
 from src.domains.agents.application.plugin_state import (
     observe_plugin_import_state,
     plugin_root_state,
-    row_digest,
     skill_member_state,
 )
+from src.domains.agents.effects.digest import row_state_digest
 from src.domains.feature_switches.guard import require_capability_fresh
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.plugins.group_scope import (
@@ -144,7 +144,7 @@ class PluginImportGuard:
         if self.plugin_id is None:
             raise CommandRejected("STALE_STATE")
         group = await load_plugin_group(db, self.owner_id, self.plugin_id, lock=True)
-        if row_digest(group.plugin) != self.plugin_written_digest:
+        if row_state_digest(group.plugin) != self.plugin_written_digest:
             raise CommandRejected("STALE_STATE")
         self.remaining_skills = tuple(
             skill for skill in group.skills if skill.name not in self.installed
@@ -171,14 +171,19 @@ class PluginImportGuard:
         if server_id is None:
             if row is not None or expected is not None:
                 raise CommandRejected("STALE_STATE")
-        elif row is None or row.id != server_id or expected is None or row_digest(row) != expected:
+        elif (
+            row is None
+            or row.id != server_id
+            or expected is None
+            or row_state_digest(row) != expected
+        ):
             raise CommandRejected("STALE_STATE")
 
     def server_written(self, server: UserMCPServer) -> None:
-        self.server_writes[server.name] = row_digest(server)
+        self.server_writes[server.name] = row_state_digest(server)
 
     def plugin_written(self, plugin: UserPlugin) -> None:
-        self.plugin_written_digest = row_digest(plugin)
+        self.plugin_written_digest = row_state_digest(plugin)
         self.plugin_id = plugin.id
 
     async def after_drop_stage(self, moves: tuple[RemovalMove, ...]) -> None:
@@ -218,5 +223,5 @@ class PluginImportGuard:
             expected = self.server_writes.get(
                 server.name, self.write.state.servers.get(server.name)
             )
-            if row_digest(server) != expected:
+            if row_state_digest(server) != expected:
                 raise CommandRejected("STALE_STATE")

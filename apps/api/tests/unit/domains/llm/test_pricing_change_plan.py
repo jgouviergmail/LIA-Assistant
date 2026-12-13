@@ -69,7 +69,9 @@ def _sheet_row(db_row: dict[str, Any], row_number: int = 3, **edits: Any) -> Par
     )
 
 
-def _plan(db_rows: list[dict[str, Any]], sheet_rows: list[ParsedRow], slots: Any = ()):
+def _plan(
+    db_rows: list[dict[str, Any]], sheet_rows: list[ParsedRow], slots: Any = ()
+) -> ChangePlan:
     return build_change_plan(db_rows=db_rows, sheet_rows=sheet_rows, sheet_slots=slots)
 
 
@@ -614,3 +616,65 @@ class TestLadderSpacingIsNotAnEdit:
 
         changed = {field.field for change in plan.changes for field in change.fields}
         assert "reasoning_enum_values" in changed
+
+
+class TestDeferredToolLoadingIsRefusedWhereTheWriteWouldBe:
+    """ADR-404: the write path refuses deferred tool loading on a model that calls no
+    tool, or of a provider LIA has no mechanism for. The preview says so first —
+    otherwise the file passes review and the apply fails (ADR-184: whatever a validator
+    can reject, its producer must be able to read).
+    """
+
+    @staticmethod
+    def _issues(plan: ChangePlan) -> list[Any]:
+        return [i for i in plan.issues if i.code is IssueCode.DEFERRED_TOOLS_UNSUPPORTED]
+
+    def test_declared_for_a_provider_lia_has_no_mechanism_for_is_refused(self) -> None:
+        db_row = _db_row(model_name="deepseek-x", provider="deepseek")
+        plan = _plan([db_row], [_sheet_row(db_row, 7, supports_deferred_tools=True)])
+
+        (issue,) = self._issues(plan)
+        assert issue.column == "supports_deferred_tools"
+        assert issue.params["key"] == "deepseek-x"
+        assert issue.params["row"] == "7"
+        assert issue.params["providers"] == "openai, anthropic"
+        assert not plan.is_applicable
+
+    def test_declared_on_a_model_that_calls_no_tool_is_refused(self) -> None:
+        db_row = _db_row(supports_tools=False)
+        plan = _plan([db_row], [_sheet_row(db_row, supports_deferred_tools=True)])
+
+        assert len(self._issues(plan)) == 1
+
+    def test_an_emptied_tool_cell_is_judged_on_what_the_model_keeps(self) -> None:
+        db_row = _db_row(supports_tools=False)
+        plan = _plan(
+            [db_row], [_sheet_row(db_row, supports_tools=None, supports_deferred_tools=True)]
+        )
+
+        assert len(self._issues(plan)) == 1
+
+    def test_declared_where_lia_defers_is_an_edit(self) -> None:
+        db_row = _db_row()
+        plan = _plan([db_row], [_sheet_row(db_row, supports_deferred_tools=True)])
+
+        assert not plan.issues
+        changed = {field.field for change in plan.changes for field in change.fields}
+        assert "supports_deferred_tools" in changed
+
+    def test_a_creation_is_held_to_the_same_rule(self) -> None:
+        values = {**BASE, "model_name": "qwen-new", "provider": "qwen"}
+        row = ParsedRow(
+            row_number=9,
+            key="qwen-new",
+            values={**values, "supports_deferred_tools": True},
+            derived={},
+        )
+
+        assert len(self._issues(_plan([], [row]))) == 1
+
+    def test_left_off_it_is_never_judged(self) -> None:
+        db_row = _db_row(model_name="deepseek-x", provider="deepseek")
+        plan = _plan([db_row], [_sheet_row(db_row, supports_deferred_tools=False)])
+
+        assert not self._issues(plan)

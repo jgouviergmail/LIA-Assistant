@@ -11,7 +11,6 @@ provides a generic, reusable interface for all proactive tasks.
 """
 
 import json
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -28,66 +27,27 @@ from src.core.field_names import (
     FIELD_FEEDBACK_ENABLED,
     FIELD_RUN_ID,
     FIELD_TARGET_ID,
+    FIELD_TOAST,
 )
 from src.core.i18n import normalize_language
-from src.domains.agents.display.plain_text import (
-    markdown_links_to_plain,
-    strip_html_if_markup,
-)
-from src.domains.shared.markdown_literal import read_as_markdown
+from src.domains.agents.display.plain_text import plain_text_for_notification
+from src.domains.notifications.preferences import push_data_flag
+from src.domains.shared.notification_events import NotificationEvent, is_administration_notice
 from src.infrastructure.cache.user_channel import user_notifications_channel
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_channels import (
     channel_notification_errors_total,
     channel_notifications_sent_total,
 )
+from src.infrastructure.proactive.base import DeliveryTraits
+from src.infrastructure.proactive.channel_decisions import (
+    NotificationChannels,
+    decide_channels,
+    event_of_task_type,
+    queue_notice,
+)
 
 logger = get_logger(__name__)
-
-_WHITESPACE_RE = re.compile(r"\s+")
-
-
-def plain_text_for_notification(text: str) -> str:
-    """Flatten rich assistant content into a one-line plain-text notification body.
-
-    Notification surfaces render their body verbatim: the service worker hands
-    ``body`` straight to ``showNotification``, and the frontend toast renders
-    the description as escaped React children. Content produced by the agent
-    pipeline is rich — an HTML document wrapped in ``<div class="lia-response">``
-    in HTML display mode, server-rendered data cards appended post-LLM, Markdown
-    otherwise — so without this flattening the user reads literal
-    ``<div class="lia-response"><h2>`` on their lock screen.
-
-    Order is load-bearing:
-
-    0. read character references as the chat reads them
-       (``read_as_markdown``) — a peer's comment quoted as « &#60;3 » reads
-       « <3 » on the lock screen, never « &#60;3 » —, then
-    1. strip HTML (Markdown/plain prose passes through untouched),
-    2. flatten Markdown links to ``label (url)``,
-    3. collapse the newlines the HTML stripper introduces for block elements,
-       since a notification body is a single line.
-
-    Note the deliberate asymmetry on links: HTML anchors keep only their text
-    (``preserve_links=False``), while Markdown links keep ``label (url)``. A
-    notification body is unclickable, and spelling out every href of a rich
-    HTML answer would blow the character budget; the Markdown case is the
-    interest sources block (ADR-131), where the URL *is* the payload.
-
-    Callers MUST truncate *after* this, never before: truncating raw HTML cuts
-    mid-tag and wastes the character budget on the wrapper (``<div
-    class="lia-response">`` alone is 26 of the default 150 characters).
-
-    Args:
-        text: Assistant content, possibly HTML and/or Markdown.
-
-    Returns:
-        Single-line plain text, ready to be truncated for a notification body.
-    """
-    if not text:
-        return text
-    flat = read_as_markdown(text, lambda part: markdown_links_to_plain(strip_html_if_markup(part)))
-    return _WHITESPACE_RE.sub(" ", flat).strip()
 
 
 def with_discussion(metadata: dict[str, Any], discussion: UUID | None) -> dict[str, Any]:
@@ -128,6 +88,8 @@ class NotificationResult:
         channel_sent: Number of channel messages sent (Telegram, etc.)
         conversation_id: Conversation ID where message was archived
         message_id: Message ID in conversation archive
+        notice_posted: Whether the banner keeps it until read (ADR-406) — committed
+            with the archive
     """
 
     fcm_success: int = 0
@@ -137,6 +99,7 @@ class NotificationResult:
     channel_sent: int = 0
     conversation_id: UUID | None = None
     message_id: UUID | None = None
+    notice_posted: bool = False
 
     @property
     def durably_delivered(self) -> bool:
@@ -307,7 +270,7 @@ class NotificationDispatcher:
         ...     content="Here's an interesting fact about...",
         ...     task_type="interest",
         ...     target_id=str(interest.id),
-        ...     metadata={"source": "wikipedia", "article_url": "..."},
+        ...     metadata={"source": "brave", "citations": ["https://..."]},
         ...     db=db,
         ... )
     """
@@ -352,6 +315,7 @@ class NotificationDispatcher:
         require_durable: bool = False,
         archive_conversation_id: UUID | None = None,
         origin: ConversationOrigin | None = None,
+        delivery: DeliveryTraits | None = None,
     ) -> NotificationResult:
         """
         Dispatch notification via all enabled channels.
@@ -379,6 +343,8 @@ class NotificationDispatcher:
                 returns from began in (a call, a meeting import): it is archived
                 there while that generation lives, else in Main, and the live
                 event and the push name the annex. None: the current Main.
+            delivery: What the notification asks of the push beyond its words
+                — an expiry, an urgency. None: the push's defaults.
 
         Returns:
             NotificationResult with dispatch status for each channel
@@ -388,132 +354,67 @@ class NotificationDispatcher:
                 channel delivered the notification.
         """
         result = NotificationResult()
-
-        # Generate title if not provided
+        language = normalize_language(getattr(user, "language", None))
         if title is None:
-            title = self._get_localized_title(
-                task_type, normalize_language(getattr(user, "language", None))
-            )
+            title = self._get_localized_title(task_type, language)
+        full_metadata = self._full_metadata(task_type, target_id, metadata, run_id)
+        # The person's switches for this event (ADR-406), read once: they govern
+        # the push, the banner and the toast of this one notification.
+        channels = await self._resolve_channels(db, user.id, task_type)
+        push = channels.push_allowed(push_enabled)
 
-        # Build complete metadata
-        full_metadata = {
-            "type": f"{PROACTIVE_MESSAGE_TYPE_PREFIX}{task_type}",
-            FIELD_TARGET_ID: target_id,
-            FIELD_FEEDBACK_ENABLED: settings.proactive_feedback_enabled,
-            "sent_at": datetime.now(UTC).isoformat(),
-            **metadata,
-        }
-        if run_id:
-            full_metadata[FIELD_RUN_ID] = run_id
-
-        # CRITICAL: Order of operations matters for race condition prevention!
-        # Archive FIRST (persists to DB), then external notifications (FCM/SSE)
-        # This ensures the message exists in DB before user can click FCM notification
-
-        # 1. Archive in conversation FIRST
+        # CRITICAL: archive FIRST (and commit), then the external notifications:
+        # the message must exist before a push can be clicked.
         if self.archive_enabled:
-            try:
-                archive_result = await self._archive_message(
-                    user=user,
-                    content=content,
-                    metadata=full_metadata,
-                    db=db,
-                    conversation_id=archive_conversation_id,
-                    origin=origin,
-                )
-
-                # CRITICAL: Commit BEFORE sending external notifications
-                # This ensures the message is visible in the database before
-                # the user receives and clicks on the FCM notification.
-                # Prevents race condition: FCM received → user clicks → loads history
-                # → message not yet committed → not displayed!
-                if commit_before_notification:
-                    await db.commit()
-
-                # Recorded only once committed: a failed commit kept no row, and
-                # « archived » is what ``durably_delivered`` trusts (audit AC-003).
-                # Without the commit, the row joins the caller's transaction.
-                result.archived = archive_result.get("archived", False)
-                result.conversation_id = archive_result.get("conversation_id")
-                result.message_id = archive_result.get("message_id")
-
-            except Exception as e:
-                logger.warning(
-                    "proactive_archive_failed",
-                    task_type=task_type,
-                    user_id=str(user.id),
-                    error_type=type(e).__name__,
-                )
-
+            await self._archive_step(
+                result,
+                channels,
+                user=user,
+                content=content,
+                metadata=full_metadata,
+                db=db,
+                conversation_id=archive_conversation_id,
+                origin=origin,
+                commit=commit_before_notification,
+            )
         # The annex the notification returns to, when it is not Main: named by
         # the live event and opened by the push.
         discussion = await self._annex_of(db, user.id, origin)
-
-        # 2. Send FCM Push (external notification) — skip if push_enabled=False
-        if self.fcm_enabled and push_enabled:
-            try:
-                fcm_result = await self._send_fcm(
-                    user=user,
-                    title=title,
-                    body=self._truncate_for_notification(plain_text_for_notification(content)),
-                    task_type=task_type,
-                    target_id=target_id,
-                    db=db,
-                    run_id=run_id,
-                    discussion=discussion,
-                )
-                result.fcm_success = fcm_result.get("success", 0)
-                result.fcm_failed = fcm_result.get("failed", 0)
-            except Exception as e:
-                logger.warning(
-                    "proactive_fcm_failed",
-                    task_type=task_type,
-                    user_id=str(user.id),
-                    error_type=type(e).__name__,
-                )
-
-        # 3. Publish to Redis for SSE (real-time in-app)
+        if self.fcm_enabled and push:
+            await self._push_step(
+                result,
+                user=user,
+                title=title,
+                content=content,
+                task_type=task_type,
+                target_id=target_id,
+                db=db,
+                run_id=run_id,
+                discussion=discussion,
+                toast=channels.toast,
+                delivery=delivery,
+            )
         if self.sse_enabled:
-            try:
-                await self._publish_sse(
-                    user_id=user.id,
-                    content=content,
-                    title=title,
-                    task_type=task_type,
-                    target_id=target_id,
-                    metadata=with_discussion(full_metadata, discussion),
-                )
-                result.sse_sent = True
-            except Exception as e:
-                logger.warning(
-                    "proactive_sse_failed",
-                    task_type=task_type,
-                    user_id=str(user.id),
-                    error_type=type(e).__name__,
-                )
-
-        # 4. Send via external channels (Telegram, etc.) — skip if push_enabled=False
-        if self.channel_enabled and push_enabled:
-            try:
-                channel_result = await self._send_channels(
-                    user_id=user.id,
-                    title=title,
-                    # The content as the chat shows it: each channel draws it
-                    # (Telegram's one door, ``telegram_answer_html``).
-                    body=content,
-                    task_type=f"{PROACTIVE_MESSAGE_TYPE_PREFIX}{task_type}",
-                    target_id=target_id,
-                    language=normalize_language(getattr(user, "language", None)),
-                )
-                result.channel_sent = channel_result
-            except Exception as e:
-                logger.warning(
-                    "proactive_channels_failed",
-                    task_type=task_type,
-                    user_id=str(user.id),
-                    error_type=type(e).__name__,
-                )
-
+            await self._live_step(
+                result,
+                user_id=user.id,
+                content=content,
+                title=title,
+                task_type=task_type,
+                target_id=target_id,
+                metadata=with_discussion(full_metadata, discussion),
+                toast=channels.toast,
+            )
+        if self.channel_enabled and push:
+            await self._channels_step(
+                result,
+                user_id=user.id,
+                title=title,
+                content=content,
+                task_type=task_type,
+                target_id=target_id,
+                language=language,
+            )
         logger.info(
             "proactive_notification_dispatched",
             task_type=task_type,
@@ -525,11 +426,212 @@ class NotificationDispatcher:
             sse_sent=result.sse_sent,
             archived=result.archived,
             channel_sent=result.channel_sent,
+            notice_posted=result.notice_posted,
+            push_withheld=push_enabled and not push,
         )
-
         if require_durable and not result.durably_delivered:
             raise NotificationNotDelivered(result)
         return result
+
+    @staticmethod
+    def _full_metadata(
+        task_type: str, target_id: str, metadata: dict[str, Any], run_id: str | None
+    ) -> dict[str, Any]:
+        """The archived message's metadata, as the live event and the chat read it."""
+        full_metadata = {
+            "type": f"{PROACTIVE_MESSAGE_TYPE_PREFIX}{task_type}",
+            FIELD_TARGET_ID: target_id,
+            FIELD_FEEDBACK_ENABLED: settings.proactive_feedback_enabled,
+            "sent_at": datetime.now(UTC).isoformat(),
+            **metadata,
+        }
+        if run_id:
+            full_metadata[FIELD_RUN_ID] = run_id
+        return full_metadata
+
+    async def _resolve_channels(
+        self, db: AsyncSession, user_id: UUID, task_type: str
+    ) -> NotificationChannels:
+        """The person's channels for this notification's event (ADR-406).
+
+        Args:
+            db: The caller's session (read only).
+            user_id: The account notified.
+            task_type: The producer's task type.
+
+        Returns:
+            The channels the notification takes (the defaults when unreadable).
+        """
+        return await decide_channels(db, user_id, event_of_task_type(task_type))
+
+    async def _queue_notice(
+        self, db: AsyncSession, user_id: UUID, event: NotificationEvent, message_id: UUID
+    ) -> bool:
+        """Queue the banner's notice beside the archived message, in its transaction.
+
+        Args:
+            db: The session that archived the message.
+            user_id: The account notified.
+            event: The event it speaks for.
+            message_id: The archived message.
+
+        Returns:
+            True when a new notice was queued. A notice that cannot be written rolls
+            back to its savepoint: it never costs the archive beside it.
+        """
+        return await queue_notice(db, user_id=user_id, event=event, message_id=message_id)
+
+    async def _archive_step(
+        self,
+        result: NotificationResult,
+        channels: NotificationChannels,
+        *,
+        user: Any,
+        content: str,
+        metadata: dict[str, Any],
+        db: AsyncSession,
+        conversation_id: UUID | None,
+        origin: ConversationOrigin | None,
+        commit: bool,
+    ) -> None:
+        """Archive the message (and its banner notice), then commit when asked.
+
+        The notice joins the archive's transaction: both are kept or neither. Recorded
+        only once committed: a failed commit kept no row, and « archived » is what
+        ``durably_delivered`` trusts (audit AC-003). Without the commit, the rows join
+        the caller's transaction.
+        """
+        try:
+            archived = await self._archive_message(
+                user=user,
+                content=content,
+                metadata=metadata,
+                db=db,
+                conversation_id=conversation_id,
+                origin=origin,
+                # The instance's own notices to its operator are no exchange (ADR-416).
+                administration_notice=is_administration_notice(channels.event),
+            )
+            message_id = archived.get("message_id")
+            queued = False
+            if archived.get("archived") and channels.queues_notice and message_id is not None:
+                assert channels.event is not None  # queues_notice says so
+                queued = await self._queue_notice(db, user.id, channels.event, message_id)
+            if commit:
+                await db.commit()
+            result.archived = archived.get("archived", False)
+            result.conversation_id = archived.get("conversation_id")
+            result.message_id = message_id
+            result.notice_posted = queued
+        except Exception as e:
+            logger.warning(
+                "proactive_archive_failed",
+                task_type=metadata.get("type"),
+                user_id=str(user.id),
+                error_type=type(e).__name__,
+            )
+
+    async def _push_step(
+        self,
+        result: NotificationResult,
+        *,
+        user: Any,
+        title: str,
+        content: str,
+        task_type: str,
+        target_id: str,
+        db: AsyncSession,
+        run_id: str | None,
+        discussion: UUID | None,
+        toast: bool,
+        delivery: DeliveryTraits | None = None,
+    ) -> None:
+        """Push the notification to the person's devices and ntfy topics; never raises."""
+        try:
+            fcm_result = await self._send_fcm(
+                user=user,
+                title=title,
+                body=self._truncate_for_notification(plain_text_for_notification(content)),
+                task_type=task_type,
+                target_id=target_id,
+                db=db,
+                run_id=run_id,
+                discussion=discussion,
+                toast=toast,
+                delivery=delivery,
+            )
+            result.fcm_success = fcm_result.get("success", 0)
+            result.fcm_failed = fcm_result.get("failed", 0)
+        except Exception as e:
+            logger.warning(
+                "proactive_fcm_failed",
+                task_type=task_type,
+                user_id=str(user.id),
+                error_type=type(e).__name__,
+            )
+
+    async def _live_step(
+        self,
+        result: NotificationResult,
+        *,
+        user_id: UUID,
+        content: str,
+        title: str,
+        task_type: str,
+        target_id: str,
+        metadata: dict[str, Any],
+        toast: bool,
+    ) -> None:
+        """Say the notification to the open tabs (SSE); never raises."""
+        try:
+            await self._publish_sse(
+                user_id=user_id,
+                content=content,
+                title=title,
+                task_type=task_type,
+                target_id=target_id,
+                metadata=metadata,
+                toast=toast,
+            )
+            result.sse_sent = True
+        except Exception as e:
+            logger.warning(
+                "proactive_sse_failed",
+                task_type=task_type,
+                user_id=str(user_id),
+                error_type=type(e).__name__,
+            )
+
+    async def _channels_step(
+        self,
+        result: NotificationResult,
+        *,
+        user_id: UUID,
+        title: str,
+        content: str,
+        task_type: str,
+        target_id: str,
+        language: str,
+    ) -> None:
+        """Send the notification on the external channels (Telegram…); never raises."""
+        try:
+            result.channel_sent = await self._send_channels(
+                user_id=user_id,
+                title=title,
+                # The content as the chat shows it: each channel draws it
+                # (Telegram's one door, ``telegram_answer_html``).
+                body=content,
+                task_type=f"{PROACTIVE_MESSAGE_TYPE_PREFIX}{task_type}",
+                target_id=target_id,
+                language=language,
+            )
+        except Exception as e:
+            logger.warning(
+                "proactive_channels_failed",
+                task_type=task_type,
+                user_id=str(user_id),
+                error_type=type(e).__name__,
+            )
 
     async def _send_fcm(
         self,
@@ -541,6 +643,8 @@ class NotificationDispatcher:
         db: AsyncSession,
         run_id: str | None = None,
         discussion: UUID | None = None,
+        toast: bool = True,
+        delivery: DeliveryTraits | None = None,
     ) -> dict[str, int]:
         """
         Send FCM push notification.
@@ -565,6 +669,10 @@ class NotificationDispatcher:
                 forward as a run_id.
             discussion: The annex the notification went to: the push opens
                 it (``url``, followed by the service worker). None: the chat.
+            toast: Whether an open app shows it as a toast (ADR-406): the push
+                received in the foreground obeys the same choice as the live event.
+            delivery: An expiry the push must not outlive, and whether it is
+                urgent; None asks the push service for its defaults.
 
         Returns:
             Dict with success/failed counts
@@ -581,6 +689,7 @@ class NotificationDispatcher:
             "type": f"{PROACTIVE_MESSAGE_TYPE_PREFIX}{task_type}",
             FIELD_TARGET_ID: target_id,
             FIELD_FEEDBACK_ENABLED: str(settings.proactive_feedback_enabled).lower(),
+            FIELD_TOAST: push_data_flag(toast),
             "click_action": "OPEN_CHAT",
         }
         if run_id:
@@ -590,11 +699,17 @@ class NotificationDispatcher:
             data[FIELD_CONVERSATION_ID] = str(discussion)
             data["url"] = CHAT_DISCUSSION_LINK_TEMPLATE.format(conversation_id=discussion)
 
+        traits: dict[str, Any] = (
+            {}
+            if delivery is None
+            else {"expires_at": delivery.expires_at, "urgent": delivery.urgent}
+        )
         fcm_result = await fcm_service.send_to_user(
             user_id=user.id,
             title=title,
             body=body,
             data=data,
+            **traits,
         )
 
         return {
@@ -610,6 +725,7 @@ class NotificationDispatcher:
         task_type: str,
         target_id: str,
         metadata: dict[str, Any],
+        toast: bool = True,
     ) -> None:
         """
         Publish notification to Redis for SSE real-time delivery.
@@ -621,6 +737,7 @@ class NotificationDispatcher:
             task_type: Task type identifier
             target_id: Target identifier
             metadata: Full metadata dict
+            toast: Whether the open app shows it as a toast (ADR-406)
         """
         from src.infrastructure.cache.redis import get_redis_cache
 
@@ -640,6 +757,7 @@ class NotificationDispatcher:
             "title": title,
             FIELD_TARGET_ID: target_id,
             "metadata": metadata,
+            FIELD_TOAST: toast,
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
@@ -682,6 +800,8 @@ class NotificationDispatcher:
         db: AsyncSession,
         conversation_id: UUID | None = None,
         origin: ConversationOrigin | None = None,
+        *,
+        administration_notice: bool = False,
     ) -> dict[str, Any]:
         """
         Archive notification message in conversation.
@@ -693,6 +813,8 @@ class NotificationDispatcher:
             db: Database session
             conversation_id: Existing conversation, when the caller owns atomicity.
             origin: The generation the act began in; None for the current Main.
+            administration_notice: The notification is a notice of the instance's
+                administration: archived and shown, never kept as an exchange (ADR-416).
 
         Returns:
             Dict with archived status, conversation_id, message_id
@@ -717,6 +839,7 @@ class NotificationDispatcher:
             content=content,
             metadata=metadata,
             db=db,
+            administration_notice=administration_notice,
         )
         conversation_id = message.conversation_id
         run_id = metadata.get(FIELD_RUN_ID)

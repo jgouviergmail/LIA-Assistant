@@ -44,11 +44,14 @@ from src.domains.connectors.clients.apple_imap import (
     TRASH_ROLE,
     ImapMessageNotFoundError,
     authenticated_imap_mailbox,
+    is_sent_folder,
     located_message,
     mailbox_scope,
+    marked_as_sent,
     message_cache_key,
     move_messages,
     page_offset,
+    reads_sent_folder,
     search_folder,
     select_message_folder,
     special_folder,
@@ -158,6 +161,7 @@ class AppleEmailClient(
         use_cache: bool = True,
         *,
         mailbox_mark: bool = False,
+        shared: bool = False,
     ) -> dict[str, Any]:
         """Get a single email by its id (its UID and its folder), checking Redis cache first.
 
@@ -169,6 +173,8 @@ class AppleEmailClient(
             mailbox_mark: Accepted for parity (ADR-379): every IMAP FETCH returns the
                 flags, so the mailbox's own « answered » mark comes with the message
                 asked or not — as it stood when a served copy was read.
+            shared: Accepted for parity (ADR-414): a copy read earlier is already served
+                to the readers that allow one.
 
         Returns:
             The message in the e-mail vocabulary.
@@ -449,6 +455,7 @@ class AppleEmailClient(
                     if folder != "INBOX":
                         mailbox.folder.set(folder)
                     scope = mailbox_scope(mailbox, folder, self.credentials.apple_id)
+                    sent = reads_sent_folder(mailbox, requested_folder, folder)
 
                     messages = []
                     for msg in mailbox.fetch(
@@ -463,9 +470,8 @@ class AppleEmailClient(
                         bulk=current_read_owner() is not None,
                     ):
                         # Extract ALL data within context manager
-                        normalized = normalize_imap_message(msg, folder, scope=scope)
-                        messages.append(normalized)
-                    return messages
+                        messages.append(normalize_imap_message(msg, folder, scope=scope))
+                    return marked_as_sent(messages, sent=sent)
             except Exception as e:
                 self._check_imap_auth_error(e)
                 raise
@@ -570,7 +576,8 @@ class AppleEmailClient(
                     )
                     if folder is not None:
                         for msg in mailbox.fetch(AND(uid=location.uid), mark_seen=False):
-                            return normalize_imap_message(msg, folder, scope=location.scope_digest)
+                            read = normalize_imap_message(msg, folder, scope=location.scope_digest)
+                            return marked_as_sent([read], sent=is_sent_folder(mailbox, folder))[0]
                     raise ImapMessageNotFoundError(f"Message {message_id} not found")
             except ValueError:
                 raise

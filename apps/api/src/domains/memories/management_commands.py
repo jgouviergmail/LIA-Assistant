@@ -6,8 +6,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from src.core.exceptions import AuthorizationError, raise_memory_not_found
+from src.core.exceptions import (
+    AuthorizationError,
+    ResourceConflictError,
+    raise_memory_not_found,
+)
 from src.domains.memories.models import Memory
+from src.domains.memories.protection import pin_for
 from src.domains.users.models import User
 
 
@@ -53,6 +58,23 @@ async def get_active_owned_memory(
 
 
 async def set_locked_memory_pin(db: AsyncSession, row: Memory, pinned: bool) -> None:
-    """The caller holds lock_active_owned_memory and owns the transaction."""
+    """The one door of the pin; the caller holds lock_active_owned_memory and the transaction.
+
+    A directive is always pinned (ADR-415): removing its pin is refused and said, never
+    silently kept.
+
+    Args:
+        db: The caller's session.
+        row: The locked memory.
+        pinned: The pin asked for.
+
+    Raises:
+        ResourceConflictError: ``DIRECTIVE_ALWAYS_PINNED`` when a directive would lose
+            its pin.
+    """
+    if pin_for(row.category, pinned) != pinned:
+        raise ResourceConflictError(
+            resource_type="memory", detail={"error_code": "DIRECTIVE_ALWAYS_PINNED"}
+        )
     row.pinned = pinned
     await db.flush()

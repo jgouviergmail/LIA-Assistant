@@ -27,9 +27,11 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any
 
-from src.core.field_names import FIELD_HIDDEN
+from src.core.field_names import FIELD_EXTERNAL_ACCESS, FIELD_HIDDEN
+from src.domains.agents.api.access_scope import current_external_access
 
 
 @dataclass(frozen=True)
@@ -99,13 +101,41 @@ out_of_turn_origin_ctx: ContextVar[RunOrigin | None] = ContextVar(
     "out_of_turn_origin", default=None
 )
 
-#: True while a run's answer goes to a surface that renders NO markup — an
-#: external channel (Telegram strips every card from the first ``<div``, so a
-#: card there truncates the question and empties the result). Declared by the
-#: surface's own handler around the whole stream, read by the draft renderers
-#: (``drafts/card_html.card_surface``, ADR-289). A ticket run needs no flag:
-#: its out-of-turn origin already says it.
-plain_surface_ctx: ContextVar[bool] = ContextVar("plain_surface", default=False)
+
+class AnswerSurface(StrEnum):
+    """A surface a run's answer goes to that renders NO markup.
+
+    Telegram strips every card from the first ``<div``, so a card there truncates the
+    question and empties the result; a person's own device (external access) reads plain
+    text. Declared by the surface's own handler around the whole run, read through
+    :func:`renders_markup` by the draft renderers (``drafts/card_html.card_surface``,
+    ADR-289), the card tools and the preparation notices. A ticket run needs none: its
+    out-of-turn origin already says it.
+    """
+
+    TELEGRAM = "telegram"
+    EXTERNAL = "external"
+
+
+answer_surface_ctx: ContextVar[AnswerSurface | None] = ContextVar("answer_surface", default=None)
+
+
+def answer_surface() -> AnswerSurface | None:
+    """The plain surface this run answers on.
+
+    Returns:
+        The surface, or None in the chat.
+    """
+    return answer_surface_ctx.get()
+
+
+def renders_markup() -> bool:
+    """Whether the surface this run answers on draws markup (cards, HTML).
+
+    Returns:
+        True in the chat; False on every :class:`AnswerSurface`.
+    """
+    return answer_surface_ctx.get() is None
 
 
 def current_origin() -> RunOrigin | None:
@@ -129,7 +159,7 @@ def chat_cards_reach_the_person() -> bool:
         True inside an ordinary chat turn and a VISIBLE out-of-turn run.
     """
     origin = out_of_turn_origin_ctx.get()
-    return not ((origin is not None and origin.hidden) or plain_surface_ctx.get())
+    return not ((origin is not None and origin.hidden) or not renders_markup())
 
 
 def current_origin_carries_drafts() -> bool:
@@ -184,23 +214,26 @@ def record_refusal(tool_name: str, error_code: str) -> None:
 
 
 def with_origin_stamp(metadata: dict[str, Any]) -> dict[str, Any]:
-    """Mark an archived row as belonging to an out-of-turn run.
+    """Mark an archived row as belonging to an out-of-turn run, or to a person's device.
 
     Args:
         metadata: What the caller assembled.
 
     Returns:
         A NEW dict carrying the stamp when a run is driving — and the hidden
-        mark only when the origin hides its rows; the caller's own object,
-        untouched, when no run is driving.
+        mark only when the origin hides its rows —, and the key a device's turn
+        came through (``FIELD_EXTERNAL_ACCESS``: its grant id and kind, never a
+        secret); the caller's own object, untouched, otherwise.
     """
     origin = out_of_turn_origin_ctx.get()
-    if origin is None:
+    access = current_external_access()
+    if origin is None and access is None:
         return metadata
-    stamped = {
-        **metadata,
-        origin.kind: {"ticket_id": origin.ticket_id, "run_id": origin.run_id},
-    }
-    if origin.hidden:
-        stamped[FIELD_HIDDEN] = True
+    stamped = dict(metadata)
+    if origin is not None:
+        stamped[origin.kind] = {"ticket_id": origin.ticket_id, "run_id": origin.run_id}
+        if origin.hidden:
+            stamped[FIELD_HIDDEN] = True
+    if access is not None:
+        stamped[FIELD_EXTERNAL_ACCESS] = {"grant_id": str(access.grant_id), "kind": access.kind}
     return stamped

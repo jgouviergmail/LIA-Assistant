@@ -2,6 +2,7 @@
 
 import pytest
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.domains.agents.application.registry import APPLICATION_OPERATIONS
 from src.domains.agents.application.sms_action_spec import SMS_NATIVE_OPERATIONS
 from src.domains.agents.application.state_resources import DEDICATED_RESOURCES
@@ -68,7 +69,8 @@ def test_sms_preview_and_editor_disclose_no_private_comparison_material(language
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_sms_note"] in preview and "Owned phone" in preview
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.note.token_shown_once"] in preview and "Owned phone" in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Another label")
     assert json.loads(prompt[1]["content"])["intent"] == {"label": "Owned phone", "source_id": None}
     assert "actor_id" not in str(prompt) and "token_hash" not in str(prompt)

@@ -4,12 +4,14 @@
  * RelationCardList — the CRM overview (N-09, restyled with favorites).
  *
  * Two distinct bands — « Favoris » then everyone else — so a long address
- * book stays scannable; each card carries an initials avatar (stable tint),
- * its name on one line, signal pills in one tone at its foot (an optional
- * peers badge among them), and a
+ * book stays scannable; each card carries the contact's face (its photo, or
+ * initials on a stable tint), its name on one line with « Organisation – Poste »
+ * under it when the address book holds them (owner request 2026-12-11), signal
+ * pills in one tone at its foot (an optional peers badge among them), and a
  * star that toggles WITHOUT opening the card. The star is a SIBLING button
  * overlaid on the card (a button inside a button is invalid HTML and a
- * keyboard trap).
+ * keyboard trap). A card reads its face once it is on screen: a long list asks
+ * only for the faces it shows.
  *
  * The toolbar stays visible — name search, ordering, and two quick filters.
  * All of it is client-side over rows already fetched: an
@@ -27,8 +29,10 @@ import { useTranslation } from 'react-i18next';
 
 import { cn, normalizeSearchText } from '@/lib/utils';
 import { timeAgoLabel } from '@/lib/briefing-utils';
+import { contactJobLine } from '@/lib/relations/job-line';
 import { RelationAvatar } from '@/components/relations/RelationAvatar';
-import type { RelationSummary } from '@/hooks/useRelations';
+import { useRelationFace, type RelationSummary } from '@/hooks/useRelations';
+import { useSeenOnce } from '@/hooks/useSeenOnce';
 import { EmptyState } from '@/components/ui/empty-state';
 import { HeadingRule } from '@/components/ui/heading-rule';
 import { FilterChip } from '@/components/ui/filter-chip';
@@ -80,12 +84,15 @@ function RelationCard({
   onToggleFavorite: (name: string, nextValue: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const [node, seen] = useSeenOnce<HTMLLIElement>();
+  const face = useRelationFace(relation.display_name, seen);
+  const jobLine = face ? contactJobLine(face.organization, face.occupation) : null;
   const starLabel = relation.is_favorite
     ? t('relations.favorite_remove', { name: relation.display_name })
     : t('relations.favorite_add', { name: relation.display_name });
 
   return (
-    <li className="relative">
+    <li ref={node} className="relative">
       {/* A column: the person on top, the counts at its foot on the right
           (owner request 2026-10-21), whatever the neighbour cards hold. */}
       <button
@@ -95,7 +102,7 @@ function RelationCard({
       >
         {/* The right gutter keeps the name clear of the overlaid star. */}
         <div className="flex w-full min-w-0 items-center gap-3 pr-10">
-          <RelationAvatar name={relation.display_name} />
+          <RelationAvatar name={relation.display_name} photo={face?.photo ?? null} />
           <div className="min-w-0 flex-1">
             {/* One line, always: a long name is cut, and stated whole on hover. */}
             <span
@@ -104,6 +111,13 @@ function RelationCard({
             >
               {relation.display_name}
             </span>
+            {/* What the person does, under who they are (owner request 2026-12-11):
+                one line too, cut and stated whole on hover like the name. */}
+            {jobLine && (
+              <span className="block truncate text-xs text-foreground/80" title={jobLine}>
+                {jobLine}
+              </span>
+            )}
             {relation.last_interaction_at ? (
               <span className="flex flex-wrap items-center gap-1.5">
                 <span className="text-px-11 text-muted-foreground">

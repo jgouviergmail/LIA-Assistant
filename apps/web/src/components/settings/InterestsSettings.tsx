@@ -50,6 +50,7 @@ import { SectionToolbar } from '@/components/settings/SectionToolbar';
 import { Disclosure } from '@/components/ui/disclosure';
 import { HourWindow, MinMaxPerDay } from '@/components/settings/FrequencyControls';
 import { InterestNotificationHistory } from '@/components/settings/InterestNotificationHistory';
+import { InterestSignalFields } from '@/components/settings/InterestSignalFields';
 import { useInterestNotificationHistory } from '@/hooks/useInterestNotificationHistory';
 import {
   useInterests,
@@ -110,6 +111,7 @@ export function InterestsSettings({ lng }: BaseSettingsProps) {
     total,
     blockedCount,
     dormantCount,
+    evidenceCap,
     categories,
     settings,
     loading,
@@ -775,38 +777,13 @@ export function InterestsSettings({ lng }: BaseSettingsProps) {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-3">
-                    <Label htmlFor="edit-positive">{t('interests.field_positive_signals')}</Label>
-                    <Input
-                      id="edit-positive"
-                      type="number"
-                      min={1}
-                      value={editForm.positive_signals}
-                      onChange={e =>
-                        setEditForm({
-                          ...editForm,
-                          positive_signals: Math.max(1, parseInt(e.target.value) || 1),
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="grid gap-3">
-                    <Label htmlFor="edit-negative">{t('interests.field_negative_signals')}</Label>
-                    <Input
-                      id="edit-negative"
-                      type="number"
-                      min={0}
-                      value={editForm.negative_signals}
-                      onChange={e =>
-                        setEditForm({
-                          ...editForm,
-                          negative_signals: Math.max(0, parseInt(e.target.value) || 0),
-                        })
-                      }
-                    />
-                  </div>
-                </div>
+                <InterestSignalFields
+                  lng={lng}
+                  positive={editForm.positive_signals}
+                  negative={editForm.negative_signals}
+                  evidenceCap={evidenceCap}
+                  onChange={counts => setEditForm({ ...editForm, ...counts })}
+                />
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={handleCloseEdit} disabled={updating}>

@@ -18,6 +18,8 @@ const AVAILABILITY: SettingsSearchAvailability = {
   mailAnalysisEnabled: true,
   peersEnabled: true,
   sandboxEgressEnabled: true,
+  externalAccessEnabled: true,
+  browserEnabled: true,
   liveEnabled: true,
   radioEnabled: true,
   mediaEnabled: true,

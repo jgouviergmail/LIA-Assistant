@@ -121,7 +121,7 @@ get_contact_group_members_catalogue_manifest = ToolManifest(
             path="members",
             type="array",
             description="Members",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="Contact",
         ),
         OutputFieldSchema(
             path="members[].name",
@@ -133,7 +133,13 @@ get_contact_group_members_catalogue_manifest = ToolManifest(
             path="members[].emails",
             type="array",
             description="Member email addresses",
-            semantic_type="email_address",  # Cross-domain: feeds email recipients
+            semantic_type="email_address",
+        ),
+        OutputFieldSchema(
+            path="members[].emails[]",
+            type="string",
+            description="One member email address: what a recipient takes",
+            semantic_type="email_address",
         ),
         OutputFieldSchema(
             path="total",

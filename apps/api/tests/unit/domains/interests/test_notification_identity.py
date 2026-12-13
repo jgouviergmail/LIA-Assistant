@@ -36,6 +36,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.domains.interests.proactive_task import InterestProactiveTask
+from src.domains.interests.telling import InterestTelling
+from src.domains.interests.writer import WritingSpend
 from src.infrastructure.proactive.base import ContentSource, ProactiveTaskResult
 from src.infrastructure.proactive.tracking import generate_proactive_run_id
 
@@ -71,8 +73,11 @@ async def _capture_created_row(
     interest_id: uuid.UUID, result: ProactiveTaskResult
 ) -> dict[str, object]:
     """Run ``on_notification_sent`` and return the audit row it asked for."""
-    target = MagicMock()
-    target.id = interest_id
+    interest = MagicMock()
+    interest.id = interest_id
+    target = InterestTelling(
+        interest=interest, message="", stories=(), source="perplexity", spend=WritingSpend()
+    )
     captured: dict[str, object] = {}
 
     class _NotifRepo:
@@ -101,11 +106,7 @@ async def _capture_created_row(
         patch("src.domains.interests.proactive_task.lock_interest_actor", new=AsyncMock()),
         patch(
             "src.domains.interests.proactive_task.get_managed_interest",
-            new=AsyncMock(return_value=target),
-        ),
-        patch(
-            "src.domains.interests.helpers.generate_interest_embedding",
-            new=AsyncMock(return_value=None),
+            new=AsyncMock(return_value=interest),
         ),
     ):
         await InterestProactiveTask().on_notification_sent(uuid.uuid4(), target, result)

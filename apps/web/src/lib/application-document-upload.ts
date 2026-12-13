@@ -9,6 +9,7 @@ export const documentUploadSelectionSchema = z
         name: z.string(),
         description: z.string().nullable(),
         is_active: z.boolean(),
+        is_favorite: z.boolean(),
         kind: z.string().nullable(),
       })
       .strict(),

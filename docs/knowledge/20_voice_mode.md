@@ -4,7 +4,7 @@ Source: the English application FAQ, Voice Mode section. Question order and answ
 
 ## How do I activate voice mode?
 
-A hands-free badge (microphone icon) always sits in the chat header. Greyed, hands-free mode is off: tap it to turn it on — the same switch as Settings > Voice Mode. Once on, tap the badge to start speaking — or, with a French interface, say "Dis LIA" (wake word, in beta); hold it (or hold Space) to turn hands-free mode off.
+A microphone badge always sits in the chat header. Tap it to speak: it records until your first pause, then sends your words to LIA; another tap while it records cancels it, nothing sent. With a French interface, hold the badge (or hold Space) to turn on listening for "Dis LIA" (wake word, in beta) — the same switch as Settings > Voice Mode — and hold it again to turn it off.
 
 ## How does push-to-talk work?
 

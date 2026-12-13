@@ -44,6 +44,14 @@ const FROM_PEER_TYPES: ReadonlySet<unknown> = new Set([
   'proactive_peer_image',
 ]);
 
+/**
+ * Whether a bubble is what a contact sent, relayed by LIA: its Reply answers the
+ * contact, so the bubble carries no Reply to LIA (ADR-381 amendment 2026-12-11).
+ */
+export function isRelayedPeerMessage(metadata: Record<string, unknown> | undefined): boolean {
+  return FROM_PEER_TYPES.has(metadata?.type);
+}
+
 /** Read one string metadata field, or null when absent/mistyped. */
 function str(metadata: Record<string, unknown>, key: string): string | null {
   const value = metadata[key];
@@ -60,7 +68,7 @@ function parsePeerActionContext(
   metadata: Record<string, unknown> | undefined
 ): PeerActionContext | null {
   if (!metadata) return null;
-  if (FROM_PEER_TYPES.has(metadata.type)) {
+  if (isRelayedPeerMessage(metadata)) {
     return {
       kind: 'message',
       peerId: str(metadata, 'sender_id') ?? str(metadata, 'peer_id'),

@@ -37,9 +37,10 @@ import {
   type SettingsSearchAvailability,
   type SettingsSearchResult,
 } from '@/lib/settings-search';
-import { cn, findNormalizedMatches, normalizeSearchText } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { trackSettingsSearch } from '@/lib/product-telemetry';
 import { Input } from '@/components/ui/input';
+import { MarkedText } from '@/components/ui/marked-text';
 
 export interface SettingsSearchProps {
   lng: Language;
@@ -52,35 +53,6 @@ export interface SettingsSearchProps {
 /** DOM id of the popup listbox, shared by `aria-controls`. */
 const LISTBOX_ID = 'settings-search-listbox';
 const optionId = (index: number): string => `settings-search-option-${index}`;
-
-/**
- * Text with the query occurrences wrapped in `<mark>`.
- *
- * Rendered as React children rather than through `dangerouslySetInnerHTML`:
- * the query comes from the user, so the safest form is the one where it is
- * never turned into markup at all. Locating the matches is delegated to
- * `findNormalizedMatches`, the accent- and apostrophe-aware matcher the rest of
- * the search stack uses, so the highlight lands on the ORIGINAL characters —
- * typing "theme" highlights "Thème".
- */
-function Highlight({ text, query }: { text: string; query: string }) {
-  const ranges = findNormalizedMatches(text, normalizeSearchText(query.trim()));
-  if (ranges.length === 0) return <>{text}</>;
-
-  const parts: React.ReactNode[] = [];
-  let cursor = 0;
-  ranges.forEach((range, index) => {
-    if (range.start > cursor) parts.push(text.slice(cursor, range.start));
-    parts.push(
-      <mark key={index} className="rounded bg-primary/20 px-0.5 text-inherit">
-        {text.slice(range.start, range.end)}
-      </mark>
-    );
-    cursor = range.end;
-  });
-  if (cursor < text.length) parts.push(text.slice(cursor));
-  return <>{parts}</>;
-}
 
 export function SettingsSearch({ lng, availability, onSelect }: SettingsSearchProps) {
   const { t } = useTranslation(lng);
@@ -284,7 +256,7 @@ export function SettingsSearch({ lng, availability, onSelect }: SettingsSearchPr
                   )}
                 >
                   <span className="block truncate text-sm font-medium">
-                    <Highlight text={result.title} query={query} />
+                    <MarkedText text={result.title} query={query} />
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     {t(`settings.tabs.${result.target.tab}`)}
@@ -302,7 +274,7 @@ export function SettingsSearch({ lng, availability, onSelect }: SettingsSearchPr
                     // that scans this popup open). Hierarchy comes from the
                     // medium-weight title instead.
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      <Highlight text={result.description} query={query} />
+                      <MarkedText text={result.description} query={query} />
                     </span>
                   )}
                 </li>

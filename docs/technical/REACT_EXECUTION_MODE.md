@@ -316,14 +316,17 @@ domain span the router detected (ADR-238's adaptive budget, shared with the pipe
 but **only against productive ones**. `is_productive_result()`
 (`nodes/react_result_reading.py`) is the predicate: a tool
 result that carries data extends the budget, a refusal, an empty result or an error does
-not. The extension is capped by `REACT_PROGRESS_EXTENSION_MAX_ITERATIONS`.
+not. Each block reached with productive iterations adds `REACT_ITERATIONS_PROGRESS_EXTENSION`
+iterations, never beyond the hard ceiling `REACT_AGENT_MAX_ITERATIONS`.
 
 The rule exists because the two failure modes are opposite and both were live: a fixed low
 ceiling cut multi-step work that was going *well*, and a fixed high ceiling let a loop that
-was going nowhere burn fifteen calls before saying so. Every exit is now named —
-`react_exit_reason()` records `completed`, `budget_exhausted`, `no_progress` or `timeout` —
-and the reason travels to the response node, so the answer can state what happened instead
-of inventing a diagnosis.
+was going nowhere burn fifteen calls before saying so. Every stop is named by ONE predicate,
+`react_exit_reason()` (`utils/react_budget.py`): `output_truncated`, `max_iterations`,
+`compute_budget` (the model's own reasoning time, `REACT_AGENT_TIMEOUT_SECONDS`) or
+`tool_budget` (the time spent inside tools, `REACT_TOOL_BUDGET_SECONDS`, ADR-256) — and the
+reason travels to the response node, so the answer can state what happened instead of
+inventing a diagnosis.
 
 ### react_recovery (ADR-310)
 
@@ -350,7 +353,7 @@ allowed, a web search never tried). A turn is now judged on its result
   opens nothing — case-insensitively, and ignores an empty one, the `...` placeholder or a lone
   « none » in six languages.
 - **One predicate.** `should_recover` (`nodes/react_recovery.py`) is true when the last message
-  is a final answer with a declared or canonically observed gap — a requested goal left missing, failed, or partial when the request demanded completeness, or a started read that FAILED; never a page the tool cut at its cap (`truncated`, a next page), which answered what it was asked and whose cut ADR-286 states to the model (ADR-336 amendment 2026-10-12: counted as a gap, it forced a fruitless pass on every agenda or mail question whose list outgrew the cap) —, fewer passes were taken than `REACT_RECOVERY_PASSES_MAX`
+  is a final answer with a declared or canonically observed gap — a requested goal left missing, failed, or partial when the request demanded completeness, or a started read that FAILED on a code that leaves the turn a chance and that no read of the same tool from a later model message answered (`FAILED_READ_LEAVES_A_CHANCE`, ADR-336 amendment 2026-12-12: a limiter window, a refused access or a switched-off capability forces no pass — the model can still declare the gap); never a page the tool cut at its cap (`truncated`, a next page), which answered what it was asked and whose cut ADR-286 states to the model (ADR-336 amendment 2026-10-12: counted as a gap, it forced a fruitless pass on every agenda or mail question whose list outgrew the cap) —, fewer passes were taken than `REACT_RECOVERY_PASSES_MAX`
   (`0` switches the pass off), and `react_exit_reason` — which it CALLS — lets the loop go on.
   The router reads it in its « no tool calls » branch.
 - **The node calls no model.** It removes the draft from the thread at once (`RemoveMessage`) —
@@ -392,11 +395,14 @@ constraints distinguish satisfied, missing, failed, partial, pending confirmatio
 unknown outcomes. A pending approval or an opaque delegation does not prove a completed
 effect; an omitted or misunderstood analyzer obligation cannot be certified.
 
-Missing, failed or partial requested results, and explicit failed/partial started
-reads, can trigger the existing bounded recovery even when the model omitted its
-`<unresolved>` block. The pass records the union of declared and observed gaps.
+Missing, failed or partial requested results, and a started read that failed on a
+code the turn can still act on, unanswered by a later message's read of its tool, can trigger the
+existing bounded recovery even when the model omitted its `<unresolved>` block. The pass records the union of declared and observed gaps.
 Recovery remains read-only: it cannot replay a mutation or opaque delegation to prove
-an effect. Pending and unknown retain their distinct meaning, and the usual pass and
+an effect. The directive says so in the refusal's own words (`RECOVERY_READ_ONLY_RULE`),
+and both ask for an act's state as the person sees it, never the mechanism (ADR-336
+amendment 2026-12-11: a refused browsing task reached an answer as « this pass only allows
+reading the site »). Pending and unknown retain their distinct meaning, and the usual pass and
 budget limits remain authoritative. Removing a textual gap is not evidence that the
 canonical result recovered.
 
@@ -464,9 +470,10 @@ Tools are NOT stored in state (non-serializable). Tool names and HITL map are st
 
 ### Cross-turn prompt cache (ADR-308, ADR-311)
 
-« Frequent exchanges » make a turn's prompt prefix the previous turn's, so the provider's prompt cache is read across turns ([ADR-308](../architecture/ADR-308-ReAct-Cross-Turn-Prompt-Cache.md)). It is the PERSON's choice, in Settings › Usage preferences ([ADR-311](../architecture/ADR-311-Exchange-Rhythm-Is-The-Persons-Choice.md)); `REACT_CROSS_TURN_CACHE_ENABLED` (off by default) is only the rhythm of an account that never chose. For « occasional exchanges », nothing above changes. For frequent ones, three things change together:
+« Frequent exchanges » make a turn's prompt prefix the previous turn's, so the provider's prompt cache is read across turns ([ADR-308](../architecture/ADR-308-ReAct-Cross-Turn-Prompt-Cache.md)). It is the PERSON's choice, in Settings › Usage preferences ([ADR-311](../architecture/ADR-311-Exchange-Rhythm-Is-The-Persons-Choice.md)); `REACT_CROSS_TURN_CACHE_ENABLED` (off by default) is only the rhythm of an account that never chose. For « occasional exchanges », nothing above changes, save tool loading where the model defers it (below). For frequent ones, three things change together:
 
 - **Every available tool is bound, in registration order** — `ReactToolSelector.select` ignores the ranking and `REACT_TOOL_SEMANTIC_TOP_K`, so the tools are the same bytes on every turn. When they cannot all be bound the turn keeps the relevance selection and the fallback is counted by reason (`react_cross_turn_cache_fallback_total`, dashboard 20): `cap` when the account holds more tools than `REACT_AGENT_MAX_TOOLS` (bound 500 since 2026-10-12 — set it to the account's whole catalogue; 400 tools weigh about 140K tokens of schemas, a load for a model with a 1M window), `window` when the schemas exceed `REACT_CROSS_TURN_CACHE_MAX_WINDOW_FRACTION` of the `react_agent` slot's window.
+- **Where the model defers tool loading, every tool is DECLARED, not bound** ([ADR-404](../architecture/ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md)) — on every turn, whatever its rhythm (amendment 2026-12-12: occasional turns bound about a hundred tools by relevance, the rest out of reach for the whole turn): `llm_models.supports_deferred_tools`, read through `core/tool_capacity.slot_tool_capacity`, and a mechanism for the slot's provider (`infrastructure/llm/tool_deferral.py`). OpenAI gets one namespace per group (`lia_<group>`, a bare name may be reserved) and the hosted `tool_search`; Anthropic the BM25 search tool, every tool deferred with its group's label, and the groups listed in a `ToolGroups` section at the end of the prompt's STATIC part. A group is a LIA domain (`DOMAIN_REGISTRY`), one per binding unit of a domain that declares several (`nodes/react_tool_binding.tool_groups`). The model loads what it searches; the vendors append the loaded tools at the end of the context, so the prefix still repeats. Neither the cap nor the window bounds a deferred turn. Elsewhere the model's declared ceiling (`llm_models.max_tools`) lowers `REACT_AGENT_MAX_TOOLS` for every eager binding, and a third fallback reason says it: `model`. How each turn offered its tools is counted (`react_tool_binding_total{shape}`). The search is execution traffic: an earlier turn reaches the model as what it SAID (`filter_conversational_messages` keeps the words and the reasoning that led to them, never a tool's use or result), because a vendor may return a search's result at the head of the next reply and the half left in a dropped message wedged every later turn (ADR-404 amendment (b)); and a reply the vendor paused (`pause_turn`) is sent back to the model, bounded by the budgets.
 - **The turn's context follows the question** (`nodes/react_turn_layout.py`, called by `react_call_model_node`). The leading system message is the static prompt ending on its `DYNAMIC CONTEXT` line — where the payload shapers cut their breakpoint and the OpenAI cache key stops (ADR-306) — and the context (that line, the prompt's dynamic part, then every context block) comes right after the question, before the loop's own messages. Its shape is declared per provider in `CONTEXT_PLACEMENT`, checked at boot: a system message after the question for OpenAI, DeepSeek and Qwen; the context appended to the question's own message, as text, for Anthropic (a system message that is not first is refused), Gemini (its client folds a later system message back into the system instruction), Ollama and Perplexity. Nothing of it reaches the checkpoint.
 - **The history drops by blocks**, anchored on the turn counter (below, ADR-309).
 
@@ -481,7 +488,7 @@ For a turn a person waits for, a fourth follows ([ADR-362](../architecture/ADR-3
 
 Measured on real turns (2026-09-23), weighted by production's gaps between ReAct turns: −18 % per turn on Claude Sonnet 5, −34 % on gpt-5.6-luna, −42 % on deepseek-flash, −18 % on qwen3.7-plus; +18 % on qwen3.5-plus, which has no prompt cache at all on the Frankfurt endpoint. Binding every tool WITHOUT moving the context cost 44 % more on DeepSeek, whose cached prefix puts the system prompt before the tools — which is why the rhythm does both, and why the history blocks below travel with them: measured, the context after the question pays only when the tools before it stay the same, and the blocks only when the history is read again (ADR-311).
 
-The person decides whether their turns run this way (ADR-311, Settings › Usage preferences): « frequent exchanges » bind every tool, place the context after the question and drop the history by blocks; « occasional exchanges » keep the relevance selection. The rhythm is read once per turn — the router publishes it into the turn's state (`exchange_rhythm`), the setup and every call read the state (`react_turn_layout.frequent_exchanges`) — and `REACT_CROSS_TURN_CACHE_ENABLED` is the default of an account that never chose. For frequent exchanges, the loop's history drops its oldest turns by BLOCKS ([ADR-309](../architecture/ADR-309-One-Prompt-Layout-For-Every-Cache-Mechanism.md)): it keeps between N and N + block − 1 turns, the block being `REACT_CROSS_TURN_HISTORY_BLOCK_FRACTION` of the window, so each turn's history extends the previous one and a provider reads it again. How many is a function of the conversation's turn counter (`current_turn_id`) alone, taken from the END, and a turn is kept whole from its question (`get_block_windowed_messages`): the messages reducer trims the thread's head on every tool result of a long turn, and blocks aligned on the thread's length moved in the middle of a turn — measured on the first production morning, three calls of one routine run re-billed after the tools (amended 2026-09-24). When the reducer has trimmed into the block, the loop keeps the window proper: it holds within the turn, and slides by one turn from one turn to the next, as before ADR-309. For frequent exchanges, `message_windowing_complete` states `turns_wanted`, `turns_available` and `turns_kept`, so that case can be read in the logs. A history shorter than the window is kept whole. The compaction summary is read first wherever compaction appended it, so the head trim that takes it moves the view once. For occasional exchanges the loop slides one turn at a time as before. The response node always slides: it receives the conversation once, as its messages, after the turn's own context (the query, the date, the results), which no cache reads — blocks there would only add tokens.
+The person decides whether their turns run this way (ADR-311, Settings › Usage preferences): « frequent exchanges » bind every tool, place the context after the question and drop the history by blocks; « occasional exchanges » keep the relevance selection, unless the model defers tool loading, which declares every tool whatever the rhythm. Frequent exchanges are offered only while the `react_agent` slot's model can take every tool — deferred, or the instance's whole catalogue within the eager ceiling a turn applies (`REACT_AGENT_MAX_TOOLS` lowered to the model's) and its window ([ADR-404](../architecture/ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md)): otherwise the effective rhythm is occasional, the stored choice is kept, the API refuses « frequent » and the settings say why. The rhythm is read once per turn — the router publishes it into the turn's state (`exchange_rhythm`), the setup and every call read the state (`react_turn_layout.frequent_exchanges`) — and `REACT_CROSS_TURN_CACHE_ENABLED` is the default of an account that never chose. For frequent exchanges, the loop's history drops its oldest turns by BLOCKS ([ADR-309](../architecture/ADR-309-One-Prompt-Layout-For-Every-Cache-Mechanism.md)): it keeps between N and N + block − 1 turns, the block being `REACT_CROSS_TURN_HISTORY_BLOCK_FRACTION` of the window, so each turn's history extends the previous one and a provider reads it again. How many is a function of the conversation's turn counter (`current_turn_id`) alone, taken from the END, and a turn is kept whole from its question (`get_block_windowed_messages`): the messages reducer trims the thread's head on every tool result of a long turn, and blocks aligned on the thread's length moved in the middle of a turn — measured on the first production morning, three calls of one routine run re-billed after the tools (amended 2026-09-24). When the reducer has trimmed into the block, the loop keeps the window proper: it holds within the turn, and slides by one turn from one turn to the next, as before ADR-309. For frequent exchanges, `message_windowing_complete` states `turns_wanted`, `turns_available` and `turns_kept`, so that case can be read in the logs. A history shorter than the window is kept whole. The compaction summary is read first wherever compaction appended it, so the head trim that takes it moves the view once. For occasional exchanges the loop slides one turn at a time as before. The response node always slides: it receives the conversation once, as its messages, after the turn's own context (the query, the date, the results), which no cache reads — blocks there would only add tokens.
 
 ### Tool results (ADR-286)
 
@@ -521,7 +528,11 @@ ReAct has two HITL paths, both reusing existing infrastructure (no ReAct-specifi
 
 1. **Pre-execution confirmation** — tools flagged `hitl_required` in their manifest (genuinely **non-draft** mutations only: `delegate_to_sub_agent_tool` and user MCP mutation tools) raise a **shared `tool_confirmation` interrupt** from `react_execute_tools` ([ADR-106](../architecture/ADR-106-HITL-Contract-Coherence.md)): the same `action_requests`-typed payload the pipeline uses, rendered by `ToolConfirmationInteraction` and persisted in Redis, then resumed through `_parse_approval_decision` → `{"action": "confirm"|"cancel"}`. The gate executes **only on an explicit confirm** (safe default: any non-approval declines). On resume, LangGraph replays the node; the idempotence pattern skips tool calls that already have a `ToolMessage` in state (matched by `tool_call_id`). *(The legacy bare `react_tool_approval` value carried no `action_requests`, so it never rendered — a silent hang, fixed by ADR-106. Draft-based delete/cancel tools are `hitl_required=False` and go through path 2 below; the `hitl_required` set is locked by `test_hitl_required_consistency.py`.)*
 
-2. **Draft confirmation** — draft-preparing mutation tools (`create_event_tool`, `send_email_tool`, `update_*`, `delete_*`, …) return `requires_confirmation=True` and prepare a **draft** instead of executing. `react_execute_tools` extracts the draft and sets `pending_draft_critique`; `route_from_react_execute_tools` then routes to `hitl_dispatch` (the shared `draft_critique` node) → `initiative` → `response_node` — exactly the path pipeline mode uses. The user confirms/edits/cancels, then `response_node` executes the confirmed draft via `execute_draft_if_confirmed` and synthesizes the real result. Because confirmation happens in a node **downstream** of `react_execute_tools`, resume re-enters `hitl_dispatch` only — the draft tool is never re-run (no duplicate drafts). Completion metrics are still emitted on this short-circuited path (`react_agent_executions_total{status="draft"}`).
+2. **Draft confirmation** — draft-preparing mutation tools (`create_event_tool`, `send_email_tool`, `update_*`, `delete_*`, …) return `requires_confirmation=True` and prepare a **draft** instead of executing. `react_execute_tools` extracts the draft and sets `pending_draft_critique`; the hand-off goes to `hitl_dispatch` (the shared `draft_critique` node) — the path pipeline mode uses. Because confirmation happens in a node **downstream** of `react_execute_tools`, resume re-enters `hitl_dispatch` only — the draft tool is never re-run (no duplicate drafts).
+
+   **The model's MESSAGE is honoured whole** ([ADR-288 amendment 2026-12-12](../architecture/ADR-288-Independent-Drafts-Reviewed-One-At-A-Time.md), `nodes/react_message_handoff.py`). A draft no longer ends the loop by itself: while the message's drafts await, a call that prepares another draft joins the same one-at-a-time sequence, a pure read runs, and every other call (an act, a confirmation of its own, a journey, a delegation) **waits** for the answers. The hand-off happens once the message has nothing else that may run, or when a budget stops the loop (the calls left then get the « not run » answer of any cut). ONE predicate, `react_execution.message_goes_on`, decides both the node's hand-off and the router's route.
+   - **Drafts alone** (the dominant case): `initiative` → `response_node`, which executes the decisions (`execute_draft_if_confirmed`) and answers with the cards. Counted at the hand-off (`react_agent_executions_total{status="draft"}`).
+   - **A message that carried anything else, or a turn whose request asks to be told something** (an ADR-336 `read` requirement, whatever message its reads ran in — `MessageHandoff.tells`), or whose requested act no call of the turn touched while it named more acts than the turn's acting calls (`react_observed_gaps.unprepared_actions`: « create the routine, then rename it » prepares the routine alone, and the answer says the rename remains — counted by `react_handoff_unprepared_acts`), comes back to `react_execute_tools` once the person answered (`react_call_resume.answer_resumes_loop`, the journey door generalized): the decisions run once, through the same door; the calls that waited run next, whatever the answer (spec D7); then `react_finalize` — **without** another model call (`message_concluded`) — and the response WRITES the answer from the turn's reads and the acts' records (`executed_drafts`). Counted once, by the finalize node, as `draft`. A journey of that message that asks in turn keeps its rule: the loop goes on once it ends.
 
 > Tools that execute directly without a draft (e.g. `create_reminder_tool`) are not draft-gated and behave identically in both modes.
 
@@ -573,11 +584,17 @@ Two field bugs fixed on the ReAct path (see [ADR-090](../architecture/ADR-090-Se
 
 Token tracking works for all providers through the `TokenTrackingCallback`:
 - The `node_breakdown` in tracking summary aggregates tokens by node name (sum across iterations)
-- For OpenAI models using the Responses API with tools, the call is redirected to Chat Completions which provides `usage_metadata` on the response
+- Usage is read by ONE reader for every provider (`infrastructure/llm/usage_metadata.py`); OpenAI
+  models run on the native Responses API (`providers/responses_adapter.py`), Chat Completions
+  being only the fallback when the Responses API is unavailable
 
-Safety limits:
-- **Max iterations**: `REACT_AGENT_MAX_ITERATIONS` (default: 15)
-- **Hard timeout**: `REACT_AGENT_TIMEOUT_SECONDS` (default: 120s), checked in routing function
+Safety limits, all read through `react_exit_reason()` (see « Progress-earned iterations »):
+- **Iterations**: the adaptive starting budget (`REACT_ITERATIONS_BASE`,
+  `REACT_ITERATIONS_PER_EXTRA_DOMAIN`), extended by production, under the ceiling
+  `REACT_AGENT_MAX_ITERATIONS`
+- **Reasoning time**: `REACT_AGENT_TIMEOUT_SECONDS` bounds the time charged by
+  `react_call_model`, never the wall clock of the turn (ADR-170)
+- **Tool time**: `REACT_TOOL_BUDGET_SECONDS` bounds the time spent inside tools (ADR-256)
 
 ## Skills Integration
 
@@ -682,40 +699,30 @@ without the turn's data; ADR-298 amendment 2026-12-04) or `unknown`.
 
 ## Configuration
 
-```env
-# .env
-REACT_AGENT_ENABLED=true              # Feature flag
-REACT_AGENT_MAX_ITERATIONS=15         # Max ReAct loop iterations
-REACT_AGENT_TIMEOUT_SECONDS=120       # Hard timeout for entire execution
-REACT_AGENT_MAX_TOOLS=100             # Safety-net cap on bound tools (resolved count, post-expansion)
-REACT_TOOL_SEMANTIC_TOP_K=40          # Semantic slice of the global ranking bound beside domains + family coverage (0 = every tool, cap alone) — ADR-293
-REACT_CROSS_TURN_CACHE_ENABLED=false  # Exchange rhythm of an account that never chose (true = frequent: every tool, context after the question, history blocks) — ADR-308, ADR-311
-REACT_CROSS_TURN_CACHE_MAX_WINDOW_FRACTION=0.5  # Beyond this share of the slot's window, a turn keeps the relevance selection
-REACT_CROSS_TURN_HISTORY_BLOCK_FRACTION=0.5  # For frequent exchanges, the ReAct loop's history drops by blocks of this share of its window — ADR-309
-PROMPT_CACHE_EXTENDED_TTL_ENABLED=true  # For a frequent turn a person waits for, the cross-turn cache read points live the provider's extended lifetime (Claude: one hour) — ADR-362
-REACT_AGENT_HISTORY_WINDOW_TURNS=5    # Conversation history window
-REACT_RECOVERY_PASSES_MAX=1           # Recovery passes a declared gap buys per turn (0-3, 0 = off) — ADR-310
-REACT_MCP_EXPAND_ITERATIVE_ENABLED=true  # Expand iterative MCP servers (personal and administrator) into individual tools (false = keep task tool; MCP App servers always keep it)
-INITIATIVE_REACT_ENABLED=false        # Run the Initiative phase on the ReAct nominal path (ADR-070; pipeline uses INITIATIVE_ENABLED)
+What each key bounds. Its default lives in `apps/api/src/core/constants.py`, the value the
+templates document (and production runs) in `.env.example` / `.env.prod.example`, next to the key:
+this page restates neither, so it cannot drift from them.
 
-# Progress-earned budget (ADR-248)
-REACT_PROGRESS_EXTENSION_ENABLED=true       # Productive iterations buy more iterations
-REACT_PROGRESS_EXTENSION_MAX_ITERATIONS=10  # Ceiling on what progress can buy
-
-# Sandboxed Python (ADR-249) — requires the container skills sandbox
-PYTHON_SANDBOX_TOOL_ENABLED=true      # Off means the tool does not exist at runtime
-PYTHON_SANDBOX_MAX_RUNS_PER_TURN=5    # Bounds a repair loop (1-20): an attempt, corrections, a verification
-PYTHON_SANDBOX_RATE_LIMIT_CALLS=20    # Per user, per window
-PYTHON_SANDBOX_RATE_LIMIT_WINDOW=300  # Window, seconds
-
-# Network runs (ADR-298) — need the `egress` service of the compose file
-PYTHON_SANDBOX_EGRESS_ENABLED=false   # Deployment ceiling; the capability switch is read at the act
-PYTHON_SANDBOX_EGRESS_ASK_ENABLED=true  # Ask the person about an unknown host (false = refuse it)
-PYTHON_SANDBOX_EGRESS_HOSTS=["registry.npmjs.org","pypi.org","files.pythonhosted.org","github.com"]  # Operator allowlist, JSON list of exact lowercase hostnames (the templates list the registries, which accept no anonymous upload)
-PYTHON_SANDBOX_MAX_HOSTS_PER_RUN=5    # Published on the manifest (ADR-184)
-PYTHON_SANDBOX_MAX_GRANTS_PER_USER=50 # Past it an approval holds for its run alone
-PYTHON_SANDBOX_NETWORK_TIMEOUT_SECONDS=60  # A network run's whole budget
-```
+| Key | What it governs |
+|---|---|
+| `REACT_AGENT_ENABLED` | The loop exists on the instance (off: every turn plans in the pipeline) |
+| `REACT_ITERATIONS_BASE`, `REACT_ITERATIONS_PER_EXTRA_DOMAIN` | The iterations a turn STARTS with, from the domains it spans (ADR-238) |
+| `REACT_PROGRESS_EXTENSION_ENABLED`, `REACT_ITERATIONS_PROGRESS_EXTENSION` | Productive iterations buy more, block by block (ADR-248) |
+| `REACT_AGENT_MAX_ITERATIONS` | The hard ceiling no extension passes |
+| `REACT_AGENT_TIMEOUT_SECONDS` | The loop's own reasoning time, charged by `react_call_model` (ADR-170) |
+| `REACT_TOOL_BUDGET_SECONDS` | The time spent inside tools (ADR-256) |
+| `REACT_AGENT_MAX_TOOLS` | Safety-net cap on bound tools (resolved count, post-expansion) |
+| `REACT_TOOL_SEMANTIC_TOP_K` | Semantic slice of the global ranking bound beside domains and family coverage (0 = every tool, the cap alone) — ADR-293 |
+| `REACT_CROSS_TURN_CACHE_ENABLED` | The exchange rhythm of an account that never chose (true = frequent) — ADR-308, ADR-311 |
+| `REACT_CROSS_TURN_CACHE_MAX_WINDOW_FRACTION` | Beyond this share of the slot's window, a frequent turn keeps the relevance selection |
+| `REACT_CROSS_TURN_HISTORY_BLOCK_FRACTION` | For frequent exchanges, the loop's history drops by blocks of this share of its window — ADR-309 |
+| `PROMPT_CACHE_EXTENDED_TTL_ENABLED` | A frequent turn a person waits for keeps its cache read points for the provider's extended lifetime — ADR-362 |
+| `REACT_AGENT_HISTORY_WINDOW_TURNS` | Conversation history window |
+| `REACT_RECOVERY_PASSES_MAX` | Recovery passes a gap buys per turn (0 = off) — ADR-310 |
+| `REACT_MCP_EXPAND_ITERATIVE_ENABLED` | Iterative MCP servers expanded into their tools (MCP App servers always keep their task tool) |
+| `INITIATIVE_REACT_ENABLED` | The Initiative phase on the loop's nominal path (the pipeline reads `INITIATIVE_ENABLED`) |
+| `PYTHON_SANDBOX_TOOL_ENABLED`, `PYTHON_SANDBOX_MAX_RUNS_PER_TURN`, `PYTHON_SANDBOX_RATE_LIMIT_CALLS`, `PYTHON_SANDBOX_RATE_LIMIT_WINDOW` | Ephemeral Python (ADR-249), in the container skills sandbox |
+| `PYTHON_SANDBOX_EGRESS_ENABLED`, `PYTHON_SANDBOX_EGRESS_ASK_ENABLED`, `PYTHON_SANDBOX_EGRESS_HOSTS`, `PYTHON_SANDBOX_MAX_HOSTS_PER_RUN`, `PYTHON_SANDBOX_MAX_GRANTS_PER_USER`, `PYTHON_SANDBOX_NETWORK_TIMEOUT_SECONDS` | Network runs (ADR-298), through the compose file's `egress` service |
 
 LLM type: `react_agent` — configurable in admin LLM config panel.
 Default: the `react_agent` entry of `LLM_DEFAULTS` (`apps/api/src/domains/llm_config/constants.py`); a deployment's own configuration lives in `llm_config_overrides`.

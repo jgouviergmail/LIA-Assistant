@@ -43,6 +43,7 @@ function contextOf(): RowContext {
     onCorrect: vi.fn(),
     onUnsubscribe: null,
     onDelete: vi.fn(),
+    onFile: null,
     gestures: null,
     stopped: false,
   };

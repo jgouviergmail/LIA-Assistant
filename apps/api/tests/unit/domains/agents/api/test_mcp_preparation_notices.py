@@ -22,7 +22,12 @@ from uuid import UUID, uuid4
 import pytest
 
 from src.core.context import UserMCPToolsContext, user_mcp_tools_ctx
-from src.domains.agents.api.run_origin import RunOrigin, out_of_turn_origin_ctx, plain_surface_ctx
+from src.domains.agents.api.run_origin import (
+    AnswerSurface,
+    RunOrigin,
+    answer_surface_ctx,
+    out_of_turn_origin_ctx,
+)
 from src.domains.agents.api.schemas import ChatStreamChunk, MCPPreparationNotice
 from src.domains.agents.api.turn_preparation import (
     PreparedUserMCP,
@@ -135,7 +140,7 @@ async def test_not_interactive_asks_for_no_event() -> None:
 def _surface(**kind: Any) -> Iterator[None]:
     tokens: list[Any] = []
     if kind.get("channel"):
-        tokens.append((plain_surface_ctx, plain_surface_ctx.set(True)))
+        tokens.append((answer_surface_ctx, answer_surface_ctx.set(AnswerSurface.TELEGRAM)))
     if kind.get("routine"):
         tokens.append(
             (

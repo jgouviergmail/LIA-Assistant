@@ -226,6 +226,12 @@ That is not a delay read as a death; it is the server stating that the session n
 
 - **Reading writes nothing**: the account's occupancy reads as none when its turn was left by a
   dead attested boot (`snapshot_for_owner`), so the interface no longer reattaches to it.
+- **Nobody holds the account's lock across its erasure** (2026-12-13): the unverified-signup
+  purge did, so the release waited for its own caller until the lock timeout, then skipped (30 s
+  and an error at every purged signup in production). A caller now hands its policy to the
+  deletion (`AccountDeletionService.delete_account(still_eligible=…)`), rechecked with the
+  deletion's own preconditions under its lock at both decision points
+  (`tests/integration/domains/conversations/test_account_cleanup.py`).
 - **Told**: `lia_orphan_work_recovered_total{work}` (`OrphanWork`, every kind exported at zero and
   counted somewhere, guarded), the event `orphan_work_recovered`, a panel, and the alert
   `OrphanWorkRecovered` — each recovery is a worker that died mid-work, whose cause is an
@@ -270,3 +276,15 @@ test. Guards: `test_worker_liveness_guard.py` (one door, only `pg_try_` acquisit
 `test_orphan_work_guard.py`, `test_worker_liveness_lifecycle.py`, `test_shutdown_order.py`,
 `test_connection_budget.py`. Design and measurements:
 [the liveness design](../superpowers/plans/2026-12-04-execution-liveness-proof-design.md).
+
+## Amendment 2026-12-10 — a reset or a delete no longer removes what was said
+
+A reset and a delete remain one SQL transition with a receipt, and still remove the
+discussion's archived messages, its waiting words and its runtime. What they no longer do is
+remove what was said from LIA's records: since
+[ADR-416](ADR-416-What-Was-Said-Is-Kept-Beyond-Its-Discussion.md), every archived message is
+also kept, as words, in the account's exchange history, which holds no link to the
+discussion. The transition does not read that table and cannot reach it; the history is
+governed by its own switch, its own count of days and its own erasure. The confirmations of
+both acts say where the words stay. Proof on PostgreSQL, through this lifecycle:
+`apps/api/tests/integration/domains/conversations/test_exchange_history_db.py`.

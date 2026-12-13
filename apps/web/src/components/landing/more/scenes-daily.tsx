@@ -47,6 +47,7 @@ import {
   Users,
   Mail,
   Trash2,
+  X,
 } from '@/lib/icons';
 
 import type { ReactNode } from 'react';
@@ -1893,11 +1894,133 @@ function WeekOpensNowScene({ active, labels }: SceneProps) {
   );
 }
 
+type BannerPhase = 'three' | 'two' | 'one' | 'none';
+const BANNER_STEPS: readonly TimelineStep<BannerPhase>[] = [
+  { at: 0, state: 'three' },
+  { at: 1500, state: 'two' },
+  { at: 3000, state: 'one' },
+  { at: 4500, state: 'none' },
+];
+const BANNER_COUNT: Record<BannerPhase, number> = { three: 3, two: 2, one: 1, none: 0 };
+const BANNER_LABEL: Record<Exclude<BannerPhase, 'none'>, 'sms' | 'reminder' | 'interest'> = {
+  three: 'sms',
+  two: 'reminder',
+  one: 'interest',
+};
+
+/**
+ * The banner of what is unread (ADR-406): under the header, the mustard banner shows one notice
+ * and the exact total; each one dismissed hands over to the next, and the last one leaves with
+ * the banner. Resting frame: nothing left unread.
+ */
+function UnreadBannerScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(BANNER_STEPS, { active });
+  const count = BANNER_COUNT[phase];
+  return (
+    <div className={cn(STAGE, 'justify-start gap-1.5 pt-4')}>
+      <div className="flex w-full max-w-[15rem] items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1">
+        <span className="h-2 w-6 rounded-full bg-primary/40" />
+        <span className="ml-auto h-2 w-10 rounded-full bg-muted-foreground/15" />
+      </div>
+      <div
+        className={cn(
+          'flex w-full max-w-[15rem] items-center gap-1.5 rounded-md border border-notice-edge bg-notice px-2 py-1 text-notice-foreground transition-all duration-300 motion-reduce:transition-none',
+          phase === 'none' ? 'max-h-0 border-transparent py-0 opacity-0' : 'max-h-8 opacity-100'
+        )}
+      >
+        <MonochromeIcons>
+          <Bell className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-px-10 font-semibold">
+            {phase === 'none' ? '' : labels[BANNER_LABEL[phase]]}
+          </span>
+          <span className="rounded-full bg-notice-foreground px-1.5 text-px-9 font-semibold tabular-nums text-notice">
+            {count}
+          </span>
+          <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </MonochromeIcons>
+      </div>
+      <span
+        className={cn(
+          'mt-2 text-px-10 font-medium text-muted-foreground transition-opacity duration-300',
+          phase === 'none' ? 'opacity-100' : 'opacity-0'
+        )}
+      >
+        {labels.all_read}
+      </span>
+    </div>
+  );
+}
+
+type MicPhase = 'idle' | 'tap' | 'listening' | 'sent' | 'hold' | 'wake';
+const MIC_STEPS: readonly TimelineStep<MicPhase>[] = [
+  { at: 0, state: 'idle' },
+  { at: 700, state: 'tap' },
+  { at: 1100, state: 'listening' },
+  { at: 2600, state: 'sent' },
+  { at: 3600, state: 'hold' },
+  { at: 4600, state: 'wake' },
+];
+
+/**
+ * The header's microphone (ADR-329 amendment 2026-12-06): a tap speaks and the recording
+ * leaves at the first silence; a long press turns the wake word on, where the language has one.
+ * Resting frame: the wake word on, after a message sent by voice.
+ */
+function MicTapHoldScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(MIC_STEPS, { active });
+  const listening = phase === 'listening';
+  const pressed = phase === 'tap' || phase === 'hold';
+  const wake = phase === 'wake';
+  return (
+    <div className={cn(STAGE, 'gap-2')}>
+      <div className="flex items-center gap-2">
+        <span
+          className={cn(
+            'flex h-9 w-9 items-center justify-center rounded-lg border transition-all duration-300',
+            listening || wake ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border bg-background text-muted-foreground',
+            pressed && 'scale-90',
+            phase === 'hold' && 'ring-4 ring-primary/30'
+          )}
+        >
+          <Mic className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <span
+          className={cn(
+            'text-px-10 font-medium transition-opacity duration-300',
+            listening ? 'opacity-100 text-primary' : 'opacity-0'
+          )}
+        >
+          {labels.listening}
+        </span>
+      </div>
+      <div className="flex h-5 items-center gap-1">
+        <span
+          className={cn(
+            'rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-px-9 font-semibold text-primary transition-opacity duration-300',
+            phase === 'sent' ? 'opacity-100' : 'opacity-0'
+          )}
+        >
+          {labels.sent}
+        </span>
+        <span
+          className={cn(
+            'rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-px-9 font-semibold text-primary transition-opacity duration-300',
+            wake ? 'opacity-100' : 'opacity-0'
+          )}
+        >
+          {labels.wake_on}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export const DAILY_SCENES: Readonly<Record<string, SceneComponent>> = {
   tick_in_place: TickInPlaceScene,
   ticket_lanes: TicketLanesScene,
   sender_notice: SenderNoticeScene,
   alerts_hub: AlertsHubScene,
+  unread_banner: UnreadBannerScene,
   briefing_custom: BriefingCustomScene,
   progressive_home: ProgressiveHomeScene,
   drag_with_guests: DragWithGuestsScene,
@@ -1910,6 +2033,7 @@ export const DAILY_SCENES: Readonly<Record<string, SceneComponent>> = {
   pwa: PwaScene,
   phone_channel: PhoneChannelScene,
   wake_phrase: WakePhraseScene,
+  mic_tap_hold: MicTapHoldScene,
   live_band: LiveBandScene,
   live_standby: LiveStandbyScene,
   camera_witness: CameraWitnessScene,

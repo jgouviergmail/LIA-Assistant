@@ -4,7 +4,7 @@
 
 **Version**: 7.0
 **Date**: 2026-11-14
-**Application**: LIA v6.2.1
+**Application**: LIA v7.0.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -139,7 +139,7 @@ The operator can hand a few precise decisions to a dedicated engine, such as cho
 
 LIA works with OpenAI, Anthropic, Google, DeepSeek, Perplexity, Qwen and, for local models, Ollama. You mix them role by role, and if one changes its prices or gets worse, you switch right away ([the models](/en/how#llm)).
 
-She speaks open, public standards (MCP, iCalendar, CalDAV, CardDAV, IMAP, vCard) rather than an in-house protocol, and her architecture is built to welcome other connectors, channels and providers. Through **MCP**, you plug in external tools without writing code. A plugin in the Agent Plugins format installs and uninstalls cleanly. **Skills** in the agentskills.io format add know-how written in natural language; a generator helps you create them, a skill installs from an https address or the skills.sh library, and it can display a small app in the chat or hand you files. A skill from elsewhere works apart, without touching your connectors, and what you build in this ecosystem follows you. A trusted connection can pass you a skill or a plugin: you receive a disabled copy, without its credentials, and enabling it commits you as if you had created it.
+She speaks open, public standards (MCP, iCalendar, CalDAV, CardDAV, IMAP, vCard) rather than an in-house protocol, and her architecture is built to welcome other connectors, channels and providers. Through **MCP** and Composio, external tools plug in without code. A plugin in the Agent Plugins format installs and uninstalls cleanly. **Skills** in the agentskills.io format add know-how written in natural language; a generator helps you create them, a skill installs from an https address or the skills.sh library, and it can display a small app in the chat or hand you files. A skill from elsewhere works apart, without touching your connectors, and what you build in this ecosystem follows you. A trusted connection can pass you a skill or a plugin: you receive a disabled copy, without its credentials, and enabling it commits you as if you had created it.
 
 Your accounts connect through OAuth 2.1 without LIA knowing their password, and a passkey signs you in with no password at all. Each release publishes the exact inventory of what it contains and is installed on clean machines before it is published ([security](/en/faq#faq-privacy)). Every architecture decision is written down and filed on [the maps](/en/maps). The code is under AGPL-3.0: you can audit it, modify it, and it must stay open.
 

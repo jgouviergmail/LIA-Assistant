@@ -53,6 +53,8 @@ const ALL_AVAILABLE: SettingsSearchAvailability = {
   mailAnalysisEnabled: true,
   peersEnabled: true,
   sandboxEgressEnabled: true,
+  externalAccessEnabled: true,
+  browserEnabled: true,
   liveEnabled: true,
   avatarEnabled: true,
   radioEnabled: true,
@@ -161,7 +163,17 @@ describe('SETTINGS_SEARCH_META — describes the page it claims to describe', ()
     // 75: News sources, topics, collection frequency and optional AI choices.
     // 76 (2026-12-04, ADR-046 amendment): « Job agenda » joined the administration,
     // every background job, how often, and when it runs next.
-    expect(TOKENS).toHaveLength(76);
+    // 77 (2026-12-07, ADR-403): « Sites where LIA stays signed in » joined Features /
+    // Extensions & Data, beside the sandbox network: what the browser keeps for the person.
+    // 78 (2026-12-08, ADR-408): « Operations » joined Administration / System: the Claude
+    // CLI's credential, each declared host's state and the journal of what was run.
+    // 79 (2026-12-11, ADR-418): « Permissions » joined Preferences / Security: what LIA
+    // does without asking, act by act and target by target, listed and revocable.
+    // 80 (2026-12-11, spec 2026-11-29): « External access (API) » joined Preferences, beside
+    // the channels: the person's keys for their own devices, listed and revocable.
+    // 81 (2026-12-11, ADR-419): « Vault » joined Preferences / Security, beside the
+    // permissions: the site logins the person keeps for LIA to sign in with, sealed.
+    expect(TOKENS).toHaveLength(81);
   });
 
   it.each(Object.keys(LOCALES) as LocaleCode[])(

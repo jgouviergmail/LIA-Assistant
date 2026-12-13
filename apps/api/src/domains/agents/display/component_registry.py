@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from src.domains.agents.data_registry.card_keys import REGISTRY_TYPE_TO_KEY
 from src.domains.agents.data_registry.models import RegistryItemType as Kind
 from src.domains.agents.display.components.article_card import ArticleCard
 from src.domains.agents.display.components.base import BaseComponent
@@ -31,7 +32,6 @@ from src.domains.agents.display.components.snapshot_cards import (
 from src.domains.agents.display.components.task_item import TaskItem
 from src.domains.agents.display.components.weather_card import WeatherCard
 from src.domains.agents.display.components.web_search_card import WebSearchCard
-from src.domains.agents.tools.output import REGISTRY_TYPE_TO_KEY
 
 
 @dataclass(frozen=True)

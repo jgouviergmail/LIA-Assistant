@@ -76,7 +76,7 @@ get_mailbox_settings_catalogue_manifest = ToolManifest(
             path="filters",
             type="array",
             description="Filters or Outlook rules",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="EmailFilter",
         ),
         OutputFieldSchema(
             path="filters[].id",
@@ -94,7 +94,7 @@ get_mailbox_settings_catalogue_manifest = ToolManifest(
             path="send_as",
             type="array",
             description="Send-as aliases",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="MailboxIdentity",
         ),
         OutputFieldSchema(
             path="send_as[].email",
@@ -251,6 +251,7 @@ create_email_filter_catalogue_manifest = ToolManifest(
     tool_category="create",
     mutation_policy="draft",
     agent="email_agent",
+    result_class="EmailFilter",
     description=_create_filter_desc,
     semantic_keywords=[
         "create email filter",

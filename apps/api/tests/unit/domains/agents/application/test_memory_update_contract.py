@@ -20,6 +20,7 @@ from src.domains.agents.application.memory_update_schemas import (
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.agents.application.result_projection import public_application_values
 from src.domains.memories.schemas import MemoryUpdate
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -94,13 +95,11 @@ def test_complete_preview_and_editor_exclude_source_comparison_data(language: st
     preview = render_application_preview(
         draft.model_dump(mode="json"), get_draft_preview_labels(language), lambda value: value or ""
     )
-    assert (
-        len(preview) == 3
-        and "Nuance" in str(preview)
-        and "0.0" in str(preview)
-        and fact in str(preview)
-    )
-    assert secret_digest not in str(preview) and "configuration_digest" not in str(preview)
+    card = said(preview)
+    # The memory is named, and the one value that changes reads old then new;
+    # what stays (its nuance) is no longer repeated.
+    assert fact in card and "0.8 → 0" in card and "Nuance" not in card
+    assert secret_digest not in card and "configuration_digest" not in card
     messages = build_application_edit_prompt(draft.model_dump(mode="json"), "Change importance")
     assert secret_digest not in str(messages) and fact not in str(messages)
     public = public_application_values(draft)

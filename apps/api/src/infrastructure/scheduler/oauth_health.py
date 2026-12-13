@@ -60,7 +60,7 @@ from src.domains.connectors.models import (
 )
 from src.domains.connectors.repository import ConnectorRepository
 from src.infrastructure.cache.redis import get_redis_cache
-from src.infrastructure.cache.user_channel import user_notifications_channel
+from src.infrastructure.cache.user_channel import ChannelNotice, user_notifications_channel
 from src.infrastructure.database import get_db_context
 from src.infrastructure.locks import SchedulerLock
 from src.infrastructure.observability.metrics import (
@@ -286,7 +286,7 @@ async def _maybe_notify(
                 title=title,
                 body=body,
                 data={
-                    "type": "oauth_health_critical",
+                    "type": ChannelNotice.OAUTH_HEALTH_CRITICAL,
                     "connector_id": str(connector.id),
                     "connector_type": connector.connector_type.value,
                     "authorize_url": authorize_url,
@@ -312,7 +312,7 @@ async def _maybe_notify(
             channel,
             json.dumps(
                 {
-                    "type": "oauth_health_critical",
+                    "type": ChannelNotice.OAUTH_HEALTH_CRITICAL,
                     "title": title,
                     "content": body,
                     "connector_id": str(connector.id),

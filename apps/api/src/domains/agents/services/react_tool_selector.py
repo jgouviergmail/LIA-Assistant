@@ -5,8 +5,9 @@ RELEVANCE, from the global order the router computed with the query embedding
 it already paid for: the detected domains' tools, then every other family's
 ``CATALOGUE_DOMAIN_COVERAGE_TOP_N`` best-ranked tools — plus the delegation
 door of an expanded iterative MCP server — then the first ``react_tool_semantic_top_k``
-of the order; the rest is dropped by relevance and ``react_agent_max_tools``
-stays the safety net, trimming by the same tiers. Without a ranking, or with
+of the order; the rest is dropped by relevance and the eager ceiling
+(``react_agent_max_tools``, lowered to the model's own — ADR-404) stays the
+safety net, trimming by the same tiers. Without a ranking, or with
 K = 0, every available tool is bound in registration order and only the cap
 trims it. A blind positional truncation here used to drop the SAME families
 on every turn whatever the question, the user's own MCP tools among them.
@@ -53,7 +54,6 @@ call the gate would otherwise refuse into a draft that ends the loop.
 
 from __future__ import annotations
 
-import contextlib
 import json
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
@@ -66,6 +66,11 @@ from src.core.constants import (
     EXECUTION_MODE_REACT,
 )
 from src.core.context import get_request_tool_manifests, user_mcp_tools_ctx
+from src.core.tool_capacity import (
+    eager_tool_ceiling,
+    every_tool_token_budget,
+    slot_tool_capacity,
+)
 from src.domains.agents.registry.catalogue import manifests_for_mode
 from src.domains.agents.registry.confirmation_rule import requires_confirmation
 from src.domains.agents.registry.reactive_manifests import reactive_manifests_of
@@ -76,6 +81,7 @@ from src.infrastructure.mcp.confirmation import react_drives_tools_directly
 from src.infrastructure.mcp.iterative_identity import iterative_user_instances
 from src.infrastructure.observability.metrics_react import (
     react_cross_turn_cache_fallback_total,
+    react_tool_binding_total,
     react_tool_selector_capped_total,
     react_tools_bound,
     react_tools_resolved,
@@ -159,26 +165,27 @@ def bound_tool_tokens(tools: Sequence[BaseTool]) -> int:
     return total
 
 
-def every_tool_token_budget() -> int | None:
-    """Tokens every tool's schemas may take in one call, or None when unknown (ADR-308).
+def react_catalogue_size(manifests: Sequence[Any]) -> tuple[int, int]:
+    """How many tools the ReAct loop could be offered on this instance, and their tokens.
 
-    The ``react_cross_turn_cache_max_window_fraction`` share of the ReAct slot's
-    own window (ADR-278), read through the seam the tool result budget reads. An
-    unknown or unreadable window sets no budget: the cap still bounds the count.
+    Every ReAct-mode manifest the registry holds, resolved to its tool and wrapped
+    as the loop wraps it (its published schema): the instance's ceiling, which a
+    per-account catalogue can only stay under (ADR-404).
+
+    Args:
+        manifests: The global registry's manifests.
 
     Returns:
-        The budget in tokens, or None.
+        ``(tools, schema_tokens)``.
     """
-    window = 0
-    # Best-effort read: a catalogue hiccup leaves the cap as the only bound,
-    # never breaks the turn.
-    with contextlib.suppress(Exception):
-        from src.core.llm_config_helper import get_effective_context_window_for_slot
-
-        window = get_effective_context_window_for_slot("react_agent")
-    if window <= 0:
-        return None
-    return int(window * settings.react_cross_turn_cache_max_window_fraction)
+    tools: list[BaseTool] = []
+    for manifest in manifests_for_mode(manifests, EXECUTION_MODE_REACT):
+        instance = resolve_tool_instance(manifest.name)
+        if instance is not None:
+            tools.append(
+                ReactToolWrapper(original_tool=instance, hitl_required=False, manifest=manifest)
+            )
+    return len(tools), bound_tool_tokens(tools)
 
 
 class ReactToolSelector:
@@ -195,6 +202,7 @@ class ReactToolSelector:
         ranking: Sequence[str] | None = None,
         *,
         every_tool: bool = False,
+        deferred: bool = False,
     ) -> tuple[list[ReactToolWrapper], dict[str, bool]]:
         """Select the tools the ReAct agent binds this turn.
 
@@ -215,8 +223,11 @@ class ReactToolSelector:
 
         For frequent exchanges (``every_tool``, ADR-308/ADR-311) every
         available tool is bound in registration order, the same bytes on every
-        turn, unless the cap or the slot's window forbids it — then the turn
-        keeps the relevance selection and the fallback is counted.
+        turn, unless the model's ceiling, the cap or the slot's window forbids
+        it — then the turn keeps the relevance selection and the fallback is
+        counted. When the slot's model defers tool loading (``deferred``,
+        ADR-404) every tool is DECLARED and only the ones the model searches
+        enter its context: neither the counts nor the window bound it.
 
         Args:
             intelligence: Query intelligence. Its detected domains give their
@@ -226,6 +237,8 @@ class ReactToolSelector:
             every_tool: The turn's rhythm is frequent — bind every tool. The
                 setup node reads it from the turn's state; the selector never
                 reads the instance setting.
+            deferred: Every tool is declared deferred (ADR-404) — the setup
+                node reads it from the slot's model (``deferred_tool_loading``).
 
         Returns:
             Tuple of (wrapped_tools, hitl_map).
@@ -237,10 +250,55 @@ class ReactToolSelector:
         available_manifests = manifests_for_mode(get_request_tool_manifests(), EXECUTION_MODE_REACT)
 
         priority_agents = self._domain_priority_agents(intelligence)
+        rows, hitl_map = self._resolve_rows(available_manifests, priority_agents)
+
+        # The cap is measured on the RESOLVED tool count, not the manifest count:
+        # iterative expansion can emit more tools than there are manifests (one
+        # task manifest → N individual tools), so it is evaluated (and reported)
+        # on what is actually bound.
+        resolved_count = len(rows)
+        # ADR-256: observed on EVERY turn, not only when the cap bites. A counter
+        # of cap events fires once capabilities are already lost; this
+        # distribution is what shows a deployment creeping towards its ceiling.
+        react_tools_resolved.observe(resolved_count)
+        shape, wrapped_tools, hitl_map = self._bind(
+            rows, hitl_map, ranking, priority_agents, every_tool=every_tool, deferred=deferred
+        )
+
+        react_tools_bound.observe(len(wrapped_tools))
+        react_tool_binding_total.labels(shape=shape).inc()
+        logger.info(
+            "react_tool_selector_complete",
+            available_manifests=len(available_manifests),
+            resolved_count=resolved_count,
+            tool_count=len(wrapped_tools),
+            hitl_count=sum(1 for v in hitl_map.values() if v),
+            capped=shape != "deferred" and resolved_count > eager_tool_ceiling(),
+            # Requested by the turn's rhythm; applied unless a fallback kept the
+            # relevance selection — the two differ on every capped frequent turn.
+            every_tool_requested=every_tool,
+            every_tool=shape != "relevance",
+            deferred=deferred,
+        )
+
+        return wrapped_tools, hitl_map
+
+    def _resolve_rows(
+        self, manifests: Sequence[Any], priority_agents: set[str]
+    ) -> tuple[list[_Row], dict[str, bool]]:
+        """Every tool the turn's manifests resolve to, in registration order.
+
+        Args:
+            manifests: The turn's ReAct manifests.
+            priority_agents: The detected domains' agents.
+
+        Returns:
+            The resolved rows and their HITL map (tool name → HITL required).
+        """
         rows: list[_Row] = []
         hitl_map: dict[str, bool] = {}
         skipped: list[str] = []
-        for manifest in available_manifests:
+        for manifest in manifests:
             family = str(getattr(manifest, "agent", "") or "")
             unit = getattr(manifest, "binding_unit", None) or None
             resolved = self._manifest_tools(manifest)
@@ -257,47 +315,50 @@ class ReactToolSelector:
                     _Row(wrapper, family in priority_agents, item.name, family, item.door, unit)
                 )
                 hitl_map[item.name] = item.hitl
-
-        # Cap at max_tools. Measured on the RESOLVED tool count, not the manifest
-        # count: iterative expansion can emit more tools than there are manifests
-        # (one task manifest → N individual tools), so the cap must be evaluated
-        # (and reported) on what is actually bound.
-        max_tools = settings.react_agent_max_tools
-        resolved_count = len(rows)
-        # ADR-256: observed on EVERY turn, not only when the cap bites. A counter
-        # of cap events fires once capabilities are already lost; this
-        # distribution is what shows a deployment creeping towards its ceiling.
-        react_tools_resolved.observe(resolved_count)
-        # ADR-308: the same tools, in the same order, on every turn — or, when
-        # they cannot all be bound, the relevance selection of a known-good turn.
-        bound_whole = self._every_tool(rows, max_tools) if every_tool else None
-        if bound_whole is not None:
-            wrapped_tools = bound_whole
-        else:
-            wrapped_tools, hitl_map = self._by_relevance(rows, hitl_map, ranking, priority_agents)
-
         if skipped:
             logger.debug(
                 "react_tool_selector_skipped",
                 skipped=skipped,
                 reason="manifest_without_registered_tool",
             )
+        return rows, hitl_map
 
-        react_tools_bound.observe(len(wrapped_tools))
-        logger.info(
-            "react_tool_selector_complete",
-            available_manifests=len(available_manifests),
-            resolved_count=resolved_count,
-            tool_count=len(wrapped_tools),
-            hitl_count=sum(1 for v in hitl_map.values() if v),
-            capped=resolved_count > max_tools,
-            # Requested by the turn's rhythm; applied unless a fallback kept the
-            # relevance selection — the two differ on every capped frequent turn.
-            every_tool_requested=every_tool,
-            every_tool=bound_whole is not None,
-        )
+    def _bind(
+        self,
+        rows: list[_Row],
+        hitl_map: dict[str, bool],
+        ranking: Sequence[str] | None,
+        priority_agents: set[str],
+        *,
+        every_tool: bool,
+        deferred: bool,
+    ) -> tuple[str, list[ReactToolWrapper], dict[str, bool]]:
+        """How the turn offers its tools — ``deferred``, ``every`` or ``relevance`` — and which.
 
-        return wrapped_tools, hitl_map
+        ADR-404: declared deferred, every tool is offered and none weighs.
+        ADR-308: otherwise a frequent turn binds the same tools, in the same
+        order, on every turn — or, when they cannot all be bound, keeps the
+        relevance selection of a known-good turn.
+
+        Args:
+            rows: The resolved tools, in registration order.
+            hitl_map: Tool name → HITL required, for every resolved tool.
+            ranking: The turn's global relevance order, or None.
+            priority_agents: The detected domains' agents.
+            every_tool: The turn's rhythm is frequent.
+            deferred: The slot's model defers tool loading (whatever the rhythm).
+
+        Returns:
+            The binding shape, the bound tools and their HITL map.
+        """
+        if deferred:
+            return "deferred", [row.tool for row in rows], hitl_map
+        if every_tool:
+            whole = self._every_tool(rows)
+            if whole is not None:
+                return "every", whole, hitl_map
+        wrapped_tools, kept = self._by_relevance(rows, hitl_map, ranking, priority_agents)
+        return "relevance", wrapped_tools, kept
 
     def _by_relevance(
         self,
@@ -317,7 +378,7 @@ class ReactToolSelector:
         Returns:
             The bound tools and their HITL map.
         """
-        max_tools = settings.react_agent_max_tools
+        max_tools = eager_tool_ceiling()
         resolved_count = len(rows)
         top_k = settings.react_tool_semantic_top_k
         relevance_on = bool(ranking) and top_k > 0
@@ -349,25 +410,29 @@ class ReactToolSelector:
         )
 
     @staticmethod
-    def _every_tool(rows: list[_Row], max_tools: int) -> list[ReactToolWrapper] | None:
+    def _every_tool(rows: list[_Row]) -> list[ReactToolWrapper] | None:
         """Every resolved tool in registration order, or None when they cannot all be bound.
 
         None sends the turn back to the relevance selection (ADR-308): above the
-        operator's cap a cut would have to choose, and a cut that follows the
-        question is exactly the changing prefix the flag exists to avoid; beyond
-        the allowed share of the slot's window the schemas would crowd out the
-        conversation. Each fallback is counted by reason.
+        model's measured ceiling the request fails (ADR-404 — an error, or an
+        empty answer with no error at all); above the operator's cap a cut would
+        have to choose, and a cut that follows the question is exactly the
+        changing prefix the flag exists to avoid; beyond the allowed share of the
+        slot's window the schemas would crowd out the conversation. Each
+        fallback is counted by reason.
 
         Args:
             rows: The resolved tools, in registration order.
-            max_tools: The operator's cap.
 
         Returns:
             The tools to bind, or None.
         """
         tools = [row.tool for row in rows]
+        ceiling = slot_tool_capacity().max_tools
         reason: str | None = None
-        if len(tools) > max_tools:
+        if ceiling is not None and len(tools) > ceiling:
+            reason = "model"
+        elif len(tools) > settings.react_agent_max_tools:
             reason = "cap"
         else:
             budget = every_tool_token_budget()
@@ -380,7 +445,8 @@ class ReactToolSelector:
             "react_cross_turn_cache_fallback",
             reason=reason,
             resolved_count=len(tools),
-            max_tools=max_tools,
+            max_tools=settings.react_agent_max_tools,
+            model_max_tools=ceiling,
         )
         return None
 

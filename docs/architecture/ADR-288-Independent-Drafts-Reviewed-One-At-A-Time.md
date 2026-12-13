@@ -128,3 +128,72 @@ parmi les e-mails.
 - Aucun changement de frontal : la carte affiche déjà le brouillon courant ; les
   champs `sequence_*` sont additifs et ignorés par les lecteurs qui ne les
   connaissent pas.
+
+## Amendement 2026-12-12 — les brouillons d'un message ReAct forment UNE suite ; ses autres appels attendent les réponses
+
+**Mesuré** (audit ReAct du 12/12/2026, sonde sur le vrai nœud, le vrai routage et un vrai
+graphe) : dans la boucle ReAct, le PREMIER brouillon d'un message du modèle terminait la boucle.
+Tout appel placé APRÈS lui dans le même message n'était ni exécuté, ni mis en file, ni dit — un
+second brouillon, une lecture, un acte qui ne demandait aucune confirmation ; ce qui le précédait
+tournait. Rare en dev (0 passation sur 34 venue d'un message à plusieurs appels, 7 jours) ; en
+production, 1 passation sur 6 suivait un message à deux appels (7 jours, agrégats en lecture
+seule) : le prompt demande des appels parallèles quand ils sont indépendants.
+
+**Règle** (`nodes/react_message_handoff.py`, `react_execution.handoff_closing`) :
+
+1. Tant que des brouillons d'un message attendent, la boucle continue CE message : un outil qui
+   prépare un brouillon le prépare et ce brouillon rejoint la suite de cette décision (une carte à
+   la fois, jamais un lot pré-approuvé) ; une lecture pure s'exécute ; tout autre appel ATTEND les
+   réponses — acte direct, réversible, artefact, bac à sable, confirmation de son cru, parcours
+   (ADR-059 (k)), délégation —, comme une étape du Pipeline ordonnée après un acte en attente
+   (spec D7). Le manifeste en décide (`may_run_now`), jamais un nom.
+2. La passation a lieu quand le message n'a plus rien à exécuter, ou quand un budget arrête la
+   boucle (les appels restants reçoivent alors la réponse « non exécuté » de toute coupure, et la
+   coupure est rapportée). UN prédicat, `message_goes_on`, est lu par le nœud d'outils pour décider
+   sa passation et par le routeur pour router.
+3. Un message de brouillons seuls garde le chemin qu'il avait : la réponse exécute les décisions et
+   répond par les cartes, sans appel de modèle.
+4. Un message qui portait autre chose revient au nœud d'outils une fois la dernière réponse donnée
+   (`react_call_resume.answer_resumes_loop`, la porte des parcours généralisée) : les décisions
+   s'exécutent une fois, par la porte de tout brouillon décidé ; puis les appels en attente partent,
+   quelle que soit la réponse (ils ne lisaient rien de l'acte, comme une étape qui attendait par
+   l'ordre seul, spec D7) ; puis la boucle se termine SANS rappeler son modèle, et la réponse est
+   rédigée (`executed_drafts`, la règle D7). Un parcours du message qui demande à son tour garde sa
+   règle : la boucle reprend une fois qu'il s'achève.
+5. Un tour dont la DEMANDE veut qu'on lui DISE quelque chose (une exigence `read` de l'analyse,
+   ADR-336) prend le même chemin, même quand ses lectures ont tourné dans un message antérieur
+   (`MessageHandoff.tells`, écrit à la passation). Mesuré en dev le 12/12 (vrai modèle, vraie route
+   de chat, compte de preuve) : « crée une routine et dis-moi l'heure à Tokyo » lisait l'heure dans
+   un premier message, préparait la routine dans le suivant ; la réponse était la carte seule, et
+   l'heure jamais dite. Une demande qui ne fait qu'agir garde la carte (sans exigence `read`, ou
+   quand l'analyse n'en a pas extrait : le chemin d'avant, jamais pire).
+6. Un tour dont la demande nomme un ACTE qu'aucun appel du tour n'a touché (exigence `action`
+   sans aucune preuve, `missing`, ADR-336) prend aussi ce chemin, quand la demande nomme plus
+   d'actes que le tour n'a porté d'appels qui agissent (`react_observed_gaps.unprepared_actions`) :
+   « crée la routine, puis renomme-la » prépare la routine seule — le renommage a besoin d'elle —
+   et la carte seule taisait le renommage. La réponse rédigée dit ce qui reste à faire
+   (`RequestedResultEvidence`). La garde du compte écarte un acte que l'analyse a rangé dans un
+   autre domaine que son outil. Chaque cas est journalisé (`react_handoff_unprepared_acts`,
+   compte seul) : sa fréquence décidera de l'étape suivante, la boucle qui rappelle son modèle
+   après la confirmation (lot 6 de l'audit, laissé au propriétaire).
+
+**Ce qui change** : deux actes demandés dans un message ReAct donnent deux cartes, comme dans le
+Pipeline ; une lecture voisine d'un brouillon est faite et dite ; un acte placé après un brouillon
+part après la réponse au lieu d'être perdu ; ce que la demande voulait savoir est dit après la
+confirmation. Preuve réelle en dev, 12/12 : deux routines demandées dans une phrase — un message du
+modèle à deux appels, deux brouillons, la suite « 2 sur 2 », un `confirm_batch`, deux routines
+créées ; « une routine et l'heure à Tokyo » — la décision exécutée par le nœud d'outils, la boucle
+close sans appel de modèle, une réponse rédigée qui dit l'heure et la routine.
+**Ce qui ne change pas** : un brouillon seul (33 cas sur 34 en dev, 5 sur 6 en production) suit
+exactement le même chemin ;
+le Pipeline ne lit qu'une clé propre à ReAct (`react_message_handoff`), vide dans ses tours.
+**Ce qui reste hors de cette décision** : FAIRE l'acte qui dépend du RÉSULTAT d'un autre (créer puis
+renommer, créer puis envoyer le lien) demande que la boucle rappelle son modèle après la
+confirmation — choix laissé au propriétaire (audit du 12/12, lot 6) ; d'ici là, la réponse le dit
+(règle 6). Preuve réelle en dev, 13/12 : « crée une routine… puis renomme-la » — une carte, puis
+« la routine est créée… le renommage n'a pas été effectué ».
+
+**Preuves** : `tests/unit/domains/agents/nodes/test_react_message_with_drafts.py` (vrais nœuds,
+vrais routeurs, checkpoint sérialisé repris par un autre graphe ; propriété sur toutes les
+permutations de brouillons, lectures et actes ; table des politiques ; enregistrement repris du
+checkpoint ; une demande qui veut qu'on lui dise quelque chose) ; douze mutants, tous détectés.

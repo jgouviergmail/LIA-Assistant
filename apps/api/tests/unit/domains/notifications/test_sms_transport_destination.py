@@ -38,7 +38,9 @@ async def test_sms_sse_destination_is_localized_protected_and_content_free(
     data = json.loads(redis.publish.await_args.args[1])
     assert data["url"] == f"/{url_language}/dashboard/sms?message={message}"
     assert data["user_id"] == str(owner) and data["occurrence_id"] == str(occurrence)
-    assert set(data) == {"type", "url", "user_id", "occurrence_id", "message_id"}
+    # Content-free: the toast is the person's switch (ADR-406), never a word of the SMS.
+    assert set(data) == {"type", "url", "user_id", "occurrence_id", "message_id", "toast"}
+    assert data["toast"] is True
     assert result.disposition.value == "accepted"
 
 

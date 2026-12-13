@@ -31,12 +31,19 @@ const PREFIX = 'settings.usage_preferences.exchange_rhythm';
  * navigation. While a choice is saved the group says it is busy and `choose`
  * refuses another one: never `disabled`, which would throw the radio holding the
  * focus back to `<body>`; the fieldset is disabled only without an account.
+ *
+ * Frequent exchanges need a ReAct model that takes every tool (ADR-404): when the
+ * profile says the configured one cannot, that option is disabled — the API
+ * refuses it too — and says why; the effective rhythm is then occasional, so the
+ * disabled radio is never the checked one.
  */
 export function UsagePreferencesSettings({ lng }: BaseSettingsProps) {
   const { t } = useTranslation(lng);
   const { user, refreshUser } = useAuth();
   const [saving, setSaving] = useState(false);
   const current = user?.exchange_rhythm;
+  // Absent from an older API: nothing to withdraw.
+  const frequentAvailable = user?.frequent_exchanges_available !== false;
 
   const choose = async (rhythm: ExchangeRhythm) => {
     if (!user || saving || rhythm === current) return;
@@ -76,13 +83,21 @@ export function UsagePreferencesSettings({ lng }: BaseSettingsProps) {
             {EXCHANGE_RHYTHMS.map(rhythm => {
               const Icon = RHYTHM_ICONS[rhythm];
               const selected = current === rhythm;
+              const unavailable = rhythm === 'frequent' && !frequentAvailable;
+              const describedBy = unavailable
+                ? `exchange-rhythm-${rhythm}-description exchange-rhythm-${rhythm}-unavailable`
+                : `exchange-rhythm-${rhythm}-description`;
               return (
                 <label
                   key={rhythm}
                   className={cn(
-                    'flex cursor-pointer flex-col gap-1.5 rounded-lg border-2 p-3 transition-all hover:bg-accent',
+                    'flex flex-col gap-1.5 rounded-lg border-2 p-3 transition-all',
+                    unavailable ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-accent',
                     'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background',
-                    'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[[aria-disabled=true]]:cursor-wait',
+                    'has-[:disabled]:cursor-not-allowed has-[[aria-disabled=true]]:cursor-wait',
+                    // The reason an option is unavailable stays at full contrast:
+                    // only what it offers is dimmed.
+                    !unavailable && 'has-[:disabled]:opacity-60',
                     selected ? 'border-primary bg-primary/5' : 'border-border bg-background'
                   )}
                 >
@@ -91,13 +106,14 @@ export function UsagePreferencesSettings({ lng }: BaseSettingsProps) {
                     name="exchange-rhythm"
                     value={rhythm}
                     checked={selected}
+                    disabled={unavailable}
                     aria-disabled={saving || undefined}
                     onChange={() => void choose(rhythm)}
                     aria-labelledby={`exchange-rhythm-${rhythm}-label`}
-                    aria-describedby={`exchange-rhythm-${rhythm}-description`}
+                    aria-describedby={describedBy}
                     className="sr-only"
                   />
-                  <span className="flex items-center gap-2">
+                  <span className={cn('flex items-center gap-2', unavailable && 'opacity-60')}>
                     <Icon
                       className={cn('h-4 w-4', selected ? 'text-primary' : 'text-muted-foreground')}
                       aria-hidden="true"
@@ -114,10 +130,18 @@ export function UsagePreferencesSettings({ lng }: BaseSettingsProps) {
                   </span>
                   <span
                     id={`exchange-rhythm-${rhythm}-description`}
-                    className="text-xs text-muted-foreground"
+                    className={cn('text-xs text-muted-foreground', unavailable && 'opacity-60')}
                   >
                     {t(`${PREFIX}.options.${rhythm}.description`)}
                   </span>
+                  {unavailable && (
+                    <span
+                      id={`exchange-rhythm-${rhythm}-unavailable`}
+                      className="text-xs text-warning"
+                    >
+                      {t(`${PREFIX}.options.${rhythm}.unavailable`)}
+                    </span>
+                  )}
                 </label>
               );
             })}

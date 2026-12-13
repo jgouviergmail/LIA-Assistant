@@ -50,6 +50,8 @@ MARKER_REQUIRED: tuple[str, ...] = (
     "mcp_react_agent_prompt",
     # HITL
     "hitl_classifier_prompt",
+    # The waiver reader (ADR-418, C4): its rules first, the act and the message in the tail.
+    "act_message_waiver_prompt",
     "hitl_draft_critique_prompt",
     "hitl_plan_approval_question_prompt",
     "hitl_question_generator_prompt",
@@ -90,6 +92,9 @@ MARKER_REQUIRED: tuple[str, ...] = (
     "initiative_prompt",
     "heartbeat_decision_prompt",
     "heartbeat_message_prompt",
+    # ADR-407: the writer's rules and examples above, the person and the
+    # articles of this call below
+    "interest_content_prompt",
     # Compiled agents (both share the <Context> tail pattern)
     "browser_agent_prompt",
     "query_agent_prompt",
@@ -134,6 +139,9 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
     # Brave API maxima — constants, invariant for a deployment (ADR-184: the
     # bound the tool enforces is the one the prompt publishes).
     "brave_agent_prompt": frozenset({"brave_web_max_count", "brave_news_max_count"}),
+    # The browser loop's own budget (``tool_rounds_for`` of BROWSER_REACT_MAX_ITERATIONS):
+    # one value per deployment, the bound the loop enforces (ADR-284), never per request.
+    "browser_agent_prompt": frozenset({"browser_tool_rounds", "browser_consolidation_round"}),
     # The bounds the parser holds a memory to: one value per deployment, read at
     # startup, never per request (ADR-184 amendment 2026-11-06).
     "memory_extraction_prompt": frozenset(
@@ -227,6 +235,10 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
     "document_generation_prompt": frozenset({"length_budget_words", "chart_max_series"}),
     # Personality block in the static header; stable per user.
     "heartbeat_message_prompt": frozenset({"personality_instruction"}),
+    # The length the writer aims at (``INTEREST_MESSAGE_TARGET_WORDS``): a
+    # setting, invariant for a deployment, beside the rule it quantifies
+    # (ADR-184, ADR-407).
+    "interest_content_prompt": frozenset({"target_words"}),
     # The bound the enhancement checks enforce, published next to the rule it
     # quantifies (ADR-184); a setting, invariant for a deployment (ADR-315).
     "image_prompt_enhancement_prompt": frozenset({"max_chars"}),

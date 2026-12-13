@@ -21,12 +21,23 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 from src.core.constants import (
+    BROWSER_ACTION_REQUESTS_WAIT_SECONDS_DEFAULT,
+    BROWSER_ACTION_SETTLE_MS_DEFAULT,
     BROWSER_AX_TREE_MAX_TOKENS_DEFAULT,
+    BROWSER_COMMITMENT_HOLD_SECONDS_DEFAULT,
     BROWSER_DEFAULT_TIMEOUT_MS,
+    BROWSER_IDLE_SHUTDOWN_SECONDS_DEFAULT,
+    BROWSER_NETWORKIDLE_WAIT_SECONDS_DEFAULT,
     BROWSER_REACT_MAX_ITERATIONS_DEFAULT,
+    BROWSER_RELAUNCH_BACKOFF_SECONDS_DEFAULT,
+    BROWSER_SERVER_ENDPOINT_FILE_DEFAULT,
+    BROWSER_SESSION_YIELD_AFTER_SECONDS_DEFAULT,
+    BROWSER_SITE_SESSION_DAYS_DEFAULT,
     BROWSER_SSRF_CACHE_MAX_HOSTS_DEFAULT,
     BROWSER_SSRF_CACHE_TTL_SECONDS_DEFAULT,
     BROWSER_SSRF_ENFORCE_DEFAULT,
+    BROWSER_TAKEOVER_SECONDS_DEFAULT,
+    BROWSER_VIEW_CHANGES_MAX_SHARE_DEFAULT,
 )
 
 
@@ -97,11 +108,72 @@ class BrowserSettings(BaseSettings):
         description="Idle timeout before a browser session is automatically closed.",
     )
 
+    browser_session_yield_after_seconds: int = Field(
+        default=BROWSER_SESSION_YIELD_AFTER_SECONDS_DEFAULT,
+        ge=15,
+        le=1800,
+        description=(
+            "A session idle this long yields its place to a new one when the pool is full; "
+            "a task in progress holds a lease renewed well within it."
+        ),
+    )
+    browser_idle_shutdown_seconds: int = Field(
+        default=BROWSER_IDLE_SHUTDOWN_SECONDS_DEFAULT,
+        ge=60,
+        le=86400,
+        description="A worker's browser stops this long after its last session; relaunched on demand.",
+    )
+    browser_relaunch_backoff_seconds: int = Field(
+        default=BROWSER_RELAUNCH_BACKOFF_SECONDS_DEFAULT,
+        ge=5,
+        le=600,
+        description="At most one relaunch of a dead or failed browser per this delay.",
+    )
+    browser_commitment_hold_seconds: int = Field(
+        default=BROWSER_COMMITMENT_HOLD_SECONDS_DEFAULT,
+        ge=60,
+        le=86400,
+        description=(
+            "A session whose act waits for the person's confirmation keeps its page this "
+            "long, neither retired nor yielded: the confirmed act is replayed on it."
+        ),
+    )
+    browser_takeover_enabled: bool = Field(
+        default=True,
+        description=(
+            "The person may take the wheel of the browser for a sign-in or a human check "
+            "(ADR-403); off, the agent reports that the step needs the person."
+        ),
+    )
+    browser_takeover_seconds: int = Field(
+        default=BROWSER_TAKEOVER_SECONDS_DEFAULT,
+        ge=60,
+        le=3600,
+        description=(
+            "How long a page waits for the person to take the wheel, and a live view "
+            "lasts at most."
+        ),
+    )
+    browser_site_session_days: int = Field(
+        default=BROWSER_SITE_SESSION_DAYS_DEFAULT,
+        ge=1,
+        le=365,
+        description="How long a sign-in the person chose to keep for a site is loaded.",
+    )
+    browser_server_endpoint_file: str = Field(
+        default=BROWSER_SERVER_ENDPOINT_FILE_DEFAULT,
+        description=(
+            "File where the browser service publishes its address (ADR-059 (h)); the API "
+            "workers connect to that one Chromium. Empty: each worker launches its own. The "
+            "service's own variables are read by the service alone (browser/server.py)."
+        ),
+    )
+
     browser_max_navigations_per_session: int = Field(
         default=30,
         ge=5,
         le=100,
-        description="Maximum navigations per session before forced close.",
+        description="Navigations after which a session is recycled, between two tasks.",
     )
 
     # ========================================================================
@@ -119,7 +191,51 @@ class BrowserSettings(BaseSettings):
         default=10,
         ge=3,
         le=60,
-        description="Maximum wait time for individual browser actions (click, fill).",
+        description=(
+            "Bound of every page call: a click, an input, a snapshot, a reading. A page whose "
+            "renderer stopped answering fails the step at this bound."
+        ),
+    )
+
+    browser_action_settle_ms: int = Field(
+        default=BROWSER_ACTION_SETTLE_MS_DEFAULT,
+        ge=0,
+        le=5000,
+        description=(
+            "After an action, the pause that lets it start its requests or its navigation "
+            "before they are awaited; the same pause lets the page render what came back."
+        ),
+    )
+
+    browser_action_requests_wait_seconds: float = Field(
+        default=BROWSER_ACTION_REQUESTS_WAIT_SECONDS_DEFAULT,
+        ge=0,
+        le=60,
+        description=(
+            "After an action, how long its requests may take to answer before the page is "
+            "read anyway (a long poll the action opened is read at this bound)."
+        ),
+    )
+
+    browser_view_changes_max_share: float = Field(
+        default=BROWSER_VIEW_CHANGES_MAX_SHARE_DEFAULT,
+        ge=0,
+        le=1,
+        description=(
+            "After an action, the agent reads only the lines that changed on the page it "
+            "already sees; past this share of the new view it reads the view whole. 0 always "
+            "shows the whole view."
+        ),
+    )
+
+    browser_networkidle_wait_seconds: float = Field(
+        default=BROWSER_NETWORKIDLE_WAIT_SECONDS_DEFAULT,
+        ge=0,
+        le=30,
+        description=(
+            "After a navigation's load, how long to wait for a quiet network before reading "
+            "the page; a page that never goes quiet is read at this bound."
+        ),
     )
 
     browser_default_timeout_ms: int = Field(
@@ -139,18 +255,14 @@ class BrowserSettings(BaseSettings):
     # Accessibility Tree
     # ========================================================================
 
-    browser_accessibility_max_depth: int = Field(
-        default=10,
-        ge=3,
-        le=15,
-        description="Maximum depth for accessibility tree extraction.",
-    )
-
     browser_ax_tree_max_tokens: int = Field(
         default=BROWSER_AX_TREE_MAX_TOKENS_DEFAULT,
         ge=500,
         le=50000,
-        description="Maximum tokens for accessibility tree output. Hard-truncated if exceeded.",
+        description=(
+            "Token budget of one page view the browser agent reads. Past it the view is cut "
+            "at a line and says how much it hid."
+        ),
     )
 
     # ========================================================================
@@ -187,11 +299,10 @@ class BrowserSettings(BaseSettings):
     browser_ssrf_enforce: bool = Field(
         default=BROWSER_SSRF_ENFORCE_DEFAULT,
         description=(
-            "SEC-032. When true, the request interceptor ABORTS every navigation, "
-            "redirect, sub-resource or click that resolves to a non-public address. "
-            "When false it only logs what it would have blocked (report-only), so "
-            "the block rate can be measured on real traffic before enforcing — a "
-            "wrongly-blocked CDN would otherwise break page rendering silently."
+            "SEC-032. When true, the context's network guard refuses every request, "
+            "document redirect hop, popup and WebSocket aimed at a non-public "
+            "address. When false it only logs what it would have refused "
+            "(report-only). Blocked schemes and downloads are refused either way."
         ),
     )
 
@@ -202,8 +313,8 @@ class BrowserSettings(BaseSettings):
         description=(
             "How long a per-host SSRF verdict is reused. The check resolves DNS, "
             "and a page pulls dozens to hundreds of sub-resources — without a "
-            "cache the interceptor would add one lookup per request. Kept short: "
-            "the cache is also the DNS-rebinding window."
+            "cache the guard would add one lookup per request. Kept short so a "
+            "verdict follows the name's address changes."
         ),
     )
 
@@ -214,11 +325,12 @@ class BrowserSettings(BaseSettings):
     )
 
     browser_user_agent: str = Field(
-        default=(
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        default="",
+        description=(
+            "User-Agent the browser sends. Empty: the one desktop Chrome of the running "
+            "engine's version sends, so it agrees with the engine's client hints; a fixed "
+            "string goes stale at the next engine update."
         ),
-        description="User-Agent string for browser requests.",
     )
 
     # ========================================================================

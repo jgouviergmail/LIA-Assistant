@@ -196,6 +196,9 @@ class Icons:
     PUBLIC = "public"
     FLIGHT = "flight"
     BLOCK = "block"
+    NOTIFICATIONS = "notifications"  # a device the notifications reach (ADR-410)
+    KEY = "key"  # LIA signs in with a login the person kept (ADR-419)
+    VOICE = "record_voice_over"  # a spoken conversation: the Live mode (ADR-410)
 
     # The Media section's cards (2026-11-27): a broadcast of the TV guide, a film's
     # trailer, the guide's marks. The web maps each to the account's icon style.

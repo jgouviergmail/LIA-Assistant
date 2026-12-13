@@ -32,6 +32,7 @@ from src.domains.agents.analysis.resolved_references import (
     ResolvedReferenceEntry,
     render_reference_lines,
 )
+from src.domains.agents.prompts.answer_surface import answer_surface_line
 from src.domains.agents.prompts.prompt_loader import (
     PromptIntegrityError,
     PromptLoadError,
@@ -44,6 +45,7 @@ from src.domains.agents.prompts.prompt_loader import (
     load_prompt,
     validate_all_prompts,
 )
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
 
 logger = structlog.get_logger(__name__)
 
@@ -415,6 +417,10 @@ def get_response_prompt(
     peer_context: str = "",
     recent_entities: str = "",
     answered_mail: str = "",
+    owner_identity: OwnerIdentity | None = None,
+    past_exchanges: str = "",
+    answer_surface: str | None = None,
+    answer_media: str = "",
 ) -> str:
     """Get the formatted system prompt for the response node.
 
@@ -467,6 +473,9 @@ def get_response_prompt(
         peer_context: Local CRM facts about a CONNECTED user named in this turn,
             labelled database-exact so they outrank recollection and explicitly
             bounded by the user's 360° scope.
+        past_exchanges: Earlier exchanges recalled from the history of what was
+            said, each line dated and attributed, already wrapped as external
+            content (built by services/past_exchanges.py, ADR-417).
         recent_entities: Entities still in context from earlier turns, injected
             only when the current turn produced no structured data of its own
             (built by context/recent_entities.py). Non-authoritative by contract:
@@ -474,6 +483,13 @@ def get_response_prompt(
         answered_mail: The turn's mails the person already answered, one line each
             (``emails/answered_mail.py``); stated LAST, after the person's question —
             the sections file holds its place, which is measured (ADR-379).
+        owner_identity: Who the person is (ADR-412), stated first; None states nothing.
+        answer_surface: How the answer reaches a person's own device (external access);
+            None reads it from the run itself (``prompts/answer_surface``), empty in the chat
+            and on Telegram.
+        answer_media: The pictures and videos of the turn's results the model may place,
+            by ID, with the marker to use (``display/answer_media.media_section``); empty
+            when the turn carries none.
 
     Returns:
         Formatted system prompt string ready for ChatPromptTemplate construction.
@@ -518,9 +534,11 @@ def get_response_prompt(
 
     context_sections = _render_context_sections(
         {
+            "owner_identity": owner_identity_block(owner_identity) if owner_identity else "",
             "user_query": user_query,
             "enriched_query": enriched_query or "",
             "data_for_filtering": data_for_filtering,
+            "answer_media": answer_media,
             "answered_mail": answered_mail,
             "psychological_profile": psychological_profile or "",
             "journal_context": journal_context,
@@ -532,6 +550,10 @@ def get_response_prompt(
             "anticipated_needs": anticipated_needs_str,
             "recent_entities": recent_entities,
             "peer_context": peer_context,
+            "past_exchanges": past_exchanges,
+            "answer_surface": (
+                answer_surface if answer_surface is not None else answer_surface_line()
+            ),
         }
     )
 
@@ -676,6 +698,8 @@ def get_smart_planner_prompt(
     is_multi_domain: bool = False,
     # Indexable vs Semantic — probabilistic hint from query analyzer
     semantic_filter_terms: list[str] | tuple[str, ...] = (),
+    # Who the person is (ADR-412)
+    owner_identity: OwnerIdentity | None = None,
 ) -> str:
     """Get formatted smart planner prompt (unified single + multi-domain).
 
@@ -702,6 +726,8 @@ def get_smart_planner_prompt(
         journal_context: Personal journal behavioral directives.
         primary_domain: Primary domain (used in multi-domain context).
         is_multi_domain: True to inject cross-domain planning section.
+        owner_identity: Who the person is (ADR-412): « me », « my work address » and
+            the person's own number fill parameters from it.
 
     Returns:
         Formatted prompt string ready for LLM.
@@ -758,6 +784,9 @@ def get_smart_planner_prompt(
         result_keys_list=result_keys_list,
         sub_agents_section=sub_agents_section,
         journal_context=escape_braces(journal_context) if journal_context else "",
+        owner_identity=(
+            escape_braces(owner_identity_block(owner_identity)) if owner_identity else ""
+        ),
         multi_domain_section=multi_domain_section,
         primary_domain=primary_domain or domains.split(",")[0].strip() if domains else "",
         semantic_filter_terms_hint=semantic_filter_terms_hint,

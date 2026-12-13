@@ -34,7 +34,14 @@ class ConnectorConnectionUnlinkPatch(BaseModel):
 class ConnectorConnectionValue(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     id: UUID
-    connector_type: ConnectorType
+    connector_type: ConnectorType = Field(
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": "description",
+                "reason": "Which kind of connector the account holds",
+            }
+        }
+    )
     status: ConnectorStatus
     account_email: str | None = Field(default=None, strict=True, max_length=320)
     created_at: AwareDatetime

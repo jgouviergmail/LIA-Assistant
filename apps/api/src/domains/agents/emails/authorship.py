@@ -238,14 +238,11 @@ def person_words_of(runtime: object) -> tuple[str, ...] | None:
         runtime: The injected ``ToolRuntime`` (or None).
 
     Returns:
-        ``user_message`` and ``turn_request``, the empty and the repeated left out;
-        None without a run context.
+        ``user_message`` and ``turn_request``, the empty and the repeated left out
+        (``LiaRuntimeContext.persons_words``); None without a run context.
     """
     context = tool_runtime_context(runtime)
-    if context is None:
-        return None
-    said = (context.user_message, context.turn_request)
-    return tuple(dict.fromkeys(text for text in said if text))
+    return None if context is None else context.persons_words()
 
 
 __all__ = [

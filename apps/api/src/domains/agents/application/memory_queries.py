@@ -1,6 +1,5 @@
 """Explicit owned management reads neither search embeddings nor increment recall usage."""
 
-from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,8 +8,9 @@ from src.core.exceptions import ResourceNotFoundError
 from src.domains.agents.application.authorization import load_actor
 from src.domains.agents.application.availability import require_application_tools
 from src.domains.agents.application.memory_read_schemas import MemoryProjection, MemoryRead
+from src.domains.memories.forgetting import fading_days_of
 from src.domains.memories.management_queries import read_management_page
-from src.domains.memories.read_models import build_retention_config, memory_to_response
+from src.domains.memories.read_models import memory_to_response
 
 
 async def read_memories(db: AsyncSession, actor_id: UUID, request: MemoryRead) -> MemoryProjection:
@@ -31,7 +31,7 @@ async def read_memories(db: AsyncSession, actor_id: UUID, request: MemoryRead) -
         raise ResourceNotFoundError("memory", str(selected.memory_id))
     rows = page.rows[: selected.limit]
     more = len(page.rows) > selected.limit
-    now, policy = datetime.now(UTC), build_retention_config()
+    days = fading_days_of(actor)
     total = (
         1
         if selected.memory_id is not None
@@ -42,7 +42,7 @@ async def read_memories(db: AsyncSession, actor_id: UUID, request: MemoryRead) -
         )
     )
     result = MemoryProjection(
-        memories=[memory_to_response(row, now, policy) for row in rows],
+        memories=[memory_to_response(row, days) for row in rows],
         automatic_use_enabled=actor.memory_enabled,
         returned_count=len(rows),
         total_available=total,

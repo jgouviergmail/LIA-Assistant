@@ -13,7 +13,11 @@ from typing import Any, Literal
 from langchain_core.runnables import RunnableConfig
 
 from src.domains.agents.semantic.jev_value_kind import judge_guarded_values
-from src.domains.agents.semantic.param_guard import SemanticParamViolation, check_semantic_params
+from src.domains.agents.semantic.param_guard import (
+    VALUE_KIND_UNRELATED_SOURCE,
+    SemanticParamViolation,
+    check_semantic_params,
+)
 from src.domains.agents.semantic.source_freshness import (
     fresh_binding_scope,
     selected_source_violation,
@@ -21,6 +25,7 @@ from src.domains.agents.semantic.source_freshness import (
 from src.domains.agents.semantic.value_bindings import binding_scope_from_config
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import semantic_param_guard_blocks_total
+from src.infrastructure.observability.metrics_semantic_links import semantic_link_refusals_total
 
 logger = get_logger(__name__)
 
@@ -68,6 +73,9 @@ async def guard_tool_arguments(
         semantic_type=violation.semantic_type,
         execution_mode=execution_mode,
     ).inc()
+    if violation.value_kind == VALUE_KIND_UNRELATED_SOURCE:
+        # The pre-execution check should have re-planned this chain (ADR-335).
+        semantic_link_refusals_total.labels(door="runtime").inc()
     # No PII at WARNING: the refused value is a name, an address or a number.
     logger.warning(
         "semantic_param_guard_blocked",

@@ -389,7 +389,9 @@
   max-height: min(84dvh, 40rem);
   padding: 0;
   translate: -50% 0;
-  transform: none;
+  /* `initial`, not `none`: the production minifier drops a `translate` that a
+     `transform` it can read follows in the same rule (measured 2026-12-13). */
+  transform: initial;
   overflow: hidden;
   animation: none;
   background: var(--color-background);
@@ -1368,12 +1370,24 @@
     outline-offset: 3px;
   }
 
-  /* The « See more » readings: a grid of tiles, two columns on a phone, as
-     many as the card has room for from 30rem (the container query below). The
-     tiles stand on the soft ground the folded content's paper alternates with. */
+  /* The « See more » readings: a grid of tiles, two columns on a phone where
+     two tiles hold their words, one where they cannot (a reading opened in an
+     hour's slot on the narrowest phone, a large text), as many as the card has
+     room for from 30rem (the container query below). The floor is the
+     narrowest tile the card already draws on the narrowest phone (88 px at
+     320 px): measured 2026-12-12, an hour's slot at 320 px left 73 px tiles and
+     broke « Regenmenge » over four lines. The tiles stand on the soft ground the
+     folded content's paper alternates with. */
   .lia-weather-details {
+    --lia-weather-tile-min: calc(5rem * var(--lia-text-scale, 1));
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(
+        min(100%, max(var(--lia-weather-tile-min), calc((100% - var(--lia-space-sm)) / 2))),
+        1fr
+      )
+    );
     gap: var(--lia-space-sm);
     margin: 0;
     /* The card centres its reading; a tile reads from its start edge. */

@@ -109,6 +109,7 @@ async def run_shared_flight(
     claim_ttl_s: int = CLAIM_TTL_SECONDS,
     owner_liveness: bool = False,
     read_settled: Callable[[], Awaitable[T | None]] | None = None,
+    poll_cap_s: float = POLL_INTERVAL_CAP_SECONDS,
 ) -> SharedFlightResult[T]:
     """Do the work once across processes, or take what another one published.
 
@@ -131,6 +132,9 @@ async def run_shared_flight(
             result the owner settled without completing it (a failure it
             recorded). The owner's own look still requires ``read_shared``,
             so the next owner retries what failed. Defaults to ``read_shared``.
+        poll_cap_s: With ``owner_liveness``, the longest pause between two looks:
+            work of a few hundred milliseconds (one provider read) is waited for
+            at that grain, never a quarter-second late.
 
     Returns:
         The value, and how this caller obtained it.
@@ -153,6 +157,7 @@ async def run_shared_flight(
             read_settled=read_settled or read_shared,
             wait_budget_s=wait_budget_s,
             claim_ttl_s=claim_ttl_s,
+            poll_cap_s=poll_cap_s,
         )
     if redis is None or not await _try_claim(redis, claim_key, token, claim_ttl_s):
         if redis is None:
@@ -191,6 +196,7 @@ async def _run_with_liveness(
     read_settled: Callable[[], Awaitable[T | None]],
     wait_budget_s: float,
     claim_ttl_s: int,
+    poll_cap_s: float,
 ) -> SharedFlightResult[T]:
     """Claim and build, or wait while the owner's claim is held, then re-claim.
 
@@ -210,6 +216,7 @@ async def _run_with_liveness(
         read_settled: Returns what a waiter may accept, or None.
         wait_budget_s: The hard ceiling on waiting.
         claim_ttl_s: The claim's life, renewed while the owner builds.
+        poll_cap_s: The longest pause between two looks.
 
     Returns:
         The value, and how this caller obtained it.
@@ -219,7 +226,7 @@ async def _run_with_liveness(
             redis, claim_key, token, build, read_shared, claim_ttl_s, waited=False
         )
     deadline = _now() + wait_budget_s
-    interval = POLL_INTERVAL_SECONDS
+    interval = min(POLL_INTERVAL_SECONDS, poll_cap_s)
     while True:
         shared = await _read_published(read_settled)
         if shared is not None:
@@ -229,7 +236,7 @@ async def _run_with_liveness(
             # strand anyone. Building is the floor, never an empty answer.
             return SharedFlightResult(value=await build(), claimed=False, waited=True)
         await _sleep(interval)
-        interval = min(interval * 2, POLL_INTERVAL_CAP_SECONDS)
+        interval = min(interval * 2, poll_cap_s)
         if await _try_claim(redis, claim_key, token, claim_ttl_s):
             # A waiter taking the claim over: the owner it waited for may have
             # settled the result between this caller's read and its claim, and

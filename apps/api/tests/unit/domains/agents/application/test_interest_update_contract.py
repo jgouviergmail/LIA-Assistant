@@ -28,6 +28,7 @@ from src.domains.interests.management_commands import (
 )
 from src.domains.interests.management_schemas import InterestConfiguration
 from src.domains.interests.schemas import InterestResponse, InterestUpdate
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -110,18 +111,13 @@ def test_update_preview_is_complete_and_editor_excludes_comparison_authority(lan
     preview = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
-    assert labels["application_interest_update_note"] in str(preview)
-    assert all(
-        value in str(preview)
-        for value in (
-            "Old topic",
-            "<untrusted new topic>",
-            "Derived topic",
-            "positive_signals",
-            "negative_signals",
-            str(identity),
-        )
-    )
+    card = said(preview)
+    # Each change reads old then new, under the card's own words; the identifier
+    # and the derived grouping are not the person's to read.
+    assert "Old topic → <untrusted new topic>" in card
+    assert f"{labels['card.label.negative_signals']} 1 → 0" in card
+    assert str(identity) not in card and "Derived topic" not in card
+    assert labels["card.label.positive_signals"] not in card
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Change category")
     user = json.loads(prompt[1]["content"])
     assert user["intent"] == {

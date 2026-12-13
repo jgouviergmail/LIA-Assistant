@@ -1,5 +1,6 @@
 /** The existing speech door: exact selected words, cancellable and validated at receipt. */
 import apiClient from '@/lib/api-client';
+import { readAnswer } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 import { ASSIST_TIMEOUT_MS } from '@/lib/workbench/assist';
 
@@ -19,7 +20,9 @@ export async function requestReadAloud(
   body: object,
   signal: AbortSignal
 ): Promise<SelectionSpeech> {
-  return answer.parse(
-    await apiClient.post<unknown>(path, body, { signal, timeout: ASSIST_TIMEOUT_MS })
+  return readAnswer(
+    answer,
+    await apiClient.post<unknown>(path, body, { signal, timeout: ASSIST_TIMEOUT_MS }),
+    { method: 'POST', endpoint: path }
   );
 }

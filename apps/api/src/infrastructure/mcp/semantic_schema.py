@@ -8,6 +8,11 @@ under a depth bound; remote references are never fetched.
 
 from __future__ import annotations
 
+import hashlib
+import json
+from collections import OrderedDict
+
+from src.core.constants import MCP_OUTPUT_FIELDS_CACHE_MAX
 from src.domains.agents.registry.catalogue import OutputFieldSchema
 from src.domains.agents.semantic.core_types import load_core_types
 from src.domains.agents.semantic.semantic_type import SemanticType, TypeCategory
@@ -349,10 +354,41 @@ def _visit_output_fields(
         )
 
 
+#: The output fields of each declared schema, by a digest of its canonical JSON, least
+#: recently used first. The walk is pure in the schema (the semantic type registry is
+#: fixed after boot), so a schema read on every turn and every call — its server's
+#: declaration or its platform's — is walked once per worker (ADR-283 amendment
+#: 2026-10-12, ADR-390 amendment 2026-12-12), bounded by ``MCP_OUTPUT_FIELDS_CACHE_MAX``.
+_OUTPUT_FIELDS_CACHE: OrderedDict[str, tuple[OutputFieldSchema, ...]] = OrderedDict()
+
+
+def _schema_digest(schema: dict[str, object]) -> str:
+    encoded = json.dumps(
+        schema, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str
+    )
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def reset_output_fields_cache() -> None:
+    """Forget every walked schema (tests)."""
+    _OUTPUT_FIELDS_CACHE.clear()
+
+
 def output_fields_from_schema(output_schema: object) -> list[OutputFieldSchema]:
-    """Declare the exact ``result`` paths the adapters expose, containers included."""
+    """Declare the exact ``result`` paths the adapters expose, containers included.
+
+    The same schema is walked once while it is cached; each caller holds its own list.
+    """
     if not isinstance(output_schema, dict) or not output_schema:
         return [OutputFieldSchema(path="result", type="any", description="MCP tool response")]
+    key = _schema_digest(output_schema)
+    walked = _OUTPUT_FIELDS_CACHE.get(key)
+    if walked is not None:
+        _OUTPUT_FIELDS_CACHE.move_to_end(key)
+        return list(walked)
     fields: list[OutputFieldSchema] = []
     _visit_output_fields(output_schema, "result", 0, False, output_schema, fields)
+    _OUTPUT_FIELDS_CACHE[key] = tuple(fields)
+    while len(_OUTPUT_FIELDS_CACHE) > MCP_OUTPUT_FIELDS_CACHE_MAX:
+        _OUTPUT_FIELDS_CACHE.popitem(last=False)
     return fields

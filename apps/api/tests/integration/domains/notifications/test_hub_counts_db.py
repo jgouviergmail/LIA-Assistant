@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.domains.heartbeat.models import HeartbeatNotification
 from src.domains.heartbeat.repository import HeartbeatNotificationRepository
 from src.domains.interests.models import InterestNotification, UserInterest
-from src.domains.interests.repository import InterestNotificationRepository
+from src.domains.interests.notification_repository import InterestNotificationRepository
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 

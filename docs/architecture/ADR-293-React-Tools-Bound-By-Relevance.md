@@ -404,3 +404,12 @@ panic menus are unchanged. Three unscored panic menus swap two context tools
 
 
 L'[amendement 2026-11-30 (c) d'ADR-256](ADR-256-React-Budget-Conservation-And-Declared-Tool-Safety.md) rend toute catégorie native obligatoire et fait primer la mutation déclarée par un serveur MCP sur son nom, sans changer les menus natifs mesurés ni les outils tiers sans annotation de mutation exploitable (décision 2b).
+
+
+## Amendment 2026-12-12 — no selection by relevance where the model defers ([ADR-404](ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md))
+
+The composition above binds the tools of a model that does NOT defer tool loading. Where the
+slot's model defers, every tool is declared deferred on every turn, whatever its rhythm, and the
+model loads what it searches (ADR-404 amendment 2026-12-12): the binding reads no ranking, and
+no family needs a coverage seat. Measured before the change, in production: occasional turns
+bound 104 tools at the median and left about 350 out of reach for the whole turn.

@@ -30,14 +30,18 @@ import { useState } from 'react';
 export interface InterestExplanationPayload {
   positive_signals: number;
   negative_signals: number;
+  /** The most signals an interest keeps: the weight follows the recent ones. */
+  evidence_cap: number;
   prior_alpha: number;
   prior_beta: number;
   base_weight: number;
   decay_rate_per_day: number;
   decay_floor: number;
-  days_since_last_mention: number;
+  /** Days since the last sign of interest — a mention or a thumbs-up: what the decay applies. */
+  days_since_last_sign: number;
   effective_weight: number;
   last_mentioned_at: string;
+  last_thumbs_up_at: string | null;
   last_notified_at: string | null;
   status: string;
   dormant_since: string | null;
@@ -105,7 +109,7 @@ export function InterestExplanation({ interestId, locale }: InterestExplanationP
             {t('interests.explanation.summary', {
               positives: data.positive_signals,
               negatives: data.negative_signals,
-              days: data.days_since_last_mention,
+              days: data.days_since_last_sign,
               weight: percent(data.effective_weight),
             })}
           </p>
@@ -127,6 +131,16 @@ export function InterestExplanation({ interestId, locale }: InterestExplanationP
               label={t('interests.explanation.last_mention')}
               value={formatInstant(data.last_mentioned_at, locale)}
             />
+            {/* The other sign of interest: a liked notification keeps the weight
+                up exactly as a mention does, so it is shown beside it. */}
+            <Fact
+              label={t('interests.explanation.last_thumbs_up')}
+              value={
+                data.last_thumbs_up_at
+                  ? formatInstant(data.last_thumbs_up_at, locale)
+                  : t('interests.explanation.never_liked')
+              }
+            />
             <Fact
               label={t('interests.explanation.last_notification')}
               value={
@@ -147,6 +161,7 @@ export function InterestExplanation({ interestId, locale }: InterestExplanationP
             {t('interests.explanation.formula', {
               alpha: data.prior_alpha,
               beta: data.prior_beta,
+              cap: data.evidence_cap,
               rate: (data.decay_rate_per_day * 100).toFixed(1),
               floor: percent(data.decay_floor),
             })}

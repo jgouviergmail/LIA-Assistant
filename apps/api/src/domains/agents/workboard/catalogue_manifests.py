@@ -68,12 +68,11 @@ from src.domains.agents.workboard.contract_manifest import (
 from src.domains.agents.workboard.creation_manifest import (
     create_ticket_catalogue_manifest as create_ticket_catalogue_manifest,
 )
+from src.domains.workboard.constants import STATUS_ORDER, ticket_columns_line
 
-#: Every column of the board, spelled for a model that must pick one. Derived
-#: from nothing on purpose: the enum's values are what the API accepts, and
-#: this sentence is what a model reads — they are checked against each other by
-#: ``test_workboard_manifests``.
-_COLUMNS = "idea, todo, in_progress, waiting, confirming, validating, done"
+#: Every column of the board with what it means, for a model that must pick one
+#: (ADR-184 amendment 2026-12-13): both derived from the enum the API accepts.
+_COLUMNS = ticket_columns_line()
 
 TICKET_AGENT_MANIFEST = AgentManifest(
     name="ticket_agent",
@@ -217,7 +216,7 @@ update_ticket_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description=f"Move it to this column: {_COLUMNS}.",
-            constraints=[ParameterConstraint(kind="enum", value=_COLUMNS.split(", "))],
+            constraints=[ParameterConstraint(kind="enum", value=list(STATUS_ORDER))],
             semantic_type="ticket_status",
         ),
         ParameterSchema(
@@ -413,7 +412,7 @@ list_tickets_catalogue_manifest = ToolManifest(
                 f"Only this ONE column: {_COLUMNS}. For every ticket still open, use "
                 "open_only instead."
             ),
-            constraints=[ParameterConstraint(kind="enum", value=_COLUMNS.split(", "))],
+            constraints=[ParameterConstraint(kind="enum", value=list(STATUS_ORDER))],
             semantic_type="ticket_status",
         ),
         ParameterSchema(
@@ -542,7 +541,7 @@ get_ticket_catalogue_manifest = ToolManifest(
     ),
     parameters=[_TICKET_REFERENCE],
     outputs=[
-        collection_output("ticket", "The ticket itself", kind="object"),
+        collection_output("ticket", "The ticket itself", kind="object", of="Ticket"),
         *_ticket_outputs("ticket"),
         OutputFieldSchema(
             path="ticket.description",
@@ -551,7 +550,7 @@ get_ticket_catalogue_manifest = ToolManifest(
             description="Ticket brief",
             semantic_type="Text",
         ),
-        collection_output("children", "Its steps, when it has any"),
+        collection_output("children", "Its steps, when it has any", of="Ticket"),
         *_ticket_outputs("children[]"),
         collection_output("comments", "The thread, oldest first"),
         OutputFieldSchema(

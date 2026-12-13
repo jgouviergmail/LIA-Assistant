@@ -39,6 +39,7 @@ from src.domains.llm.schemas import (
     validate_video_rate,
 )
 from src.infrastructure.llm.catalogue.sync_diff import CORRECTABLE_FIELDS
+from src.infrastructure.llm.tool_deferral import deferral_admissible
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
@@ -53,6 +54,16 @@ class TimeSlotsUnitMismatchError(ValueError):
     unit) is only detectable here. Subclass of :class:`ValueError`, but the
     router must catch it FIRST — the generic ``ValueError`` handler answers
     ``409 already_exists``, which would misdiagnose this 400.
+    """
+
+
+class DeferredToolsUnsupportedError(ValueError):
+    """Raised when deferred tool loading is declared where LIA cannot use it (ADR-404).
+
+    The column only means something for a tool-calling model of a provider LIA
+    has a deferral mechanism for (``infrastructure/llm/tool_deferral``): set
+    anywhere else it would be inert, a capability the screen shows and nothing
+    reads. The write path refuses it, judged on the MERGED row.
     """
 
 
@@ -102,6 +113,8 @@ _CAPABILITY_FIELDS: frozenset[str] = frozenset(
         "supports_top_p",
         "supports_frequency_penalty",
         "supports_presence_penalty",
+        "supports_deferred_tools",
+        "max_tools",
     }
 )
 _PRICING_FIELDS: frozenset[str] = frozenset(
@@ -116,6 +129,29 @@ _PRICING_FIELDS: frozenset[str] = frozenset(
         "time_slots",
     }
 )
+
+
+def _check_tool_capacity(
+    provider: str, supports_tools: bool, supports_deferred_tools: bool
+) -> None:
+    """Refuse deferred tool loading where LIA cannot use it (ADR-404).
+
+    Args:
+        provider: The row's provider.
+        supports_tools: Whether the (merged) row calls tools.
+        supports_deferred_tools: Whether the (merged) row declares deferred loading.
+
+    Raises:
+        DeferredToolsUnsupportedError: Declared on a model that calls no tool, or
+            of a provider LIA has no deferral mechanism for.
+    """
+    if not supports_deferred_tools or deferral_admissible(provider, supports_tools):
+        return
+    if not supports_tools:
+        raise DeferredToolsUnsupportedError("Deferred tool loading needs a tool-calling model")
+    raise DeferredToolsUnsupportedError(
+        f"LIA has no deferred tool loading for provider {provider!r}"
+    )
 
 
 class LLMModelService:
@@ -141,6 +177,7 @@ class LLMModelService:
         # and the four ``supports_*`` sampling flags are passed straight from
         # the payload — they are independent of the template choice.
         reasoning_block = self._reasoning_block(data)
+        _check_tool_capacity(data.provider, data.supports_tools, data.supports_deferred_tools)
 
         model = await self.repo.create_model(
             provider=LLMProviderEnum(data.provider),
@@ -158,6 +195,8 @@ class LLMModelService:
             supports_frequency_penalty=data.supports_frequency_penalty,
             supports_presence_penalty=data.supports_presence_penalty,
             reasoning_doc_i18n_key=data.reasoning_doc_i18n_key,
+            supports_deferred_tools=data.supports_deferred_tools,
+            max_tools=data.max_tools,
             **reasoning_block,
         )
 
@@ -215,14 +254,12 @@ class LLMModelService:
         if model is None:
             raise LookupError(f"Model {model_name!r} not found")
 
-        provided = data.model_dump(exclude_unset=True, exclude_none=True)
-
-        # Clearing the narrowing travels as an intent, not as a null: the
-        # change-set above drops nulls, so "no narrowing" had no way to reach
-        # the row and a restriction could never be widened back.
-        if data.clear_reasoning_enum_values:
-            provided["reasoning_enum_values"] = None
-
+        provided = self._requested_changes(data)
+        _check_tool_capacity(
+            model.provider.value,
+            provided.get("supports_tools", model.supports_tools),
+            provided.get("supports_deferred_tools", model.supports_deferred_tools),
+        )
         cap_changes = {k: v for k, v in provided.items() if k in _CAPABILITY_FIELDS}
         price_changes = {k: v for k, v in provided.items() if k in _PRICING_FIELDS}
         new_name = data.model_name if data.model_name and data.model_name != model_name else None
@@ -346,6 +383,28 @@ class LLMModelService:
             pricing_changed=new_pricing is not None,
         )
         return model, new_pricing
+
+    @staticmethod
+    def _requested_changes(data: ModelPriceUpdate) -> dict[str, Any]:
+        """The columns an update payload asks to change, a cleared one carried as its null.
+
+        The change-set drops nulls, so "no narrowing" and "no known ceiling"
+        (ADR-404) had no way to reach the row and a restriction could never be
+        widened back: each travels as the intent the schema reserves, folded
+        back here into the null it means.
+
+        Args:
+            data: The partial update payload.
+
+        Returns:
+            Column → new value, for every column the payload sets or clears.
+        """
+        provided = data.model_dump(exclude_unset=True, exclude_none=True)
+        if data.clear_reasoning_enum_values:
+            provided["reasoning_enum_values"] = None
+        if data.clear_max_tools:
+            provided["max_tools"] = None
+        return provided
 
     @staticmethod
     def _merged_audio_pair(

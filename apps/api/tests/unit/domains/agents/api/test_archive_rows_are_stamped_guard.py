@@ -26,14 +26,17 @@ Three assertions, closing the loop:
 from __future__ import annotations
 
 import ast
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from src.core.field_names import FIELD_HIDDEN
+from src.core.access_levels import AccessLevel
+from src.core.field_names import FIELD_EXTERNAL_ACCESS, FIELD_HIDDEN
 from src.domains.agents.api import archive_metadata
+from src.domains.agents.api.access_scope import ExternalAccessContext, external_access_ctx
 from src.domains.agents.api.archive_metadata import (
     build_assistant_metadata,
     build_hitl_question_metadata,
@@ -148,11 +151,29 @@ class TestTheStampReachesEveryRowOfATurn:
         assert produced["workboard"] == {"ticket_id": "t-1", "run_id": "run-1"}, name
 
     @pytest.mark.parametrize("name", sorted(_builders()))
+    def test_every_builder_names_the_key_a_devices_turn_came_through(self, name: str) -> None:
+        access = ExternalAccessContext(
+            uuid.uuid4(), "personal_key", AccessLevel.STANDARD, concise=False
+        )
+        token = external_access_ctx.set(access)
+        try:
+            produced = _builders()[name]()
+        finally:
+            external_access_ctx.reset(token)
+
+        assert produced[FIELD_EXTERNAL_ACCESS] == {
+            "grant_id": str(access.grant_id),
+            "kind": "personal_key",
+        }, name
+        assert FIELD_HIDDEN not in produced, name
+
+    @pytest.mark.parametrize("name", sorted(_builders()))
     def test_an_ordinary_chat_turn_is_untouched(self, name: str) -> None:
         produced = _builders()[name]()
 
         assert FIELD_HIDDEN not in produced, name
         assert "workboard" not in produced, name
+        assert FIELD_EXTERNAL_ACCESS not in produced, name
 
     def test_the_proven_list_is_every_builder_the_module_has(self) -> None:
         """A builder nobody proves is a builder that may forget the stamp."""

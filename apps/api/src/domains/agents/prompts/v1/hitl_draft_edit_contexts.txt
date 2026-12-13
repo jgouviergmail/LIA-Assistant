@@ -1,0 +1,18 @@
+# What the draft-modifier model is told of a draft whose edit goes back through its own
+# tool's rules (services/hitl/draft_edit_rules.py). `key|template` per line; blank lines and
+# #-comments are ignored. str.format templates: every bound is a placeholder read at the
+# constant the rule enforces (ADR-184), never a number written here.
+
+sms|An SMS to {recipients}. The body field holds its words: plain text, at most {limit} characters. Whom it goes to is not yours to change.
+phone_call|A phone call to {callee}. The objective field holds what must be accomplished on the call, at most {limit} characters. Whom it dials is not yours to change.
+scheduled_action|A routine. title names it, action_prompt is the instruction run each time, and schedule holds its WHOLE schedule as an object of the parameters listed below. Leave schedule out unless the timing itself changes; when it does, return the complete object (every parameter that still applies), never a sentence. At most {max_times} times a day, a step of at least {min_step} minutes.
+scheduled_action_parameter|- {name}: {doc}
+vacation_responder|An automatic e-mail reply. body holds its words. start_date and end_date are days written YYYY-MM-DD, the last day included; an empty string removes one.
+vacation_with_subject|The subject field holds its subject.
+vacation_without_subject|This mailbox's reply has no subject (leave subject out), and a first day needs a last day.
+email_filter|A mail filter. criteria is an object holding only these keys, each a non-empty string: {keys}. archive (skip the inbox) and mark_as_read are booleans. The filter must keep something to match and something to do. The label it applies is not yours to change.
+document_append|Text added at the end of the document "{title}". The text field holds it, at most {limit} characters.
+document_replace|The complete new text of the file "{title}". The text field holds ALL of it, at most {limit} characters.
+spreadsheet_write|Rows written into the sheet "{sheet}" of "{title}" ({mode}). values is a list of rows, each row a list of cells written as strings; at most {limit} rows. The file, the sheet and the range are not yours to change.
+spreadsheet_mode_append|added below its table
+spreadsheet_mode_update|written over the range {a1_range}: a rectangle holds no more rows, nor cells in a row, than it spans

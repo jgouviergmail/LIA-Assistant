@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Upload } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { ApplicationFileUploadControls } from './ApplicationFileUploadControls';
+import { useUploadReceipt } from '@/hooks/useApplicationFileUpload';
 import { useApplicationSkillFileUpload } from '@/hooks/useApplicationSkillFileUpload';
 import { useApplicationCommandDeadline } from '@/hooks/useApplicationCommandDeadline';
 import { skillFileUploadReceiptSchema } from '@/lib/application-skill-file-upload';
@@ -17,11 +18,10 @@ type UploadAction = ReturnType<typeof useApplicationSkillFileUpload>;
 function uploadMessage(
   status: ApplicationCommandStatus,
   action: UploadAction,
+  committedReceipt: boolean,
   expired: boolean
 ): string {
-  const receipt = skillFileUploadReceiptSchema.safeParse(status.outcome?.values);
-  if (action.mode === 'accepted' || (status.outcome?.committed === true && receipt.success))
-    return 'skill_file_upload_accepted';
+  if (action.mode === 'accepted' || committedReceipt) return 'skill_file_upload_accepted';
   if (action.mode === 'uncertain' || status.outcome?.error_code === 'COMPLETION_UNKNOWN')
     return 'secure_unknown';
   if (expired) return 'secure_expired';
@@ -44,10 +44,10 @@ export function ApplicationSkillFileUploadCard({
   const checkButton = useRef<HTMLButtonElement>(null);
   const expired = useApplicationCommandDeadline(status.expires_at, action.scopeKey);
   const selection = action.selection;
-  const receipt = skillFileUploadReceiptSchema.safeParse(status.outcome?.values);
+  const receipt = useUploadReceipt(skillFileUploadReceiptSchema, status, 'skill_upload_receipt');
+  const committedReceipt = status.outcome?.committed === true && receipt !== null;
   const cachePending =
-    action.cacheRefreshPending ||
-    (status.outcome?.committed === true && receipt.success && receipt.data.cache_refresh_pending);
+    action.cacheRefreshPending || (committedReceipt && receipt.cache_refresh_pending);
   return (
     <section
       className="mt-2 w-full min-w-0 rounded-lg border bg-muted/20 p-3"
@@ -59,7 +59,7 @@ export function ApplicationSkillFileUploadCard({
         {t(`${copy}.skill_file_upload_title`)}
       </h3>
       <p className="mt-1 break-words text-sm text-muted-foreground" role="status">
-        {t(`${copy}.${uploadMessage(status, action, expired)}`)}
+        {t(`${copy}.${uploadMessage(status, action, committedReceipt, expired)}`)}
       </p>
       {selection && (
         <div className="mt-2 min-w-0 space-y-1 text-sm">

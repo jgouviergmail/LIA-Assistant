@@ -3,7 +3,7 @@
 ## What is the Relations page?
 Open **Relations** in the navigation bar: one card per person, aggregating what LIA already tracks — **open commitments**, **phone calls**, **memories** that mention them and **relayed messages**.
 
-Opening a card shows the 360° sheet, whose first section is where you launch a 360° recap in the chat. It is a lens over existing data: nothing new is collected. Each card shows the person's photo when your address book holds one, otherwise their initials.
+Opening a card shows the 360° sheet, whose first section is where you launch a 360° recap in the chat. It is a lens over existing data: nothing new is collected. Each card shows the person's photo when your address book holds one, otherwise their initials. Under the name, the card and the header of its sheet also show their **organization – job title** when your address book knows them.
 
 ## How do favorites work?
 Tap the **star** on any card (or in the 360° sheet) — no need to open anything. Favorites keep their own band at the top of the page, and a starred person **never disappears**, even when there has been no interaction for a long while.
@@ -145,3 +145,7 @@ Yes, as long as **Daily debrief** stays switched on from the Relations page. Whe
 It arrives **dated**, with its age, and LIA knows to check any exact date, count or status against its tools rather than quoting yesterday's synthesis as today's fact — the opposite directive to the one that governs the peer block, which states exact facts because it reads them in the turn itself.
 
 Past a certain age — which the host can set — it is no longer injected at all; the card still shows it, dated. And if the name is **ambiguous**, nothing is injected: the directory holds every relationship ever opened, company names and phone numbers included, so saying nothing beats handing you someone else's file.
+
+## Does LIA understand a first name when I ask about someone?
+
+Yes. When you ask about your calls, commitments or relayed messages with someone, a first name is enough when it designates **one** person in your Relations — the same people as on the Relations page, merged cards included. If several people match, LIA asks which one you mean; if nobody on record carries that name, it says so instead of showing an empty result.

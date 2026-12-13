@@ -42,6 +42,7 @@ from src.domains.agents.data_registry.models import (
     RegistryItemType,
     generate_registry_id,
 )
+from src.domains.agents.registry.consumer_roles import PLACE_ITEM
 from src.domains.agents.tools.location_resolution import (
     ResolvedLocation,
     location_request,
@@ -1167,11 +1168,11 @@ async def get_route_tool(
 )
 async def get_route_matrix_tool(
     origins: Annotated[
-        list[str],
+        list[Annotated[str, PLACE_ITEM]],
         f"Nonempty starting addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Paris', 'Lyon']",
     ],
     destinations: Annotated[
-        list[str],
+        list[Annotated[str, PLACE_ITEM]],
         f"Nonempty destination addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Nice', 'Bordeaux']",
     ],
     travel_mode: Annotated[

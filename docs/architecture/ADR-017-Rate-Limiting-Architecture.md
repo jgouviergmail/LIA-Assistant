@@ -429,6 +429,58 @@ async def send_email_tool(
 
 ---
 
+## Amendment 2026-12-13 — one shared window, and a refusal that regulates a read
+
+**Measured** (production, seven days): 17 `RATE_LIMIT_EXCEEDED` refusals, all from
+`fetch_web_page_tool` (10 calls a minute per account). Eleven of them fell within one
+minute on 2026-12-07, during the 06:30 routine. Those reads were never made again, and the
+routine's answer was built on what remained.
+
+**Measured** (code): the `@rate_limit` decorator never consulted Redis, contrary to what this
+ADR describes (« Redis distributed + local fallback »). It counted in an in-memory window per
+worker (`_rate_limit_tracker`): as many budgets as workers.
+
+**Decision 1 — one window for every worker.** The decorator first consults the shared
+window (`infrastructure/rate_limiting/tool_window.py`), `RedisRateLimiter.acquire_slot`: an atomic Lua script that admits and counts the
+call, or answers the wait until the next slot. The lifespan installs it at startup
+(`infrastructure/startup/caches.init_redis` → `use_shared_window(redis_window)`) and removes
+it before Redis closes (`startup/shutdown.py`). The key
+`tool_rate_limit:{tool}:{account | __global__}` is declared `USER_RUNTIME` (ADR-260): a reset
+never frees a window. While Redis cannot answer, each worker counts in its own window
+(`tool_rate_limit_shared_window_unavailable`), never « admit everything ». The window knows
+nothing of tools and lives apart from the decorator, which imports the tools package: the
+lifespan installs it without entering that package's import cycle (measured: importing
+`startup/caches` first raised `ImportError` while it imported the decorator;
+`test_startup_modules_import_cold.py`).
+
+**Decision 2 — for a pure read, a refusal is a « not yet ».** A limiter regulates, it never
+cuts: the doctrine of ADR-254. The refusal is returned before the tool runs, marked
+`refused_before_run` with `retry_after_seconds`. ONE door reads it,
+`core/tool_outcome.refusal_wait_of`, shared by the pipeline executor, the ReAct loop and the
+metrics decorator. The pipeline executor and the ReAct loop then run the call again
+(`domains/agents/utils/rate_regulation.py`) after the wait it names, the window consulted
+anew. All the waits of one call are bounded by `TOOL_RATE_LIMIT_MAX_WAIT_SECONDS`, whose
+default (`TOOL_RATE_LIMIT_MAX_WAIT_SECONDS_DEFAULT`) is three one-minute windows. Each
+attempt keeps its own tool timeout; the wait sits between attempts. Only a tool whose
+manifest declares a pure read (`regulated_read`) runs again: a resend must never be able to
+repeat an act (the doctrine of ADR-221). Past the bound, the refusal stands and is said as
+before.
+
+**Measured** (virtual-clock simulation through the real decorator and the real runner,
+`test_rate_regulation.py`): reads beyond a window pass in rounds, one window plus a second
+apart. Under the default, 30 reads at 10 a minute all complete; a 31st stays refused.
+
+**Logging**: `rate_limit_exceeded` and `tool_returned_failure` go to INFO for this refusal,
+a normal passage; `agent_tool_rate_limit_hits_total` still counts it. The tool metrics still
+count the refused attempt as a failure.
+
+**What does not change**: the connector clients (`RedisRateLimiter.acquire`), and a
+provider's 429. That 429 happened at the provider; it belongs to its client (ADR-108), and
+this regulator never replays it. The plan's soft budget
+(`task_orchestrator_execution_timeout_seconds`) counts these waits.
+
+---
+
 ## Validation
 
 **Acceptance Criteria**:

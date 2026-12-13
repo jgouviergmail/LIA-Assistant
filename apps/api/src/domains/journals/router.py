@@ -22,6 +22,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.constants import JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT
 from src.core.dependencies import get_db
 from src.core.exceptions import ResourceNotFoundError
 from src.core.i18n import normalize_language
@@ -296,7 +297,11 @@ async def consolidate_now(
         user, "journal_max_total_chars", settings.journal_default_max_total_chars
     )
     max_entry_chars = getattr(user, "journal_max_entry_chars", settings.journal_max_entry_chars)
-    consolidation_with_history = bool(getattr(user, "journal_consolidation_with_history", False))
+    consolidation_with_history = bool(
+        getattr(
+            user, "journal_consolidation_with_history", JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT
+        )
+    )
 
     attempt = ConsolidationAttempt()
     started = time.monotonic()
@@ -308,7 +313,6 @@ async def consolidate_now(
         consolidation_with_history=consolidation_with_history,
         max_total_chars=max_total_chars,
         max_entry_chars=max_entry_chars,
-        last_consolidated_at=user.journal_last_consolidated_at,
         manual=True,
         attempt=attempt,
     )
@@ -411,7 +415,11 @@ async def portrait_feedback(
         user, "journal_max_total_chars", settings.journal_default_max_total_chars
     )
     max_entry_chars = getattr(user, "journal_max_entry_chars", settings.journal_max_entry_chars)
-    consolidation_with_history = bool(getattr(user, "journal_consolidation_with_history", False))
+    consolidation_with_history = bool(
+        getattr(
+            user, "journal_consolidation_with_history", JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT
+        )
+    )
 
     attempt = ConsolidationAttempt()
     started = time.monotonic()
@@ -423,7 +431,6 @@ async def portrait_feedback(
         consolidation_with_history=consolidation_with_history,
         max_total_chars=max_total_chars,
         max_entry_chars=max_entry_chars,
-        last_consolidated_at=user.journal_last_consolidated_at,
         manual=True,
         attempt=attempt,
     )

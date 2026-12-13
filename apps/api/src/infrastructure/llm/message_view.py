@@ -57,8 +57,37 @@ def _label(moment: datetime, zone: tzinfo) -> str:
     )
 
 
+def written_label(moment: datetime, zone: tzinfo) -> str:
+    """The words a stamp dates an instant with, without its brackets.
+
+    A quoted message is dated with them inside its frame (``person_message``), so
+    the model reads one way of writing an instant.
+
+    Args:
+        moment: An aware instant.
+        zone: The person's display zone.
+
+    Returns:
+        For example ``Fri 11 Dec 2026, 09:02``.
+    """
+    return _label(moment, zone)
+
+
 def _stamp(label: str) -> str:
     return f"[{label}]"
+
+
+def written_stamp(moment: datetime, zone: tzinfo) -> str:
+    """What a reader writes before words written at an instant: a stored row, a message.
+
+    Args:
+        moment: When the words were written (aware).
+        zone: The person's display zone.
+
+    Returns:
+        The stamp and a space, the one shape every model-bound reading writes.
+    """
+    return f"{_stamp(_label(moment, zone))} "
 
 
 def written_prefix(message: BaseMessage, zone: tzinfo) -> str:
@@ -73,7 +102,7 @@ def written_prefix(message: BaseMessage, zone: tzinfo) -> str:
         nothing when the message carries no instant.
     """
     moment = written_at(message)
-    return f"{_stamp(_label(moment, zone))} " if moment else ""
+    return written_stamp(moment, zone) if moment else ""
 
 
 def present_label(zone: tzinfo, now: datetime | None = None) -> str:

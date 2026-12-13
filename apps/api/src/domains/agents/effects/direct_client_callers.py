@@ -107,17 +107,25 @@ CLIENT_CALL_RECORDERS: Final[dict[str, str]] = {
     # The wake's Gmail preview, read under the sweep's ``_wake_read``.
     "domains/heartbeat/wake_context.py": "wake",
     "domains/heartbeat/context_aggregator.py": "heartbeat",
+    # The pass's calendar read, filed by the aggregator and, when the person is
+    # writing, by the departure question (``departure_due``), on the heartbeat surface.
+    "domains/heartbeat/calendar_context.py": "heartbeat",
     # The tick's Gmail history delta, read inside the mail section the
     # aggregator files on the heartbeat surface.
     "domains/heartbeat/gmail_delta.py": "heartbeat",
-    "domains/heartbeat/context_sources.py": "heartbeat",
+    # The Routes call of the departure advice, filed by the aggregator's
+    # second pass under the ``departure`` section of the heartbeat surface.
+    "domains/heartbeat/departure.py": "heartbeat",
     # The pending tasks of every list of the account (owner rule, 2026-11-10).
     "domains/heartbeat/tasks_context.py": "heartbeat",
     # Through the door (ADR-304): the calendar verdict of a tick — a cache hit
     # records nothing, a live read is filed on the heartbeat surface.
     "domains/moments/busy_gate.py": "heartbeat",
-    # The backward calendar read of a moment, filed by the moment sweep.
-    "domains/moments/detectors/event_followup.py": "moment",
+    # The one calendar read of a moment pass, shared by every kind, and the
+    # re-read of a moment's event: filed by the moment sweep, per kind.
+    "domains/moments/detection.py": "moment",
+    # Reads the person's own answer of an event the pass already read.
+    "domains/moments/detectors/invitation_pending.py": "moment",
     # Every section an owner call opens is filed on the phone_call surface.
     "domains/telephony/self_call_context.py": "phone_call",
     # The calendar event a recording overlaps, filed on the meeting surface.
@@ -128,7 +136,6 @@ CLIENT_CALL_RECORDERS: Final[dict[str, str]] = {
     "domains/relations/overview/fallback.py": "relation_debrief",
     "domains/interests/services/content_sources/brave_source.py": "interest",
     "domains/interests/services/content_sources/perplexity_source.py": "interest",
-    "domains/interests/services/content_sources/wikipedia_source.py": "interest",
     # The listener's interests searched with their own key when a radio session
     # starts, each search filed on the radio surface (ADR-324 decision 40).
     "domains/radio/interest_search.py": "radio",
@@ -517,6 +524,61 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
         "The person's own task lists and tasks, read and changed BY HAND in the Tools "
         "section (ADR-369, D5): an act of the person, not of LIA. It imports the "
         "tasks client PROTOCOL to type the client its door opened."
+    ),
+    # ADR-413: the person administers their OWN Composio project BY HAND in the
+    # settings (catalogue, connection, tools picker), with no model in the path — or
+    # through the assistant's Composio application tools, which the tool gate records
+    # (the read as a consultation, each act in the command register); the tools those
+    # servers offer are reached through MCP, at the tool gate too.
+    "domains/user_mcp/composio/catalogue.py": (
+        "Reads the vendor's public toolkit catalogue for the person browsing it BY HAND "
+        "in the settings, or for the assistant's catalogue tool, recorded at its gate "
+        "(ADR-413): nobody's data read outside a recorded door."
+    ),
+    "domains/user_mcp/composio/connection.py": (
+        "Connects, verifies, repairs and disconnects the person's Composio toolkits BY "
+        "HAND in the settings, or for the assistant's confirmed acts, recorded in the "
+        "command register (ADR-413); what those servers offer is reached through MCP, at "
+        "the tool gate."
+    ),
+    "domains/user_mcp/composio/answers.py": (
+        "Imports only a tool's typed description, to keep what the vendor's listing "
+        "declares of its answers: pure, it opens no connection (ADR-390 amendment "
+        "2026-12-12)."
+    ),
+    "domains/user_mcp/composio/assistant_port.py": (
+        "The assistant's Composio port: reached only by its application tools, whose gate "
+        "records each call; it imports the vendor's failure type to translate a refusal "
+        "(ADR-413)."
+    ),
+    "domains/user_mcp/composio/erasure.py": (
+        "Deletes, for an erased account, what LIA created at Composio in its name: a "
+        "teardown, nothing read (ADR-413)."
+    ),
+    "domains/user_mcp/composio/errors.py": (
+        "Imports only the vendor's failure vocabulary, to word a refusal: it opens no "
+        "connection (ADR-413)."
+    ),
+    "domains/user_mcp/composio/identity.py": (
+        "Builds the client on the person's key for the settings' own Composio acts; it "
+        "reads nothing itself (ADR-413)."
+    ),
+    "domains/user_mcp/composio/router.py": (
+        "Imports only the vendor's failure type, to word a refusal; the acts are "
+        "catalogue.py's and connection.py's (ADR-413)."
+    ),
+    "domains/user_mcp/composio/rows.py": (
+        "Imports only a toolkit's typed description, to name the server it claims: it "
+        "opens no connection (ADR-413)."
+    ),
+    "domains/user_mcp/composio/selection.py": (
+        "Imports only a tool's typed description, to choose a server's tools: pure, it "
+        "opens no connection (ADR-413)."
+    ),
+    "domains/user_mcp/composio/setup.py": (
+        "Reads which values a toolkit's auth scheme asks for, then creates the auth config "
+        "of the person's own Composio project, BY HAND in the settings: the assistant "
+        "never reaches it, and nobody's data is read (ADR-413 amendment 2026-12-09)."
     ),
 }
 

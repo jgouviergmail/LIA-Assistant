@@ -2,7 +2,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { DiscussionOpeningPage } from '@/types/proactive-discussions';
 
-const { get, useAppConfig } = vi.hoisted(() => ({ get: vi.fn(), useAppConfig: vi.fn() }));
+const { get, useAppConfig, trackAnswerRefusal } = vi.hoisted(() => ({
+  get: vi.fn(),
+  useAppConfig: vi.fn(),
+  trackAnswerRefusal: vi.fn(),
+}));
+vi.mock('@/lib/product-telemetry', () => ({ trackAnswerRefusal }));
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'owner', timezone: 'UTC' } }),
 }));
@@ -108,4 +113,10 @@ it('says the history could not be read rather than showing an empty one', async 
     'notifications_hub.sections.discussions.error'
   );
   expect(screen.queryByText('notifications_hub.sections.discussions.empty')).toBeNull();
+  // The request succeeded: only this report tells the server what the person sees.
+  expect(trackAnswerRefusal).toHaveBeenCalledWith(
+    'GET',
+    '/proactive-discussions/openings',
+    'invalid_type'
+  );
 });

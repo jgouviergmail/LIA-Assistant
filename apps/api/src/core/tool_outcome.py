@@ -1,4 +1,4 @@
-"""The one reading of « did this tool call succeed? » (ADR-303).
+"""The one reading of « did this tool call succeed? » (ADR-303), and of a step's words.
 
 Shared by the consultation register (``domains/agents/effects/outcome.py``),
 the tool metrics decorator (``infrastructure/observability/decorators.py``) and
@@ -9,15 +9,32 @@ on a dict only so a Pydantic failure counted as productive. Measured in
 production on 2026-09-09: four HTTP 403s, four ``failed`` rows in the register,
 and a Prometheus counter that saw four successes.
 
+A step's WORDS have one reading too (:func:`step_words`, ADR-074 amendment
+2026-12-12): a tool that publishes its own ``result`` keeps it as the step's
+result, and its words then live under the reserved ``FIELD_STEP_WORDS``.
+
+So has a refusal of the tool's own rate window (:func:`refusal_wait_of`, ADR-017
+amendment 2026-12-13): the step runner, the ReAct loop and the metrics decorator
+read it alike.
+
 Lives in ``core`` because ``infrastructure`` must import it without taking a
 dependency on a domain, and a domain must import it without reaching sideways.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
-from src.core.field_names import FIELD_ERROR_CODE, FIELD_SUCCESS
+from src.core.field_names import (
+    FIELD_ERROR_CODE,
+    FIELD_METADATA,
+    FIELD_REFUSED_BEFORE_RUN,
+    FIELD_RESULT,
+    FIELD_RETRY_AFTER_SECONDS,
+    FIELD_STEP_WORDS,
+    FIELD_SUCCESS,
+)
 
 #: Bound on an error CODE wherever it travels: a Prometheus label, a log line,
 #: a typed failure entry. A code is an identifier; a payload that puts a
@@ -89,3 +106,60 @@ def error_code_of(result: Any) -> str | None:
         else _attribute(result, FIELD_ERROR_CODE)
     )
     return str(value)[:TOOL_ERROR_CODE_MAX_CHARS] if value else None
+
+
+def refusal_wait_of(result: Any) -> float | None:
+    """The wait a call refused by its tool's own rate window names, before the tool ran.
+
+    The tool decorator marks such a refusal: re-running the call cannot repeat an act,
+    and it says when a slot frees, so a planned pure read waits for it (ADR-017
+    amendment 2026-12-13). An object carries the facts in its ``metadata``, a dict
+    at its top level — as the step payload does. A success, any other failure (a
+    provider's 429 included) or a wait that cannot be waited (zero would loop at
+    once) is None.
+
+    Args:
+        result: Whatever the tool or the step returned.
+
+    Returns:
+        The seconds until the window frees a slot, or None.
+    """
+    if explicit_success(result):
+        return None
+    facts = result if isinstance(result, dict) else _attribute(result, FIELD_METADATA)
+    if not isinstance(facts, Mapping) or facts.get(FIELD_REFUSED_BEFORE_RUN) is not True:
+        return None
+    wait = facts.get(FIELD_RETRY_AFTER_SECONDS)
+    if isinstance(wait, bool) or not isinstance(wait, int | float) or wait <= 0:
+        return None
+    return float(wait)
+
+
+def step_words_key(entry: Mapping[str, Any]) -> str:
+    """Where a stored step keeps its words: the reserved key when it carries it, else ``result``.
+
+    A tool that publishes its own ``result`` (an MCP answer, the calculator's value)
+    keeps it as the step's result, and the projection puts the step's words under
+    ``FIELD_STEP_WORDS`` beside it — a reserved internal key, so no tool's own data
+    (a ``message`` field of an answer) is ever read as the step's words. Every other
+    step, and every entry written before the amendment, holds its words under ``result``.
+
+    Args:
+        entry: A step's stored data (``completed_steps[step_id]``), or a loop's aggregate.
+
+    Returns:
+        ``FIELD_STEP_WORDS`` or ``FIELD_RESULT``.
+    """
+    return FIELD_STEP_WORDS if FIELD_STEP_WORDS in entry else FIELD_RESULT
+
+
+def step_words(entry: Mapping[str, Any]) -> Any:
+    """A stored step's words — a sentence, or one per item for a loop's aggregate.
+
+    Args:
+        entry: A step's stored data, or a loop's aggregate.
+
+    Returns:
+        The value under :func:`step_words_key`, None when the entry has none.
+    """
+    return entry.get(step_words_key(entry))

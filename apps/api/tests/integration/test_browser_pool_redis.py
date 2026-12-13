@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
@@ -20,7 +20,7 @@ from src.core.browser_scope import BrowserScope
 from src.core.config import settings
 from src.core.constants import REDIS_KEY_BROWSER_POOL_REGISTRY
 from src.domains.agents.context.runtime_context import LiaRuntimeContext, derive_sub_agent_context
-from src.domains.agents.tools.browser_tools import _get_session
+from src.domains.agents.tools.browser_tool_support import get_browser_session
 from src.infrastructure.browser import coordination
 from src.infrastructure.browser import pool as module
 from src.infrastructure.browser.errors import BrowserRefusal, BrowserRefusalReason
@@ -58,21 +58,55 @@ class _Namespace:
     async def delete(self, *keys: str) -> Any:
         return await self.client.delete(*(self._key(key) for key in keys))
 
+    async def hkeys(self, key: str) -> list[str]:
+        return await self.client.hkeys(self._key(key))
+
     async def eval(self, script: str, count: int, *args: Any) -> Any:
         keys = [self._key(key) for key in args[:count]]
         return await self.client.eval(script, count, *keys, *args[count:])
 
 
+def _context(**overrides: Any) -> AsyncMock:
+    """A browser context whose synchronous Playwright methods stay synchronous."""
+    context = AsyncMock(**overrides)
+    context.set_default_timeout = MagicMock()
+    context.set_default_navigation_timeout = MagicMock()
+    return context
+
+
 class _Session:
     is_busy = False
 
-    def __init__(self, *, scope: BrowserScope, context: Any, security: Any) -> None:
+    def __init__(self, *, scope: BrowserScope, context: Any, security: Any, guard: Any) -> None:
         self.scope = scope
         self.user_id = str(scope.owner_id)
         self.context = context
         self.last_activity = time.monotonic()
         self.navigation_count = 0
         self.navigations: list[str] = []
+        self.page: Any = None
+        self.lost = False
+        self.context_lost = False
+        self.awaiting_until = 0.0
+        self.adopted_url: str | None = None
+        self.websocket_guards = 0
+        self.task_lock = asyncio.Lock()
+        self.action_lock = asyncio.Lock()
+
+    @property
+    def quiet_since(self) -> float:
+        # As the session reads it (ActGate): its last act, or a wait for its person until it ends.
+        return max(self.last_activity, self.awaiting_until)
+
+    def adopt_pages(self, current_url: str | None) -> None:
+        self.adopted_url = current_url
+
+    async def guard_websockets(self) -> None:
+        self.websocket_guards += 1
+
+    async def detach(self) -> None:
+        # As the session lets a context go another worker took: marked lost, never closed.
+        self.lost = True
 
     async def navigate(self, url: str) -> None:
         self.navigations.append(url)
@@ -105,9 +139,11 @@ async def world(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[_World]:
     for index, pool in enumerate(pools):
         pool._pid = index + 1000
         pool._healthy = True
-        context = AsyncMock()
+        context = _context()
         pool._browser = AsyncMock()
         pool._browser.new_context.return_value = context
+        pool._browser.is_connected = MagicMock(return_value=True)  # synchronous in Playwright
+        pool._browser.version = "156.0.8078.114"  # a string property in Playwright
     try:
         yield _World(namespace, pools)
     finally:
@@ -299,11 +335,15 @@ async def test_hostile_page_metadata_stays_bounded_without_recovering_a_cut_url(
     assert len(recovered.navigations) == 0
 
 
-async def test_each_worker_retires_its_own_idle_context_and_joins_maintenance(
+async def test_each_worker_retires_its_idle_context_then_stops_its_unused_browser(
     world: _World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The maintenance retires idle contexts, then the browser nobody uses (ADR-059 (e))."""
     monkeypatch.setattr(module, "BROWSER_SESSION_MAINTENANCE_INTERVAL_SECONDS", 0.01)
+    monkeypatch.setattr(settings, "browser_idle_shutdown_seconds", 0)
     pool = world.pools[1]
+    browser = pool._browser
+    assert browser is not None
     user = browser_scope()
     session = await pool.acquire_session(user)
     maintenance = pool._maintenance_task
@@ -316,6 +356,8 @@ async def test_each_worker_retires_its_own_idle_context_and_joins_maintenance(
     assert user not in pool._session_info
     session.context.close.assert_awaited_once()
     assert pool._maintenance_task is None
+    assert pool._browser is None
+    browser.close.assert_awaited_once()
 
 
 async def test_a_superseded_context_is_retired_without_erasing_the_new_owner(world: _World) -> None:
@@ -327,7 +369,10 @@ async def test_a_superseded_context_is_retired_without_erasing_the_new_owner(wor
 
     await first.cleanup_expired()
 
-    old.context.close.assert_awaited_once()
+    # Another worker's record names it: that worker may drive this very page (ADR-059 (i)),
+    # so the session is let go — lost here — and its context never closed under that worker.
+    assert old.lost
+    old.context.close.assert_not_awaited()
     assert user not in first._sessions
     recovered = await third.acquire_session(user)
     assert recovered.navigations == ["https://current.example/page"]
@@ -445,7 +490,7 @@ async def test_two_discussions_get_distinct_browser_contexts_and_child_reuses_ro
     monkeypatch.setattr(settings, "browser_max_concurrent_sessions", 3)
     pool = world.pools[0]
     monkeypatch.setattr(module, "get_browser_pool", AsyncMock(return_value=pool))
-    pool._browser.new_context.side_effect = [AsyncMock(), AsyncMock()]
+    pool._browser.new_context.side_effect = [_context(), _context()]
     owner, runtime_a, runtime_b = uuid4(), uuid4(), uuid4()
     context_a = LiaRuntimeContext(
         user_id=owner,
@@ -461,9 +506,9 @@ async def test_two_discussions_get_distinct_browser_contexts_and_child_reuses_ro
         runtime_id=runtime_b,
         conversation_revision=1,
     )
-    _, first = await _get_session(make_tool_runtime(context=context_a), str(owner))
-    _, second = await _get_session(make_tool_runtime(context=context_b), str(owner))
-    _, child = await _get_session(
+    _, first = await get_browser_session(make_tool_runtime(context=context_a), str(owner))
+    _, second = await get_browser_session(make_tool_runtime(context=context_b), str(owner))
+    _, child = await get_browser_session(
         make_tool_runtime(context=derive_sub_agent_context(context_a, thread_id="browser-child")),
         str(owner),
     )
@@ -481,7 +526,7 @@ async def test_browser_without_declared_runtime_cannot_fall_back_to_account_sess
     monkeypatch.setattr(module, "get_browser_pool", AsyncMock(return_value=pool))
     context = LiaRuntimeContext(user_id=uuid4(), thread_id="unknown", conversation_id="unknown")
     with pytest.raises(BrowserRefusal):
-        await _get_session(make_tool_runtime(context=context), str(context.user_id))
+        await get_browser_session(make_tool_runtime(context=context), str(context.user_id))
     pool._browser.new_context.assert_not_awaited()
 
 
@@ -585,8 +630,8 @@ async def test_account_retirement_attempts_every_context_even_after_one_closer_f
     monkeypatch.setattr(settings, "browser_max_concurrent_sessions", 2)
     pool = world.pools[0]
     monkeypatch.setattr(module, "_browser_pool", pool)
-    first_context = AsyncMock(close=AsyncMock(side_effect=OSError("closed pipe")))
-    second_context = AsyncMock()
+    first_context = _context(close=AsyncMock(side_effect=OSError("closed pipe")))
+    second_context = _context()
     pool._browser.new_context.side_effect = [first_context, second_context]
     owner = uuid4()
     await pool.acquire_session(BrowserScope(owner, uuid4()))
@@ -601,3 +646,52 @@ async def test_account_retirement_attempts_every_context_even_after_one_closer_f
         await world.namespace.client.hlen(world.namespace.prefix + REDIS_KEY_BROWSER_POOL_REGISTRY)
         == 0
     )
+
+
+def _owned_by(scope: BrowserScope) -> BrowserSessionInfo:
+    return BrowserSessionInfo(
+        session_id=uuid4().hex,
+        user_id=str(scope.owner_id),
+        runtime_id=scope.runtime_id,
+        created_at=datetime.now(UTC),
+        current_url=None,
+        page_title=None,
+        worker_pid=1,
+        navigation_count=0,
+    )
+
+
+async def test_a_full_registry_yields_the_record_quiet_past_the_grace(
+    world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR-059 amendment 2026-12-06 (e): an idle session yields its place."""
+    monkeypatch.setattr(settings, "browser_session_yield_after_seconds", 1)
+    first, second = browser_scope(), browser_scope()
+    first_info, second_info = _owned_by(first), _owned_by(second)
+    assert await coordination.reserve(first, first_info) is None
+    await asyncio.sleep(1.1)
+    # A worker's maintenance keeps the record alive; it does not make it active.
+    assert await coordination.renew(first, first_info.session_id) is True
+
+    assert await coordination.reserve(second, second_info) is None
+
+    assert await coordination.renew(first, first_info.session_id) is False
+    assert await coordination.renew(second, second_info.session_id) is True
+
+
+async def test_a_record_active_within_the_grace_keeps_its_place(
+    world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "browser_session_yield_after_seconds", 1)
+    first, second = browser_scope(), browser_scope()
+    first_info = _owned_by(first)
+    assert await coordination.reserve(first, first_info) is None
+    await asyncio.sleep(1.1)
+    # A tool call (or a task's lease) stamps the session's activity.
+    assert await coordination.renew(first, first_info.session_id, active=True) is True
+
+    with pytest.raises(BrowserRefusal) as refused:
+        await coordination.reserve(second, _owned_by(second))
+
+    assert refused.value.reason is BrowserRefusalReason.CAPACITY
+    assert await coordination.renew(first, first_info.session_id) is True

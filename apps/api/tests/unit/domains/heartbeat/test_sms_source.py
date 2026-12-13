@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from src.domains.heartbeat.schemas import HeartbeatContext, HeartbeatDecision
+from src.domains.heartbeat.schemas import HeartbeatContext, HeartbeatDecision, HeartbeatOutcome
 from src.domains.heartbeat.source_policy import is_source_enabled
 from src.domains.sms.summary import SmsExcerpt, SmsSignal
 
@@ -133,6 +133,7 @@ async def test_withdrawal_during_decision_discards_the_draft_but_keeps_paid_toke
         context, "fr", user_id=context.sms.owner
     )
     assert decision.action == "skip" and decision.message_draft is None
+    assert decision.outcome is HeartbeatOutcome.SOURCE_WITHDRAWN
     assert (spent_in, spent_out) == (37, 11)
 
 
@@ -149,6 +150,7 @@ async def test_no_provider_is_called_if_source_withdrawal_precedes_decision(monk
         HeartbeatContext(sms=source), "fr", user_id=source.owner
     )
     assert result[0].action == "skip" and result[1:5] == (0, 0, 0, 0)
+    assert result[0].outcome is HeartbeatOutcome.SOURCE_WITHDRAWN
     model.assert_not_called()
 
 

@@ -29,6 +29,7 @@ CALENDAR_ID_DESCRIPTION: Final = "Its calendar, when it is not the primary one."
 
 respond_to_event_catalogue_manifest = ToolManifest(
     name="respond_to_event_tool",
+    result_class="CalendarEvent",
     agent="event_agent",
     description=(
         "**Tool: respond_to_event_tool** - Answer an invitation in the person's name (Google, "

@@ -97,6 +97,46 @@ def test_value_exactly_on_the_bound_is_untouched():
     assert _clamp({"max_results": 10}, _manifest(_bounded(maximum=10))) == {"max_results": 10}
 
 
+def test_a_personal_mcp_tools_bound_is_repaired_from_the_turns_manifests():
+    """The catalogue publishes it (``"max": 50``): the global registry does not know the
+    tool, the turn does (``planner_parameter_bounds_skipped`` on dev, 2026-12-12)."""
+    from dataclasses import replace
+
+    from src.core.context import request_tool_manifests_ctx
+    from src.domains.agents.registry.manifest_resolution import TURN_MANIFESTS
+
+    personal = replace(
+        _manifest(_bounded("maxResults", minimum=1, maximum=50)),
+        name="mcp_user_abcd1234_SEARCH_VIDEOS",
+    )
+    token = request_tool_manifests_ctx.set([personal])
+    try:
+        clamped = clamp_parameters_to_manifest(
+            "mcp_user_abcd1234_SEARCH_VIDEOS", {"maxResults": 100}, TURN_MANIFESTS
+        )
+    finally:
+        request_tool_manifests_ctx.reset(token)
+
+    assert clamped == {"maxResults": 50}
+
+
+def test_the_planner_reads_the_bounds_of_the_turn():
+    """The production door: the plan builder hands the turn's manifests, not the registry's."""
+    import ast
+    import inspect
+
+    from src.domains.agents.services import smart_planner_service
+
+    calls = [
+        node
+        for node in ast.walk(ast.parse(inspect.getsource(smart_planner_service)))
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "id", None) == "clamp_parameters_to_manifest"
+    ]
+
+    assert calls and all(ast.unparse(call.args[2]) == "TURN_MANIFESTS" for call in calls)
+
+
 def test_the_input_mapping_is_never_mutated():
     """The caller keeps the raw LLM output; a copy is returned."""
     original = {"max_results": 20}

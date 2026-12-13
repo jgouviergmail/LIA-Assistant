@@ -62,16 +62,12 @@ const mutate = {
   removeAll: mutateSpy(),
   importFile: mutateSpy(),
 };
-const ORDER = [
-  mutate.create,
-  mutate.remove,
-  mutate.update,
-  mutate.removeAll,
-  mutate.importFile,
-];
+const ORDER = [mutate.create, mutate.remove, mutate.update, mutate.removeAll, mutate.importFile];
 
 const setData = setDataSpy<MemoryListResponse>();
 const refetchVerified = vi.fn().mockResolvedValue(true);
+/** What a re-read in place goes through (`useApplicationAccountQuery.refetch`). */
+const refetchOutcome = vi.fn().mockResolvedValue('accepted');
 
 function cache(over: Partial<MemoryListResponse> = {}): MemoryListResponse {
   return {
@@ -96,7 +92,7 @@ function setupWith(data: MemoryListResponse | undefined) {
       if (collection && observedData !== undefined) notify?.(observedData);
     }, [collection, observedData, notify]);
     return collection
-      ? queryResult<MemoryListResponse>({ data, setData, refetchVerified })
+      ? queryResult<MemoryListResponse>({ data, setData, refetchVerified, refetchOutcome })
       : dataQuery({ categories: [{ category: 'preference', count: 1, label: 'Préférences' }] });
   });
   return renderHook(() => useMemories());
@@ -164,16 +160,6 @@ describe('useMemories — reading', () => {
     const { result } = setupWith(undefined);
 
     expect(result.current.limits).toBeUndefined();
-  });
-
-  it('asks for a single category once one is selected', () => {
-    const { result } = setup();
-    expect(useApiQuery).toHaveBeenCalledWith('/memories', expect.anything());
-
-    act(() => result.current.setCategoryFilter('event'));
-
-    expect(useApiQuery).toHaveBeenCalledWith('/memories?category=event', expect.anything());
-    expect(result.current.categoryFilter).toBe('event');
   });
 });
 
@@ -368,6 +354,139 @@ describe('useMemories — wiping everything', () => {
     expect(next?.items.map(m => m.id)).toEqual(['m2']);
     expect(next?.total).toBe(1);
     expect(next?.by_category).toEqual({ event: 1 });
+  });
+});
+
+describe('useMemories — the exact counts of the set (ADR-185)', () => {
+  /** A page of one memory read from a set of 250: nothing here may be recounted from it. */
+  const cutPage = (over: Partial<MemoryListResponse> = {}) =>
+    cache({
+      total: 250,
+      by_category: { preference: 200, event: 50 },
+      parts: { directives: 10, lasting: 40, passing: 200 },
+      ...over,
+    });
+
+  it('moves the counts by the memory deleted, never recounting a page shorter than the set', async () => {
+    const { result } = setup(cutPage());
+
+    await act(async () => {
+      await result.current.deleteMemory('m1');
+    });
+
+    const next = applyUpdater(cutPage());
+    expect(next?.total).toBe(249);
+    expect(next?.by_category).toEqual({ preference: 199, event: 50 });
+    expect(next?.parts).toEqual({ directives: 10, lasting: 40, passing: 199 });
+  });
+
+  it('reads the list again after a deletion when the page was shorter than the set', async () => {
+    // The deletion frees room on the page for a memory only the API can name.
+    const { result } = setup(cutPage());
+
+    await act(async () => {
+      await result.current.deleteMemory('m1');
+    });
+
+    expect(refetchOutcome).toHaveBeenCalledOnce();
+  });
+
+  it('reads nothing again after a deletion when the page held the whole set', async () => {
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.deleteMemory('m1');
+    });
+
+    expect(refetchOutcome).not.toHaveBeenCalled();
+  });
+
+  it('counts a new memory in the part it stands in', async () => {
+    mutate.create.mockResolvedValue(memory({ id: 'm2', category: 'event', pinned: true }));
+    const { result } = setup(cutPage());
+
+    await act(async () => {
+      await result.current.createMemory({ content: 'A wedding in June', category: 'event' });
+    });
+
+    const next = applyUpdater(cutPage());
+    expect(next?.total).toBe(251);
+    expect(next?.by_category).toEqual({ preference: 200, event: 51 });
+    expect(next?.parts).toEqual({ directives: 10, lasting: 41, passing: 200 });
+  });
+
+  it('follows a fact from one lifetime to the other when its pin changes', async () => {
+    const { result } = setup(cutPage());
+
+    await act(async () => {
+      await result.current.togglePin('m1', true);
+    });
+
+    const next = applyUpdater(cutPage());
+    expect(next?.parts).toEqual({ directives: 10, lasting: 41, passing: 199 });
+    expect(next?.total).toBe(250);
+  });
+
+  it('follows a fact that becomes a rule, with the pin the API says a rule keeps', async () => {
+    mutate.update.mockResolvedValue({ pinned: true });
+    const { result } = setup(cutPage());
+
+    await act(async () => {
+      await result.current.updateMemory('m1', { category: 'procedural' });
+    });
+
+    const next = applyUpdater(cutPage());
+    expect(next?.parts).toEqual({ directives: 11, lasting: 40, passing: 199 });
+    expect(next?.by_category).toEqual({ preference: 199, event: 50, procedural: 1 });
+    expect(next?.items[0]).toMatchObject({ category: 'procedural', pinned: true });
+  });
+
+  it('keeps what lasts at its exact size when the passing facts are wiped', async () => {
+    const { result } = setup(cutPage());
+
+    await act(async () => {
+      await result.current.deleteAllMemories(true);
+    });
+
+    const next = applyUpdater(cutPage({ items: [memory(), memory({ id: 'm2', pinned: true })] }));
+    expect(next?.items.map(m => m.id)).toEqual(['m2']);
+    expect(next?.parts).toEqual({ directives: 10, lasting: 40, passing: 0 });
+    // The sizes the API had stated, not the single row the page listed.
+    expect(next?.total).toBe(50);
+    expect(refetchOutcome).toHaveBeenCalledOnce();
+  });
+
+  it('leaves every part empty once everything is wiped', async () => {
+    const { result } = setup(cutPage());
+
+    await act(async () => {
+      await result.current.deleteAllMemories();
+    });
+
+    expect(applyUpdater(cutPage())).toMatchObject({
+      items: [],
+      total: 0,
+      by_category: {},
+      parts: { directives: 0, lasting: 0, passing: 0 },
+    });
+  });
+
+  it('states no part size an older API did not send, whatever changes', async () => {
+    const { result } = setup();
+    expect(result.current.parts).toBeUndefined();
+
+    await act(async () => {
+      await result.current.togglePin('m1', true);
+    });
+
+    expect(applyUpdater(cache())?.parts).toBeUndefined();
+  });
+
+  it('hands over the part sizes the API stated', () => {
+    const { result } = setup(cutPage());
+
+    expect(result.current.parts).toEqual({ directives: 10, lasting: 40, passing: 200 });
+    expect(result.current.total).toBe(250);
   });
 });
 

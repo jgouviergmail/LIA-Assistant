@@ -54,7 +54,8 @@ def test_recompute_preview_and_editor_describe_evaluation_not_a_forecast(languag
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_habit_recompute_note"] in preview and scope.timezone in preview
+    # Whether learning is on, and the zone the days are read in.
+    assert labels["application_field_habits_enabled"] in preview and scope.timezone in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "recompute now")
     assert json.loads(prompt[1]["content"])["intent"] == {"scope": "current_account"}
     assert "habits_enabled" not in prompt[1]["content"]

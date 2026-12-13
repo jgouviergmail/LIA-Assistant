@@ -160,12 +160,3 @@ class TestTheFlagsThisGuardMakesIrrelevant:
             "get_peer_tasks_tool",
         ):
             assert by_name.get(reader) == "read", reader
-
-    def test_the_unregistered_browser_subtools_are_declared_too(
-        self, declarations: list[tuple[str, str, str | None, str | None, str]]
-    ) -> None:
-        """Declared in source, never registered — the runtime guard cannot see them."""
-        by_name = {name: policy for _, name, _, policy, _ in declarations}
-        assert by_name.get("browser_snapshot_tool") == "read"
-        for actor in ("browser_click_tool", "browser_fill_tool", "browser_press_key_tool"):
-            assert by_name.get(actor) == "reversible", actor

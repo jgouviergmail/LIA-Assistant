@@ -65,6 +65,15 @@ The [draft contract](../../apps/api/src/domains/agents/application/draft_models.
 binds command/actor/operation, schema version/fingerprint, canonical intent,
 before/after values, expected digest and expiry. Execution validates that exact
 approved content against the persisted command and current declaration.
+
+What the person approves is read on the card its operation declares
+([ADR-410](../architecture/ADR-410-Every-Application-Operation-Declares-Its-Card.md),
+[`application/cards/`](../../apps/api/src/domains/agents/application/cards/)): the facts in the
+screens' own words, a short note for what no row shows, the approval's validity as its foot —
+never the envelope itself. The boot refuses an operation that can ask with no card
+([`completeness.py`](../../apps/api/src/domains/agents/application/cards/completeness.py)); the
+result is the same card closed by its outcome, with what a successful act returned as its view
+declares it.
 The [availability guard](../../apps/api/src/domains/agents/application/availability.py)
 reads the persisted platform capability rather than an outage-tolerant default.
 An operator switch or authority failure cannot be bypassed by a cached draft.

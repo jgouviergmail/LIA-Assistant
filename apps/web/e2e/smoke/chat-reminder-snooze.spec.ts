@@ -14,7 +14,7 @@ import path from 'node:path';
 import type { Locator } from '@playwright/test';
 
 import { test, expect, type MockRoute } from '../fixtures';
-import { loadedChatRoutes } from '../fixtures/chat';
+import { loadedChatRoutes, revealAnswerActions } from '../fixtures/chat';
 import { scanPage } from '../a11y/scan';
 import { expectNoOverflow } from './overflow-report';
 
@@ -107,11 +107,11 @@ function routes(snoozableUntil: string, seen: Seen): MockRoute[] {
   ];
 }
 
-/** Vertical centres within a pixel: the same row, not a line below or a margin off. */
-async function expectCentredOn(item: Locator, reference: Locator): Promise<void> {
+/** Heights within a pixel: one family of chips under the bubble. */
+async function expectSameHeight(item: Locator, reference: Locator): Promise<void> {
   const [box, ref] = await Promise.all([item.boundingBox(), reference.boundingBox()]);
   if (!box || !ref) throw new Error('Missing layout box');
-  expect(Math.abs(box.y + box.height / 2 - (ref.y + ref.height / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.height - ref.height)).toBeLessThanOrEqual(1);
 }
 
 /** Right edges within a pixel: the group ends where its row ends. */
@@ -148,14 +148,14 @@ test.describe('a reminder that rang, from its bubble', () => {
       ).toBeVisible();
       await expect(row.getByRole('button', { name: copy('reminders.firing.stop') })).toBeVisible();
       await expectNoOverflow(page, `reminder snooze row ${width}`);
-      // One row with the bubble's icons: the delays are centred on them, and
-      // pushed to the row's right end on a desktop (owner request 2026-11-16).
+      // In the row that stays in sight, at its right end on a desktop (owner request
+      // 2026-11-16), drawn at the height of the bubble's icons — which fold apart until
+      // the bubble is hovered or selected (owner request 2026-12-12).
       const actions = row.locator('xpath=..');
-      const icon = actions.getByRole('button', { name: copy('chat.message.copy') });
-      if (width >= 1024) {
-        await expectCentredOn(short, icon);
-        await expectAtRightEnd(row, actions);
-      }
+      const bubble = await revealAnswerActions(page, 'C’est l’heure d’arroser les plantes.');
+      const icon = bubble.getByRole('button', { name: copy('chat.message.copy') });
+      await expectSameHeight(short, icon);
+      if (width >= 1024) await expectAtRightEnd(row, actions);
       const accessibility = await scanPage(page, testInfo, `chat-reminder-snooze-${width}`);
       expect(accessibility.blocking, accessibility.summary).toHaveLength(0);
 
@@ -169,11 +169,8 @@ test.describe('a reminder that rang, from its bubble', () => {
         copy('reminders.firing.snoozed').split('{{when}}')[0].trim()
       );
       await expect(verdict).toBeFocused();
-      // The verdict takes the delays' place in the same row, centred on the icons.
-      if (width >= 1024) {
-        await expectCentredOn(verdict, icon);
-        await expectAtRightEnd(row, actions);
-      }
+      // The verdict takes the delays' place in the same row, at its right end on a desktop.
+      if (width >= 1024) await expectAtRightEnd(row, actions);
       await expect(short).toHaveCount(0);
       // « Stop » stays: the series has a future of its own.
       await expect(row.getByRole('button', { name: copy('reminders.firing.stop') })).toBeVisible();

@@ -642,3 +642,41 @@ et le condensé (`agents/emails/digest.py`, avant sa pagination). Le texte que l
 tout lecteur qui suit un lien, restent inchangés. La substitution est linéaire (un motif sans
 retour arrière, prouvé sur 50 000 ouvrants, ADR-326). Preuves : `test_html_text.py` (`link_hosts`),
 `test_digest.py::TestTheBodyIsReadForItsWords`, `test_sort.py`.
+
+## Amendement 2026-12-07 — `in:anywhere` lit tous les dossiers d'Outlook
+
+**Constat.** Rejeu réel du 2026-12-06 (transférer le courriel d'un contact, boîte Outlook) : le
+planificateur, à qui le manifeste et le prompt apprennent `in:anywhere` pour retrouver un message
+archivé, l'a écrit ; la traduction Graph le lisait comme un dossier de la personne nommé
+« anywhere », que le client cherchait parmi les dossiers de la boîte. `MailFolderNotFoundError` :
+la recherche répondait NOT_FOUND et le transfert s'arrêtait.
+
+**Décision.**
+
+- **`in:anywhere` lit tous les dossiers** : `/me/messages`, que Microsoft documente comme tous
+  les messages de la boîte, Éléments supprimés compris, et où `$search` s'applique comme sur un
+  dossier (`GraphMailQuery.reads_whole_mailbox`).
+- **Un dossier exclu est écarté page par page.** KQL ne connaît pas de dossier et un `$search` ne
+  se combine avec aucun `$filter` : un dossier que la requête exclut — le `-in:trash` que l'outil
+  ajoute à toute recherche — est trouvé par son id (un dossier connu par son rôle, lu à
+  `/me/mailFolders/{rôle}`, absent = rien à écarter ; un dossier de la personne par son nom, tous
+  ceux de ce nom), et ses messages sont écartés par leur `parentFolderId`
+  (`GraphMailQuery.outside`). Le compte écarté est publié (`set_aside_on_page`), comme pour toute
+  condition vérifiée sur la page.
+- **Un dossier exclu qu'une liste de dossiers coupée n'a pas vu est refusé**
+  (`MailFolderNotFoundError`, `complete=False`) : il pourrait contenir le courriel même exclu.
+- Exclure la boîte de réception de tous les dossiers est une question servie, pas un dossier
+  exclu qu'on lirait.
+
+**Non traité, dit.**
+
+- iCloud (IMAP) lit toujours la boîte de réception pour `in:anywhere`, avec un journal de
+  débogage seulement : IMAP ne cherche que dans un dossier à la fois, et parcourir tous les
+  dossiers est un choix de coût à arbitrer.
+- Sans portée, une recherche lit la boîte de réception sur Outlook et iCloud, tout le courrier
+  sauf envoyés, brouillons et corbeille sur Gmail : c'est pourquoi le prompt apprend `in:anywhere`.
+
+**Preuves.** `normalizers/test_graph_mail_query.py::TestAnywhere`,
+`test_mail_folders.py::TestOutlookReadsTheWholeMailbox` (faux Graph : dossier connu par son rôle,
+dossier de la personne par son nom, dossier absent, liste coupée, liste d'identifiants). Aucune
+preuve sur une vraie boîte Outlook (accord du propriétaire requis).

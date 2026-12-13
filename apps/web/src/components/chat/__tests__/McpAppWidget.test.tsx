@@ -7,11 +7,24 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, act } from '@testing-library/react';
+import { render, fireEvent, act, screen, waitFor } from '@testing-library/react';
 
 import { McpAppWidget } from '../McpAppWidget';
 import { WIDGET_FRAME_PATH } from '@/lib/csp';
+import type { McpAppReadResourceAnswer } from '@/lib/api/mcp-apps';
 import type { McpAppRegistryPayload } from '@/types/mcp-apps';
+
+const { mcpAppReadResource } = vi.hoisted(() => ({
+  mcpAppReadResource:
+    vi.fn<
+      (
+        target: Pick<McpAppRegistryPayload, 'server_source' | 'server_id' | 'server_key'>,
+        uri: string,
+        signal?: AbortSignal
+      ) => Promise<McpAppReadResourceAnswer>
+    >(),
+}));
+vi.mock('@/lib/api/mcp-apps', () => ({ mcpAppReadResource }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -34,9 +47,24 @@ const PAYLOAD: McpAppRegistryPayload = {
   tool_arguments: {},
 };
 
+/** A reopened message whose page was left to its server (`html_deferred`). */
+const DEFERRED: McpAppRegistryPayload = {
+  ...PAYLOAD,
+  server_id: 'srv-9',
+  server_key: '',
+  server_source: 'user',
+  resource_uri: 'ui://widget/trails_search_map.html',
+  html_content: '',
+  html_deferred: true,
+};
+const DEFERRED_ITEM = { type: 'MCP_APP', payload: DEFERRED };
+const ITEMS: Record<string, { type: string; payload: McpAppRegistryPayload }> = {
+  'reg-1': { type: 'MCP_APP', payload: PAYLOAD },
+  'reg-deferred': DEFERRED_ITEM,
+};
+
 vi.mock('@/lib/registry-context', () => ({
-  useRegistryItem: (id: string) =>
-    id === 'reg-1' ? { type: 'MCP_APP', payload: PAYLOAD } : undefined,
+  useRegistryItem: (id: string) => ITEMS[id],
 }));
 
 describe('McpAppWidget (airlock rendering)', () => {
@@ -78,6 +106,90 @@ describe('McpAppWidget (airlock rendering)', () => {
     const { container } = render(<McpAppWidget registryId="unknown" />);
     expect(container.querySelector('iframe')).toBeNull();
     expect(container.querySelector('.lia-mcp-app__placeholder')).not.toBeNull();
+  });
+});
+
+describe('McpAppWidget (a page left to its server)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('reads the page from its server once, then delivers it to the shell', async () => {
+    mcpAppReadResource.mockResolvedValue({
+      success: true,
+      content: '<html>map</html>',
+      mime_type: 'text/html;profile=mcp-app',
+    });
+
+    const { container } = render(<McpAppWidget registryId="reg-deferred" />);
+
+    // While the page is read, the widget says so and no frame runs an empty page.
+    expect(screen.getByRole('status')).toHaveTextContent('mcp_apps.loading');
+    expect(container.querySelector('iframe')).toBeNull();
+
+    const iframe = await waitFor(() => {
+      const frame = container.querySelector('iframe');
+      expect(frame).not.toBeNull();
+      return frame!;
+    });
+    expect(mcpAppReadResource).toHaveBeenCalledOnce();
+    expect(mcpAppReadResource.mock.calls[0]?.[0]).toMatchObject({
+      server_source: 'user',
+      server_id: 'srv-9',
+    });
+    expect(mcpAppReadResource.mock.calls[0]?.[1]).toBe('ui://widget/trails_search_map.html');
+
+    const postMessage = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', { value: { postMessage }, configurable: true });
+    fireEvent.load(iframe);
+    expect(postMessage).toHaveBeenCalledWith(
+      { type: 'lia:widget-html', html: '<html>map</html>' },
+      '*'
+    );
+
+    // The bridge receives the payload WITH its page, the same object on every render.
+    const bridged = vi.mocked(useMcpAppBridge).mock.calls.map(call => call[1]);
+    expect(bridged.at(-1)?.html_content).toBe('<html>map</html>');
+    expect(new Set(bridged).size).toBe(1);
+  });
+
+  it('says the widget is unavailable when its server refuses the page', async () => {
+    mcpAppReadResource.mockResolvedValue({ success: false, error: 'HTTP 403: Forbidden' });
+
+    const { container } = render(<McpAppWidget registryId="reg-deferred" />);
+
+    await waitFor(() => expect(container.textContent).toContain('mcp_apps.error'));
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(useMcpAppBridge).not.toHaveBeenCalled();
+  });
+
+  it('says the widget is unavailable when the read itself fails', async () => {
+    mcpAppReadResource.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const { container } = render(<McpAppWidget registryId="reg-deferred" />);
+
+    await waitFor(() => expect(container.textContent).toContain('mcp_apps.error'));
+    expect(container.querySelector('iframe')).toBeNull();
+  });
+
+  it('abandons a read the widget no longer waits for', async () => {
+    let signal: AbortSignal | undefined;
+    mcpAppReadResource.mockImplementation((_target, _uri, received) => {
+      signal = received;
+      return new Promise(() => {});
+    });
+
+    const { unmount } = render(<McpAppWidget registryId="reg-deferred" />);
+    await waitFor(() => expect(mcpAppReadResource).toHaveBeenCalledOnce());
+    unmount();
+
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('never reads a page the message kept', () => {
+    render(<McpAppWidget registryId="reg-1" />);
+
+    expect(mcpAppReadResource).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,6 @@
 """Repair, validate and prepare maintenance actions, then apply them without provider calls."""
 
+from collections.abc import Mapping
 from enum import Enum
 from typing import Any, Literal, cast
 from uuid import UUID
@@ -10,6 +11,12 @@ from src.domains.journals.consolidation_output import (
     changed_entry_ids,
 )
 from src.domains.journals.models import JournalEntry, JournalEntryLevel
+from src.domains.journals.recurrence import (
+    NOTHING_CITED,
+    CitedExchange,
+    recurrence_event_key,
+    recurrence_refusal,
+)
 from src.domains.journals.service import JournalService, prepare_embeddings
 from src.infrastructure.observability.logging import get_logger
 
@@ -67,7 +74,11 @@ def _validate_merge(
 
 
 def _validate_action(
-    action: MaintenanceAction, by_id: dict[str, JournalEntry], changed_ids: set[str], limit: int
+    action: MaintenanceAction,
+    by_id: dict[str, JournalEntry],
+    changed_ids: set[str],
+    limit: int,
+    cited: Mapping[str, CitedExchange],
 ) -> None:
     if action.entry_id is not None and action.entry_id not in by_id:
         raise ValueError("unknown maintenance entry")
@@ -78,6 +89,11 @@ def _validate_action(
     previous = by_id.get(action.entry_id or "")
     _validate_merge(action, previous, by_id)
     _validate_level(action, previous, by_id, changed_ids)
+    if action.recurrence_refs:
+        assert previous is not None  # only an update of a known entry cites one
+        refusal = recurrence_refusal(action.recurrence_refs, previous.created_at, cited)
+        if refusal is not None:
+            raise ValueError(refusal)
 
 
 def _validate_level(
@@ -166,7 +182,11 @@ def _supports_carry(
 
 
 def admit_maintenance(
-    output: MaintenanceOutput, entries: list[JournalEntry], max_entry_chars: int
+    output: MaintenanceOutput,
+    entries: list[JournalEntry],
+    max_entry_chars: int,
+    *,
+    cited: Mapping[str, CitedExchange] = NOTHING_CITED,
 ) -> MaintenanceOutput:
     """Drop the actions this snapshot refuses, one by one; the batch goes on.
 
@@ -181,6 +201,7 @@ def admit_maintenance(
         output: The parsed (and repaired) proposal.
         entries: The snapshot's active entries.
         max_entry_chars: The account's complete-entry limit.
+        cited: The references the pass's history block showed (J7).
 
     Returns:
         ``output`` itself when the snapshot refused nothing, else the admitted copy.
@@ -195,7 +216,7 @@ def admit_maintenance(
     refused: list[dict[str, Any]] = []
     for index, action in zip(_proposal_indices(output), output.actions, strict=True):
         try:
-            _validate_action(action, by_id, changed_ids, max_entry_chars)
+            _validate_action(action, by_id, changed_ids, max_entry_chars, cited)
         except ValueError as exc:
             refused.append({"action_index": index, "reason": str(exc)})
             continue
@@ -225,13 +246,17 @@ def _proposal_indices(output: MaintenanceOutput) -> list[int]:
 
 
 def validate_maintenance(
-    output: MaintenanceOutput, entries: list[JournalEntry], max_entry_chars: int
+    output: MaintenanceOutput,
+    entries: list[JournalEntry],
+    max_entry_chars: int,
+    *,
+    cited: Mapping[str, CitedExchange] = NOTHING_CITED,
 ) -> None:
     """Refuse semantic errors before embedding preparation incurs spend."""
     by_id = {str(entry.id): entry for entry in entries}
     changed_ids = changed_entry_ids(output)
     for action in output.actions:
-        _validate_action(action, by_id, changed_ids, max_entry_chars)
+        _validate_action(action, by_id, changed_ids, max_entry_chars, cited)
 
 
 def _needs_embedding(action: MaintenanceAction, entry: JournalEntry | None) -> bool:
@@ -314,6 +339,29 @@ async def _create(
     return 1
 
 
+async def _record_recurrence(
+    service: JournalService,
+    action: MaintenanceAction,
+    entry: JournalEntry,
+    revision: int,
+    cited: Mapping[str, CitedExchange],
+) -> JournalEntry:
+    """Record one evidence event per exchange cited, on the rule as it stands (J7).
+
+    Each exchange is its own key, so an exchange counts once for a version of the rule,
+    whichever pass cites it again; a recurrence never changes the rule's words, so the
+    revision stays the one the snapshot read.
+    """
+    for ref in action.recurrence_refs:
+        entry = await service.update_entry(
+            entry,
+            evidence_outcome=action.recurrence_outcome,
+            event_key=recurrence_event_key(cited[ref].exchange_id),
+            expected_revision=revision,
+        )
+    return entry
+
+
 async def _update(
     service: JournalService,
     action: MaintenanceAction,
@@ -321,6 +369,7 @@ async def _update(
     embeddings: PreparedEmbeddings,
     revision: int,
     limit: int,
+    cited: Mapping[str, CitedExchange],
 ) -> int:
     fields = (
         "revision",
@@ -331,8 +380,14 @@ async def _update(
         "confidence",
         "level",
         "theme",
+        # A recorded recurrence changes what the rule's confidence rests on.
+        "evidence_count",
+        "contradiction_count",
     )
     before = tuple(getattr(entry, key) for key in fields)
+    if action.recurrence_refs:
+        # The evidence first: the confidence the action asks for is clamped on it.
+        entry = await _record_recurrence(service, action, entry, revision, cited)
     updated = await service.update_entry(
         entry,
         title=action.title,
@@ -359,13 +414,16 @@ async def apply_action(
     *,
     personality_code: str | None,
     limit: int,
+    cited: Mapping[str, CitedExchange] = NOTHING_CITED,
 ) -> int:
     """Return actual mutations, including a checked update that changed nothing."""
     if action.action == "create":
         return await _create(service, action, user_id, embeddings, personality_code, limit)
     entry = by_id[action.entry_id or ""]
     if action.action == "update":
-        return await _update(service, action, entry, embeddings, revisions[str(entry.id)], limit)
+        return await _update(
+            service, action, entry, embeddings, revisions[str(entry.id)], limit, cited
+        )
     if action.action == "delete":
         await service.delete_entry(entry, expected_revision=revisions[str(entry.id)])
         return 1

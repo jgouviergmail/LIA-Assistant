@@ -39,12 +39,14 @@ COUNTRY_DESCRIPTION = (
 TV_VIEW_DESCRIPTION = (
     "live: what airs now, with what follows (`then`); day: a whole TV day (06:00 to "
     "06:00); prime: the first part of the evening; late: its second part; tomorrow: "
-    "tomorrow's whole TV day; grid: a whole day of every channel. Whole channels are kept "
+    "the whole TV day of the person's calendar tomorrow; grid: a whole day of every "
+    "channel. Whole channels are kept "
     "in the guide's order, main ones first, up to the answer's bound. Omitted: the "
     "person's default view."
 )
 TV_DAY_DESCRIPTION = (
-    "The TV day (YYYY-MM-DD) read by day, grid, prime and late; omitted: today. Within "
+    "The TV day (YYYY-MM-DD) read by day, grid, prime and late; omitted: the person's "
+    "calendar today for day and grid, tonight's evening for prime and late. Within "
     f"about {MEDIA_TV_DAY_REACH_DAYS} days either way; a day the guide does not cover is "
     "refused with the days it covers."
 )

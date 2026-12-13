@@ -1,20 +1,26 @@
-"""Project a unique structured event address without geocoding its free label.
+"""Project a unique structured event address, and name the event's place once.
 
 Graph publishes physicalAddress separately from displayName. Calendar providers
 whose contracts supply only a label cannot produce this physical-address leaf.
 An ambiguous or malformed locations list does not nominate its first element.
+
+Where the event takes place is named in ONE text, the same on every calendar
+(``event_place``, ADR-335 amendment 2026-12-06): its label as the person wrote it,
+then the structured address when there is one, each said once (``core.place_text``).
+A free entry naming its city resolves; a link names a meeting, never a place.
 """
 
 from collections.abc import Mapping
 
 from src.core.field_names import FIELD_EVENT_LOCATION_ADDRESS
+from src.core.place_text import names_no_place, place_text
 
 
 def _address_part(value: object) -> str | None:
     """Normalize an optional address component; reject non-text or URL content."""
     if value is None:
         return ""
-    if not isinstance(value, str) or "://" in value or "\x00" in value:
+    if not isinstance(value, str) or names_no_place(value):
         return None
     return value.strip()
 
@@ -64,3 +70,20 @@ def graph_location_fields(event: Mapping[str, object]) -> dict[str, object]:
     if len(addresses) == 1 and None not in addresses:
         fields[FIELD_EVENT_LOCATION_ADDRESS] = next(iter(addresses))
     return fields
+
+
+def event_place(event: Mapping[str, object]) -> str | None:
+    """Name where an event takes place in one text, the same on every calendar.
+
+    Its label as the person wrote it, then the structured address the calendar
+    declared, each said once (``core.place_text``): « Salle Horizon, 3 Place
+    Bellecour ». A label holding a link names a meeting, not a place. Nothing here
+    geocodes: the consumer resolves the text, or says it cannot.
+
+    Args:
+        event: A normalized event, of any calendar.
+
+    Returns:
+        The place, or None when the event names none.
+    """
+    return place_text(event.get("location"), event.get(FIELD_EVENT_LOCATION_ADDRESS))

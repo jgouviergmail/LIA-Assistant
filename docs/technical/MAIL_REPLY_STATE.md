@@ -108,6 +108,17 @@ a mailbox, each with a reason one can check: `SITUATED` (it goes through the doo
 an omission, a stale entry and a declaration the module does not honour: each standing
 names the part of the door its module calls, and no other.
 
+Every lister also declares how it tells which messages the PERSON wrote
+([ADR-412](../architecture/ADR-412-Who-The-Person-Is-And-Which-Side-They-Are-On.md),
+`MailLister.authorship`): a mailbox holds both sides, and a model reading « From: X »
+guessed that X wrote to the person. `ANNOTATED` — each message goes through
+`connectors/mail_authorship.attach_mail_authorship` (the predicate `core/mail_authorship`:
+`DRAFT`, then `SENT`, then the sender's address among the person's own), told by the
+annotation projection as « written by the account owner »; `OWN_PROJECTION`, `SENT_ONLY`,
+`BY_QUERY` or `SHOWN`, each with a reason. The guard holds both ways: the door is called iff
+the declaration says `ANNOTATED`, and the readers by id that hand a model one mail annotate it
+too.
+
 **Adding a surface that lists mail**: call `attach_reply_states` (or `reply_states_of`) while
 the mailbox client is open, on the messages the surface actually shows; declare the module;
 project the state for a model through `core.mail_reply_state` (`reply_state_view`,

@@ -28,6 +28,8 @@ const AVAILABLE: SettingsSearchAvailability = {
   mailAnalysisEnabled: true,
   peersEnabled: true,
   sandboxEgressEnabled: true,
+  externalAccessEnabled: true,
+  browserEnabled: true,
   liveEnabled: true,
   radioEnabled: true,
   mediaEnabled: true,
@@ -122,6 +124,51 @@ describe('SettingsRail', () => {
 
       expect(glyphOf(row)).toHaveClass('text-primary');
       expect(glyphOf(row)).not.toHaveClass(tone.glyph);
+    });
+  });
+
+  /**
+   * Owner request 2026-12-11: the two heading levels of the rail (a tab title, a group
+   * subtitle) were barely visible and barely told apart, so each stands on a low-opacity band
+   * at EVERY width — the desktop rail no longer strips them. The tab keeps the accent band; a
+   * group stands on its own tone, the one its rows' icons wear, in full ink.
+   */
+  describe('heading bands', () => {
+    it('sets every group subtitle on its own tone band, in full ink', () => {
+      renderRail();
+      const groups = buildSettingsShellModel(AVAILABLE).flatMap(tab => tab.groups);
+      expect(groups.length).toBeGreaterThan(0);
+
+      for (const group of groups) {
+        for (const label of screen.getAllByText(`settings.groups.${group.key}`)) {
+          expect(label).toHaveClass(SETTINGS_GROUP_TONES[group.key].band, 'text-foreground');
+          expect(label).not.toHaveClass('lg:bg-transparent');
+          expect(label).not.toHaveClass('text-muted-foreground');
+        }
+      }
+    });
+
+    it('keeps a gap under every group subtitle, so a current first row never merges into it', () => {
+      // The tones are fixed and the current row follows the accent at a 10% tint too: under
+      // every accent some group's band IS the current row's colour (sunset-dark on Security,
+      // slate-dark on Personalization: OKLab distance under 0.004, measured at review), so only
+      // a gap keeps the two shapes apart. Flush, the highlight lost its top edge into the band.
+      renderRail({ activeToken: 'security-auth' });
+      const groups = buildSettingsShellModel(AVAILABLE).flatMap(tab => tab.groups);
+      for (const group of groups) {
+        for (const label of screen.getAllByText(`settings.groups.${group.key}`)) {
+          expect(label).toHaveClass('mb-1');
+        }
+      }
+    });
+
+    it('sets every tab title on the accent band', () => {
+      renderRail();
+      for (const tab of ['preferences', 'features']) {
+        const title = screen.getByText(`settings.tabs.${tab}`);
+        expect(title).toHaveClass('bg-primary/15', 'text-primary', 'rounded-lg');
+        expect(title).not.toHaveClass('lg:bg-transparent');
+      }
     });
   });
 });

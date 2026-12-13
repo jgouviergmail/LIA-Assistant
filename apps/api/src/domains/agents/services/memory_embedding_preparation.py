@@ -36,10 +36,13 @@ async def prepare_memory_embeddings(
             memories = await db.scalars(
                 select(Memory).where(Memory.user_id == actor_id, Memory.id.in_(ids))
             )
+            # Every live memory, pinned or not: a correction reaches a pinned fact and a
+            # directive like any other (ADR-405). Leaving the pinned ones out prepared
+            # no vector for their successor, and the write refused every such correction.
             existing = {
                 str(memory.id): (memory.content, memory.trigger_topic)
                 for memory in memories
-                if not memory.pinned and memory.invalidated_at is None
+                if memory.invalidated_at is None
             }
     keys: set[tuple[str, str]] = set()
     for action in actions:

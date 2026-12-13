@@ -91,16 +91,22 @@ class BehaviorInputs:
     react_expand_iterative: bool | None
     tools: tuple[Mapping[str, Any], ...]
     tool_choices: Mapping[str, StoredToolChoice] = field(default_factory=dict)
+    disabled_tools: frozenset[str] = frozenset()
+    #: False for a platform's server: only its declared reads skip (ADR-413, Q5).
+    declarations_trusted: bool = True
 
 
 def behavior_inputs(
-    server: UserMCPServer, tool_choices: Mapping[str, StoredToolChoice] | None = None
+    server: UserMCPServer,
+    tool_choices: Mapping[str, StoredToolChoice] | None = None,
+    disabled_tools: frozenset[str] | None = None,
 ) -> BehaviorInputs:
     """The stored choices of a server and the tools a run would register.
 
     Args:
         server: The person's server row.
         tool_choices: The tools' own choices, as stored.
+        disabled_tools: The tools the person switched off, as stored.
 
     Returns:
         The inputs; an app-only tool is left out, as a run leaves it out.
@@ -118,6 +124,8 @@ def behavior_inputs(
         react_expand_iterative=server.react_expand_iterative,
         tools=tools,
         tool_choices=tool_choices or {},
+        declarations_trusted=not server.managed_by,
+        disabled_tools=disabled_tools or frozenset(),
     )
 
 
@@ -244,18 +252,65 @@ def describe_server_behavior(inputs: BehaviorInputs, account_value: bool | None)
     """
     confirmation = resolve_server_confirmation(inputs.hitl_required, account_value)
     dedicated = inputs.iterative_mode and dedicated_agents_available()
-    is_app = any(tool.get("app_resource_uri") for tool in inputs.tools)
+    # What a run registers: a switched-off tool is listed below, decides nothing here.
+    offered = [tool for tool in inputs.tools if tool.get("name") not in inputs.disabled_tools]
+    is_app = any(tool.get("app_resource_uri") for tool in offered)
     react_dedicated = dedicated and not react_drives_tools_directly(
         react_expand=effective_react_expand(inputs.react_expand_iterative),
-        has_individuals=bool(inputs.tools),
+        has_individuals=bool(offered),
         is_mcp_app=is_app,
     )
     choices = ServerToolConfirmations(
-        confirmation.always, inputs.tool_choices, confirmation.authorizes_declared_non_destructive
+        confirmation.always,
+        inputs.tool_choices,
+        confirmation.authorizes_declared_non_destructive,
+        declarations_trusted=inputs.declarations_trusted,
     )
     by_default = ServerToolConfirmations(
-        confirmation.always, {}, confirmation.authorizes_declared_non_destructive
+        confirmation.always,
+        {},
+        confirmation.authorizes_declared_non_destructive,
+        declarations_trusted=inputs.declarations_trusted,
     )
+    tools, individuals = _described_tools(inputs, choices, by_default, confirmation)
+    # The run's own predicate decides whether a dedicated agent's task is asked.
+    task_asks = task_requires_confirmation(individuals)
+    pipeline = _mode(ExecutionMode.PIPELINE, dedicated=dedicated, task_asks=task_asks)
+    react = _mode(ExecutionMode.REACT, dedicated=react_dedicated, task_asks=task_asks)
+    return ServerBehavior(
+        confirmation=ServerConfirmationView(always=confirmation.always, source=confirmation.source),
+        pipeline=pipeline,
+        react=react,
+        tools=tools,
+        unattended_refused=_unattended_refused(tools, pipeline, react),
+        notes=_notes(
+            inputs,
+            confirmation,
+            account_value,
+            is_app=is_app,
+            suspended=any(t.suspended for t in tools if t.enabled),
+        ),
+    )
+
+
+def _described_tools(
+    inputs: BehaviorInputs,
+    choices: ServerToolConfirmations,
+    by_default: ServerToolConfirmations,
+    confirmation: ServerConfirmation,
+) -> tuple[list[ToolBehavior], list[ToolManifest]]:
+    """Every tool as the page lists it, and the manifests a run registers.
+
+    Args:
+        inputs: The server's choices and catalogue.
+        choices: The server's confirmations with its tools' own choices.
+        by_default: The same with no tool choice (what each tool would do by default).
+        confirmation: The server's resolved confirmation.
+
+    Returns:
+        The tools (a switched-off one included, so the page can switch it back on) and
+        the manifests of the tools left on (what a run registers).
+    """
     individuals: list[ToolManifest] = []
     tools: list[ToolBehavior] = []
     for tool in inputs.tools:
@@ -267,34 +322,27 @@ def describe_server_behavior(inputs: BehaviorInputs, account_value: bool | None)
             # A tool a run cannot register is absent from the run: absent here too.
             logger.debug("mcp_behavior_tool_skipped", server_id=str(inputs.server_id))
             continue
-        individuals.append(manifest)
+        enabled = tool.get("name") not in inputs.disabled_tools
+        if enabled:
+            individuals.append(manifest)
         tools.append(
-            _tool_behavior(tool, own, requires_confirmation(manifest), default_asks, confirmation)
+            _tool_behavior(
+                tool, own, requires_confirmation(manifest), default_asks, confirmation, enabled
+            )
         )
-    # The run's own predicate decides whether a dedicated agent's task is asked.
-    task_asks = task_requires_confirmation(individuals)
-    pipeline = _mode(ExecutionMode.PIPELINE, dedicated=dedicated, task_asks=task_asks)
-    react = _mode(ExecutionMode.REACT, dedicated=react_dedicated, task_asks=task_asks)
-    return ServerBehavior(
-        confirmation=ServerConfirmationView(always=confirmation.always, source=confirmation.source),
-        pipeline=pipeline,
-        react=react,
-        tools=tools,
-        unattended_refused=[
-            # A routine cannot answer: a dedicated agent's task that asks is refused
-            # whole unless it pre-approved the server; a direct tool, where it asks.
-            t.tool_name
-            for t in tools
-            if t.asks or pipeline.before_task or react.before_task
-        ],
-        notes=_notes(
-            inputs,
-            confirmation,
-            account_value,
-            is_app=is_app,
-            suspended=any(t.suspended for t in tools),
-        ),
-    )
+    return tools, individuals
+
+
+def _unattended_refused(
+    tools: list[ToolBehavior], pipeline: ModeBehavior, react: ModeBehavior
+) -> list[str]:
+    """The tools a routine cannot run, since it cannot answer a question.
+
+    A dedicated agent's task that asks is refused whole unless the routine pre-approved
+    the server; a direct tool, where it asks. A switched-off tool runs nowhere.
+    """
+    task_asks = pipeline.before_task or react.before_task
+    return [tool.tool_name for tool in tools if tool.enabled and (tool.asks or task_asks)]
 
 
 def _tool_behavior(
@@ -303,6 +351,7 @@ def _tool_behavior(
     asks: bool,
     default_asks: bool,
     confirmation: ServerConfirmation,
+    enabled: bool = True,
 ) -> ToolBehavior:
     """One tool's line of the synthesis; its texts are a third party's, kept as text."""
     title, description = tool.get("title"), tool.get("description")
@@ -315,6 +364,7 @@ def _tool_behavior(
         choice=own.choice,
         suspended=own.suspended,
         default_asks=default_asks,
+        enabled=enabled,
     )
 
 
@@ -343,12 +393,17 @@ def questions_lost(
             tool_name=tool.tool_name,
         )
         for tool in before.tools
-        if tool.asks and tool.tool_name not in still
+        # A switched-off tool runs under neither: it never stops being asked about.
+        if tool.enabled and tool.asks and tool.tool_name not in still
     ]
 
 
 def server_preview(
-    stored: BehaviorInputs, account_value: bool | None, request: BehaviorPreviewRequest
+    stored: BehaviorInputs,
+    account_value: bool | None,
+    request: BehaviorPreviewRequest,
+    *,
+    switched_off: frozenset[str] = frozenset(),
 ) -> BehaviorPreview:
     """The synthesis under the form's candidate values, and the questions it loses.
 
@@ -356,12 +411,18 @@ def server_preview(
         stored: The server as stored, its tools' choices included.
         account_value: ``users.mcp_hitl_required`` as stored.
         request: The candidate values; nothing is written.
+        switched_off: Tools the candidate switches off besides those already off, so the
+            candidate is judged as a run would run it. A switched-off tool is never a loss
+            (it runs no more), and whether another tool is asked about is its own.
 
     Returns:
         The candidate synthesis and what LIA would stop asking about.
     """
     before = describe_server_behavior(stored, account_value)
-    after = describe_server_behavior(with_candidates(stored, request), account_value)
+    candidate = with_candidates(stored, request)
+    if switched_off:
+        candidate = replace(candidate, disabled_tools=candidate.disabled_tools | switched_off)
+    after = describe_server_behavior(candidate, account_value)
     return BehaviorPreview(behavior=after, questions_lost=questions_lost(stored, before, after))
 
 

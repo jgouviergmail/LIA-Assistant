@@ -196,6 +196,16 @@ class ModelPriceResponse(BaseModel):
     capability_provenance: CapabilityProvenanceLiteral
     deprecation_date: date | None = None
 
+    # How many tools the model takes (ADR-404): declared, never imported.
+    supports_deferred_tools: bool = Field(
+        default=False,
+        description="The vendor defers tool loading for this model (tool search)",
+    )
+    max_tools: int | None = Field(
+        default=None,
+        description="The most tools LIA may bind to one request eagerly; null = no known ceiling",
+    )
+
 
 class ModelPriceCreate(BaseModel):
     """Request model: create a new LLM model + its initial pricing in one transaction.
@@ -263,6 +273,20 @@ class ModelPriceCreate(BaseModel):
     )
     supports_presence_penalty: bool = Field(
         ..., description="Whether the API accepts a presence_penalty sampling parameter"
+    )
+    # --- Tool capacity (ADR-404) ---
+    supports_deferred_tools: bool = Field(
+        default=False,
+        description=(
+            "Whether the vendor defers tool loading for this model on the API LIA calls "
+            "(tool search); only for a tool-calling model of a provider LIA has a "
+            "mechanism for"
+        ),
+    )
+    max_tools: int | None = Field(
+        default=None,
+        gt=0,
+        description="The most tools LIA may bind to one request eagerly; null = no known ceiling",
     )
 
     # --- Reasoning identity ---
@@ -407,6 +431,8 @@ class ModelPriceUpdate(BaseModel):
     supports_top_p: bool | None = None
     supports_frequency_penalty: bool | None = None
     supports_presence_penalty: bool | None = None
+    supports_deferred_tools: bool | None = None
+    max_tools: int | None = Field(default=None, gt=0)
 
     # --- Reasoning identity ---
     is_reasoning_model: bool | None = None
@@ -492,6 +518,21 @@ class ModelPriceUpdate(BaseModel):
             "that cannot express its own default value."
         ),
     )
+
+    clear_max_tools: bool = Field(
+        default=False,
+        description=(
+            "Remove the eager tool ceiling (no known ceiling). The change-set is built "
+            "with exclude_none, so a null max_tools cannot express it."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _validate_tool_ceiling_clearing(self) -> ModelPriceUpdate:
+        """Refuse a payload that both clears and sets the tool ceiling."""
+        if self.clear_max_tools and self.max_tools is not None:
+            raise ValueError("clear_max_tools=true cannot be combined with a max_tools value")
+        return self
 
     @model_validator(mode="after")
     def _validate_ladder_clearing(self) -> ModelPriceUpdate:

@@ -308,11 +308,14 @@ its complete screen and separate brow layer together, retaining the rounded
 screen clip. The live hybrid face clip follows the projected body contour;
 its stationary iris masks still contain independent pupil travel.
 [`physical-prop-writer`](../../apps/web/src/components/eyes/volume/physical-prop-writer.ts)
-projects the worn freezing laurel and temple/eye drops on the same surface.
-Floating environmental motifs retain their
-own stage anchors. Layout landmarks calibrate each character and variant, and
-each head has its own laurel seat: worn on top of the head, its bands on the
-painted edge, the whole crown above the face (ADR-294, 2026-11-13).
+projects the temple/eye drops on the same surface. Floating environmental
+motifs retain their own stage anchors. Layout landmarks calibrate each
+character and variant. The frost crown is worn AROUND each head, as the scarf
+is around the neck: a ring measured on the paint of every head, its rear half
+behind the head, its front half over it and under the face (ADR-294,
+2026-12-08; the
+[native volume guide](NATIVE_AVATAR_VOLUME.md) describes the ring and its two
+renderers).
 
 [`volume-binding`](../../apps/web/src/components/eyes/volume/volume-binding.ts)
 receives viewport, document and reduced-motion state from the native rig owner.
@@ -350,7 +353,7 @@ These landmarks add no state subscription or frame work.
 
 [`AmbientAccessories`](../../apps/web/src/components/eyes/AmbientAccessories.tsx)
 declares decorative material slots for rain, storm, cold, freezing, snow, hot,
-heat, fog, wind and night. The original transparent local stills live under
+heat, fog and wind. The original transparent local stills live under
 `/avatars/context/v1/{weather}.webp`; their manifest records width, height,
 bytes and SHA-256 for each prop plus the pack total. The
 [real-file guard](../../apps/web/src/components/eyes/__tests__/context-assets.test.ts)
@@ -376,6 +379,26 @@ mild day the sun on the face
 drop and the flake are seated per head on the paint (`HEAD_TOPS`, `FLAKE_YS` in
 [layout profiles](../../apps/web/src/components/eyes/layout-profiles.ts)), and drawn
 from the same files as the rain and the snow.
+
+The frost crown has its own versioned delivery under `/avatars/crown/v1/`: one
+transparent still, half the ring's circumference, authored as a vector by
+[`frost_crown_art.py`](../../scripts/assets/frost_crown_art.py) in the laurel's
+palette; the native garment and its fallback both read it, and its
+[guard](../../apps/web/src/components/eyes/__tests__/crown-assets.test.ts) holds
+its dimensions, hash, budget and the one rule that installs it. The context
+pack's `freezing.webp` stays, immutable, and is no longer requested.
+
+The night's moon is the sky's, not the head's (ADR-294, follow-up of
+2026-12-13): `SkyAccessories` mounts it as the face's first box, so the body, the
+face and every prop are drawn over it, 4.3 em square (larger than a companion's
+2.6 em frame) and still. Its picture has its own versioned delivery under
+`/avatars/moon/v1/`: the context pack's 96 px crescent enlarged to 512 px by
+[`moon_backdrop_art.py`](../../scripts/assets/moon_backdrop_art.py), its outline
+redrawn crisp, and published by
+[`package_moon_art.mjs`](../../scripts/assets/package_moon_art.mjs); its
+[guard](../../apps/web/src/components/eyes/__tests__/moon-assets.test.ts) holds
+its dimensions, hash, budget and the one rule that installs it. The context
+pack's `night.webp` stays, immutable, as its source, and is no longer requested.
 
 The current cold scarf has its own versioned delivery under
 `/avatars/scarf/v1/`. Its transparent `front.webp` supplies the native garments
@@ -414,7 +437,7 @@ The props consume the existing
 snapshot. Its
 [`condition derivation`](../../apps/web/src/components/eyes/environment.ts)
 keeps independent current condition, wind and temperature flags. A cold rainy
-night can therefore retain its scarf, rain prop and night accessory together;
+night can therefore retain its scarf, rain prop and the moon behind it together;
 freezing adds frost while keeping the cold condition, and extreme heat adds
 sweat while keeping the fan. Day phase follows the account's civil clock and
 is independent of the weather observation. The legacy dominant weather remains

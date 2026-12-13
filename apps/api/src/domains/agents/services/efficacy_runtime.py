@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import cast
 
 from langchain_core.runnables import RunnableConfig
 
@@ -17,7 +16,6 @@ from src.domains.agents.analysis.efficacy_context import (
     read_turn_context,
 )
 from src.domains.agents.context.runtime_context import runtime_context_if_running
-from src.domains.agents.models import MessagesState
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.services.efficacy_evidence import current_coverage
 from src.domains.agents.services.outcome_evidence import GoalCoverage, coverage_has_gap
@@ -129,7 +127,7 @@ def _budget_available(state: Mapping[str, object] | None) -> bool:
 
     if state.get("execution_mode") != "react":
         return True
-    return react_exit_reason(cast(MessagesState, state)) is None
+    return react_exit_reason(state) is None
 
 
 def efficacy_context_from_state(state: Mapping[str, object]) -> object:

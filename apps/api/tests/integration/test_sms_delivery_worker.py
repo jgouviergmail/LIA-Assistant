@@ -11,7 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.domains.agents.effects.models import AgentEffect, EffectStatus
 from src.domains.ingestion.delivery_types import DeliveryDisposition, DeliveryResult
 from src.domains.ingestion.models import IngestionDelivery, IngestionReceipt
-from src.domains.notifications.models import UserFCMToken
+from src.domains.notifications.models import NotificationNotice, UserFCMToken
+from src.domains.notifications.preference_repository import NotificationPreferenceRepository
+from src.domains.shared.notification_events import NotificationChannel, NotificationEvent
 from src.domains.sms.ingestion import SmsIngestionService
 from src.domains.users.models import User
 from tests.integration.test_application_memory_independent_transactions import (
@@ -131,15 +133,15 @@ async def test_only_known_failed_device_can_retry(async_engine, committed_actor,
             assert rows[-1].retry_of is not None
 
 
-@pytest.mark.parametrize("change", ["push_off", "deleted_receipt", "account_inactive"])
+@pytest.mark.parametrize("change", ["ingestion_off", "deleted_receipt", "account_inactive"])
 async def test_fresh_policy_cancels_before_any_transport(async_engine, committed_actor, change):
     from src.infrastructure.scheduler.ingestion_delivery import IngestionDeliveryWorker
 
     await seed(async_engine, committed_actor)
     async with AsyncSession(async_engine) as db:
         user = await db.get(User, committed_actor)
-        if change == "push_off":
-            user.sms_preferences = {"push_enabled": False}
+        if change == "ingestion_off":
+            user.sms_preferences = {"ingestion_enabled": False}
         elif change == "account_inactive":
             user.is_active = False
         else:
@@ -164,6 +166,72 @@ async def test_fresh_policy_cancels_before_any_transport(async_engine, committed
                 )
             ).all()
         ) == {"cancelled"}
+
+
+async def _switch_off(engine, owner, *channels: NotificationChannel) -> None:
+    async with AsyncSession(engine) as db:
+        for channel in channels:
+            await NotificationPreferenceRepository(db).set_channel(
+                owner, NotificationEvent.SMS, channel, False
+            )
+        await db.commit()
+
+
+class _Recording:
+    def __init__(self) -> None:
+        self.sent: list = []
+
+    async def send(self, envelope):
+        self.sent.append(envelope)
+        return DeliveryResult(DeliveryDisposition.ACCEPTED)
+
+
+async def test_the_persons_channels_shape_the_fan_out(async_engine, committed_actor):
+    """ADR-406: push off → only the open app hears it, with the toast switched; banner kept."""
+    from src.infrastructure.scheduler.ingestion_delivery import IngestionDeliveryWorker
+
+    await _switch_off(
+        async_engine, committed_actor, NotificationChannel.PUSH, NotificationChannel.TOAST
+    )
+    await seed(async_engine, committed_actor)
+    transport = _Recording()
+
+    await IngestionDeliveryWorker(sessions(async_engine), transport).run_once(limit=10)
+
+    assert [(x.destination_key, x.toast) for x in transport.sent] == [("sse", False)]
+    async with AsyncSession(async_engine) as db:
+        notices = (
+            await db.scalars(
+                select(NotificationNotice).where(NotificationNotice.user_id == committed_actor)
+            )
+        ).all()
+    assert [(notice.event, notice.message_id) for notice in notices] == [("sms", None)]
+    assert notices[0].sms_message_id is not None
+
+
+async def test_a_push_switched_off_after_the_fan_out_never_leaves(async_engine, committed_actor):
+    from src.infrastructure.scheduler.ingestion_delivery import IngestionDeliveryWorker
+
+    await seed(async_engine, committed_actor)
+    transport = _Recording()
+    worker = IngestionDeliveryWorker(sessions(async_engine), transport)
+    await worker.run_once(limit=1)  # the fan-out alone: its destinations wait
+    assert transport.sent == []
+    await _switch_off(async_engine, committed_actor, NotificationChannel.PUSH)
+
+    await worker.run_once(limit=10)
+
+    assert [x.destination_key for x in transport.sent] == ["sse"]
+    async with AsyncSession(async_engine) as db:
+        states = (
+            await db.execute(
+                select(IngestionDelivery.destination_key, IngestionDelivery.state).where(
+                    IngestionDelivery.user_id == committed_actor,
+                    IngestionDelivery.destination_key.like("device:%"),
+                )
+            )
+        ).all()
+    assert [state for _, state in states] == ["cancelled"]
 
 
 async def test_hub_sms_count_matches_archive_and_failure_is_unknown(

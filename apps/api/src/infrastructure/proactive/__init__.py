@@ -52,9 +52,9 @@ from src.infrastructure.proactive.notification import (
 )
 from src.infrastructure.proactive.runner import (
     ProactiveTaskRunner,
-    RunnerStats,
     execute_proactive_task,
 )
+from src.infrastructure.proactive.runner_stats import RunnerStats
 from src.infrastructure.proactive.tracking import (
     TokenAccumulator,
     track_proactive_tokens,

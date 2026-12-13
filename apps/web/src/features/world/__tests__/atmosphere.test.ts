@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { readWorldEnvironment, atmosphereAt } from '../atmosphere';
+import { readWorldEnvironment, atmosphereAt, worldEnvironmentSchema } from '../atmosphere';
 
 it('uses the server anchor and native timezone even when the device civil clock is wrong', () => {
   const now = Date.parse('2026-10-23T00:00:00Z');
@@ -31,6 +31,33 @@ it('drops stale or future weather and rejects malformed context without inventin
   );
   expect(atmosphereAt(context, 500).weather).toBe('rain');
   expect(atmosphereAt(context, 1001).weather).toBe('neutral');
-  expect(readWorldEnvironment({ server_time: Number.NaN, timezone: 'PRIVATE_BAD' }, 0)).toBeNull();
+  // A malformed context never reaches the anchor: the reader's door refuses it.
+  expect(
+    worldEnvironmentSchema.safeParse({ server_time: Number.NaN, timezone: 'PRIVATE_BAD' }).success
+  ).toBe(false);
   expect(atmosphereAt(null, 0).phase).toBe('unknown');
+});
+
+it('lets the night fall at the sunset the companion reads (ADR-294, 2026-12-11)', () => {
+  // Paris, 11 December, 17:30: the civil clock says afternoon, the sun set at 16:53.
+  const now = Date.parse('2026-12-11T16:30:00Z');
+  const sun = [
+    { sunrise: '2026-12-11T07:39:00Z', sunset: '2026-12-11T15:53:00Z' },
+    { sunrise: '2026-12-12T07:40:00Z', sunset: '2026-12-12T15:53:00Z' },
+  ];
+  const withSun = readWorldEnvironment(
+    { server_time: now / 1000, timezone: 'Europe/Paris', weather: null, sun },
+    0
+  );
+  const withoutSun = readWorldEnvironment(
+    { server_time: now / 1000, timezone: 'Europe/Paris', weather: null },
+    0
+  );
+
+  expect(atmosphereAt(withSun, 0).phase).toBe('night');
+  expect(atmosphereAt(withoutSun, 0).phase).toBe('afternoon');
+  expect(
+    worldEnvironmentSchema.safeParse({ server_time: 1, timezone: 'UTC', weather: null, sun })
+      .success
+  ).toBe(true);
 });

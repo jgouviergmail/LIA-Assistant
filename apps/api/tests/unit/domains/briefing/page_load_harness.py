@@ -268,6 +268,7 @@ def full_payloads() -> dict[str, Any]:
                 total=0,
                 unread=0,
                 unsearchable=0,
+                untranslatable=0,
                 unlabelled=0,
                 set_aside=0,
                 by_source={},

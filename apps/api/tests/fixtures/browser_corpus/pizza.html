@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Commande de pizza</title>
+</head>
+<body>
+<main>
+  <!-- Choices as httpbin.org/forms/post draws them: radios and boxes in fieldsets. -->
+  <form method="post" action="/echo?pizza" aria-label="Commande de pizza">
+    <p><label>Client <input name="custname"></label></p>
+    <fieldset>
+      <legend>Taille</legend>
+      <label><input type="radio" name="size" value="small"> Petite</label>
+      <label><input type="radio" name="size" value="medium"> Moyenne</label>
+      <label><input type="radio" name="size" value="large"> Grande</label>
+    </fieldset>
+    <fieldset>
+      <legend>Garnitures</legend>
+      <label><input type="checkbox" name="topping" value="bacon"> Bacon</label>
+      <label><input type="checkbox" name="topping" value="cheese"> Fromage</label>
+      <label><input type="checkbox" name="topping" value="onion"> Oignon</label>
+    </fieldset>
+    <label>Pays
+      <select name="country"><option value="">—</option><option value="fr">France</option><option value="it">Italie</option></select>
+    </label>
+    <label><input type="checkbox" name="newsletter"> Recevoir les offres</label>
+    <button type="submit" data-id="order">Commander</button>
+  </form>
+</main>
+</body>
+</html>

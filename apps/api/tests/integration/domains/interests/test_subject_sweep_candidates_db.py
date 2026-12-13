@@ -137,3 +137,29 @@ class TestTheRefreshStarvesNobody:
     ) -> None:
         for _ in range(5):
             assert len(await _ids(async_session, refresh_candidates_statement(limit=CAP))) == CAP
+
+
+class TestOnlyAServedAccountIsACandidate:
+    """An account deactivated or deleted keeps its rows, and no sweep serves it.
+
+    Production, seven nights to 2026-12-13: a deactivated account's fifteen interests
+    were selected every night and failed every night, an ERROR line each time.
+    """
+
+    @pytest.mark.parametrize("retired", ["deactivated", "deleted"])
+    async def test_a_retired_account_is_never_selected(
+        self, async_session: AsyncSession, population: list[uuid.UUID], retired: str
+    ) -> None:
+        user = await async_session.get(User, population[0])
+        assert user is not None
+        if retired == "deactivated":
+            user.is_active = False
+        else:
+            user.deleted_at = BASE
+        await async_session.commit()
+
+        backlog = await _ids(async_session, stale_candidates_statement(limit=POPULATION))
+        refresh = await _ids(async_session, refresh_candidates_statement(limit=POPULATION))
+
+        assert population[0] not in backlog and population[0] not in refresh
+        assert set(backlog) == set(refresh) == set(population[1:])

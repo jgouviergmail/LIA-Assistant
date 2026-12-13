@@ -15,6 +15,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -29,6 +30,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 from src.core.constants import MCP_DEFAULT_TIMEOUT_SECONDS
 from src.infrastructure.database.models import BaseModel
 
+#: Mirrored EXACTLY by the migration (the replay check compares the comments).
+MANAGED_BY_COMMENT = "The platform managing this server (composio); NULL: the person's own."
+MANAGED_ITEM_COMMENT = "The platform's key for this server (a Composio toolkit slug)."
+MANAGED_STATE_COMMENT = "The platform's own facts about this server (its session, its account)."
+#: A platform's server names its item and authenticates through it; only it does.
+MANAGED_TOGETHER = (
+    "(managed_by IS NULL AND managed_item IS NULL AND auth_type <> 'managed') OR "
+    "(managed_by IS NOT NULL AND managed_item IS NOT NULL AND auth_type = 'managed')"
+)
+
 
 class UserMCPAuthType(str, Enum):
     """Authentication type for a user MCP server."""
@@ -37,6 +48,9 @@ class UserMCPAuthType(str, Enum):
     API_KEY = "api_key"
     BEARER = "bearer"
     OAUTH2 = "oauth2"
+    #: Through a managed platform (``managed_by``): the platform's key, held by its
+    #: connector, never in this server's credentials (ADR-413).
+    MANAGED = "managed"
 
 
 class UserMCPServerStatus(str, Enum):
@@ -102,7 +116,7 @@ class UserMCPServer(BaseModel):
         nullable=False,
         default=UserMCPAuthType.NONE.value,
         server_default="none",
-        doc="Authentication type: none, api_key, bearer, oauth2",
+        doc="Authentication type: none, api_key, bearer, oauth2, managed",
     )
     credentials_encrypted: Mapped[str | None] = mapped_column(
         Text,
@@ -215,9 +229,15 @@ class UserMCPServer(BaseModel):
             "or a legacy list/dict written before 2026-10-28, read forever, never routed"
         ),
     )
+    # Deferred by the model, and refused when touched unloaded: megabytes of JSON per
+    # server (187 MB for one production account), decoded on the event loop by every
+    # row read that did not exclude it — 4.15 s on average per settings list
+    # (ADR-283 amendment 2026-12-13). Read alone: get_tool_embeddings_cache.
     tool_embeddings_cache: Mapped[dict | None] = mapped_column(
         JSONB,
         nullable=True,
+        deferred=True,
+        deferred_raiseload=True,
         doc=(
             "Tool vectors by raw tool name, with the embedding model and each vector's "
             "identity (the texts it embeds) — reused per tool, refreshed on the turn path"
@@ -236,6 +256,18 @@ class UserMCPServer(BaseModel):
         doc="Last connection/execution error message",
     )
 
+    # A server a platform manages (domains/user_mcp/platforms, ADR-413): the platform, its
+    # catalogue's key for the server (a Composio toolkit), and the platform's own facts.
+    managed_by: Mapped[str | None] = mapped_column(
+        String(32), nullable=True, comment=MANAGED_BY_COMMENT
+    )
+    managed_item: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, comment=MANAGED_ITEM_COMMENT
+    )
+    managed_state: Mapped[dict | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True, comment=MANAGED_STATE_COMMENT
+    )
+
     # NOTE: No ORM relationship to User — user_id FK is sufficient.
     # The User object is never needed when querying MCP servers.
     # A bidirectional relationship would force importing User before
@@ -247,6 +279,15 @@ class UserMCPServer(BaseModel):
             "ix_user_mcp_servers_user_enabled",
             "user_id",
             postgresql_where="is_enabled = true AND status = 'active'",
+        ),
+        CheckConstraint(MANAGED_TOGETHER, name="ck_user_mcp_servers_managed_together"),
+        Index(
+            "uq_user_mcp_servers_managed_item",
+            "user_id",
+            "managed_by",
+            "managed_item",
+            unique=True,
+            postgresql_where="managed_by IS NOT NULL",
         ),
     )
 

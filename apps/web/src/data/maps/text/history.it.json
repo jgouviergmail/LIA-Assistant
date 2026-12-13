@@ -2100,8 +2100,98 @@
     },
     "402": {
       "title": "News: fonti scelte e costi registrati",
-      "summary": "News riunisce fonti, argomenti e copie salvate in un flusso nella tua lingua. I testi già in quella lingua restano invariati. Ogni aiuto IA è scelto, le citazioni sono verificate e il costo registrato; un esito sconosciuto del fornitore non viene mai ripetuto automaticamente. Il budget dell’account è l’unica leva di tutto ciò che News paga, e il lavoro a pagamento tiene il passo di un flusso intenso.",
-      "src": "310e99af5778"
+      "summary": "News riunisce fonti, argomenti e copie salvate in un flusso nella tua lingua. I testi già in quella lingua restano invariati. Ogni aiuto IA è scelto, le citazioni sono verificate e il costo registrato; un esito sconosciuto del fornitore non viene mai ripetuto automaticamente. Il budget dell’account è l’unica leva di tutto ciò che News paga, e il lavoro a pagamento tiene il passo di un flusso intenso. Un articolo aperto viene letto per intero sulla pagina dell’editore, mai ridotto all’estratto del flusso, e una traduzione rifiutata viene ritentata da sola, un numero limitato di volte.",
+      "src": "df8c99039d8c"
+    },
+    "403": {
+      "title": "Browser: la persona prende il controllo",
+      "summary": "Davanti a un accesso o a una verifica umana, l'agente passa la pagina alla persona e mette in pausa la sua attività. Una scheda apre la vista dal vivo della pagina: accede da sé, e ciò che digita non viene mai registrato, conservato né mostrato all'IA. Quando ha finito, l'attività riprende da sola. Se lo chiede, LIA conserva quell'accesso, cifrato, solo per quel sito, e le impostazioni lo dimenticano in qualsiasi momento.",
+      "src": "b53bad9cfb1e"
+    },
+    "404": {
+      "title": "Strumenti: caricati su richiesta, o limitati, secondo il modello",
+      "summary": "Per ogni modello di IA, LIA sa ora se può caricare i suoi strumenti su richiesta e quanti ne accetta in una volta: verificato presso i fornitori e misurato. Un modello che carica su richiesta ha tutti gli strumenti a portata di mano e legge solo quelli che cerca; dove il modello non può fare né l'una né l'altra cosa, gli scambi frequenti vengono ritirati, indicando il motivo.",
+      "src": "91b16732b4b9"
+    },
+    "405": {
+      "title": "Memoria: fissata fin dall'inizio, dimenticata solo se lo scegli tu",
+      "summary": "Ogni ricordo e ogni istruzione viene fissato alla creazione, che lo aggiunga tu o che LIA lo impari da una conversazione. Il fissaggio protegge solo dall'oblio: LIA continua a correggere, a unire i doppioni e a ritirare ciò che non è più vero, fissato o no. Sblocca un ricordo per lasciarlo svanire col tempo se non serve.",
+      "src": "e56a333873e8"
+    },
+    "406": {
+      "title": "Notifiche: scegli tu come ti raggiunge ogni evento",
+      "summary": "Per ogni tipo di evento (promemoria, routine, SMS ricevuti, iniziative di LIA…) scegli separatamente il push sui tuoi dispositivi, la bolla nell’app e il banner. Un banner giallo sotto l’intestazione conserva ciò che non hai ancora letto, su ogni pagina, finché non lo leggi o lo apri dove è stato scritto. Anche l’assistente può cambiare queste impostazioni per te.",
+      "src": "d05583f48983"
+    },
+    "407": {
+      "title": "Interessi: notizie davvero nuove e un punteggio che segue le tue reazioni",
+      "summary": "Quando LIA ti parla di uno dei tuoi interessi, ora parte da un articolo datato che non ti ha ancora raccontato, ne dice l’essenziale in poche frasi e tace quando non c’è nulla di nuovo. Tutti i tuoi interessi tornano a turno, i più apprezzati un po’ più spesso, senza che uno solo occupi tutto lo spazio. Un pollice in su mantiene alto il punteggio di un interesse; un pollice in giù lo fa scendere davvero.",
+      "src": "4f0054a8e1e9"
+    },
+    "408": {
+      "title": "Operazioni: la CLI di Claude agisce sul server e la sua risposta torna sempre",
+      "summary": "Un amministratore chiede a LIA, dalla chat, di guardare il server o di agire su di esso. Ciò che legge soltanto viene eseguito subito; ogni azione attende la tua conferma, su una scheda che elenca i comandi esatti; alcune non vengono mai eseguite. La CLI gira sul server stesso, sotto regole che non può cambiare, e la risposta viene pubblicata nella discussione anche se l'azione ha riavviato LIA.",
+      "src": "ba8bdc081f4c"
+    },
+    "410": {
+      "title": "Ogni impostazione che LIA ti chiede di confermare ha la sua scheda leggibile",
+      "summary": "Quando LIA ti chiedeva di confermare una modifica a un’impostazione, la scheda mostrava dati grezzi e illeggibili. Ora ogni azione possibile ha la sua scheda, con le parole della schermata che modifica: cosa cambia, da cosa a cosa, e una breve frase per ciò che nessuna riga mostra. Una volta compiuta l’azione, la stessa scheda te ne dà l’esito, con ciò che l’azione ha prodotto, come un riassunto scritto.",
+      "src": "613766dfa70f"
+    },
+    "411": {
+      "title": "Ciò che una pagina rifiuta dal suo server: tenuto, detto, mai un vicolo cieco",
+      "summary": "Una pagina controlla ciò che il server le invia; quando il server imparava una parola nuova che la pagina non conosceva, questa rifiutava l’intera risposta e nessuno lo vedeva: così le impostazioni delle discussioni sono rimaste illeggibili per dieci giorni. Ora ogni elenco della pagina è tenuto a quello del server prima di ogni pubblicazione, e un rifiuto che avviene comunque viene contato e segnalato. Se la tua pagina è precedente a un aggiornamento, LIA te lo dice e ti propone di ricaricarla, senza mai farlo al posto tuo.",
+      "src": "6791545a5b95"
+    },
+    "412": {
+      "title": "Chi sei, e da che parte di un messaggio ti trovi",
+      "summary": "Una conversazione proattiva ti ha presentato una mail che avevi inviato tu come se te l'avesse scritta un amico: niente diceva all'IA chi eri, e l'etichetta «inviato» si perdeva per strada. Ora LIA conosce il tuo nome, i tuoi indirizzi e il tuo numero, e ogni chiamata a un modello dichiara ciò che ne sa; ogni mail dice se viene da te, qualunque sia la tua casella, e ogni appuntamento dice se lo organizzi tu. Niente di tutto questo viene mai affidato a ciò che scrive a qualcun altro.",
+      "src": "ab3047cdd842"
+    },
+    "413": {
+      "title": "Composio: le tue app diventano server MCP",
+      "summary": "Con la tua chiave Composio scegli, in un catalogo di oltre duemila app (Gmail, Slack, Notion…), quelle che LIA può usare: ognuna diventa uno dei tuoi server MCP, contrassegnato «Composio», di cui scegli gli strumenti. Puoi anche spegnere un singolo strumento di qualsiasi server, ogni server mostra l'icona del suo prodotto e LIA ti avvisa quando un server cambia ciò che offre.",
+      "src": "2c6d5842f48c"
+    },
+    "414": {
+      "title": "Richiedere solo ciò che è cambiato",
+      "summary": "Eliminare qualche e-mail di fila bloccava lo schermo per alcuni secondi: dopo ogni gesto, LIA richiedeva a Google tutti i conteggi dei non letti, una cartella dopo l’altra, e finiva per aspettare dietro il proprio limite. Ora un gesto fa rileggere solo ciò che può aver cambiato, la stessa informazione viene chiesta una volta sola e nulla viene conservato così a lungo da farti sfuggire un cambiamento. Un audit di tutti gli strumenti, presso tutti i fornitori, traccia il seguito.",
+      "src": "8a574348b128"
+    },
+    "415": {
+      "title": "Memoria: un ricordo resta o passa, e le tue istruzioni vengono sempre lette",
+      "summary": "Un ricordo fissato resta; uno non fissato è passeggero: svanisce quando nulla lo ha richiamato per i giorni che scegli tu, e puoi ripristinarlo per un certo tempo. Le tue istruzioni sono sempre fissate, e LIA le legge tutte a ogni scambio invece di ritrovarne solo alcune. Quando l'amministratore lo attiva, LIA valuta inoltre, mentre impara un fatto, se è duraturo o passeggero.",
+      "src": "47d5cc79e53c"
+    },
+    "416": {
+      "title": "Memoria: ciò che viene detto resta oltre la sua conversazione",
+      "summary": "LIA tiene ora una cronologia degli scambi: ogni messaggio delle tue conversazioni, i tuoi e i suoi, con data e autore. Sopravvive sia alla reimpostazione sia all'eliminazione di una conversazione, e viene cancellata dopo i giorni che scegli tu (90 all'inizio). Puoi disattivarla o svuotarla dalla schermata della memoria; non è un fatto che LIA ricorda, solo ciò che è stato detto.",
+      "src": "b8461a0d8b44"
+    },
+    "417": {
+      "title": "Memoria: ciò che è stato detto si ritrova, e torna quando ne riparli",
+      "summary": "La ricerca della chat e l'assistente ritrovano ora uno scambio anche dopo la reimpostazione o l'eliminazione della sua conversazione: ogni risultato dice chi l'ha detto, quando e dove. E quando il tuo messaggio somiglia a uno scambio passato, LIA ne rilegge fino a tre, con data e autore, come ciò che è stato detto allora, mai come un fatto accertato. Una richiesta che ripeti identica riceve una risposta nuova, non quella dell'ultima volta, e niente di tutto questo aggiunge una chiamata a un modello.",
+      "src": "0d53b939741e"
+    },
+    "418": {
+      "title": "Conferme: scegli tu ciò che LIA non ti chiede più",
+      "summary": "Sulla scheda di un’e-mail, un SMS, una chiamata, un evento, un’attività, un contatto, una routine o un promemoria, «Non chiedere più…» elenca l’atto e tutti quelli che raggiunge; una volta confermato, LIA non ti chiede più prima di quell’atto verso quelle persone o il tuo spazio personale. Puoi anche dirlo nella tua richiesta, scrivendovi ogni destinatario; il registro conserva le tue parole. Un’eliminazione e un modulo inviato su un sito chiedono sempre. Impostazioni › Permessi elenca i tuoi permessi, te ne fa aggiungere uno e lo ritira subito.",
+      "src": "b0c4bc1c8ffa"
+    },
+    "419": {
+      "title": "La cassaforte: i tuoi accessi ai siti, sigillati",
+      "summary": "In Impostazioni › Cassaforte conservi l’identificativo e la password di un sito perché LIA possa accedervi. Sulla pagina di accesso di quel sito, LIA ti chiede con una scheda se può accedere, poi è il suo server a digitare l’accesso: nessun modello lo vede, e una routine lo fa solo se l’hai autorizzata. La password viene sigillata appena la conservi: non viene mai più mostrata, mai esportata e mai scritta in un registro, e il sigillo si apre solo per il tuo account e quell’accesso. La sostituisci o la elimini quando vuoi; eliminare il tuo account elimina la tua cassaforte.",
+      "src": "639080d095f2"
+    },
+    "420": {
+      "title": "Accesso esterno: i tuoi dispositivi parlano con LIA in testo semplice",
+      "summary": "Un comando rapido di iPhone avviato da Siri, un'app Android, un ESP32 o il server del tuo sito inviano il tuo messaggio come testo con una chiave che crei in Impostazioni › Accesso esterno, e LIA risponde in testo, come se lo avessi scritto. Una chiave legge soltanto, agisce come nell'app o, al livello Completo, non chiede più prima degli atti che puoi dispensare; un'eliminazione aspetta sempre in LIA. Le risposte possono essere concise, e la guida dà le istruzioni per ogni dispositivo.",
+      "src": "2f42399d95ab"
+    },
+    "421": {
+      "title": "Le immagini e i video di uno strumento, al loro posto nella risposta",
+      "summary": "Quando uno strumento riporta foto, video o un grafico (un server MCP come YouTube o AllTrails, una ricerca web), LIA li mostra nella sua risposta, accanto a ciò che illustrano: è il modello che scrive la risposta a scegliere quali mostrare, dove e con quale dimensione, dalla miniatura alla larghezza intera. La visualizzazione si adatta al tuo schermo, telefono compreso; un'immagine da sola si vede intera, un video si apre sul suo sito. Mostrarli non costa nessuna chiamata in più.",
+      "src": "23aae1d80ba2"
     }
   }
 }

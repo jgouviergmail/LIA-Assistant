@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Morning desk</title>
+<link>https://example.org/</link>
+<description>Synthetic picture captions corpus</description>
+<language>fr</language>
+<item>
+<guid isPermaLink="false">caption-after-lead</guid>
+<title>Le conseil vote le budget</title>
+<link>https://example.org/budget</link>
+<description>Le conseil municipal a adopté le budget annuel après trois heures de débat.</description>
+<media:content url="https://example.org/photo-1.jpg" width="644" height="322"><media:description type="plain">La salle du conseil, le 12 décembre.</media:description><media:credit scheme="urn:ebu">Agence</media:credit></media:content>
+</item>
+<item>
+<guid isPermaLink="false">caption-alone</guid>
+<title>Une exposition ouvre ses portes</title>
+<link>https://example.org/expo</link>
+<media:content url="https://example.org/photo-2.jpg"><media:description type="plain">Les visiteurs devant la première salle.</media:description></media:content>
+</item>
+<item>
+<guid isPermaLink="false">caption-before-body</guid>
+<title>La ligne de tramway prolongée</title>
+<link>https://example.org/tram</link>
+<description>Le prolongement est mis en service.</description>
+<media:content url="https://example.org/photo-3.jpg"><media:description type="plain">Une rame à la station terminus.</media:description></media:content>
+<content:encoded><![CDATA[<p>Le prolongement de la ligne est mis en service ce matin.</p><p>Il dessert quatre nouvelles stations.</p>]]></content:encoded>
+</item>
+<item>
+<guid isPermaLink="false">caption-after-body</guid>
+<title>Le marché couvert rénové</title>
+<link>https://example.org/marche</link>
+<description>Le marché couvert rouvre.</description>
+<content:encoded><![CDATA[<p>Le marché couvert rouvre après deux ans de travaux.</p>]]></content:encoded>
+<media:content url="https://example.org/photo-4.jpg"><media:description type="plain">Les étals du marché.</media:description></media:content>
+</item>
+<item>
+<guid isPermaLink="false">caption-after-body-html-lead</guid>
+<title>Le stade agrandi</title>
+<link>https://example.org/stade</link>
+<description><![CDATA[<p>Le stade gagne <b>huit mille</b> places.</p>]]></description>
+<content:encoded><![CDATA[<p>Les travaux d'agrandissement du stade sont terminés.</p>]]></content:encoded>
+<media:content url="https://example.org/photo-5.jpg"><media:description type="plain">La nouvelle tribune nord.</media:description></media:content>
+</item>
+<item>
+<guid isPermaLink="false">caption-same-as-lead</guid>
+<title>Le pont fermé pour inspection</title>
+<link>https://example.org/pont</link>
+<description>Le pont est fermé deux jours pour une inspection.</description>
+<media:content url="https://example.org/photo-6.jpg"><media:description type="plain">Le pont est fermé deux jours pour une inspection.</media:description></media:content>
+</item>
+<item>
+<guid isPermaLink="false">caption-in-group</guid>
+<title>La bibliothèque prolonge ses horaires</title>
+<link>https://example.org/bibliotheque</link>
+<description>La bibliothèque ouvre désormais le dimanche.</description>
+<media:group><media:content url="https://example.org/photo-7.jpg" medium="image"/><media:description>Le hall de la bibliothèque.</media:description></media:group>
+</item>
+</channel>
+</rss>

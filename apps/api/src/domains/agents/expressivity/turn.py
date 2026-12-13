@@ -7,20 +7,23 @@ too — asking the model for a register and reading the register back are the
 expressivity domain's job, and the node's job is to call one function each.
 
 Everything here is a no-op when the feature is off: the tag is never requested,
-so there is nothing to parse and nothing to strip.
+so there is nothing to read. Removing the tag from the answer is not this module's
+job: every declaration leaves the answer through ONE reader, feature on or off
+(``agents/services/answer_declarations.py``, ADR-253 amendment 2026-12-13).
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import structlog
 
 from src.core.config import settings
 from src.domains.agents.expressivity.annotation import (
-    parse_tone_annotation,
     pop_tone_annotation,
     store_tone_annotation,
+    tone_from_attributes,
 )
 from src.domains.agents.prompts.prompt_loader import (
     inject_before_final_reminder,
@@ -44,51 +47,50 @@ def inject_tone_instruction(base_system_prompt: str) -> str:
         The prompt with the instruction placed before the final reminder, or
         unchanged when the feature is off.
     """
-    if not settings.expressivity_enabled:
+    if not tone_requested():
         return base_system_prompt
     return inject_before_final_reminder(
         base_system_prompt, str(load_prompt("expressivity_tone_instruction"))
     )
 
 
-def take_tone_annotation(final_content: str, run_id: str) -> str:
-    """Parse, park and strip the per-turn tone tag.
+def tone_requested() -> bool:
+    """Whether this turn asks the answering model for its register.
 
-    Runs beside the psyche self-report parser and for the same reason: both
-    modify the content, and both must do so BEFORE relevant_ids parsing. The
-    annotation is parked in the per-run registry for the SSE ``done`` chunk to
-    pop; nothing downstream in the graph reads it.
+    One predicate, read where the instruction is injected and where the
+    declarations' placement is composed, so the two never disagree.
+    """
+    return settings.expressivity_enabled
+
+
+def park_tone_annotation(attributes: Mapping[str, str] | None, run_id: str) -> None:
+    """Read the register the answer declared, and park it for the ``done`` chunk.
+
+    The tag itself was already removed from the answer, whatever its envelope
+    (``agents/services/answer_declarations.py``); nothing downstream in the graph
+    reads the annotation.
 
     Args:
-        final_content: The model's answer, tag included.
+        attributes: The tag's attributes, or None when none was declared.
         run_id: Pipeline run the annotation belongs to.
-
-    Returns:
-        The content with the tag removed — unchanged when there was none.
     """
-    if not settings.expressivity_enabled:
-        return final_content
+    if not tone_requested():
+        return
     try:
-        annotation, cleaned = parse_tone_annotation(final_content)
-        if annotation is not None:
-            store_tone_annotation(run_id, annotation)
-            logger.debug(
-                "expressivity_tone_parsed",
-                run_id=run_id,
-                register=annotation.register,
-                intensity=annotation.intensity,
-                accent=annotation.accent,
-            )
-        return cleaned
+        annotation = tone_from_attributes(attributes)
     except Exception as e:
         # A tone the avatar will not play is never worth failing a response for.
-        logger.warning(
-            "expressivity_tone_parse_failed",
+        logger.warning("expressivity_tone_parse_failed", run_id=run_id, error_type=type(e).__name__)
+        return
+    if annotation is not None:
+        store_tone_annotation(run_id, annotation)
+        logger.debug(
+            "expressivity_tone_parsed",
             run_id=run_id,
-            error=str(e),
-            error_type=type(e).__name__,
+            register=annotation.register,
+            intensity=annotation.intensity,
+            accent=annotation.accent,
         )
-        return final_content
 
 
 def attach_tone_to_done(done_metadata: dict[str, Any], run_id: str) -> None:

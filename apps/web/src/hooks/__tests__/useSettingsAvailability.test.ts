@@ -19,6 +19,7 @@ const MOUNTED = {
   habits_enabled: true,
   peers_enabled: true,
   python_sandbox_egress_enabled: true,
+  external_access_enabled: true,
   live_enabled: true,
   avatar_enabled: true,
   radio_enabled: true,
@@ -156,12 +157,14 @@ describe('useSettingsAvailability', () => {
   it('keeps the sections that show a record, whatever the switch says', () => {
     // What was learned, what was granted — and the number a person stored
     // with the history of their calls: the API serves those under the switch.
-    h.capabilities = off('habits', 'python_sandbox_egress', 'telephony');
+    h.capabilities = off('habits', 'python_sandbox_egress', 'telephony', 'external_access');
 
     expect(availability()).toMatchObject({
       habitsEnabled: true,
       sandboxEgressEnabled: true,
       telephonyEnabled: true,
+      // The keys stay listed and revocable while the operator's switch is off.
+      externalAccessEnabled: true,
     });
   });
 });

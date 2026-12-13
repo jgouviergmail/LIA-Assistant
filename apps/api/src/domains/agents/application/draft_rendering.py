@@ -1,94 +1,49 @@
-"""All changes are visible as data, with no truncated approval arguments."""
+"""An application draft, validated before its card is drawn, and named in one line (ADR-410).
 
-import json
+The validation stays whole: an operation of the right kind, an intent its schema
+reads, sides the operation itself would write. The card is the declared one
+(``cards``), never a dump of the envelope.
+"""
+
 from collections.abc import Callable
 
+import structlog
 from pydantic import ValidationError
 
+from src.domains.agents.application.cards.door import card_lines, operation_summary_key
+from src.domains.agents.application.cards.registry import OPERATION_VIEWS
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
-from src.domains.agents.application.export_download_schemas import ExportDownloadPatch
 from src.domains.agents.application.habit_action_schemas import canonical_habit
 from src.domains.agents.application.habit_forgetting import canonical_habit_forgetting
 from src.domains.agents.application.habit_recompute import canonical_habit_recompute
-from src.domains.agents.application.habit_rendering import (
-    habit_forgetting_preview,
-    habit_preview,
-    habit_recompute_preview,
-)
-from src.domains.agents.application.ingestion_rendering import (
-    INGESTION_CANONICAL,
-    INGESTION_PREVIEWS,
-)
+from src.domains.agents.application.ingestion_rendering import INGESTION_CANONICAL
 from src.domains.agents.application.interest_reactivation_schemas import (
     canonical_interest_reactivation,
-)
-from src.domains.agents.application.interest_rendering import (
-    interest_bulk_removal_preview,
-    interest_creation_preview,
-    interest_feedback_preview,
-    interest_reactivation_preview,
-    interest_removal_preview,
-    interest_update_preview,
-)
-from src.domains.agents.application.journal_consolidation_rendering import (
-    journal_consolidation_preview,
 )
 from src.domains.agents.application.journal_consolidation_schemas import (
     canonical_journal_consolidation,
 )
-from src.domains.agents.application.journal_creation_rendering import journal_creation_preview
-from src.domains.agents.application.journal_feedback_rendering import journal_feedback_preview
 from src.domains.agents.application.journal_feedback_schemas import canonical_journal_feedback
 from src.domains.agents.application.journal_removal import canonical_journal_removal
-from src.domains.agents.application.journal_removal_rendering import journal_removal_preview
 from src.domains.agents.application.journal_update import canonical_journal_update
-from src.domains.agents.application.journal_update_rendering import journal_update_preview
-from src.domains.agents.application.management_export_rendering import management_export_preview
 from src.domains.agents.application.management_rendering import (
     MANAGEMENT_CANONICAL,
-    MANAGEMENT_PREVIEW_NOTES,
-)
-from src.domains.agents.application.memory_rendering import (
-    _memory_bulk_removal_preview,
-    _memory_creation_preview,
-    _memory_pin_preview,
-    _memory_removal_preview,
-    _memory_update_preview,
 )
 from src.domains.agents.application.open_loop_action_schemas import canonical_open_loop
-from src.domains.agents.application.open_loop_rendering import open_loop_preview
 from src.domains.agents.application.operation_spec import OperationKind
 from src.domains.agents.application.phone_number_schemas import PhoneNumberCommandValues
 from src.domains.agents.application.psyche_reset import canonical_psyche_reset
-from src.domains.agents.application.psyche_reset_rendering import render_psyche_reset
 from src.domains.agents.application.psyche_summary import canonical_psyche_summary
-from src.domains.agents.application.psyche_summary_rendering import psyche_summary_preview
 from src.domains.agents.application.registry import APPLICATION_OPERATIONS
-from src.domains.agents.application.reminder_rendering import (
-    _reminder_creation_preview,
-    _reminder_update_preview,
-)
-from src.domains.agents.application.routine_rendering import (
-    routine_creation_preview,
-    routine_run_preview,
-    routine_state_preview,
-    routine_update_preview,
-)
-from src.domains.agents.application.session_bulk_operations import OtherSessionsRevokePatch
-from src.domains.agents.application.session_revocation_schemas import DeviceSessionRevokePatch
-from src.domains.agents.application.weather_alert_rendering import WEATHER_ALERT_PREVIEWS
 from src.domains.agents.application.writing_style_forgetting import (
     canonical_writing_style_forgetting,
 )
 from src.domains.agents.application.writing_style_learning import (
     canonical_writing_style_learning,
 )
-from src.domains.agents.application.writing_style_rendering import (
-    writing_style_forgetting_preview,
-    writing_style_learning_preview,
-)
-from src.domains.agents.drafts.card_spec import Note, PreviewLine, Row
-from src.domains.connectors.models import ConnectorType, get_connector_display_name
+from src.domains.agents.drafts.card_spec import Note, PreviewLine
+
+logger = structlog.get_logger(__name__)
 
 _UNLINK_FIELDS = {
     "interests.delete_all": "interests_to_delete",
@@ -103,21 +58,6 @@ _UNLINK_FIELDS = {
     "channel_binding.unlink": "channel_binding",
     "connector_connection.unlink": "connector_to_disconnect",
     "notification_device.remove": "notification_device_to_remove",
-}
-_REMOVAL_NOTES = {
-    "journal_settings.update": "application_journal_settings_note",
-    "psyche_settings.update": "application_psyche_settings_note",
-    **MANAGEMENT_PREVIEW_NOTES,
-    "habit_settings.update": "application_habit_settings_note",
-    "reminder.delete": "application_reminder_removal_note",
-    "weather_alert_preferences.update": "application_weather_alert_preferences_note",
-    "routine.delete": "application_routine_removal_note",
-    "phone_number.update": "application_phone_number",
-    "phone_preferences.update": "application_phone_preferences",
-    "live_connector_preferences.update": "application_live_connector",
-    "channel_binding.unlink": "application_channel_unlink",
-    "connector_connection.unlink": "application_connector_unlink",
-    "notification_device.remove": "application_notification_device_remove",
 }
 _EDITABLE_NESTED_FIELDS = {
     "interests.update": ("interest_configuration", "configuration"),
@@ -174,7 +114,9 @@ _STRUCTURED_OPERATIONS = frozenset(
         "reminder.create",
         "reminder.delete",
         "reminder.update",
-        *WEATHER_ALERT_PREVIEWS,
+        "weather_alert_rule.create",
+        "weather_alert_rule.update",
+        "weather_alert_rule.delete",
         "routine.update",
         "routine.execute",
         "routine_state.update",
@@ -215,241 +157,23 @@ def _preview_draft(content: dict[str, object]) -> ApplicationActionDraftContent:
 def render_application_preview(
     content: dict[str, object], labels: dict[str, str], format_dt: Callable[[str | None], str]
 ) -> list[PreviewLine]:
+    """The lines of the card a person confirms for one application operation.
+
+    ADR-410: every operation's card is declared and read by the one engine; a
+    draft that fails its validation, or names no declared card, is said
+    unavailable.
+    """
     try:
         draft = _preview_draft(content)
     except ValidationError, ValueError, KeyError:
         return [Note(text=labels["application_unavailable"])]
-    specialized = {
-        **INGESTION_PREVIEWS,
-        "journal_portrait.feedback": journal_feedback_preview,
-        "journals.consolidate": journal_consolidation_preview,
-        "journal_entries.update": journal_update_preview,
-        "journal_entries.create": journal_creation_preview,
-        "journal_entries.delete": journal_removal_preview,
-        "psyche.reset": render_psyche_reset,
-        "psyche.summary": psyche_summary_preview,
-        "habits.recompute": habit_recompute_preview,
-        "habits.forget": habit_forgetting_preview,
-        "writing_style.learn": writing_style_learning_preview,
-        "writing_style.forget": writing_style_forgetting_preview,
-        "habits.status": habit_preview,
-        "habits.delete": habit_preview,
-        "open_loops.update": open_loop_preview,
-        "open_loops.close": open_loop_preview,
-        "interests.export": management_export_preview,
-        "memories.export": management_export_preview,
-        "journals.export": management_export_preview,
-        "interests.reactivate": interest_reactivation_preview,
-        "interests.feedback": interest_feedback_preview,
-        "interests.create": interest_creation_preview,
-        "interests.delete_all": interest_bulk_removal_preview,
-        "interests.delete": interest_removal_preview,
-        "interests.update": interest_update_preview,
-        "memories.update": _memory_update_preview,
-        "memories.delete": _memory_removal_preview,
-        "memories.delete_all": _memory_bulk_removal_preview,
-        "memories.create": _memory_creation_preview,
-        "memories.pin": _memory_pin_preview,
-        "account_export.download": _export_download_preview,
-        "reminder.update": _reminder_update_preview,
-        "reminder.create": _reminder_creation_preview,
-        **WEATHER_ALERT_PREVIEWS,
-        "device_sessions.revoke_others": _other_sessions_preview,
-        "routine_state.update": routine_state_preview,
-        "routine.create": routine_creation_preview,
-        "routine.update": routine_update_preview,
-        "routine.execute": routine_run_preview,
-    }.get(draft.operation_id)
-    if specialized is not None:
-        return specialized(draft, labels, format_dt)
-    if draft.operation_id == "account_export.request":
-        if draft.before != {"account_export": False}:
-            return [Note(text=labels["application_unavailable"])]
-        return [
-            Note(text=labels["application_export_note"]),
-            Row(
-                label=labels["application_expiry"],
-                value=format_dt(draft.expires_at.isoformat()),
-                key="date",
-            ),
-        ]
-    if draft.operation_id == "device_session.revoke":
-        return _session_revocation_preview(draft, labels, format_dt)
-    lines: list[PreviewLine] = []
-    if (
-        draft.operation_id == "interest_settings.update"
-        and {"interests_notify_start_hour", "interests_notify_end_hour"} & draft.intent.keys()
-    ):
-        lines.append(
-            Row(
-                label=labels["application_field_timezone"], value=draft.user_timezone, key="details"
-            )
-        )
-    if note := _REMOVAL_NOTES.get(draft.operation_id):
-        lines.append(Note(text=labels[note]))
-    if draft.operation_id == "live_preferences.update":
-        lines.append(Note(text=labels["application_live_preferences"]))
-    if draft.after.get("use_last_known_location") is False or (
-        "home_location" in draft.after and draft.after["home_location"] is None
-    ):
-        lines.append(Note(text=labels["application_location_clear"]))
-    for name, value in draft.after.items():
-        before = _display_value(draft, draft.before.get(name), labels, before=True)
-        after = _display_value(draft, value, labels)
-        lines.append(
-            Row(
-                label=labels[f"application_field_{name}"],
-                value=f"{labels['application_before']}: {before} → {labels['application_after']}: {after}",
-                key="details",
-            )
-        )
-    lines.append(
-        Row(
-            label=labels["application_expiry"],
-            value=format_dt(draft.expires_at.isoformat()),
-            key="date",
-        )
-    )
-    return lines
-
-
-def _export_download_preview(
-    draft: ApplicationActionDraftContent,
-    labels: dict[str, str],
-    format_dt: Callable[[str | None], str],
-) -> list[PreviewLine]:
-    archive = ExportDownloadPatch.model_validate(draft.intent).archive_to_download
-    if draft.before != {"archive_to_download": None} or draft.expires_at > archive.expires_at:
-        return [Note(text=labels["application_unavailable"])]
-    return [
-        Note(text=labels["application_export_download_note"]),
-        Row(
-            label=labels["application_export_download_title"],
-            value=json.dumps(
-                archive.model_dump(mode="json", exclude={"archive_digest"}), ensure_ascii=False
-            ),
-            key="details",
-        ),
-        Row(
-            label=labels["application_expiry"],
-            value=format_dt(draft.expires_at.isoformat()),
-            key="date",
-        ),
-    ]
-
-
-def _other_sessions_preview(
-    draft: ApplicationActionDraftContent,
-    labels: dict[str, str],
-    format_dt: Callable[[str | None], str],
-) -> list[PreviewLine]:
-    selected = OtherSessionsRevokePatch.model_validate(draft.intent).other_sessions_to_revoke
-    return [
-        Note(text=labels["application_other_sessions_note"]),
-        Row(
-            label=labels["application_other_sessions_count"],
-            value=str(len(selected.sessions)),
-            key="details",
-        ),
-        Row(
-            label=labels["application_current_session_kept"],
-            value=selected.current_display_id,
-            key="details",
-        ),
-        Row(
-            label=labels["application_expiry"],
-            value=format_dt(draft.expires_at.isoformat()),
-            key="date",
-        ),
-    ]
-
-
-def _session_revocation_preview(
-    draft: ApplicationActionDraftContent,
-    labels: dict[str, str],
-    format_dt: Callable[[str | None], str],
-) -> list[PreviewLine]:
-    selected = DeviceSessionRevokePatch.model_validate(draft.intent).session_to_revoke
-    device = " · ".join(
-        value for value in (selected.device_name, selected.ua_family, selected.os_family) if value
-    )
-    before = f"{device} · {selected.id} · {format_dt(selected.created_at.isoformat())}"
-    return [
-        Note(text=labels["application_session_revoke"]),
-        Row(
-            label=labels["application_field_session_to_revoke"],
-            value=f"{labels['application_before']}: {before} → {labels['application_after']}: {labels['application_session_closed']}",
-            key="details",
-        ),
-        Row(
-            label=labels["application_expiry"],
-            value=format_dt(draft.expires_at.isoformat()),
-            key="date",
-        ),
-    ]
-
-
-def _display_live_connector(
-    value: dict[str, object], _before: bool, _labels: dict[str, str]
-) -> str:
-    expected = value.get("expected")
-    return json.dumps(
-        {
-            "provider": expected.get("provider") if isinstance(expected, dict) else None,
-            "settings": value.get("settings"),
-        },
-        ensure_ascii=False,
-    )
-
-
-def _display_phone_number(value: dict[str, object], before: bool, labels: dict[str, str]) -> str:
-    command = PhoneNumberCommandValues.model_validate(value)
-    values = command.expected.values if before else command.public_values()
-    number = values.phone_number or labels[f"application_number_{values.number_status}"]
-    verification = labels[
-        "application_number_verified" if values.verified else "application_number_unverified"
-    ]
-    return f"{number} ({verification})"
-
-
-_NESTED_DISPLAYS: dict[str, Callable[[dict[str, object], bool, dict[str, str]], str]] = {
-    "phone_number.update": _display_phone_number,
-    "phone_preferences.update": lambda value, before, labels: json.dumps(
-        value.get("values"), ensure_ascii=False
-    ),
-    "live_connector_preferences.update": _display_live_connector,
-    "live_preferences.update": lambda value, before, labels: json.dumps(
-        value.get("values"), ensure_ascii=False
-    ),
-}
-_PRIVATE_DISPLAY_FIELDS = {
-    "reminder.delete": frozenset({"configuration_digest", "card_selection"}),
-    "routine.delete": frozenset({"configuration_digest"}),
-    "notification_device.remove": frozenset({"token_digest", "updated_at"}),
-    "shared_mcp_preferences.update": frozenset({"catalogue_digest"}),
-}
-
-
-def _display_value(
-    draft: ApplicationActionDraftContent,
-    value: object,
-    labels: dict[str, str],
-    *,
-    before: bool = False,
-) -> str:
-    if not isinstance(value, dict):
-        return json.dumps(value, ensure_ascii=False)
-    if display := _NESTED_DISPLAYS.get(draft.operation_id):
-        return display(value, before, labels)
-    private = _PRIVATE_DISPLAY_FIELDS.get(draft.operation_id, frozenset())
-    value = {key: item for key, item in value.items() if key not in private}
-    if draft.operation_id == "connector_connection.unlink":
-        value = {
-            "service": get_connector_display_name(ConnectorType(value.get("connector_type"))),
-            "id": value.get("id"),
-            "account": value.get("account_email"),
-        }
-    return json.dumps(value, ensure_ascii=False)
+    if (view := OPERATION_VIEWS.get(draft.operation_id)) is not None:
+        return card_lines(view, draft, labels, format_dt)
+    # Every operation that can ask declares its card, and the boot refuses one
+    # that does not (``cards.completeness``): reaching here is a defect, said
+    # unavailable to the person, never a dump of the envelope.
+    logger.error("application_card_undeclared", operation_id=draft.operation_id)
+    return [Note(text=labels["application_unavailable"])]
 
 
 _CANONICAL_OPERATIONS = {
@@ -506,4 +230,5 @@ def _unchanged_snapshot(draft: ApplicationActionDraftContent) -> bool:
 def summarize_application_action(
     content: dict[str, object], format_dt: Callable[[str | None], str]
 ) -> tuple[str, dict[str, str]]:
-    return "application_action", {}
+    """Name an application draft by its operation (« Créer un rappel »), in one line."""
+    return operation_summary_key(content.get("operation_id")), {}

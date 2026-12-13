@@ -176,6 +176,8 @@ def _model_row(
         "supports_strict_mode": model.supports_strict_mode,
         "supports_streaming": model.supports_streaming,
         "supports_vision": model.supports_vision,
+        "supports_deferred_tools": model.supports_deferred_tools,
+        "max_tools": model.max_tools,
         "supports_temperature": model.supports_temperature,
         "supports_top_p": model.supports_top_p,
         "supports_frequency_penalty": model.supports_frequency_penalty,

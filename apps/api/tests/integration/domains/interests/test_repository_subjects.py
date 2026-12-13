@@ -15,11 +15,12 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.constants import INTEREST_ACTIVE_LIST_LIMIT
 from src.domains.interests.models import UserInterest
-from src.domains.interests.repository import (
+from src.domains.interests.notification_repository import (
     InterestNotificationRepository,
-    InterestRepository,
 )
+from src.domains.interests.repository import InterestRepository
 from src.domains.users.models import User
 
 pytestmark = pytest.mark.integration
@@ -63,7 +64,7 @@ class TestCaseInsensitiveLookup:
         assert await repo.get_by_user_and_topic_ci(owner.id, "missing") is None
 
 
-class TestGetRecentForUser:
+class TestGetRecentServings:
     async def test_filters_by_lookback_window(
         self,
         repo: InterestRepository,
@@ -88,10 +89,31 @@ class TestGetRecentForUser:
         old.created_at = datetime.now(UTC) - timedelta(days=40)
         await notif_repo.db.flush()
 
-        rows = await notif_repo.get_recent_for_user(owner.id, days=30)
-        ids = {r.id for r in rows}
-        assert recent.id in ids
-        assert old.id not in ids
+        servings = await notif_repo.get_recent_servings(owner.id, days=30)
+        # The telling 40 days old is outside the window; the pair is all the draw reads.
+        assert servings == [(interest.id, recent.created_at)]
+
+
+class TestTheDrawReadsEveryActiveInterest:
+    async def test_no_active_interest_is_left_out_of_the_draw(
+        self, repo: InterestRepository, owner: User
+    ) -> None:
+        """An interest outside the read weighs nothing and is never told (ADR-407).
+
+        ``get_active_for_user`` keeps the newest fifty: the draw's own read keeps all.
+        """
+        for index in range(INTEREST_ACTIVE_LIST_LIMIT + 5):
+            await repo.create(user_id=owner.id, topic=f"topic {index}", category="other")
+        asleep = await repo.create(user_id=owner.id, topic="asleep", category="other")
+        await repo.mark_dormant(asleep)
+        await repo.db.flush()
+
+        scored = await repo.get_scored_active_interests(owner.id)
+
+        assert len(scored) == INTEREST_ACTIVE_LIST_LIMIT + 5
+        assert asleep.id not in {interest.id for interest, _ in scored}
+        assert all(0.0 < score <= 1.0 for _, score in scored)
+        assert len(await repo.get_active_for_user(owner.id)) == INTEREST_ACTIVE_LIST_LIMIT
 
 
 class TestMergeInterests:

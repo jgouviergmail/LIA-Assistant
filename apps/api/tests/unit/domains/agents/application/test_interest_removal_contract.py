@@ -22,6 +22,7 @@ from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.agents.application.result_projection import public_application_values
 from src.domains.agents.application.state_changes import changed_resources
 from src.domains.interests.management_schemas import InterestConfiguration
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -59,17 +60,13 @@ def test_deletion_preview_and_editor_retain_the_source_selection(language: str) 
     preview = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
-    assert labels["application_interest_removal_note"] in str(preview)
-    assert all(
-        value in str(preview)
-        for value in (
-            str(identity),
-            "<untrusted topic>",
-            "blocked",
-            "Derived grouping",
-            "positive_signals",
-            "negative_signals",
-        )
+    card = said(preview)
+    # The topic that goes is named, and removing a BLOCKED topic says what it lifts;
+    # its identifier, its derived grouping and its signals are not the person's to read.
+    assert "<untrusted topic>" in card and labels["card.note.block_lifted"] in card
+    assert not any(
+        value in card
+        for value in (str(identity), "Derived grouping", "positive_signals", "negative_signals")
     )
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Choose another interest")
     assert json.loads(prompt[1]["content"])["intent"] == {"interest_id": str(identity)}

@@ -73,6 +73,31 @@ others are unchanged. They remain the trademarks of their respective owners, are
 covered by this project's license, and are shown only to identify each product in the home
 page comparison; no endorsement or affiliation is implied.
 
+The marks of OpenAI dots and Claude Duet in the same directory were read on 2026-12-13:
+`claude-duet.svg` is the app icon Anthropic serves for Claude Duet
+(claude.com/static/duet/app-icon.svg), unchanged; dots has no icon of its own, so
+`openai-dots.svg` is the favicon openai.com serves, with its dark-scheme rule removed so it
+draws as published for a light ground. They remain the trademarks of OpenAI and Anthropic,
+are not covered by this project's license, and are shown only to identify each product in
+the home page comparison; no endorsement or affiliation is implied.
+
+The logos of the services in the home page's integrations chapter
+(`apps/web/public/integrations/v1/`: Google's, Microsoft's and Apple's services, Philips Hue,
+Telegram, ntfy, Perplexity, Brave Search, Wikipedia, ElevenLabs, Fish Audio, the AI
+providers, Composio and the applications reached through it, such as Slack, Jira, HubSpot,
+Salesforce, Shopify, Figma or YouTube) were copied on 2026-12-13 from Composio's logo service
+or from each vendor's own website; `manifest.json` in that directory records each file's
+source, size and SHA-256, and the one change made (an empty `<script>` element removed from
+the Google Maps mark). They remain the trademarks of their respective owners, are not covered
+by this project's license, and are shown, unaltered on a white chip, only to identify the
+services LIA can work with; no endorsement, partnership or affiliation is implied.
+
+The Instagram glyph of the home page's follow badge (`apps/web/src/components/icons/InstagramIcon.tsx`)
+is the path Simple Icons publishes for Instagram (simple-icons 13.21.0, CC0-1.0), read on
+2026-12-13, drawn in the text colour; the README's badge draws the same mark through
+shields.io. The mark remains Instagram's, is not covered by this project's license, and
+links only to LIA's own account; no endorsement or affiliation is implied.
+
 The TMDB logo (`apps/web/public/media/tmdb-logo.svg`) is the « alt short » mark The Movie
 Database publishes for its attribution (themoviedb.org/about/logos-attribution), read on
 2026-11-27 and unchanged (its SHA-256 is the one its address carries). The Media section

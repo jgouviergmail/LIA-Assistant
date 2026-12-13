@@ -33,8 +33,10 @@ stateDiagram-v2
 ```
 
 Only **plain typed text** waits. A send that carries attachments, a dictation cost, a
-capability directive, a card composition, a one-click decision or a live session keeps the
-409 it had: each holds something only the live request carries.
+capability directive, a card composition, a reply to one of LIA's messages (ADR-381
+amendment 2026-12-11), a one-click decision or a live session keeps the 409 it had: each
+holds something only the live request carries. A reply, like a composition, is offered only
+while LIA is free, so it reaches the 409 only through a race.
 
 ## Data
 

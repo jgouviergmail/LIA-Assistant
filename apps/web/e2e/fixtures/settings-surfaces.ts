@@ -27,7 +27,13 @@ export const surfaceMemoryLimits = {
   import_max_memories: 500,
   import_max_file_kb: 2048,
 };
-/** Mirrors the pure MemoryListResponse wire fields in useMemories.ts. */
+/** The one category whose fixture memory lasts: the part of the lasting facts holds it. */
+export const surfaceLastingCategory = 'personal';
+/**
+ * Mirrors the pure MemoryListResponse wire fields in useMemories.ts: one memory a
+ * category, so the screen's three parts each hold something — the rule (always
+ * pinned), one fact that lasts, five that pass — at the exact sizes the API states.
+ */
 const surfaceMemories = {
   items: surfaceMemoryCategories.map((category, index) => ({
     id: `00000000-0000-4000-8000-${String(index + 301).padStart(12, '0')}`,
@@ -37,14 +43,97 @@ const surfaceMemories = {
     trigger_topic: 'fiction',
     usage_nuance: '',
     importance: 0.5,
+    pinned: category === 'procedural' || category === surfaceLastingCategory,
   })),
   total: surfaceMemoryCategories.length,
   by_category: Object.fromEntries(surfaceMemoryCategories.map(category => [category, 1])),
+  parts: { directives: 1, lasting: 1, passing: surfaceMemoryCategories.length - 2 },
   limits: surfaceMemoryLimits,
+  // The search over every memory reads as many characters as the chat's search.
+  search_min_chars: 2,
+  search_max_chars: 200,
 };
+
+/**
+ * The memory screen's lifetimes (ADR-415). Mirrors `MemorySettingsResponse` and
+ * `ForgottenMemoriesResponse` as the API sends them (`lib/memories/lifetimes.ts`): the
+ * default count of days, one directive read whole, nothing faded.
+ */
+export const memoryLifetimeRoutes = [
+  {
+    url: '**/api/v1/memories/settings',
+    json: {
+      passing_retention_days: 180,
+      passing_retention_days_min: 1,
+      passing_retention_days_max: 36500,
+      forgotten_retention_days: 90,
+      directives: { count: 1, total_chars: 29, max_chars: 12000, read_whole: true },
+    },
+  },
+  { url: '**/api/v1/memories/forgotten', json: { items: [], total: 0 } },
+  // Plain string globs: the capture scripts hand their routes to a page as JSON,
+  // where a `RegExp` (which `MockRoute` also admits) would not travel.
+] satisfies MockRoute[];
+
+/**
+ * One exchange as `GET /exchange-history` lists it (`ExchangeListItem`): who said it,
+ * when, and the words — an answer being kept as Markdown, and cut where it is long.
+ */
+export const surfaceExchanges = [
+  {
+    id: '00000000-0000-4000-8000-000000000416',
+    author: 'lia',
+    written_at: '2026-12-01T09:31:00Z',
+    words:
+      'For a terrace open to the wind, the **copper lantern** holds best: its glass is thick, ' +
+      'and its base is weighted. The paper one is lighter and asks for a sheltered corner',
+    cut_before: false,
+    cut_after: true,
+    automated: false,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000415',
+    author: 'person',
+    written_at: '2026-12-01T09:30:00Z',
+    words: 'Which lantern suits a terrace open to the wind?',
+    cut_before: false,
+    cut_after: false,
+    automated: false,
+  },
+] as const;
+/** Where the page after `surfaceExchanges` resumes: opaque to the page, as the API's is. */
+export const surfaceExchangesCursor = 'surface-exchanges-page-2';
+
+/**
+ * The exchange history of the memory screen (ADR-416), `ExchangeHistorySettingsResponse`
+ * and `ExchangeListResponse` as the API sends them (`lib/memories/exchange-history.ts`):
+ * kept, the default count of days, a few exchanges held, and one page of them.
+ */
+export const exchangeHistoryRoutes = [
+  {
+    url: '**/api/v1/exchange-history/settings',
+    json: {
+      enabled: true,
+      retention_days: 90,
+      retention_days_min: 1,
+      retention_days_max: 36500,
+      search_min_chars: 2,
+      search_max_chars: 200,
+      total: 134,
+    },
+  },
+  // The list, with and without a query: read only once its part is opened. Its first
+  // page of many, as the size above says; a journey that asks for the next one serves it.
+  ...['**/api/v1/exchange-history', '**/api/v1/exchange-history?*'].map(url => ({
+    url,
+    json: { items: surfaceExchanges, has_more: true, next_cursor: surfaceExchangesCursor },
+  })),
+] satisfies MockRoute[];
 
 export const surfaceRoutes: MockRoute[] = [
   { url: /\/api\/v1\/memories(?:\?.*)?$/, json: surfaceMemories },
+  ...memoryLifetimeRoutes,
+  ...exchangeHistoryRoutes,
   {
     url: '**/api/v1/memories/categories',
     json: {

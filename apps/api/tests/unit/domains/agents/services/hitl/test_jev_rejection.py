@@ -57,7 +57,7 @@ def _classifier(monkeypatch, decision="APPROVE"):
     classifier = HitlResponseClassifier.__new__(HitlResponseClassifier)
     classifier.llm = MagicMock()
     classifier._provider = "openai"
-    classifier._build_prompt = MagicMock(return_value=[])
+    classifier._render_prompt = MagicMock(return_value="rendered")
     baseline = AsyncMock(
         return_value=ClassificationResult(
             decision=decision,
@@ -94,7 +94,7 @@ async def test_refusal_skips_generative_and_returns_no_parameters(native_context
     assert result.reasoning == ""
     assert result.edited_params is result.clarification_question is None
     baseline.assert_not_awaited()
-    classifier._build_prompt.assert_not_called()
+    classifier._render_prompt.assert_not_called()
 
 
 @pytest.mark.parametrize("decision", ["APPROVE", "EDIT", "REPLAN", "AMBIGUOUS"])

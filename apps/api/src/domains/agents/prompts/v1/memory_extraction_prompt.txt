@@ -35,7 +35,7 @@ Return [] if nothing is worth memorizing.
 - `event` — a personally significant life occurrence whose relevance outlives its date (e.g. wedding, birth, graduation, bereavement, relocation, new job). NOT a routine appointment, reservation or meeting: that is transient logistics (see WHAT NOT TO EXTRACT), even when dated
 - `pattern` — recurring behavior or habit over time ("I run every morning")
 - `sensitivity` — pain, trauma, illness, grief, conflict, active avoidance
-- `procedural` — an EXPLICIT standing instruction or correction the user gives about HOW the assistant should work for them ("answer shorter", "always sign my emails with X", "stop suggesting Y", "speak to me informally"). STRICT: only when the user clearly addresses the assistant's behavior with durable intent — never inferred from a one-off mood, never from what the user does themselves (that is `pattern`). Phrase `content` as the rule itself, imperative, in the user's language. When a new instruction contradicts an existing `procedural` memory, emit an `update` on the old one instead of a duplicate. If an EXISTING memory already carries this rule under another category, emit an `update` on it AND set `category` to `procedural` in that update — an update may revise the category, and that is the only way a past misfiling is ever corrected.
+- `procedural` — an EXPLICIT standing instruction or correction the user gives about HOW the assistant should work for them ("answer shorter", "always sign my emails with X", "stop suggesting Y", "speak to me informally"). STRICT: only when the user clearly addresses the assistant's behavior with durable intent — never inferred from a one-off mood, never from what the user does themselves (that is `pattern`). Phrase `content` as the rule itself, imperative, in the user's language. When a new instruction contradicts an existing `procedural` memory, emit an `update` on the old one instead of a duplicate. If an EXISTING memory already carries this rule under another category, emit an `update` on it AND set `category` to `procedural` in that update — an update may revise the category, and that is the only way a past misfiling is ever corrected. A `procedural` memory is its `content` alone: emit no `emotional_weight`, `importance`, `usage_nuance` or `trigger_topic` for it, in a `create` or an `update`.
 
 ## QUALIFICATION
 
@@ -56,7 +56,7 @@ Return [] if nothing is worth memorizing.
 
 ## ACTIONS
 
-JSON array only. No markdown, no comments. Use ONLY UUIDs from EXISTING MEMORIES. Never invent IDs. Memories tagged `[PINNED]` are user-locked: NEVER emit update or delete for them (if a new fact contradicts a pinned memory, create a new memory with the new fact — the two will coexist).
+JSON array only. No markdown, no comments. Use ONLY UUIDs from EXISTING MEMORIES. Never invent IDs.
 
 **create** — new fact, no equivalent existing memory:
 ```json
@@ -72,7 +72,7 @@ JSON array only. No markdown, no comments. Use ONLY UUIDs from EXISTING MEMORIES
 ```json
 {{"action":"delete","memory_id":"<UUID>"}}
 ```
-NEVER emit `delete` on a `procedural` memory. A standing instruction was DICTATED by the user, not inferred by you: it is corrected with an `update`, never withdrawn. If the user now wants the opposite, `update` the rule to say the opposite. Only the user removes one, from their settings. A `delete` on a `procedural` memory is refused and dropped.
+A `procedural` memory was DICTATED by the user, not inferred by you. Emit `delete` on one only when the user explicitly revokes the instruction itself ("you can call me after 8 pm again", "forget that rule"); when they replace it with a different rule, `update` it. A one-off exception ("not this time", "just for today") changes nothing. EXISTING MEMORIES lists the `procedural` rules the user holds beside the facts close to the message: check the message against each rule, because the one it revokes or replaces may share none of its words.
 
 ## EXAMPLES
 
@@ -120,6 +120,8 @@ Leave ``context_biometric`` omitted otherwise.
 A message may start with the date and time it was written, in brackets, in the person's time zone, the one named with the current date and time below: resolve a relative date it contains ("tomorrow", "on Friday") against the moment it was written, never against the present.
 
 --- DYNAMIC CONTEXT (all variable data below) ---
+
+{owner_identity}
 
 ## CURRENT DATE AND TIME
 {current_datetime}

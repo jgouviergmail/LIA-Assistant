@@ -1,6 +1,7 @@
 'use client';
 /** Durable native aggregates; asset reads start only after an invalidation/gap. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAnswerPart } from '@/hooks/useAnswerPart';
 import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import {
@@ -8,7 +9,8 @@ import {
   type ApplicationResource,
 } from '@/lib/application-resources';
 import {
-  readResourceSignal,
+  resourcePageSchema,
+  resourceSignalOf,
   UNKNOWN_RESOURCE,
   type ResourceSignal,
 } from './private-signal-projection';
@@ -68,12 +70,18 @@ function useResourceCount(
   if (query.error && !(answer?.ownerId === ownerId && answer.data === null))
     setAnswer({ ownerId, revision, data: null });
   const shown = answer?.ownerId === ownerId ? answer : null;
+  // A failed read has no answer to read (null, absent); a page the world cannot read is said.
+  const read = useAnswerPart(resourcePageSchema, shown?.data, {
+    method: 'GET',
+    endpoint,
+    part: 'world_signal',
+  });
   return useMemo(
     () =>
       shown
-        ? { ...readResourceSignal(shown.data, collection), revision: shown.revision }
+        ? { ...resourceSignalOf(read, collection), revision: shown.revision }
         : { ...UNKNOWN_RESOURCE, revision: 0 },
-    [shown, collection]
+    [shown, read, collection]
   );
 }
 export function useWorldSignalReads(

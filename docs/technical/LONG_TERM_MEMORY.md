@@ -47,7 +47,9 @@ Le système de Long-Term Memory de LIA permet à l'assistant de **se souvenir de
 - **Extraction automatique** : Psychoanalyse en background avec create/update/delete (micro-consolidation)
 - **Injection contextuelle** : Mémoires pertinentes injectées via pgvector semantic search (pre-computed embedding)
 - **Triviality filter** : Messages triviaux ("ok", "merci") skip extraction (0 LLM calls)
-- **Pinned protection** : Memories épinglées par l'utilisateur protégées de toute modification automatique
+- **Épingle et durée de vie** : une mémoire épinglée dure ; non épinglée, c'est un fait ponctuel, qui s'efface quand rien ne l'a rappelé pendant le nombre de jours du compte. L'épingle protège de l'oubli seulement, l'entretien (correction, retrait, fusion des doublons) s'applique toujours (ADR-405, ADR-415)
+- **Consignes toujours lues** : les règles et directives sont toujours épinglées, et lues en entier à chaque tour (ADR-415)
+- **Ce qui s'est dit, gardé à part** : les mots des discussions, de la personne et de LIA, sont gardés dans l'historique des échanges, une autre mémoire que celle des faits (ADR-416, [EXCHANGE_HISTORY.md](EXCHANGE_HISTORY.md))
 - **Indicateur émotionnel** : Feedback visuel de l'état émotionnel (comfort/danger/neutral)
 - **Édition manuelle** : Modification des champs émotionnels/importance via l'UI
 - **Contrôles de données personnelles** : export, édition, suppression et consentement ; la conformité dépend aussi de l’exploitation de l’instance
@@ -211,35 +213,120 @@ colonne : les déplacer demande une migration).
   un libellé reste une série toute la rétention. Les routes d'entrée privée gardent
   leur seul compteur.
 
-### Une directive se corrige, elle ne se supprime pas (2026-09-10)
+### L'épingle ne protège que de l'oubli (2026-12-07, ADR-405)
 
-Toutes les catégories portent un FAIT que LIA a inféré et peut ré-inférer.
-`procedural` non : elle porte les consignes que la personne a **dictées** sur
-la façon dont LIA doit travailler pour elle (ADR-236) — « réponds-moi toujours
-en français », « ne m'appelle jamais après 20 h ». Un balayage qui en fait
-disparaître une change le comportement de l'assistante en silence, et personne
-ne peut désigner le moment où c'est arrivé.
+Ce que la personne crée elle-même naît **épinglé**, quelle que soit sa catégorie : le
+formulaire des réglages, la carte de création qu'elle confirme dans le chat, un
+import qui ne dit rien de l'épingle. Une seule constante
+(`memories/protection.PINNED_AT_CREATION`) est lue par le seul constructeur d'une
+mémoire (`MemoryService.create_memory`) et par la carte de création de l'assistant.
+Un fait que l'extraction apprend naît épinglé lui aussi, sauf quand le jugement de
+l'ADR-415 le lit comme passager (section suivante). La personne désépingle un fait
+pour le laisser s'effacer.
 
-New `procedural` memories are automatically **pinned at creation**.
-`MemoryService.create_memory` applies
-this default to extracted memories, manual creation and supersession into this
-category. Pinning also blocks automated changes; the person can still edit or
-unpin a rule. Existing and explicitly unpinned directives keep their category
-protection: they never leave the active set without a successor.
+L'épingle protège de l'**oubli** (l'effacement des faits ponctuels) et de rien
+d'autre : l'**entretien** atteint toute mémoire, épinglée ou non, consigne comprise.
+La protection propre aux consignes (arbitrage du 2026-09-10) et le sens
+« verrouillée » de l'épingle ont disparu. Depuis l'ADR-415 la catégorie décide de
+nouveau de l'épingle, jamais de l'entretien : une consigne est toujours épinglée.
 
-| Chemin | Une directive |
-|---|---|
-| Balayage de rétention | jamais purgée, quels que soient son score et son âge |
-| Consolidation (détruit le perdant d'une paire) | jamais appariée |
-| `delete` de l'extracteur | ignoré, et dit |
-| `invalidate_memory` (retrait sans successeur) | refusé |
-| `supersede_with_update` (retrait AVEC successeur) | allowed only when unpinned |
-| `update_memory` (édition automatisée sur place) | refused while pinned; allowed after the person unpins it |
-| La personne qui la supprime elle-même | autorisé — c'est son acte |
+| Chemin | Une mémoire épinglée | Une mémoire désépinglée |
+|---|---|---|
+| Oubli | jamais effacée | effacée quand rien ne l'a rappelée pendant le nombre de jours du compte, restaurable tant que la piste la garde (ADR-415) |
+| Correction de l'extracteur (`supersede_with_update`) | appliquée ; le successeur reste épinglé | appliquée ; le successeur reste désépinglé |
+| Retrait de l'extracteur (`invalidate_memory`) | appliqué ; une consigne seulement sur révocation explicite | appliqué ; une consigne seulement sur révocation explicite |
+| Fusion des doublons (consolidation) | fusionnée ; le survivant reste épinglé | fusionnée ; le survivant est épinglé si l'autre l'était |
+| La personne qui la modifie ou la supprime | autorisé — c'est son acte | autorisé |
 
-Le prédicat unique est `memories/protection.py::is_protected_from_deletion`,
-lu par la rétention, le service et le dépôt ; le prompt d'extraction interdit
-le `delete` sur cette catégorie et l'écran le dit à la personne.
+Une exception ponctuelle (« pas cette fois ») ne retire jamais une consigne : le
+prompt d'extraction réserve le `delete` d'une consigne à une révocation explicite,
+et un changement de règle est un `update`. Le retrait est doux : la version
+précédente reste dans la piste de supersession le temps de sa rétention.
+
+La migration `77a522764a21` a épinglé toutes les consignes actives : leur catégorie
+était leur seule protection contre la purge, et aucune ne change de comportement
+face à l'oubli. Les autres mémoires existantes gardent leur état.
+
+### Un fait dure ou passe, et les consignes sont toujours lues (2026-12-10, ADR-415)
+
+Une mémoire a deux durées de vie, et son épingle dit laquelle : épinglée, elle dure ;
+non épinglée, c'est un **fait ponctuel**, qui s'efface quand rien ne l'a rappelé.
+
+**L'épingle à la naissance d'un fait appris** (`agents/services/memory_pin_judgement.py`).
+L'extraction décide QUOI retenir ; un jugement natif (`JevUsage.MEMORY_PIN`, créneau
+`jev_memory_pin`, question versionnée `jev_memory_pin_question`) décide COMBIEN DE
+TEMPS, une décision par fait distinct, demandée avant la transaction d'écriture
+(ADR-304). Il ne peut que retirer une épingle, et seulement sur une réponse décidée :
+une consigne n'est jamais jugée, et un usage coupé, un créneau non prêt, un échec, une
+dépense refusée ou une réponse incertaine laissent le fait épinglé
+(`protection.pin_at_birth`). La porte `lasting` est une probabilité que
+l'administrateur règle. Tant qu'il n'a pas activé l'usage, tout fait appris naît
+épinglé.
+
+**Les consignes, toujours épinglées et lues en entier** (`memories/directives.py`).
+Chaque porte d'écriture épingle une consigne (`protection.pin_for`), et la porte de
+l'épingle refuse de la lui retirer. À chaque tour, le profil lit TOUTES les consignes
+actives du compte, au lieu de ne retrouver que celles qui ressemblent au message ; la
+recherche choisit alors parmi les faits seuls (`FACT_CATEGORIES`). Elles sont lues en
+entier tant que leurs textes tiennent ensemble sous `MEMORY_DIRECTIVES_MAX_CHARS`.
+Au-delà rien n'est coupé en silence : la recherche choisit de nouveau parmi toutes
+les familles, l'écran le dit à la personne et le journal l'écrit
+(`memory_directives_over_budget`). L'extraction reçoit elle aussi toutes les consignes
+(`with_standing_directives`) : une révocation qui ne partage aucun mot avec sa règle
+la trouve toujours.
+
+**L'effacement d'un fait ponctuel** (`memories/forgetting.py`). Un fait non épinglé
+s'efface quand rien ne l'a rappelé pendant le nombre de jours de SON compte
+(`users.memory_passing_retention_days`, borné par un CHECK), compté depuis son dernier
+rappel, ou depuis sa création. Un rappel est un fait donné au modèle par une recherche
+(score au-dessus de `UNRANKED_SCORE`) ; le repli par récence n'en est pas un. Une seule
+règle a deux lecteurs qui doivent s'accorder : le jour que l'écran affiche (`fades_at`)
+et l'instruction nocturne (`forget_passing_facts`). Celle-ci décide et écrit en UNE
+instruction : une épingle ou un rappel validé pendant qu'elle attend la ligne est relu
+avant l'écriture. Le temps écoulé se compte en heures sur des instants absolus
+(ADR-318), à l'horloge de l'application.
+
+- L'effacement passe par la piste de supersession (ADR-235) : le fait quitte les actifs
+  (`invalidated_at`) avec la marque `forgotten`, et la personne le restaure tant que la
+  piste le garde (`MEMORY_INVALIDATED_RETENTION_DAYS`). Restaurer relance son compte.
+- Rien ne s'efface pour un compte dont la mémoire est coupée ; la rallumer relance le
+  compte de chaque fait ponctuel (`restart_passing_counts`).
+- Raccourcir la durée efface, à la nuit suivante, les faits qui la dépassent déjà ;
+  chacun reste restaurable.
+- La formule de rétention, ses huit réglages, le seuil de pertinence qui comptait un
+  usage et le badge de risque ont disparu : l'écran montre le jour où un fait s'efface.
+
+Le travail nocturne (`infrastructure/scheduler/memory_cleanup.py`) purge d'abord la
+piste, puis efface, et rend `forgotten`, `by_category`, `accounts` et `trail_purged`.
+La frise d'activité montre ce que LIA a retenu et ce qu'elle a laissé s'effacer
+(`memory_learned`, `memory_forgotten`).
+
+Preuves : `tests/integration/domains/memories/test_forgetting_db.py`,
+`tests/integration/test_memory_cleanup_pin_race.py` (deux connexions),
+`tests/integration/domains/memories/test_lifetime_routes.py`,
+`tests/integration/test_memory_lifetimes_migration.py` et
+`tests/integration/domains/memories/test_directives_db.py`.
+
+### La consolidation compare ce qui a changé (2026-12-07, ADR-405)
+
+Une mémoire épinglée ne s'efface pas d'elle-même : le stock ne fait que croître, et une
+consolidation qui comparait chaque paire d'un compte coûtait le carré du stock.
+`memories.consolidation_checked_at` marque quand une mémoire a été comparée à ses
+voisines ; NULL signifie « à comparer » (créée, importée, successeur, ou modifiée
+depuis).
+
+- Une passe lit, compte par compte et dans une transaction par compte, les
+  mémoires non comparées, de la plus ancienne à la plus récente.
+- Chacune est comparée à ses quasi-doublons EXACTS : une jointure SQL sur sa propre
+  ligne, jamais l'ordre approximatif de l'index HNSW (vérifié par `EXPLAIN`).
+- Chaque paire passe par les règles inchangées (catégorie, écart émotionnel,
+  survivant par importance, complétude puis fraîcheur, fusion gardée).
+- Une mémoire est marquée une fois toutes ses paires examinées et aucune de ses
+  fusions retirée par un changement concurrent. Le marquage réécrit `updated_at` tel
+  qu'il était : il ne passe pas pour une modification.
+- Modifier le contenu, la catégorie ou le poids émotionnel efface la marque.
+- `MEMORY_CONSOLIDATION_MAX_PAIRS_PER_USER` borne les paires examinées par compte et
+  par passe ; une mémoire dont une paire attend reste à comparer.
 
 ### Exemples de Mémoires
 
@@ -270,7 +357,27 @@ les paramètres d'embedding sont configurés par l'infrastructure LLM.
 Fonctions principales :
 - `build_psychological_profile()` : Construit le profil à injecter
 - `compute_emotional_state()` : Calcule l'état émotionnel agrégé
-- `get_memory_context_for_response()` : Interface pour response_node
+- `build_profile_for_lookup()` : Le profil d'une recherche ciblée, sans les consignes
+- `track_memory_usage()` : Compte un rappel pour chaque fait donné au modèle par une recherche
+
+**Les personnes que le tour désigne (amendement ADR-313 du 2026-12-07).** Le profil
+n'est pas classé sur le seul message : un long message sur autre chose atteint rarement
+le seuil de similarité de ce que l'on sait des gens qu'il nomme. `memory_subjects`
+(`analysis/resolved_references.py`) dit qui le tour désigne — les mots de chaque
+référence que le résolveur de mémoire a résolue (« mon frère »), puis chaque nom de
+personne résolu — et `build_psychological_profile(..., subjects=...)` cherche chacun par
+la porte unique (`search_memories`), sous les bornes du profil (`MEMORY_MAX_RESULTS`,
+`MEMORY_MIN_SEARCH_SCORE`), après le consentement et une fois la session du profil
+fermée. Le résolveur trouvait déjà ces souvenirs pour nommer la personne, puis les
+jetait. Les deux modes passent les mêmes sujets : la préparation ReAct d'emblée, le nœud
+de réponse en complétant le profil préchargé à l'entrée du routeur (`profile_for_turn`).
+Un souvenir montré plusieurs fois dans un même tour ne compte qu'une fois dans le
+compteur d'usage affiché (`LiaRuntimeContext.counted_memory_ids`).
+
+**Les consignes sont lues en entier (ADR-415).** Le profil lit d'abord toutes les
+consignes actives par la porte `memories/directives.read_standing_directives`, puis
+laisse la recherche choisir parmi les faits. Une recherche active (un outil, une
+personne que le tour désigne) répond à sa question et ne les ajoute pas.
 
 ### 2 bis. Recherche active (ADR-313)
 
@@ -295,7 +402,7 @@ planificateur et la boucle ReAct disposent du domaine routable `memory` et de
   avec sa nuance d'usage comme obligation ; un échec n'est jamais lu comme « rien en
   mémoire ».
 
-### 2 ter. Ce qui a été dit, mot pour mot (ADR-378, amendement du 2026-11-13)
+### 2 ter. Ce qui a été dit, mot pour mot (ADR-378, amendement du 2026-11-13 ; ADR-417)
 
 **Fichiers** : `apps/api/src/domains/conversations/discussion_search.py` (la porte,
 partagée avec le champ de recherche de l'historique),
@@ -303,25 +410,51 @@ partagée avec le champ de recherche de l'historique),
 
 La mémoire tient ce que LIA a DISTILLÉ ; `search_conversations_tool` (même
 `memory_agent`, lecture seule, sans OAuth ni HITL, sans appel de modèle) rend ce qui a
-été DIT, mot pour mot, dans toutes les discussions actives du compte :
+été DIT, mot pour mot, dans toutes les discussions actives du compte et, depuis
+l'ADR-417, dans ce que l'historique des échanges a gardé d'une discussion remise à zéro
+ou supprimée depuis :
 
 - la lecture est celle du champ de recherche : casse et accents ignorés, jokers
   littéraux, seulement ce que le chat montre (lignes masquées et réponses vides
-  exclues), du plus récent au plus ancien ; une annexe supprimée n'est pas lue ;
-- chaque passage dit sa discussion (`main`, ou le titre de l'annexe), qui a parlé
-  (`person` / `assistant`), quand (dans le fuseau de la personne) et un extrait de
-  `CONVERSATION_SEARCH_EXCERPT_CHARS` caractères autour des mots ;
+  exclues), du plus récent au plus ancien ; chaque message une seule fois, là où le chat
+  le montre encore, sinon tel que l'historique l'a gardé ; quand l'historique du compte
+  est coupé, l'outil le dit à côté du résultat ;
+- chaque passage dit sa discussion (`main`, le titre de l'annexe, ou `deleted
+  discussion`), qui a parlé (`person` / `assistant`), quand (dans le fuseau de la
+  personne), un extrait de `CONVERSATION_SEARCH_EXCERPT_CHARS` caractères autour des
+  mots et sa poignée (`ref`) ; l'instruction d'une routine rejouée par le planificateur
+  est marquée (`routine_instruction`) ;
+- les mots sont facultatifs : une période (`start_date`, `end_date`) ou un auteur
+  (`said_by`) suffisent à lister ce qui s'est dit ; `older_than` reprend la recherche
+  après la dernière poignée servie ; `around`, demandé seul, lit ce qui s'est dit juste
+  avant et juste après un passage, dans sa discussion, du plus ancien au plus récent ;
 - le plafond publié au planificateur est celui que l'outil applique
   (`CONVERSATION_SEARCH_TOOL_MAX_RESULTS`) ; des mots hors des bornes
-  `CONVERSATION_SEARCH_MIN_LENGTH` / `CONVERSATION_SEARCH_MAX_LENGTH` reçoivent un refus
-  `INVALID_INPUT`, rien n'est cherché ; « d'autres, plus anciens, existent » est dit
-  quand la page est pleine ;
+  `CONVERSATION_SEARCH_MIN_LENGTH` / `CONVERSATION_SEARCH_MAX_LENGTH`, une date illisible,
+  une poignée qui n'en est pas une reçoivent un refus typé, rien n'est cherché ;
+  « d'autres, plus anciens, existent » est dit quand la page est pleine ;
 - la question du tour n'est pas sa propre réponse : archivée avant le tour
   (ADR-117), elle est écartée par son `run_id` ;
 - la préférence `memory_enabled` ne coupe pas cette lecture : ce sont les mots de la
   personne, lus à sa demande, et rien n'en est distillé ni stocké. L'isolation des
   discussions (ADR-378) reste celle des runtimes : rien d'une autre discussion
   n'entre dans un tour sans cette demande.
+
+### 2 quater. Ce qui s'est dit, gardé au-delà de sa discussion (ADR-416, ADR-417)
+
+Depuis le 10 décembre 2026, la porte qui archive un message garde aussi ses mots dans
+l'historique des échanges du compte, sans lien avec la discussion : une remise à zéro ou
+une suppression ne l'atteint pas. C'est la mémoire faible des quatre : tout ce qui s'est
+dit, daté, avec son auteur, jamais un fait. Elle a son interrupteur, sa durée (le nombre
+de jours de la personne) et son effacement sur l'écran de la mémoire.
+
+Elle est lue de deux façons (ADR-417). La recherche ci-dessus la lit avec les
+discussions, par une seule requête. Et chaque tour rappelle les échanges anciens les
+plus proches du message de la personne, par le vecteur que le tour calcule déjà : au
+plus `EXCHANGE_RECALL_MAX_EXCHANGES`, datés, attribués, dans l'ordre où ils ont été dits,
+présentés au modèle comme « ce qui s'est dit » (section `past_exchanges` du prompt de
+réponse, et le même bloc au départ de la boucle ReAct). Aucun appel de modèle. Table,
+porte, routes, purge, recherche et rappel : [EXCHANGE_HISTORY.md](EXCHANGE_HISTORY.md).
 
 ### 3. Background Extractor
 
@@ -358,7 +491,7 @@ données personnelles avancent cette révision sous verrou du compte.
 
 Les embeddings sont préparés avant le verrou d'écriture. La transaction finale
 relit le consentement et la révision avec `lock=True`, puis applique les actions
-validées par `MemoryService`, dont les protections d'épinglage. Un changement
+validées par `MemoryService` (une épingle n'en retient aucune, ADR-405). Un changement
 survenu entre-temps abandonne l'ancien travail ; il ne suffit pas que le modèle
 ait déjà proposé une action. Une attente fournisseur ne conserve pas ce verrou.
 Les sources automatisées restent exclues du déclenchement post-réponse.
@@ -422,10 +555,22 @@ en un seul tour ont ete observees.
 
 ### 5. API Router
 
-**Fichier** : `apps/api/src/domains/memories/router.py`
+**Fichiers** : `apps/api/src/domains/memories/router.py`,
+`apps/api/src/domains/memories/lifetime_router.py` (monté avant `/{memory_id}`)
 
 Endpoints :
-- `GET /api/v1/memories` : Liste des mémoires
+- `GET /api/v1/memories` : une page des mémoires, les plus fortes d'abord (consignes, faits
+  pérennes, faits ponctuels, chacun du plus récent au plus ancien), avec les comptes exacts
+  de tout l'ensemble : `total`, `by_category` et `parts` (`directives`, `lasting`,
+  `passing`), tirés d'UN agrégat (`MemoryRepository.count_live`). La page est bornée par
+  `MEMORY_LIST_MAX_ITEMS` ; ce qu'une coupe laisse de côté, ce sont les faits ponctuels les
+  plus anciens, jamais une consigne (ADR-415, amendement du 2026-12-10). `?category=`
+  réduit la page à une catégorie déclarée (du plus récent au plus ancien, `total` étant
+  alors celui de la catégorie) ; une valeur hors du vocabulaire est refusée (422)
+- `GET /api/v1/memories/settings` : Durée de vie des faits ponctuels, état des consignes (ADR-415)
+- `PATCH /api/v1/memories/settings` : Changer la durée de vie
+- `GET /api/v1/memories/forgotten` : Faits effacés encore restaurables
+- `POST /api/v1/memories/{id}/restore` : Restaurer un fait effacé
 - `GET /api/v1/memories/categories` : Liste des catégories
 - `PATCH /api/v1/memories/{id}` : Modifier une mémoire
 - `DELETE /api/v1/memories/{id}` : Supprimer une mémoire
@@ -437,8 +582,8 @@ Endpoints :
 
 Les lectures et opérations de gestion conversationnelles passent par les
 [commandes applicatives](APPLICATION_COMMANDS.md) et les services du domaine.
-Elles conservent le propriétaire, les confirmations, la version courante et les
-protections des souvenirs épinglés. Les opérations explicites de gestion
+Elles conservent le propriétaire, les confirmations, la version courante et
+l'épingle de chaque souvenir. Les opérations explicites de gestion
 invalident les tâches automatiques concernées via la révision d'extraction.
 
 ---
@@ -449,13 +594,39 @@ invalident les tâches automatiques concernées via la révision d'extraction.
 
 **Fichier** : `apps/web/src/components/settings/MemorySettings.tsx`
 
-Fonctionnalités :
-- Affichage groupé par catégorie
-- **Tri par date décroissante** dans chaque catégorie
+L'écran présente la mémoire en **quatre parties, de la plus forte à la plus faible**
+(ADR-415 et ADR-416, amendements du 2026-12-10). Chaque partie est une entrée d'index :
+repliée, elle dit sa taille exacte, celle que l'API a comptée sur tout l'ensemble, et sa
+durée quand elle en a une (mémoire à long terme désactivée, la partie des faits ponctuels
+dit que rien ne s'efface pendant ce temps, jamais un nombre de jours qui ne court pas).
+
+1. **Règles et directives** (`MemoryParts.tsx`) : le texte de chaque consigne et sa date,
+   modifiable et supprimable. Ni poids émotionnel, ni importance, ni nuance, ni sujet
+   déclencheur, ni épingle à retirer ; l'état des consignes (`MemoryDirectivesNote.tsx`)
+   les précède.
+2. **Faits pérennes** : les faits épinglés, sous leur catégorie, avec tout ce qui les
+   qualifie et les pondère, et l'acte « rendre ponctuel ».
+3. **Faits ponctuels** : les faits non épinglés, sous leur catégorie, avec le jour où
+   chacun s'effacera (`MemoryRow.tsx`) et l'acte « rendre pérenne » ; le nombre de jours
+   du compte (`MemoryLifetimeField.tsx`) et les faits effacés à restaurer
+   (`ForgottenMemories.tsx`) s'y tiennent, lus par
+   `apps/web/src/hooks/useMemoryLifetimes.ts`.
+4. **Historique des échanges** (`ExchangeHistorySettings.tsx`, `ExchangeList.tsx`) :
+   l'interrupteur, le nombre de jours, le total exact, le vidage, puis la liste datée de ce
+   qui s'est dit avec son auteur et sa recherche
+   ([EXCHANGE_HISTORY.md](EXCHANGE_HISTORY.md)). Les deux champs de durée partagent
+   `DaysCountField.tsx`.
+
+Autres fonctionnalités :
+- Dans une partie de faits, **catégories repliées** et **tri par date décroissante** ; le
+  compte d'une catégorie n'est affiché que si la page liste toute la partie, et une partie
+  coupée le dit avec ses deux chiffres
 - **Horodatage internationalisé** avec `Intl.DateTimeFormat`
-- Indicateurs émotionnels visuels (🔴🟠⚪🟢💚)
-- Actions : modifier, supprimer, exporter, importer un export
-- Confirmation pour suppression totale
+- Indicateurs émotionnels visuels (🔴🟠⚪🟢💚) sur les faits
+- Actions de la section : ajouter, exporter, importer un export, tout effacer (avec
+  confirmation)
+- Un fait dont la durée de vie change quitte sa partie : le clavier le suit, reste sur le
+  fait qui prend sa place, ou revient au titre de la partie quittée (`useFocusKeeper`)
 
 #### Dialog d'Édition
 
@@ -471,6 +642,12 @@ Champs éditables :
 - **Sujet déclencheur** : Input texte
 - **Poids émotionnel** : Slider -10 à +10 avec indicateur emoji
 - **Importance** : Slider 0% à 100%
+
+Tant que la catégorie est celle des règles et directives, le formulaire ne demande que le
+contenu et la catégorie, et l'enregistrement n'envoie que ces deux-là
+(`memoryFormPayload`) : une consigne est son texte. Ce que la ligne porte des quatre autres
+champs reste tel que l'API le détient ; une valeur que le formulaire ne montre pas n'est ni
+jugée ni envoyée (`isMemoryFormSavable`), et revient à l'écran avec une autre catégorie.
 
 ### 2. Slider Component
 
@@ -497,9 +674,10 @@ interface Memory {
 
 function useMemories() {
   return {
-    memories,           // Liste des mémoires
-    total,              // Nombre total
-    byCategory,         // Comptage par catégorie
+    memories,           // La page des mémoires, les plus fortes d'abord
+    total,              // Nombre exact de tout l'ensemble
+    byCategory,         // Compte exact par catégorie
+    parts,              // Taille exacte de chaque partie de l'écran
     limits,             // Bornes publiées avec la liste
     categories,         // Info catégories
     loading, deleting,  // États de chargement
@@ -602,6 +780,23 @@ Liste les mémoires de l'utilisateur authentifié.
 `limits` porte `content_min_chars`, `content_max_chars`,
 `trigger_topic_max_chars` et `usage_nuance_max_chars` : voir
 [Les bornes du texte d'une mémoire](#les-bornes-du-texte-dune-mémoire-2026-11-06).
+`search_min_chars` et `search_max_chars` sont les bornes des mots de la recherche ci-dessous
+(celles de la recherche du chat).
+
+### GET /api/v1/memories/search
+
+Une recherche sur toutes les mémoires à la fois (demande du propriétaire du 2026-12-12,
+[ADR-415, amendement du 2026-12-12](../architecture/ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md)) :
+règles et directives, faits pérennes, faits ponctuels, historique des échanges et journal de
+LIA. Les mots (`q`) sont lus comme toute recherche sur les données de la personne
+(`core.sql_search.containing` : casse et accents indifférents, jokers littéraux) ; un souvenir
+est trouvé par ce que sa ligne montre (texte, nuance, sujet), une entrée de journal par son
+titre ou son contenu, un échange par ses mots (un long texte listé par le morceau qui les
+entoure). Chaque partie répond une page de ses résultats, les plus récents d'abord (`limit`),
+et leur nombre EXACT ; une partie se lit plus loin seule : `GET /memories/search/{directives|lasting|passing}`,
+`/search/exchanges`, `/search/journal`, avec `offset`. Ensemble lu : celui de l'écran (un fait
+oublié est dans la trace, pas parmi les souvenirs ; une entrée archivée du journal est rendue et
+le dit). Aucun modèle ni vecteur : le coût d'une recherche est celui de ses requêtes.
 
 ### PATCH /api/v1/memories/{memory_id}
 
@@ -619,6 +814,22 @@ efface `usage_nuance` ou `trigger_topic`, et un texte hors bornes répond 422.
   "importance": 0.8
 }
 ```
+
+### Durées de vie (ADR-415)
+
+- `GET /api/v1/memories/settings` rend `passing_retention_days`, ses bornes
+  (`passing_retention_days_min`, `passing_retention_days_max`), la rétention de la piste
+  (`forgotten_retention_days`) et l'état des consignes (`directives` : `count`,
+  `total_chars`, `max_chars`, `read_whole`).
+- `PATCH /api/v1/memories/settings` écrit `passing_retention_days` : un entier strict,
+  borné ; hors bornes, 422.
+- `GET /api/v1/memories/forgotten?limit=` rend les faits effacés, du plus récent au plus
+  ancien (`forgotten_at`, `restorable_until`), avec leur total exact (ADR-185).
+- `POST /api/v1/memories/{memory_id}/restore` remet un fait effacé parmi les actifs ;
+  404 quand il n'est pas restaurable.
+
+Chaque mémoire d'une liste porte `fades_at` : l'instant où elle s'effacera si rien ne la
+rappelle, `null` pour une mémoire qui dure (épinglée, ou consigne).
 
 ### DELETE /api/v1/memories/{memory_id}
 
@@ -657,7 +868,7 @@ Réponse à une entrée humaine
     → compte actif + consentement + extraction_revision
     → dernier message humain et contexte admissible
     → recherche SQL pour déduplication et appel du slot memory_extraction
-    → parsing, actions validées et protections des souvenirs épinglés
+    → parsing et actions validées (une épingle n'en retient aucune, ADR-405)
     → embeddings préparés hors verrou d'écriture
     → consentement/révision relus sous verrou du compte
     → MemoryService : écritures SQL + provenance
@@ -665,9 +876,9 @@ Réponse à une entrée humaine
 
 ### 2. Injection (Synchrone)
 
-`build_psychological_profile(user_id, query, query_embedding=...)` lit les
-souvenirs vivants autorisés, les classe et compose le profil psychologique avec
-leurs nuances d'usage. `compute_emotional_state()` calcule l'état agrégé ; le
+`build_psychological_profile(user_id, query, query_embedding=..., subjects=...)` lit
+les souvenirs vivants autorisés proches du message et ceux des personnes que le tour
+désigne, les classe et compose le profil psychologique avec leurs nuances d'usage. `compute_emotional_state()` calcule l'état agrégé ; le
 texte et cet état suivent ensuite le chemin de réponse. Pour une recherche
 active distincte d'une ligne de conversation, `search_memories()` calcule le
 vecteur avant d'ouvrir sa session SQL et distingue recherche vide et indisponible.

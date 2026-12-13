@@ -50,11 +50,19 @@ class _UnreachableAdmin(ScriptedDispatcher):
         db: AsyncSession,
         conversation_id: UUID | None = None,
         origin: ConversationOrigin | None = None,
+        *,
+        administration_notice: bool = False,
     ) -> dict[str, object]:
         if user.id == self.unreachable:
             return {"archived": False, "conversation_id": None, "message_id": None}
         return await super()._archive_message(
-            user, content, metadata, db, conversation_id, origin=origin
+            user,
+            content,
+            metadata,
+            db,
+            conversation_id,
+            origin=origin,
+            administration_notice=administration_notice,
         )
 
 

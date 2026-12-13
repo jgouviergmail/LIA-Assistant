@@ -10,6 +10,7 @@ data. The in-app stream stays content-free: the page translates its own buttons.
 import json
 
 from src.core.config import settings
+from src.core.field_names import FIELD_TOAST
 from src.core.i18n import resolve_language
 from src.core.i18n_sms import SMS_NOTICE_ACTIONS
 from src.core.i18n_types import frontend_language_code
@@ -24,9 +25,10 @@ from src.domains.notifications.ntfy_delivery import (
     NtfyViewAction,
     push_to_ntfy,
 )
+from src.domains.notifications.preferences import push_data_flag
 from src.domains.notifications.service import FCMNotificationService
 from src.infrastructure.cache.redis import get_redis_cache
-from src.infrastructure.cache.user_channel import user_notifications_channel
+from src.infrastructure.cache.user_channel import ChannelSignal, user_notifications_channel
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.external.ntfy_client import NtfyOutcome
 from src.infrastructure.scheduler.ingestion_delivery import DeliveryEnvelope
@@ -67,7 +69,7 @@ class IngestionTransport:
         canonical = resolve_language(envelope.language)
         language = frontend_language_code(canonical)
         data = {
-            "type": "sms_received",
+            "type": ChannelSignal.SMS_RECEIVED,
             "message_id": str(envelope.message_id),
             "occurrence_id": str(envelope.occurrence),
             "user_id": str(envelope.user_id),
@@ -76,7 +78,9 @@ class IngestionTransport:
         reply_url = f"{data['url']}&reply=1"
         if envelope.destination_key == "sse":
             redis = await get_redis_cache()
-            await redis.publish(user_notifications_channel(envelope.user_id), json.dumps(data))
+            # The open app's lists follow every arrival; the toast is the person's choice.
+            live = {**data, FIELD_TOAST: envelope.toast}
+            await redis.publish(user_notifications_channel(envelope.user_id), json.dumps(live))
             # Accepted by Redis is distinct from an FCM acceptance or a read.
             return DeliveryResult(DeliveryDisposition.ACCEPTED)
         if envelope.destination_key == NTFY_DESTINATION_KEY:
@@ -102,7 +106,11 @@ class IngestionTransport:
             token=envelope.token,
             title=envelope.title,
             body=envelope.body,
-            data={**data, **_device_actions(reply_url, canonical)},
+            data={
+                **data,
+                **_device_actions(reply_url, canonical),
+                FIELD_TOAST: push_data_flag(envelope.toast),
+            },
             occurrence_key=str(envelope.occurrence),
         )
         if result.success:

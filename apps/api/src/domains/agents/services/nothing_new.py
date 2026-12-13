@@ -11,7 +11,8 @@ after the answer:
 The shape is the tone register's (ADR-253), for the same two reasons: the
 declaration is made by the generation that wrote the answer, at no extra call,
 and it is kept out of everything a person reads or hears — the token stream
-(``streaming/machine_tags.py``) and the stored answer (the response node).
+(``streaming/machine_tags.py``) and the stored answer — by the one reader of
+every declaration (``answer_declarations.py``), whatever envelope it arrives in.
 
 Three properties, each a way the option could have misfired:
 
@@ -39,16 +40,16 @@ from typing import Any, Final
 
 from src.domains.agents.prompts.prompt_loader import inject_before_final_reminder, load_prompt
 
+#: The tag's name, declared once: its opening and the declarations registry derive
+#: from it (``answer_declarations.py``).
+NOTHING_NEW_TAG_NAME: Final[str] = "lia_nothing_new"
+
 #: The tag's opening: the cheap pre-test, and how the token stream recognises
 #: the tag before it is complete.
-NOTHING_NEW_TAG_MARKER: Final[str] = "<lia_nothing_new"
+NOTHING_NEW_TAG_MARKER: Final[str] = f"<{NOTHING_NEW_TAG_NAME}"
 
-#: The complete declaration.
+#: The complete declaration — the only one that counts.
 _TAG_PATTERN: Final[re.Pattern[str]] = re.compile(r"<lia_nothing_new\s*/>", re.IGNORECASE)
-
-#: Every occurrence, complete or cut short: from its opening to its first
-#: ``>``, or to the end — the span the token stream removes too.
-_SWEEP_PATTERN: Final[re.Pattern[str]] = re.compile(r"<lia_nothing_new[^>]*/?>?", re.IGNORECASE)
 
 #: Key of the declaration in the ``done`` chunk's metadata.
 DONE_KEY: Final[str] = "nothing_new"
@@ -123,23 +124,33 @@ def inject_nothing_new_instruction(base_system_prompt: str) -> str:
     )
 
 
-def take_nothing_new(final_content: str, run_id: str) -> str:
-    """Strip the declaration from the answer, and park it for the ``done`` chunk.
+def is_complete_declaration(raw: str) -> bool:
+    """Whether a tag the answer carried is the complete declaration.
+
+    Silence is the one outcome that needs a complete declaration: a tag cut short,
+    one carrying anything, or one whose envelope the model garbled is removed from
+    the answer (``answer_declarations.py``) and declares nothing — doubt notifies.
 
     Args:
-        final_content: The model's answer, tag included.
-        run_id: The run the declaration belongs to.
+        raw: The canonical tag as the answer wrote it.
 
     Returns:
-        The answer without any occurrence of the tag — unchanged when there
-        was none.
+        True only for ``<lia_nothing_new/>``, in any case and spacing.
     """
-    if NOTHING_NEW_TAG_MARKER not in final_content.lower():
-        return final_content
-    declared = _TAG_PATTERN.search(final_content) is not None
+    return _TAG_PATTERN.fullmatch(raw) is not None
+
+
+def note_nothing_new(declared: bool, run_id: str) -> None:
+    """Park the run's declaration for the ``done`` chunk, when it counts.
+
+    It counts only inside a quiet run that had nothing to admit.
+
+    Args:
+        declared: Whether the answer carried the complete declaration.
+        run_id: The run the declaration belongs to.
+    """
     if declared and is_quiet_run() and not _RUN_ADMITS.get():
         _declared[run_id] = _now()
-    return _SWEEP_PATTERN.sub("", final_content).strip()
 
 
 def attach_nothing_new_to_done(done_metadata: dict[str, Any], run_id: str) -> None:

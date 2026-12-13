@@ -105,19 +105,27 @@ class GmailThreadsMixin:
     """``users.threads`` reads for a client exposing ``_make_request``."""
 
     async def get_conversation(
-        self: _ConversationHost, message_id: str, max_messages: int
+        self: _ConversationHost,
+        message_id: str,
+        max_messages: int,
+        *,
+        thread_id: str | None = None,
     ) -> dict[str, Any]:
         """The thread of a message, headers alone (``mail_conversation``).
 
         Args:
             message_id: Any message of it.
             max_messages: How many are kept, the newest.
+            thread_id: Its thread, when the caller knows it (a listed row does): no read of
+                the message to learn it (ADR-414).
 
         Returns:
             ``{"messages": [...], "truncated": bool}``, oldest first, drafts left out.
         """
-        message = await self.get_message(message_id, format=GMAIL_FORMAT_METADATA)
-        thread = await _conversation_thread(self, str(message["threadId"]))
+        if thread_id is None:
+            message = await self.get_message(message_id, format=GMAIL_FORMAT_METADATA)
+            thread_id = str(message["threadId"])
+        thread = await _conversation_thread(self, thread_id)
         said, _ = _said_and_unsent(self, thread)
         return conversation_answer(said, max_messages)
 

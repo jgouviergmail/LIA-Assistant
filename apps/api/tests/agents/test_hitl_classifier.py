@@ -19,10 +19,11 @@ import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 
 from src.core.config import settings
 from src.core.constants import HITL_CLASSIFIER_PROMPT_VERSION_DEFAULT
+from src.core.prompt_layout import single_call_messages
 from src.domains.agents.constants import (
     ACTION_TYPE_CREATE,
     ACTION_TYPE_DELETE,
@@ -454,53 +455,44 @@ class TestContextualExamples:
 
 
 class TestPromptBuilding:
-    """Test _build_prompt method."""
+    """Test _render_prompt and the messages the call sends (ADR-309 single call)."""
 
     @patch("src.domains.agents.services.hitl_classifier.load_prompt")
     @patch("src.core.config.get_settings")
-    def test_build_prompt_with_versioned_template(
+    def test_render_prompt_with_versioned_template(
         self, mock_settings, mock_load_prompt, classifier
     ):
-        """Test building prompt with versioned template."""
-        # Mock settings
+        """The versioned template is rendered with the action context and the reply."""
         settings_mock = MagicMock()
         settings_mock.hitl_classifier_prompt_version = HITL_CLASSIFIER_PROMPT_VERSION_DEFAULT
         mock_settings.return_value = settings_mock
-
-        # Mock prompt template
         mock_load_prompt.return_value = "Classification for {action_type}: {action_desc}\nResponse: {response}\n[[EXAMPLES_PLACEHOLDER]]"
 
         context = [{"name": "search_contacts", "args": {"query": "John"}}]
-        messages = classifier._build_prompt("oui", context)
+        rendered = classifier._render_prompt("oui", context)
 
-        # Verify returned structure
-        assert len(messages) == 1
-        assert isinstance(messages[0], SystemMessage)
-        assert "recherche" in messages[0].content.lower()
-        assert "oui" in messages[0].content
-
-        # Verify versioned prompt was loaded
+        assert "recherche" in rendered.lower()
+        assert "oui" in rendered
         mock_load_prompt.assert_called_once_with(
             "hitl_classifier_prompt", version=HITL_CLASSIFIER_PROMPT_VERSION_DEFAULT
         )
+        # A template with no marker is sent as one user message: never a system message alone,
+        # which a provider requiring a user message refuses.
+        (message,) = single_call_messages(rendered)
+        assert isinstance(message, HumanMessage)
 
-    def test_build_prompt_uses_versioned_settings(self, classifier):
-        """Test that prompt building uses version from settings."""
-        # This test verifies the integration works end-to-end
-        # without needing to mock the entire chain
+    def test_render_prompt_uses_versioned_settings(self, classifier):
+        """The real template: rules and examples as the system message, the reply as the user's."""
         context = [{"name": "search_contacts", "args": {"query": "John"}}]
-        messages = classifier._build_prompt("oui", context)
 
-        # Verify prompt structure
-        assert len(messages) == 1
-        assert isinstance(messages[0], SystemMessage)
-        # Should contain response and action context
-        assert "oui" in messages[0].content
-        # Should contain examples for search type
-        assert "APPROVE" in messages[0].content or "approve" in messages[0].content.lower()
+        system, user = single_call_messages(classifier._render_prompt("oui", context))
 
-    def test_build_prompt_with_different_action_types(self, classifier):
-        """Test building prompts for different action types."""
+        assert isinstance(system, SystemMessage) and isinstance(user, HumanMessage)
+        assert "oui" in user.content and "oui" not in system.content
+        assert "APPROVE" in system.content or "approve" in system.content.lower()
+
+    def test_render_prompt_with_different_action_types(self, classifier):
+        """Every action type renders a call holding a user message."""
         test_cases = [
             (ACTION_TYPE_SEARCH, [{"name": "search_contacts", "args": {"query": "John"}}]),
             (ACTION_TYPE_SEND, [{"name": "send_email", "args": {"to": "john@example.com"}}]),
@@ -508,9 +500,8 @@ class TestPromptBuilding:
         ]
 
         for _expected_type, context in test_cases:
-            messages = classifier._build_prompt("oui", context)
-            assert len(messages) == 1
-            assert isinstance(messages[0], SystemMessage)
+            messages = single_call_messages(classifier._render_prompt("oui", context))
+            assert [type(message) for message in messages] == [SystemMessage, HumanMessage]
 
 
 # ============================================================================
@@ -725,7 +716,7 @@ class TestClassifyEdit:
         assert result.edited_params == {"query": "paul"}
         assert result.confidence >= 0.75  # Above demotion threshold
 
-    async def test_classify_edit_plutot_matheo(self, classifier, mock_llm):
+    async def test_classify_edit_plutot_jean(self, classifier, mock_llm):
         """Test classification of 'plutôt jean' as EDIT."""
         mock_response = _LlmReply()
         mock_response.content = json.dumps(

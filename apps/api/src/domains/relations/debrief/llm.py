@@ -42,6 +42,8 @@ from src.domains.relations.debrief.schemas import DebriefBody, DebriefDraft
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.structured_output import get_structured_output_with_retry
 from src.infrastructure.llm.token_capture import TokenCaptureHandler, captured_usage
+from src.infrastructure.owner_identity import owner_identity_block
+from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.proactive.tracking import bill_captured_usage, capture_spend_on_failure
 
 if TYPE_CHECKING:
@@ -140,6 +142,10 @@ async def write_debrief(
         max_open_points=RELATION_DEBRIEF_MAX_OPEN_POINTS_DEFAULT,
         max_notable_facts=RELATION_DEBRIEF_MAX_NOTABLE_FACTS_DEFAULT,
     )
+    # Who the reader is (ADR-412): the evidence is exchanged between them and the
+    # contact, each line saying which side wrote it.
+    if told := owner_identity_block(await load_owner_identity(author.user_id)):
+        system = f"{system}\n\n{told}"
     await check_debrief_boundary(author.user_id, "work")
     async with capture_spend_on_failure(
         capture,

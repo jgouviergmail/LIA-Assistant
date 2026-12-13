@@ -1,20 +1,46 @@
 """Model-facing metadata comes from public projections, never private witnesses."""
 
 from collections.abc import Mapping
+from typing import Literal
 
 from pydantic import BaseModel
 
 from src.domains.agents.registry.catalogue import OutputFieldSchema
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 
 
-def pending_application_output_fields() -> list[OutputFieldSchema]:
+def pending_application_output_fields(
+    disposition: SemanticDisposition | None = None,
+) -> list[OutputFieldSchema]:
+    """The output of an act awaiting confirmation: its draft, said by ``disposition``."""
     return [
         OutputFieldSchema(
             path="draft",
             type="object",
             description="Pending exact human confirmation; no action has executed.",
+            semantic_disposition=disposition,
         )
     ]
+
+
+_CATEGORIES: Mapping[str, Literal["description", "control", "private", "dynamic"]] = {
+    "description": "description",
+    "control": "control",
+    "private": "private",
+    "dynamic": "dynamic",
+}
+
+
+def _disposition(field: Mapping[str, object]) -> SemanticDisposition | None:
+    """The disposition a projection's field declares (``x-semantic-disposition``)."""
+    declared = field.get("x-semantic-disposition")
+    if not isinstance(declared, Mapping):
+        return None
+    category = _CATEGORIES.get(str(declared.get("category")))
+    reason = declared.get("reason")
+    if category is None or not isinstance(reason, str):
+        return None
+    return SemanticDisposition(category, reason)
 
 
 def _types(value: object, definitions: Mapping[str, object]) -> set[str]:
@@ -46,6 +72,7 @@ def projection_output_fields(model: type[BaseModel]) -> list[OutputFieldSchema]:
                 type=next(iter(concrete)) if len(concrete) == 1 else "any",
                 nullable="null" in kinds,
                 description=field.get("description") or field.get("title") or name,
+                semantic_disposition=_disposition(field),
             )
         )
     if not fields:

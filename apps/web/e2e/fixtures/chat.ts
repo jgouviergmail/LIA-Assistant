@@ -1,4 +1,63 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
 import type { MockRoute } from './api-mock';
+
+/** The tallest a folded toolbar may be: it holds no line at all. */
+const FOLDED_HEIGHT_MAX = 1;
+
+/**
+ * The bubble of LIA's answer holding `words`.
+ *
+ * @param page - The chat page.
+ * @param words - Words of the answer, enough to tell it from the others.
+ */
+export function answerBubble(page: Page, words: string): Locator {
+  return page.locator('[data-bubble-id]', { hasText: words }).first();
+}
+
+/**
+ * Whether the icon actions of an answer are drawn: a toolbar with height and full opacity.
+ *
+ * @param bubble - The answer's bubble ({@link answerBubble}).
+ */
+export async function toolbarShown(bubble: Locator): Promise<boolean> {
+  return bubble.locator('[data-bubble-toolbar]').evaluate(toolbar => {
+    const style = getComputedStyle(toolbar);
+    return toolbar.getBoundingClientRect().height > 1 && style.opacity === '1';
+  });
+}
+
+/**
+ * Wait until the icon actions of an answer are folded: no height, no opacity.
+ *
+ * @param bubble - The answer's bubble ({@link answerBubble}).
+ */
+export async function expectToolbarFolded(bubble: Locator): Promise<void> {
+  const toolbar = bubble.locator('[data-bubble-toolbar]');
+  await expect
+    .poll(async () => (await toolbar.boundingBox())?.height ?? 0)
+    .toBeLessThanOrEqual(FOLDED_HEIGHT_MAX);
+  await expect(toolbar).toHaveCSS('opacity', '0');
+}
+
+/**
+ * Show the icon actions of an answer as a person does on any screen, a pointer or a finger:
+ * a click on its words selects the bubble (owner request 2026-12-12: the icons fold until the
+ * bubble is hovered, focused or selected). Waits until they are drawn.
+ *
+ * @param page - The chat page.
+ * @param words - Words of the answer, clicked to select it.
+ * @returns The answer's bubble.
+ */
+export async function revealAnswerActions(page: Page, words: string): Promise<Locator> {
+  const bubble = answerBubble(page, words);
+  if ((await bubble.getAttribute('data-selected')) === null) {
+    await bubble.getByText(words).first().click();
+  }
+  await expect(bubble).toHaveAttribute('data-selected', '');
+  await expect.poll(() => toolbarShown(bubble)).toBe(true);
+  return bubble;
+}
 
 /**
  * The chat-page mocks shared by every spec that lands on `/dashboard/chat`,

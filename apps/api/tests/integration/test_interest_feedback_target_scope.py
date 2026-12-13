@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domains.interests.models import InterestNotification, UserInterest
-from src.domains.interests.repository import InterestNotificationRepository
+from src.domains.interests.notification_repository import InterestNotificationRepository
 from src.domains.interests.router import submit_feedback
 from src.domains.interests.schemas import InterestFeedbackRequest
 from src.domains.users.models import User

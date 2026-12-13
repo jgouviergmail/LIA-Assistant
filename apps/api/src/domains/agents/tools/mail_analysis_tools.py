@@ -161,6 +161,8 @@ def _row(row: MailAnalysisRowOut, zone: tzinfo) -> dict[str, Any]:
             "items": [_item(item) for item in row.items],
             "bill": _bill(row.bill),
             "answered": _local(row.answered_at, zone) if row.answered_at else None,
+            # The person's own label the analysis proposes filing it under (2026-12-12).
+            "proposed_label": row.label.name if row.label is not None else None,
         }
     )
 

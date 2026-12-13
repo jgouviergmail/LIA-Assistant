@@ -166,7 +166,7 @@ def test_parallel_decodes_refuse_excess_memory_work_and_release_slots(
     ready = threading.Barrier(PUBLIC_PICTURE_DECODE_SLOTS + 1)
     release = threading.Event()
 
-    def decode(data: bytes, *, max_pixels: int, edge: int, quality: int) -> bytes:
+    def decode(data: bytes, *, max_pixels: int, edge: int, quality: int, **_: object) -> bytes:
         ready.wait(timeout=5)
         assert release.wait(timeout=5)
         return data

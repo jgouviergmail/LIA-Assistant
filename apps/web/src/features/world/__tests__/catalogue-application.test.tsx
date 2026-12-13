@@ -26,6 +26,8 @@ const AVAILABILITY: SettingsSearchAvailability = {
   mailAnalysisEnabled: false,
   peersEnabled: false,
   sandboxEgressEnabled: false,
+  externalAccessEnabled: false,
+  browserEnabled: false,
   liveEnabled: false,
   radioEnabled: false,
   mediaEnabled: false,

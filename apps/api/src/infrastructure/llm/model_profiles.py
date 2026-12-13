@@ -75,6 +75,11 @@ class ModelProfile:
             ``declared`` (column defaults nobody curated), ``imported`` (from
             the vendored registry snapshot) or ``verified`` (a human
             confirmed). ``declared`` must not beat ``MODEL_CONTEXT_WINDOWS``.
+        supports_deferred_tools: The vendor defers tool loading for this model
+            on the API LIA calls it through (ADR-404); inert where LIA has no
+            mechanism for its provider.
+        max_tools: The most tools LIA may bind to one request eagerly;
+            ``None`` = no known ceiling.
         metadata: Additional provider-specific metadata
     """
 
@@ -104,6 +109,9 @@ class ModelProfile:
     #: Which authority filled the capability fields — ``declared`` means the
     #: column defaults nobody curated, and must not beat MODEL_CONTEXT_WINDOWS.
     capability_provenance: str = CAPABILITY_PROVENANCE_DECLARED
+    # How many tools the model takes (ADR-404), declared and never imported.
+    supports_deferred_tools: bool = False
+    max_tools: int | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

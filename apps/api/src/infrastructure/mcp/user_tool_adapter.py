@@ -32,6 +32,7 @@ from src.domains.agents.data_registry.mcp_metadata import (
     mcp_server_origin,
     mcp_source_display,
 )
+from src.domains.agents.data_registry.merge import merge_registry_items_into
 from src.domains.agents.data_registry.models import (
     RegistryItem,
     RegistryItemMeta,
@@ -45,6 +46,8 @@ from src.infrastructure.mcp.rate_limit import (
     MCPRateLimitError,
     MCPToolExecutionError,
 )
+from src.infrastructure.mcp.result_envelope import ResultEnvelope, open_envelope, refusal_facts
+from src.infrastructure.mcp.result_media import media_carrier, result_media, sent_pictures
 from src.infrastructure.mcp.semantic_observations import (
     observation_notice,
     semantic_observation_data,
@@ -55,6 +58,7 @@ from src.infrastructure.mcp.utils import (
     build_mcp_app_output,
     decode_mcp_result,
     drop_none_values,
+    result_blocks,
     result_text_data,
 )
 from src.infrastructure.observability.metrics_mcp import (
@@ -157,6 +161,9 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
     # The pool checks a call whose catalogue is no longer the entry's (fresh review I2).
     _built_from: str | None = PrivateAttr(default=None)
     _declaration: dict[str, Any] | None = PrivateAttr(default=None)
+    # The envelope the server's platform wraps every answer in (ADR-413 amendment);
+    # None for a server no platform manages, whose answers are read as sent.
+    _result_envelope: ResultEnvelope | None = PrivateAttr(default=None)
     description: str = ""
     server_id: UUID = Field(default=UUID(int=0))
     user_id: UUID = Field(default=UUID(int=0))
@@ -192,6 +199,7 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
         tool_alias: str | None = None,
         built_from: str | None = None,
         declaration: Mapping[str, Any] | None = None,
+        result_envelope: ResultEnvelope | None = None,
     ) -> UserMCPToolAdapter:
         """
         Create a UserMCPToolAdapter from discovered tool data.
@@ -199,6 +207,7 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
         Reuses build_args_schema() from the admin MCP tool_adapter. ``built_from``
         (the entry's catalogue fingerprint) and ``declaration`` (this tool's) travel
         with every call, so the pool can check a call against what it was built from.
+        ``result_envelope`` is the server's platform's (``platforms.result_envelope_of``).
         """
         # Prefix ensures uniqueness and identification as user MCP tool
         server_prefix = server_prefix or str(server_id)[:8]
@@ -234,6 +243,7 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
         adapter._output_schema = deepcopy(output_schema)
         adapter._built_from = built_from
         adapter._declaration = deepcopy(dict(declaration)) if declaration is not None else None
+        adapter._result_envelope = result_envelope
         return adapter
 
     async def _call_server(self, **kwargs: Any) -> UnifiedToolOutput:
@@ -256,14 +266,20 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
             if pool is None:
                 raise RuntimeError("User MCP pool not initialized")
 
-            raw_result = await pool.call_tool(
-                user_id=self.user_id,
-                server_id=self.server_id,
-                tool_name=self.mcp_tool_name,
-                arguments=arguments,
-                timeout_seconds=self.timeout_seconds,
-                built_from=self._built_from,
-                declaration=self._declaration,
+            # The answer, out of the envelope the server's platform wraps it in (ADR-413
+            # amendment): read as sent for a server no platform manages. A failure the
+            # envelope declares raises here, before anything counts the call a success.
+            raw_result = open_envelope(
+                await pool.call_tool(
+                    user_id=self.user_id,
+                    server_id=self.server_id,
+                    tool_name=self.mcp_tool_name,
+                    arguments=arguments,
+                    timeout_seconds=self.timeout_seconds,
+                    built_from=self._built_from,
+                    declaration=self._declaration,
+                ),
+                self._result_envelope,
             )
             observations = semantic_observation_data(
                 decode_mcp_result(raw_result), self._output_schema
@@ -353,6 +369,20 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
                         ),
                     )
                     structured_items.append({**item_data, FIELD_REGISTRY_ID: rid})
+                # Each item carries the media it names; the pictures the call sends belong
+                # to none of them and ride a carrier (2026-12-11).
+                merge_registry_items_into(
+                    registry_updates,
+                    media_carrier(
+                        await sent_pictures(result_blocks(raw_result)),
+                        server_name=self.server_display_name,
+                        tool_name=self.mcp_tool_name,
+                        server_url=self.server_url,
+                        source_label=self.server_name_label,
+                        adapter_name=self.name,
+                        unique_key=f"{self.server_id}_{self.mcp_tool_name}_sent",
+                    ),
+                )
 
                 # Short summary for LLM context — the actual data is in the
                 # registry (rendered via McpResultCard HTML cards).  Passing
@@ -390,14 +420,17 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
                 payload={
                     "tool_name": self.mcp_tool_name,
                     "server_name": self.server_display_name,
-                    "result": raw_result,
+                    "result": str(raw_result),
                 },
                 meta=RegistryItemMeta(
                     source=f"mcp_{self.server_name_label}",
                     domain=CONTEXT_DOMAIN_MCP,
                     tool_name=self.name,
                     display=mcp_source_display(
-                        self.server_display_name, self.mcp_tool_name, self.server_url
+                        self.server_display_name,
+                        self.mcp_tool_name,
+                        self.server_url,
+                        media=await result_media(raw_result),
                     ),
                 ),
             )
@@ -419,7 +452,7 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
                         {
                             "tool_name": self.mcp_tool_name,
                             "server_name": self.server_display_name,
-                            "result": raw_result,
+                            "result": str(raw_result),
                         }
                     ],
                 },
@@ -444,14 +477,25 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
                     error_type=type(exc).__name__,
                 ).inc()
 
+            # Facts above DEBUG (ADR-317): a server's error text quotes what the call
+            # carried — a handle taken from the person's question, an identifier — so
+            # its words are kept at DEBUG alone.
             logger.warning(
                 "user_mcp_tool_error",
                 user_id=str(self.user_id),
                 server_id=str(self.server_id),
                 tool_name=self.mcp_tool_name,
-                error=str(exc),
                 error_type=type(exc).__name__,
+                error_chars=len(str(exc)),
                 exc_info=not isinstance(exc, MCPToolExecutionError),
+                # The refusal's status and request id where its platform declares them.
+                **refusal_facts(exc, self._result_envelope),
+            )
+            logger.debug(
+                "user_mcp_tool_error_text",
+                server_id=str(self.server_id),
+                tool_name=self.mcp_tool_name,
+                error=str(exc),
             )
 
             raise

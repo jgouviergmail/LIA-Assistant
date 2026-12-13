@@ -62,3 +62,23 @@ The existing pin contract applies: automated extraction cannot update or
 delete the pinned rule, and cleanup/consolidation leave it alone. The person
 may still edit, unpin or delete it. Unpinned procedural memories retain the
 category protection against automated deletion.
+
+## Amendment — the pin protects only from forgetting (2026-12-07, ADR-405)
+
+The amendment of 2026-10-05 and the owner arbitration of 2026-09-10 are superseded by
+[ADR-405](ADR-405-A-Memory-Pin-Protects-Only-From-Forgetting.md). Every new memory is now
+pinned at creation, whatever its category, and the pin protects it from the retention purge
+alone. A pinned directive is corrected, merged with a duplicate, and retired when the person
+explicitly revokes it, and no category shield remains. An unpinned directive fades like any
+memory. Migration `77a522764a21` pinned every active directive, so no rule changed its
+forgetting behaviour.
+
+## Amendment — a directive is always pinned and read at every turn (2026-12-10, ADR-415)
+
+[ADR-415](ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md) changes two
+things for a directive. It no longer reaches a turn through the semantic search: every active
+directive is read at every turn, as its text and the day it was given, while their texts fit
+together under `MEMORY_DIRECTIVES_MAX_CHARS`. And it is always pinned: every write door pins
+it, the pin's door refuses to remove it, so a directive never fades. Maintenance is unchanged:
+it is corrected when the person changes it and retired when they revoke it, and the
+extraction is offered every directive so that a revocation always finds its rule.

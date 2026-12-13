@@ -250,7 +250,7 @@ Browser Control lets LIA interact with websites like a real user: navigate, sear
 - Go to nike.com and find white Nike Air for men with prices
 - Go to a booking site, find the agency in my city and show me the available cars for next weekend
 
-**Good to know:** on a transactional flow LIA advances up to the login / payment step, then stops and reports what it found — it never enters credentials or submits a payment.
+**Good to know:** LIA advances on its own until an act would send a form in your name (a booking, a message, an order); it stops before it, and a card shows you what would be sent — you confirm or cancel. The AI never types a password, a card number or a one-time code: a payment stays yours, and a sign-in too, unless you kept that site's login in your vault, which LIA's server then types after a card.
 
 ## How does the browser agent work?
 It uses headless Chromium (Playwright) to: navigate, handle cookies automatically, wait for JS rendering, extract visible content, and interact if needed. The agent decides autonomously which actions to take, re-checks the page after each action to confirm it worked, and detects when it's stuck and changes strategy. A simple lookup takes 15-60 seconds; a multi-step flow (several pages, a form to fill) can take a few minutes.
@@ -290,6 +290,20 @@ Useful for planning activities: "*What's the best day for a picnic this week?*"
 
 ## What is the difference between Browser Control and Web Fetch?
 Web Fetch: static HTML, read-only, fast (1-3s), cheap. Browser Control: full JS execution, click/fill/search, slower (15-60s), more expensive but handles dynamic pages and interaction.
+
+## What happens when the browser agent needs to send a form for me?
+It stops just before, **when the sending commits you**. A sending commits you by what it carries of you: a way to reach or name you (your e-mail, your phone number, your name), or your account on the site. A plain search — the free slots on a date, a filter — carries nothing of you: LIA does it alone, even when the site sends it as a form.
+
+Each sending that commits you becomes a **confirmation card**. It shows the site, the button, the values that would be sent (never a secret) and why LIA asks.
+
+**✅ Confirm:** LIA sends it once, on the same page — only if the page and the form are still what the card showed —, then **goes on to the last page** (summary, confirmation, receipt) and tells you what it shows. If another step commits you on the way, it asks again.
+**❌ Cancel:** nothing is sent, and LIA tells you where it stopped.
+
+A card cannot be edited: it shows what the page holds. To change a value, ask LIA again.
+
+**Good to know:** one browsing task that asks for your agreement per message: if you asked for two, LIA tells you which one to ask again. On a site where LIA acts under your account (for example a sign-in you kept), it also asks for a search the site sends as a form: the page does not say whether it books or only looks. It never types a payment card number. In a scheduled routine nobody can confirm: the sending is not made, and LIA tells you. If you answer a card late, the page may be gone: nothing is sent, and LIA tells you.
+
+**What happens when a site asks me to sign in or to prove I'm human?** LIA hands you the wheel: it never solves a check, and it signs in by itself only with a login you kept in **Settings › Vault**, after a card or under your permission. Otherwise its task pauses and a « Take the wheel » card opens a live view of the page, where you sign in yourself; what you type goes to the page only — never logged, stored or shown to the AI — and the view is never recorded. « I'm done » gives the page back: LIA goes on by itself with the page as you left it and finishes what you asked — nothing to write. « Cancel » on the card stops there, and LIA tells you what remains to be done. « Keep me signed in » keeps that site's sign-in encrypted, used only when LIA goes back to that site; forget it any time in Settings › Sites where LIA stays signed in. The page waits for you for a limited time. The wheel is always taken from the card, on a screen: answering « yes » in writing or by voice gives no page back, and LIA tells you so. A scheduled routine cannot hand you the wheel: nobody is there to take it. Neither can a conversation in a messaging app such as Telegram, which shows no card: LIA tells you the step waits for you in the app.
 
 ## How do I get Wikipedia information?
 **Wikipedia** - Get information directly:

@@ -7,6 +7,7 @@ Proactive notifications allow LIA to **take the initiative** to contact you with
 • LIA continuously analyzes fourteen data sources (calendar, weather, emails, tasks, interests, memories, journals, health signals, SMS, birthdays, open loops, departure, habits, workboard)
 • An LLM **intelligently decides** whether there's something useful to tell you
 • The message is rewritten with your **personality** and in your **language**, at your local time
+• It starts from where your conversation stands, in a few simple words, so that it never drops in out of nowhere — except an urgent alert, such as the time to leave, which goes straight to the point
 • LIA's inner emotional state subtly shapes the **tone** of notifications (warmth, energy, rhythm) — but is **never projected onto you**
 
 **📌 Examples:**
@@ -29,7 +30,7 @@ In **Settings › Features › Proactive notifications**, switch on **Enable pro
 • **Recent notifications**: what LIA actually sent you
 Weather while you travel is set under **Settings › Preferences › Location**.
 
-**💡 Delivery:** notifications reach your devices once **Push Notifications** are on (Settings › Preferences), and Telegram if you linked it — no separate switch per feature. Every message is also kept in the conversation, so you will find it at your next visit either way.
+**💡 Delivery:** for every kind of event you choose three channels in **Settings › Notifications › By event**, all on to start with: **Push** (this device, your other devices, ntfy, and Telegram if you linked it), **Toast** (a bubble in the open app, on any page) and **Banner** (the yellow strip under the header, which keeps what you have not read yet, with its exact count, until you read it or open it). Every message is also kept in the conversation, so you will find it at your next visit either way; switching a channel off deletes nothing. You can ask LIA to change these switches too.
 
 ## What data sources are used?
 
@@ -76,7 +77,7 @@ Frequency is **controlled at multiple levels**:
 • **Global cooldown**: minimum 1h between 2 proactive notifications by default, a gap your administrator sets
 • **Anti-redundancy**: LIA re-reads the **content** of its last notifications (10 over 7 days by default) and never proposes the same topic, activity or product again — even when it comes from a different source
 • **Cross-type dedup**: interest notifications count too, in both directions (a theme covered by either flow rests for a while)
-• **Activity cooldown**: if you chatted with LIA in the last 15 minutes (by default), no notification will be sent
+• **Activity cooldown**: if you chatted with LIA in the last 15 minutes (by default), no notification will be sent — except a time-to-leave advice that cannot wait: it alone gets through, and it says nothing else
 
 **💡 In practice:**
 There is no daily quota: LIA only writes when a signal warrants it, and no useful notification is held back by a cap. Some days, LIA sends nothing at all.
@@ -124,9 +125,9 @@ A commitment is a **promise LIA heard in conversation** and quietly keeps for yo
 ## Can LIA tell me when to leave for a meeting?
 Yes. When your next calendar event has a **location** and starts within a few hours, LIA checks **real traffic** (Google Routes) from your effective position and can notify you: "Leave by 13:30 — 30 min drive to your 14:00 appointment", combined with weather when it matters ("rain expected at 14:30").
 
-At most one route check per cycle, cached per event — and the same notification is never sent twice for one event.
+The travel time is computed once, then checked again with the traffic of the moment just before you have to leave. The advice comes shortly before that time — earlier when another event fills your calendar until then, since nobody can be told in the middle of a meeting — never after it, and once per event. It comes even while you are writing to LIA: it is the one notification that does not wait for the conversation to end. A video-call link is not a place to go to.
 
-**⚙️ Admin:** off by default (`HEARTBEAT_DEPARTURE_ENABLED`); requires a configured home location.
+**⚙️ Admin:** on by default (`HEARTBEAT_DEPARTURE_ENABLED`); requires a configured home location, and you can switch this source off among your notification topics.
 
 ## How do I read a notification's urgency at a glance?
 Every proactive notification carries its level, and the levels are told apart
@@ -147,7 +148,7 @@ presenting an unrecognised level as urgent would be a claim nobody made.
 ## Will a proactive notification interrupt me while I'm chatting or in a meeting?
 
 No. Before writing to you, LIA checks two things:
-• **your last message** — in the web app, the mobile app or on Telegram: if you wrote recently, the notification waits (the **activity cooldown** of the safeguards). LIA's own automated messages never count as you being active
+• **your last message** — in the web app, the mobile app or on Telegram: if you wrote recently, the notification waits (the **activity cooldown** of the safeguards) — except a time-to-leave advice, which cannot wait for the conversation to end. LIA's own automated messages never count as you being active
 • **your calendar**, when one is connected: during a meeting in progress nothing is sent — not even a message prompted by a new e-mail — and the next pass looks again once it is over
 
 When a notification does arrive while the chat is open, it never cuts into an answer being written: the thread waits for that answer to finish, then shows the notification in place.
@@ -195,7 +196,7 @@ Yes, when the administrator has switched the capability on. Instead of waiting f
 
 In the notification history, the ones that answered an email or an invitation are marked as such, next to those that came from the regular pass.
 
-## Can LIA come back to me right after a meeting?
+## Can LIA come back to me at the right moment, right after a meeting or when I am back?
 
 Yes, with **anticipated moments**: shortly after an important meeting ends, LIA asks how it went — without waiting for its next regular pass.
 
@@ -206,7 +207,12 @@ Yes, with **anticipated moments**: shortly after an important meeting ends, LIA 
 • back-to-back meetings earn one question, at the end of the block
 • your notification window still applies, and LIA holds back if you were just chatting or it notified you a moment ago
 
-**Where to control it:** **Settings › Features › Proactive notifications** › **Anticipated moments**, shown once proactive notifications are on. Each kind has its own switch (**After a meeting** needs a connected calendar), and your administrator can switch the whole capability off.
+**Two other instants:**
+• **Unanswered invitation**: as its start approaches, LIA points out an invitation you have not answered and can send your answer if you ask it to, never on its own; a repeating invitation is pointed out once
+• **Back from time away**: the day you are back from a period of several days on your calendar (holiday, trip), LIA welcomes you back and offers to tell you what arrived meanwhile; a period that is not your own absence (someone else's, a project phase) says nothing
+Each is re-checked just before it is served: an invitation already answered or an absence extended says nothing.
+
+**Where to control it:** **Settings › Features › Proactive notifications** › **Anticipated moments**, shown once proactive notifications are on. Each kind has its own switch, explained in one line (all three need a connected calendar), and your administrator can switch the whole capability off.
 
 ## Do proactive notifications still offer to run a request I usually make?
 

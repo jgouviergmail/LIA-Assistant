@@ -6,7 +6,14 @@ import { useTranslation } from 'react-i18next';
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
-/** Shared glass material; Sonner retains timers, stacking, swipe and live announcements. */
+/**
+ * Shared glass material; Sonner retains timers, stacking, swipe and live announcements.
+ *
+ * Several notices stack, the newest in front, unfolding under the pointer or the keyboard
+ * (alt+T): unfolded at rest, four acts in a row laid their notices over the next one's control
+ * for five seconds each, at every width up to 1280 px (measured 2026-12-09, ADR-414). Folded,
+ * every notice keeps its own action and is announced as before.
+ */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = 'system' } = useTheme();
   const { t } = useTranslation();
@@ -16,7 +23,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme as ToasterProps['theme']}
       className="toaster group"
       position="top-center"
-      expand={true}
+      expand={false}
       visibleToasts={4}
       gap={16}
       offset={32}

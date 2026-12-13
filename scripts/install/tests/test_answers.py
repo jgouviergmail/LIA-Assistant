@@ -57,6 +57,8 @@ BASE_PUBLIC = {
     "personal_growth": "no",
     "media": "no",
     "news": "no",
+    "composio": "no",
+    "external_access": "no",
     "web_search": "no",
     "ntfy_server": "no",
 }

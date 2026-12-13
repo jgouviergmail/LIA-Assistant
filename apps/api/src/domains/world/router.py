@@ -249,7 +249,10 @@ async def world_socket(socket: WebSocket) -> None:
         code = WORLD_SOCKET_CLOSE_INTERNAL
     except RedisError, WorldUnavailable, ClaimLost, TimeoutError:
         code = WORLD_SOCKET_CLOSE_TRY_AGAIN
-    except BaseAPIException:
+    except BaseAPIException as refused:
+        # The socket is this refusal's answer: recorded here, as the API's handler
+        # records an HTTP one (ADR-023 amendment 2026-12-13).
+        refused.record_answer(getattr(socket.scope.get("route"), "path", None))
         code = WORLD_SOCKET_CLOSE_UNAUTHORIZED
     except ValueError:
         code = WORLD_SOCKET_CLOSE_POLICY

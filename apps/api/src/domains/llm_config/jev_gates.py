@@ -34,6 +34,9 @@ class GateKind(StrEnum):
     CHOICE_CONCENTRATION = "choice_concentration"
     #: A Noul decided when its probability is within the margin of 0 or of 1.
     MARGIN = "margin"
+    #: A Noul whose condition holds once its probability reaches the threshold: the one
+    #: kind that moves from « always » (0) to « only when certain » (1).
+    PROBABILITY = "probability"
 
 
 class GateScope(StrEnum):
@@ -88,6 +91,8 @@ THRESHOLD_EXPONENT = -2
 JUDGEMENT_BUCKETS = 101
 #: The highest bucket a margin's judgement reaches: a coin flip is 0.50 from certainty.
 _MARGIN_BUCKET_MAX = 50
+#: The kinds whose score is a Noul's probability; the others read a Choice's confidence.
+_NOUL_KINDS = frozenset({GateKind.MARGIN, GateKind.PROBABILITY})
 _ALERTS = frozenset({"phishing_scam", "critical"})
 
 
@@ -269,6 +274,26 @@ JEV_GATES: Mapping[JevUsage, tuple[JevGate, ...]] = MappingProxyType(
                 r"commercial",
             ),
         ),
+        # A new fact is LASTING, so born pinned, when p >= threshold; below it the fact is
+        # passing and fades once nothing recalls it (ADR-415). The whole range is offered:
+        # at 0 every fact is pinned, at 1 only one judged certain. Two corpora of 48
+        # synthetic facts, two draws on jev-1.14.0 (2026-12-10): on calibration every
+        # lasting fact scored >= 0.41 and every passing one <= 0.36 (one draw of one
+        # passing fact at 0.36); on the held-out corpus, in six languages, >= 0.48 against
+        # <= 0.28, no lasting fact under the threshold on either. The default sits nearer
+        # the passing side: a lasting fact that fades is the grave error, a passing one
+        # that stays only costs room (`scripts/memories/measure_pin_judge.py`).
+        JevUsage.MEMORY_PIN: (
+            JevGate(
+                "lasting",
+                GateKind.PROBABILITY,
+                Decimal("0.35"),
+                Decimal("0.00"),
+                _UNIT,
+                GateScope.EACH,
+                r"selection",
+            ),
+        ),
     }
 )
 
@@ -378,7 +403,7 @@ def judgement_bucket(gate: JevGate, score: float) -> int | None:
 def gate_score(gate: JevGate, answer: ChoiceAnswer | NoulAnswer) -> float | None:
     """The number ``gate`` compares for ``answer``; ``None`` when the answer has none."""
     if isinstance(answer, NoulAnswer):
-        return answer.noul if gate.kind is GateKind.MARGIN else None
+        return answer.noul if gate.kind in _NOUL_KINDS else None
     if gate.kind is GateKind.CHOICE_CONCENTRATION:
         return choice_confidence(answer)
     return answer.confidence if gate.kind is GateKind.CHOICE_CONFIDENCE else None

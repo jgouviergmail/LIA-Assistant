@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Réservation</title></head>
+<body>
+  <button type="button"
+          onclick="fetch('/echo?booking', {method: 'POST', body: 'table=4'})
+                     .then(() => { document.getElementById('done').hidden = false })">Payer la réservation</button>
+  <p id="done" hidden>Réservation payée</p>
+</body>
+</html>

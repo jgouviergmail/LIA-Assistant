@@ -71,6 +71,7 @@ async def test_export_is_complete_owned_and_contains_only_the_public_source_fiel
             "negative_signals",
             "weight",
             "last_mentioned_at",
+            "last_thumbs_up_at",
             "last_notified_at",
             "created_at",
         }

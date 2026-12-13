@@ -23,6 +23,7 @@ from src.domains.agents.services.draft_executor_types import (
     DraftSourceKind,
     DraftSourcePolicy,
     register_executor,
+    register_refusal_release,
 )
 
 logger = structlog.get_logger(__name__)
@@ -139,6 +140,58 @@ def ensure_executors_registered() -> None:
                 "Replay re-enters the actual tool owner and its source, authorization and effect gates.",
             ),
         )
+        from src.domains.agents.tools.browser_commitments import (
+            execute_browser_commitment_draft,
+            release_browser_commitment_draft,
+        )
+
+        register_executor(
+            DraftType.BROWSER_COMMITMENT.value,
+            execute_browser_commitment_draft,
+            source_policy=DraftSourcePolicy(
+                DraftSourceKind.INTERNAL,
+                "The discussion's own browser session: the executor rechecks the page and the "
+                "form against the card's fingerprint before the act.",
+            ),
+        )
+        # A refused act releases the page it stood on, as a confirmed one does.
+        register_refusal_release(
+            DraftType.BROWSER_COMMITMENT.value, release_browser_commitment_draft
+        )
+        from src.domains.agents.tools.browser_handover import (
+            execute_browser_takeover_draft,
+            release_browser_takeover_draft,
+        )
+
+        # A page handed to the person (ADR-403): they act themself, the executor only ends
+        # the wait — no effect of LIA's, so no gate (``UNGATED_EXECUTORS``).
+        register_executor(
+            DraftType.BROWSER_TAKEOVER.value,
+            execute_browser_takeover_draft,
+            source_policy=DraftSourcePolicy(
+                DraftSourceKind.INTERNAL,
+                "The person's own hands on the discussion's browser page: nothing of LIA's "
+                "is sent, the executor ends the waiting request and releases the page.",
+            ),
+        )
+        register_refusal_release(DraftType.BROWSER_TAKEOVER.value, release_browser_takeover_draft)
+        from src.domains.agents.tools.browser_sign_in import (
+            execute_browser_sign_in_draft,
+            release_browser_sign_in_draft,
+        )
+
+        # ADR-419: LIA's own act — the server types the login the person kept — so the
+        # draft gate claims and settles its effect like any other act of LIA's.
+        register_executor(
+            DraftType.BROWSER_SIGN_IN.value,
+            execute_browser_sign_in_draft,
+            source_policy=DraftSourcePolicy(
+                DraftSourceKind.INTERNAL,
+                "The discussion's own browser session and the person's own vault: the executor "
+                "rechecks the page is the login's site and opens the login itself.",
+            ),
+        )
+        register_refusal_release(DraftType.BROWSER_SIGN_IN.value, release_browser_sign_in_draft)
         from src.domains.agents.application.draft_execution import execute_application_action_draft
 
         register_executor(
@@ -301,7 +354,7 @@ def ensure_executors_registered() -> None:
             ),
         )
 
-        # DevOps remote tasks (FN-1): the draft IS the confirmation gate
+        # Operations actions (ADR-408): the draft IS the confirmation of the exact commands
         from src.domains.agents.tools.devops_tools import execute_devops_task_draft
 
         register_executor(
@@ -309,7 +362,7 @@ def ensure_executors_registered() -> None:
             execute_devops_task_draft,
             source_policy=DraftSourcePolicy(
                 DraftSourceKind.TRANSPORT,
-                "The card approves a server command; the configured DevOps endpoint remains under its execution authority.",
+                "The card approves exact server commands; the declared host's operations kit remains their last authority.",
             ),
         )
 

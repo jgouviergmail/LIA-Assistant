@@ -40,8 +40,9 @@ from src.infrastructure.tabular_io.spec import ColumnSpec, SheetSpec, WorkbookSp
 #: every window its weekdays (ADR-223 amendment): a v3 file, read as "every
 #: day", would put every DeepSeek weekend back at peak on re-import. v5 added a
 #: live model's image rate (ADR-299 amendment 2026-12-04): an EDITABLE column a
-#: v4 file lacks, refused by version before it is refused as missing.
-SCHEMA_VERSION = 5
+#: v4 file lacks, refused by version before it is refused as missing. v6 added how
+#: many tools a model takes (ADR-404): two EDITABLE columns a v5 file lacks.
+SCHEMA_VERSION = 6
 
 #: How a person types an ISO weekday in the workbook, Monday first: the
 #: database stores the ISO number (``pricing_time_slots``), the cell the code.
@@ -103,6 +104,10 @@ _MODEL_COLUMNS: tuple[ColumnSpec, ...] = (
     _column("supports_strict_mode", "boolean", "capabilities", width=12),
     _column("supports_streaming", "boolean", "capabilities", width=12),
     _column("supports_vision", "boolean", "capabilities", width=12),
+    # How many tools the model takes (ADR-404): declared, never imported. An
+    # emptied ceiling means "no known ceiling" (the import sends the intent).
+    _column("supports_deferred_tools", "boolean", "capabilities", width=14),
+    _column("max_tools", "integer", "capabilities", minimum=Decimal(1), width=12),
     # --- sampling ---------------------------------------------------------
     _column("supports_temperature", "boolean", "sampling", width=13),
     _column("supports_top_p", "boolean", "sampling", width=12),
@@ -247,6 +252,8 @@ MODEL_SOURCE_COLUMNS: Mapping[str, str] = {
     "supports_strict_mode": "capabilities",
     "supports_streaming": "capabilities",
     "supports_vision": "capabilities",
+    "supports_deferred_tools": "capabilities",
+    "max_tools": "capabilities",
     "supports_temperature": "sampling",
     "supports_top_p": "sampling",
     "supports_frequency_penalty": "sampling",

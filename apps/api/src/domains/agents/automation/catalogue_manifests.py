@@ -23,7 +23,6 @@ from src.domains.agents.registry.value_dispositions import (
     CONFIRMATION_ENVELOPE,
     EXACT_COUNT,
     OUTCOME_FLAG,
-    RESULT_COLLECTION,
 )
 from src.domains.scheduled_actions.recurrence_limits import routine_recurrence_limits
 
@@ -174,7 +173,7 @@ list_scheduled_actions_catalogue_manifest = ToolManifest(
             path="automations",
             type="array",
             description="Automations: id, title, schedule, is_enabled, status",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="Routine",
         ),
         # The ONLY source of a valid action_id (a UUID nobody can dictate).
         # Declared so the catalogue closure can pull this tool in whenever

@@ -7,6 +7,7 @@ import { AlertTriangle, Info, ScanSearch } from '@/lib/icons';
 import { Badge } from '@/components/ui/badge';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   MCP_EXECUTION_MODES,
   type MCPExecutionMode,
@@ -32,6 +33,10 @@ interface Props {
   onToolChoice?: (tool: MCPToolBehavior, choice: MCPToolChoice | null) => void;
   /** Choices made in a form and not saved yet: shown at once, before the preview answers. */
   pendingChoices?: Readonly<Record<string, MCPToolChoice | null>>;
+  /** Offered where the person may switch a tool off or back on (the person's own page). */
+  onToolEnabled?: (tool: MCPToolBehavior, enabled: boolean) => void;
+  /** The tool whose new state is being saved: its switch keeps the focus, busy. */
+  busyTool?: string | null;
   t: TFunction;
 }
 
@@ -146,47 +151,92 @@ function ToolChoiceSelect({
   );
 }
 
+/** What LIA does with one tool: its confirmation per mode, or that it is switched off. */
+function ToolUse({
+  tool,
+  modes,
+  t,
+}: {
+  tool: MCPToolBehavior;
+  modes: Pick<MCPServerBehavior, MCPExecutionMode>;
+  t: TFunction;
+}) {
+  if (!tool.enabled)
+    return (
+      <p>
+        {/* Grey says inactive (charter): the tool is offered to no run. */}
+        <Badge size="sm" variant="secondary">
+          {t(`${PREFIX}.tool_state.off`)}
+        </Badge>
+      </p>
+    );
+  return (
+    <p className="flex flex-wrap items-center gap-1.5">
+      {MCP_EXECUTION_MODES.map(mode => (
+        <Badge key={mode} size="sm" variant={tool.asks ? 'default' : 'outline'}>
+          {t(`${PREFIX}.modes.${mode}`)}
+          {t('common.label_separator')}
+          {t(`${PREFIX}.${askedKey(tool.asks, modes[mode])}`)}
+        </Badge>
+      ))}
+      {/* What the person forced is seen at once: « never ask » in the warning colour. */}
+      <span className={tool.reason === 'tool_never' ? 'text-destructive' : 'text-muted-foreground'}>
+        {t(`${PREFIX}.reasons.${tool.reason}`)}
+      </span>
+    </p>
+  );
+}
+
 function ToolRow({
   tool,
   modes,
   pending,
   onChoice,
+  onEnabled,
+  busy,
   t,
 }: {
   tool: MCPToolBehavior;
   modes: Pick<MCPServerBehavior, MCPExecutionMode>;
   pending?: Readonly<Record<string, MCPToolChoice | null>>;
   onChoice?: (tool: MCPToolBehavior, choice: MCPToolChoice | null) => void;
+  onEnabled?: (tool: MCPToolBehavior, enabled: boolean) => void;
+  busy: boolean;
   t: TFunction;
 }) {
   return (
     <li className="space-y-1 rounded-lg bg-muted/50 p-2 text-xs break-words">
-      <p>
-        <ToolDisplayName title={tool.title} name={tool.tool_name} />
-      </p>
+      <div className="flex items-start justify-between gap-2">
+        <p className={cn('min-w-0', !tool.enabled && 'text-muted-foreground')}>
+          <ToolDisplayName title={tool.title} name={tool.tool_name} />
+        </p>
+        {onEnabled && (
+          <div className="flex shrink-0 items-center gap-2">
+            {/* What the switch decides, said beside it (owner request 2026-12-09); its
+                name says which tool. */}
+            <span aria-hidden="true" className="text-muted-foreground">
+              {t('settings.mcp.tools.use')}
+            </span>
+            <Switch
+              checked={tool.enabled}
+              busy={busy}
+              onCheckedChange={checked => onEnabled(tool, checked)}
+              aria-label={t(`${PREFIX}.tool_state.label`, { name: tool.title ?? tool.tool_name })}
+            />
+          </div>
+        )}
+      </div>
       {tool.description && <p className="line-clamp-2 text-muted-foreground">{tool.description}</p>}
-      <p className="flex flex-wrap items-center gap-1.5">
-        {MCP_EXECUTION_MODES.map(mode => (
-          <Badge key={mode} size="sm" variant={tool.asks ? 'default' : 'outline'}>
-            {t(`${PREFIX}.modes.${mode}`)}
-            {t('common.label_separator')}
-            {t(`${PREFIX}.${askedKey(tool.asks, modes[mode])}`)}
-          </Badge>
-        ))}
-        {/* What the person forced is seen at once: « never ask » in the warning colour. */}
-        <span
-          className={tool.reason === 'tool_never' ? 'text-destructive' : 'text-muted-foreground'}
-        >
-          {t(`${PREFIX}.reasons.${tool.reason}`)}
-        </span>
-      </p>
-      {tool.suspended && (
+      <ToolUse tool={tool} modes={modes} t={t} />
+      {tool.enabled && tool.suspended && (
         <p className="flex items-start gap-1.5 text-warning">
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
           <span>{t(`${PREFIX}.tool_choice.suspended`)}</span>
         </p>
       )}
-      {onChoice && <ToolChoiceSelect tool={tool} pending={pending} onChoice={onChoice} t={t} />}
+      {onChoice && tool.enabled && (
+        <ToolChoiceSelect tool={tool} pending={pending} onChoice={onChoice} t={t} />
+      )}
     </li>
   );
 }
@@ -209,6 +259,8 @@ export function MCPServerBehaviorPanel({
   notice,
   onToolChoice,
   pendingChoices,
+  onToolEnabled,
+  busyTool = null,
   t,
 }: Props) {
   const titleId = useId();
@@ -263,6 +315,8 @@ export function MCPServerBehaviorPanel({
                 modes={behavior}
                 pending={pendingChoices}
                 onChoice={onToolChoice}
+                onEnabled={onToolEnabled}
+                busy={busyTool === tool.tool_name}
                 t={t}
               />
             ))}

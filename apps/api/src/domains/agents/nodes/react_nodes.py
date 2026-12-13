@@ -25,6 +25,7 @@ from langchain_core.messages import (
     BaseMessage,
     ToolMessage,
 )
+from langchain_core.messages.tool import ToolCall
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 
@@ -39,16 +40,27 @@ from src.domains.agents.analysis.query_intelligence_helpers import (
 from src.domains.agents.constants import STATE_KEY_CURRENT_TURN_ID
 from src.domains.agents.models import MessagesState, count_messages_tokens_cached
 from src.domains.agents.nodes import react_context
-from src.domains.agents.nodes.react_call_execution import CallPorts, execute_call
+from src.domains.agents.nodes.react_call_execution import CallPorts, execute_call, run_next_part
+from src.domains.agents.nodes.react_call_resume import (
+    answer_due,
+    resume_asking_call,
+    resume_message,
+)
 from src.domains.agents.nodes.react_drafts import extract_drafts as _extract_drafts
 from src.domains.agents.nodes.react_egress_question import invoke_with_settlement
 from src.domains.agents.nodes.react_execution import (
+    abandoned_tool_outputs,
     execute_checkpointed_batch,
-    latest_answered_calls,
+    handoff_closing,
 )
 from src.domains.agents.nodes.react_final_message import scratchpad_repairs, without_scratchpad
 from src.domains.agents.nodes.react_history import (
     window_messages_for_react as _window_messages_for_react,
+)
+from src.domains.agents.nodes.react_message_handoff import (
+    handoff_report,
+    loop_exit_status,
+    message_answer_due,
 )
 from src.domains.agents.nodes.react_observed_gaps import (
     proven_final_content,
@@ -59,8 +71,10 @@ from src.domains.agents.nodes.react_output_guard import model_call_update
 from src.domains.agents.nodes.react_prompt import build_bound_system_prompt
 from src.domains.agents.nodes.react_recovery import recovery_report
 from src.domains.agents.nodes.react_shown import with_shown
+from src.domains.agents.nodes.react_tool_binding import bind_turn_tools, with_tool_groups
 from src.domains.agents.nodes.react_turn_layout import (
     compose_turn_messages,
+    deferred_tool_loading,
     extended_cache_horizon,
     frequent_exchanges,
     react_slot_provider,
@@ -84,7 +98,6 @@ from src.domains.agents.tools.tool_resolution import (
     resolve_tool_instance,
 )
 from src.domains.agents.utils.react_budget import (
-    abandoned_call_message,
     effective_react_budget,
     loop_cut_reason,
     slot_tool_result_budget,
@@ -221,19 +234,28 @@ async def react_setup_node(
     selector = ReactToolSelector()
     ranking = (state.get("tool_selection_result") or {}).get(GLOBAL_RANKING_KEY)
     frequent = frequent_exchanges(state)
+    # ADR-404: every tool DECLARED and found on demand, where the model defers.
+    deferred = deferred_tool_loading()
     wrapped_tools, hitl_map = (
-        selector.select(intelligence, ranking=ranking, every_tool=frequent)
+        selector.select(intelligence, ranking=ranking, every_tool=frequent, deferred=deferred)
         if intelligence
         else ([], {})
     )
     tool_names = [t.name for t in wrapped_tools]
-    schema_tokens = bound_tool_tokens(wrapped_tools)
-    with suppress(Exception):  # a metric never breaks the turn
-        react_bound_tool_tokens.observe(schema_tokens)
+    # Deferred schemas weigh on no request until the model loads them: the
+    # histogram measures what binding eagerly costs every call.
+    schema_tokens = 0 if deferred else bound_tool_tokens(wrapped_tools)
+    if not deferred:
+        with suppress(Exception):  # a metric never breaks the turn
+            react_bound_tool_tokens.observe(schema_tokens)
 
     # Build system prompt — it promises only what this turn can actually run,
-    # and about the network only what this ACCOUNT may reach (ADR-298).
-    system_prompt = await build_bound_system_prompt(state, tool_names)
+    # and about the network only what this ACCOUNT may reach (ADR-298). Where the
+    # provider has no grouping of its own, the deferred tools' groups are
+    # announced in its static part (ADR-404).
+    system_prompt = with_tool_groups(
+        await build_bound_system_prompt(state, tool_names), wrapped_tools, deferred=deferred
+    )
 
     # Context blocks, in injection ORDER (react_context.build_setup_blocks).
     setup_blocks = await react_context.build_setup_blocks(state, config)
@@ -252,6 +274,7 @@ async def react_setup_node(
         ),
         tool_count=len(tool_names),
         bound_tool_tokens=schema_tokens,
+        deferred_tools=deferred,
         hitl_count=sum(1 for v in hitl_map.values() if v),
         domains=get_qi_attr(state, "domains", default=[]),
         has_memory_context=setup_blocks.has_memory,
@@ -362,7 +385,7 @@ async def react_call_model_node(
     wrapped_tools = _rebuild_wrapped_tools(tool_names, hitl_map)
 
     if wrapped_tools:
-        llm_with_tools = llm.bind_tools(wrapped_tools)
+        llm_with_tools = bind_turn_tools(llm, wrapped_tools, deferred=deferred_tool_loading())
     else:
         llm_with_tools = llm
 
@@ -383,7 +406,8 @@ async def react_call_model_node(
     # instead, in the shape its provider takes, so the static prompt alone
     # leads, and the history drops by blocks.
     cross_turn = frequent_exchanges(state)
-    system_blocks = list(state.get("react_system_blocks") or [])
+    # Who the person is joins at the call, never the state (ADR-412).
+    system_blocks = react_context.with_owner_identity_block(state.get("react_system_blocks") or [])
     from src.domains.agents.services.efficacy_runtime import (
         build_efficacy_block,
         efficacy_context_from_state,
@@ -509,19 +533,28 @@ async def react_execute_tools_node(
     state: MessagesState,
     config: RunnableConfig,
 ) -> dict[str, object]:
-    """Execute one checkpointed segment before the next interruptible call."""
-    return await execute_checkpointed_batch(state, config, _execute_react_calls)
+    """Execute one checkpointed segment before the next interruptible call.
+
+    Entered again once the person answered an act a call asked them (ADR-059 amendment
+    (k)), it executes their decision and lets that call run its next part; once they
+    answered the drafts of a message that carried other calls, or of a turn whose request
+    asks to be told something (ADR-288 amendment 2026-12-12), it executes their decisions
+    and the waiting calls run next.
+    """
+    if answer_due(state):
+        return await resume_asking_call(state, config, _run_next_part)
+    if message_answer_due(state):
+        return await resume_message(state, config)
+    update = await execute_checkpointed_batch(state, config, _execute_react_calls)
+    return await _hand_off(state, update)
 
 
-async def _execute_react_calls(
-    state: MessagesState,
-    config: RunnableConfig,
-) -> dict[str, object]:
+async def _call_ports() -> CallPorts:
     """Assemble runtime ports for the isolated, typed singleton executor."""
     from src.domains.agents.context.store import get_tool_context_store
     from src.domains.agents.orchestration.parallel_executor import _build_tool_runtime
 
-    ports = CallPorts(
+    return CallPorts(
         wrappers=_rebuild_wrapped_tools,
         invoke=invoke_with_settlement,
         runtime=_build_tool_runtime,
@@ -531,56 +564,44 @@ async def _execute_react_calls(
         result_budget=slot_tool_result_budget("react_agent"),
         store=await get_tool_context_store(),
     )
-    result = await execute_call(state, config, ports)
-    if result.get("pending_draft_critique"):
+
+
+async def _run_next_part(
+    call: ToolCall, state: MessagesState, config: RunnableConfig
+) -> dict[str, object]:
+    return await run_next_part(call, state, config, await _call_ports())
+
+
+async def _execute_react_calls(
+    state: MessagesState,
+    config: RunnableConfig,
+) -> dict[str, object]:
+    return await execute_call(state, config, await _call_ports())
+
+
+async def _hand_off(state: MessagesState, update: dict[str, object]) -> dict[str, object]:
+    """The segment's update, closing its message when its drafts go to the person's cards.
+
+    A journey's call that asks keeps the loop open and closes nothing here (ADR-059 (k)).
+    A hand-off the response answers with the cards ends the loop now and is counted now; one
+    that comes back once answered (``HandoffClosing.resumes``) is counted by the finalize
+    node (``loop_exit_status``).
+    """
+    closing = handoff_closing(state, update)
+    if closing is None:
+        return update
+    if not closing.resumes:
         _record_react_metrics(
             state.get("react_iteration", 0), _loop_compute_seconds(state), "draft"
         )
-        # The loop hands off to the draft's confirmation: it calls its model no
-        # more, so the notes close and fold into the question (ADR-385).
-        result = merge_settled(result, await settle_turn_notes(state))
-    return result
-
-
-def _abandoned_tool_outputs(
-    messages: list[BaseMessage],
-    last_message: BaseMessage | None,
-    reason: str,
-) -> list[ToolMessage]:
-    """Build one explicit result per tool call the loop will never run.
-
-    Args:
-        messages: The turn's history, read to find calls a ``ToolMessage``
-            already answers — two results for one ``tool_call_id`` would be
-            the very malformation this function exists to prevent.
-        last_message: The turn's last message — the carrier of the pending calls.
-        reason: The already-resolved stop condition, shared verbatim with
-            ``react_agent_result.truncation``.
-
-    Returns:
-        One ``ToolMessage`` per IDENTIFIED pending call, flagged ``error`` (the
-        call did not succeed; the model must not read it as data). A call with
-        no id is skipped rather than paired by guesswork — inventing a
-        ``tool_call_id`` would corrupt the history this function exists to keep
-        valid. The turn-start repair removes those.
-
-        That skip is reachable, not decoration: ``AIMessage`` validates
-        ``tool_calls`` at CONSTRUCTION only, so ``id: None`` survives a
-        checkpoint round-trip and a post-construction append bypasses the
-        check entirely (both measured 2026-09-02).
-    """
-    answered = latest_answered_calls(messages)
-    body = abandoned_call_message(reason)
-    return [
-        ToolMessage(
-            content=body,
-            tool_call_id=str(call["id"]),
-            name=call.get("name"),
-            status="error",
-        )
-        for call in getattr(last_message, "tool_calls", None) or []
-        if isinstance(call, dict) and call.get("id") and call["id"] not in answered
-    ]
+    earlier = update.get("messages")
+    closed = {
+        **update,
+        **closing.update,
+        "messages": [*(earlier if isinstance(earlier, list) else []), *closing.messages],
+    }
+    # The loop calls its model no more: the notes close and fold into the question (ADR-385).
+    return merge_settled(closed, await settle_turn_notes(state))
 
 
 @trace_node("react_finalize")
@@ -640,7 +661,7 @@ async def react_finalize_node(
         # it silently re-derive the same work next turn. The turn-start repair
         # stays the safety net for what no node can close — a hard kill. (A cut
         # output leaves none: its calls never entered the thread.)
-        abandoned = _abandoned_tool_outputs(state["messages"], unfinished, reason)
+        abandoned = abandoned_tool_outputs(state["messages"], unfinished, reason)
 
     # Prometheus metrics (shared helper — also used by the draft handoff path).
     # COMPUTE time, not wall clock: a turn that waited on a HITL approval would
@@ -657,7 +678,7 @@ async def react_finalize_node(
     # (``reasoning_extraction``, ADR-310 amendment 2026-11-24). The declarations it
     # held are kept.
     final_content = without_scratchpad(final_content)
-    _record_react_metrics(iteration, compute_s, "success" if final_content else "empty")
+    _record_react_metrics(iteration, compute_s, loop_exit_status(state, final_content))
 
     logger.info(
         "react_finalize_complete",
@@ -684,6 +705,8 @@ async def react_finalize_node(
         react_result["truncation"] = truncation
     react_result.update(recovery)
     react_result.update(requested_final_report(state))
+    # A message handed to its cards and resumed keeps what cut it (``handoff_closing``).
+    react_result.update(handoff_report(state, react_result))
     if abandoned:
         # The same list the log line carries, where a person reading the debug
         # panel can see it: which capabilities the turn asked for and never got

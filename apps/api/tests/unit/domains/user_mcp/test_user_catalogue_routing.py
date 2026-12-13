@@ -162,6 +162,10 @@ def routing(monkeypatch: pytest.MonkeyPatch) -> RoutingHarness:
             # No tool has a choice of its own: each follows its server (spec 2026-10-30 D6).
             return {}
 
+        async def disabled_tools(self, server_ids: list[UUID]) -> dict[UUID, frozenset[str]]:
+            # No tool is switched off: every listed tool reaches the run.
+            return {}
+
         async def get_by_id(self, server_id: UUID) -> UserMCPServer | None:
             return next((s for s in harness.servers if s.id == server_id), None)
 

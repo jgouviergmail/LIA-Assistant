@@ -51,6 +51,7 @@ from src.infrastructure.llm.message_text import coerce_content_to_text
 from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.llm.structured_output import get_structured_output
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
 from src.infrastructure.proactive.tracking import bill_captured_usage
 
 logger = structlog.get_logger(__name__)
@@ -122,6 +123,7 @@ def prepare_call(
     schema: type[BaseModel] | None,
     *,
     prompt_name: PromptName | None = None,
+    identity: OwnerIdentity | None = None,
 ) -> PreparedCall:
     """Bound one phase's call before any provider is created.
 
@@ -136,6 +138,8 @@ def prepare_call(
         schema: The structured output, or None for free wording.
         prompt_name: Another system prompt for the same phase (the read-rule
             compiler runs on the context slot with instructions of its own).
+        identity: Who the person is (ADR-412): stated after the instructions, in the
+            budget it is counted in; None states nothing.
 
     Returns:
         The prepared call.
@@ -156,6 +160,12 @@ def prepare_call(
         "message": settings.discussion_message_prompt_version,
     }[phase]
     prompt = _system_prompt(prompt_name or _PHASE_PROMPTS[phase], version)
+    # The facts are the person's own mail, events and messages: every phase reads them
+    # knowing whose they are (the 2026-12-08 incident read the owner's own mail as a
+    # friend's).
+    told = owner_identity_block(identity) if identity is not None else ""
+    if told:
+        prompt = f"{prompt}\n\n{told}"
     tokens = bounded_prompt_tokens(
         prompt,
         content,
@@ -229,6 +239,7 @@ class DiscussionLLM:
         *,
         authorize: Callable[[], Awaitable[None]],
         source: DiscussionSource,
+        identity: OwnerIdentity,
     ) -> None:
         self.owner_id, self.run_id, self.permit, self.authorize = (
             owner_id,
@@ -237,6 +248,8 @@ class DiscussionLLM:
             authorize,
         )
         self.source = source
+        # Who the person is (ADR-412), read once with the run's setup.
+        self.identity = identity
 
     async def interpret(self, content: str) -> ContextInterpretation:
         """Run the context call.
@@ -292,7 +305,7 @@ class DiscussionLLM:
         *,
         prompt_name: PromptName | None = None,
     ) -> T:
-        call = prepare_call(phase, content, schema, prompt_name=prompt_name)
+        call = prepare_call(phase, content, schema, prompt_name=prompt_name, identity=self.identity)
         await self.authorize()
         await self.permit.admit(phase, call.config, call.input_tokens)
         model = get_llm(call.slot, config_override=call.config)
@@ -327,7 +340,7 @@ class DiscussionLLM:
             ValueError: The answer is not one complete assistant message: truncated,
                 a tool call, empty or too long.
         """
-        call = prepare_call("message", content, None)
+        call = prepare_call("message", content, None, identity=self.identity)
         await self.authorize()
         await self.permit.admit("message", call.config, call.input_tokens)
         model = get_llm(call.slot, config_override=call.config)

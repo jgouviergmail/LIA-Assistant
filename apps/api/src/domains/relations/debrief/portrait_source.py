@@ -21,6 +21,7 @@ from src.domains.relations.debrief.models import RelationDebrief
 from src.domains.relations.debrief.repository import RelationDebriefRepository
 from src.domains.relations.debrief.service import read_of
 from src.domains.shared.portrait_sources import (
+    AgeWindow,
     FreshnessProbe,
     PortraitSourceSection,
     empty_section,
@@ -106,13 +107,18 @@ async def read_relation_debriefs(*, user_id: UUID, language: str) -> PortraitSou
         return empty_section(KEY, "unavailable")
 
 
-#: Where this source's freshness is read (the consolidation's eligibility).
+#: Where this source's freshness is read (the consolidation's eligibility). A debrief
+#: is read while its local date is at most the published age old (``read_relation_debriefs``):
+#: the identity counts the ones still within it.
 FRESHNESS = FreshnessProbe(
     table="relation_debriefs",
     user_column="user_id",
     stamp_column="generated_at",
     allowed=_allowed,
-    expires_daily=True,
+    aged=AgeWindow(
+        column="generated_for",
+        max_age_days=lambda: settings.relation_debrief_injection_max_age_days,
+    ),
     semantic_columns=("display_name", "generated_for", "state", "body"),
 )
 

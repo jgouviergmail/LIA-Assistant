@@ -93,3 +93,47 @@ class TestTheFrontendMirror:
         assert declared is not None, "EXCHANGE_RHYTHMS moved: update this contract test"
         offered = re.findall(r"'([a-z]+)'", declared.group(1))
         assert offered == [rhythm.value for rhythm in ExchangeRhythm]
+
+
+class TestAModelThatCannotTakeEveryTool:
+    """ADR-404: frequent exchanges need a ReAct model that takes every tool.
+
+    The choice is kept (a switch removes the capability, never the record): the
+    turn runs occasional while the model cannot, frequent again once it can.
+    """
+
+    @pytest.mark.parametrize("instance_default", [True, False])
+    def test_a_stored_frequent_choice_runs_occasional(
+        self, monkeypatch: pytest.MonkeyPatch, instance_default: bool
+    ) -> None:
+        import src.core.exchange_rhythm as rhythm
+
+        monkeypatch.setattr(settings, "react_cross_turn_cache_enabled", instance_default)
+        monkeypatch.setattr(rhythm, "frequent_exchanges_supported", lambda: False)
+
+        assert effective_exchange_rhythm("frequent") is ExchangeRhythm.OCCASIONAL
+
+    def test_the_frequent_default_runs_occasional(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import src.core.exchange_rhythm as rhythm
+
+        monkeypatch.setattr(settings, "react_cross_turn_cache_enabled", True)
+        monkeypatch.setattr(rhythm, "frequent_exchanges_supported", lambda: False)
+
+        assert effective_exchange_rhythm(None) is ExchangeRhythm.OCCASIONAL
+
+    def test_occasional_never_asks_the_model(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import src.core.exchange_rhythm as rhythm
+
+        def _never() -> bool:
+            raise AssertionError("an occasional turn needs no capacity")
+
+        monkeypatch.setattr(rhythm, "frequent_exchanges_supported", _never)
+
+        assert effective_exchange_rhythm("occasional") is ExchangeRhythm.OCCASIONAL
+
+    def test_a_model_that_can_gives_the_choice_back(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import src.core.exchange_rhythm as rhythm
+
+        monkeypatch.setattr(rhythm, "frequent_exchanges_supported", lambda: True)
+
+        assert effective_exchange_rhythm("frequent") is ExchangeRhythm.FREQUENT

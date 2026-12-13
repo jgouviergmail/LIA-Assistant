@@ -41,14 +41,16 @@ import { InterestExplanation } from '../InterestExplanation';
 const RICH: InterestExplanationPayload = {
   positive_signals: 6,
   negative_signals: 1,
+  evidence_cap: 20,
   prior_alpha: 2,
   prior_beta: 1,
   base_weight: 0.8,
   decay_rate_per_day: 0.005,
   decay_floor: 0.1,
-  days_since_last_mention: 20,
+  days_since_last_sign: 20,
   effective_weight: 0.72,
   last_mentioned_at: '2026-07-15T09:00:00Z',
+  last_thumbs_up_at: '2026-07-18T09:00:00Z',
   last_notified_at: '2026-07-20T09:00:00Z',
   status: 'active',
   dormant_since: null,
@@ -160,8 +162,31 @@ describe('InterestExplanation', () => {
     await open(user);
 
     expect(
-      screen.getByText(/explanation\.formula\|alpha=2\|beta=1\|rate=0\.5\|floor=10 %/)
+      screen.getByText(/explanation\.formula\|alpha=2\|beta=1\|cap=20\|rate=0\.5\|floor=10 %/)
     ).toBeInTheDocument();
+  });
+
+  it('shows the thumbs-up that keeps the weight up, beside the last mention', async () => {
+    // ADR-407: a liked notification is a sign of interest the decay reads.
+    answer(RICH);
+    const { user } = render();
+
+    await open(user);
+
+    const label = screen.getByText('interests.explanation.last_thumbs_up');
+    expect(label.nextElementSibling).not.toHaveTextContent('never_liked');
+    expect(label.nextElementSibling?.textContent).toMatch(/2026/);
+  });
+
+  it('says an interest was never liked rather than showing an empty date', async () => {
+    answer({ ...RICH, last_thumbs_up_at: null });
+    const { user } = render();
+
+    await open(user);
+
+    expect(
+      screen.getByText('interests.explanation.last_thumbs_up').nextElementSibling
+    ).toHaveTextContent('interests.explanation.never_liked');
   });
 
   it('says a never-notified interest was never notified', async () => {

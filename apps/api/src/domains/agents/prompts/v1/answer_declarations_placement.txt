@@ -1,0 +1,5 @@
+<declarations_placement>
+After your answer, outside any closing container of the answer, write each declaration requested above alone on its own line, in this order, with nothing after the last one:
+{declaration_order}
+Write each one exactly as its instruction shows: the tag itself, never wrapped in quotes, code fences or formatting, and never commented on.
+</declarations_placement>

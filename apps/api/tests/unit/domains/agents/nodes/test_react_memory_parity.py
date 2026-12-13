@@ -211,3 +211,42 @@ class TestTheSetupWiresIt:
         source = inspect.getsource(react_nodes.react_setup_node)
         assert "react_context.build_setup_blocks(state, config)" in source
         assert "build_memory_profile_block" in inspect.getsource(react_context.build_setup_blocks)
+
+
+class TestTheDesignatedPeopleReachTheLoop:
+    """The memories about the people the turn designates reach the loop (2026-12-07).
+
+    The resolver named « my brother » from his memories, then dropped them; the
+    loop reasoned with his name only. It now hands the same subjects as the
+    pipeline's response to the one builder.
+    """
+
+    async def test_the_turns_designated_people_are_looked_up(
+        self, profile_builder: list[dict[str, Any]]
+    ) -> None:
+        from src.domains.agents.analysis.resolved_references import (
+            ReferenceSource,
+            ReferenceValueKind,
+            ResolvedReferenceEntry,
+        )
+
+        entry = ResolvedReferenceEntry(
+            "my brother", "Jean", ReferenceValueKind.PERSON_NAME, ReferenceSource.MEMORY
+        )
+        state = {
+            **_state("Plan a dinner with my brother on Friday"),
+            "query_intelligence": {"resolved_references": [entry.to_dict()]},
+        }
+
+        with _run() as config:
+            await react_context.build_memory_profile_block(state, config)
+
+        assert profile_builder[0]["subjects"] == ("my brother", "Jean")
+
+    async def test_a_turn_designating_nobody_looks_nobody_up(
+        self, profile_builder: list[dict[str, Any]]
+    ) -> None:
+        with _run() as config:
+            await react_context.build_memory_profile_block(_state(), config)
+
+        assert profile_builder[0]["subjects"] == ()

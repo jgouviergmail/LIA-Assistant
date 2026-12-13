@@ -23,6 +23,7 @@ from src.core.constants import (
     MEDIA_TV_LATE_END_HOUR,
     MEDIA_TV_PRIME_MIN_MINUTES,
 )
+from src.core.local_day import local_today
 from src.domains.media.countries import MediaCountry
 from src.domains.media.views import TvView
 
@@ -123,11 +124,13 @@ def covered_days(coverage_end: datetime | None, *, now: datetime, zone: ZoneInfo
         zone: The guide's zone.
 
     Returns:
-        Consecutive days from today's TV day; none when the guide has ended.
+        Consecutive days from the person's calendar today — the page's « today » is
+        the one the model reads (``view_day``); the night still airing before 06:00 is
+        the live view's — and none when the guide has ended.
     """
     if coverage_end is None or coverage_end <= now:
         return []
-    today = tv_day_of(now, zone)
+    today = local_today(now, zone)
     last = min(tv_day_of(coverage_end - _ONE_SECOND, zone), last_reachable_day(now))
     return [today + timedelta(days=offset) for offset in range((last - today).days + 1)]
 
@@ -160,6 +163,35 @@ def tonight_of(instant: datetime, zone: ZoneInfo) -> date:
     return day if instant < evening_bounds(day, zone)[1] else day + timedelta(days=1)
 
 
+def view_day(view: TvView, *, now: datetime, zone: ZoneInfo, day: date | None) -> date:
+    """The TV day a view reads: the ONE reading of « today », « tomorrow » and « tonight ».
+
+    The words are the person's calendar, the same date a model reads in its prompt;
+    the TV day (06:00 to 06:00) only bounds what a day holds. At 02:09 on the 13th,
+    « tomorrow » is the 14th: it used to be counted from the TV day, still the 12th,
+    and named the 13th, the person's own today (production 2026-12-13). « Tonight »
+    is the evening still running until 01:00, then the one ahead (``tonight_of``).
+
+    Args:
+        view: The view asked for.
+        now: The current instant.
+        zone: The guide's zone.
+        day: The day a model named, which wins for every view but ``LIVE`` and ``TOMORROW``.
+
+    Returns:
+        The TV day whose bounds or evening the view reads.
+    """
+    if view is TvView.LIVE:
+        return tv_day_of(now, zone)
+    if view is TvView.TOMORROW:
+        return local_today(now, zone) + timedelta(days=1)
+    if day is not None:
+        return day
+    if view in (TvView.PRIME, TvView.LATE):
+        return tonight_of(now, zone)
+    return local_today(now, zone)
+
+
 def query_window(
     view: TvView, *, now: datetime, zone: ZoneInfo, day: date | None
 ) -> tuple[datetime, datetime]:
@@ -169,19 +201,17 @@ def query_window(
         view: The view asked for.
         now: The current instant.
         zone: The country's zone.
-        day: The TV day asked for (``DAY``, ``GRID``, ``PRIME``, ``LATE``); today when absent.
+        day: The TV day asked for (``DAY``, ``GRID``, ``PRIME``, ``LATE``); see ``view_day``.
 
     Returns:
         ``(start, end)``: a broadcast is read when it starts before ``end`` and stops after ``start``.
     """
-    today = tv_day_of(now, zone)
     if view is TvView.LIVE:
         return now, now + _ONE_SECOND
-    if view is TvView.TOMORROW:
-        return tv_day_bounds(today + timedelta(days=1), zone)
+    read = view_day(view, now=now, zone=zone, day=day)
     if view in (TvView.PRIME, TvView.LATE):
-        return evening_bounds(day or today, zone)
-    return tv_day_bounds(day or today, zone)
+        return evening_bounds(read, zone)
+    return tv_day_bounds(read, zone)
 
 
 def _is_prime(broadcast: Timed, country: MediaCountry, zone: ZoneInfo) -> bool:

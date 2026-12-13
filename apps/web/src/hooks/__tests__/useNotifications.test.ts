@@ -494,7 +494,9 @@ describe('useNotifications — incoming notifications', () => {
   it('falls back through the id fields the backends use', () => {
     const { result } = connected();
 
-    act(() => live().emit({ type: 'oauth_health_warning', connector_id: 'c-9', content: 'Token' }));
+    act(() =>
+      live().emit({ type: 'oauth_health_critical', connector_id: 'c-9', content: 'Token' })
+    );
 
     expect(result.current.notifications[0].id).toBe('c-9');
   });
@@ -614,7 +616,7 @@ describe('routeNotification', () => {
       { onProactiveNotification }
     );
 
-    expect(onProactiveNotification).toHaveBeenCalledWith('hello', 't-1', { a: 1 });
+    expect(onProactiveNotification).toHaveBeenCalledWith('hello', 't-1', { a: 1 }, true);
   });
 
   it('ignores a proactive notification with no target', () => {
@@ -641,9 +643,7 @@ describe('routeNotification', () => {
   it('does nothing for a type nobody listens to', () => {
     const onReminder = vi.fn();
 
-    expect(() =>
-      routeNotification(notification({ type: 'message' }), { onReminder })
-    ).not.toThrow();
+    expect(() => routeNotification(notification({ type: 'system' }), { onReminder })).not.toThrow();
     expect(onReminder).not.toHaveBeenCalled();
   });
 

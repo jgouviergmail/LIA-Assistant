@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.proactive.notification import (
     NotificationDispatcher,
@@ -324,7 +325,7 @@ class TestTheBodiesReadTheReferences:
                 task_type="peer_image",
                 target_id="target-1",
                 metadata={},
-                db=AsyncMock(),
+                db=AsyncMock(spec=AsyncSession),
                 title="Title",
             )
 

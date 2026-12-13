@@ -76,4 +76,4 @@ nmap -Pn -p 22,80,443,3000,3001,5432,8000,8080,9000,9090,9100,9121,9187 <prod-ho
 - `ssl/` — dev HTTPS certificate generators (mounted by `docker-compose.dev.yml`)
 - `logwatch/` — the prod host's daily report: what the supervision recorded over the day (alerts fired, the alerting chain's health, open incidents, container restarts, memory peaks, external probes), the containers' state, the Cloudflare tunnel
 - `pgadmin/` — dev-only DB admin UI
-- `claude-cli/` — in-container DevOps CLI (see `CLAUDE.server.md`)
+- `claude-cli/host/` — the operations kit a host runs the Claude CLI under (ADR-408): its installer (`install.sh`), its command policy (`policy.json`), the gate LIA's API talks to and the CLI's operating context (`context.md`). Installed root-owned on the host; see `docs/guides/GUIDE_DEVOPS_CLAUDE_CLI.md`

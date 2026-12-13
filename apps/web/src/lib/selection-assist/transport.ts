@@ -2,6 +2,7 @@
 import { z } from '@/lib/zod';
 import apiClient, { ApiError } from '@/lib/api-client';
 import { logger } from '@/lib/logger';
+import { readAnswer, type AnswerOrigin } from '@/lib/server-answer';
 import { selectionAnswerSchema, type SelectionAnswer, type SelectionOffer } from './contracts';
 
 const MAX_BUFFER_CHARS = 1024 * 1024;
@@ -13,20 +14,32 @@ const envelope = z.union([
     })
     .strict(),
 ]);
-function decodeFrame(frame: string): SelectionAnswer | null {
+function decodeFrame(frame: string, origin: AnswerOrigin): SelectionAnswer | null {
   const data = frame
     .split('\n')
     .filter(line => line.startsWith('data:'))
     .map(line => line.slice(5).trimStart());
   if (!data.length) return null;
-  const value = envelope.parse(JSON.parse(data.join('\n')));
+  const value = readAnswer(envelope, JSON.parse(data.join('\n')), origin);
   if ('error' in value)
     throw new ApiError('Selection assistance refused', value.error.status, {
       detail: value.error.detail,
     });
   return value.result;
 }
-export async function readSelectionAnswer(response: Response): Promise<SelectionAnswer> {
+/**
+ * The assistance's one answer, its frames read through the door.
+ *
+ * @param response - The stream the assistance answered with.
+ * @param origin - The request it answers: a frame the page cannot read is said under it.
+ * @returns The explicit result.
+ * @throws ApiError for a refusal the stream carries, AnswerRefused for a frame the page
+ *   cannot read, TypeError for a stream that ends or overflows without a result.
+ */
+export async function readSelectionAnswer(
+  response: Response,
+  origin: AnswerOrigin
+): Promise<SelectionAnswer> {
   if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream'))
     throw new TypeError('Expected an assistance stream');
   const reader = response.body.getReader();
@@ -44,7 +57,7 @@ export async function readSelectionAnswer(response: Response): Promise<Selection
       while ((boundary = buffer.indexOf('\n\n')) !== -1) {
         const frame = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 2);
-        const answer = decodeFrame(frame);
+        const answer = decodeFrame(frame, origin);
         if (answer) return answer;
       }
     }
@@ -72,5 +85,5 @@ export async function requestSelection(
     signal,
     timeout: (deadline + 2 * offer.heartbeat_seconds) * 1000,
   });
-  return readSelectionAnswer(response);
+  return readSelectionAnswer(response, { method: 'POST', endpoint: path });
 }

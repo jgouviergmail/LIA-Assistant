@@ -8,8 +8,13 @@ import { useApplicationAccountToast } from '@/hooks/useApplicationAccountToast';
 import type { Memory, MemoryCreate, MemoryLimits } from '@/hooks/useMemories';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
-import { isMemoryTextSavable, isRefusedInput } from '@/lib/memories/text-bounds';
-import { EMPTY_MEMORY_FORM, type MemoryFormData } from './MemoryFormFields';
+import { isRefusedInput } from '@/lib/memories/text-bounds';
+import {
+  EMPTY_MEMORY_FORM,
+  isMemoryFormSavable,
+  memoryFormPayload,
+  type MemoryFormData,
+} from './MemoryFormFields';
 
 export function useMemoryCreateForm(
   lng: Language,
@@ -48,15 +53,22 @@ export function useMemoryCreateForm(
     }
   };
   const save = async () => {
-    if (inFlight.current || !isCurrent() || !isMemoryTextSavable(form, limits)) return;
+    if (inFlight.current || !isCurrent() || !isMemoryFormSavable(form, limits)) return;
     inFlight.current = true;
     setSaving(true);
     try {
-      const saved = await create({
-        ...form,
-        usage_nuance: form.usage_nuance || undefined,
-        trigger_topic: form.trigger_topic || undefined,
-      });
+      // A rule leaves as its text and its category; a fact with what qualifies it, an
+      // empty nuance or topic left to the API's own default.
+      const sent = memoryFormPayload(form);
+      const saved = await create(
+        'usage_nuance' in sent
+          ? {
+              ...sent,
+              usage_nuance: sent.usage_nuance || undefined,
+              trigger_topic: sent.trigger_topic || undefined,
+            }
+          : sent
+      );
       if (!isCurrent()) return;
       if (!saved) throw new Error('Memory creation returned no result');
       toast.success(t('memories.create_success'));

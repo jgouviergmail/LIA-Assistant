@@ -594,7 +594,9 @@ class TestTheCallsBooks:
 
         (answer,) = [m for m in result["messages"] if isinstance(m, ToolMessage)]
         assert answer.status == "error"
-        assert result["pending_draft_critique"] is None
+        # A call that hands up no draft writes none (ADR-288 amendment 2026-12-12): it
+        # leaves the drafts of its message, if any, as they are.
+        assert not result.get("pending_draft_critique")
 
     async def test_an_answer_hands_on_its_registry_items(self, no_context_store: None) -> None:
         _registered("books_finds_tool", _finds)

@@ -6,7 +6,7 @@
 
 **Version**: 4.0
 **Last Updated**: 2026-11-01
-**Compatibility**: LIA v6.2.1
+**Compatibility**: LIA v7.0.0
 
 ## Table of Contents
 
@@ -63,6 +63,8 @@ default. See [World activation, architecture and qualification limits](technical
 
 **Writing, the personal growth spaces, Media and News are optional.** The installer asks about each and leaves them off until the operator opts in: `writing` sets `WRITING_ENABLED` and `WRITING_DOCX_ENABLED` (Word editing self-hosts SuperDoc's DOCX engine, a separately licensed proprietary component fetched at build time), `personal_growth` sets `FOCUS_ENABLED`, `FOCUS_COACHING_ENABLED`, `THEATRE_ENABLED` and `LANGUAGE_QUARTER_ENABLED`, `media` sets `MEDIA_ENABLED` and `MEDIA_AI_ENABLED`, and `news` sets `NEWS_ENABLED` and `NEWS_AI_ENABLED`. Media then asks for the instance's TMDB key, hidden and optional: skipped, the TV guide works and the cinema says it is not configured. None of them adds a Compose service or a boot step; the ordinary migrations create their tables and their model slots come from the native registry. See [Writing](technical/WRITING_WORKSPACE.md), [Focus](technical/FOCUS.md), [Theatre](technical/THEATRE.md), [Language Quarter](technical/LANGUAGE_QUARTER.md), [Media](technical/MEDIA.md) and [News](technical/NEWS.md).
 
+**Composio and external access are optional.** The installer asks about each and leaves them off until the operator opts in: `composio` sets `COMPOSIO_ENABLED` (each person then connects the apps of their own Composio project with their own Composio key; no instance key) and `external_access` sets `EXTERNAL_ACCESS_ENABLED` (each person's own devices then talk to LIA in plain text over REST, each with a revocable key; the API must be reachable from those devices). Neither adds a Compose service or a boot step. See [MCP integration](technical/MCP_INTEGRATION.md) and [external access](technical/EXTERNAL_ACCESS.md).
+
 **Interactive place maps are optional.** At initial setup, the installer can collect a browser Maps API key and a production Cloud map ID together. Leave both empty to skip; the Position card still lists the places. These inputs stay in the private `.env`, outside public installer state and LLM bootstrap data. Restrict the browser key by HTTP referrer and API; enable the required Google Maps services in your own project. Do not use `DEMO_MAP_ID` in production. Later changes are made in that private environment file; the installer preserves existing operator values. Loading the interactive map requires a click after its cost is shown. No additional service or migration is needed. See [HTML cards](technical/HTML_CARDS.md).
 
 **The anti-robot check is optional.** When LIA is reached on a public domain, the installer can collect a Cloudflare Turnstile site key and secret key together; leave both empty to skip. With both, it writes `TURNSTILE_ENABLED=true` and the two keys to the private `.env`, outside public installer state: sign-up, sign-in and the password-reset request then carry Cloudflare's check, and when Cloudflare gives no usable answer only the sign-in proceeds. Create the widget in your own Cloudflare account for your sites' hostnames, and never use Cloudflare's testing keys in production. See [ADR-364](architecture/ADR-364-Turnstile-Bot-Check-On-The-Password-Doors.md).
@@ -78,14 +80,14 @@ For ElevenLabs and Fish Audio speech, `ELEVENLABS_TTS_MAX_CONCURRENCY` and `FISH
 | | |
 |---|---|
 | Tool domains | 38 (routable domains of `DOMAIN_REGISTRY`, measured 2026-12-03) |
-| Tools | 370 (native tool manifests in the catalogue, measured 2026-12-03) |
+| Tools | 377 (native tool manifests in the catalogue, measured 2026-12-13) |
 | LLM providers (text) | 7 — OpenAI, Anthropic, DeepSeek, Google Gemini, Qwen, Perplexity, Ollama |
 | Voice providers | ElevenLabs (STT/TTS), Fish Audio (STT/TTS), Edge TTS (free), OpenAI (STT/TTS), Gemini TTS + local Whisper STT |
 | Configurable model and decision slots | [Model registry](../apps/api/src/domains/llm_config/constants.py) and [native JEV usages](../apps/api/src/domains/llm_config/jev_registry.py), administered per slot |
 | UI languages | 6 — fr, en, es, de, it, zh |
-| Prometheus metrics | 690 |
+| Prometheus metrics | 710 |
 | Grafana dashboards | 35 |
-| Built-in FAQ knowledge base | 656 questions in six languages; the English help corpus is indexed at startup |
+| Built-in FAQ knowledge base | 680 questions in six languages; the English help corpus is indexed at startup |
 
 ### Technical Architecture
 
@@ -596,6 +598,8 @@ Dev environment (`docker-compose.dev.yml`), with optional profiles marked below:
 | **redis-exporter** | 9121 | Redis metrics | — |
 | **node-exporter** | 9100 | System metrics | — |
 | **egress** | — | Sandbox egress proxy: the only way out of a skill or script run (ADR-298) | — |
+| **browser** | — | The browser service: one sandboxed Chromium every API worker drives (ADR-059) | — |
+| **browser-egress** | — | The browser's only way out: public destinations, judged after resolution (ADR-059) | — |
 | **searxng** | — | The instance's own web search, for accounts with no search key (ADR-382) | — |
 | **ntfy** † | 2586 | The instance's own ntfy server, for LIA's notifications without Google (ADR-391) | http://localhost:2586 |
 | **minio** * | 9092, 9093 | S3 storage for Langfuse | http://localhost:9093 |
@@ -938,14 +942,13 @@ Every subsystem below ships with working defaults; the values shown are the **pr
 | `OAUTH_HEALTH_CHECK_ENABLED` | Proactive connector monitoring | `true` |
 | `MEMORY_EXTRACTION_ENABLED` / `MEMORY_CONSOLIDATION_ENABLED` | Long-term memory | `true` |
 | `INTEREST_EXTRACTION_ENABLED` / `INTEREST_NOTIFICATIONS_ENABLED` | Interest learning | `true` |
-| `DEVOPS_ENABLED` | In-container DevOps Claude CLI (read-only investigation) | `true` |
+| `DEVOPS_ENABLED` | Operations for administrators: the Claude CLI on a prepared host — inspections, and actions under confirmation (ADR-408; needs a host declared in `DEVOPS_SERVERS`) | `true` |
 | `COMPACTION_ENABLED` | Conversation context compaction | `true` |
 | `RATE_LIMIT_ENABLED` | Per-user API rate limiting | `true` |
 | `VOICE_STT_ENABLED` / `ELEVENLABS_STT_ENABLED` / `FISHAUDIO_STT_ENABLED` | Local Whisper STT / ElevenLabs Scribe STT / Fish Audio STT | `true` |
 | `FISHAUDIO_VOICE_CREATION_ENABLED` | Administrators clone and design voices on the instance's Fish Audio account (ADR-345) | `true` |
 | `LANGFUSE_ENABLED` | Langfuse LLM tracing | **`false`** (dev-only tool) |
 | `PLAN_PATTERN_TRAINING_ENABLED` | Plan pattern learning | `false` |
-| `BROWSER_SCREENSHOT_ENABLED` | Browser session screenshots | `false` |
 
 ¹ Shipped disabled: enabled in production only after the post-release smoke test (MFA needs `WEBAUTHN_RP_ID`/`WEBAUTHN_ORIGIN` matching the public domain).
 
@@ -956,14 +959,21 @@ MEMORY_EXTRACTION_ENABLED=true
 MEMORY_EMBEDDING_MODEL=models/gemini-embedding-001   # requires a Gemini API key
 MEMORY_EMBEDDING_DIMENSIONS=1536
 MEMORY_MIN_SEARCH_SCORE=0.70
-MEMORY_RELEVANCE_THRESHOLD=0.76
+MEMORY_DIRECTIVES_MAX_CHARS=12000    # the person's directives are all read at every turn under this size
 MEMORY_CONSOLIDATION_ENABLED=true
 MEMORY_CONSOLIDATION_HOUR=5          # daily dedup/merge pass
-MEMORY_CLEANUP_HOUR=4                # daily retention pass
-MEMORY_RECENCY_DECAY_DAYS=45
-MEMORY_RETENTION_WEIGHT_IMPORTANCE=0.7
-MEMORY_RETENTION_WEIGHT_RECENCY=0.3
+MEMORY_CLEANUP_HOUR=4                # nightly pass: fades the passing facts nothing recalled, purges the trail
+MEMORY_INVALIDATED_RETENTION_DAYS=90 # how long a faded or corrected fact stays restorable in the trail
+EXCHANGE_RECALL_MAX_EXCHANGES=3      # earlier exchanges recalled into a turn, dated and attributed (0 = off)
+EXCHANGE_RECALL_MIN_SCORE=0.75       # similarity an earlier message needs to be recalled
 ```
+
+How long a passing (unpinned) fact stays without a recall is not an instance setting: each
+person sets their own count of days on the memory screen (180 by default, ADR-415). The same
+holds for the exchange history — what was said, kept beyond a reset or a delete of its
+discussion (ADR-416): each person switches it and sets its count of days (90 by default) on
+that screen; the instance only bounds what a turn recalls of it (ADR-417, three more
+`EXCHANGE_RECALL_*` settings in `.env.example`).
 
 > All embeddings (memory, interests, journals, RAG spaces) use Gemini `gemini-embedding-001` in production — configure a Google Gemini API key in the Admin UI (or `GOOGLE_GEMINI_API_KEY` as fallback).
 

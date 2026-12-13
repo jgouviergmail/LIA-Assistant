@@ -12,6 +12,8 @@ from src.core.i18n_drafts import label_separator
 from src.core.i18n_proactive import ProactiveMessages
 
 _LINK_SEPARATOR = " · "
+#: The block is the content's last paragraph.
+_BLOCK_BREAK = "\n\n"
 
 
 def build_sources_block(citations: list[str], language: str, max_links: int) -> str:
@@ -46,4 +48,53 @@ def build_sources_block(citations: list[str], language: str, max_links: int) -> 
     if not links:
         return ""
     label = ProactiveMessages.sources_label(language)
-    return f"\n\n{label}{label_separator(language)}{_LINK_SEPARATOR.join(links)}"
+    return f"{_BLOCK_BREAK}{label}{label_separator(language)}{_LINK_SEPARATOR.join(links)}"
+
+
+def without_sources_block(content: str) -> str:
+    """A delivered notification without the sources block appended to it.
+
+    What the writer is shown of its own recent messages is its words: the links
+    were never its own. The block is this module's (its last paragraph, holding
+    markdown links), so reading it back belongs here too.
+
+    Args:
+        content: A notification as it was delivered and stored.
+
+    Returns:
+        The message alone; the content unchanged when it carries no such block.
+    """
+    head, block = _split_block(content)
+    return head if block else content
+
+
+def sources_block_urls(content: str) -> list[str]:
+    """The addresses a delivered notification linked, read back from its sources block.
+
+    What remembers the articles a notification told, for a message stored before
+    that memory existed (ADR-407): the block is the one place its addresses were kept.
+
+    Args:
+        content: A notification as it was delivered and stored.
+
+    Returns:
+        The linked addresses, in the order they were linked; none without a block.
+    """
+    _head, block = _split_block(content)
+    urls: list[str] = []
+    for link in block.split(_LINK_SEPARATOR) if block else ():
+        _label, opened, rest = link.rpartition("](")
+        if opened and rest.endswith(")"):
+            urls.append(rest[:-1])
+    return urls
+
+
+def _split_block(content: str) -> tuple[str, str]:
+    """``(message, block)`` — the block is the last paragraph when it holds this module's links.
+
+    One reading of « is there a sources block », for both readers of it.
+    """
+    head, separator, tail = content.rpartition(_BLOCK_BREAK)
+    if separator and "](http" in tail and "\n" not in tail:
+        return head, tail
+    return content, ""

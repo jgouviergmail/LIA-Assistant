@@ -1124,3 +1124,96 @@ notification opens, which does not slide, keeps its button.
 
 Evidence: `SmsMessageList.test.tsx`; in the browser `sms-in-tools.spec.ts` (390 px, a touch
 screen: the button a pixel wide yet named, a slide asking the erasure).
+
+## Amendment 2026-12-09 — after an act, only the figures it may have changed are read again
+
+Owner report (production, 2026-12-09): a few deletions in a row on the mail screen, then « une
+latence importante qui semble bloquer toute nouvelle action », gone after a few seconds.
+
+**Measured** (read-only, production, 10:29-10:34 UTC): 11 moves and 6 read states of one account
+cost ~960 Gmail calls; 55 calls waited in the account's own limiter (`BaseOAuthClient._rate_limit`,
+600 calls per 60 s per account and connector), up to 10 s each, the next deletion among them;
+Google refused nothing. The acts themselves were 17 of those calls. Each move read every unread
+figure again (Gmail answers one label per call: 43 calls for this account, 2.6 s), plus the inbox
+analysis panel. Over the week, the figures alone were ~10,600 of 28,287 Gmail calls, and the
+limiter made 190 calls wait and refused 12.
+
+**Decision.** A message sent elsewhere reads again only the figures the move may have changed:
+where the messages were, where they went and — on a mailbox of labels, where a message sits in
+several places at once — every label they carry, the inbox and the spam, which a row never names
+(`figuresMoved`, `lib/workbench/mail.ts`). `GET /mail/counts` takes the pane ids it is asked
+(`folder`, repeated) and each client reads only those (`UnreadScope`): Gmail one label per call,
+Outlook its well-known folders and the walk only when a folder of the person's own is asked,
+iCloud a STATUS per folder asked. The page merges the answer into the figures on screen, one read
+in flight at a time (`useMailCounts`): two quick acts would otherwise send two reads that may land
+out of order, the older figure over the newer; what the acts name meanwhile is asked once, in the
+next read, and a read of every figure asked meanwhile takes the place of the reads of a few. When
+a move cannot say which figures it changed — a view of a mailbox of
+folders lists messages of any folder, a message the listing does not show says nothing of where
+it was, or more figures than the route names (`bounds.counts_folders_max`, published) — the page
+reads every figure, as before. Nothing is estimated on the page: every figure is still the
+provider's (ADR-185). The poll and the return to the page read them all, as before.
+
+**What does not change.** The inbox analysis panel is still read again with its « answered »
+marks after a move: reusing a reading by its age would hide, for that long, a reply the person
+sent from another device (ADR-379). Making those marks cheap without that loss is the mailbox
+change feed of the provider-call audit (2026-12-09).
+
+Evidence: `test_mail_moves_parity.py` (the three clients read only what a scope names),
+`test_mail_folders.py` (a place with no figure is never asked, a read naming none opens no
+mailbox), `test_mail_router.py`, `test_availability.py` (the published bound is the route's),
+`mail.test.ts` (`figuresMoved`), `useMailCounts.test.ts` (merge, one read in flight, the figures
+named meanwhile asked once, a whole read taking their place, nothing after the screen is gone,
+failure),
+`MailTool.test.tsx` (a trash reads again the inbox, the spam and the label the message carried —
+mutation checked); a folder of the person's own named like a role stays that folder
+(`test_mail_folders.py`).
+
+**A second cause, on the page.** Played in a browser against a hermetic API (2026-12-09), the
+same streak showed a stall of its own: each deletion says itself in a notice with « Undo », five
+seconds long, and the notices stood unfolded at the top of the screen, so three of them lay over
+the fourth deletion's control at 390, 1024 and 1280 px (free at 1440 and 1920); the click met a
+notice until it left. The notices now fold into a stack, the newest in front, unfolding under the
+pointer or the keyboard (`components/ui/toaster.tsx`, every screen): each keeps its own action
+and is announced as before; what is given up is reading several notices at a glance without
+unfolding the stack. Merging a streak into one notice whose « Undo » would give every message back
+was refused: it loses undoing the last deletion alone, the common mistake.
+
+**Opening a message reads it once.** The page asks, at the same moment, the message, its HTML and
+its unsubscribe offer: three readers of the same message, plus the message again only to learn
+its conversation. The readers that meet now share one read, across workers, through one door for
+both providers that keep a thread (`message_flight.read_once`, `run_shared_flight`): a reader
+asking a fresh read never takes a copy answered before it began, and is never told « from the
+cache » when it shared a read made for it. On Gmail that read is the `messages.get` (full) all
+three already asked. On Outlook it asks the body and the internet headers with the rest: the HTML
+reader takes the body Graph keeps as HTML (a body kept as text is still asked for as HTML,
+apart), the ways out are read in the headers; and the mailbox now keeps a cache generation every
+write moves, as Gmail's does (`mail_cache_generation`, one mechanism, each provider declaring the
+paths it writes through), so no copy kept before a write is read after it. The conversation is
+asked with the thread its row already names (`thread_id`), so neither provider reads the message
+to learn it (iCloud keeps no thread: its walk from the headers is one session either way).
+Opening a message: at most five calls before, two after, on Gmail and on Outlook (the message,
+its conversation). Only the routes of that screen share, and they say so (`shared=True`): every
+other reader of a message (a search's hits, the assistant) reads as before, a kept copy or the
+provider, and a fresh one alone still bypasses the cache whole (the contract of 2026-09-30); none
+of them waits on a claim. Without a cache each reader reads what it needs, as before.
+
+Evidence: `test_gmail_message_reads.py` (concurrent readers, a fresh one first or a cached one
+first: one read; a fresh reader never takes an older copy; no Redis, each reads alone; a reader
+that shares nothing reads as before, a fresh one bypassing the cache whole and two cached ones
+never waiting on each other — both directions checked by a mutation),
+`test_google_gmail_client.py` (a search asked without the cache reads no hit from it and keeps
+none in it),
+`test_outlook_message_reads.py` (the three readers at once, whoever asks first: one read
+carrying the body and the headers; a body kept as text asked apart; the HTML and the ways out
+after the message cost nothing; a fresh reader never takes an older copy; a write retires every
+copy; no Redis, each reads what it needs — the sharing, the freshness and the write each checked
+by a mutation),
+`test_shared_flight_liveness.py` (the polling cap), `test_mail_conversation_parity.py` (a named
+thread spares the read on Gmail and Outlook; a Graph thread equal to the message's own id still
+reads it; iCloud unchanged), `test_mail_router.py`, `test_mail_reading.py`, `MailTool.test.tsx`
+(the conversation is asked with the thread of the message on screen), and the browser journeys of
+`e2e/smoke/workbench-mail.spec.ts`: four deletions in a row while the first read of the figures is
+held, every one done before it lands, then a single read for the three later ones, each read
+naming only the inbox and the label touched, never two at once, the figure kept until read; and
+at 390, 1024 and 1280 px every next deletion in reach of the hand.

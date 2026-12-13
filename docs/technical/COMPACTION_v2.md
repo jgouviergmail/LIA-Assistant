@@ -403,8 +403,10 @@ Unit tests (frontend):
 - `apps/web/src/reducers/__tests__/chat-reducer.compaction.test.ts` — 6 tests.
 - `apps/web/src/lib/sse-handlers/__tests__/compaction-handler.test.ts` —
   5 tests (compaction event interception + non-compaction regression guard).
-- `apps/web/src/components/chat/__tests__/ContextUsagePill.test.tsx` — 7
-  tests including ratio-overshoot clamping on the pill badge.
+- `apps/web/src/components/chat/__tests__/ContextUsagePill.test.tsx` — the
+  gauge and its ratio-overshoot clamping, and how its panel opens (a mouse's
+  hover, a tap), closes (a tap elsewhere, Escape) and stands (centred in the
+  discussion, never against the pill).
 
 Manual smoke test (Day 5):
 1. Set `COMPACTION_TOKEN_THRESHOLD=2000` in `.env.dev`; restart backend.

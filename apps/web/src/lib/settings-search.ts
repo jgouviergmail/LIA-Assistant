@@ -75,12 +75,14 @@ export type SettingsInstanceFlag =
   | 'weatherAlertsEnabled'
   | 'mailAnalysisEnabled'
   | 'sandboxEgressEnabled'
+  | 'browserEnabled'
   | 'liveEnabled'
   | 'avatarEnabled'
   | 'radioEnabled'
   | 'mediaEnabled'
   | 'newsEnabled'
   | 'channelsEnabled'
+  | 'externalAccessEnabled'
   | 'psycheEnabled'
   | 'journalsEnabled'
   | 'skillsEnabled'
@@ -262,6 +264,13 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     group: 'notifications_communication',
     gate: { kind: 'instanceFlag', flag: 'channelsEnabled' },
   },
+  'external-access': {
+    titleKey: 'settings.external_access.title',
+    descriptionKey: 'settings.external_access.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.external-access`,
+    group: 'notifications_communication',
+    gate: { kind: 'instanceFlag', flag: 'externalAccessEnabled' },
+  },
 
   // ---- Preferences / Security
   'security-auth': {
@@ -284,6 +293,41 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     keywordsKey: `${KEYWORDS_PREFIX}.security-export`,
     group: 'security',
     gate: { kind: 'runtime', reason: 'renders nothing when the export endpoint answers 404' },
+  },
+  // ADR-418: the grants stay listed and revocable under the operator's switch.
+  'act-authorizations': {
+    titleKey: 'settings.act_authorizations.title',
+    descriptionKey: 'settings.act_authorizations.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.act-authorizations`,
+    group: 'security',
+    gate: { kind: 'always' },
+  },
+  // ADR-298: the component shows the grants, a record, under the deployment
+  // flag (`capabilityMounted`) and renders nothing where it is off. In Security
+  // since 2026-12-11 (owner request): what LIA may reach on the person's behalf.
+  'sandbox-egress': {
+    titleKey: 'settings.sandbox_egress.title',
+    descriptionKey: 'settings.sandbox_egress.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.sandbox-egress`,
+    group: 'security',
+    gate: { kind: 'instanceFlag', flag: 'sandboxEgressEnabled' },
+  },
+  // ADR-419: the logins stay listed and deletable under the operator's switch.
+  vault: {
+    titleKey: 'settings.vault.title',
+    descriptionKey: 'settings.vault.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.vault`,
+    group: 'security',
+    gate: { kind: 'always' },
+  },
+  // ADR-403: the sign-ins kept per site, a record shown with the browser. In
+  // Security since 2026-12-11 (owner request), beside the vault's logins.
+  'browser-sign-ins': {
+    titleKey: 'settings.browser_sign_ins.title',
+    descriptionKey: 'settings.browser_sign_ins.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.browser-sign-ins`,
+    group: 'security',
+    gate: { kind: 'instanceFlag', flag: 'browserEnabled' },
   },
 
   // ---- Preferences / Voice & Media
@@ -548,15 +592,6 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     // servers' one (`admin-mcp-servers`, above) carries no such guard.
     gate: { kind: 'instanceFlag', flag: 'mcpEnabled' },
   },
-  // ADR-298: the component shows the grants, a record, under the deployment
-  // flag (`capabilityMounted`) and renders nothing where it is off.
-  'sandbox-egress': {
-    titleKey: 'settings.sandbox_egress.title',
-    descriptionKey: 'settings.sandbox_egress.description',
-    keywordsKey: `${KEYWORDS_PREFIX}.sandbox-egress`,
-    group: 'extensions_data',
-    gate: { kind: 'instanceFlag', flag: 'sandboxEgressEnabled' },
-  },
   'rag-spaces': {
     titleKey: 'settings.rag_spaces.title',
     descriptionKey: 'settings.rag_spaces.description',
@@ -732,6 +767,13 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     group: 'system',
     gate: { kind: 'superuser' },
   },
+  'admin-operations': {
+    titleKey: 'settings.admin.operations.title',
+    descriptionKey: 'settings.admin.operations.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.admin-operations`,
+    group: 'system',
+    gate: { kind: 'superuser' },
+  },
   'debug-settings': {
     titleKey: 'settings.admin.debug.title',
     descriptionKey: 'settings.admin.debug.subtitle',
@@ -764,6 +806,8 @@ export interface SettingsSearchAvailability {
   peersEnabled: boolean;
   /** `/config` → the sandbox egress deployment flag: the grants are a record (ADR-298). */
   sandboxEgressEnabled: boolean;
+  /** `/config` → the browser is mounted: the sign-ins kept per site are a record (ADR-403). */
+  browserEnabled: boolean;
   /** `/config` → the live mode's EFFECTIVE state (ADR-299). */
   liveEnabled: boolean;
   /** `/config` → the avatar's EFFECTIVE state. */
@@ -776,6 +820,8 @@ export interface SettingsSearchAvailability {
   newsEnabled: boolean;
   /** `/config` → the channels' EFFECTIVE state: their router refuses under the switch. */
   channelsEnabled: boolean;
+  /** `/config` → external access's deployment flag: its keys are a record (ADR-280). */
+  externalAccessEnabled: boolean;
   /** `/config` → the psyche's EFFECTIVE state, from the capability map alone. */
   psycheEnabled: boolean;
   /** `/config` → the journals' EFFECTIVE state. */

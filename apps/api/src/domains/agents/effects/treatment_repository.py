@@ -99,6 +99,30 @@ class TreatmentRepository:
         )
         return list(rows.scalars().all())
 
+    async def runs_that_consulted(self, user_id: uuid.UUID, run_ids: Sequence[str]) -> set[str]:
+        """Which of an account's turns consulted a capability.
+
+        For a reader that must tell what LIA SAID in a turn from what it LOOKED UP
+        then (ADR-417): an answer made of consulted data is a snapshot, stale by
+        nature. The account bounds the read: a run identifier is no boundary
+        between accounts.
+
+        Args:
+            user_id: Whose register.
+            run_ids: The turns asked about.
+
+        Returns:
+            Those of them the register holds a consultation of.
+        """
+        if not run_ids:
+            return set()
+        rows = await self.db.execute(
+            select(AgentTreatment.run_id)
+            .where(AgentTreatment.user_id == user_id, AgentTreatment.run_id.in_(list(run_ids)))
+            .distinct()
+        )
+        return set(rows.scalars().all())
+
     async def list_for_user(
         self,
         user_id: uuid.UUID,

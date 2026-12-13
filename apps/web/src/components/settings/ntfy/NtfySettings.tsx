@@ -12,7 +12,7 @@
 
 import * as React from 'react';
 
-import { BellRing, Plus } from '@/lib/icons';
+import { Plus } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { InfoBox } from '@/components/ui/info-box';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -50,16 +50,11 @@ function NtfyBlock({ lng, ntfy }: NtfySettingsProps & { ntfy: NtfyState }) {
   const { overview } = ntfy;
 
   return (
-    <section className="space-y-3" aria-busy={ntfy.refreshing || undefined}>
-      <div className="space-y-1">
-        <h4 className="flex items-center gap-2 text-sm font-medium">
-          <BellRing className="h-4 w-4 text-primary" aria-hidden="true" />
-          {t('settings.notifications.ntfy.title')}
-        </h4>
-        <p className="text-xs text-muted-foreground">
-          {t('settings.notifications.ntfy.description')}
-        </p>
-      </div>
+    // Its title is the panel's that holds it (`NotificationSettings`).
+    <div className="space-y-3" aria-busy={ntfy.refreshing || undefined}>
+      <p className="text-xs text-muted-foreground">
+        {t('settings.notifications.ntfy.description')}
+      </p>
 
       <NtfyBody lng={lng} ntfy={ntfy} onAdd={() => setAdding(true)} onSubscribeDevice={setDevice} />
 
@@ -84,7 +79,7 @@ function NtfyBlock({ lng, ntfy }: NtfySettingsProps & { ntfy: NtfyState }) {
           if (!open) setDevice(null);
         }}
       />
-    </section>
+    </div>
   );
 }
 

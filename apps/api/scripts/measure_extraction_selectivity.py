@@ -588,6 +588,8 @@ def _render_interest_prompt(template: str, scenario: Scenario, now: str) -> str:
         existing_interests=EXISTING_INTERESTS,
         current_datetime=now,
         user_language=get_language_name("fr"),
+        # A scenario has no account: nothing is stated, as for one stating nothing.
+        owner_identity="",
     )
 
 
@@ -607,6 +609,7 @@ def _render_memory_prompt(template: str, scenario: Scenario, now: str) -> str:
     return template.format(
         # The declared default zone: the scenarios' messages carry no instant.
         conversation=fmt(_to_messages(scenario.turns), zone=resolve_zone(None)),
+        owner_identity="",
         existing_memories=EXISTING_MEMORIES,
         current_datetime=now,
         known_relationships=KNOWN_RELATIONSHIPS,

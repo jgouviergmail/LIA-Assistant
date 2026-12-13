@@ -41,6 +41,7 @@ class ServedMoment:
         kind: A ``MomentKind`` value, carried for the audit and the metrics.
         headline: The one-line English statement of what just became true.
         lines: The revalidated facts.
+        guidance: The one-line English statement of how the decision treats it.
 
     Deliberately carries no row id: the sweep settles the row from the id it
     claimed with, and a second copy travelling through the heartbeat would be a
@@ -50,3 +51,4 @@ class ServedMoment:
     kind: str
     headline: str
     lines: tuple[str, ...]
+    guidance: str

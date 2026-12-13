@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Page suivie</title>
+</head>
+<body>
+<main>
+  <h1>Page suivie</h1>
+  <!-- An audience tracker: it posts into its hidden frame on load, and again on a click. -->
+  <iframe src="/tracker-frame" title="Mesure d'audience" style="display:none"></iframe>
+  <button type="button" data-id="details"
+          onclick="frames[0].document.getElementById('beacon').submit();
+                   document.getElementById('shown').hidden = false">Afficher les détails</button>
+  <p id="shown" hidden>Détails affichés</p>
+</main>
+</body>
+</html>

@@ -598,3 +598,56 @@ describe('HitlActionCard — which of these (ADR-367)', () => {
     expect(screen.getByText('chat.hitl.resolved.confirmed')).toBeInTheDocument();
   });
 });
+
+describe('HitlActionCard — a page handed to the person (ADR-403)', () => {
+  const takeover = (status: HitlCardState['status'] = 'awaiting'): HitlCardState =>
+    cardState({
+      status,
+      payload: payload({
+        kind: 'draft_critique',
+        draftId: 'draft_1',
+        draftType: 'browser_takeover',
+        draftContent: {
+          takeover_id: 't-1',
+          site: 'example.org',
+          reason: 'sign_in',
+          expires_at: '2999-01-01T00:00:00+00:00',
+        },
+        actions: [{ action: 'cancel', label: 'cancel', style: 'secondary' }],
+        toolName: undefined,
+        toolArgs: undefined,
+      }),
+    });
+
+  it('is titled by what the site needs, never as a draft to review', () => {
+    render(<HitlActionCard hitl={takeover()} onAction={vi.fn()} />);
+
+    expect(screen.getAllByText('chat.browser_takeover.title').length).toBeGreaterThan(0);
+    expect(screen.queryByText('chat.hitl.title.draft_critique')).toBeNull();
+    expect(screen.getByRole('region', { name: 'chat.browser_takeover.title' })).toBeInTheDocument();
+  });
+
+  it('offers the wheel, and the one answer the server published beside it', () => {
+    render(<HitlActionCard hitl={takeover()} onAction={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: 'chat.browser_takeover.open' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'chat.hitl.actions.cancel' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'chat.hitl.actions.edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'chat.hitl.actions.confirm' })).toBeNull();
+  });
+
+  it('declined by its button, it forwards the wire id as any card does', async () => {
+    const onAction = vi.fn();
+    render(<HitlActionCard hitl={takeover()} onAction={onAction} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'chat.hitl.actions.cancel' }));
+
+    expect(onAction).toHaveBeenCalledWith('cancel', 'chat.hitl.actions.cancel');
+  });
+
+  it('answered, it offers the wheel no more', () => {
+    render(<HitlActionCard hitl={takeover('submitting')} onAction={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'chat.browser_takeover.open' })).toBeNull();
+  });
+});

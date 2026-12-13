@@ -17,6 +17,7 @@ import {
 } from '@/types/chat-state';
 import { usePendingHitlSync } from '@/hooks/usePendingHitlSync';
 import { withCardCompositionContext, withCompositionUserMetadata } from '@/lib/card-actions';
+import { withReplyContext, withReplyUserMetadata } from '@/lib/reply-context';
 import type { HitlDecisionWire } from '@/types/hitl';
 import type { CapabilityDirectiveWire } from '@/types/directive';
 import type { LiveSpokenMeta } from '@/lib/live/session-controller';
@@ -48,6 +49,83 @@ import { endMcpPreparationRun } from '@/lib/sse-handlers/mcp-preparation';
 import { DEBUG_PANEL_TOTAL_WIDTH_PX } from '@/lib/constants';
 import { isSelectedRun } from '@/lib/conversation-selection';
 import type { ConversationSelection } from '@/types/conversation';
+
+/** What a send carries beyond its words — each part named, none of them positional. */
+export interface SendOptions {
+  attachmentIds?: string[];
+  attachmentsMeta?: MessageAttachmentMeta[];
+  /**
+   * Optional remote-STT cost metadata. Forwarded to the backend so the
+   * resulting user-bubble row carries the precise cost. NULL/absent for
+   * text-only sends or local-Sherpa transcriptions.
+   */
+  sttMeta?: import('@/lib/voice-input-service').VoiceTranscriptionMeta & {
+    stt_audio_duration_seconds?: number | null;
+  };
+  hitlDecision?: HitlDecisionWire;
+  /**
+   * Capability the user invoked directly (ADR-191). The backend guarantees
+   * it is part of the plan; the message text is unchanged and still what
+   * the assistant answers.
+   */
+  directive?: CapabilityDirectiveWire;
+  /**
+   * The live session a delegated request comes from (ADR-299): the row is
+   * stamped with the session and keeps the person's spoken words beside the
+   * request the voice model wrote.
+   */
+  liveMeta?: LiveSpokenMeta;
+  cardComposition?: import('@/types/card-actions').CardCompositionWire;
+  /**
+   * One of LIA's messages the person answers (ADR-381 amendment 2026-12-11):
+   * the send names it, the server reads it, the sent bubble shows its excerpt.
+   */
+  reply?: import('@/types/reply').ReplyContextDraft;
+  /**
+   * Said once, when the send leaves: its bubble is dispatched to the thread and its
+   * request is on its way. Never said for a send that cannot leave, so whatever the
+   * composer held for it is released here, never before.
+   */
+  onDeparture?: () => void;
+}
+
+/**
+ * What a send carries that only the live request can hold (ADR-384) — one reading,
+ * for the composer's routing and for a busy account's refusal alike.
+ *
+ * @param options - The send's options.
+ * @returns The extras the waiting message refuses.
+ */
+export function sendExtrasOf(options: SendOptions): SendExtras {
+  return {
+    attachmentIds: options.attachmentIds,
+    sttProvider: options.sttMeta?.stt_provider,
+    hitlDecision: options.hitlDecision,
+    directive: options.directive,
+    live: options.liveMeta,
+    composition: options.cardComposition,
+    reply: options.reply,
+  };
+}
+
+/**
+ * What the optimistic bubble shows of a remote dictation's cost: surfaced at send
+ * time, so the badge appears before the backend echoes the row. Nothing for typed
+ * words or an on-device transcription.
+ *
+ * @param sttMeta - The send's remote-STT metadata, if any.
+ * @returns The bubble's voice fields, or none.
+ */
+function dictationBubbleFields(sttMeta: SendOptions['sttMeta']): Partial<Message> {
+  if (!sttMeta?.stt_provider) return {};
+  return {
+    source: 'voice' as const,
+    sttProvider: sttMeta.stt_provider ?? null,
+    sttAudioDurationSeconds: sttMeta.stt_audio_duration_seconds ?? null,
+    sttCostEur: sttMeta.stt_cost_eur ?? null,
+    audioDurationSeconds: sttMeta.stt_audio_duration_seconds ?? undefined,
+  };
+}
 
 /**
  * Custom hook for managing chat state with SSE streaming.
@@ -81,33 +159,7 @@ export interface UseChatReturn {
   isConnected: boolean;
   apiAvailable: boolean;
   conversationTotals: ConversationTotals;
-  sendMessage: (
-    content: string,
-    attachmentIds?: string[],
-    attachmentsMeta?: MessageAttachmentMeta[],
-    /**
-     * Optional remote-STT cost metadata. Forwarded to the backend so the
-     * resulting user-bubble row carries the precise cost. NULL/absent for
-     * text-only sends or local-Sherpa transcriptions.
-     */
-    sttMeta?: import('@/lib/voice-input-service').VoiceTranscriptionMeta & {
-      stt_audio_duration_seconds?: number | null;
-    },
-    hitlDecision?: HitlDecisionWire,
-    /**
-     * Capability the user invoked directly (ADR-191). The backend guarantees
-     * it is part of the plan; the message text is unchanged and still what
-     * the assistant answers.
-     */
-    directive?: CapabilityDirectiveWire,
-    /**
-     * The live session a delegated request comes from (ADR-299): the row is
-     * stamped with the session and keeps the person's spoken words beside the
-     * request the voice model wrote.
-     */
-    liveMeta?: LiveSpokenMeta,
-    cardComposition?: import('@/types/card-actions').CardCompositionWire
-  ) => Promise<void>;
+  sendMessage: (content: string, options?: SendOptions) => Promise<void>;
   clearMessages: () => void;
   setMessages: (messages: Message[]) => void;
   appendMessage: (message: Message) => void;
@@ -303,8 +355,12 @@ export const useChat = ({
   const registerBusyRefusal = useCallback((handler: BusyRefusalHandler | undefined) => {
     busyRefusal.current = handler;
   }, []);
+  // A stream that said `done` here is over. Its execution stays listed a moment
+  // while it closes on the server: rejoining it could only answer « gone ».
+  const endedStream = useRef<string | null>(null);
   const rememberRun = useCallback((chunk: ChatStreamChunk) => {
     runStream.current = streamIdOf(chunk.metadata) ?? runStream.current;
+    if (chunk.type === 'done') endedStream.current = runStream.current;
   }, []);
   const runStreamId = useCallback(() => runStream.current, []);
   const mounted = useRef(false);
@@ -608,6 +664,7 @@ export const useChat = ({
       !mounted.current ||
       !status.active ||
       !status.stream_id ||
+      status.stream_id === endedStream.current ||
       !isSelectedRun(status, selection)
     ) {
       return false;
@@ -647,18 +704,17 @@ export const useChat = ({
    * Send a chat message and handle SSE streaming response.
    */
   const sendMessage = useCallback(
-    async (
-      content: string,
-      attachmentIds?: string[],
-      attachmentsMeta?: MessageAttachmentMeta[],
-      sttMeta?: import('@/lib/voice-input-service').VoiceTranscriptionMeta & {
-        stt_audio_duration_seconds?: number | null;
-      },
-      hitlDecision?: HitlDecisionWire,
-      directive?: CapabilityDirectiveWire,
-      liveMeta?: LiveSpokenMeta,
-      cardComposition?: import('@/types/card-actions').CardCompositionWire
-    ) => {
+    async (content: string, options: SendOptions = {}) => {
+      const {
+        attachmentIds,
+        attachmentsMeta,
+        sttMeta,
+        hitlDecision,
+        directive,
+        liveMeta,
+        cardComposition,
+        reply,
+      } = options;
       if (!isActiveChatOwner(user, ownerId, mounted.current)) return;
       // ✅ CRITICAL: Cancel any pending stream before starting new one
       // Prevents double token counting and ensures clean state
@@ -711,25 +767,21 @@ export const useChat = ({
         ...(attachmentsMeta && attachmentsMeta.length > 0
           ? { metadata: { attachments: attachmentsMeta } }
           : {}),
-        // Surface remote-STT cost on the optimistic user bubble immediately
-        // so the badge appears at send time (before backend echoes the row).
-        ...(sttMeta?.stt_provider
-          ? {
-              source: 'voice' as const,
-              sttProvider: sttMeta.stt_provider ?? null,
-              sttAudioDurationSeconds: sttMeta.stt_audio_duration_seconds ?? null,
-              sttCostEur: sttMeta.stt_cost_eur ?? null,
-              audioDurationSeconds: sttMeta.stt_audio_duration_seconds ?? undefined,
-            }
-          : {}),
+        ...dictationBubbleFields(sttMeta),
       };
 
       // Dispatch user message (state: idle → sending)
       // Note: Removed console.log to avoid logging user message content (PII)
       dispatch({
         type: 'SEND_MESSAGE',
-        payload: { message: withCompositionUserMetadata(userMessage, cardComposition) },
+        payload: {
+          message: withReplyUserMetadata(
+            withCompositionUserMetadata(userMessage, cardComposition),
+            reply
+          ),
+        },
       });
+      options.onDeparture?.();
 
       // Generate message ID for assistant response
       const assistantMessageId = generateUUID();
@@ -788,7 +840,10 @@ export const useChat = ({
         content,
         userId: user.id,
         sessionId,
-        browserContext: withCardCompositionContext(browserContext, cardComposition),
+        browserContext: withReplyContext(
+          withCardCompositionContext(browserContext, cardComposition),
+          reply
+        ),
         attachmentIds,
         sttMeta,
         hitlDecision,
@@ -842,14 +897,7 @@ export const useChat = ({
           // onError: Handle SSE connection errors
           (error: Error) => {
             // ADR-384: plain words a busy account refused wait for their turn.
-            const extras = {
-              attachmentIds,
-              sttProvider: sttMeta?.stt_provider,
-              hitlDecision,
-              directive,
-              live: liveMeta,
-              composition: cardComposition,
-            };
+            const extras = sendExtrasOf(options);
             if (waitingTookRefusal(error, content, extras, busyRefusal.current)) {
               dispatch({ type: 'WITHDRAW_MESSAGE', payload: { id: userMessage.id } });
               return;
@@ -1157,14 +1205,16 @@ export const useChat = ({
       // card untouched (the via_text rule only fires on 'awaiting').
       dispatch({ type: 'HITL_SUBMITTING', payload: { action: canonicalHitlAction(wireAction) } });
       try {
-        await sendMessage(labelText, undefined, undefined, undefined, {
-          message_id: payload.messageId,
-          action: wireAction,
-          ...(modificationInstructions
-            ? { modification_instructions: modificationInstructions }
-            : {}),
-          // ADR-367: the option a « which of these? » button names.
-          ...(selectedIndex !== undefined ? { selected_index: selectedIndex } : {}),
+        await sendMessage(labelText, {
+          hitlDecision: {
+            message_id: payload.messageId,
+            action: wireAction,
+            ...(modificationInstructions
+              ? { modification_instructions: modificationInstructions }
+              : {}),
+            // ADR-367: the option a « which of these? » button names.
+            ...(selectedIndex !== undefined ? { selected_index: selectedIndex } : {}),
+          },
         });
       } finally {
         decisionInFlightRef.current = null;

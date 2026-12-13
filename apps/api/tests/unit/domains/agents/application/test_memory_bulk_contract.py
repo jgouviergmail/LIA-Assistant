@@ -16,6 +16,7 @@ from src.domains.agents.application.memory_bulk_schemas import (
 from src.domains.agents.application.memory_spec import MEMORY_BULK_DELETE_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.agents.application.result_projection import public_application_values
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -59,9 +60,11 @@ def test_large_scope_has_a_bounded_localized_exact_count_preview(language: str) 
     preview = render_application_preview(
         draft.model_dump(mode="json"), get_draft_preview_labels(language), lambda value: value or ""
     )
-    assert len(preview) == 3 and "100000" in str(preview)
-    assert digest not in str(preview) and "selection_digest" not in str(preview)
-    assert len(str(preview)) < 2000
+    card = said(preview)
+    # The exact counts, in words: what goes, by category, and what the pin spares.
+    assert "100000" in card and "(99998)" in card and "10" in card
+    assert digest not in card and "selection_digest" not in card
+    assert len(card) < 2000
     editor = build_application_edit_prompt(draft.model_dump(mode="json"), "Erase pinned too")
     assert digest not in str(editor) and "100000" not in str(editor)
     assert public_application_values(draft) == {

@@ -15,11 +15,9 @@ const EyesWidget = dynamic(() => import('./EyesWidget').then(module => module.Ey
 /** One mount under the authenticated layout, preserved across all its pages. */
 export function ApplicationEyes({
   ownerId,
-  smsEnabled = false,
   hidePresentation = false,
 }: {
   ownerId?: string;
-  smsEnabled?: boolean;
   hidePresentation?: boolean;
 }) {
   useAvatarStyleRollout();
@@ -41,7 +39,6 @@ export function ApplicationEyes({
     <>
       <CompanionPresence
         ownerId={ownerId}
-        smsEnabled={smsEnabled}
         isAuthenticated
         renderAvatar={false}
         attentionOnly={hidePresentation}

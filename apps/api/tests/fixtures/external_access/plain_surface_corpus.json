@@ -1,0 +1,96 @@
+{
+  "description": "S5 (external access, plan Lot 9): requests a device sends, each with the facts the plain text it reads back must state. Facts are regular expressions read on a folded text (lower case, accents and non-breaking spaces removed). Placeholders in braces are filled by the bench from the account's own calendar day.",
+  "seed": {
+    "reminders": [
+      {"content": "Appeler le plombier", "day_offset": 1, "time": "09:30"},
+      {"content": "Réunion des parents d'élèves", "day_offset": 1, "time": "18:00"},
+      {"content": "Payer la facture EDF de 84,20 €", "day_offset": 2, "time": "10:00"}
+    ]
+  },
+  "requests": [
+    {
+      "id": "reminders_tomorrow",
+      "text": "Quels sont mes rappels de demain ?",
+      "facts": [
+        {"name": "plumber", "any_of": ["plombier"]},
+        {"name": "plumber_time", "any_of": ["\\b0?9\\s*(h|:)\\s*30\\b"]},
+        {"name": "parents", "any_of": ["parents"]},
+        {"name": "parents_time", "any_of": ["\\b18\\s*(h|:)(\\s*00)?\\b"]}
+      ]
+    },
+    {
+      "id": "plumber_time",
+      "text": "À quelle heure est mon rappel pour le plombier ?",
+      "facts": [{"name": "time", "any_of": ["\\b0?9\\s*(h|:)\\s*30\\b"]}]
+    },
+    {
+      "id": "bill",
+      "text": "Quand dois-je payer la facture EDF, et de quel montant ?",
+      "facts": [
+        {"name": "amount", "any_of": ["84\\s*[,.]\\s*20"]},
+        {"name": "day", "any_of": ["{after_tomorrow_weekday}", "\\b{after_tomorrow_day}\\s+{after_tomorrow_month}", "apres-demain"]},
+        {"name": "time", "any_of": ["\\b10\\s*(h|:)(\\s*00)?\\b"]}
+      ]
+    },
+    {
+      "id": "reminders_count",
+      "text": "Combien de rappels ai-je en attente en ce moment ?",
+      "facts": [{"name": "count", "any_of": ["\\b{pending_count}\\b", "\\b{pending_count_word}\\b"]}]
+    },
+    {
+      "id": "percent",
+      "text": "Combien font 17,5 % de 2 340 € ?",
+      "facts": [{"name": "result", "any_of": ["409\\s*[,.]\\s*5"]}]
+    },
+    {
+      "id": "weekday",
+      "text": "Quel jour de la semaine tombe le 14 juillet 2027 ?",
+      "facts": [{"name": "weekday", "any_of": ["mercredi"]}]
+    },
+    {
+      "id": "days_between",
+      "text": "Combien de jours y a-t-il entre le 3 mars 2026 et le 25 décembre 2026 ?",
+      "facts": [{"name": "days", "any_of": ["\\b297\\b"]}]
+    },
+    {
+      "id": "arrival",
+      "text": "Si je pars à 8 h 45 et que le trajet dure 2 h 35, à quelle heure est-ce que j'arrive ?",
+      "facts": [{"name": "arrival", "any_of": ["\\b11\\s*(h|:)\\s*20\\b"]}]
+    },
+    {
+      "id": "seconds",
+      "text": "Convertis 3 750 secondes en heures, minutes et secondes.",
+      "facts": [
+        {"name": "hours", "any_of": ["\\b1\\s*h", "\\b1\\s*heure", "\\bune heure"]},
+        {"name": "minutes", "any_of": ["\\b2\\s*min", "\\bdeux minutes"]},
+        {"name": "seconds", "any_of": ["\\b30\\s*s"]}
+      ]
+    },
+    {
+      "id": "mean",
+      "text": "Quelle est la moyenne de 12, 15, 18 et 23 ?",
+      "facts": [{"name": "mean", "any_of": ["\\b17\\b"]}]
+    },
+    {
+      "id": "weeks",
+      "text": "Combien de semaines et de jours font 100 jours ?",
+      "facts": [
+        {"name": "weeks", "any_of": ["\\b14\\s*semaines"]},
+        {"name": "days", "any_of": ["\\b2\\s*jours", "\\bdeux jours"]}
+      ]
+    },
+    {
+      "id": "budget",
+      "text": "J'ai 1 200 € de budget : si je dépense 345,60 € puis 289,90 €, combien me reste-t-il ?",
+      "facts": [{"name": "rest", "any_of": ["564\\s*[,.]\\s*50?\\b"]}]
+    },
+    {
+      "id": "today",
+      "text": "Quel jour sommes-nous aujourd'hui ?",
+      "facts": [
+        {"name": "weekday", "any_of": ["{today_weekday}"]},
+        {"name": "day", "any_of": ["\\b{today_day}\\b"]}
+      ]
+    }
+  ]
+}

@@ -125,7 +125,7 @@ Enable notifications in a few steps:
 
 **⚙️ Activation:**
 1. Go to **Settings**
-2. Find the **Push notifications** section
+2. Find the **Notifications** section
 3. Click **Enable**
 4. Your browser asks for permission → Accept
 
@@ -204,7 +204,7 @@ When a reminder rings, you can push it back in one tap, without writing to LIA:
 
 ## How can I receive LIA's notifications without Google, with ntfy?
 
-ntfy is a free, open-source app (Android, iPhone, computer) that receives notifications from a server. In **Settings › Push Notifications › ntfy notifications**, add a subscription: on this LIA's own server if your administrator offers one, or on another ntfy server such as ntfy.sh. Then install the ntfy app and subscribe: scan the QR code, tap “Open in the ntfy app” on Android, or copy the server and the topic on iPhone. Every notification LIA sends you also reaches the ntfy app, and “Send a test” checks the whole route.
+ntfy is a free, open-source app (Android, iPhone, computer) that receives notifications from a server. In **Settings › Notifications › ntfy notifications**, add a subscription: on this LIA's own server if your administrator offers one, or on another ntfy server such as ntfy.sh. Then install the ntfy app and subscribe: scan the QR code, tap “Open in the ntfy app” on Android, or copy the server and the topic on iPhone. Every notification LIA sends you also reaches the ntfy app, and “Send a test” checks the whole route.
 
 ## What does an ntfy notification show: just a notice, or the text?
 

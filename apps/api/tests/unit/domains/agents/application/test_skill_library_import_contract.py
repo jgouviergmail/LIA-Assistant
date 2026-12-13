@@ -77,13 +77,10 @@ def test_library_consent_checkpoint_literal_metadata_and_private_witness(languag
     )
     assert ApplicationActionDraftContent.model_validate(draft.model_dump(mode="json")) == draft
     labels = get_draft_preview_labels(language)
-    assert (
-        labels["application_skill_library_import_note"]
-        and labels["application_field_skill_library_import"]
-    )
     lines = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
+    assert labels["application_unavailable"] not in str(lines)
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
     assert "<script>" not in html and "&lt;script&gt;" in html and "scripts/run.py" in html
     prompt = str(

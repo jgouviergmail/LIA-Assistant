@@ -1,4 +1,4 @@
-"""Models must see the exact entity/property pairs enforced by native roles."""
+"""Models must see the exact consumer role the guard enforces (ADR-335, 2026-12-06)."""
 
 from dataclasses import replace
 
@@ -34,12 +34,16 @@ from src.infrastructure.mcp.tool_adapter import MCPToolAdapter
 
 pytestmark = pytest.mark.unit
 
-_PAIRS = [
-    ["Place", "address"],
-    ["Place", "locality"],
-    ["Contact", "address"],
-    ["CalendarEvent", "location"],
-]
+# What the weather location accepts from a chained source; the field's own meaning
+# comes from the ontology, so no entity or predicate is published on the consumer.
+# An empty location means the person's own position: published, so the planner
+# reads what the guard applies (ADR-335 amendment 2026-12-06). Every place consumer
+# shares the role (``registry/consumer_roles``): an address or a locality.
+_ROLE = {
+    "role": "location",
+    "accepted_types": ["physical_address", "locality"],
+    "empty_means": "own_position",
+}
 
 
 def _weather_tool() -> BaseTool:
@@ -48,28 +52,20 @@ def _weather_tool() -> BaseTool:
     return instance
 
 
-def test_planner_sees_exact_pairs_on_real_weather_input() -> None:
+def test_planner_sees_the_exact_consumer_role_on_real_weather_input() -> None:
     published = SmartCatalogueService(AgentRegistry())._manifest_to_dict(
         get_current_weather_catalogue_manifest
     )
-    role = published["parameters"][0]["semantic_role"]
-    assert role["entity_predicates"] == _PAIRS
-    assert ["Contact", "locality"] not in role["entity_predicates"]
+    assert published["parameters"][0]["semantic_role"] == _ROLE
 
 
-def test_output_contracts_publish_the_same_exact_pairs() -> None:
-    role = get_current_weather_catalogue_manifest.parameters[0].semantic_role
-    output = OutputFieldSchema(
-        "result.address", "string", "Qualified address", False, "physical_address", role
-    )
-    published = output_contracts([output])
-    assert published[0]["semantic_role"] == {
-        "role": "location",
-        "entity_types": ["Place", "Contact", "CalendarEvent"],
-        "accepted_types": ["physical_address"],
-        "predicates": ["address", "locality", "location"],
-        "entity_predicates": _PAIRS,
-    }
+def test_output_contracts_publish_presence_and_never_a_role() -> None:
+    """A producer field's meaning is derived from the ontology, never published as a role."""
+    outputs = [
+        OutputFieldSchema("result.address", "string", "Address", False, "physical_address"),
+        OutputFieldSchema("result.city", "string", "City", True, "locality"),
+    ]
+    assert output_contracts(outputs) == [{"path": "result.city", "nullable": True}]
 
 
 def test_real_react_selection_publishes_exact_pairs_through_the_sdk(
@@ -91,7 +87,7 @@ def test_real_react_selection_publishes_exact_pairs_through_the_sdk(
     assert len(wrapped) == 1
     wire = convert_to_openai_tool(wrapped[0])
     role = wire["function"]["parameters"]["properties"]["location"]["x-semantic-role"]
-    assert role["entity_predicates"] == _PAIRS
+    assert role == _ROLE
     assert wrapped[0].args_schema is tool.args_schema
     assert inspect_native_callable(tool).public_schema == original_schema
 
@@ -107,32 +103,15 @@ def test_empty_offered_selection_publishes_no_stale_role(monkeypatch: pytest.Mon
     assert ReactToolSelector().select(None)[0] == []
 
 
-def test_role_without_pairs_does_not_publish_an_empty_restriction() -> None:
-    role = get_current_weather_catalogue_manifest.parameters[0].semantic_role
-    assert role is not None
-    output = OutputFieldSchema(
-        "result.address",
-        "string",
-        "Address",
-        False,
-        "physical_address",
-        replace(role, entity_predicates=()),
-    )
-    published = output_contracts([output])
-    value = published[0]["semantic_role"]
-    assert isinstance(value, dict)
-    assert "entity_predicates" not in value
-
-
 def test_complete_role_round_trip_and_detached_export() -> None:
     role = get_current_weather_catalogue_manifest.parameters[0].semantic_role
     assert role is not None
     exported = semantic_role_dict(role)
     assert semantic_role_from_value(exported) == role
-    pairs = exported["entity_predicates"]
-    assert isinstance(pairs, list)
-    pairs.clear()
-    assert semantic_role_dict(role)["entity_predicates"] == _PAIRS
+    accepted = exported["accepted_types"]
+    assert isinstance(accepted, list)
+    accepted.clear()
+    assert semantic_role_dict(role) == _ROLE
 
 
 def test_native_role_projection_does_not_rewrite_an_mcp_wire_schema() -> None:
@@ -208,7 +187,7 @@ def test_role_cannot_be_guessed_across_an_alias_or_a_different_callable() -> Non
 
 
 def test_conflicting_native_annotation_is_refused_without_changing_the_schema() -> None:
-    role = SemanticFieldRole("location", ("Contact",), predicates=("address",))
+    role = SemanticFieldRole("location", ("locality",))
     native = {
         "type": "object",
         "properties": {"location": {"type": "string", "x-semantic-role": semantic_role_dict(role)}},
@@ -227,8 +206,8 @@ def test_conflicting_native_annotation_is_refused_without_changing_the_schema() 
 
 def test_wrapper_roles_are_owned_by_each_selected_instance() -> None:
     manifest = get_current_weather_catalogue_manifest
-    contact_role = SemanticFieldRole("location", ("Contact",), predicates=("address",))
-    place_role = SemanticFieldRole("location", ("Place",), predicates=("address",))
+    contact_role = SemanticFieldRole("location")
+    place_role = SemanticFieldRole("location", ("physical_address",))
     wrappers = [
         ReactToolWrapper(
             original_tool=_weather_tool(),
@@ -245,7 +224,7 @@ def test_wrapper_roles_are_owned_by_each_selected_instance() -> None:
         for wrapper in wrappers
     ]
     assert roles == [semantic_role_dict(contact_role), semantic_role_dict(place_role)]
-    assert roles[0]["entity_types"] == ["Contact"]
+    assert roles[0]["accepted_types"] == []
     assert (
         "x-semantic-role"
         not in convert_to_openai_tool(ReactToolWrapper(original_tool=_weather_tool()))["function"][
@@ -291,10 +270,8 @@ async def test_real_provider_binding_and_token_accounting_include_the_role() -> 
             assert isinstance(bound, RunnableBinding)
             tools = bound.kwargs["tools"]
             assert (
-                tools[0]["function"]["parameters"]["properties"]["location"]["x-semantic-role"][
-                    "entity_predicates"
-                ]
-                == _PAIRS
+                tools[0]["function"]["parameters"]["properties"]["location"]["x-semantic-role"]
+                == _ROLE
             )
             actual_tokens = bound_tool_tokens([wrapper])
             assert actual_tokens > bound_tool_tokens(

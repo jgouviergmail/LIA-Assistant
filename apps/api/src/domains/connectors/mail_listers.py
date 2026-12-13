@@ -21,6 +21,14 @@ part of the door (``mail_reply_states``) the module goes through, and no other.
 - ``NOT_SITUATED`` — the module tells no reply state: one would say nothing useful
   there. The reason is written beside the entry, and it is a reason one can check.
 
+Every lister also says how it tells which messages the PERSON wrote (ADR-412): a mailbox
+holds both sides, and a model reading « From: X » guessed that X wrote to the person —
+on 2026-12-08 a proactive discussion told the owner a friend had sent them what THEY had
+sent. ``ANNOTATED`` — each message goes through ``mail_authorship.attach_mail_authorship``;
+``OWN_PROJECTION`` — a projection of its own names the person's role, the reason says
+which; ``SENT_ONLY`` / ``BY_QUERY`` — its query decides the side and says it;
+``SHOWN`` — no model reads it.
+
 Every lister also says what it does with LIA's own SMS command e-mails (spec 2026-11-18,
 § 5.5): ``DROPPED`` — they never reach what it tells (their subject is the sending code; a
 model, a writing style or a journal must not read them), through
@@ -43,6 +51,16 @@ class Standing(str, Enum):
     NOT_SITUATED = "not_situated"
 
 
+class Authorship(str, Enum):
+    """How a lister tells which messages the person wrote (ADR-412)."""
+
+    ANNOTATED = "annotated"
+    OWN_PROJECTION = "own_projection"
+    SENT_ONLY = "sent_only"
+    BY_QUERY = "by_query"
+    SHOWN = "shown"
+
+
 class CommandMail(str, Enum):
     """What a lister does with LIA's SMS command e-mails."""
 
@@ -58,6 +76,8 @@ class MailLister:
     reason: str
     command_mail: CommandMail = CommandMail.DROPPED
     command_mail_reason: str = ""
+    authorship: Authorship = Authorship.ANNOTATED
+    authorship_reason: str = ""
 
 
 #: Module path under ``src/`` → its declaration. Every lister outside the client
@@ -90,6 +110,10 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
         "the inbox analysis lists the inbox's ids to keep its rows, then reads each new mail's "
         "reply state through the door: a mail the person answered is never sent to a model, "
         "and LIA's own command e-mails are set aside wordless before anything reads them",
+        authorship=Authorship.OWN_PROJECTION,
+        authorship_reason="the analysis names the reader's role in each mail it sends a model "
+        "(mail_analysis/sender.identify: a sender of the mailbox's own address is the reader; "
+        "rules.addressing: recipient, copy, how many others), never an address",
     ),
     "domains/heartbeat/mail_context.py": MailLister(
         Standing.SITUATED,
@@ -100,11 +124,17 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
         Standing.NOT_SITUATED,
         "reads the person's own SENT e-mails to learn how they write (ADR-383): only their "
         "words are read, nothing is listed or answered, and a reply state says nothing of a voice",
+        authorship=Authorship.SENT_ONLY,
+        authorship_reason="its one query is the Sent folder (in:sent): every message it reads is "
+        "one the person wrote, and its prompt learns their voice from exactly that",
     ),
     "domains/radio/readers/sent_mail.py": MailLister(
         Standing.NOT_SITUATED,
         "the journal's « done » part tells what the listener SENT today: the sending is the "
         "fact told, whether an answer came since is not, and nothing there is mail to answer",
+        authorship=Authorship.SENT_ONLY,
+        authorship_reason="it reads the Sent folder alone and tells each item as something the "
+        "listener sent today: the side is the very fact the journal states",
     ),
     "domains/relations/overview/fallback.py": MailLister(
         Standing.SITUATED,
@@ -115,16 +145,25 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
         Standing.SITUATED,
         "the mail exchanged with one person, for their 360° view, their overview and their "
         "debrief: a mail of theirs the owner answered, a mail sent that got a reply",
+        authorship=Authorship.BY_QUERY,
+        authorship_reason="each search finds one direction (from:{address} received, in:sent "
+        "to:/cc: sent) and every row carries the direction its search found (ExchangedEmail)",
     ),
     "domains/tool_assists/contact_card.py": MailLister(
         Standing.NOT_SITUATED,
         "reads a contact's latest messages for what their signature says (a number, an "
         "organisation) to complete the card: no message is told there as mail to deal with",
+        authorship=Authorship.BY_QUERY,
+        authorship_reason="it searches from:{the contact's address} alone, so every signature it "
+        "reads is the contact's, never the person's own",
     ),
     "domains/workbench/contacts_history.py": MailLister(
         Standing.SITUATED,
         "the latest mail exchanged with a contact, in the Tools: each row shown marks an "
         "answer given or a reply received",
+        authorship=Authorship.BY_QUERY,
+        authorship_reason="it runs the relations' directional searches and shows received and "
+        "sent apart, each row under the direction its search found",
     ),
     "domains/workbench/mail_reading.py": MailLister(
         Standing.SITUATED,
@@ -133,7 +172,10 @@ MAIL_LISTERS: Final[dict[str, MailLister]] = {
         CommandMail.SHOWN,
         "the person's own mail client shows the mailbox as it is (ADR-369) and no model reads "
         "the listing; the Tools' assists refuse a command e-mail when asked about one",
+        authorship=Authorship.SHOWN,
+        authorship_reason="the person's own mail client shows the mailbox as it is and no model "
+        "reads the listing; an assist reading one mail annotates it itself (tool_assists/mail.py)",
     ),
 }
 
-__all__ = ["MAIL_LISTERS", "CommandMail", "MailLister", "Standing"]
+__all__ = ["MAIL_LISTERS", "Authorship", "CommandMail", "MailLister", "Standing"]

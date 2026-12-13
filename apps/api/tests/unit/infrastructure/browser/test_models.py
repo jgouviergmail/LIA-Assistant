@@ -6,11 +6,7 @@ Phase: evolution F7 — Browser Control (Playwright)
 
 from datetime import UTC, datetime
 
-from src.infrastructure.browser.models import (
-    BrowserAction,
-    BrowserSessionInfo,
-    PageSnapshot,
-)
+from src.infrastructure.browser.models import BrowserSessionInfo, PageSnapshot
 
 
 class TestPageSnapshot:
@@ -39,27 +35,6 @@ class TestPageSnapshot:
         )
         assert snapshot.interactive_count == 0
         assert snapshot.total_count == 0
-
-
-class TestBrowserAction:
-    """Tests for BrowserAction model."""
-
-    def test_navigate_action(self):
-        """Navigate action has no ref/value."""
-        action = BrowserAction(action_type="navigate")
-        assert action.action_type == "navigate"
-        assert action.ref is None
-
-    def test_click_action(self):
-        """Click action has a ref."""
-        action = BrowserAction(action_type="click", ref="E3")
-        assert action.ref == "E3"
-
-    def test_fill_action(self):
-        """Fill action has ref and value."""
-        action = BrowserAction(action_type="fill", ref="E2", value="Hello")
-        assert action.ref == "E2"
-        assert action.value == "Hello"
 
 
 class TestBrowserSessionInfo:

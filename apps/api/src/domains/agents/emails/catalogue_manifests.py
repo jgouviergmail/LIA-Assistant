@@ -33,6 +33,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.consumer_roles import CHAIN_AN_EMAIL, EMAIL
 from src.domains.agents.registry.value_dispositions import (
     BEHAVIOUR_SWITCH,
     OUTCOME_FLAG,
@@ -103,6 +104,7 @@ MAIL_FILE_PARAMETERS = [
 
 send_email_catalogue_manifest = ToolManifest(
     name="send_email_tool",
+    result_class="EmailMessage",
     tool_category="send",
     mutation_policy="draft",
     agent="email_agent",
@@ -120,9 +122,10 @@ send_email_catalogue_manifest = ToolManifest(
             name="to",
             type="string",
             required=True,
-            description="Recipient(s)",
+            description=f"Recipient(s). {CHAIN_AN_EMAIL}",
             constraints=[ParameterConstraint(kind="min_length", value=3)],
-            semantic_type="email_address",  # Cross-domain: can use contacts[].emails[].value
+            semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         ParameterSchema(
             name="subject",
@@ -150,15 +153,17 @@ send_email_catalogue_manifest = ToolManifest(
             name="cc",
             type="string",
             required=False,
-            description="CC",
+            description=f"CC. {CHAIN_AN_EMAIL}",
             semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         ParameterSchema(
             name="bcc",
             type="string",
             required=False,
-            description="BCC",
+            description=f"BCC. {CHAIN_AN_EMAIL}",
             semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         ParameterSchema(
             name="is_html",
@@ -205,6 +210,7 @@ _reply_desc = (
 
 reply_email_catalogue_manifest = ToolManifest(
     name="reply_email_tool",
+    result_class="EmailMessage",
     tool_category="send",
     mutation_policy="draft",
     agent="email_agent",
@@ -277,6 +283,7 @@ _fwd_desc = "**Tool: forward_email_tool** - Forward email to new recipient. **RE
 
 forward_email_catalogue_manifest = ToolManifest(
     name="forward_email_tool",
+    result_class="EmailMessage",
     tool_category="send",
     mutation_policy="draft",
     agent="email_agent",
@@ -299,9 +306,10 @@ forward_email_catalogue_manifest = ToolManifest(
             name="to",
             type="string",
             required=True,
-            description="New Recipient",
+            description=f"New Recipient. {CHAIN_AN_EMAIL}",
             constraints=[ParameterConstraint(kind="min_length", value=3)],
-            semantic_type="email_address",  # Cross-domain: can use contacts[].emails[].value
+            semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         ParameterSchema(
             name="body",
@@ -314,8 +322,9 @@ forward_email_catalogue_manifest = ToolManifest(
             name="cc",
             type="string",
             required=False,
-            description="CC",
+            description=f"CC. {CHAIN_AN_EMAIL}",
             semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         *MAIL_FILE_PARAMETERS,
     ],
@@ -350,6 +359,7 @@ _del_desc = "**Tool: delete_email_tool** - Move email to trash. **REQUIRES HITL*
 
 delete_email_catalogue_manifest = ToolManifest(
     name="delete_email_tool",
+    result_class="EmailMessage",
     tool_category="delete",
     mutation_policy="draft",
     agent="email_agent",

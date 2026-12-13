@@ -2064,6 +2064,18 @@ TrackingContext A (pipeline)          TrackingContext B (memory extraction)
    #             _run_google_api_records.pop(run_id, None)
    ```
 
+> **Current state (2026-12-13).** The collectors live in `domains/chat/run_records.py` and
+> hold the committed Google and speech records alone (`_run_google_api_records`,
+> `_run_tts_records`); the model's diagnostic copies described above were removed, their
+> rows being persisted by accounting. A commit publishes only what it billed
+> (`tracking_persistence.acknowledge_usage`). A run's records belong to its owner, its
+> first context (`run_records.run_is_anchored`): the chat turn cleans them after its debug
+> event, and the out-of-turn door `out_of_turn_spend` cleans the run it owns once its act
+> ended, its commit included. Measured before: 328 `run_records_evicted` warnings in a
+> production week, every one an out-of-turn run whose records nobody would read. The cap
+> (`RUN_RECORDS_MAX_RUNS`) stays, and its warning now names a run whose owner never ended
+> it (`tests/unit/domains/chat/test_run_records_ownership.py`).
+
 ### What the debug panel now shows
 
 | Before v1.10.1 | From v1.10.1 |

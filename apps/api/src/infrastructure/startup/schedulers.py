@@ -73,6 +73,7 @@ from src.infrastructure.scheduler.unverified_account_cleanup import (
 )
 from src.infrastructure.startup.scheduler_agenda import register_agenda_publication
 from src.infrastructure.startup.scheduler_conversations import register_conversation_cleanup
+from src.infrastructure.startup.scheduler_devops import register_devops_recovery
 from src.infrastructure.startup.scheduler_discussions import register_discussion_jobs
 from src.infrastructure.startup.scheduler_focus import register_focus_cleanup
 from src.infrastructure.startup.scheduler_ingestion import register_ingestion_jobs
@@ -387,6 +388,8 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
         # claims and expires stale pending requests (one job owns every
         # peers time-based transition).
         register_peer_maintenance(scheduler)
+        # Operations runs (ADR-408): what brings an answer back after its follower is gone.
+        register_devops_recovery(scheduler)
         logger.info(
             "peers_delivery_sweep_job_scheduled",
             interval_seconds=settings.peers_delivery_sweep_seconds,
@@ -426,9 +429,11 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
         # runs on ReactSubAgentRunner (no ORM records, no stale rows to
         # recover). The persistent /sub-agents REST API was deleted too.
 
-        # Schedule proactive interest notifications (configurable interval, default 15 min)
-        # Sends personalized content about user's interests (Wikipedia, Perplexity, LLM)
-        # NOTE: Interest features are always enabled (no feature flag check)
+        # Schedule proactive interest notifications (configurable interval, default 15 min):
+        # a dated story from the person's own search sources, or a note from what the model
+        # knows (ADR-407). Always scheduled: each person switches it in their settings
+        # (`interests_enabled`); INTEREST_NOTIFICATIONS_ENABLED gates only the subject
+        # clustering above.
         scheduler.add_job(
             process_interest_notifications,
             trigger="interval",

@@ -333,6 +333,7 @@ async def _serve_heartbeat(payload: WakePayload) -> str:
     """Run the heartbeat task for this user under the full eligibility checker."""
     from src.domains.heartbeat.proactive_task import HeartbeatProactiveTask
     from src.infrastructure.proactive.runner import execute_proactive_task
+    from src.infrastructure.proactive.runner_stats import FAILURE_SELECTION, SKIP_NO_TARGET
     from src.infrastructure.scheduler.heartbeat_notification import (
         _create_heartbeat_eligibility_checker,
     )
@@ -345,8 +346,12 @@ async def _serve_heartbeat(payload: WakePayload) -> str:
     )
     if stats.success > 0:
         return "notified"
-    if stats.skip_reasons.get("no_target"):
+    if stats.skip_reasons.get(SKIP_NO_TARGET):
         return "no_target"
+    if stats.failure_reasons.get(FAILURE_SELECTION):
+        # The decision could not be taken: neither a model choosing silence nor
+        # an account that was not eligible (ADR-303).
+        return "error"
     return "ineligible"
 
 

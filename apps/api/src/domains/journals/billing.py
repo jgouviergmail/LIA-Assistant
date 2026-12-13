@@ -145,6 +145,8 @@ async def _persist_journal_tokens(
             else:
                 await tracker.record_node_tokens(
                     node_name=node_name,
+                    # As the captured attempts above: the node is named after its slot.
+                    llm_type=node_name,
                     model_name=model_name,
                     prompt_tokens=usage.prompt,
                     completion_tokens=usage.completion,

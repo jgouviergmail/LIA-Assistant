@@ -279,5 +279,35 @@ async def test_the_chat_tightens_a_server_and_its_tools_and_never_loosens(
             assert stored.choice is ToolChoice.ALWAYS
             assert stored.fingerprint == declaration_fingerprint(read_note)
             assert "delete_note" not in choices[server_id]
+
+            # Switching a tool off is a restriction: the chat may propose it, the person
+            # confirms, and the tool leaves every run — in the same transaction.
+            from src.domains.user_mcp.tool_disable_repository import (
+                UserMCPToolDisableRepository,
+            )
+
+            unknown = await propose({"disabled_tools": ["no_such_tool"]})
+            assert not unknown.success
+            proposal = await propose({"disabled_tools": ["delete_note"]})
+            assert proposal.success and proposal.metadata["requires_confirmation"]
+            item = next(iter(proposal.registry_updates.values()))
+            draft = ApplicationActionDraftContent.model_validate(item.payload["content"])
+            with patch.dict(draft_executor.EXECUTOR_REGISTRY):
+                draft_executor.register_executor(
+                    "application_action", execute_application_action_draft
+                )
+                result = await draft_executor._execute_confirmed_draft(
+                    {
+                        "draft_id": item.id,
+                        "draft_type": "application_action",
+                        "draft_content": draft.model_dump(mode="json"),
+                    },
+                    {"configurable": {"thread_id": "personal-mcp-switch-off"}},
+                    "personal-mcp-switch-off",
+                    "fr",
+                )
+            assert result.success
+            disabled = await UserMCPToolDisableRepository(async_session).disabled_for([server_id])
+            assert disabled == {server_id: frozenset({"delete_note"})}
     finally:
         configure_personal_mcp_state(previous)

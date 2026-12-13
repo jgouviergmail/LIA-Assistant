@@ -8,7 +8,9 @@ static rules sent as the system message (ADR-309), billed to the turn through
 the runtime's config (ADR-272). Nothing leaves the mailbox: the draft is the
 person's to read before sending. The reply is written in the person's own voice
 when LIA knows how they write (ADR-383, ``writing_style``), read just before the
-received e-mail, where it was measured.
+e-mail, where it was measured. An e-mail the person wrote themselves says so, with its
+recipients: replying to it follows it up and goes to them (ADR-412), whereas told it as
+received, the writer answered and thanked the person in their own follow-up.
 """
 
 from __future__ import annotations
@@ -23,6 +25,11 @@ from src.core.config import settings
 from src.core.constants import EMAIL_RECIPIENTS_READ_MAX_CHARS
 from src.core.i18n import get_language_name
 from src.core.llm_config_helper import get_llm_config_for_agent
+from src.core.mail_authorship import (
+    MAIL_AUTHORSHIP_KEY,
+    mail_authorship_text,
+    mail_authorship_view,
+)
 from src.core.prompt_layout import single_call_messages
 from src.core.text_paging import paginate_body
 from src.domains.agents.emails import writing_style
@@ -46,7 +53,7 @@ class DraftedReply(OutputSchema):
     body: str = Field(
         description=(
             "The reply's own words, plain text with line breaks, ready to send: no subject, "
-            "no quoted copy of the received e-mail."
+            "no quoted copy of the e-mail it answers."
         )
     )
 
@@ -75,10 +82,13 @@ def _recipient_lines(original: dict[str, Any]) -> list[str]:
 
 
 def received_as_external(original: dict[str, Any], *, recipients: bool = False) -> str:
-    """The received e-mail as external content: its headers, then its first part.
+    """An e-mail as external content: its headers, then its first part.
+
+    One written by the person says so under its sender, in the words every reader of the
+    mark is told (``Written by: …``, ADR-412), as the assists' conversation reading does.
 
     Args:
-        original: The received e-mail, in the ``EmailMessage`` vocabulary.
+        original: The e-mail, in the ``EmailMessage`` vocabulary.
         recipients: Whom it went to and the names of its files are said too: a form reads its
             guests and what a task must send back there.
 
@@ -88,9 +98,11 @@ def received_as_external(original: dict[str, Any], *, recipients: bool = False) 
     first_part, _parts = paginate_body(
         str(original.get("body") or ""), part=1, part_tokens=settings.emails_body_part_tokens
     )
+    written = mail_authorship_text(original.get(MAIL_AUTHORSHIP_KEY))
     text = "\n".join(
         [
             f"From: {original.get('from') or ''}",
+            *((written,) if written else ()),
             *(_recipient_lines(original) if recipients else []),
             f"Date: {original.get('date') or ''}",
             f"Subject: {original.get('subject') or ''}",
@@ -140,7 +152,8 @@ async def draft_reply_body(
     """Write the reply to ``original`` the person will find in their drafts.
 
     Args:
-        original: The received e-mail, in the ``EmailMessage`` vocabulary.
+        original: The e-mail answered, in the ``EmailMessage`` vocabulary; marked
+            (``mail_authorship``) when the person wrote it, which the reply then follows up.
         instruction: What the person said the reply should say, if anything.
         sender_name: The person's first name, for a signature they asked for.
         user_language: The language when the received e-mail's is unclear.
@@ -157,9 +170,13 @@ async def draft_reply_body(
         UsageLimitExceededError: A spending ceiling refused the call.
     """
     style = await writing_style.writing_style_for(user_id)
+    # Which side of the e-mail the person is on, in the words every reader of the mark is
+    # told (ADR-412); their own e-mail shows its recipients, whom the follow-up addresses.
+    authorship = mail_authorship_view(original.get(MAIL_AUTHORSHIP_KEY))
     rendered = load_prompt("mailbox_reply_draft_prompt").format(
         instruction=instruction or "",
-        original=received_as_external(original),
+        original=received_as_external(original, recipients=authorship is not None),
+        original_authorship=f" ({authorship['summary']})" if authorship else "",
         previous_reply=earlier_answer_as_external(original, previous_reply),
         sender_name=sender_name or "unknown",
         user_language=get_language_name(user_language),

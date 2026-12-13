@@ -6,6 +6,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, MailAuthorship
 from src.core.mail_reply_state import REPLY_STATE_KEY
 from src.domains.connectors.active_client import ActiveClient, open_active_client
 from src.domains.connectors.calendar_access import CalendarAccess, open_active_calendar
@@ -20,6 +21,7 @@ from src.domains.connectors.discussion_projections import (
     provider_identifier,
 )
 from src.domains.connectors.discussion_tasks import read_discussion_tasks
+from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.mail_reply_states import answered_mark
 from src.domains.shared.discussion_sources import (
     DiscussionEvidence,
@@ -30,6 +32,8 @@ from src.domains.shared.discussion_sources import (
     source_snapshot,
 )
 from src.domains.shared.sms_command_mail import is_sms_command_message
+from src.infrastructure.owner_identity import OwnerIdentity
+from src.infrastructure.owner_identity_reader import require_owner_identity
 
 
 class ProviderPage(BaseModel):
@@ -208,6 +212,23 @@ def _is_sms_command(row: object) -> bool:
     return isinstance(row, Mapping) and is_sms_command_message(row)
 
 
+def _authored(rows: tuple[object, ...], identity: OwnerIdentity) -> tuple[object, ...]:
+    """The rows, each telling whether the person wrote it (ADR-412).
+
+    Gmail's window search covers the Sent folder (ADR-379 §15): the person's own mail is
+    evidence, and says so. A draft is words never sent: no fact, so never evidence.
+    """
+    messages = [row for row in rows if isinstance(row, dict)]
+    attach_mail_authorship(messages, identity)
+    return tuple(
+        row
+        for row in rows
+        if not (
+            isinstance(row, Mapping) and row.get(MAIL_AUTHORSHIP_KEY) == MailAuthorship.OWNER_DRAFT
+        )
+    )
+
+
 def _with_mailbox_mark(row: object) -> object:
     """A message with what its own mailbox marks of it, as its evidence tells it (ADR-379)."""
     if isinstance(row, Mapping) and (said := answered_mark(row)):
@@ -258,6 +279,9 @@ class EmailDiscussionSource:
             # LIA's own SMS command e-mails are never evidence (spec 2026-11-18): their
             # subject is the sending code, and a discussion's model reads its evidence.
             rows = tuple(row for row in rows if not _is_sms_command(row))
+            # Kept under the identity's fingerprint (ADR-412): a read that failed stops
+            # this source, said by the gateway, never marks the person's mail as nobody's.
+            rows = _authored(rows, await require_owner_identity(request.owner_id))
             result = _snapshot(
                 request,
                 tuple(map(_with_mailbox_mark, rows)),

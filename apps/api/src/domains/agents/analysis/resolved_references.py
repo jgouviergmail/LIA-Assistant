@@ -30,6 +30,7 @@ __all__ = [
     "as_mapping",
     "fold_value",
     "kind_of_reference_type",
+    "memory_subjects",
     "merge_resolved_references",
     "parse_reference_type",
     "parse_value_kind",
@@ -308,6 +309,30 @@ def person_name_values(entries: Sequence[ResolvedReferenceEntry]) -> tuple[str, 
         ):
             names.setdefault(entry.value, None)
     return tuple(names)
+
+
+def memory_subjects(entries: Sequence[ResolvedReferenceEntry]) -> tuple[str, ...]:
+    """Who this turn designates, as lookups into the person's memories.
+
+    The words of every reference the memory resolver resolved (« my brother »:
+    the memories that told who it is), then every person's name the turn resolved
+    (« Jean »: the memories about that person, whoever resolved the name). Found
+    only to resolve a name, those memories were dropped before the answer
+    (2026-12-07); they are now looked up for the profile the model reads.
+
+    Args:
+        entries: The turn's references.
+
+    Returns:
+        The subjects, in order, each once (folded); the first spelling is kept.
+    """
+    subjects: dict[str, str] = {}
+    for entry in entries:
+        if entry.source is ReferenceSource.MEMORY:
+            subjects.setdefault(fold_value(entry.reference), entry.reference)
+    for name in person_name_values(entries):
+        subjects.setdefault(fold_value(name), name)
+    return tuple(subjects.values())
 
 
 def render_reference_lines(entries: Sequence[ResolvedReferenceEntry]) -> str:

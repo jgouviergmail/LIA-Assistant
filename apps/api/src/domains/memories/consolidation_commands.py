@@ -1,4 +1,9 @@
-"""Apply automatic consolidation only while both selected facts remain unchanged."""
+"""Apply automatic consolidation only while both selected facts remain unchanged.
+
+A pinned memory or a directive is merged like any other: the pin protects from
+forgetting only. A merge never unpins: the fact that survives keeps the pin either
+copy had (ADR-405).
+"""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -8,7 +13,6 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domains.memories.models import Memory
-from src.domains.memories.protection import PROTECTED_CATEGORIES
 
 
 class _Candidate(BaseModel):
@@ -45,12 +49,8 @@ class _Candidate(BaseModel):
 
 
 def _still_eligible(row: _Candidate, expected: _Candidate) -> bool:
-    return (
-        not row.pinned
-        and row.invalidated_at is None
-        and row.category not in PROTECTED_CATEGORIES
-        and row == expected
-    )
+    """The row is still active and exactly what the job selected."""
+    return row.invalidated_at is None and row == expected
 
 
 async def merge_unchanged_candidates(db: AsyncSession, survivor: Memory, loser: Memory) -> bool:
@@ -87,4 +87,11 @@ async def merge_unchanged_candidates(db: AsyncSession, survivor: Memory, loser: 
         .values(invalidated_at=datetime.now(UTC), superseded_by_id=survivor.id)
         .execution_options(synchronize_session=False, autoflush=False)
     )
+    if expected[loser.id].pinned and not expected[survivor.id].pinned:
+        await db.execute(
+            update(Memory)
+            .where(Memory.id == survivor.id, Memory.user_id == survivor.user_id)
+            .values(pinned=True)
+            .execution_options(synchronize_session=False, autoflush=False)
+        )
     return True

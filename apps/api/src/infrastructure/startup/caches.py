@@ -19,6 +19,7 @@ import structlog
 from src.core.bootstrap import validate_llm_defaults_against_matrix
 from src.core.config import settings
 from src.infrastructure.cache.redis import get_redis_cache
+from src.infrastructure.rate_limiting.tool_window import redis_window, use_shared_window
 
 logger = structlog.get_logger(__name__)
 
@@ -28,6 +29,9 @@ async def init_redis() -> None:
     try:
         await get_redis_cache()
         logger.info("redis_initialized")
+        # Every worker's tools now count calls in one window (ADR-017 amendment
+        # 2026-12-13); a Redis failure later falls back to the worker's own.
+        use_shared_window(redis_window)
     except (ConnectionError, TimeoutError, OSError) as exc:
         logger.error("redis_initialization_failed", error=str(exc), exc_info=True)
 

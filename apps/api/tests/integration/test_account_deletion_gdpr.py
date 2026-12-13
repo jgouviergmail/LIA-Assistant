@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, text
@@ -23,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.storage_roots import per_account_roots
 from src.domains.conversations import cleanup_port
+from src.domains.conversations.exchange_history_models import ExchangeAuthor, ExchangeRecord
 from src.domains.health_metrics.models import HealthMetricToken, HealthSample
 from src.domains.health_metrics.service import HealthMetricsService
 from src.domains.users import account_cleanup_port
@@ -151,6 +153,43 @@ async def test_account_deletion_erases_the_voices_chosen_for_lia(
         text("SELECT lia_voices IS NULL FROM users WHERE id = :id"), {"id": test_user.id}
     )
     assert erased is True, "lia_voices survived account deletion"
+
+
+async def test_account_deletion_purges_the_exchange_history_and_no_one_else_s(
+    async_session: AsyncSession, test_user: User, test_superuser: User
+) -> None:
+    """What was said outlives its discussions (ADR-416), never the account.
+
+    The history holds no link to a discussion and the users row is scrubbed, never
+    deleted: neither deletion reaches it, so the purge names it.
+    """
+    for owner, count in ((test_user, 2), (test_superuser, 1)):
+        async_session.add_all(
+            [
+                ExchangeRecord(
+                    user_id=owner.id,
+                    message_id=uuid4(),
+                    conversation_id=uuid4(),
+                    author=ExchangeAuthor.PERSON,
+                    words=f"Said {index}",
+                    written_at=datetime.now(UTC),
+                )
+                for index in range(count)
+            ]
+        )
+    await _prepare_deletable_user(async_session, test_user)
+
+    _, counts = await AccountDeletionService(async_session).delete_account(
+        user_id=test_user.id,
+        admin_user_id=test_superuser.id,
+        reason="gdpr-exchange-history-test",
+    )
+
+    assert counts.get("exchange_history", 0) == 2
+    kept = await async_session.execute(
+        text("SELECT user_id, count(*) FROM exchange_history GROUP BY user_id")
+    )
+    assert {row.user_id: row.count for row in kept} == {test_superuser.id: 1}
 
 
 async def test_ingestion_token_rejected_for_deleted_user_defense_in_depth(

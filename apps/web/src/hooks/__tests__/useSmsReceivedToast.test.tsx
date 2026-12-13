@@ -90,6 +90,14 @@ it('shows nothing and reads nothing while the instance switched SMS off', async 
   expect(get).not.toHaveBeenCalled();
   expect(info).not.toHaveBeenCalled();
 });
+it('shows nothing and reads nothing once the person switched the SMS toast off (ADR-406)', async () => {
+  get.mockResolvedValue(message);
+  const { result } = renderHook(() => useSmsReceivedToast(signal.user_id));
+  act(() => result.current({ ...signal, toast: false }));
+  await act(async () => {});
+  expect(get).not.toHaveBeenCalled();
+  expect(info).not.toHaveBeenCalled();
+});
 it('reads the announced message and shows its sender as the title and its text below', async () => {
   get.mockResolvedValue(message);
   const { result } = renderHook(() => useSmsReceivedToast(signal.user_id));

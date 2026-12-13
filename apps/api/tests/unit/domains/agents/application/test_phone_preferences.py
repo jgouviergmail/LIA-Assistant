@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import AuthorizationError
+from src.core.i18n_drafts import get_draft_preview_labels
 from src.infrastructure.phone_preferences import PhonePreferenceSnapshot, PhonePreferenceValues
 
 pytestmark = pytest.mark.unit
@@ -130,19 +131,13 @@ def test_phone_action_is_registered_as_an_exact_confirmation_with_private_snapsh
         user_timezone="UTC",
         expires_at=datetime.now(UTC) + timedelta(minutes=5),
     )
-    labels = {
-        "application_field_phone_preferences": "Phone settings",
-        "application_before": "Before",
-        "application_after": "After",
-        "application_expiry": "Expires",
-        "application_unavailable": "Unavailable",
-        "application_phone_preferences": "Applies to future sessions and browser voice",
-    }
+    labels = get_draft_preview_labels("en")
     preview = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "direct")
     public = public_application_values(draft)
-    assert "rich_context_enabled" in str(preview) and "rich_context_enabled" in str(prompt)
+    assert "Rich context on the phone" in str(preview)
+    assert "rich_context_enabled" in str(prompt)
     assert "stored_digest" not in str(preview) + str(prompt) + str(public)
     assert "a" * 64 not in str(preview) + str(prompt) + str(public)

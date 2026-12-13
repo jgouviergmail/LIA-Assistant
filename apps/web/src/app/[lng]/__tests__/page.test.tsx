@@ -80,6 +80,9 @@ vi.mock('@/components/landing/editorial/ArgumentsSection', () => ({
 vi.mock('@/components/landing/comparison/ComparisonSection', () => ({
   ComparisonSection: () => <div data-testid="comparison-section" />,
 }));
+vi.mock('@/components/landing/integrations/IntegrationsSection', () => ({
+  IntegrationsSection: () => <div data-testid="integrations-section" />,
+}));
 vi.mock('@/components/landing/LandingEyes', () => ({
   LandingEyes: () => <div data-testid="landing-eyes" />,
 }));
@@ -102,6 +105,7 @@ describe('HomePage (cosmos landing)', () => {
       'landing-video-section',
       'arguments-section',
       'comparison-section',
+      'integrations-section',
       'gallery-section',
       'promise-section',
       'personal-context-section',

@@ -18,10 +18,10 @@
 
 import { LOCALE_MAP, type Language } from '@/i18n/settings';
 
-export const CONTENDER_IDS = ['lia', 'openclaw', 'hermes', 'muse'] as const;
+export const CONTENDER_IDS = ['lia', 'openclaw', 'hermes', 'muse', 'dots', 'duet'] as const;
 export type ContenderId = (typeof CONTENDER_IDS)[number];
 export type CompetitorId = Exclude<ContenderId, 'lia'>;
-export const COMPETITOR_IDS: readonly CompetitorId[] = ['openclaw', 'hermes', 'muse'];
+export const COMPETITOR_IDS: readonly CompetitorId[] = ['openclaw', 'hermes', 'muse', 'dots', 'duet'];
 
 /** Proper names: the same in every language. */
 export const CONTENDER_NAMES: Readonly<Record<ContenderId, string>> = {
@@ -29,28 +29,41 @@ export const CONTENDER_NAMES: Readonly<Record<ContenderId, string>> = {
   openclaw: 'OpenClaw',
   hermes: 'Hermes Agent',
   muse: 'Meta Muse',
+  dots: 'OpenAI dots',
+  duet: 'Claude Duet',
 };
 
 /**
  * Each product's own mark, served from this application (`public/`), never
- * fetched from a vendor. The three third-party files are the icons their
- * publishers serve on their own websites, read on 2026-11-15: openclaw.ai
- * `/favicon.svg` and muse.ai `/images/favicon/app-squiggle.svg` copied
- * unchanged, the Hermes Agent documentation's `/docs/img/logo.png`
- * downscaled to 128 px. Trademarks of their owners (NOTICE.md).
+ * fetched from a vendor. The third-party files are the icons their publishers
+ * serve on their own websites: read on 2026-11-15, openclaw.ai `/favicon.svg`
+ * and muse.ai `/images/favicon/app-squiggle.svg` copied unchanged, the Hermes
+ * Agent documentation's `/docs/img/logo.png` downscaled to 128 px; read on
+ * 2026-12-13, claude.com `/static/duet/app-icon.svg` (Claude Duet's own app
+ * icon) copied unchanged, and openai.com `/favicon.svg` for dots — the product
+ * has no icon of its own, it lives in ChatGPT — with its dark-scheme rule
+ * removed so the chip shows it as drawn for a light ground. Trademarks of their
+ * owners (NOTICE.md).
  */
 export const CONTENDER_MARKS: Readonly<Record<ContenderId, string>> = {
   lia: '/v4-lia-brain.svg',
   openclaw: '/comparison-icons/openclaw.svg',
   hermes: '/comparison-icons/hermes-agent.png',
   muse: '/comparison-icons/meta-muse.svg',
+  dots: '/comparison-icons/openai-dots.svg',
+  duet: '/comparison-icons/claude-duet.svg',
 };
 
-/** The duel buttons' names: three of them hold one line on a 320 px phone. */
+/**
+ * The duel buttons' names, short enough for a third of a 320 px phone's row:
+ * the five tiles stand three then two there (`ComparisonExplorer`).
+ */
 export const CONTENDER_SHORT_NAMES: Readonly<Record<CompetitorId, string>> = {
   openclaw: 'OpenClaw',
   hermes: 'Hermes',
   muse: 'Muse',
+  dots: 'dots',
+  duet: 'Duet',
 };
 
 /** LIA's cells say a little more: three lines against two. */
@@ -59,6 +72,8 @@ export const BULLETS_PER_CONTENDER: Readonly<Record<ContenderId, number>> = {
   openclaw: 2,
   hermes: 2,
   muse: 2,
+  dots: 2,
+  duet: 2,
 };
 
 export type ComparisonStatus = 'yes' | 'mid' | 'no';
@@ -72,12 +87,30 @@ export interface Criterion {
 }
 
 export const CRITERIA: readonly Criterion[] = [
-  { id: 'agentic', status: { lia: 'yes', openclaw: 'yes', hermes: 'yes', muse: 'yes' } },
-  { id: 'daily', status: { lia: 'yes', openclaw: 'mid', hermes: 'mid', muse: 'mid' } },
-  { id: 'family', status: { lia: 'yes', openclaw: 'mid', hermes: 'mid', muse: 'no' } },
-  { id: 'voice', status: { lia: 'yes', openclaw: 'yes', hermes: 'yes', muse: 'mid' } },
-  { id: 'memory', status: { lia: 'yes', openclaw: 'mid', hermes: 'mid', muse: 'mid' } },
-  { id: 'admin', status: { lia: 'yes', openclaw: 'mid', hermes: 'mid', muse: 'no' } },
+  {
+    id: 'agentic',
+    status: { lia: 'yes', openclaw: 'yes', hermes: 'yes', muse: 'yes', dots: 'yes', duet: 'yes' },
+  },
+  {
+    id: 'daily',
+    status: { lia: 'yes', openclaw: 'mid', hermes: 'mid', muse: 'mid', dots: 'mid', duet: 'mid' },
+  },
+  {
+    id: 'family',
+    status: { lia: 'yes', openclaw: 'mid', hermes: 'mid', muse: 'no', dots: 'no', duet: 'no' },
+  },
+  {
+    id: 'voice',
+    status: { lia: 'yes', openclaw: 'yes', hermes: 'yes', muse: 'mid', dots: 'mid', duet: 'mid' },
+  },
+  {
+    id: 'memory',
+    status: { lia: 'yes', openclaw: 'mid', hermes: 'mid', muse: 'mid', dots: 'mid', duet: 'mid' },
+  },
+  {
+    id: 'admin',
+    status: { lia: 'yes', openclaw: 'mid', hermes: 'mid', muse: 'no', dots: 'mid', duet: 'mid' },
+  },
 ];
 
 /** The five argument tiles, in reading order. */
@@ -85,7 +118,7 @@ export const ARGUMENT_IDS = ['agentic', 'manual', 'family', 'voice', 'governance
 export type ArgumentId = (typeof ARGUMENT_IDS)[number];
 
 /** The day the competitors' statements were read, shown under the table. */
-export const COMPARISON_SOURCES_READ_ON = '2026-11-16';
+export const COMPARISON_SOURCES_READ_ON = '2026-12-13';
 
 /**
  * The reading day in the page's language. A calendar day, not an instant: read
@@ -101,7 +134,7 @@ export function formatSourcesReadOn(lng: Language): string {
 export const COMPARISON_SOURCES = [
   { key: 'openclaw', href: 'https://docs.openclaw.ai/' },
   { key: 'openclaw_multiplayer', href: 'https://docs.openclaw.ai/start/multiplayer' },
-  { key: 'hermes', href: 'https://hermes-agent.nousresearch.com/docs' },
+  { key: 'hermes', href: 'https://hermesagent.com/docs' },
   {
     key: 'muse_announcement',
     href: 'https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/',
@@ -117,6 +150,24 @@ export const COMPARISON_SOURCES = [
   {
     key: 'muse_design',
     href: 'https://muse.ai/blog/how-we-designed-muse',
+  },
+  {
+    key: 'muse_calls',
+    href: 'https://www.meta.com/help/superintelligence/1355022073359111/',
+  },
+  {
+    key: 'muse_confidential',
+    href: 'https://www.meta.com/help/superintelligence/947796291517569/',
+  },
+  { key: 'dots_announcement', href: 'https://openai.com/index/introducing-dots/' },
+  {
+    key: 'dots_help',
+    href: 'https://help.openai.com/en/articles/20001530-getting-started-with-your-dot',
+  },
+  { key: 'duet_announcement', href: 'https://claude.com/product/claude-duet' },
+  {
+    key: 'duet_help',
+    href: 'https://support.claude.com/en/articles/17631495-get-started-with-claude-duet',
   },
 ] as const;
 

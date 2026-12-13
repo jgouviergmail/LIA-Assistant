@@ -101,6 +101,23 @@ class PortraitSourceReader(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class AgeWindow:
+    """Rows a source reads only while they are young enough.
+
+    The source's identity then counts the rows still within the age, so it moves the
+    day one of them ages out — never with the date alone: a consolidation is paid for
+    what its sources hold, not for a new day.
+
+    Attributes:
+        column: The LOCAL-date column the age is counted on.
+        max_age_days: The published age, read when the identity is taken.
+    """
+
+    column: str
+    max_age_days: Callable[[], int]
+
+
+@dataclass(frozen=True, slots=True)
 class FreshnessProbe:
     """Where a source's freshness is read, for the consolidation's eligibility.
 
@@ -108,6 +125,8 @@ class FreshnessProbe:
         table: The table name on ``Base.metadata``.
         user_column: The owner column.
         stamp_column: The column that moves when the record changes.
+        allowed: The source's gates for one account; None when it has none.
+        aged: The age window the source reads within; None when it reads every row.
         semantic_columns: Qualified content/selection fields, or JSON paths.
             When supplied, bookkeeping timestamps are excluded from identity.
         related_probes: Additional tables consumed by the same source.
@@ -117,7 +136,7 @@ class FreshnessProbe:
     user_column: str
     stamp_column: str
     allowed: Callable[[UUID], Awaitable[bool]] | None = None
-    expires_daily: bool = False
+    aged: AgeWindow | None = None
     semantic_columns: tuple[str | tuple[str, ...], ...] | None = None
     related_probes: tuple[FreshnessProbe, ...] = ()
 
@@ -219,6 +238,7 @@ def assert_portrait_sources_complete() -> None:
 __all__ = [
     "PORTRAIT_ITEM_MAX_CHARS",
     "PORTRAIT_SOURCE_KEYS",
+    "AgeWindow",
     "FreshnessProbe",
     "PortraitSourceReader",
     "PortraitSourceSection",

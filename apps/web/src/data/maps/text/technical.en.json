@@ -80,6 +80,12 @@
       "stack": ["Telegram", "python-telegram-bot"],
       "src": "af11d59eaa52"
     },
+    "t.external_access": {
+      "name": "External access",
+      "role": "The personal keys of devices and the plain-text door they open: creation, rotation, level and the « concise answers » option, revocation; only a secret's SHA-256 digest is stored, and a key can only point at a grant of its own account (composite foreign key).",
+      "stack": ["FastAPI", "PostgreSQL", "SHA-256"],
+      "src": "aeb3bd366b43"
+    },
     "t.edge": {
       "name": "Tunnel, CSP and rate limiting",
       "role": "Expose the service with no inbound port, set what the browser may load, bound each caller's rate, and read the caller's address in a single place.",
@@ -301,6 +307,17 @@
       "role": "Reach a browser or a phone, with or without Google services; on iOS, a relay carries only an opaque identifier and a contentless sentence.",
       "stack": ["Firebase Cloud Messaging", "iOS wake relay", "Web Push", "ntfy"],
       "src": "8dab9d58d4e3"
+    },
+    "t.operations": {
+      "name": "Host operations",
+      "role": "The Claude CLI runs on the host under a kit LIA ships and root owns: one forced SSH command as the only entry, a hook that refuses the hard list and lets through only the exact text of the approved commands. Each run is a durable row, closed from the host's verdict by the worker that follows it or by the leader's pass, and its outcome is told once.",
+      "stack": [
+        "Host kit in Python, standard library only",
+        "Forced-command SSH, pinned host key",
+        "Durable runs, a claim attested by PostgreSQL",
+        "Claude Code CLI"
+      ],
+      "src": "522149ab6bf0"
     },
     "t.scheduler": {
       "name": "Single-leader scheduler",

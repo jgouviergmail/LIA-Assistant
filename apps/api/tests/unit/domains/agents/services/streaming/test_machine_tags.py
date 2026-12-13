@@ -11,6 +11,12 @@ Measured 2026-10-14 (Docker dev logs and 30 days of Loki): the former sweep read
 one token at a time, removed the token carrying a tag's name and let every later
 attribute through — the speech engine received « valence="0.1" arousal="0.1" …
 register="warm" … » on ElevenLabs (2026-10-09) and Fish Audio (2026-10-14) alike.
+
+Measured 2026-12-11 and 2026-12-13 (dev, exchange history): the model garbled the
+self-report's ENVELOPE — its « < » lost, then a JSON object — and the person read
+it under the answer. Such a declaration has no opening to recognise: it is a line
+at the end of the answer, held by the stream from its first token and judged by
+the very reader the stored answer uses (``answer_declarations``).
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ import pytest
 from langchain_core.messages import AIMessageChunk
 
 from src.domains.agents.api.schemas import ChatStreamChunk
+from src.domains.agents.services.answer_declarations import split_declarations
 from src.domains.agents.services.streaming.machine_tags import MachineTagFilter
 from src.domains.agents.services.streaming.service import StreamingService
 from src.domains.voice.sentence_streamer import ProgressiveSentenceStreamer
@@ -346,6 +353,99 @@ class TestTheSelectionIsHandedOverWhole:
         assert self._declared(_chunked(TAIL, 4)) == []
 
 
+# ---------------------------------------------------------------------------
+# A declaration whose envelope the model garbled (ADR-253 amendment 2026-12-13)
+# ---------------------------------------------------------------------------
+
+#: The self-report the person read on 2026-12-13, as the model wrote it.
+GARBLED_JSON = '{"valence":0.0,"arousal":0.3,"dominance":-0.4,"emotions":"serenity:0.3"}'
+#: The self-report the person read twice on 2026-12-11: its « < » lost.
+GARBLED_NO_OPENING = (
+    'psyche_eval valence="0.7" arousal="0.4" dominance="0.0" '
+    'emotions="enthusiasm:0.5,amusement:0.3" quality="0.9"/>'
+)
+CONTAINER = '<div class="lia-response">\n<p>Deux diffusions tardives.</p>\n</div>'
+#: Each garbled tail, and the only text its reader may receive.
+GARBLED: dict[str, tuple[str, str]] = {
+    "json": (f"{ANSWER}\n\n{GARBLED_JSON}\n{TONE}", ANSWER),
+    "no-opening": (f"{ANSWER}\n\n{GARBLED_NO_OPENING}\n{TONE}", ANSWER),
+    "glued-to-the-container": (f"{CONTAINER}{GARBLED_JSON}\n{TONE}", CONTAINER),
+    "after-the-tone": (f"{ANSWER}\n{TONE}\n{GARBLED_JSON}", ANSWER),
+    "paired-around-json": (
+        ANSWER + '\n<psyche_eval>{"valence":0.0,"arousal":0.3}</psyche_eval>\n' + TONE,
+        ANSWER,
+    ),
+    "tone-without-opening": (f'{ANSWER}\nlia_tone register="warm" intensity="0.3"/>', ANSWER),
+}
+#: What a person may write that LOOKS like a declaration: it must reach them whole.
+#: The last one is the one limit both sides share on purpose: a line that OPENS with
+#: the answer's own markup is the answer's, whatever ends it — removing its end
+#: would risk a person's text; the response node says it instead (a warning).
+LOOKALIKES = [
+    'Voici le JSON demandé :\n```json\n{"valence": 0.6, "arousal": 0.4}\n```',
+    f"{ANSWER}\n{GARBLED_JSON}\nBonne soirée !",
+    f"{ANSWER}\nRegister: your account is ready.",
+    f'{ANSWER}\n{{"valence": 0.2}}',
+    f"{ANSWER}\nlia_tone est le marqueur du ton.",
+    f'<div class="lia-response"><p>Ok.</p></div>{GARBLED_JSON}',
+]
+
+
+def _same_words(text: str) -> str:
+    return " ".join(text.split())
+
+
+class TestAGarbledDeclarationNeverReachesTheReader:
+    """The screen and the chat voice receive the answer, never the self-report."""
+
+    @pytest.mark.parametrize(("text", "visible"), list(GARBLED.values()), ids=list(GARBLED))
+    @pytest.mark.parametrize("size", [1, 2, 3, 5, 8, 13, 40, 10_000])
+    def test_every_chunk_size(self, text: str, visible: str, size: int) -> None:
+        assert _same_words(_filtered(_chunked(text, size))) == _same_words(visible)
+
+    @pytest.mark.parametrize(("text", "visible"), list(GARBLED.values()), ids=list(GARBLED))
+    def test_every_cut_in_two(self, text: str, visible: str) -> None:
+        for cut in range(len(text) + 1):
+            assert _same_words(_filtered([text[:cut], text[cut:]])) == _same_words(visible), cut
+
+    @pytest.mark.parametrize("key", ["json", "no-opening"])
+    async def test_the_chat_voice_speaks_the_answer_alone(self, key: str) -> None:
+        text, _ = GARBLED[key]
+        chunks = await _streamed(_chunked(text, 3), final=ANSWER)
+
+        assert _token_text(chunks).strip() == ANSWER
+        assert await _spoken(chunks) == [ANSWER]
+
+
+class TestTheStreamRemovesWhatTheStoredAnswerRemoves:
+    """One reader for both: the stream holds a line from its first token and
+    judges it whole, as the response node judges the stored answer."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [text for text, _ in GARBLED.values()] + LOOKALIKES,
+        ids=[*GARBLED, *map(str, range(len(LOOKALIKES)))],
+    )
+    @pytest.mark.parametrize("size", [1, 3, 7, 10_000])
+    def test_both_sides_agree(self, text: str, size: int) -> None:
+        stored, _ = split_declarations(text)
+
+        assert _same_words(_filtered(_chunked(text, size))) == _same_words(stored)
+
+    @pytest.mark.parametrize("text", LOOKALIKES)
+    def test_a_lookalike_reaches_the_reader_whole(self, text: str) -> None:
+        assert _filtered(_chunked(text, 4)) == text
+
+    def test_a_prose_line_is_released_as_soon_as_its_first_word_is_read(self) -> None:
+        assert MachineTagFilter().feed("Bonjour à tous, voici") == "Bonjour à tous, voici"
+        assert MachineTagFilter().feed('{"name": "x", ') == '{"name": "x", '
+
+    def test_only_a_line_opening_like_a_declaration_waits_for_its_end(self) -> None:
+        tags = MachineTagFilter()
+        assert tags.feed('Fin.\n{"valence": 0.1, ') == "Fin.\n"
+        assert tags.feed('"arousal": 0.2}\nMerci !') == '{"valence": 0.1, "arousal": 0.2}\nMerci !'
+
+
 #: Characters at the small size; the large size is four times as many. The growth is
 #: the flatteners' criterion, measured by ``tests.support.cpu_growth`` (ADR-326): the
 #: THREAD's CPU, never the wall — measured 2026-10-16 with every core saturated, the
@@ -362,6 +462,10 @@ HOSTILE: dict[str, Callable[[int], str]] = {
     "possible openings that diverge": lambda n: "<psy " * (n // 5),
     "complete tags": lambda n: '<lia_tone a="b"/>x' * (n // 18),
     "complete selections": lambda n: "<relevant_ids>a,b</relevant_ids>x" * (n // 33),
+    "a declaration line never ending": lambda n: '{"valence": ' + "1" * n,
+    "declaration lines to the end": lambda n: '{"valence":0,"arousal":0}\n' * (n // 26),
+    "lines opening like an attribute": lambda n: "valence\n" * (n // 8),
+    "closing tags opening a line": lambda n: "</a>" * (n // 4),
 }
 
 

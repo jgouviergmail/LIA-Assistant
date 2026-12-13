@@ -26,6 +26,7 @@ from src.domains.agents.application.routine_creation import (
     execute_routine_creation,
     prepare_routine_creation,
 )
+from src.domains.agents.drafts.card_spec import Row
 from src.domains.agents.effects.runtime import ClaimTicket
 from src.domains.agents.services import draft_executor
 from src.domains.agents.tools.application_routine_tools import create_lia_routine_tool
@@ -161,14 +162,13 @@ async def test_native_routine_creation_needs_exact_confirmation_and_a_current_ma
         assert proposal.success and proposal.metadata["requires_confirmation"]
         item = next(iter(proposal.registry_updates.values()))
         content = item.payload["content"]
-        assert (
-            len(
-                render_application_preview(
-                    content, DRAFT_PREVIEW_LABELS["fr"], lambda value: value or ""
-                )
-            )
-            == 3
+        preview = render_application_preview(
+            content, DRAFT_PREVIEW_LABELS["fr"], lambda value: value or ""
         )
+        # The card names what the person creates (ADR-410), never the command's internals.
+        said = [line.value for line in preview if isinstance(line, Row)]
+        assert said[:2] == [request.title, request.action_prompt]
+        assert "configuration_digest" not in str(preview)
         identity = UUID(content["command_id"])
         assert await async_session.get(ScheduledAction, identity) is None
         with pytest.raises(CommandRejected, match="CONFIRMATION_MISSING"):

@@ -1,13 +1,15 @@
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-const { get, patch, post, useAuth } = vi.hoisted(() => ({
+const { get, patch, post, useAuth, trackAnswerRefusal } = vi.hoisted(() => ({
   get: vi.fn(),
   patch: vi.fn(),
   post: vi.fn(),
   useAuth: vi.fn(),
+  trackAnswerRefusal: vi.fn(),
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth }));
+vi.mock('@/lib/product-telemetry', () => ({ trackAnswerRefusal }));
 vi.mock('@/lib/api-client', async original => ({
   ...(await original<typeof import('@/lib/api-client')>()),
   default: { get, patch, post },
@@ -23,6 +25,7 @@ import {
   DiscussionContext,
   DiscussionContextStatus,
 } from '@/components/settings/DiscussionContext';
+import { AnswerRefused } from '@/lib/server-answer';
 import type { DiscussionActivity, DiscussionSettings } from '@/types/proactive-discussions';
 
 const initial: DiscussionSettings = {
@@ -161,6 +164,30 @@ it('sends the current forgetting epoch and treats a malformed acknowledgement as
   );
   expect(result.current.error).toBe(true);
   expect(result.current.context.data?.context_epoch).toBe(7);
+  // The purge succeeded on the server and its answer could not be read here: the
+  // server, which only saw a 200, is told which request and why.
+  expect(trackAnswerRefusal).toHaveBeenCalledExactlyOnceWith(
+    'POST',
+    '/proactive-discussions/context/purge',
+    'invalid_type'
+  );
+});
+
+it('states a settings answer it cannot read as a failed read, and reports it', async () => {
+  // A source the page does not know: the whole answer is refused where it arrives.
+  get.mockResolvedValue({
+    ...initial,
+    sources: [{ key: 'not_a_source', operations: ['recent'], indivisible: false }],
+  });
+  const { result } = renderHook(() => useProactiveDiscussions(false));
+
+  await waitFor(() => expect(result.current.settings.error).toBeInstanceOf(AnswerRefused));
+  expect(result.current.settings.data).toBeUndefined();
+  expect(trackAnswerRefusal).toHaveBeenCalledExactlyOnceWith(
+    'GET',
+    '/proactive-discussions/settings',
+    'invalid_value'
+  );
 });
 
 it('purges only the generation explicitly reviewed even after a newer generation arrives', async () => {

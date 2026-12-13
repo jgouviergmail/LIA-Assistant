@@ -55,10 +55,13 @@ def test_removal_preview_and_editor_keep_private_bindings_out(language: str) -> 
     lines = render_application_preview(
         content, DRAFT_PREVIEW_LABELS[language], lambda value: value or ""
     )
+    # ADR-410: what goes, the moment it would have rung, the validity. The zone
+    # is the reader's own, so it is not repeated.
     assert len(lines) == 3
-    assert "Exact full content" in str(lines) and "Europe/Paris" in str(lines)
+    assert "Exact full content" in str(lines) and "Europe/Paris" not in str(lines)
     assert instant.isoformat().replace("+00:00", "Z") in str(lines)
     assert "d" * 64 not in str(lines) and private_identity not in str(lines)
+    assert "{" not in str(lines)
     prompt = build_application_edit_prompt(content, "Refresh")
     assert "reminder_id" in str(prompt)
     assert "configuration_digest" not in str(prompt) and "card_selection" not in str(prompt)

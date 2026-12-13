@@ -1,9 +1,20 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { z } from '@/lib/zod';
 import { useWorldAvatar } from '../useWorldAvatar';
 import { DEFAULT_AVATAR, type AvatarView } from '../avatar-protocol';
 const port = vi.hoisted(() => ({ data: undefined as unknown, acceptData: vi.fn(), refetch: vi.fn(), mutate: vi.fn() }));
-vi.mock('@/hooks/useApiQuery', () => ({ useApiQuery: () => ({ data: port.data, acceptData: port.acceptData, refetch: port.refetch, loading: false, error: null }) }));
+vi.mock('@/hooks/useApiQuery', async () => {
+  const { useDecodedQuery } = await import('@/__tests__/decoded-query');
+  return {
+    useApiQuery: (endpoint: string, options: { decode?: z.ZodType<unknown> }) => ({
+      ...useDecodedQuery(endpoint, port.data, options.decode),
+      acceptData: port.acceptData,
+      refetch: port.refetch,
+      loading: false,
+    }),
+  };
+});
 vi.mock('@/hooks/useApiMutation', () => ({ useApiMutation: () => ({ mutate: port.mutate, loading: false }) }));
 const owner = '11111111-1111-4111-8111-111111111111';
 const other = '22222222-2222-4222-8222-222222222222';

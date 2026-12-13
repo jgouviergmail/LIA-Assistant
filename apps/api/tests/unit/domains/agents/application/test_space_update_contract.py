@@ -94,13 +94,14 @@ def test_exact_literal_preview_and_safe_sparse_edit_input(language):
         {"space_update": selected.public_scope(after=True)},
     )
     labels = get_draft_preview_labels(language)
-    assert labels["application_field_space_update"] and labels["application_space_update_note"]
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
     assert "<script>Literal</script>" not in html and "&lt;script&gt;Literal&lt;/script&gt;" in html
-    assert "is_favorite" in html
+    # Each change under its own words, and the pause says what it keeps (ADR-410).
+    assert labels["card.label.favorite"] in html and "is_favorite" not in html
+    assert labels["card.note.space_paused"] in html
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Change description")
     assert json.loads(prompt[1]["content"])["intent"] == selected.request.model_dump(
         mode="json", exclude_unset=True

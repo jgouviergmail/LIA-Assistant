@@ -43,6 +43,7 @@ from src.core.constants import (
     EXECUTION_MODE_PIPELINE,
     MCP_TOOL_NAME_PREFIX,
 )
+from src.core.field_names import FIELD_RESULT
 from src.domains.agents.context.schemas import ContextSaveMode
 from src.domains.agents.registry.value_contracts import (
     SemanticDisposition,
@@ -117,7 +118,7 @@ POLICIES_REQUIRING_REASON: frozenset[str] = frozenset(
 #: measured, not comfortable. Native tools now declare their category; historically,
 #: ``search`` came from ``get_*``/``search_*``/``list_*`` names, while ``readonly``
 #: was the inference fallback. That fallback is where the dangerous tools landed:
-#: ``claude_server_task_tool`` (drives the production server), ``run_python_tool`` (runs model-authored code) and
+#: ``claude_server_act_tool`` (changes the production server), ``run_python_tool`` (runs model-authored code) and
 #: ``delegate_to_sub_agent_tool`` (a whole ReAct loop) are all declared
 #: read-only — deliberately, to keep the semantic validator from rerouting them
 #: (ADR-256 §C) — so exempting "read-only" would have exempted exactly them.
@@ -153,7 +154,7 @@ _REASON_CONNECTION_TEST: Final[str] = "Tests one connection: no data changes."
 ACTING_WITHOUT_MUTATING_CATEGORY: Final[Mapping[str, str]] = {
     "set_current_item": _REASON_OWN_CONTEXT,
     "activate_skill_tool": _REASON_OWN_CONTEXT,
-    "claude_server_task_tool": _REASON_VALIDATOR_LEAVES_IT,
+    "claude_server_act_tool": _REASON_VALIDATOR_LEAVES_IT,
     "run_python_tool": _REASON_VALIDATOR_LEAVES_IT,
     "download_lia_account_export_tool": _REASON_BROWSER_DOWNLOAD,
     "download_lia_generated_asset_tool": _REASON_BROWSER_DOWNLOAD,
@@ -166,6 +167,22 @@ ACTING_WITHOUT_MUTATING_CATEGORY: Final[Mapping[str, str]] = {
     "export_lia_journals_tool": _REASON_EXPORT_FILE,
     "export_lia_memories_tool": _REASON_EXPORT_FILE,
     "test_lia_personal_mcp_connection_tool": _REASON_CONNECTION_TEST,
+}
+
+#: The native tools whose effect is decided INSIDE the call, act by act, each with why. Such
+#: a tool is a delegated loop: it reads or acts as its task goes, and asks the person itself
+#: before every act that commits them. Its category keeps naming the guarded side (ADR-256
+#: §C) for whatever reads a category — the admission net, the bulk threshold. Its EFFECT, at
+#: plan time, is unknown (:func:`tool_effect`): neither a write an intent check may claim, nor
+#: a read a read-only surface may offer. Filed as a write, every READ request planned on the
+#: browsing task was refused before a page was opened; filed as an action, what it read
+#: proved no read goal and bought the ReAct loop a recovery pass (measured 2026-12-10,
+#: ADR-059 amendment (k)).
+EFFECT_DECIDED_INSIDE: Final[Mapping[str, str]] = {
+    "browser_task_tool": (
+        "Browses as its task goes: it holds every act that carries something of the person "
+        "and asks them inside the task, or refuses it when nobody can be asked."
+    ),
 }
 
 # Shared justifications for the policies that skip a confirmation. Factored
@@ -188,8 +205,8 @@ REASON_SANDBOXED_CONTAINER: Final[str] = (
     "beyond the hosts a run declares and the person or the operator permits (ADR-298)."
 )
 REASON_USER_VISIBLE_CONTROL: Final[str] = (
-    "Navigation under the user's visible control; a submission to a third party "
-    "would need its own draft tool."
+    "Navigation under the user's visible control; an act that carries something of the "
+    "person is held and asked inside the task, as its own draft (ADR-059)."
 )
 REASON_INTERNAL_CONTEXT: Final[str] = (
     "Changes only LIA's own conversation context: no user data, no third party."
@@ -394,6 +411,8 @@ class ParameterSchema:
     # Typed as a Literal so a typo in a manifest annotation fails MyPy rather than
     # silently disabling the reset.
     search_role: Literal["range_end"] | None = None
+    # What this parameter accepts from a chained source; the guard admits a chained
+    # field only when the ontology relates it to an accepted type (ADR-335).
     semantic_role: SemanticFieldRole | None = None
     semantic_disposition: SemanticDisposition | None = None
 
@@ -441,7 +460,8 @@ class OutputFieldSchema:
     description: str
     nullable: bool = False
     semantic_type: str | None = None  # Semantic type for cross-domain LLM reasoning
-    semantic_role: SemanticFieldRole | None = None
+    # No role here: a field's meaning is the ontology relation from its card's
+    # entity to its type (ADR-335 amendment 2026-12-06, semantic/source_grounding.py).
     semantic_disposition: SemanticDisposition | None = None
 
 
@@ -680,6 +700,10 @@ class ToolManifest:
     reference_fields: list[str] = field(default_factory=list)
     context_key: str | None = None
     context_save_mode: ContextSaveMode | None = None  # Explicit LIST/DETAILS override for auto-save
+    #: The ontology class the tool's whole result describes, when its root fields are
+    #: that class's properties (a created task's id and due date): what gives those
+    #: fields a meaning a role can accept (ADR-335 amendment 2026-12-06). Checked at boot.
+    result_class: str | None = None
     field_mappings: dict[str, str] | None = (
         None  # Maps user-friendly names to API-specific field names
     )
@@ -1054,6 +1078,43 @@ def is_third_party_tool(manifest: object) -> bool:
     return str(getattr(manifest, "name", "")).startswith(f"{MCP_TOOL_NAME_PREFIX}_")
 
 
+def describes_its_answer(manifest: ToolManifest) -> bool:
+    """Whether a plan can name a field of this tool's answer (ADR-390 amendment 2026-12-12).
+
+    A pipeline plan passes a FIELD of an earlier answer, and only a declared field can
+    be named. A native tool declares its outputs; a task that drives its MCP server
+    itself reads its answers step by step. An MCP tool declares fields when its server
+    (``outputSchema``) or its platform declared a schema naming some: its outputs go
+    beyond the bare ``result`` root. Whichever server it is — the person's own, a
+    platform's or the instance's — the rule is this one.
+
+    Args:
+        manifest: A tool manifest of the turn's catalogue.
+
+    Returns:
+        False only for an MCP tool whose answer no declaration describes.
+    """
+    if not is_third_party_tool(manifest) or manifest.delegates_execution:
+        return True
+    return any(output.path != FIELD_RESULT for output in manifest.outputs)
+
+
+def undescribed_domains(manifests: Iterable[ToolManifest]) -> frozenset[str]:
+    """The domains offering a tool whose answer no declaration describes.
+
+    Args:
+        manifests: The turn's catalogue.
+
+    Returns:
+        Each such tool's domain (its agent's, ``mcp_<server>`` for a server's tools).
+    """
+    return frozenset(
+        manifest.agent.removesuffix("_agent")
+        for manifest in manifests
+        if not describes_its_answer(manifest)
+    )
+
+
 def _read_category_problems(native: Iterable[object]) -> list[str]:
     """Find native read policies whose declared category is not a read.
 
@@ -1391,7 +1452,12 @@ def tool_effect(manifest: ToolManifest) -> ToolEffect:
 
     Third-party hints may declare a write, but cannot establish read trust.
     Confirmation choices authorize execution; they do not change this fact.
+    A native tool whose effect is decided inside the call (``EFFECT_DECIDED_INSIDE``)
+    is unknown whatever its category says: nobody can tell, at plan time, whether
+    its task reads or acts.
     """
+    if manifest.name in EFFECT_DECIDED_INSIDE:
+        return "unknown"
     if manifest.tool_category in MUTATING_CATEGORIES:
         return "write"
     if is_third_party_tool(manifest) or manifest.tool_category not in READ_ONLY_CATEGORIES:

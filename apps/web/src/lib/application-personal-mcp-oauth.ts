@@ -1,15 +1,21 @@
-import { z } from '@/lib/zod';
+import { getApiCommandErrorCode, getApiErrorStatus } from '@/lib/api-error';
 import { isSafeRedirectUrl } from '@/lib/safe-navigation';
+import { tryReadAnswer, type AnswerOrigin } from '@/lib/server-answer';
+import { z } from '@/lib/zod';
 import {
   applicationCommandStatusSchema,
   type ApplicationCommandStatus,
 } from '@/types/application-commands';
 
-const selection = z.object({
+/** The key a command's values carry this operation under: what it asks, then what it saved. */
+export const PERSONAL_MCP_OAUTH = 'personal_mcp_oauth';
+
+export const personalMCPOAuthSelectionSchema = z.object({
   id: z.string().uuid(),
   requires_provider_authorization: z.literal(true),
   requires_original_browser_completion: z.literal(true),
 });
+export type PersonalMCPOAuthSelection = z.infer<typeof personalMCPOAuthSelectionSchema>;
 const startResponse = z
   .object({ command_id: z.string().uuid(), authorization_url: z.string().max(16_384) })
   .strict();
@@ -18,44 +24,68 @@ const savedReceipt = z.object({
   authorization_saved: z.literal(true),
   connection_verified: z.literal(false),
 });
-const pendingError = z.object({
-  status: z.literal(409),
-  data: z.object({ detail: z.object({ error_code: z.literal('OAUTH_PENDING') }) }),
+
+const commandPath = (commandId: string, step: 'start' | 'complete'): AnswerOrigin => ({
+  method: 'POST',
+  endpoint: `/application-commands/${encodeURIComponent(commandId)}/personal-mcp-oauth/${step}`,
 });
 
-export function personalMCPOAuthSelection(status: ApplicationCommandStatus) {
+/**
+ * What a command asks the authorization for, unread: the outcome a resumption keeps, never a
+ * committed one, whose same key carries what was saved.
+ */
+export function askedPersonalMCPOAuth(status: ApplicationCommandStatus): unknown {
   const observed = status.phase === 'resuming' ? status.prior_outcome : status.outcome;
-  const result = selection.safeParse(observed?.values.personal_mcp_oauth);
-  return result.success ? result.data : null;
+  return observed?.committed ? undefined : observed?.values[PERSONAL_MCP_OAUTH];
 }
 
+/**
+ * The provider's authorization address the start's answer gives, read through the door.
+ *
+ * @param value - The answer of `POST /application-commands/{id}/personal-mcp-oauth/start`.
+ * @param commandId - The command the start was asked for.
+ * @returns A safe address for this command, or null.
+ */
 export function personalMCPOAuthURL(value: unknown, commandId: string): string | null {
-  const result = startResponse.safeParse(value);
-  if (
-    !result.success ||
-    result.data.command_id !== commandId ||
-    !isSafeRedirectUrl(result.data.authorization_url)
-  )
+  const result = tryReadAnswer(startResponse, value, commandPath(commandId, 'start'));
+  if (!result || result.command_id !== commandId || !isSafeRedirectUrl(result.authorization_url))
     return null;
-  return result.data.authorization_url;
+  return result.authorization_url;
 }
 
-export function acceptsPersonalMCPOAuth(value: unknown, status: ApplicationCommandStatus): boolean {
-  const result = applicationCommandStatusSchema.safeParse(value);
+/**
+ * Whether the completion's answer confirms the selected server, read through the door.
+ *
+ * @param value - The answer of `POST /application-commands/{id}/personal-mcp-oauth/complete`.
+ * @param status - The command's status the authorization was started from.
+ * @param selected - What that status asked, as the door read it.
+ * @returns True only for a committed authorization of the selected server.
+ */
+export function acceptsPersonalMCPOAuth(
+  value: unknown,
+  status: ApplicationCommandStatus,
+  selected: PersonalMCPOAuthSelection | null
+): boolean {
+  const origin = commandPath(status.command_id, 'complete');
+  const result = tryReadAnswer(applicationCommandStatusSchema, value, origin);
   if (
-    !result.success ||
-    result.data.command_id !== status.command_id ||
-    result.data.operation_id !== 'personal_mcp.oauth_authorize' ||
-    result.data.phase !== 'committed' ||
-    !result.data.outcome?.committed
+    !result ||
+    result.command_id !== status.command_id ||
+    result.operation_id !== 'personal_mcp.oauth_authorize' ||
+    result.phase !== 'committed' ||
+    !result.outcome?.committed
   )
     return false;
-  const receipt = savedReceipt.safeParse(result.data.outcome.values.personal_mcp_oauth);
-  return receipt.success && receipt.data.server_id === personalMCPOAuthSelection(status)?.id;
+  const receipt = tryReadAnswer(savedReceipt, result.outcome.values[PERSONAL_MCP_OAUTH], {
+    ...origin,
+    part: PERSONAL_MCP_OAUTH,
+  });
+  return !!receipt && !!selected && receipt.server_id === selected.id;
 }
 
+/** The provider has not answered yet: the completion is asked again, never failed. */
 export function isPersonalMCPOAuthPending(error: unknown): boolean {
-  return pendingError.safeParse(error).success;
+  return getApiErrorStatus(error) === 409 && getApiCommandErrorCode(error) === 'OAUTH_PENDING';
 }
 
 export function personalMCPOAuthMessage(

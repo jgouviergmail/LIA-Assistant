@@ -51,7 +51,7 @@ export function BrowserScreenshotOverlay({ screenshot }: BrowserScreenshotOverla
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={`data:image/jpeg;base64,${screenshot.image_base64}`}
-              alt={screenshot.title || 'Browser screenshot'}
+              alt={screenshot.title || t('browser.screenshot.alt')}
               className="w-full rounded transition-opacity duration-300"
               loading="eager"
             />

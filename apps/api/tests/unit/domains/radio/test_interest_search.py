@@ -196,15 +196,6 @@ class TestMarks:
         assert redis.ttls[key] == 3600
 
 
-def test_a_brave_news_date_without_a_zone_is_utc() -> None:
-    assert module._brave_date("2026-09-28T06:30:00") == datetime(2026, 9, 28, 6, 30, tzinfo=UTC)
-    assert module._brave_date("2026-09-28T06:30:00+02:00") == datetime(
-        2026, 9, 28, 4, 30, tzinfo=UTC
-    )
-    assert module._brave_date("yesterday") is None
-    assert module._brave_date(None) is None
-
-
 class TestASessionsStart:
     """A session searches its listener's interests once, with their own key, in a
     collector of its run — and a refresh that fails never touches the session."""

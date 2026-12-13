@@ -25,16 +25,16 @@ To clear a discussion's history and start over:
 2. In the chat header, use **Reset**
 3. Confirm: the dialog names the discussion
 
-**⚠️ What is actually cleared:** every message of that discussion and the working context LIA had built from it. Its title stays and your other discussions are untouched. **An attachment you uploaded yourself** is removed once its last use is released: a file another discussion still uses stays. The action is **irreversible**.
+**⚠️ What is actually cleared:** every message of that discussion and the working context LIA had built from it. Its title stays and your other discussions are untouched. **An attachment you uploaded yourself** is removed once its last use is released: a file another discussion still uses stays. The action is **irreversible**. What was said in it stays in your memory’s **exchange history** if you keep one.
 
 **✅ What is NOT deleted:** **the files LIA produced** — images, documents, browser screenshots — stay in Settings › Preferences › My generated files until their own deadline, or for good if you keep them: a file LIA made for you belongs to you, not to the conversation that happened to produce it. And what LIA learned about you lives outside the conversation and stays — your long-term memory, the rhythm and recurring requests it observed, its mark of which emails it had already read, the thresholds it adjusted for you. Each stored value declares what it is, and a reset only clears what a conversation created (a value whose family is unknown is kept, never guessed). To erase the learning too, use **Forget everything** in the settings, or delete your account.
 
 **💡 When to reset?**
 • When you completely change topics
 • If LIA seems confused by previous context
-• When you would rather not leave that history behind
+• When you would rather not leave that history in the chat — to remove what was said from LIA’s records too, empty the **exchange history** in **Settings › Features › Identity & Memory › Memory**
 
-A side discussion can also be **deleted** from the discussion list: its entry and its messages go after you confirm. Main is permanent: it can be reset, never deleted.
+A side discussion can also be **deleted** from the discussion list: its entry and its messages go after you confirm, and what was said in it stays in the exchange history like after a reset. Main is permanent: it can be reset, never deleted.
 
 ## Are conversations saved?
 Yes, your discussions are **saved to your account**:
@@ -46,7 +46,7 @@ Yes, your discussions are **saved to your account**:
 **📱 Multi-device tip:**
 You can start a discussion on your computer and continue on mobile (and vice-versa).
 
-**🗑️ Clearing is a deliberate act:** resetting clears the selected discussion's history, deleting a side discussion removes its entry, and neither happens before you confirm.
+**🗑️ Clearing is a deliberate act:** resetting clears the selected discussion's history, deleting a side discussion removes its entry, and neither happens before you confirm. In both cases, what was said stays in your memory’s exchange history if you keep one.
 
 ## How do I use line breaks in my messages?
 Two keyboard shortcuts to know:
@@ -283,14 +283,15 @@ LIA chooses for you, request by request. A request one plan can finish runs in P
 
 **🎯 Judged on its result** — in ReAct mode, LIA checks that each result really answers your question — the right day, the right place, a complete list — and treats a result that answers another question as an obstacle, exactly like an error. In front of an obstacle it climbs a short ladder: the same call corrected (an exact date, a wider window, a relaxed search), then another source, which it names as such (« Source: web search (fallback) »). Whatever it still could not obtain is listed at the end of the answer with what it tried, never dropped in silence. When the draft declares such a gap, the loop takes one bounded recovery pass to try the rungs it has not tried yet; a turn with nothing missing takes no pass and costs nothing more. Relative dates — « tomorrow », « next Saturday » — become an exact date before any tool is queried, in every language, and a tool that cannot read a value refuses it instead of silently replacing it.
 
-**🎚️ Your exchange rhythm** — how a ReAct turn prepares its requests is yours to choose, in **Settings › Preferences › Personalization › Usage preferences**. With **frequent exchanges**, LIA keeps every tool at hand, places the turn's context after your question and drops the history by whole blocks of turns, so the provider re-reads the previous turn from its cache at a reduced rate: the first message costs a little more, the next ones much less. With **occasional exchanges**, it picks the tools each question needs, at a cost that does not depend on the gap between two messages. Within one turn, the history the model sees never shifts, however many tools the turn calls.
+**🎚️ Your exchange rhythm** — how a ReAct turn prepares its requests is yours to choose, in **Settings › Preferences › Personalization › Usage preferences**. With **frequent exchanges**, LIA keeps every tool at hand, places the turn's context after your question and drops the history by whole blocks of turns, so the provider re-reads the previous turn from its cache at a reduced rate: the first message costs a little more, the next ones much less. With **occasional exchanges**, it picks the tools each question needs, or lets the model load them on demand when it allows it, at a cost that does not depend on the gap between two messages. Frequent exchanges need an AI model that can take all of LIA's tools: when LIA cannot give the model your administrator set for ReAct mode all its tools at once and that model cannot load them on demand, the option is greyed out and says so, and your turns run as occasional exchanges until a model that can is chosen. Within one turn, the history the model sees never shifts, however many tools the turn calls.
 
 ## How do I copy a message or code, and are math formulas rendered correctly?
 
 The chat has several useful finishing touches:
 
 **📋 Copy button on messages and code**
-- Hover over a LIA reply or a code block → a "Copy" button appears
+- Hover over a LIA reply, or tap it on a phone → its icons appear beneath it (Reply, copy, keep, share, download, your feedback); tap it again, tap elsewhere or press Escape to hide them. With the keyboard, they appear as soon as the Tab key reaches them. What a turn did, and the buttons a message asks you to choose from, stay in sight
+- Hover over a code block → a "Copy" button appears
 - Text is copied as-is to your clipboard, with visual confirmation
 
 **📤 Share or download an answer**
@@ -396,8 +397,24 @@ Yes. Your words **wait for their turn**, kept by the server — you can even clo
 - It also works when LIA is busy elsewhere on your account (a routine, another conversation, another tab)
 - Resetting or deleting the conversation removes its waiting message
 
+## How do I reply to a specific message from LIA?
+
+Under each of LIA's answers, the **Reply** button (the arrow, the first icon on the left of the
+row that appears when you hover over or tap the answer) puts that message above the input
+field: **Replying to LIA** and its beginning. Write your reply and send it as usual.
+
+- **What LIA receives:** your words, followed by the quoted message and the moment LIA wrote
+  it. Nothing is copied into your text: your bubble keeps a small **In reply to** line, and
+  clicking it takes you back to the original message while it is shown.
+- **Changed your mind:** the cross on the band removes the quoted message before you send.
+  Choosing an action on a card (replying to an email, for instance) replaces it: one context
+  at a time.
+- **Good to know:** the button waits until LIA has finished answering and no question is
+  waiting for your answer, so a reply is never queued with the words written meanwhile. On a
+  message a contact passed on to you, **Reply** answers that contact.
+
 ## How do I approve or cancel an action LIA proposes?
-When LIA is about to do something sensitive (send an email, delete an event, validate a draft…), an **approval card** appears above the input with **Confirm** and **Cancel** buttons — and **Modify** for drafts, which lets you describe the change to make.
+When LIA is about to do something sensitive (send an email, delete an event, validate a draft…), an **approval card** appears above the input with **Confirm** and **Cancel** buttons — and **Modify** when the draft's content can be changed (an e-mail, an event, a contact, a task, an SMS, a routine…), to describe the change to make.
 
 **Two ways to answer, always available:**
 - One click on the card, or
@@ -405,10 +422,12 @@ When LIA is about to do something sensitive (send an email, delete an event, val
 
 Both work in parallel — the conversation always wins. Once the action is handled, the card disappears and LIA's reply confirms what was done. This works the same way in both Pipeline and ReAct modes.
 
-If one request produces several drafts, they come one at a time: LIA first lists what it prepared, then shows "Draft 1 of 2" and so on, each with its own buttons. Nothing is sent before you have answered the last one.
+If one request produces several drafts, they come one at a time: LIA first lists what it prepared, then shows "Draft 1 of 2" and so on, each with its own buttons. Nothing is sent before you have answered the last one. What else the request asked for is not forgotten: a lookup is done before the cards, and an action placed after one to confirm waits for your answers before running. An action that needs the result of the one you confirm is not done in the same exchange: the reply says what remains to be done.
+
+**Stop being asked, act by act:** on the card of an e-mail, an SMS, a call, an event, a task, a contact, a routine or a reminder, **Stop asking…** shows what LIA would no longer ask you about — the act and every recipient or number it reaches (or your own space when it reaches nobody else) — and, once you confirm, the card does not come back for that act toward those targets, in your conversations as in your routines (a routine then performs the act instead of refusing it). You can also say it in one request (« …, no need to confirm »): the act then runs without its card, provided every recipient is written in your message — an address read in an e-mail is never enough — and the actions register shows your words. Otherwise a new recipient still asks; a deletion and a form sent on a site always ask (a form may commit money); and you remain responsible for these acts. **Settings › Permissions** lists your permissions, lets you add one by typing it, and withdraws one at once.
 
 ## Can I see what LIA did to produce an answer?
-Yes. Under each answer, a small **"⚙ N steps · X s"** line summarizes the backstage. One click expands it to show what LIA actually did:
+Yes. Under each answer, a small **"⚙ N steps · X s"** line summarizes the backstage; on a phone it shortens to the count, **"⚙ N · X s"**, so the answer's icons fit on one line. One click expands it to show what LIA actually did:
 
 - The **routing** (how your message was understood)
 - The **tools** it called
@@ -578,3 +597,25 @@ Every answer is written by an AI model. Sometimes that model declines to write i
 **👀 Who can open it:** an administrator, when the debug panel is enabled; any other user only if the administrator allows it **and** you turn on **Debug Panel** in your settings. A credential is always masked, and a script's code is shown to administrators only.
 
 **🔌 Closed, it costs nothing:** nothing is captured while the panel is closed. Opened during a request, it shows what happens from that moment on, and says that the beginning is missing.
+
+## Does LIA know who I am, and which messages I wrote?
+
+Yes. LIA knows the name in your profile, the addresses of the accounts you connected and the phone number in your settings, and whether it was verified. Every part of LIA that reads your mail, your calendar or your conversations is told who you are: a mail you sent, even to yourself, is never presented as one someone sent you, and an appointment you organise is yours.
+
+Whatever writes to someone else for you (a mail, a text, a document) is not given these details: it uses only what you asked it to include, and your name to sign.
+
+## Can LIA find what we said before, even after a reset?
+
+Yes, as long as you keep an **exchange history** (it is on at first).
+
+**🔎 The search:** the chat’s search field, with **Search all discussions**, also finds what was said in a discussion that was reset or deleted since. Such a result is read in place — its date, who said it, in which discussion — and opens nothing: its thread no longer exists.
+
+**💬 Ask LIA:** *“what did we say about the quote?”*, *“what did we talk about last Tuesday?”*. LIA searches by words, by a period or by who said it, and can read what was said just before and after a passage.
+
+**↩️ Without asking:** when your message resembles a past exchange, LIA reads up to three of them again, each with its date and its author. It takes them as what was said then, never as an established fact, and gives the date when it relies on one. If you repeat a request word for word, LIA answers it afresh instead of reading its former answer again.
+
+**🎚️ To stop it:** switch the exchange history off in **Settings › Features › Identity & Memory › Memory**: nothing comes back from it any more, in the search or in the discussion.
+
+## Can LIA show the pictures, videos and maps its tools find?
+
+Yes. When a tool brings back photos, videos, a chart or a map — an MCP server such as YouTube or AllTrails, a web search, a page LIA reads — LIA shows them in its answer, next to what they illustrate, whatever your display mode: never set apart, nor folded under « Show details ». The model writing the answer chooses which to show, where, and at what size: small thumbnails beside the entries of a list, a picture illustrating a passage, a large one for the picture the answer is about, or the answer's whole width. The display fits your screen, a phone included: thumbnails stay side by side, a picture alone is shown whole at its own proportions, and a video shows its thumbnail and opens on its own site in a new tab. Click a picture to enlarge it; the arrows walk the pictures shown with it. An interactive app an MCP server offers, such as AllTrails' map, receives everything its tool returned and takes the whole width of the bubble. Showing them costs no extra call.

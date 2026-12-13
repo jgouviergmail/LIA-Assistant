@@ -53,6 +53,7 @@ from src.domains.agents.effects.schemas import ClaimRequest, EffectSourceName
 from src.domains.agents.effects.scope import EffectScope, current_scope, has_execution_identity
 from src.domains.agents.effects.source import resolve_source
 from src.domains.agents.effects.treatments import record_treatment
+from src.domains.agents.effects.unattended_stand_in import stood_in_or_refused
 from src.domains.agents.semantic.plan_proof_scope import withdraw_replayed_effect_proof
 from src.infrastructure.async_utils import write_through_cancellation
 from src.infrastructure.observability.metrics_effects import (
@@ -954,7 +955,10 @@ def gated(
         request = _build_request(tool_name, str(policy), named, scope)
 
         if decision.action is GateAction.REFUSE:
-            return await _refuse_or_ask(tool_name, decision, request, scope, named)
+            # ADR-418: in a routine, the person's grants may answer the draft it builds.
+            build = functools.partial(_pass_through, tool_name, policy, coroutine, args, kwargs)
+            refuse = functools.partial(_refuse_or_ask, tool_name, decision, request, scope, named)
+            return await stood_in_or_refused(tool_name, policy, decision, build, refuse)
 
         # LEDGER: claim, act, close.
         ticket = await _LEDGER.claim(request) if request is not None else None
@@ -1027,7 +1031,7 @@ def assert_effect_gate_completeness() -> None:
     """
     from src.domains.agents.services.draft_executor_types import (
         EXECUTOR_REGISTRY,
-        EXECUTORS_GATED_BY_THEIR_TOOL,
+        UNGATED_EXECUTORS,
     )
     from src.domains.agents.tools.tool_registry import get_all_tools
 
@@ -1039,12 +1043,12 @@ def assert_effect_gate_completeness() -> None:
     ungated_executors = sorted(
         draft_type
         for draft_type, executor in EXECUTOR_REGISTRY.items()
-        # The declared exemption: an executor whose effect is recorded by the
-        # TOOL it replays. Gating it too would claim a second row for one
+        # The declared exemptions. An executor whose effect is recorded by the
+        # TOOL it replays: gating it too would claim a second row for one
         # effect — and both claims would share the scope key, so the inner call
-        # would be mistaken for a replay and never run at all.
-        if draft_type not in EXECUTORS_GATED_BY_THEIR_TOOL
-        and not getattr(executor, EFFECT_GATED_ATTR, False)
+        # would be mistaken for a replay and never run at all. And an executor
+        # that performs no act of LIA's: the person acted themself (ADR-403).
+        if draft_type not in UNGATED_EXECUTORS and not getattr(executor, EFFECT_GATED_ATTR, False)
     )
     if ungated or ungated_executors:
         raise AssertionError(

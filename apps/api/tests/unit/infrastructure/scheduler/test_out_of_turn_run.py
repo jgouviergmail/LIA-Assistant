@@ -32,6 +32,7 @@ import pytest
 
 from src.core.config import settings
 from src.core.conversation_execution import AdmissionsClosed, RunAdmission
+from src.core.hitl_question import AskedDraft
 from src.core.i18n import resolve_language
 from src.domains.agents.api.run_origin import RunOrigin, current_origin
 from src.domains.agents.services.streaming.latency_sli import a_person_is_waiting
@@ -407,6 +408,34 @@ class TestAQuestionIsReadFromTheStream:
         assert result.interrupt is not None
         assert result.interrupt.kind == "clarification"
         assert result.interrupt.draft is None
+        assert result.interrupt.drafts == ()
+
+    async def test_every_draft_the_question_asks_is_captured(self) -> None:
+        """A device asking for concise answers is told which acts wait (external access)."""
+        first = {"to": "a@example.org"}
+        sequence = [
+            {"draft_type": "email", "draft_content": first},
+            {"draft_type": "sms", "draft_content": {"body": "J'arrive"}},
+        ]
+
+        result = await self._run(
+            _asked(
+                draft_id="d",
+                draft_type="email",
+                draft_content=first,
+                tool_name="t",
+                sequence_index=1,
+                sequence_total=2,
+                sequence_drafts=sequence,
+            )
+        )
+
+        assert result.interrupt is not None
+        assert result.interrupt.drafts == (
+            AskedDraft("email", first),
+            AskedDraft("sms", {"body": "J'arrive"}),
+        )
+        assert "sequence" not in (result.interrupt.draft or {}), "a ticket's draft is unchanged"
 
     async def test_the_metadata_alone_is_already_a_stop(self) -> None:
         """A stream that broke while generating the question still left the

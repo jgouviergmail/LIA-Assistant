@@ -17,7 +17,11 @@ from typing import Annotated, Final, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from src.core.config import settings
-from src.core.constants import WORKBENCH_MAIL_INLINE_IMAGES_MAX, WORKBENCH_MAIL_QUERY_MAX_CHARS
+from src.core.constants import (
+    WORKBENCH_MAIL_COUNTS_FOLDERS_MAX,
+    WORKBENCH_MAIL_INLINE_IMAGES_MAX,
+    WORKBENCH_MAIL_QUERY_MAX_CHARS,
+)
 from src.domains.workbench.ids import (
     OptionalPageToken,
     OptionalProviderId,
@@ -141,6 +145,21 @@ class MailCounts(BaseModel):
 
     counts: dict[str, int] = Field(description="Each folder read, by its id in the pane.")
     truncated: bool = Field(description="True when a folder was left out.")
+
+
+class MailCountsQuery(BaseModel):
+    """Which figures a read of the unread counts asks for."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    folder: list[ProviderName] = Field(
+        default_factory=list,
+        max_length=WORKBENCH_MAIL_COUNTS_FOLDERS_MAX,
+        description=(
+            "The pane ids of the figures wanted — what an act may have changed —; none "
+            "reads every figure the pane draws."
+        ),
+    )
 
 
 class LabelApplication(MessageSelection):

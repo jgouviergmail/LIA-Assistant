@@ -22,7 +22,7 @@ import type { LucideIcon } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { SETTINGS_SECTION_ICONS } from '@/lib/settings-section-icons';
-import { toneForSection } from '@/lib/settings-group-tones';
+import { SETTINGS_GROUP_TONES, toneForSection } from '@/lib/settings-group-tones';
 import type { SettingsSectionToken, SettingsTab } from '@/lib/settings-sections';
 import type { SettingsShellTab } from '@/lib/settings-shell-model';
 import { cn } from '@/lib/utils';
@@ -55,17 +55,21 @@ export function SettingsRail({ lng, model, activeToken, onSelect }: SettingsRail
             key={tab.tab}
             className={cn(tab.tab === 'administration' && 'border-t border-border pt-5')}
           >
-            {/* Below `lg` the rail IS the page, so the two heading levels
-                become full-width BANDS with centred labels (owner arbitration
-                2026-08-18) — tab level in the theme tint, group level on the
-                muted ground, both pairs already contrast-guarded (TabsList,
-                badges). From `lg` up the compact left-aligned micro-labels
-                return: beside the pane, bands would shout. */}
+            {/* The two heading levels stand on BANDS at every width (owner
+                request 2026-12-11, superseding the desktop half of the
+                2026-08-18 arbitration: the compact grey micro-labels were
+                barely visible beside the pane and barely told apart). Low
+                opacity keeps them from shouting: the tab on the accent's 15%
+                tint (the guarded "primary on primary/15" pair, a step above
+                the current row's 10%), each group on its own tone at 10%,
+                the tone its rows' icons wear. Labels stay centred below `lg`,
+                where the rail IS the page (2026-08-18), and align with the
+                rows from `lg` up. */}
             <p
               className={cn(
                 'flex items-center gap-2 text-xs font-bold uppercase tracking-wider',
-                'justify-center rounded-md bg-primary/10 px-3 py-2 text-primary',
-                'lg:justify-start lg:rounded-none lg:bg-transparent lg:px-2 lg:py-0 lg:pb-1 lg:text-muted-foreground'
+                'justify-center rounded-lg bg-primary/15 px-3 py-2 text-primary',
+                'lg:justify-start'
               )}
             >
               <TabIcon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -73,15 +77,20 @@ export function SettingsRail({ lng, model, activeToken, onSelect }: SettingsRail
             </p>
             {tab.groups.map(group => (
               <div key={group.key}>
-                {/* Full-strength `text-muted-foreground`, NOT an opacity
-                    modifier: `/75` measured 3.05:1 at 11 px — the exact
-                    ADR-172 trap (axe run 3). Hierarchy comes from size and
-                    weight, never from fading the ink. */}
+                {/* Full ink on the group's band, never an opacity modifier:
+                    `/75` measured 3.05:1 at 11 px — the exact ADR-172 trap
+                    (axe run 3). Hierarchy comes from size, weight and the
+                    band, never from fading the ink; the label over the band
+                    is measured in `design-contrast.guard.test.ts`. The gap
+                    under it (`mb-1`) is load-bearing: the tones are fixed and
+                    the current row follows the accent, so some group's band
+                    IS that row's colour under every accent — flush, the
+                    highlight lost its top edge into the band. */}
                 <p
                   className={cn(
-                    'text-px-11 font-semibold uppercase tracking-wide text-muted-foreground',
-                    'mt-2 rounded-lg bg-muted px-3 py-1.5 text-center',
-                    'lg:mt-0 lg:rounded-none lg:bg-transparent lg:px-2 lg:py-0 lg:pb-0.5 lg:pt-2 lg:text-left'
+                    'text-px-11 font-semibold uppercase tracking-wide text-foreground',
+                    'mt-2 mb-1 rounded-lg px-3 py-1.5 text-center lg:text-left',
+                    SETTINGS_GROUP_TONES[group.key].band
                   )}
                 >
                   {t(`settings.groups.${group.key}`)}

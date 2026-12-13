@@ -57,7 +57,7 @@ def _short_sessions() -> Iterator[None]:
 
 def _server(*, hitl: bool | None, iterative: bool = False, shape: bool | None = None) -> Any:
     """A server row double shaped like test_user_context's (the preparation reads more)."""
-    server = MagicMock(user_id=uuid4())
+    server = MagicMock(user_id=uuid4(), managed_by=None)
     server.id = uuid4()
     server.name = "Notes"
     server.url = "https://notes.example/mcp"

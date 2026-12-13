@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -58,7 +59,8 @@ def test_build_preview_and_editor_bound_public_source_scope(language):
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda v: v or "")
     )
-    assert labels["application_relation_debrief_build_note"] in preview and "Alice" in preview
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.note.writing_counts"] in preview and "Alice" in preview
     assert "input_digest" not in preview and "debrief_digest" not in preview
     editor = build_application_edit_prompt(
         draft.model_dump(mode="json"), "Generate for Bob instead"

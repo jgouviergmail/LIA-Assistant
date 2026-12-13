@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from src.core.application_tools import APPLICATION_TOOL_NAMES
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
@@ -25,6 +26,7 @@ from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.agents.drafts.card_html import to_html_card
 from src.domains.agents.drafts.card_spec import CardSpec
 from src.infrastructure.meeting_email import MeetingEmailSnapshot
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -59,7 +61,9 @@ def test_email_consent_is_literal_complete_and_private(language: str) -> None:
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "source_digest" not in html + prompt and "d" * 64 not in html + prompt
     assert "owner@example.test" in html and "platform@example.test" in html
-    assert "entire_report" in html and "summary_only" in html
+    words, shown = APPLICATION_CARD_WORDS[language], said(rows)
+    assert words["card.note.email_whole"] in shown
+    assert "entire_report" not in html and "summary_only" not in html
     assert not canonical_meeting_email(draft.model_copy(update={"after": {}}))
     assert MEETING_EMAIL_OPERATION in NATIVE_OPERATIONS
     assert MEETING_EMAIL_OPERATION.tool_name in APPLICATION_TOOL_NAMES

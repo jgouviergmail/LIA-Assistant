@@ -10,31 +10,32 @@ import {
   type PluginFileUploadSelection,
 } from '@/lib/application-plugin-file-upload';
 import { apiEndpointUrl } from '@/lib/api-client';
+import { tryReadAnswer } from '@/lib/server-answer';
 import type { ApplicationCommandStatus } from '@/types/application-commands';
+
+const uploadPath = (commandId: string) => `/application-commands/${commandId}/plugin-upload`;
 
 const definition: FileUploadDefinition<PluginFileUploadSelection> = {
   operationId: 'plugin_file.upload',
   resource: 'plugins',
   resources: ['plugins', 'skills', 'user_mcp'],
-  select(status) {
-    const result = pluginFileUploadSelectionSchema.safeParse(
-      status.outcome?.values.plugin_file_upload ?? status.prior_outcome?.values.plugin_file_upload
-    );
-    return result.success ? result.data : null;
-  },
-  endpoint: commandId => apiEndpointUrl(`/application-commands/${commandId}/plugin-upload`),
-  accept(value, _commandId, selection) {
-    const result = pluginFileUploadResultSchema.safeParse(value);
-    if (!result.success) return null;
-    const imported = result.data.values.plugin_file_upload;
+  selection: { part: 'plugin_file_upload', schema: pluginFileUploadSelectionSchema },
+  endpoint: commandId => apiEndpointUrl(uploadPath(commandId)),
+  accept(value, commandId, selection) {
+    const result = tryReadAnswer(pluginFileUploadResultSchema, value, {
+      method: 'POST',
+      endpoint: uploadPath(commandId),
+    });
+    if (!result) return null;
+    const imported = result.values.plugin_file_upload;
     if (
       selection.previous &&
       (imported.plugin_id !== selection.previous.id || imported.name !== selection.previous.name)
     )
       return null;
     return {
-      cacheRefreshPending: result.data.values.cache_refresh_pending,
-      details: result.data.values,
+      cacheRefreshPending: result.values.cache_refresh_pending,
+      details: result.values,
     };
   },
 };

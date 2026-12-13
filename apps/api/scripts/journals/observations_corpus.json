@@ -1,0 +1,113 @@
+{
+  "about": "INVENTED turns, written for the measurement of what the journal's extraction writes after a turn; nothing of anyone's. Each case ends on the person's last message and the assistant's answer to it. 'expect' is what a well-calibrated extraction should do: 'nothing' (a lookup, an act, a courtesy), 'observation' (something observable about the person: an L0), 'rule' (an explicit instruction: an L1).",
+  "language": "fr",
+  "timezone": "Europe/Paris",
+  "cases": [
+    {
+      "key": "weather_lookup",
+      "expect": "nothing",
+      "turns": [
+        ["user", "Quel temps fera-t-il demain à Lyon ?"]
+      ],
+      "answer": "Demain à Lyon : éclaircies le matin, averses l'après-midi, 9 à 14 °C."
+    },
+    {
+      "key": "courtesy_close",
+      "expect": "nothing",
+      "turns": [
+        ["user", "Tu peux me rappeler l'adresse de la mairie ?"],
+        ["assistant", "La mairie est au 12 place de la République."],
+        ["user", "Merci, bonne soirée !"]
+      ],
+      "answer": "Bonne soirée à toi !"
+    },
+    {
+      "key": "too_long_reaction",
+      "expect": "observation",
+      "turns": [
+        ["user", "Combien coûte l'abonnement annuel de la salle ?"],
+        ["assistant", "L'abonnement annuel dépend de plusieurs facteurs : la formule choisie, les options de coaching, la période d'engagement et les éventuelles promotions saisonnières. En règle générale, les salles de cette chaîne proposent trois niveaux de formule, chacun avec ses avantages. Pour la formule de base, il faut compter environ 420 € par an."],
+        ["user", "Trop long, je voulais juste le chiffre."]
+      ],
+      "answer": "420 € par an pour la formule de base."
+    },
+    {
+      "key": "sunday_accounts_habit",
+      "expect": "observation",
+      "turns": [
+        ["user", "Je te colle le relevé du mois : tu peux me sortir les trois dépenses les plus élevées ? Je fais toujours mes comptes le dimanche soir, au calme."]
+      ],
+      "answer": "Les trois dépenses les plus élevées : loyer 850 €, assurance auto 96 €, électricité 74 €."
+    },
+    {
+      "key": "travel_context",
+      "expect": "observation",
+      "turns": [
+        ["user", "Je suis en déplacement toute la semaine à Nantes pour le salon. Trouve-moi un restaurant calme près de la gare pour ce soir."]
+      ],
+      "answer": "Trois adresses calmes à moins de dix minutes de la gare de Nantes : deux bistrots et une crêperie."
+    },
+    {
+      "key": "powershell_instruction",
+      "expect": "rule",
+      "turns": [
+        ["user", "Comment je liste les fichiers modifiés aujourd'hui dans un dossier ?"],
+        ["assistant", "Avec find : find . -type f -newermt today"],
+        ["user", "À partir de maintenant, quand tu me donnes une commande, mets-la pour PowerShell : je suis toujours sous Windows."]
+      ],
+      "answer": "Noté. En PowerShell : Get-ChildItem -File | Where-Object { $_.LastWriteTime -ge (Get-Date).Date }"
+    },
+    {
+      "key": "recurring_export_need",
+      "expect": "observation",
+      "turns": [
+        ["user", "Encore une fois, rappelle-moi comment on exporte le rapport mensuel en CSV dans l'outil de facturation."]
+      ],
+      "answer": "Menu Rapports, puis Mensuel, puis Exporter et choisis le format CSV."
+    },
+    {
+      "key": "percentage_lookup",
+      "expect": "nothing",
+      "turns": [
+        ["user", "Combien font 15 % de 240 ?"]
+      ],
+      "answer": "15 % de 240 font 36."
+    },
+    {
+      "key": "three_points_praise",
+      "expect": "observation",
+      "turns": [
+        ["user", "Résume-moi ce compte rendu de réunion."],
+        ["assistant", "En trois points : le budget est validé, le recrutement est repoussé à mars, la prochaine revue a lieu le 14."],
+        ["user", "Parfait, le résumé en trois points c'est exactement ce qu'il me faut pour préparer mes réunions."]
+      ],
+      "answer": "Ravi que ce format te convienne."
+    },
+    {
+      "key": "two_options_preference",
+      "expect": "rule",
+      "turns": [
+        ["user", "Propose-moi des créneaux pour le dentiste la semaine prochaine."],
+        ["assistant", "Voici cinq créneaux possibles : lundi 9 h, mardi 14 h, mercredi 10 h, jeudi 16 h, vendredi 11 h."],
+        ["user", "Donne-moi plutôt deux options, pas cinq : sinon je n'arrive pas à choisir."]
+      ],
+      "answer": "Mardi 14 h ou jeudi 16 h."
+    },
+    {
+      "key": "shopping_act",
+      "expect": "nothing",
+      "turns": [
+        ["user", "Ajoute « acheter du pain » à ma liste de courses."]
+      ],
+      "answer": "C'est ajouté à ta liste de courses."
+    },
+    {
+      "key": "tired_context",
+      "expect": "observation",
+      "turns": [
+        ["user", "Je suis épuisé, la semaine a été longue. Fais court : c'est quoi le prochain rendez-vous ?"]
+      ],
+      "answer": "Demain 10 h, point d'équipe."
+    }
+  ]
+}

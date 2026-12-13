@@ -265,6 +265,8 @@ def test_dependency_catalogue_covers_the_compose_stack() -> None:
         "postgres",
         "postgres-backup",
         "redis",
+        # The browser agent's egress proxy (ADR-059 amendment (h)), a core service.
+        "browser-egress",
         "tempo",
         "prometheus",
         "alertmanager",

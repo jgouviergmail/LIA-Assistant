@@ -1,0 +1,7 @@
+# One-line scaffolds of the person's message as the turn's models read it, `key|template`
+# per line; blank lines and #-comments are ignored (orchestration/person_message).
+# A reply's quoted message follows the person's own words, dated when LIA wrote it, in the
+# person's zone (ADR-381 amendment 2026-12-11); the second form says the quote is cut.
+
+reply_frame|[In reply to LIA's message of {written}: «{quote}»]
+reply_frame_cut|[In reply to LIA's message of {written}, its beginning only: «{quote}…»]

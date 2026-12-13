@@ -36,6 +36,13 @@ CONTENTS: dict[DraftType, dict[str, object]] = {
     DraftType.EMAIL_FORWARD: {"to": "bob@example.com", "subject": "Fwd: Contrat"},
     DraftType.EMAIL_DELETE: {"subject": "Newsletter"},
     DraftType.MAILBOX_DRAFT_SEND: {"to": "", "cc": "bob@example.com", "subject": "Budget"},
+    DraftType.BROWSER_COMMITMENT: {"site": "shop.example", "label": "Payer la commande"},
+    DraftType.BROWSER_TAKEOVER: {"site": "shop.example", "reason": "sign_in"},
+    DraftType.BROWSER_SIGN_IN: {
+        "site": "shop.example",
+        "identifier": "person@example.org",
+        "login_id": "00000000-0000-4000-8000-000000000419",
+    },
     DraftType.EVENT: {"summary": "Réunion", "start_datetime": "2026-06-01T09:00:00+02:00"},
     DraftType.EVENT_UPDATE: {"current_event": {"summary": "Réunion"}},
     DraftType.EVENT_DELETE: {"event": {"summary": "Dentiste"}},

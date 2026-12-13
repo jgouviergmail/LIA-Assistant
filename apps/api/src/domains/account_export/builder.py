@@ -10,7 +10,7 @@ into the archive; derived data (chunks, vectors) is excluded.
 """
 
 import json
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,6 +18,7 @@ from typing import Any
 from uuid import UUID
 
 import structlog
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import Select, exists, or_, select
 
 from src.core.config import settings
@@ -38,12 +39,14 @@ from src.domains.account_export.publication import (
 from src.domains.account_export.publication import (
     publish_archive,
 )
+from src.domains.conversations.exchange_history_models import AUTHOR_BY_ROLE
 from src.domains.focus.export import FOCUS_EXPORT_TABLES, focus_export_query
 from src.domains.shared.markdown_literal import literal_quote, markdown_data_literal
 from src.domains.training.export import TRAINING_EXPORT_TABLES, training_export_query
 from src.domains.users.models import User
 from src.domains.users.user_column_map import USER_COLUMNS, UserColumnClass
 from src.domains.users.user_data_map import TABLE_RULES, ExportPolicy, TableDataClass
+from src.domains.vault.export import exported_username
 from src.infrastructure.database.session import Base, get_db_context
 
 logger = structlog.get_logger(__name__)
@@ -108,6 +111,9 @@ _REDACTED_COLUMNS: dict[str, frozenset[str]] = {
     "news_sources": frozenset(
         {"claim_token", "claim_fence", "claimed_at", "manual_requested_by", "manual_requested_at"}
     ),
+    # ADR-419: a kept password or authenticator key never leaves the server; the identifier
+    # leaves opened (below).
+    "vault_logins": frozenset({"password_sealed", "authenticator_sealed"}),
 }
 
 # Fernet-encrypted columns that MUST leave the archive decrypted
@@ -129,6 +135,8 @@ _DECRYPTED_COLUMNS: dict[str, frozenset[str]] = {
     "sms_messages": frozenset({"sender_encrypted", "body_encrypted"}),
     "sms_sender_blocks": frozenset({"sender_encrypted"}),
     "ingestion_sources": frozenset({"label_encrypted"}),
+    # External access (spec 2026-11-29): the person's words for each device.
+    "external_access_grants": frozenset({"label_encrypted"}),
     # ADR-258: the meeting transcript rests encrypted (third parties' speech)
     # and leaves the archive readable — it is the user's own record.
     "meetings": frozenset({"transcript_encrypted"}),
@@ -138,6 +146,8 @@ _DECRYPTED_COLUMNS: dict[str, frozenset[str]] = {
     "agent_effects": frozenset({"label", "result_payload"}),
     # ADR-383: how the person writes rests encrypted and leaves readable — theirs.
     "writing_styles": frozenset({"profile_encrypted"}),
+    # ADR-418 C4: the words of their own message that dispensed an act — theirs, readable.
+    "act_message_waivers": frozenset({"passage_encrypted"}),
     # The inbox analysis: who wrote, the subject and what LIA said of each mail, and the
     # senders the person gave a category to — theirs, readable.
     "mail_analysis_items": frozenset({"header_encrypted", "analysis_encrypted"}),
@@ -149,6 +159,13 @@ _DECRYPTED_COLUMNS: dict[str, frozenset[str]] = {
     "news_topics": frozenset({"content_encrypted"}),
     "news_saved_articles": frozenset({"content_encrypted", "source_label_encrypted"}),
     "news_translations": frozenset({"view_encrypted"}),
+}
+
+# Columns sealed by their own domain's cipher, not Fernet, leave readable through that
+# domain's door; an unreadable one degrades to the same marker.
+_OPENED_COLUMNS: dict[str, dict[str, Callable[[str, Mapping[str, Any]], str]]] = {
+    # ADR-419: the identifier the person kept for a site — theirs, readable.
+    "vault_logins": {"username_sealed": exported_username},
 }
 
 # Tables whose rows resolve through a parent (no owner column of their own).
@@ -223,8 +240,20 @@ def _json_default(value: Any) -> str:
     return str(value)
 
 
+def _fernet_opened(value: str, _row: Mapping[str, Any]) -> str:
+    """A Fernet-encrypted column, decrypted."""
+    return decrypt_data(value)
+
+
+def _column_opener(table_name: str, column: str) -> Callable[[str, Mapping[str, Any]], str] | None:
+    """How one column leaves the archive readable; None when it leaves as stored."""
+    if column in _DECRYPTED_COLUMNS.get(table_name, frozenset()):
+        return _fernet_opened
+    return _OPENED_COLUMNS.get(table_name, {}).get(column)
+
+
 def _row_to_dict(table_name: str, row: Any, user_id: UUID) -> dict[str, Any]:
-    """Serialize one SQLAlchemy Row with redaction + decryption applied.
+    """Serialize one SQLAlchemy Row with redaction and opening applied.
 
     Args:
         table_name: Table the row came from.
@@ -232,7 +261,6 @@ def _row_to_dict(table_name: str, row: Any, user_id: UUID) -> dict[str, Any]:
         user_id: The requester — decides which side-scoped columns are theirs.
     """
     redacted = _REDACTED_COLUMNS.get(table_name, frozenset())
-    decrypted = _DECRYPTED_COLUMNS.get(table_name, frozenset())
     # Columns of this row that belong to the OTHER participant.
     not_mine = {
         column
@@ -243,13 +271,14 @@ def _row_to_dict(table_name: str, row: Any, user_id: UUID) -> dict[str, Any]:
     for key, value in row._mapping.items():
         if key in redacted or key in not_mine:
             continue
-        if key in decrypted and isinstance(value, str) and value:
-            # Best-effort decryption: an unreadable historical value must not
+        opener = _column_opener(table_name, key)
+        if opener is not None and isinstance(value, str) and value:
+            # Best-effort opening: an unreadable historical value must not
             # sink the whole archive.
-            decrypted_value = "[undecryptable]"
+            opened = "[undecryptable]"
             with suppress(Exception):
-                decrypted_value = decrypt_data(value)
-            output[key] = decrypted_value
+                opened = opener(value, row._mapping)
+            output[key] = opened
             continue
         output[key] = value
     return output
@@ -295,9 +324,15 @@ def _table_query(table_name: str, user_id: UUID) -> Select[tuple[object, ...]]:
         "agent_treatments": "occurred_at",
         "agent_decisions": "started_at",
         "ledger_chain": "seq",
+        # When it was SAID: an exchange adopted at the upgrade was created that day.
+        "exchange_history": "written_at",
     }.get(table_name, "created_at")
     ordering = [table.c[event_column]] if event_column in table.c else []
-    return query.order_by(*ordering, *table.primary_key.columns)
+    # A vector is derived from words the row already carries (a memory, a journal
+    # entry, an exchange): by its TYPE it stays in the database, never read for an
+    # archive it has no place in.
+    carried = [column for column in table.c if not isinstance(column.type, Vector)]
+    return query.with_only_columns(*carried).order_by(*ordering, *table.primary_key.columns)
 
 
 def export_deadline(table_name: str, row: dict[str, object]) -> datetime | None:
@@ -362,6 +397,27 @@ def _render_conversations(rows: list[dict[str, Any]], language: str) -> str:
                 str(row.get("role", "?")),
                 row.get("created_at", ""),
                 row.get("content") or "",
+                language,
+            )
+        )
+    return "\n".join(lines)
+
+
+def _render_exchanges(rows: list[dict[str, Any]], language: str) -> str:
+    """What was said, kept beyond its discussion (ADR-416): who said it, when, the words.
+
+    The history names an author where the archive names a role: each exchange opens on
+    the speaker the conversations open on.
+    """
+    role_of = {author.value: role for role, author in AUTHOR_BY_ROLE.items()}
+    lines = [f"# {render_export_heading('exchanges', language)}\n"]
+    for row in rows:
+        author = str(row.get("author", "?"))
+        lines.append(
+            render_export_turn(
+                role_of.get(author, author),
+                row.get("written_at", ""),
+                row.get("words") or "",
                 language,
             )
         )
@@ -520,6 +576,7 @@ def _render_chain(rows: list[dict[str, Any]], language: str) -> str:
 #: starts costing complexity, and every renderer here is one small function.
 _MARKDOWN_RENDERERS: dict[str, Callable[[list[dict[str, Any]], str], str]] = {
     "conversation_messages": _render_conversations,
+    "exchange_history": _render_exchanges,
     "journal_entries": _render_journal,
     "memories": _render_memories,
     "agent_effects": _render_effects,

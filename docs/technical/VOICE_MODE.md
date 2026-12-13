@@ -173,24 +173,39 @@ chat (dans l'ordre : mains libres, jauge de contexte, espaces de connaissances),
 **icône seule** à toutes les largeurs : l'état passe par l'icône et la couleur, les
 mots par le nom accessible et l'infobulle.
 
-- **Inactif** (grisé) : un appui active le mode mains libres.
-- **Actif** : un appui agit sur l'état courant (parler, arrêter) ; un **appui long**
-  (500 ms) le désactive — au clavier, **maintenir Espace** (Entrée reste un appui).
+Deux gestes, dans toutes les langues (ADR-329, amendement du 2026-12-06) :
+
+- **Un appui parle** : il ouvre un enregistrement, qui s'arrête de lui-même au premier
+  silence et part à LIA ; un nouvel appui pendant l'enregistrement l'**annule**, sans
+  rien transcrire ni envoyer (`cancelRecording`, un appui par erreur). Il ne change
+  aucun réglage ; la transcription en cours est désactivée.
+- **Un appui long** (500 ms, ou **maintenir Espace** — Entrée reste un appui) allume ou
+  coupe le **mot de réveil** (« Dis LIA », en français, en bêta), le même réglage que
+  Réglages › Mode vocal, annoncé et enregistré (`PATCH /auth/me/voice-mode-preference`).
+  Il est offert là où une phrase existe pour la langue de l'interface, ou pour couper
+  un réglage resté allumé là où aucune n'existe ; jamais pendant un enregistrement.
+- Gris au repos (rien n'écoute), vert quand le mot de réveil écoute ou qu'un
+  enregistrement tourne. Après un enregistrement, le mode revient où il se repose :
+  l'écoute de la phrase si elle est allumée, le repos sinon.
+- L'appui long écoute les événements de pointeur et n'annule aucun toucher : le clic
+  qui suit un appui court arrive toujours (un `touchend` annulé avalait tous les appuis
+  au téléphone, mesuré le 2026-12-06). Au téléphone, le badge fait 48 px de large.
 - Les deux transitions enregistrent la préférence (`PATCH /auth/me/voice-mode-preference`,
   la même requête que Réglages › Mode vocal) et l'annoncent avec les messages de
   cette page.
 
 ```typescript
-// Long press (turns hands-free mode OFF only; never armed while off)
-onMouseDown / onTouchStart / Space keydown → setTimeout(500ms) → disable()
-release, leave, blur (before 500ms) → cancel timer
-// The click that ends a fired press is swallowed
+// Tap: startRecording() at rest, cancelRecording() while recording (nothing sent)
+// Long press (the wake word on or off where a phrase exists; never while recording)
+onPointerDown (primary button or finger) / Space keydown → setTimeout(500ms) → enable() | disable()
+pointer up, leave, cancel, blur (before 500ms) → cancel timer
+// The click that ends a fired press is swallowed; no touch is ever cancelled
 ```
 
 **Icône et couleur par état** :
 | État | Icône | Couleur | Animation |
 |------|-------|---------|-----------|
-| Inactif | Micro | Gris discret | - |
+| Au repos (rien n'écoute) | Micro | Gris discret | - |
 | Navigateur non compatible | Micro barré | Gris discret, désactivé | - |
 | Initializing | Spinner | Amber | Spin |
 | Listening | Micro | Green | - |

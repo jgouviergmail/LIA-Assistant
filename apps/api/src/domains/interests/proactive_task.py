@@ -2,17 +2,19 @@
 Interest Proactive Task implementation.
 
 Implements the ProactiveTask protocol for interest-based notifications.
-Selects top weighted interests and generates content using the content sources.
 
 Flow:
 1. check_eligibility: Verify user has interests_enabled, then stand aside for
    a meeting in progress and for the learned rhythm (A11 — the same two
    gates the heartbeat tick applies, because the person interrupted is the
    same person)
-2. select_target: subject-rarity draw (ADR-131) or legacy uniform draw (mode switch)
-3. generate_content: Use InterestContentGenerator
+2. select_target: draw an interest (ADR-131, ADR-407), search what is left to
+   tell about it and have it written; an interest with nothing to tell rests
+   and another is drawn, a few times at most. The target is a TELLING: a pass
+   that has nothing worth saying selects nothing — a skip, never a failure
+3. generate_content: hand the telling over with its links and its title
 4. on_feedback: Update interest weights
-5. on_notification_sent: Update last_notified_at
+5. on_notification_sent: Update last_notified_at, remember the stories told
 
 References:
     - Protocol: src/infrastructure/proactive/base.py
@@ -21,50 +23,56 @@ References:
 import hashlib
 import random
 import uuid
-from contextlib import suppress
-from datetime import UTC, datetime
-from time import time
-from typing import Any
+from collections.abc import Collection
+from datetime import UTC, datetime, timedelta
+from functools import partial
+from typing import Any, Final
 from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import (
     INTEREST_NOTIFY_END_HOUR_DEFAULT,
+    INTEREST_NOTIFY_MAX_PER_DAY_DEFAULT,
+    INTEREST_NOTIFY_MIN_PER_DAY_DEFAULT,
     INTEREST_NOTIFY_START_HOUR_DEFAULT,
 )
 from src.core.exceptions import ResourceNotFoundError
-from src.core.i18n import get_language_name
-from src.core.llm_usage import LLMBillingRecord
+from src.core.i18n import resolve_language
+from src.domains.conversations.recent_exchanges import Exchange
 from src.domains.habits.tick_scoring import TickSurface, should_defer_tick_for_rhythm
 from src.domains.interests.management_commands import get_managed_interest, lock_interest_actor
 from src.domains.interests.models import UserInterest
-from src.domains.interests.repository import (
+from src.domains.interests.notification_repository import (
     InterestNotificationRepository,
-    InterestRepository,
 )
+from src.domains.interests.repository import InterestRepository
 from src.domains.interests.schemas import InterestFeedbackRequest
-from src.domains.interests.selection import (
-    SelectionConfig,
-    select_interest_subject_rarity,
-)
-from src.domains.interests.services.content_sources import (
-    ContentGenerationContext,
-    InterestContentGenerator,
+from src.domains.interests.selection import SelectionConfig, select_interest
+from src.domains.interests.services.content_sources.story_finder import (
+    INTEREST_SURFACE,
+    InterestStoryFinder,
 )
 from src.domains.interests.sources import build_sources_block
+from src.domains.interests.stories import story_keys
+from src.domains.interests.telling import InterestTelling, Reader, TellingOutcome, prepare_telling
 from src.domains.moments.busy_gate import agenda_verdict
+from src.domains.shared.conversation_opening import ConversationReading, read_opening_exchanges
+from src.domains.shared.web_articles import plain_text
 from src.domains.users.extraction_consent import invalidate_extractions
-from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
+from src.domains.users.models import User
 from src.infrastructure.database import get_db_context
-from src.infrastructure.llm.token_capture import TokenCaptureHandler
-from src.infrastructure.llm.usage_metadata import model_name_of
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_habits import heartbeat_ticks_deferred_total
 from src.infrastructure.observability.metrics_registry import (
     interest_selection_eligible_subjects,
     interest_selection_total,
+    interest_telling_outcomes_total,
 )
-from src.infrastructure.proactive.base import ContentSource, ProactiveTaskResult
+from src.infrastructure.proactive.base import ProactiveSelectionError, ProactiveTaskResult
+from src.infrastructure.proactive.eligibility import daily_target
 
 logger = get_logger(__name__)
 
@@ -75,9 +83,10 @@ class InterestProactiveTask:
 
     Implements the ProactiveTask protocol to:
     1. Check if user is eligible (interests_enabled)
-    2. Select an interest via subject-rarity draw (cooldown + rarity, ADR-131)
-       or legacy uniform draw (settings.interest_selection_mode)
-    3. Generate content via Brave Search/Perplexity, LLM reflection as fallback
+    2. Draw an interest (ADR-131, ADR-407; legacy uniform draw by setting), search
+       the dated articles left to tell about it, and have ONE message written —
+       or select nothing when nothing is worth telling
+    3. Hand the message over with its links and its title
     4. Handle user feedback (thumbs up/down/block)
 
     Example:
@@ -106,13 +115,13 @@ class InterestProactiveTask:
 
     def __init__(self) -> None:
         """Initialize interest proactive task."""
-        self._content_generator: InterestContentGenerator | None = None
+        self._finder: InterestStoryFinder | None = None
 
-    def _get_content_generator(self) -> InterestContentGenerator:
-        """Lazy initialization of content generator."""
-        if self._content_generator is None:
-            self._content_generator = InterestContentGenerator()
-        return self._content_generator
+    def _get_finder(self) -> InterestStoryFinder:
+        """Lazy initialization of the story finder."""
+        if self._finder is None:
+            self._finder = InterestStoryFinder()
+        return self._finder
 
     async def check_eligibility(
         self,
@@ -176,95 +185,67 @@ class InterestProactiveTask:
     async def select_target(
         self,
         user_id: UUID,
-    ) -> UserInterest | None:
+    ) -> InterestTelling | None:
         """
-        Select an interest to notify about.
+        Select what to tell the person: an interest, and the message about it.
 
-        Modes (settings.interest_selection_mode, ADR-131):
-        - "subject_rarity" (default): two-level draw — subject cooldown + rarity,
-          then intra-subject rarity (bench variant V5). Fail-open at every stage.
-        - "uniform": legacy uniform draw over eligible interests
-          (with INTEREST_TOP_PERCENT=1.0 the historical "top N%" filter is a no-op).
+        An interest is drawn (settings.interest_selection_mode, ADR-131/ADR-407),
+        what is left to tell about it is searched, and the message is written. An
+        interest with nothing to tell RESTS (``last_searched_at``) and another one
+        is drawn, at most ``INTEREST_DRAWS_PER_TICK`` times: a dry search does not
+        cost the person their notification. A source that cannot answer, or a
+        writing that breaks, ends the pass: neither says anything about the
+        interest, and the next pass asks again.
 
         Args:
             user_id: User UUID
 
         Returns:
-            Selected UserInterest or None if no eligible interests
+            The telling, or None when there is nothing to tell now (a skip).
+
+        Raises:
+            ProactiveSelectionError: The pass could not find out — a source that
+                serves the person did not answer, the writing broke, or a read
+                failed. Filed as a failure by the runner, never as a silence
+                (ADR-303).
         """
         try:
-            async with get_db_context() as db:
-                repo = InterestRepository(db)
-
-                top_interests = await repo.get_top_weighted_interests(
-                    user_id=user_id,
-                    top_percent=settings.interest_top_percent,
-                    min_count=1,
-                    exclude_in_cooldown=True,
-                    cooldown_hours=settings.interest_per_topic_cooldown_hours,
-                )
-
-                if not top_interests:
-                    logger.debug(
-                        "interest_task_no_eligible_interests",
-                        user_id=str(user_id),
-                    )
+            reader = await self._reader(user_id)
+            # Read when a first message is about to be written, then kept for the pass.
+            conversation = _ReadOnce(partial(self._recent_exchanges, user_id))
+            tried: set[UUID] = set()
+            for _ in range(settings.interest_draws_per_tick):
+                interest = await self._draw(user_id, tried)
+                if interest is None:
+                    interest_telling_outcomes_total.labels(outcome=_NOTHING_DRAWABLE).inc()
                     return None
-
-                if settings.interest_selection_mode != "subject_rarity":
-                    selected_interest, weight = random.choice(top_interests)
-                    interest_selection_total.labels(mode="uniform", fail_open="false").inc()
-                    logger.info(
-                        "interest_task_target_selected",
-                        user_id=str(user_id),
-                        interest_id=str(selected_interest.id),
-                        weight=round(weight, 3),
-                        candidates_count=len(top_interests),
-                        selection_mode="uniform",
-                    )
-                    return selected_interest
-
-                actives = await repo.get_active_for_user(user_id)
-                subject_by_interest = {i.id: i.subject for i in actives}
-                notif_repo = InterestNotificationRepository(db)
-                recent = await notif_repo.get_recent_for_user(
-                    user_id=user_id,
-                    days=settings.interest_rarity_lookback_days,
-                )
-
-                result = select_interest_subject_rarity(
-                    candidates=top_interests,
-                    subject_by_interest=subject_by_interest,
-                    recent_notifications=[(n.interest_id, n.created_at) for n in recent],
+                tried.add(interest.id)
+                preparation = await prepare_telling(
+                    interest,
+                    reader,
+                    finder=self._get_finder(),
                     now=datetime.now(UTC),
-                    config=SelectionConfig.from_settings(settings),
+                    conversation=conversation,
                 )
-                if result is None:
-                    return None
-                selected_interest, debug = result
-
-                interest_selection_total.labels(
-                    mode="subject_rarity",
-                    fail_open=str(debug.fail_open).lower(),
-                ).inc()
-                interest_selection_eligible_subjects.observe(debug.eligible_subject_count)
+                # Why notifications become rarer is read on a dashboard, never guessed.
+                interest_telling_outcomes_total.labels(outcome=preparation.outcome.value).inc()
                 logger.info(
-                    "interest_task_target_selected",
+                    "interest_task_telling_prepared",
                     user_id=str(user_id),
-                    interest_id=str(selected_interest.id),
-                    candidates_count=len(top_interests),
-                    selection_mode="subject_rarity",
-                    total_subjects=debug.total_subjects,
-                    eligible_subject_count=debug.eligible_subject_count,
-                    fail_open=debug.fail_open,
+                    interest_id=str(interest.id),
+                    outcome=preparation.outcome.value,
+                    draws=len(tried),
                 )
-                logger.debug(
-                    "interest_task_subject_picked",
-                    user_id=str(user_id),
-                    subject=debug.picked_subject[:50],
-                )
-                return selected_interest
+                if preparation.outcome is TellingOutcome.TOLD:
+                    return preparation.telling
+                if not preparation.outcome.rests_the_interest:
+                    # Logged where it broke, with its cause: the search or the writer.
+                    raise ProactiveSelectionError(preparation.outcome.value)
+                await self._rest(user_id, interest.id)
+            return None
 
+        except ProactiveSelectionError:
+            raise
         except Exception as e:
             logger.error(
                 "interest_task_select_target_failed",
@@ -272,331 +253,238 @@ class InterestProactiveTask:
                 error=str(e),
                 error_type=type(e).__name__,
             )
+            raise ProactiveSelectionError("selection failed") from e
+
+    async def _reader(self, user_id: UUID) -> Reader:
+        """The person a telling is written for: language, zone, personality, city.
+
+        Args:
+            user_id: User UUID.
+
+        Returns:
+            What the writer and the search need to know about them.
+        """
+        async with get_db_context() as db:
+            timezone = (
+                await db.execute(select(User.timezone).where(User.id == user_id))
+            ).scalar_one_or_none()
+        return Reader(
+            user_id=user_id,
+            # A sweep has no request: the runner declared the person's language
+            # around their service (ADR-323).
+            language=resolve_language(),
+            timezone=timezone,
+            personality_instruction=await self._get_user_personality(user_id),
+            locality=await _resolve_user_locality(user_id),
+        )
+
+    async def _recent_exchanges(self, user_id: UUID) -> tuple[Exchange, ...] | None:
+        """Where the discussion the message lands in stands: its last exchanges.
+
+        The opening of a telling reads them, so that a notification does not drop in
+        the middle of a conversation out of nowhere (owner request 2026-12-08).
+
+        Args:
+            user_id: User UUID.
+
+        Returns:
+            The exchanges, oldest first; None when they could not be read — the writer
+            is told so, never shown an empty conversation in their place. Read, filed
+            and said by the door every opening notification shares, within this sweep's
+            own bounds (``shared/conversation_opening``).
+        """
+        return await read_opening_exchanges(
+            user_id,
+            surface=INTEREST_SURFACE,
+            limit=settings.interest_opening_exchanges,
+            max_chars=settings.interest_opening_exchange_chars,
+        )
+
+    async def _draw(self, user_id: UUID, tried: Collection[UUID]) -> UserInterest | None:
+        """Draw one interest this pass has not tried yet.
+
+        Args:
+            user_id: User UUID.
+            tried: The interests this pass already looked at.
+
+        Returns:
+            The drawn interest, or None when none may be told now.
+        """
+        async with get_db_context() as db:
+            if settings.interest_selection_mode != "subject_rarity":
+                return await self._select_uniform(db, user_id, tried)
+            return await self._select_by_share(db, user_id, tried)
+
+    async def _rest(self, user_id: UUID, interest_id: UUID) -> None:
+        """Stamp an interest that holds nothing to tell: it rests like one that was told.
+
+        Args:
+            user_id: The owner (the write is scoped to their interest).
+            interest_id: The interest searched.
+        """
+        async with get_db_context() as db:
+            await lock_interest_actor(db, user_id)
+            try:
+                interest = await get_managed_interest(db, user_id, interest_id, lock=True)
+            except ResourceNotFoundError:
+                return
+            await InterestRepository(db).mark_searched(interest)
+            await db.commit()
+
+    async def _select_uniform(
+        self, db: AsyncSession, user_id: UUID, tried: Collection[UUID]
+    ) -> UserInterest | None:
+        """The legacy draw: any interest past the fixed rest, each as likely as the others.
+
+        Args:
+            db: The selection's session.
+            user_id: User UUID.
+            tried: The interests this pass already looked at.
+
+        Returns:
+            The drawn interest, or None when none may be told now.
+        """
+        rested_before = datetime.now(UTC) - timedelta(
+            hours=settings.interest_per_topic_cooldown_hours
+        )
+        candidates = [
+            (interest, weight)
+            for interest, weight in await InterestRepository(db).get_top_weighted_interests(
+                user_id=user_id,
+                top_percent=settings.interest_top_percent,
+                min_count=1,
+                exclude_in_cooldown=True,
+                cooldown_hours=settings.interest_per_topic_cooldown_hours,
+            )
+            if interest.id not in tried
+            and not (interest.last_searched_at and interest.last_searched_at > rested_before)
+        ]
+        if not candidates:
+            logger.debug("interest_task_no_eligible_interests", user_id=str(user_id))
             return None
+        selected, weight = random.choice(candidates)
+        interest_selection_total.labels(mode="uniform", fail_open="false").inc()
+        logger.info(
+            "interest_task_target_selected",
+            user_id=str(user_id),
+            interest_id=str(selected.id),
+            weight=round(weight, 3),
+            candidates_count=len(candidates),
+            selection_mode="uniform",
+        )
+        return selected
+
+    async def _select_by_share(
+        self, db: AsyncSession, user_id: UUID, tried: Collection[UUID]
+    ) -> UserInterest | None:
+        """The calibrated draw (ADR-407): tempered shares, earned score, rests of the pool.
+
+        Args:
+            db: The selection's session.
+            user_id: User UUID.
+            tried: The interests this pass already looked at.
+
+        Returns:
+            The drawn interest, or None when none may be told now.
+        """
+        result = select_interest(
+            actives=await InterestRepository(db).get_scored_active_interests(user_id),
+            recent_notifications=await InterestNotificationRepository(db).get_recent_servings(
+                user_id=user_id, days=settings.interest_rarity_lookback_days
+            ),
+            now=datetime.now(UTC),
+            config=SelectionConfig.from_settings(settings),
+            sends_per_day=await _sends_per_day(db, user_id),
+            excluded=tried,
+        )
+        if result is None:
+            logger.debug("interest_task_no_eligible_interests", user_id=str(user_id))
+            return None
+        selected, debug = result
+
+        interest_selection_total.labels(
+            mode="subject_rarity", fail_open=str(debug.fail_open).lower()
+        ).inc()
+        interest_selection_eligible_subjects.observe(debug.eligible_subject_count)
+        logger.info(
+            "interest_task_target_selected",
+            user_id=str(user_id),
+            interest_id=str(selected.id),
+            candidates_count=debug.candidates_count,
+            selection_mode="subject_rarity",
+            total_subjects=debug.total_subjects,
+            eligible_subject_count=debug.eligible_subject_count,
+            fail_open=debug.fail_open,
+            topic_cooldown_hours=debug.topic_cooldown_hours,
+        )
+        logger.debug(
+            "interest_task_subject_picked",
+            user_id=str(user_id),
+            subject=debug.picked_subject[:50],
+        )
+        return selected
 
     async def generate_content(
         self,
         user_id: UUID,
-        target: UserInterest,
+        target: InterestTelling,
         user_language: str,
     ) -> ProactiveTaskResult:
         """
-        Generate content for the selected interest.
+        Hand over the telling ``select_target`` prepared.
 
-        Uses InterestContentGenerator:
-        1. Brave Search and Perplexity, tried in random order (each needs the
-           person's own API key)
-        2. LLM reflection (fallback)
+        The message is already written (an abstention selected nothing). What is
+        added here is deterministic: the links of the articles the message tells
+        (ADR-131: never model-written, so an address cannot be invented), and the
+        notification's title — the interest itself.
 
         Args:
             user_id: User UUID
-            target: Selected UserInterest
+            target: The telling prepared for this pass
             user_language: User's language code
 
         Returns:
-            ProactiveTaskResult with generated content
+            ProactiveTaskResult carrying the message and what writing it cost
         """
-        try:
-            # Get user's personality instruction for content presentation
-            personality_instruction = await self._get_user_personality(user_id)
-
-            recent_embeddings = await self._get_recent_notification_embeddings(
-                user_id=user_id,
-                interest_id=target.id,
-            )
-
-            context = ContentGenerationContext(
-                interest_id=str(target.id),
-                topic=target.topic,
-                category=target.category,
-                user_id=str(user_id),
-                user_language=user_language,
-                personality_instruction=personality_instruction,
-                recent_notification_embeddings=recent_embeddings,
-                locality=await _resolve_user_locality(user_id),
-            )
-
-            generator = self._get_content_generator()
-            generation_result = await generator.generate(context)
-
-            if not generation_result.success:
-                logger.warning(
-                    "interest_task_content_generation_failed",
-                    user_id=str(user_id),
-                    interest_id=str(target.id),
-                    sources_tried=generation_result.sources_tried,
-                    error=generation_result.error,
-                )
-
-                return ProactiveTaskResult.failure(
-                    error=generation_result.error or "Content generation failed",
-                    source=ContentSource.CUSTOM,
-                )
-
-            content_result = generation_result.content_result
-            assert content_result is not None
-
-            (
-                presented_content,
-                presentation_tokens_in,
-                presentation_tokens_out,
-                presentation_cache,
-                presentation_write,
-                presentation_records,
-            ) = await self._present_content(
-                raw_content=content_result.content,
-                topic=target.topic,
-                category=target.category,
-                source=content_result.source,
-                citations=content_result.citations,
-                user_language=user_language,
-                personality_instruction=personality_instruction,
-                user_id=user_id,
-            )
-
-            # Deterministic source hyperlinks (ADR-131): appended after LLM
-            # presentation so URLs can never be hallucinated or malformed.
-            presented_content += build_sources_block(
-                citations=content_result.citations,
-                language=user_language,
-                max_links=settings.interest_sources_max_links,
-            )
-
-            content_source = self._map_source(content_result.source)
-
-            # Accumulate tokens from both phases: generation + presentation
-            total_tokens_in = content_result.tokens_in + presentation_tokens_in
-            total_tokens_out = content_result.tokens_out + presentation_tokens_out
-            total_cache = content_result.tokens_cache + presentation_cache
-            total_write = content_result.tokens_cache_write + presentation_write
-            records = content_result.billing_records + presentation_records
-
-            logger.info(
-                "interest_task_content_generated",
-                user_id=str(user_id),
-                interest_id=str(target.id),
-                source=content_result.source,
-                content_length=len(presented_content),
-                tokens_in=total_tokens_in,
-                tokens_out=total_tokens_out,
-            )
-
-            from src.core.llm_config_helper import get_llm_config_for_agent
-
-            effective_model = (
-                records[-1].model_name
-                if records
-                else get_llm_config_for_agent(settings, "interest_content").model
-            )
-
-            return ProactiveTaskResult(
-                success=True,
-                content=presented_content,
-                source=content_source,
-                target_id=str(target.id),
-                tokens_in=total_tokens_in,
-                tokens_out=total_tokens_out,
-                tokens_cache=total_cache,
-                tokens_cache_write=total_write,
-                billing_records=records,
-                model_name=effective_model,
-                metadata={
-                    "interest_topic": target.topic,
-                    "interest_category": target.category,
-                    "source": content_result.source,  # wikipedia, perplexity, or llm_reflection
-                    "citations": content_result.citations,
-                    "sources_tried": generation_result.sources_tried,
-                    # Token info for frontend display
-                    "tokens_in": total_tokens_in,
-                    "tokens_out": total_tokens_out,
-                    "model_name": effective_model,
-                },
-            )
-
-        except Exception as e:
-            logger.error(
-                "interest_task_generate_content_failed",
-                user_id=str(user_id),
-                interest_id=str(target.id),
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-
-            return ProactiveTaskResult.failure(
-                error=str(e),
-                source=ContentSource.CUSTOM,
-            )
-
-    async def _present_content(
-        self,
-        raw_content: str,
-        topic: str,
-        category: str,
-        source: str,
-        citations: list[str],
-        user_language: str,
-        personality_instruction: str | None = None,
-        user_id: UUID | None = None,
-    ) -> tuple[str, int, int, int, int, tuple[LLMBillingRecord, ...]]:
-        """
-        Format raw content for presentation using LLM.
-
-        Uses the interest_content_prompt for natural formatting.
-
-        Args:
-            raw_content: Raw content from source
-            topic: Interest topic
-            category: Interest category
-            source: Content source name
-            citations: Source citations
-            user_language: User's language
-            personality_instruction: Assistant personality for content styling
-            user_id: User UUID for psyche context injection
-
-        Returns:
-            Tuple of (formatted_content, tokens_in, tokens_out)
-        """
-
-        from src.domains.agents.prompts import load_prompt
-        from src.domains.personalities.constants import default_personality_prompt
-        from src.infrastructure.llm import get_llm
-        from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
-
-        try:
-            current_datetime = datetime.now(tz=UTC).strftime("%d/%m/%Y %H:%M")
-
-            # Resolve psyche context before template formatting
-            psyche_block = ""
-            user_model_block = ""
-            if user_id:
-                # Psyche injection is best-effort
-                with suppress(Exception):
-                    from src.domains.psyche.service import build_psyche_prompt_block
-
-                    psyche_block = await build_psyche_prompt_block(
-                        user_id=user_id, user_timezone=None
-                    )
-                # Journal portrait injection is best-effort
-                with suppress(Exception):
-                    from src.domains.journals.portrait_builder import (
-                        build_journal_user_model_block,
-                    )
-
-                    user_model_block = await build_journal_user_model_block(
-                        user_id=user_id, format="brief", flow="interest"
-                    )
-
-            prompt = load_prompt("interest_content_prompt").format(
-                personality_instruction=personality_instruction or default_personality_prompt(),
-                interest_topic=topic,
-                interest_category=category,
-                source_name=source,
-                raw_content=raw_content,
-                citations=", ".join(citations) if citations else "(none)",
-                user_language=get_language_name(user_language),
-                current_datetime=current_datetime,
-                psyche_context=psyche_block,
-            )
-            if user_model_block:
-                prompt = prompt + "\n\n" + user_model_block
-
-            llm = get_llm("interest_content")
-            model_name = model_name_of(llm) or "unknown"
-            started_at = time()
-            pricing_snapshot = capture_pricing_snapshot()
-            capture = TokenCaptureHandler(model_name)
-            from langchain_core.runnables import RunnableConfig
-
-            from src.infrastructure.proactive.tracking import (
-                ambient_run_id,
-                capture_spend_on_failure,
-            )
-
-            async with capture_spend_on_failure(
-                capture,
-                user_id=user_id,
-                task_type="interest",
-                target_id="interest_presentation",
-                model_name=model_name,
-                source="proactive",
-                run_id=ambient_run_id(),
-            ):
-                result = await invoke_with_instrumentation(
-                    llm=llm,
-                    llm_type="interest_content_presentation",
-                    messages=prompt,
-                    session_id=f"interest_present_{uuid.uuid4().hex[:8]}",
-                    user_id=str(user_id) if user_id is not None else "system",
-                    config=RunnableConfig(callbacks=[capture]),
-                )
-                capture.ensure_response_record(
-                    result, model_name=model_name, started_at=started_at, snapshot=pricing_snapshot
-                )
-                return (
-                    result.text.strip(),
-                    capture.tokens_in,
-                    capture.tokens_out,
-                    capture.tokens_cache,
-                    capture.tokens_cache_write,
-                    capture.get_billing_records(model_name),
-                )
-
-        except Exception as e:
-            logger.warning(
-                "interest_task_presentation_failed",
-                error=str(e),
-                fallback="raw_content",
-            )
-            return raw_content, 0, 0, 0, 0, ()
-
-    async def _get_recent_notification_embeddings(
-        self,
-        user_id: UUID,
-        interest_id: UUID,
-    ) -> list[list[float]]:
-        """
-        Get embeddings of recent notifications for deduplication.
-
-        Args:
-            user_id: User UUID
-            interest_id: Interest UUID
-
-        Returns:
-            List of embedding vectors
-        """
-        try:
-            async with get_db_context() as db:
-                notif_repo = InterestNotificationRepository(db)
-                lookback_days = getattr(settings, "interest_content_lookback_days", 30)
-                recent = await notif_repo.get_recent_for_interest(
-                    interest_id=interest_id,
-                    days=lookback_days,
-                )
-
-                embeddings = []
-                for notif in recent:
-                    if notif.content_embedding:
-                        embeddings.append(notif.content_embedding)
-
-                logger.info(
-                    "interest_dedup_embeddings_loaded",
-                    user_id=str(user_id),
-                    interest_id=str(interest_id),
-                    lookback_days=lookback_days,
-                    recent_notifications=len(recent),
-                    embeddings_count=len(embeddings),
-                )
-
-                return embeddings
-
-        except Exception as e:
-            logger.warning(
-                "interest_task_get_embeddings_failed",
-                user_id=str(user_id),
-                interest_id=str(interest_id),
-                error=str(e),
-            )
-            return []
+        interest, spend = target.interest, target.spend
+        content = target.message + build_sources_block(
+            citations=[story.url for story in target.stories],
+            language=user_language,
+            max_links=settings.interest_sources_max_links,
+        )
+        logger.info(
+            "interest_task_content_generated",
+            user_id=str(user_id),
+            interest_id=str(interest.id),
+            source=target.source,
+            content_length=len(content),
+            stories_told=len(target.stories),
+            tokens_in=spend.tokens_in,
+            tokens_out=spend.tokens_out,
+        )
+        return ProactiveTaskResult(
+            success=True,
+            content=content,
+            source=target.source,
+            target_id=str(interest.id),
+            tokens_in=spend.tokens_in,
+            tokens_out=spend.tokens_out,
+            tokens_cache=spend.tokens_cache,
+            tokens_cache_write=spend.tokens_cache_write,
+            billing_records=spend.billing_records,
+            model_name=spend.model_name,
+            title=plain_text(interest.topic, settings.interest_push_title_max_chars),
+            metadata={
+                "interest_topic": interest.topic,
+                "interest_category": interest.category,
+                "source": target.source,
+                "citations": [story.url for story in target.stories],
+                # Token info for frontend display
+                "tokens_in": spend.tokens_in,
+                "tokens_out": spend.tokens_out,
+                "model_name": spend.model_name,
+            },
+        )
 
     async def _get_user_personality(self, user_id: UUID) -> str | None:
         """
@@ -623,16 +511,6 @@ class InterestProactiveTask:
             )
             return None
 
-    def _map_source(self, source_name: str) -> ContentSource:
-        """Map source name string to ContentSource enum."""
-        mapping = {
-            "wikipedia": ContentSource.WIKIPEDIA,
-            "perplexity": ContentSource.PERPLEXITY,
-            "brave": ContentSource.BRAVE,
-            "llm_reflection": ContentSource.LLM_REFLECTION,
-        }
-        return mapping.get(source_name, ContentSource.CUSTOM)
-
     async def on_feedback(
         self,
         user_id: UUID,
@@ -642,9 +520,10 @@ class InterestProactiveTask:
         """
         Handle user feedback on the notification.
 
-        Updates interest weights based on feedback:
-        - thumbs_up: +2 positive_signals
-        - thumbs_down: +2 negative_signals
+        The verdict goes through the one policy (``feedback_policy``, ADR-407):
+        - thumbs_up: a positive sign in the bounded memory, and a sign of interest
+          the score's freshness reads (``last_thumbs_up_at``)
+        - thumbs_down: a negative sign in the bounded memory
         - block: status = BLOCKED
 
         Args:
@@ -692,7 +571,7 @@ class InterestProactiveTask:
     async def on_notification_sent(
         self,
         user_id: UUID,
-        target: UserInterest,
+        target: InterestTelling,
         result: ProactiveTaskResult,
     ) -> None:
         """
@@ -700,11 +579,12 @@ class InterestProactiveTask:
 
         Updates:
         - Interest last_notified_at
-        - Creates notification record for deduplication
+        - Creates the notification record, with the stories it told: no later
+          search tells them again (ADR-407)
 
         Args:
             user_id: User UUID
-            target: The interest that was notified
+            target: The telling that was delivered
             result: The content generation result
         """
         try:
@@ -712,23 +592,7 @@ class InterestProactiveTask:
                 interest_repo = InterestRepository(db)
                 notif_repo = InterestNotificationRepository(db)
 
-                content_hash = ""
-                content_embedding: list[float] | None = None
-
-                if result.content:
-                    content_hash = hashlib.sha256(result.content.encode("utf-8")).hexdigest()
-
-                    # Generate embedding for deduplication of future content
-                    from src.domains.interests.helpers import generate_interest_embedding
-
-                    content_embedding = await generate_interest_embedding(result.content)
-
-                    if content_embedding:
-                        logger.debug(
-                            "interest_content_embedding_generated",
-                            interest_id=str(target.id),
-                            embedding_dim=len(content_embedding),
-                        )
+                content_hash = hashlib.sha256((result.content or "").encode("utf-8")).hexdigest()
 
                 # The TOKEN-TRACKING run the runner injected into the result
                 # metadata before dispatch — the SAME value the archived card
@@ -749,8 +613,9 @@ class InterestProactiveTask:
                     result.metadata.get("run_id") or f"interest_{target.id}_{uuid.uuid4().hex[:8]}"
                 )
 
-                # Paid preparation precedes account -> interest -> notification locks.
-                # A delivered message retains its audit even if its target disappeared.
+                # Locks are taken account -> interest -> notification, as management
+                # takes them. A delivered message retains its audit even if its
+                # target disappeared.
                 await lock_interest_actor(db, user_id)
                 try:
                     interest = await get_managed_interest(db, user_id, target.id, lock=True)
@@ -764,7 +629,7 @@ class InterestProactiveTask:
                     run_id=run_id,
                     content_hash=content_hash,
                     source=result.source_name,
-                    content_embedding=content_embedding,
+                    story_keys=story_keys(target.stories),
                     # Kept, not merely hashed: the settings history shows the
                     # reader what they were interrupted with, which is what
                     # makes the frequency and source controls above it
@@ -792,9 +657,61 @@ class InterestProactiveTask:
 
     async def close(self) -> None:
         """Cleanup resources."""
-        if self._content_generator:
-            await self._content_generator.close()
-            self._content_generator = None
+        if self._finder:
+            await self._finder.close()
+            self._finder = None
+
+
+#: A draw that found no interest to tell now (every one resting): counted beside the
+#: tellings' outcomes, the commonest silence.
+_NOTHING_DRAWABLE: Final = "nothing_drawable"
+
+
+class _ReadOnce:
+    """Where the conversation stands, read when a first message is due, then kept for the pass."""
+
+    def __init__(self, read: ConversationReading) -> None:
+        """Hold the reading, not yet done.
+
+        Args:
+            read: What reads the person's last exchanges.
+        """
+        self._read = read
+        self._done = False
+        self._exchanges: tuple[Exchange, ...] | None = ()
+
+    async def __call__(self) -> tuple[Exchange, ...] | None:
+        """The last exchanges, read on the first call only."""
+        if not self._done:
+            self._exchanges = await self._read()
+            self._done = True
+        return self._exchanges
+
+
+async def _sends_per_day(db: AsyncSession, user_id: UUID) -> float:
+    """How many interest notifications a day this person asked for.
+
+    Args:
+        db: The selection's session.
+        user_id: User UUID.
+
+    Returns:
+        The middle of the person's two bounds (the pacing's own target), from the
+        instance defaults when the account cannot be read.
+    """
+    bounds = (
+        await db.execute(
+            select(User.interests_notify_min_per_day, User.interests_notify_max_per_day).where(
+                User.id == user_id
+            )
+        )
+    ).first()
+    low, high = (
+        (bounds[0], bounds[1])
+        if bounds is not None
+        else (INTEREST_NOTIFY_MIN_PER_DAY_DEFAULT, INTEREST_NOTIFY_MAX_PER_DAY_DEFAULT)
+    )
+    return daily_target(low, high)
 
 
 async def _resolve_user_locality(user_id: Any) -> str | None:

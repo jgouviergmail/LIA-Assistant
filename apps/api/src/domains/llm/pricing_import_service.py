@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from types import MappingProxyType
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +46,8 @@ _CAPABILITY_KEYS: tuple[str, ...] = (
     "supports_strict_mode",
     "supports_streaming",
     "supports_vision",
+    "supports_deferred_tools",
+    "max_tools",
     "supports_temperature",
     "supports_top_p",
     "supports_frequency_penalty",
@@ -87,6 +90,17 @@ _PRICING_KEYS: tuple[str, ...] = (
 #: The audio pair is one declaration (ADR-300): both cells emptied means
 #: « no audio rate », the shape the update schema reserves for it.
 _AUDIO_KEYS: tuple[str, str] = ("audio_input_unit_price", "audio_output_unit_price")
+
+# A field whose emptied cell means "clear it", and the flag the update schema
+# reserves for that intent: the cached price, the image rate, and the tool
+# ceiling, whose absence is "no known ceiling" (ADR-404).
+_CLEARED_WHEN_EMPTIED: Mapping[str, str] = MappingProxyType(
+    {
+        "cached_input_unit_price": "clear_cached_input_price",
+        "video_input_unit_price": "clear_video_price",
+        "max_tools": "clear_max_tools",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -261,21 +275,7 @@ def _build_update(
         else:
             payload["reasoning_enum_values"] = ladder
 
-    # An emptied cached price cannot travel as None — the service's change-set
-    # drops nulls — so the intent takes the shape the schema reserves for it.
-    if "cached_input_unit_price" in changed and values.get("cached_input_unit_price") is None:
-        payload["clear_cached_input_price"] = True
-
-    # Both audio cells emptied is the pair's clearing; one emptied alone
-    # travels as an absent value and the service refuses the half pair.
-    if any(key in changed for key in _AUDIO_KEYS) and all(
-        values.get(key) is None for key in _AUDIO_KEYS
-    ):
-        payload["clear_audio_prices"] = True
-
-    # An emptied image rate is its clearing, as for the cached price.
-    if "video_input_unit_price" in changed and values.get("video_input_unit_price") is None:
-        payload["clear_video_price"] = True
+    payload.update(_clearing_flags(changed, values))
 
     if change.slots_before != change.slots_after or (
         values.get("time_slots_mode") == "windows" and change.action is not ChangeAction.UNCHANGED
@@ -285,6 +285,34 @@ def _build_update(
     if not payload:
         return None
     return ModelPriceUpdate(**payload)
+
+
+def _clearing_flags(changed: set[str], values: Mapping[str, Any]) -> dict[str, bool]:
+    """The clearing intents the emptied cells of one model ask for.
+
+    An emptied cell cannot travel as None — the service's change-set drops nulls —
+    so each clearable field takes the flag the schema reserves for it
+    (``_CLEARED_WHEN_EMPTIED``). Both audio cells emptied is the pair's clearing;
+    one emptied alone travels as an absent value and the service refuses the
+    half pair.
+
+    Args:
+        changed: The fields the plan flagged for this model.
+        values: The row's parsed cells.
+
+    Returns:
+        Flag name → True, for every clearing the row asks for.
+    """
+    flags = {
+        flag: True
+        for field, flag in _CLEARED_WHEN_EMPTIED.items()
+        if field in changed and values.get(field) is None
+    }
+    if any(key in changed for key in _AUDIO_KEYS) and all(
+        values.get(key) is None for key in _AUDIO_KEYS
+    ):
+        flags["clear_audio_prices"] = True
+    return flags
 
 
 def _windows_payload(

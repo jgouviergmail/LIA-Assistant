@@ -105,10 +105,14 @@ def test_complete_edit_preview_and_safe_editor_hide_internal_comparison(language
     lines = render_application_preview(
         draft.model_dump(mode="json"), DRAFT_PREVIEW_LABELS[language], lambda value: value or ""
     )
+    # ADR-410: the wording read old then new, the moment that stays, the validity.
+    # The zone does not change, and is the reader's own: it is not repeated.
     assert len(lines) == 3
-    assert "Before content" in str(lines) and "After content" in str(lines)
-    assert "Europe/Paris" in str(lines) and instant.isoformat().replace("+00:00", "Z") in str(lines)
+    assert "Before content → After content" in str(lines)
+    assert "Europe/Paris" not in str(lines)
+    assert instant.isoformat().replace("+00:00", "Z") in str(lines)
     assert "Private original" not in str(lines) and "configuration_digest" not in str(lines)
+    assert "{" not in str(lines) and str(row.id) not in str(lines)
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Change content")
     assert "configuration_digest" not in str(prompt) and "requested_timezone" not in str(prompt)
     assert "expected" not in str(prompt) and "Private original" not in str(prompt)

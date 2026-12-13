@@ -142,9 +142,7 @@ async def test_memory_export_preserves_current_source_projection_and_never_uses_
                 assert payload["memories"][0]["context_biometric"] is None
             else:
                 assert "'=1+1" in body.decode("utf-8-sig")
-                assert (
-                    "purge_risk" not in body.decode() and "context_biometric" not in body.decode()
-                )
+                assert "fades_at" not in body.decode() and "context_biometric" not in body.decode()
         finally:
             await response._reader.close()
         status = await read_command_status(async_session, actor_id, draft.command_id, origin)

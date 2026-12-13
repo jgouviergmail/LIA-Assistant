@@ -68,6 +68,60 @@ class TestExtractPersistableWidgets:
         assert extract_persistable_widgets({}, max_bytes=65_536) == {}
 
 
+class TestAnMcpAppPastTheBudgetKeepsItsData:
+    """An MCP App's page is its server's resource: past the budget, the message keeps its
+    data and the page is read again from the server when the widget shows (owner request
+    2026-12-11: AllTrails' map is 1.9 MB, and it vanished from every reopened message)."""
+
+    def _mcp_app(self, html: str, **payload: Any) -> dict[str, Any]:
+        return _item(
+            "MCP_APP",
+            skill_name="alltrails",
+            html_content=html,
+            resource_uri="ui://widget/trails_search_map.html",
+            tool_result='{"trails": []}',
+            tool_result_meta={"pins": {}},
+            **payload,
+        )
+
+    def test_the_page_is_left_to_its_server_and_the_data_kept(self) -> None:
+        registry = {"mcp_app_map": self._mcp_app("x" * 5_000)}
+
+        kept = extract_persistable_widgets(registry, max_bytes=1_024)
+
+        payload = kept["mcp_app_map"]["payload"]
+        assert payload["html_content"] == ""
+        assert payload["html_deferred"] is True
+        assert payload["resource_uri"] == "ui://widget/trails_search_map.html"
+        assert payload["tool_result"] == '{"trails": []}'
+        assert payload["tool_result_meta"] == {"pins": {}}
+
+    def test_the_registry_being_archived_is_never_touched(self) -> None:
+        item = self._mcp_app("x" * 5_000)
+
+        extract_persistable_widgets({"mcp_app_map": item}, max_bytes=1_024)
+
+        assert item["payload"]["html_content"] == "x" * 5_000
+        assert "html_deferred" not in item["payload"]
+
+    def test_an_app_inside_the_budget_keeps_its_page(self) -> None:
+        kept = extract_persistable_widgets({"m": self._mcp_app("<html></html>")}, max_bytes=65_536)
+
+        assert kept["m"]["payload"]["html_content"] == "<html></html>"
+        assert "html_deferred" not in kept["m"]["payload"]
+
+    def test_data_still_past_the_budget_is_dropped_as_before(self) -> None:
+        registry = {"m": self._mcp_app("x" * 5_000, tool_result_content=[{"text": "y" * 5_000}])}
+
+        assert extract_persistable_widgets(registry, max_bytes=1_024) == {}
+
+    def test_an_app_with_no_resource_to_read_again_is_dropped(self) -> None:
+        item = self._mcp_app("x" * 5_000)
+        item["payload"]["resource_uri"] = ""
+
+        assert extract_persistable_widgets({"m": item}, max_bytes=1_024) == {}
+
+
 class TestWithPersistedWidgets:
     def test_attaches_the_widgets_under_the_metadata_key(self) -> None:
         widgets = {"skill_app_1": _item("SKILL_APP")}

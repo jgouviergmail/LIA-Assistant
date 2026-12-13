@@ -13,6 +13,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from src.domains.agents.services.jev_extraction_observer import ExtractionObservation
 from src.domains.feature_switches import registry as capabilities
 from src.domains.interests.services import extraction_service as module
+from tests.helpers.owner_identity import install_owner_identity
 
 pytestmark = pytest.mark.unit
 
@@ -25,6 +26,7 @@ class _FixedDatetime(datetime):
 
 @pytest.fixture
 def extraction(monkeypatch):
+    install_owner_identity(monkeypatch, module)
     """Exercise the real core/cache/render seam without external I/O or writes."""
     owner = str(uuid4())
     interest = SimpleNamespace(id=uuid4(), topic="escalade", category="sports")

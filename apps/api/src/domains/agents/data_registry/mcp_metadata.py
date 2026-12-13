@@ -5,6 +5,7 @@ from typing import NotRequired, TypedDict
 from urllib.parse import urlsplit
 
 from src.core.field_names import FIELD_DISPLAY_ONLY
+from src.domains.agents.data_registry.media import MediaSet, find_media, media_display
 from src.domains.agents.data_registry.models import RegistryItemType
 
 
@@ -42,20 +43,51 @@ def mcp_server_origin(value: object) -> str:
 def mcp_item_payload(
     item: Mapping[str, object], server_name: str, tool_name: str, server_url: str = ""
 ) -> dict[str, object]:
+    """One structured item of a result, its identity and its media held for display only.
+
+    Args:
+        item: One object of the server's list.
+        server_name: The server's display name.
+        tool_name: The tool called.
+        server_url: The server's address (only its public origin is kept).
+
+    Returns:
+        The registry payload; its display-only part names the source and the media.
+    """
     return {
         "server_name": server_name,
         "tool_name": tool_name,
         **item,
         "_mcp_structured": True,
-        FIELD_DISPLAY_ONLY: mcp_source_display(server_name, tool_name, server_url),
+        FIELD_DISPLAY_ONLY: mcp_source_display(
+            server_name, tool_name, server_url, media=find_media(item)
+        ),
     }
 
 
-def mcp_source_display(server_name: str, tool_name: str, server_url: str = "") -> dict[str, object]:
+def mcp_source_display(
+    server_name: str,
+    tool_name: str,
+    server_url: str = "",
+    *,
+    media: MediaSet | None = None,
+) -> dict[str, object]:
+    """The display-only fields of an MCP item: its source, and the media it names.
+
+    Args:
+        server_name: The server's display name.
+        tool_name: The tool called.
+        server_url: The server's address (only its public origin is kept).
+        media: The pictures and videos the result names, when any (owner request
+            2026-12-11); display-only, so no model reads them.
+
+    Returns:
+        The fields for ``RegistryItemMeta.display``.
+    """
     source: MCPSource = {"version": 1, "server_name": server_name, "tool_name": tool_name}
     if origin := mcp_server_origin(server_url):
         source["server_url"] = origin
-    return {"_mcp_source": source}
+    return {"_mcp_source": source, **(media_display(media) if media is not None else {})}
 
 
 def source_identity(value: object) -> MCPSource | None:

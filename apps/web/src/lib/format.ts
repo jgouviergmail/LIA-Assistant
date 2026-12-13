@@ -11,16 +11,26 @@ import { parsePhoneNumber, isValidPhoneNumber, CountryCode } from 'libphonenumbe
  *
  * @param value Number to format
  * @param locale Language code for formatting (default: 'fr')
+ * @param fractionDigits Decimals always written (`41,9`, `6,0`); omitted, the
+ *   number's own, up to three
  * @returns Formatted string (e.g., "1 234 567" for fr, "1,234,567" for en)
  *
  * @example
  * formatNumber(1234567) // "1 234 567" (French)
  * formatNumber(1234567, 'en') // "1,234,567" (English)
  * formatNumber(150) // "150"
+ * formatNumber(41.9, 'fr', 1) // "41,9"
  */
-export function formatNumber(value: number, locale: Language = fallbackLng): string {
+export function formatNumber(
+  value: number,
+  locale: Language = fallbackLng,
+  fractionDigits?: number
+): string {
   const formatted = new Intl.NumberFormat(getIntlLocale(locale), {
     useGrouping: true,
+    ...(fractionDigits === undefined
+      ? {}
+      : { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }),
   }).format(value);
   // Replace narrow no-break space (U+202F) and no-break space (U+00A0) with regular space
   // for consistent display across all environments
@@ -28,16 +38,21 @@ export function formatNumber(value: number, locale: Language = fallbackLng): str
 }
 
 /**
- * Format a share (0 to 1) as a whole percent in the app's language.
+ * Format a share (0 to 1) as a percent in the app's language, whole by default.
  *
  * @param share Share to format, 0.856 for 86 %
  * @param locale Language of the app
+ * @param fractionDigits The most decimals shown (0: a whole percent)
  * @returns Formatted string (e.g., "86 %" for fr, "86%" for en)
  */
-export function formatPercent(share: number, locale: Language = fallbackLng): string {
+export function formatPercent(
+  share: number,
+  locale: Language = fallbackLng,
+  fractionDigits = 0
+): string {
   const formatted = new Intl.NumberFormat(getIntlLocale(locale), {
     style: 'percent',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: fractionDigits,
   }).format(share);
   return formatted.replace(/[\u202F\u00A0]/g, ' ');
 }

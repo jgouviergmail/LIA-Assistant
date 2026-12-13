@@ -59,7 +59,7 @@ class TestUnifiedLedger:
             ) as hb_repo_cls,
             patch("src.domains.interests.repository.InterestRepository") as interest_repo_cls,
             patch(
-                "src.domains.interests.repository.InterestNotificationRepository"
+                "src.domains.interests.notification_repository.InterestNotificationRepository"
             ) as ledger_repo_cls,
         ):
             hb_repo_cls.return_value.create = AsyncMock()
@@ -80,9 +80,9 @@ class TestUnifiedLedger:
             assert kwargs["source"] == "heartbeat"
             assert kwargs["interest_id"] == interest.id
 
-    async def test_ledger_row_carries_content_embedding(self) -> None:
-        """Symmetry with the interest flow: heartbeat-served content must be
-        embeddable so future fetches dedupe against it (ADR-135)."""
+    async def test_ledger_row_remembers_the_stories_the_facts_came_from(self) -> None:
+        """Symmetry with the interest flow: what a heartbeat told is remembered by
+        its stories, so later searches leave them out (ADR-135, ADR-407)."""
         task = HeartbeatProactiveTask()
         interest = MagicMock()
         interest.id = uuid.uuid4()
@@ -95,12 +95,8 @@ class TestUnifiedLedger:
             ) as hb_repo_cls,
             patch("src.domains.interests.repository.InterestRepository") as interest_repo_cls,
             patch(
-                "src.domains.interests.repository.InterestNotificationRepository"
+                "src.domains.interests.notification_repository.InterestNotificationRepository"
             ) as ledger_repo_cls,
-            patch(
-                "src.domains.interests.helpers.generate_interest_embedding",
-                new=AsyncMock(return_value=[0.5, 0.6]),
-            ),
         ):
             hb_repo_cls.return_value.create = AsyncMock()
             interest_repo_cls.return_value.get_by_user_and_topic_ci = AsyncMock(
@@ -112,11 +108,12 @@ class TestUnifiedLedger:
             await task.on_notification_sent(
                 uuid.uuid4(),
                 MagicMock(context=MagicMock(sms=None)),
-                _result({"interest_topic": "Cinéma A24"}),
+                _result({"interest_topic": "Cinéma A24", "story_keys": ["k1", "k2"]}),
             )
 
             kwargs = ledger_repo_cls.return_value.create.await_args.kwargs
-            assert kwargs["content_embedding"] == [0.5, 0.6]
+            assert kwargs["story_keys"] == ["k1", "k2"]
+            assert "content_embedding" not in kwargs
 
     async def test_no_ledger_without_interest_topic(self) -> None:
         task = HeartbeatProactiveTask()
@@ -151,7 +148,7 @@ class TestUnifiedLedger:
             ) as hb_repo_cls,
             patch("src.domains.interests.repository.InterestRepository") as interest_repo_cls,
             patch(
-                "src.domains.interests.repository.InterestNotificationRepository"
+                "src.domains.interests.notification_repository.InterestNotificationRepository"
             ) as ledger_repo_cls,
         ):
             hb_repo_cls.return_value.create = AsyncMock()

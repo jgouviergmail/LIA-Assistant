@@ -276,12 +276,27 @@ async def test_environment_borrows_only_its_owners_cached_observation_without_lo
         ),
     )
     await write_section(service._cache_key(SECTION_WEATHER), cached, 1800)
-    result = await read_environment(owner)
-    assert result.timezone == "Asia/Tokyo" and result.weather is not None
-    assert result.weather.condition_code == "Rain"
-    assert result.server_time > 0
-    assert "PRIVATE_" not in result.model_dump_json()
-    assert (await read_environment(other)).weather is None
+    # The sun a read of the owner's place kept (ADR-294, 2026-12-11): the world's night
+    # falls at the sunset the companion's does.
+    from datetime import timedelta
+
+    from src.domains.connectors.companion_sun import companion_sun_key, publish_companion_sun
+    from src.infrastructure.cache.redis import get_redis_cache
+
+    sunrise = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
+    day = {"sunrise": int(sunrise.timestamp()), "sunset": int(sunrise.timestamp()) + 9 * 3600}
+    assert await publish_companion_sun(owner.id, [day]) is True
+    try:
+        result = await read_environment(owner)
+        assert result.timezone == "Asia/Tokyo" and result.weather is not None
+        assert result.weather.condition_code == "Rain"
+        assert [entry.sunrise for entry in result.sun] == [sunrise]
+        assert result.server_time > 0
+        assert "PRIVATE_" not in result.model_dump_json()
+        unrelated = await read_environment(other)
+        assert unrelated.weather is None and unrelated.sun == []
+    finally:
+        await (await get_redis_cache()).delete(companion_sun_key(owner.id))
 
 
 async def test_a_reverse_block_during_provider_work_discards_the_late_translation(

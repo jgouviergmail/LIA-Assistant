@@ -765,6 +765,72 @@ def _validate_weather_alert_vocabulary() -> None:
     assert_metric_specs_complete()
 
 
+def _validate_notification_events() -> None:
+    """Refuse to boot on a notification registry that leaves an event ungoverned (ADR-406).
+
+    The settings grid draws every event and the dispatcher maps every task type: an
+    event without a place, or a task type declared twice, is a notification whose
+    channels nobody decides.
+
+    Raises:
+        StartupCompletenessError: The registry is incomplete.
+    """
+    from src.domains.shared.notification_events import assert_notification_registry_completeness
+
+    assert_notification_registry_completeness()
+
+
+def _validate_managed_platforms() -> None:
+    """Refuse to boot on a managed platform of MCP servers with no declaration (ADR-413).
+
+    A platform's servers read its connector, its capability and its header from the
+    registry: an undeclared one would be a server nobody can authenticate.
+
+    Raises:
+        StartupCompletenessError: The registry is incomplete.
+    """
+    from src.domains.user_mcp.platforms import assert_platform_registry_completeness
+
+    assert_platform_registry_completeness()
+
+
+def _validate_heartbeat_delivery() -> None:
+    """Refuse to boot on a heartbeat source with no nature, or a nature with no title.
+
+    Here rather than left to the module's import alone: the first importer of the
+    heartbeat task is the scheduler step, whose handler logs a ``RuntimeError`` and
+    carries on — an incomplete registry would have stopped nothing (ADR-263).
+
+    Raises:
+        StartupCompletenessError: The registry is incomplete.
+    """
+    from src.domains.heartbeat.delivery import assert_delivery_registry_complete
+
+    assert_delivery_registry_complete()
+
+
+def _install_notification_grid() -> None:
+    """Offer the grid's door to the assistant's tools, and prove it (ADR-406).
+
+    ``notifications`` imports ``agents``, so the tools that read and switch the grid reach
+    it through ``domains/shared/notification_grid`` (F009). The step IMPORTS and INSTALLS
+    the owner's door explicitly (an already-imported module wires nothing, ADR-270), then
+    refuses to boot without it: a tool reporting a switch nobody wrote is the silence
+    ADR-303 forbids.
+
+    Raises:
+        StartupCompletenessError: The door is not installed.
+    """
+    from src.domains.notifications.assistant_grid import AssistantGridDoor
+    from src.domains.shared.notification_grid import (
+        assert_notification_grid_installed,
+        install_notification_grid,
+    )
+
+    install_notification_grid(AssistantGridDoor())
+    assert_notification_grid_installed()
+
+
 def _validate_media_registries() -> None:
     """Refuse to boot on an incomplete Media source or selection registry (ADR-085).
 
@@ -850,26 +916,6 @@ def _validate_image_clients() -> None:
         raise
 
 
-def _validate_react_context_placement() -> None:
-    """Refuse a provider that does not declare where a ReAct turn's context goes (ADR-308).
-
-    ADR-085 pattern: once the cross-turn cache is on, a provider added without
-    a declaration would silently take the fallback shape.
-
-    Raises:
-        RuntimeError: Naming each provider without a declaration.
-    """
-    try:
-        from src.domains.agents.nodes.react_turn_layout import (
-            assert_context_placement_completeness,
-        )
-
-        assert_context_placement_completeness()
-    except AssertionError as exc:
-        logger.error("react_context_placement_incomplete", error=str(exc), exc_info=True)
-        raise RuntimeError(f"ReAct context placement incomplete: {exc}") from exc
-
-
 def _validate_telegram_keyboard() -> None:
     """Refuse an HITL interaction type Telegram does not know how to answer (ADR-085).
 
@@ -918,7 +964,8 @@ def run_failfast_validations() -> None:
     summary, the Telegram HITL keyboard, the evidence-driven expansion
     entity types, the HITL classifier few-shot coverage, the semantic-issue
     clarification questions, the ReAct context placement of every provider
-    (ADR-308), the registry content-trust classification, the registry
+    (ADR-308), the failed-read verdict of every tool error code (ADR-336), the
+    registry content-trust classification, the registry
     result keys, the system-settings registry, the memory-category
     vocabulary, the diagnostics registries and the Redis key families
     (ADR-260). It then installs the seams other domains offer (the
@@ -975,41 +1022,12 @@ def run_failfast_validations() -> None:
         logger.error("tool_error_codes_invalid", error=str(exc), exc_info=True)
         raise
 
-    # Validate Draft Display Registry exhaustivity (ADR-085: fail-fast if a
-    # DraftType has been added without registering its display configuration).
-    try:
-        from src.domains.agents.drafts.display import assert_registry_completeness
+    # Validate the four registries keyed by DraftType — display, preview, summary
+    # and where an execution's result is read (ADR-085 pattern: fail-fast if a
+    # DraftType was added without one of them).
+    from src.infrastructure.startup.registry_drafts import validate_draft_registries
 
-        assert_registry_completeness()
-    except AssertionError as exc:
-        logger.error("draft_display_registry_incomplete", error=str(exc), exc_info=True)
-        raise RuntimeError(f"Draft display registry incomplete: {exc}") from exc
-
-    # Validate Draft Preview Renderer exhaustivity (ADR-085 pattern: fail-fast
-    # if a DraftType has been added without registering its detailed-preview
-    # renderer in the dispatch table).
-    try:
-        from src.domains.agents.drafts.preview_renderer import (
-            assert_preview_renderer_completeness,
-        )
-
-        assert_preview_renderer_completeness()
-    except AssertionError as exc:
-        logger.error("draft_preview_renderer_incomplete", error=str(exc), exc_info=True)
-        raise RuntimeError(f"Draft preview renderer registry incomplete: {exc}") from exc
-
-    # Validate Draft Summary Renderer exhaustivity (ADR-085 pattern: the
-    # cascade this replaced fell back to « Draft (tool_call) » for 9 of the 26
-    # types, in English, in every language — an omission nothing could detect).
-    try:
-        from src.domains.agents.drafts.summary_renderer import (
-            assert_summary_renderer_completeness,
-        )
-
-        assert_summary_renderer_completeness()
-    except AssertionError as exc:
-        logger.error("draft_summary_renderer_incomplete", error=str(exc), exc_info=True)
-        raise RuntimeError(f"Draft summary renderer registry incomplete: {exc}") from exc
+    validate_draft_registries()
 
     _validate_telegram_keyboard()
 
@@ -1052,17 +1070,22 @@ def run_failfast_validations() -> None:
         logger.error("semantic_issue_questions_incomplete", error=str(exc), exc_info=True)
         raise RuntimeError(f"Semantic issue clarification questions incomplete: {exc}") from exc
 
-    _validate_react_context_placement()
+    from src.infrastructure.startup.registry_react import validate_react_registries
+
+    validate_react_registries()
 
     # Validate registry content-trust classification (ADR-085 pattern: fail-fast
     # if a RegistryItemType has been added without declaring whether its payload
-    # can carry third-party free text — it would reach the LLM unmarked).
+    # can carry third-party free text — it would reach the LLM unmarked), and whose
+    # records it comes from — a link from the person's mail would be acted on unasked.
     try:
+        from src.domains.agents.data_registry.record_reach import assert_record_reach_completeness
         from src.domains.agents.data_registry.trust import (
             assert_trust_registry_completeness,
         )
 
         assert_trust_registry_completeness()
+        assert_record_reach_completeness()
     except AssertionError as exc:
         logger.error("registry_trust_classification_incomplete", error=str(exc), exc_info=True)
         raise RuntimeError(f"Registry trust classification incomplete: {exc}") from exc
@@ -1071,7 +1094,7 @@ def run_failfast_validations() -> None:
     # pattern: the readers fall back to `value.lower() + "s"`, which produced a
     # key contradicting the domain taxonomy and made a step output invisible).
     try:
-        from src.domains.agents.tools.output import assert_registry_key_completeness
+        from src.domains.agents.data_registry.card_keys import assert_registry_key_completeness
 
         assert_registry_key_completeness()
     except AssertionError as exc:
@@ -1101,6 +1124,10 @@ def run_failfast_validations() -> None:
     _validate_memory_category_vocabulary()
     _validate_diagnostics_registries()
     _validate_weather_alert_vocabulary()
+    _validate_notification_events()
+    _validate_managed_platforms()
+    _validate_heartbeat_delivery()
+    _install_notification_grid()
     _validate_media_registries()
     _validate_redis_key_families()
     _install_consultation_sink()

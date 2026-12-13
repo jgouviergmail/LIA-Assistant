@@ -100,7 +100,7 @@ inversions are tracked in section *Known conflicts* below.
 | `IMAGE_GENERATION_TOOL_TIMEOUT_SECONDS` | `image_generation_tool_timeout_seconds` | 180.0 s | 10.0–600.0 | `parallel_executor.py` | Floor for `generate_image` / `edit_image`. Raised 90→180 (ADR-160): measured on gpt-image-2, `medium 1024x1536` = 47.2 s, `high 1024x1536` = 138.3 s. |
 | `MAX_IMAGE_GENERATION_TOOL_TIMEOUT_SECONDS` | `max_image_generation_tool_timeout_seconds` | 300.0 s | 10.0–900.0 | `parallel_executor.py` | Hard ceiling for the image family — dedicated because the generic 120 s ceiling sat BELOW the measured 138.3 s, making `quality=high` unreachable at any floor value (ADR-160). |
 | `IMAGE_GENERATION_RESULT_DOWNLOAD_TIMEOUT_SECONDS` | `image_generation_result_download_timeout_seconds` | 60.0 s | 5.0–300.0 | `image_generation/providers/result_download.py` | Total deadline to download an image a vendor returned as a URL (Qwen, valid 24 h). The image is billed before the download starts, hence generous (ADR-305). |
-| `DEVOPS_CLAUDE_TOOL_TIMEOUT_SECONDS` | `devops_claude_tool_timeout_seconds` | 120.0 s | 30.0–900.0 | `parallel_executor.py:1610` | Was inline magic number `120.0` (`claude_server_task_tool`) |
+| `DEVOPS_CLAUDE_TOOL_TIMEOUT_SECONDS` | `devops_claude_tool_timeout_seconds` | 120.0 s | 30.0–900.0 | `orchestration/step_timeouts.py` + `tools/devops_tools.py` | One step of an operations tool (ADR-408): the inspection follows its run for that long, less a margin, then HANDS IT OVER — the run goes on, on the host, up to `DEVOPS_COMMAND_TIMEOUT`, and its answer is told in the discussion when it ends |
 | `MCP_REACT_STEP_TIMEOUT_SECONDS` | `mcp_react_step_timeout_seconds` | 300 s | 30–900 | `parallel_executor.py` + `smart_planner_service.py` | Floor for MCP iterative `*_task` steps (ReAct sub-agent loop). Raised 120→300 (ADR-100/D1): one diagram-generation LLM call alone ≈ 105 s. |
 | `MCP_REACT_STEP_MAX_TIMEOUT_SECONDS` | `mcp_react_step_max_timeout_seconds` | 600 s | 60–900 | `parallel_executor.py` | Hard ceiling for MCP iterative `*_task` steps — dedicated family so the generic 120 s ceiling no longer kills legitimate multi-iteration work (ADR-100/D1). |
 
@@ -179,8 +179,8 @@ the [World guide](WORLD_PROTOTYPE.md) explains reconnect and expiry behavior.
 | `SCHEDULED_ACTIONS_EXECUTION_TIMEOUT_SECONDS` | `scheduled_actions_execution_timeout_seconds` | 300 s | 30–1800 | `scheduled_action_executor.py` | One attempt of a routine, never below the model calls of one turn (`unattended_turn_seconds`, ADR-221) |
 | `WORKBOARD_RUN_TIMEOUT_SECONDS` | `workboard_run_timeout_seconds` | 600 s | 30–3600 | `workboard_runner.py` | One attempt of a ticket run, never below the model calls of one turn (`unattended_turn_seconds`, ADR-221) |
 | `SCHEDULED_ACTIONS_STALE_TIMEOUT_MINUTES` | `scheduled_actions_stale_timeout_minutes` | 10 min | 1–120 | `scheduled_action_executor.py:402` | Recovery threshold for stuck `executing` rows |
-| `DEVOPS_SSH_TIMEOUT` | `devops_ssh_timeout` | 30 s | 5–300 | `devops_ssh_service.py` | SSH connect timeout |
-| `DEVOPS_COMMAND_TIMEOUT` | `devops_command_timeout` | 300 s | 30–1800 | `devops_ssh_service.py` | Remote command exec timeout |
+| `DEVOPS_GATE_TIMEOUT_SECONDS` | `devops_gate_timeout_seconds` | 20.0 s | 5.0–120.0 | `infrastructure/devops/gate.py` | Reaching a host's operations gate, and a verb that gives one answer (ADR-408); a run is not bounded by it |
+| `DEVOPS_COMMAND_TIMEOUT` | `devops_command_timeout` | 300 s | 30–3600 | the host kit's runner (`infrastructure/claude-cli/host/lia_ops/runner.py`) | Wall clock of one Claude CLI run, enforced ON THE HOST: the CLI and everything it started are stopped when it is reached (ADR-408) |
 | `SKILLS_SCRIPT_TIMEOUT_SECONDS` | `skills_script_timeout_seconds` | 30 s | 5–120 | `skills/runner` | Skill script exec |
 
 ## 10. Locks / concurrency

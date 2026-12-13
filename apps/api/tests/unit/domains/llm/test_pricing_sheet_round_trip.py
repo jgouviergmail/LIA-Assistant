@@ -122,11 +122,12 @@ def test_the_schema_version_travels_and_matches() -> None:
 
     v3: the audio pair joined as two editable columns (ADR-300), which a v2
     file cannot carry; v4: the weekdays of a window; v5: a live model's image
-    rate (ADR-299 amendment 2026-12-04), an editable column a v4 file lacks.
+    rate (ADR-299 amendment 2026-12-04), an editable column a v4 file lacks;
+    v6: how many tools a model takes (ADR-404), two editable columns.
     """
     spec = build_pricing_workbook_spec()
 
-    assert spec.schema_version == SCHEMA_VERSION == 5
+    assert spec.schema_version == SCHEMA_VERSION == 6
 
 
 def test_the_days_of_a_window_survive_a_real_write_and_read() -> None:
@@ -207,3 +208,18 @@ def test_an_absent_audio_pair_comes_back_empty() -> None:
 
     assert values.get("audio_input_unit_price") in (None, "")
     assert values.get("audio_output_unit_price") in (None, "")
+
+
+def test_how_many_tools_a_model_takes_survives_a_real_write_and_read() -> None:
+    """ADR-404: a boolean and an integer cell, parsed back as the service reads them."""
+    values = _round_trip(_row(supports_deferred_tools=True, max_tools=128))
+
+    assert values["supports_deferred_tools"] is True
+    assert int(values["max_tools"]) == 128
+
+
+def test_an_absent_tool_ceiling_comes_back_empty() -> None:
+    values = _round_trip(_row(supports_deferred_tools=False, max_tools=None))
+
+    assert values["supports_deferred_tools"] is False
+    assert values.get("max_tools") in (None, "")

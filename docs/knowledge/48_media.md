@@ -14,7 +14,7 @@ The **TV** tab offers four modes on one row: **Live** (what is on now, with how 
 
 **🔎 To narrow it:** **Filters** opens the channels (**My favourites**: star a channel to keep it there), the genres (Film, Series, Documentary, News, Sport…) — **My genres**, the heart between the search and **Filters**, applies the ones you prefer in one press — and the moments of the day (Morning to Night). What is applied is shown under the bar, each filter taken away by a press, and **Show everything** clears them all. **Search** finds a programme by its words.
 
-**🕘 The hours:** a TV day runs from 6 a.m. to 6 a.m., as TV guides count it, so a film at 0:30 still belongs to the evening before. Hours are those of the guide's country; when it is not your own time zone, the page says whose time it shows.
+**🕘 The hours:** a TV day runs from 6 a.m. to 6 a.m., as TV guides count it, so a film at 0:30 still belongs to the evening before. Hours are those of the guide's country; when it is not your own time zone, the page says whose time it shows. « Today », « tomorrow » and « tonight » follow your calendar, in chat as on the page: at 2 a.m., « tomorrow » is the next day on your calendar and « tonight » the evening ahead, while **Live** still shows what is on now.
 
 **📺 A programme:** open it to read it whole — its channel, day and hours, its picture, its description, who directed it, its cast, who presents it, its guests, who produced it — and, for a film, its rating and a link to its page and trailer on TMDB.
 

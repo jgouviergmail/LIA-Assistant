@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -20,6 +21,7 @@ from src.core.conversation_target import ConversationKind
 from src.core.dependencies import get_db
 from src.core.i18n_api_messages import APIMessages
 from src.core.session_dependencies import get_current_active_session
+from src.domains.conversations.exchange_history_models import ExchangeAuthor, ExchangeRecord
 from src.domains.conversations.models import Conversation, ConversationMessage
 from src.domains.conversations.router import router
 from src.domains.users.models import User
@@ -96,6 +98,42 @@ async def test_the_field_finds_words_in_every_discussion_newest_first(
     assert body["results"][-1]["conversation_title"] is None
 
 
+async def test_what_the_history_kept_of_a_deleted_discussion_is_answered_as_kept(
+    client: httpx.AsyncClient,
+    discussions: dict[str, Conversation],
+    async_session: AsyncSession,
+    test_user: User,
+) -> None:
+    # Said in a discussion deleted since: no message row, no discussion row — the
+    # exchange history alone holds the words (ADR-417).
+    async_session.add(
+        ExchangeRecord(
+            user_id=test_user.id,
+            message_id=uuid4(),
+            conversation_id=uuid4(),
+            author=ExchangeAuthor.LIA,
+            words="Le devis du peintre est signé",
+            written_at=_T0 + timedelta(minutes=10),
+        )
+    )
+    await async_session.commit()
+
+    response = await client.get("/conversations/me/search", params={"q": "devis"})
+
+    assert response.status_code == 200, response.text
+    kept, *shown = response.json()["results"]
+    assert (kept["content"], kept["role"]) == ("Le devis du peintre est signé", "assistant")
+    assert kept["in_discussion"] is False
+    assert (
+        kept["conversation_kind"],
+        kept["conversation_title"],
+        kept["conversation_revision"],
+    ) == (None, None, None)
+    # What the chat still shows says so, with the discussion it would open.
+    assert [row["in_discussion"] for row in shown] == [True, True, True]
+    assert all(row["conversation_revision"] is not None for row in shown)
+
+
 async def test_the_next_page_resumes_where_the_cursor_says(
     client: httpx.AsyncClient, discussions: dict[str, Conversation]
 ) -> None:
@@ -133,6 +171,17 @@ async def test_a_term_shorter_than_the_history_search_s_is_refused(
 ) -> None:
     response = await client.get(
         "/conversations/me/search", params={"q": "d" * (CONVERSATION_SEARCH_MIN_LENGTH - 1)}
+    )
+
+    assert response.status_code == 422
+
+
+async def test_a_term_made_of_blanks_is_refused_never_an_error_of_the_server(
+    client: httpx.AsyncClient, discussions: dict[str, Conversation]
+) -> None:
+    """Long enough, and still no word: it would match every message."""
+    response = await client.get(
+        "/conversations/me/search", params={"q": " " * CONVERSATION_SEARCH_MIN_LENGTH}
     )
 
     assert response.status_code == 422

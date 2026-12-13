@@ -37,6 +37,10 @@ BEST_EFFORT: dict[tuple[str, str], str] = {
         "The minutes live in the meeting row the moment it is ready; the notice is a "
         "convenience, and nothing records it as delivered."
     ),
+    ("domains/user_mcp/contract_notices.py", "deliver_notices"): (
+        "A notice that a third party changed its tools; the new catalogue is already "
+        "written and shown on the settings page, and nothing records the notice as delivered."
+    ),
     ("domains/peers/notifications.py", "dispatch_peer_events"): (
         "A notice of a connection event; the event itself is the connection's state, "
         "and one recipient's failure must not stop the others."

@@ -130,6 +130,8 @@ def ctx(monkeypatch: pytest.MonkeyPatch) -> Iterator[UserMCPToolsContext]:
         domain_description="Personal notes",
         auth_type="none",
         react_expand_iterative=None,
+        # The person's own server (ADR-413): no platform manages it.
+        managed_by=None,
     )
     entry = SimpleNamespace(tools=SERVER_TOOLS, catalogue_fingerprint="fp-1", from_snapshot=False)
     built = UserMCPToolsContext()
@@ -228,6 +230,7 @@ class TestTheSubLoopReadsOneLine:
 
         answers = {m.tool_call_id: m for m in result.messages if isinstance(m, ToolMessage)}
         assert answers["c1"].content == _lines()["pending_approval"]
+        assert [answers[call].status for call in ("c1", "c2", "c3")] == ["success"] * 3
         assert SENT == [("archive_note", {"note_id": "n3"}), ("archive_note", {"note_id": "n4"})]
         drafts, awaiting, performed = mcp_react_tools._journal(tools)
         assert [draft["tool_name"] for draft in drafts] == [_full_name(ctx, "delete_note")]
@@ -246,6 +249,42 @@ class TestTheSubLoopReadsOneLine:
         assert sorted(d["draft_content"]["tool_args"]["note_id"] for d in pending) == ["n1", "n2"]
         assert len({d["draft_id"] for d in pending}) == 2, "two questions, two identities"
         assert SENT == []
+
+
+async def _refusing(self: UserMCPToolAdapter, **kwargs: Any) -> UnifiedToolOutput:
+    SENT.append((self.mcp_tool_name, dict(kwargs)))
+    return UnifiedToolOutput.failure(message="The note is locked.", error_code="EXTERNAL_API_ERROR")
+
+
+async def _raising(self: UserMCPToolAdapter, **kwargs: Any) -> UnifiedToolOutput:
+    SENT.append((self.mcp_tool_name, dict(kwargs)))
+    raise ConnectionError("server unreachable")
+
+
+class TestAFailureReachesTheSubLoopAsAnError:
+    """R7, ADR-303: the sub-loop's model reads a server's failure as the main loop does."""
+
+    @pytest.mark.parametrize("server", [_refusing, _raising])
+    async def test_a_failed_call_is_marked_an_error(
+        self, ctx: UserMCPToolsContext, server: Any
+    ) -> None:
+        tools = mcp_react_tools._get_user_mcp_server_tools_for_react(PREFIX)
+        runner = react_runner.ReactSubAgentRunner("mcp_react_agent", "mcp_react_agent_prompt")
+        with (
+            patch.object(UserMCPToolAdapter, "_call_server", new=server),
+            _scripted(_calls(("archive_note", "n3", "c1")), AIMessage(content="Not archived.")),
+        ):
+            result = await runner.run(
+                task="Archive note n3",
+                tools=tools,
+                prompt_vars={"server_name": "notes", "auth_context": ""},
+                thread_prefix="test",
+                recursion_limit=30,
+            )
+
+        answers = {m.tool_call_id: m for m in result.messages if isinstance(m, ToolMessage)}
+        assert SENT == [("archive_note", {"note_id": "n3"})]
+        assert answers["c1"].status == "error"
 
 
 class TestTheTaskHandsUpEveryDraftAndTheRecord:

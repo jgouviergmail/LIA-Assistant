@@ -24,6 +24,8 @@ from pydantic_settings import BaseSettings
 
 from src.core.application_tools import APPLICATION_COMMAND_TTL_SECONDS
 from src.core.constants import (
+    ACT_AUTHORIZATIONS_ENABLED_DEFAULT,
+    ACT_MESSAGE_WAIVER_ENABLED_DEFAULT,
     AGENT_EFFECT_CLAIMED_ORPHAN_STALENESS_SECONDS_DEFAULT,
     AGENT_EFFECT_EXPORT_BATCH_ROWS_DEFAULT,
     AGENT_EFFECT_LABEL_VALUE_MAX_CHARS_DEFAULT,
@@ -36,6 +38,7 @@ from src.core.constants import (
     BRIEFING_GREETING_PROMPT_VERSION_DEFAULT,
     BRIEFING_SYNTHESIS_PROMPT_VERSION_DEFAULT,
     BROWSER_TOOL_TIMEOUT_SECONDS,
+    CHAT_REPLY_QUOTE_MAX_TOKENS_DEFAULT,
     COMPACTION_CHUNK_MAX_TOKENS_DEFAULT,
     COMPACTION_ENABLED_DEFAULT,
     COMPACTION_GLOBAL_TIMEOUT_SECONDS_DEFAULT,
@@ -60,6 +63,11 @@ from src.core.constants import (
     DEFAULT_TOOL_TIMEOUT_SECONDS,
     EFFECT_ACTIVITY_MAX_ACTIONS_DEFAULT,
     EFFECT_ACTIVITY_WINDOW_DAYS_DEFAULT,
+    EXCHANGE_RECALL_ANSWER_MAX_CHARS_DEFAULT,
+    EXCHANGE_RECALL_MAX_EXCHANGES_DEFAULT,
+    EXCHANGE_RECALL_MIN_SCORE_DEFAULT,
+    EXCHANGE_RECALL_SAME_REQUEST_SCORE_DEFAULT,
+    EXCHANGE_RECALL_SCAN_MAX_MESSAGES_DEFAULT,
     EXECUTION_TRACE_PERSIST_MAX_STEPS_DEFAULT,
     EXPRESSIVITY_ENABLED_DEFAULT,
     EXTRACTION_MAX_DELETES_PER_RUN_DEFAULT,
@@ -84,6 +92,8 @@ from src.core.constants import (
     HEARTBEAT_INTEREST_SAMPLE_SIZE_DEFAULT,
     HEARTBEAT_NOTIFICATION_BATCH_SIZE_DEFAULT,
     HEARTBEAT_NOTIFICATION_INTERVAL_MINUTES_DEFAULT,
+    HEARTBEAT_OPENING_EXCHANGE_CHARS_DEFAULT,
+    HEARTBEAT_OPENING_EXCHANGES_DEFAULT,
     HEARTBEAT_RECENT_WINDOW_COUNT_DEFAULT,
     HEARTBEAT_RECENT_WINDOW_DAYS_DEFAULT,
     HEARTBEAT_WEATHER_RAIN_THRESHOLD_HIGH_DEFAULT,
@@ -104,34 +114,45 @@ from src.core.constants import (
     INSUFFICIENT_CONTENT_MIN_CHARS_THRESHOLD_DEFAULT,
     INTEREST_ACTIVITY_COOLDOWN_MINUTES_DEFAULT,
     INTEREST_CONTENT_LOOKBACK_DAYS_DEFAULT,
-    INTEREST_CONTENT_SIMILARITY_THRESHOLD_DEFAULT,
     INTEREST_DECAY_RATE_PER_DAY_DEFAULT,
     INTEREST_DEDUP_SCAN_LIMIT_DEFAULT,
     INTEREST_DEDUP_SEARCH_LIMIT_DEFAULT,
     INTEREST_DEDUP_SIMILARITY_THRESHOLD_DEFAULT,
     INTEREST_DELETION_THRESHOLD_DAYS_DEFAULT,
     INTEREST_DORMANT_THRESHOLD_DAYS_DEFAULT,
+    INTEREST_DRAWS_PER_TICK_DEFAULT,
     INTEREST_EMBEDDING_DIMENSIONS_DEFAULT,
     INTEREST_EMBEDDING_MODEL_DEFAULT,
+    INTEREST_EVIDENCE_CAP_DEFAULT,
+    INTEREST_EVIDENCE_CAP_MIN,
     INTEREST_EXTRACTION_MIN_CONFIDENCE_DEFAULT,
     INTEREST_GLOBAL_COOLDOWN_HOURS_DEFAULT,
     INTEREST_INTRA_SUBJECT_RARITY_GAMMA_DEFAULT,
     INTEREST_MERGE_SIMILARITY_THRESHOLD_DEFAULT,
+    INTEREST_MESSAGE_TARGET_WORDS_DEFAULT,
     INTEREST_NOTIFICATION_BATCH_SIZE_DEFAULT,
     INTEREST_NOTIFY_INTERVAL_MINUTES_DEFAULT,
+    INTEREST_OPENING_EXCHANGE_CHARS_DEFAULT,
+    INTEREST_OPENING_EXCHANGES_DEFAULT,
     INTEREST_PER_TOPIC_COOLDOWN_HOURS_DEFAULT,
     INTEREST_PRIOR_ALPHA_DEFAULT,
     INTEREST_PRIOR_BETA_DEFAULT,
+    INTEREST_PUSH_TITLE_MAX_CHARS_DEFAULT,
     INTEREST_RARITY_LOOKBACK_DAYS_DEFAULT,
+    INTEREST_RECENT_TELLINGS_SHOWN_DEFAULT,
+    INTEREST_RETURN_COOLDOWN_FRACTION_DEFAULT,
+    INTEREST_SCORE_HEAT_EXPONENT_DEFAULT,
     INTEREST_SELECTION_MODE_DEFAULT,
     INTEREST_SOURCES_MAX_LINKS_DEFAULT,
-    INTEREST_SUBJECT_COOLDOWN_HOURS_DEFAULT,
+    INTEREST_STORIES_PER_TELLING_DEFAULT,
+    INTEREST_STORY_MAX_AGE_DAYS_DEFAULT,
+    INTEREST_STORY_SEARCH_COUNT_DEFAULT,
     INTEREST_SUBJECT_MAX_LENGTH_DEFAULT,
     INTEREST_SUBJECT_RARITY_GAMMA_DEFAULT,
     INTEREST_SUBJECT_RECLUSTER_BATCH_SIZE_DEFAULT,
     INTEREST_SUBJECT_RECLUSTER_FULL_HOUR_DEFAULT,
     INTEREST_SUBJECT_RECLUSTER_INTERVAL_MINUTES_DEFAULT,
-    INTEREST_SUBJECT_WEIGHT_BETA_DEFAULT,
+    INTEREST_SUBJECT_SIZE_EXPONENT_DEFAULT,
     INTEREST_TOP_PERCENT_DEFAULT,
     LAST_KNOWN_LOCATION_MIN_DISTANCE_KM_DEFAULT,
     LAST_KNOWN_LOCATION_TTL_HOURS_DEFAULT,
@@ -163,6 +184,7 @@ from src.core.constants import (
     MEMORY_CONTENT_MAX_CHARS_DEFAULT,
     MEMORY_DEDUP_MIN_SCORE_DEFAULT,
     MEMORY_DEDUP_SEARCH_LIMIT_DEFAULT,
+    MEMORY_DIRECTIVES_MAX_CHARS_DEFAULT,
     MEMORY_EMBEDDING_DIMENSIONS_DEFAULT,
     MEMORY_EMBEDDING_MODEL_DEFAULT,
     MEMORY_EXTRACTION_MESSAGE_MAX_CHARS_DEFAULT,
@@ -170,16 +192,7 @@ from src.core.constants import (
     MEMORY_IMPORT_MAX_MEMORIES_DEFAULT,
     MEMORY_INVALIDATED_RETENTION_DAYS_DEFAULT,
     MEMORY_MAX_RESULTS_DEFAULT,
-    MEMORY_MIN_AGE_FOR_CLEANUP_DAYS_DEFAULT,
     MEMORY_MIN_SEARCH_SCORE_DEFAULT,
-    MEMORY_PURGE_AT_RISK_MARGIN_DEFAULT,
-    MEMORY_PURGE_THRESHOLD_DEFAULT,
-    MEMORY_RECENCY_DECAY_DAYS_DEFAULT,
-    MEMORY_RELEVANCE_THRESHOLD_DEFAULT,
-    MEMORY_RETENTION_WEIGHT_IMPORTANCE_DEFAULT,
-    MEMORY_RETENTION_WEIGHT_RECENCY_DEFAULT,
-    MEMORY_USAGE_PENALTY_AGE_DAYS_DEFAULT,
-    MEMORY_USAGE_PENALTY_FACTOR_DEFAULT,
     MODEL_CALL_RUN_LIMIT_DEFAULT,
     MODEL_CALL_THREAD_LIMIT_DEFAULT,
     PLAN_PATTERN_LOCAL_CACHE_TTL_S_DEFAULT,
@@ -225,6 +238,7 @@ from src.core.constants import (
     REACT_RECOVERY_PASSES_MAX_DEFAULT,
     REACT_REPEATED_CALL_BLOCK_THRESHOLD_DEFAULT,
     REACT_REPEATED_CALL_TERMINAL_THRESHOLD_DEFAULT,
+    REACT_RUNNER_CONTEXT_CLOSING_FRACTION_DEFAULT,
     REACT_TOOL_BUDGET_SECONDS_DEFAULT,
     REACT_TOOL_RESULT_MAX_TOKENS_DEFAULT,
     REACT_TOOL_RESULT_WINDOW_FRACTION_DEFAULT,
@@ -294,6 +308,8 @@ from src.core.constants import (
     V3_TOOL_SELECTOR_HYBRID_ALPHA_DEFAULT,
     V3_TOOL_SELECTOR_HYBRID_MODE_DEFAULT,
     V3_TOOL_SOFTMAX_TEMPERATURE,
+    WEB_FETCH_RATE_LIMIT_CALLS_DEFAULT,
+    WEB_FETCH_RATE_LIMIT_WINDOW_SECONDS_DEFAULT,
     WEB_FETCH_TIMEOUT_SECONDS,
     WEB_RESEARCH_TOOL_TIMEOUT_SECONDS_DEFAULT,
     WIDGET_PERSIST_MAX_BYTES_DEFAULT,
@@ -850,6 +866,17 @@ class AgentsSettings(BaseSettings):
             "infrastructure/mcp/confirmation.py alone, when a task manifest is built."
         ),
     )
+    chat_reply_quote_max_tokens: int = Field(
+        default=CHAT_REPLY_QUOTE_MAX_TOKENS_DEFAULT,
+        ge=200,
+        le=20_000,
+        description=(
+            "Ceiling, in tokens, of the message a person replies to (the chat's Reply), "
+            "as the model reads it after the person's words: whole below it, its beginning "
+            "past it with the cut said in the frame (ADR-381 amendment 2026-12-11). Read "
+            "by domains/agents/services/reply_context_service.py alone."
+        ),
+    )
     react_tool_result_max_tokens: int = Field(
         default=REACT_TOOL_RESULT_MAX_TOKENS_DEFAULT,
         ge=1_000,
@@ -866,8 +893,19 @@ class AgentsSettings(BaseSettings):
         le=0.5,
         description=(
             "Fraction of the reading slot's context window one tool result may occupy "
-            "(react_agent for the loop, response for the pipeline's tool data section); "
-            "the effective budget is min(ceiling, window × fraction) (ADR-286, ADR-347)."
+            "(react_agent for the loop, response for the pipeline's tool data section, "
+            "browser_agent for one page view); the effective budget is "
+            "min(ceiling, window × fraction) (ADR-286, ADR-347, ADR-059)."
+        ),
+    )
+    react_runner_context_closing_fraction: float = Field(
+        default=REACT_RUNNER_CONTEXT_CLOSING_FRACTION_DEFAULT,
+        ge=0.3,
+        le=0.95,
+        description=(
+            "A sub-agent loop (browser, MCP...) closes on its answer once its next call "
+            "(system prompt, tool schemas, history and one more round) would pass this "
+            "share of its model's context window, instead of a provider refusing the call."
         ),
     )
     react_cross_turn_cache_enabled: bool = Field(
@@ -1462,6 +1500,26 @@ class AgentsSettings(BaseSettings):
     )
 
     # ========================================================================
+    # Act authority (ADR-418): the person's grants answer a card in their place
+    # ========================================================================
+    act_authorizations_enabled: bool = Field(
+        default=ACT_AUTHORIZATIONS_ENABLED_DEFAULT,
+        description=(
+            "Whether a person's grant (« stop asking before this act toward this target ») "
+            "answers a confirmation card in their place. Off: every card asks, the grants "
+            "stay listed and revocable, and no new one is offered or accepted."
+        ),
+    )
+    act_message_waiver_enabled: bool = Field(
+        default=ACT_MESSAGE_WAIVER_ENABLED_DEFAULT,
+        description=(
+            "Whether the person's own message may dispense one act from its card (C4): a "
+            "model reads only that message, every target must be named in it. Off, or with "
+            "ACT_AUTHORIZATIONS_ENABLED off: the card asks."
+        ),
+    )
+
+    # ========================================================================
     # HITL Conversational Classifier Configuration
     # ========================================================================
     hitl_classifier_confidence_threshold: float = Field(
@@ -1710,7 +1768,9 @@ class AgentsSettings(BaseSettings):
         ge=1,
         le=50,
         description=(
-            "Maximum memories to retrieve per semantic search. "
+            "Maximum memories to retrieve per semantic search: the one on the message, "
+            "and the one on each person the turn designates (a relation or a resolved "
+            "name), whose memories join the profile. "
             "Higher values provide more context but increase token usage."
         ),
     )
@@ -1752,6 +1812,65 @@ class AgentsSettings(BaseSettings):
             "Minimum similarity score for memory retrieval (0.0-1.0). "
             "Higher values = stricter matching, fewer but more relevant memories. "
             "Default 0.5 balances precision and recall for conversational memory."
+        ),
+    )
+    memory_directives_max_chars: int = Field(
+        default=MEMORY_DIRECTIVES_MAX_CHARS_DEFAULT,
+        ge=500,
+        le=100000,
+        description=(
+            "Most characters the directives a person dictated (procedural memories) may "
+            "total to be read whole at every turn (ADR-415). Past it they are chosen by "
+            "the semantic search like any memory, and the memory screen says so."
+        ),
+    )
+    exchange_recall_max_exchanges: int = Field(
+        default=EXCHANGE_RECALL_MAX_EXCHANGES_DEFAULT,
+        ge=0,
+        le=10,
+        description=(
+            "Most earlier exchanges of the person's history that enter a turn because "
+            "they resemble their message, each with its author and its date (ADR-417). "
+            "0 switches the recall off for the instance."
+        ),
+    )
+    exchange_recall_min_score: float = Field(
+        default=EXCHANGE_RECALL_MIN_SCORE_DEFAULT,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Minimum similarity (0.0-1.0) between the person's message and an earlier "
+            "one for that exchange to be recalled: two vectors computed the same way, a "
+            "scale of its own, measured (ADR-417)."
+        ),
+    )
+    exchange_recall_same_request_score: float = Field(
+        default=EXCHANGE_RECALL_SAME_REQUEST_SCORE_DEFAULT,
+        ge=0.0,
+        le=1.01,
+        description=(
+            "Similarity (0.0-1.0) from which an earlier message is the same request "
+            "issued again — a routine asked once more — and is NOT recalled: it wants a "
+            "fresh answer, not the one it got (ADR-417). Above 1.0 nothing is left out."
+        ),
+    )
+    exchange_recall_answer_max_chars: int = Field(
+        default=EXCHANGE_RECALL_ANSWER_MAX_CHARS_DEFAULT,
+        ge=100,
+        le=20000,
+        description=(
+            "Most characters of LIA's answer a recalled exchange keeps; a cut ends on an "
+            "ellipsis (ADR-417)."
+        ),
+    )
+    exchange_recall_scan_max_messages: int = Field(
+        default=EXCHANGE_RECALL_SCAN_MAX_MESSAGES_DEFAULT,
+        ge=100,
+        le=200000,
+        description=(
+            "How many of an account's most recent messages a recall ranks. A vector is read "
+            "whole to be compared: this bounds a turn's read as a history grows; older "
+            "messages are still found by the search (ADR-417)."
         ),
     )
     memory_dedup_search_limit: int = Field(
@@ -1814,74 +1933,20 @@ class AgentsSettings(BaseSettings):
     )
 
     # ========================================================================
-    # Long-Term Memory - Purge Configuration (Phase 6)
+    # Long-Term Memory - Nightly cleanup (ADR-415)
     # ========================================================================
-    # Controls automatic cleanup of old, unused memories.
-    # Retention score = weight_importance * importance + weight_recency * recency_factor
-    # with a negative penalty multiplier when usage_count == 0 past a grace period.
-    memory_min_age_for_cleanup_days: int = Field(
-        default=MEMORY_MIN_AGE_FOR_CLEANUP_DAYS_DEFAULT,
-        ge=1,
-        le=365,
-        description=(
-            "Grace period (in days) before a memory becomes eligible for purge evaluation. "
-            "Memories younger than this are never purged. Default: 7 days."
-        ),
-    )
+    # A passing fact fades once nothing recalled it for ITS owner's count of days
+    # (users.memory_passing_retention_days, each person's own setting: no instance
+    # value decides it). The instance sets when the job runs and how long the trail
+    # keeps what left the active set.
     memory_invalidated_retention_days: int = Field(
         default=MEMORY_INVALIDATED_RETENTION_DAYS_DEFAULT,
         ge=7,
         le=730,
         description=(
-            "Days an invalidated memory (supersession trail, ADR-235) is kept "
-            "before purge. Successors carry the live facts. Default: 90 days."
-        ),
-    )
-    memory_recency_decay_days: int = Field(
-        default=MEMORY_RECENCY_DECAY_DAYS_DEFAULT,
-        ge=7,
-        le=730,
-        description=(
-            "Horizon (in days) over which recency_factor decays linearly from 1.0 to 0.0. "
-            "Shorter horizon = faster decay, more aggressive purge of non-important memories. "
-            "Default: 45 days."
-        ),
-    )
-    memory_usage_penalty_age_days: int = Field(
-        default=MEMORY_USAGE_PENALTY_AGE_DAYS_DEFAULT,
-        ge=1,
-        le=365,
-        description=(
-            "Age threshold (in days) beyond which a memory with usage_count == 0 is penalized. "
-            "Reflects that never-activated memories are likely irrelevant. Default: 30 days."
-        ),
-    )
-    memory_usage_penalty_factor: float = Field(
-        default=MEMORY_USAGE_PENALTY_FACTOR_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Multiplier applied to retention score when usage_count == 0 past penalty age. "
-            "Lower value = stronger penalty. Default: 0.5 (halves the score)."
-        ),
-    )
-    memory_purge_threshold: float = Field(
-        default=MEMORY_PURGE_THRESHOLD_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Retention score threshold below which memories are purged (0.0-1.0). "
-            "Score = weight_importance * importance + weight_recency * recency_factor. "
-            "Lower threshold = more aggressive purge."
-        ),
-    )
-    memory_purge_at_risk_margin: float = Field(
-        default=MEMORY_PURGE_AT_RISK_MARGIN_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Score band above the purge threshold within which a memory is flagged "
-            "'at_risk' in the API (read-only UI hint). Does not affect purge decisions."
+            "Days a memory that left the active set stays in the trail before it is "
+            "deleted for good: a fact a correction retired (ADR-235), and a passing fact "
+            "that faded, which its owner may restore meanwhile (ADR-415). Default: 90 days."
         ),
     )
     memory_cleanup_hour: int = Field(
@@ -1896,41 +1961,14 @@ class AgentsSettings(BaseSettings):
         le=59,
         description="Minute for daily memory cleanup job. Default: 0.",
     )
-    memory_relevance_threshold: float = Field(
-        default=MEMORY_RELEVANCE_THRESHOLD_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Minimum semantic search score to count as a 'relevant' access. "
-            "Only accesses with score >= this value increment usage_count. "
-            "Prevents inflation from low-relevance retrievals."
-        ),
-    )
-    memory_retention_weight_importance: float = Field(
-        default=MEMORY_RETENTION_WEIGHT_IMPORTANCE_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Weight for importance field in retention score. "
-            "Default 0.7 (dominant signal, LLM-assigned at extraction)."
-        ),
-    )
-    memory_retention_weight_recency: float = Field(
-        default=MEMORY_RETENTION_WEIGHT_RECENCY_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Weight for recency_factor in retention score. "
-            "Default 0.3. Combined with weight_importance should sum to 1.0."
-        ),
-    )
     # ========================================================================
     # Long-Term Memory - Consolidation (daily semantic deduplication)
     # ========================================================================
     # Merges near-identical memory pairs to counter post-hoc accumulation that
-    # escapes the extraction-time dedup. Pairs involving a pinned memory are
-    # always skipped (user-locked). Different categories or emotional weights
-    # with large divergence are also skipped to avoid semantic coincidences.
+    # escapes the extraction-time dedup. Pinned memories are merged too: the pin
+    # protects from forgetting only (ADR-405). Different categories or emotional
+    # weights with large divergence are skipped to avoid semantic coincidences.
+    # A run compares only the memories not compared yet (consolidation_checked_at).
     memory_consolidation_enabled: bool = Field(
         default=MEMORY_CONSOLIDATION_ENABLED_DEFAULT,
         description="Enable the daily memory consolidation job.",
@@ -1958,7 +1996,9 @@ class AgentsSettings(BaseSettings):
         ge=1,
         le=1000,
         description=(
-            "Cap on fusions per user per run. Prevents cascading unintended merges. " "Default 50."
+            "Cap on near-duplicate pairs examined (hence merged) per account and run. "
+            "Bounds cascading unintended merges; a memory with a pair left unexamined "
+            "waits for the next run. Default 50."
         ),
     )
     memory_consolidation_emotional_diff_skip: int = Field(
@@ -2361,34 +2401,129 @@ class AgentsSettings(BaseSettings):
         default=INTEREST_SELECTION_MODE_DEFAULT,
         description=(
             "Interest notification selection algorithm. "
-            "'subject_rarity': two-level draw (subject cooldown + rarity, then "
-            "intra-subject rarity — bench variant V5). 'uniform': legacy uniform draw."
+            "'subject_rarity': two-level draw (a subject, then one of its interests) on "
+            "tempered shares, the score and rests sized from the pool (ADR-131, ADR-407). "
+            "'uniform': legacy uniform draw."
         ),
-    )
-    interest_subject_cooldown_hours: int = Field(
-        default=INTEREST_SUBJECT_COOLDOWN_HOURS_DEFAULT,
-        ge=1,
-        le=168,
-        description="Hours before re-notifying any interest of a recently notified subject.",
     )
     interest_subject_rarity_gamma: float = Field(
         default=INTEREST_SUBJECT_RARITY_GAMMA_DEFAULT,
         ge=0.0,
         le=3.0,
-        description="Subject draw rarity exponent: p ~ 1/(1+recent_notifs)^gamma. 0 disables.",
-    )
-    interest_subject_weight_beta: float = Field(
-        default=INTEREST_SUBJECT_WEIGHT_BETA_DEFAULT,
-        ge=0.0,
-        le=3.0,
-        description="Subject draw weight exponent: p ~ mean_weight^beta. 0 disables.",
+        description=(
+            "Subject draw rarity exponent: p ~ mass^(1+gamma) / (1+recent_notifs)^gamma. "
+            "0 is a plain lottery on the masses."
+        ),
     )
     interest_intra_subject_rarity_gamma: float = Field(
         default=INTEREST_INTRA_SUBJECT_RARITY_GAMMA_DEFAULT,
         ge=0.0,
         le=3.0,
+        description="The same exponent among the interests of the drawn subject.",
+    )
+    interest_subject_size_exponent: float = Field(
+        default=INTEREST_SUBJECT_SIZE_EXPONENT_DEFAULT,
+        ge=0.0,
+        le=1.0,
         description=(
-            "Intra-subject draw rarity exponent. 0 falls back to weight-proportional draw."
+            "How a subject's share grows with the number of its interests: 0 gives every "
+            "subject one share, 1 gives every interest one, 0.5 the square root between."
+        ),
+    )
+    interest_score_heat_exponent: float = Field(
+        default=INTEREST_SCORE_HEAT_EXPONENT_DEFAULT,
+        ge=0.0,
+        le=3.0,
+        description=(
+            "How much an interest's score weighs in the draw: its share is proportional "
+            "to score^exponent. 0 ignores the score."
+        ),
+    )
+    interest_return_cooldown_fraction: float = Field(
+        default=INTEREST_RETURN_COOLDOWN_FRACTION_DEFAULT,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "The fraction of a return period an interest or a subject rests after being "
+            "told: of a full rotation of the pool for an interest, of its own period for "
+            "a subject. 0 leaves only INTEREST_PER_TOPIC_COOLDOWN_HOURS."
+        ),
+    )
+    interest_draws_per_tick: int = Field(
+        default=INTEREST_DRAWS_PER_TICK_DEFAULT,
+        ge=1,
+        le=5,
+        description=(
+            "How many interests one pass may try before giving up: an interest whose "
+            "search found nothing new rests and another one is drawn."
+        ),
+    )
+    interest_story_max_age_days: int = Field(
+        default=INTEREST_STORY_MAX_AGE_DAYS_DEFAULT,
+        ge=1,
+        le=31,
+        description=(
+            "The oldest article worth telling about an interest, in days: the horizon "
+            "every search service is asked for, and the age a story is held to."
+        ),
+    )
+    interest_stories_per_telling: int = Field(
+        default=INTEREST_STORIES_PER_TELLING_DEFAULT,
+        ge=1,
+        le=20,
+        description="The most articles the writer of an interest notification is shown.",
+    )
+    interest_story_search_count: int = Field(
+        default=INTEREST_STORY_SEARCH_COUNT_DEFAULT,
+        ge=5,
+        le=50,
+        description=(
+            "How many results one search of an interest's stories asks its service for: "
+            "more than the writer is shown, so that what was already told still leaves "
+            "something to tell. Brave's news endpoint answers 50 at most."
+        ),
+    )
+    interest_message_target_words: int = Field(
+        default=INTEREST_MESSAGE_TARGET_WORDS_DEFAULT,
+        ge=30,
+        le=250,
+        description=(
+            "The length an interest notification aims at, in words. Stated to the "
+            "writer, never enforced by cutting a message."
+        ),
+    )
+    interest_recent_tellings_shown: int = Field(
+        default=INTEREST_RECENT_TELLINGS_SHOWN_DEFAULT,
+        ge=0,
+        le=10,
+        description=(
+            "How many of its last notifications about an interest the writer is shown, "
+            "so that it neither tells the same thing again nor opens the same way twice."
+        ),
+    )
+    interest_opening_exchanges: int = Field(
+        default=INTEREST_OPENING_EXCHANGES_DEFAULT,
+        ge=0,
+        le=20,
+        description=(
+            "How many of the conversation's last exchanges the writer opens from, so "
+            "that a notification never drops in out of nowhere. 0 reads none: the "
+            "conversation is neither read nor filed as consulted."
+        ),
+    )
+    interest_opening_exchange_chars: int = Field(
+        default=INTEREST_OPENING_EXCHANGE_CHARS_DEFAULT,
+        ge=80,
+        le=2000,
+        description="How many characters each of those exchanges keeps.",
+    )
+    interest_push_title_max_chars: int = Field(
+        default=INTEREST_PUSH_TITLE_MAX_CHARS_DEFAULT,
+        ge=20,
+        le=120,
+        description=(
+            "The longest title of an interest notification — the interest itself, cut "
+            "at a word for a lock screen."
         ),
     )
     interest_rarity_lookback_days: int = Field(
@@ -2449,7 +2584,10 @@ class AgentsSettings(BaseSettings):
         default=INTEREST_PER_TOPIC_COOLDOWN_HOURS_DEFAULT,
         ge=12,
         le=168,
-        description="Minimum hours before re-notifying the same interest topic.",
+        description=(
+            "The shortest rest of an interest after it was told or searched for nothing: "
+            "the floor under the rest the pool's rotation asks for."
+        ),
     )
     interest_activity_cooldown_minutes: int = Field(
         default=INTEREST_ACTIVITY_COOLDOWN_MINUTES_DEFAULT,
@@ -2502,8 +2640,18 @@ class AgentsSettings(BaseSettings):
         ge=0.001,
         le=0.1,
         description=(
-            "Weight decay rate per day without mention. "
-            "0.01 = -1% per day. Interests must be reinforced to stay relevant."
+            "Weight decay rate per day without a sign of interest (a mention in "
+            "conversation or a thumbs-up on a notification). 0.01 = -1% per day."
+        ),
+    )
+    interest_evidence_cap: int = Field(
+        default=INTEREST_EVIDENCE_CAP_DEFAULT,
+        ge=INTEREST_EVIDENCE_CAP_MIN,
+        le=1000,
+        description=(
+            "The most evidence (positive + negative signals) an interest keeps. When "
+            "full, older evidence makes room in proportion, so the score follows the "
+            "person's recent reactions instead of their whole history."
         ),
     )
 
@@ -2512,7 +2660,10 @@ class AgentsSettings(BaseSettings):
         default=INTEREST_CONTENT_LOOKBACK_DAYS_DEFAULT,
         ge=7,
         le=90,
-        description="Lookback period in days for content deduplication.",
+        description=(
+            "How far back the ledger of notifications is read at least: the shortest "
+            "memory of the stories a person was told (ADR-407)."
+        ),
     )
     interest_dedup_search_limit: int = Field(
         default=INTEREST_DEDUP_SEARCH_LIMIT_DEFAULT,
@@ -2568,18 +2719,6 @@ class AgentsSettings(BaseSettings):
         description=(
             "Embedding similarity threshold for interest merging. "
             "Interests with similarity > threshold are consolidated."
-        ),
-    )
-    interest_content_similarity_threshold: float = Field(
-        default=INTEREST_CONTENT_SIMILARITY_THRESHOLD_DEFAULT,
-        ge=0.7,
-        le=0.98,
-        description=(
-            "Similarity threshold for notification content deduplication. "
-            "Content with cosine similarity >= threshold is considered duplicate. "
-            "E5-small embeddings produce 0.7-0.85 for same-topic different-content, "
-            "so values below 0.85 will block most new content. "
-            "Recommended: 0.90-0.95."
         ),
     )
 
@@ -2663,8 +2802,9 @@ class AgentsSettings(BaseSettings):
     heartbeat_interest_enrichment_enabled: bool = Field(
         default=True,
         description=(
-            "Fetch real content (Perplexity/Brave/Wikipedia) when a heartbeat centers "
-            "on an interest, so the notification proposes something concrete."
+            "Search dated articles (the person's own Brave or Perplexity key, else the "
+            "instance's search) when a heartbeat centers on an interest, so the "
+            "notification proposes something concrete."
         ),
     )
     heartbeat_enrichment_timeout_seconds: int = Field(
@@ -2675,6 +2815,23 @@ class AgentsSettings(BaseSettings):
             "Hard timeout for the enrichment fetch (fail-open to the plain draft); it "
             "yields to one whole call of the interest_content slot (ADR-221)."
         ),
+    )
+    heartbeat_opening_exchanges: int = Field(
+        default=HEARTBEAT_OPENING_EXCHANGES_DEFAULT,
+        ge=0,
+        le=20,
+        description=(
+            "How many of the conversation's last exchanges a notification that is not "
+            "urgent opens from, so that it never drops in out of nowhere; an urgent one "
+            "reads none. 0 reads none: the conversation is neither read nor filed as "
+            "consulted."
+        ),
+    )
+    heartbeat_opening_exchange_chars: int = Field(
+        default=HEARTBEAT_OPENING_EXCHANGE_CHARS_DEFAULT,
+        ge=80,
+        le=2000,
+        description="How many characters each of those exchanges keeps.",
     )
 
     # Cross-type proactive cooldown (applies to ALL proactive task types)
@@ -2721,7 +2878,11 @@ class AgentsSettings(BaseSettings):
         default=HEARTBEAT_DEPARTURE_CACHE_TTL_SECONDS_DEFAULT,
         ge=60,
         le=3600,
-        description="Routes ETA cache TTL per (user, event).",
+        description=(
+            "Freshness of a departure plan (the travel time, kept per (user, event) until "
+            "the event starts): once the advice's window is open, an older plan is asked "
+            "again with the traffic of the moment."
+        ),
     )
     heartbeat_context_memory_limit: int = Field(
         default=HEARTBEAT_CONTEXT_MEMORY_LIMIT_DEFAULT,
@@ -3096,6 +3257,24 @@ class AgentsSettings(BaseSettings):
             "you regularly fetch large or slow-loading pages; decrease if you "
             "want to fail-fast on flaky sites."
         ),
+    )
+    web_fetch_rate_limit_calls: int = Field(
+        default=WEB_FETCH_RATE_LIMIT_CALLS_DEFAULT,
+        ge=1,
+        le=500,
+        description=(
+            "Max `fetch_web_page` calls per user per window (the tool's own "
+            "`@rate_limit`). Size it for the BURST of one turn, never for the "
+            "volume (ADR-254): a ReAct turn reading several pages must not be "
+            "refused by LIA's own limiter. No paid quota sits behind this tool "
+            "(it reads public pages directly, with no API key)."
+        ),
+    )
+    web_fetch_rate_limit_window: int = Field(
+        default=WEB_FETCH_RATE_LIMIT_WINDOW_SECONDS_DEFAULT,
+        ge=10,
+        le=3600,
+        description="Sliding window of `web_fetch_rate_limit_calls`, in seconds.",
     )
     http_timeout_conditional_eval: float = Field(
         default=HTTP_TIMEOUT_CONDITIONAL_EVAL,

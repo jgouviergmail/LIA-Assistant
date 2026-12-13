@@ -248,3 +248,36 @@ not lowered. The other five languages have no model yet.
   two together, 0.48 s alone). The lever is the number of clips.
 - Still open: fast speech by a real voice — the bench's voices are synthetic, and only recordings
   of real people (measurement only, never training) can measure what the owner meets in use.
+
+## Amendment — 2026-12-06: a tap speaks, a long press turns the wake word on or off (owner)
+
+The owner, on a phone: the hands-free badge was « difficilement cliquable », and the gestures
+unclear. The rule is now the same in every language: a **tap speaks**, a **long press** is the
+wake word's switch.
+
+- **What was measured.** In a touch Chromium the badge answered no tap at all: its long press called
+  `preventDefault()` on `touchend`, which cancels the click that follows a tap (0 taps in 2 turned
+  the mode on; a mouse click did). The long press now listens to pointer events and cancels no
+  touch; a unit oracle holds the touch events uncancelled, and fails on the previous badge.
+- **A tap speaks**, in every language, whatever the wake word: it opens a recording that ends by
+  itself at the first silence and goes to LIA. A tap while it records **cancels** it, nothing
+  transcribed nor sent (`useVoiceMode.cancelRecording`: stopping would send the audio to the
+  transcription, and a transcription of silence can come back as words nobody said). A tap changes
+  no preference; once a recording is over the mode rests where it was — the phrase listening if it
+  is on, idle otherwise (it used to land on « listening » with nothing listening).
+- **A long press** (500 ms, or holding Space) turns the wake word on or off, the same preference as
+  Settings › Voice, announced and persisted. It is offered where a phrase exists for the interface
+  language (French today), or to turn off a preference left on where none does; never while a
+  recording runs. Where no phrase exists, a held finger does nothing a tap would not.
+- Grey at rest (nothing listens), green while the wake word listens or a recording runs. On a phone
+  the badge is 48 px wide (40 px from `sm`), the discussion selector's title giving the room (80 px
+  at most there).
+- Not built on purpose (owner): a continuous speech-to-text that keeps the microphone open between
+  sentences; nor a watch ending a recording nobody spoke into before its 60 s ceiling — the cancel
+  tap is the way out of a press by mistake.
+- Proof: `VoiceModeBadge.test.tsx` (both gestures, touch events never cancelled),
+  `useVoiceMode.test.ts` (a cancel drops the audio and sends nothing; a tap with the wake word off
+  rests idle), `e2e/smoke/chat-handsfree-toggle.spec.ts` (on a touch phone, with a hermetic
+  transcription: a tap records and the next cancels with nothing sent, a French held finger turns
+  the wake word on then off, an English one does nothing; a mouse and a held Space alike),
+  `chat-header-reachability.spec.ts` (the badge's width in a phone's row).

@@ -10,7 +10,9 @@ import {
   applicationExportTitles,
 } from '@/components/chat/ApplicationExportDownloadCard';
 import { useApplicationCommandResume } from '@/hooks/useApplicationCommandResume';
+import { useAnswerPart } from '@/hooks/useAnswerPart';
 import { useAuth } from '@/hooks/useAuth';
+import { CONVERSATION_MESSAGES } from '@/lib/answer-origins';
 import { ApplicationHealthTokenCard } from '@/components/chat/ApplicationHealthTokenCard';
 import { ApplicationIngestionTokenCard } from '@/components/chat/ApplicationIngestionTokenCard';
 import { ApplicationDocumentUploadCard } from '@/components/chat/ApplicationDocumentUploadCard';
@@ -171,9 +173,12 @@ function SecureInteractionCard({
 
 export function ApplicationInteractionCards({ metadata }: { metadata?: Record<string, unknown> }) {
   const { user } = useAuth();
-  const parsed = references.safeParse(metadata?.application_interactions);
-  if (!parsed.success) return null;
-  const ids = [...new Set(parsed.data.map(item => item.command_id))];
+  const interactions = useAnswerPart(references, metadata?.application_interactions, {
+    ...CONVERSATION_MESSAGES,
+    part: 'application_interactions',
+  });
+  if (!interactions) return null;
+  const ids = [...new Set(interactions.map(item => item.command_id))];
   return (
     <>
       {ids.map(id => (

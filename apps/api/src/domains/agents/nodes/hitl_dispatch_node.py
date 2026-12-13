@@ -40,15 +40,12 @@ from langgraph.types import interrupt
 
 from src.core.config import settings
 from src.core.i18n import resolve_language
-from src.domains.agents.constants import (
-    DEFAULT_CONTACT_NAME,
-    PEOPLE_API_FIELD_DISPLAY_NAME,
-    PEOPLE_API_FIELD_EMAIL_ADDRESSES,
-    PEOPLE_API_FIELD_NAMES,
-    PEOPLE_API_FIELD_VALUE,
-    REGISTRY_TYPE_CONTACT,
-)
+from src.core.i18n_drafts import get_draft_preview_labels
+from src.core.i18n_hitl import HitlMessages
+from src.domains.agents.drafts.models import is_persons_own_act
+from src.domains.agents.drafts.own_acts import person_acted
 from src.domains.agents.models import MessagesState
+from src.domains.agents.nodes.draft_edit import edited
 from src.domains.agents.nodes.draft_preapproval import decide_draft
 from src.domains.agents.nodes.draft_sequence import (
     STATE_KEY_CONFIRMED_DRAFTS,
@@ -62,13 +59,10 @@ from src.domains.agents.nodes.draft_sequence import (
     decision_entry,
     settle,
 )
-from src.domains.agents.nodes.draft_type_changes import (
-    DRAFT_TYPE_TO_TOOL,
-    PRESERVED_FIELDS_FOR_DIFF,
-    TYPE_TO_DELETE,
-    UPDATABLE_DELETE_TYPES,
-)
+from src.domains.agents.nodes.draft_standing import answer_by_standing
+from src.domains.agents.nodes.draft_type_changes import DRAFT_TYPE_TO_TOOL, TYPE_TO_DELETE
 from src.domains.agents.orchestration.parallel_executor import PendingDraftInfo
+from src.domains.agents.services.hitl.draft_modifier import is_editable
 from src.domains.agents.services.hitl.protocols import HitlInteractionType
 from src.domains.agents.utils.state_tracking import track_state_updates
 from src.infrastructure.observability.decorators import track_metrics
@@ -90,109 +84,10 @@ logger = structlog.get_logger(__name__)
 STATE_KEY_PENDING_TOOL_CONFIRMATION = "pending_tool_confirmation"
 STATE_KEY_TOOL_CONFIRMATION_RESULT = "tool_confirmation_result"
 
-STATE_KEY_REGISTRY = "registry"
-
 
 # ============================================================================
 # HELPER FUNCTIONS - DRAFT CRITIQUE
 # ============================================================================
-
-
-async def _build_contact_context(
-    state: MessagesState,
-    registry_ids: list[str] | None = None,  # noqa: ARG001 - kept for API compat
-) -> list[dict[str, Any]] | None:
-    """
-    Build contact context from registry for draft modification.
-
-    FIX 2026-01-11: Extracts contact email addresses from the ENTIRE registry
-    to enable resolution of references like "@carven" during draft modification.
-
-    BUG FIX 2026-01-11: Previously searched only in registry_ids which only
-    contained draft_id. Now searches ALL registry items to find contacts
-    added by previous steps (e.g., get_contacts_tool).
-
-    Args:
-        state: Graph state containing registry
-        registry_ids: DEPRECATED - kept for API compatibility but no longer used.
-            The function now scans all registry items.
-
-    Returns:
-        List of contact dicts with name and emails, or None if no contacts found
-    """
-    registry = state.get(STATE_KEY_REGISTRY, {})
-    if not registry:
-        return None
-
-    contacts: list[dict[str, Any]] = []
-
-    # FIX: Scan ALL registry items, not just the limited registry_ids
-    for reg_id, item in registry.items():
-        if not item:
-            continue
-
-        # Handle both dict and RegistryItem object formats
-        # FIX 2026-01-11: Use "payload" (not "data") - RegistryItem structure
-        if isinstance(item, dict):
-            item_type = item.get("type", "")
-            payload = item.get("payload", {})
-        else:
-            item_type = getattr(item, "type", "")
-            payload = getattr(item, "payload", {})
-
-        # Handle RegistryItemType enum (value is uppercase: "CONTACT")
-        if hasattr(item_type, "value"):
-            item_type = item_type.value
-
-        # Only process contact items (case-insensitive comparison)
-        # RegistryItemType.CONTACT.value = "CONTACT", REGISTRY_TYPE_CONTACT = "contact"
-        if item_type.upper() != REGISTRY_TYPE_CONTACT.upper():
-            continue
-
-        # Extract contact name using Google People API field names
-        names = payload.get(PEOPLE_API_FIELD_NAMES, [])
-        name = (
-            names[0].get(PEOPLE_API_FIELD_DISPLAY_NAME, DEFAULT_CONTACT_NAME)
-            if names
-            else DEFAULT_CONTACT_NAME
-        )
-
-        # Extract all email addresses
-        email_addresses = payload.get(PEOPLE_API_FIELD_EMAIL_ADDRESSES, [])
-        emails = [
-            e.get(PEOPLE_API_FIELD_VALUE, "")
-            for e in email_addresses
-            if e.get(PEOPLE_API_FIELD_VALUE)
-        ]
-
-        if emails:
-            contacts.append({"name": name, "emails": emails})
-            logger.debug(
-                "contact_context_extracted",
-                registry_id=reg_id,
-                name=name,
-                email_count=len(emails),
-            )
-
-    if contacts:
-        logger.info(
-            "contact_context_built",
-            total_contacts=len(contacts),
-            total_emails=sum(len(c["emails"]) for c in contacts),
-            registry_size=len(registry),
-        )
-    else:
-        logger.debug(
-            "contact_context_empty",
-            registry_size=len(registry),
-            registry_types=[
-                item.get("type") if isinstance(item, dict) else getattr(item, "type", "unknown")
-                for item in registry.values()
-                if item
-            ],
-        )
-
-    return contacts if contacts else None
 
 
 def _build_draft_critique_payload(
@@ -267,6 +162,48 @@ def _build_draft_critique_payload(
         "user_language": resolve_language(user_language),
         "hitl_type": HitlInteractionType.DRAFT_CRITIQUE.value,
     }
+
+
+async def _answerable(
+    draft: PendingDraftInfo, decision: dict[str, Any], language: str
+) -> dict[str, Any]:
+    """The decision as the node acts on it: an answer the draft cannot take says so.
+
+    Two answers are never run as they are given; each becomes the clarification that tells
+    the person what the card takes, and the card comes back as it was, under the edit
+    loop's own bound:
+
+    - an ``edit`` of a draft nothing of which is editable. Most draft types show what
+      stands elsewhere — a page's own form, the hosts a script asks for, a record about to
+      be deleted (``draft_modifier.is_editable``); asking the modifier's model anyway spent
+      a call that changed nothing and showed the same card again without a word;
+    - a ``confirm`` of a draft only the person's own ACT answers (``PERSONS_OWN_ACTS``: a
+      browser page they take and give back) that the server did not see done
+      (``own_acts.person_acted``). « Yes » typed or spoken beside the card proves nothing,
+      and running it told a model the person had acted when they had not.
+
+    Args:
+        draft: The pending draft.
+        decision: The decision as it was read.
+        language: The person's language.
+
+    Returns:
+        The decision, or the ``clarify`` that says what the card takes.
+    """
+    action, draft_type = decision.get("action"), draft.draft_type
+    if action == "edit" and not is_editable(draft_type, draft.draft_content):
+        logger.info("hitl_dispatch_draft_not_editable", draft_type=draft_type)
+        question = HitlMessages.get_draft_not_editable(language)
+    elif (
+        action == "confirm"
+        and is_persons_own_act(draft_type)
+        and not await person_acted(draft_type, draft.draft_content)
+    ):
+        logger.info("hitl_dispatch_own_act_not_attested", draft_type=draft_type)
+        question = get_draft_preview_labels(language)[f"{draft_type}_still_waits"]
+    else:
+        return decision
+    return {**decision, "action": "clarify", "clarification_question": question}
 
 
 def _process_draft_action(
@@ -453,6 +390,11 @@ async def hitl_dispatch_node(state: MessagesState, config: RunnableConfig) -> di
     # =========================================================================
     pending_draft_data = state.get(STATE_KEY_PENDING_DRAFT_CRITIQUE)
     if pending_draft_data:
+        # ADR-418: the person's grants are read in an execution of their own, before
+        # the card's — the one a resume replays never reads them.
+        standing = await answer_by_standing(state, pending_draft_data)
+        if standing is not None:
+            return standing
         return await _handle_draft_critique(
             state, pending_draft_data, user_language, start_time, config
         )
@@ -559,7 +501,7 @@ async def _handle_draft_critique(
     )
     # The one interrupt of this node execution — unless the person already
     # approved this exact draft on their ticket (ADR-276 lot 7).
-    decision_data = decide_draft(pending_draft, interrupt_payload)
+    decision_data = await decide_draft(pending_draft, interrupt_payload)
 
     elapsed_time = time.time() - start_time
     logger.info(
@@ -577,6 +519,9 @@ async def _handle_draft_critique(
         track_state_updates(state, result, "hitl_dispatch", pending_draft.draft_id)
         return result
 
+    # An answer the draft cannot take is answered, never run: an edit of what nothing can
+    # change, a « yes » where only the person's own act gives the answer.
+    decision_data = await _answerable(pending_draft, decision_data, user_language)
     action = decision_data.get("action", "cancel")
     # ADR-288: a queue that is not a pre-approved lot is walked one draft at a
     # time — a decision on the draft on screen presents the next one.
@@ -639,120 +584,17 @@ async def _handle_draft_critique(
 
     # === EDIT: Modify the draft and re-present for validation ===
     elif action == "edit":
-        modification_instructions = decision_data.get("modification_instructions", "")
-
-        if not modification_instructions:
-            logger.warning(
-                "hitl_dispatch_draft_edit_no_instructions",
-                draft_id=pending_draft.draft_id,
-                iteration=iteration,
-            )
-            # Self-loop: re-present the same draft
-            result = {
-                STATE_KEY_PENDING_DRAFT_CRITIQUE: pending_draft.model_dump(),
-                STATE_KEY_DRAFT_EDIT_ITERATION: iteration,
-                STATE_KEY_DRAFT_CLARIFICATION_QUESTION: None,
-            }
-            track_state_updates(state, result, "hitl_dispatch", pending_draft.draft_id)
-            return result
-
-        logger.info(
-            "hitl_dispatch_draft_modification_requested",
-            draft_id=pending_draft.draft_id,
-            draft_type=pending_draft.draft_type,
-            instructions_length=len(modification_instructions),
+        # The modifier runs ONCE; what it could not do is said, the card kept (draft_edit).
+        result = await edited(
+            state,
+            pending_draft,
+            decision_data.get("modification_instructions", ""),
+            user_language=user_language,
+            config=config,
             iteration=iteration,
         )
-
-        new_draft_type = pending_draft.draft_type
-
-        try:
-            from src.domains.agents.services.hitl.draft_modifier import (
-                get_draft_modification_service,
-            )
-
-            contact_context = await _build_contact_context(state, pending_draft.registry_ids)
-
-            modifier = get_draft_modification_service()
-            modified_content = await modifier.modify(
-                original_draft=pending_draft.draft_content,
-                instructions=modification_instructions,
-                draft_type=pending_draft.draft_type,
-                user_language=user_language,
-                run_id=pending_draft.draft_id,
-                contact_context=contact_context,
-                sender_name=state.get("user_display_name"),
-                # The turn's config carries its tracker: a fresh one drops the spend.
-                config=config,
-            )
-
-            # Detect DELETE → UPDATE: modifier produced content changes
-            # on a delete draft → user wants to update, not delete
-            if pending_draft.draft_type in UPDATABLE_DELETE_TYPES:
-                changed_fields = [
-                    k
-                    for k in modified_content
-                    if k not in PRESERVED_FIELDS_FOR_DIFF
-                    and (
-                        k not in pending_draft.draft_content
-                        or modified_content[k] != pending_draft.draft_content.get(k)
-                    )
-                ]
-                if changed_fields:
-                    new_draft_type = UPDATABLE_DELETE_TYPES[pending_draft.draft_type]
-                    logger.info(
-                        "hitl_draft_type_changed_to_update",
-                        draft_id=pending_draft.draft_id,
-                        from_type=pending_draft.draft_type,
-                        to_type=new_draft_type,
-                        changed_fields=changed_fields,
-                    )
-
-            logger.info(
-                "hitl_dispatch_draft_modified",
-                draft_id=pending_draft.draft_id,
-                draft_type=new_draft_type,
-                original_type=pending_draft.draft_type,
-                type_changed=new_draft_type != pending_draft.draft_type,
-                modified_fields=list(modified_content.keys()),
-                iteration=iteration,
-            )
-
-            pending_draft = PendingDraftInfo(
-                draft_id=pending_draft.draft_id,
-                draft_type=new_draft_type,
-                draft_content=modified_content,
-                draft_summary="",
-                registry_ids=pending_draft.registry_ids,
-                tool_name=DRAFT_TYPE_TO_TOOL.get(new_draft_type, pending_draft.tool_name),
-                step_id=pending_draft.step_id,
-            )
-
-            # Self-loop: the modified draft is persisted (and checkpointed)
-            # BEFORE the next interrupt — the modification will never be
-            # re-run on a later resume.
-            result = {
-                STATE_KEY_PENDING_DRAFT_CRITIQUE: pending_draft.model_dump(),
-                STATE_KEY_DRAFT_EDIT_ITERATION: iteration,
-                STATE_KEY_DRAFT_CLARIFICATION_QUESTION: None,
-            }
-            track_state_updates(state, result, "hitl_dispatch", pending_draft.draft_id)
-            return result
-
-        except Exception as e:
-            logger.error(
-                "hitl_dispatch_draft_modification_failed",
-                draft_id=pending_draft.draft_id,
-                error=str(e),
-                iteration=iteration,
-            )
-            # On error, treat as cancel (what was decided before still runs)
-            reason = f"Modification error: {e!s}"
-            result = settle(
-                state, decision_entry(pending_draft, "cancel", reason), drop_reason=reason
-            )
-            track_state_updates(state, result, "hitl_dispatch", pending_draft.draft_id)
-            return result
+        track_state_updates(state, result, "hitl_dispatch", pending_draft.draft_id)
+        return result
 
     # === CLARIFY: Ask user to clarify their request ===
     elif action == "clarify":

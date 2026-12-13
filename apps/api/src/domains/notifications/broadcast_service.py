@@ -41,7 +41,7 @@ from src.domains.usage_limits.instance_spend import (
 )
 from src.domains.users.repository import UserRepository
 from src.infrastructure.cache.redis import get_redis_cache
-from src.infrastructure.cache.user_channel import user_notifications_channel
+from src.infrastructure.cache.user_channel import ChannelNotice, user_notifications_channel
 from src.infrastructure.llm import get_llm
 from src.infrastructure.llm.usage_metadata import model_name_of
 
@@ -446,7 +446,7 @@ class BroadcastService:
             fcm_title = _("Important message", language)
             payload = json.dumps(
                 {
-                    "type": "admin_broadcast",
+                    "type": ChannelNotice.ADMIN_BROADCAST,
                     "broadcast_id": str(broadcast_id),
                     "message": message,
                 }
@@ -465,7 +465,7 @@ class BroadcastService:
                     title=fcm_title,
                     body=fcm_body,
                     data={
-                        "type": "admin_broadcast",
+                        "type": ChannelNotice.ADMIN_BROADCAST,
                         "broadcast_id": str(broadcast_id),
                         "message": message,
                     },

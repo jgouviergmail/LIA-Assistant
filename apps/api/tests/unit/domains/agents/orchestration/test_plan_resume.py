@@ -26,6 +26,7 @@ from src.domains.agents.orchestration.tool_data_projection import without_tool_d
 from src.domains.agents.registry import agent_registry
 from src.domains.agents.services.runtime_failure_directive import held_not_run_block
 from src.domains.agents.tools.output import UnifiedToolOutput
+from tests.helpers.draft_executors import real_draft_executors
 from tests.helpers.runtime_context import make_runtime_context
 
 pytestmark = [pytest.mark.unit]
@@ -61,7 +62,9 @@ class _WinningLedger:
         return None
 
 
-def _register(name: str, coroutine: Any, parameter: str, policy: str) -> None:
+def _register(
+    name: str, coroutine: Any, parameter: str, policy: str, *, scope: str | None = None
+) -> None:
     from src.domains.agents.registry import get_global_registry
     from src.domains.agents.registry.catalogue import (
         CostProfile,
@@ -86,6 +89,7 @@ def _register(name: str, coroutine: Any, parameter: str, policy: str) -> None:
             cost=CostProfile(est_tokens_in=10, est_tokens_out=10),
             permissions=PermissionProfile(required_scopes=[]),
             mutation_policy=policy,  # type: ignore[arg-type]
+            exclusive_scope=scope,
         ),
         override=True,
     )
@@ -658,6 +662,12 @@ async def _tidy(text: str = "") -> Any:
     )
 
 
+async def _tidy_with_answer(text: str = "") -> Any:
+    """The same task, publishing an answer of its own beside its words (ADR-074, 2026-12-12)."""
+    tidied: UnifiedToolOutput = await _tidy(text)
+    return tidied.model_copy(update={"structured_data": {"result": {"tidied": "two notes"}}})
+
+
 class TestWhatAStepReadsAfterTheAnswers:
     async def test_a_for_each_aggregate_is_rebuilt_from_the_real_results(self) -> None:
         """The waiting step reads the PARENT's aggregate: it must carry the acts, not drafts."""
@@ -712,3 +722,385 @@ class TestWhatAStepReadsAfterTheAnswers:
         )
         assert PERFORMED == [("delete", "t-1"), ("delete", "t-2")]
         assert RECEIVED == [f"Tidied the notes.\n{settled}"], "the reader learns what was done"
+
+    async def test_a_task_with_an_answer_of_its_own_keeps_it_and_its_words_learn_the_acts(
+        self,
+    ) -> None:
+        """The outcome line joins the step's WORDS; its own answer is never turned into text."""
+        from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+        from src.core.tool_outcome import step_words
+
+        _register("probe_tidy_answer_tool", _tidy_with_answer, "text", "read")
+        plan = _plan(
+            _step("tidy", "probe_tidy_answer_tool", text="tidy"),
+            _step("tell", "probe_notify_tool", text="$steps.tidy.result.tidied"),
+        )
+        state = await _first_pass(plan)
+
+        update = await _resume(_decide(state, "confirm", "confirm"))
+
+        lines = dict(parse_prompt_sections(read_prompt_file("mcp_sub_loop_lines"), 2))
+        settled = lines["record_settled"].format(
+            actions=lines["record_repeated"].format(action="probe_delete_note_tool", count=2)
+        )
+        tidy = update["completed_steps"]["tidy"]
+        assert RECEIVED == ["two notes"], "the waiting step read the tool's own answer"
+        assert tidy["result"] == {"tidied": "two notes"}
+        assert step_words(tidy) == f"Tidied the notes.\n{settled}", "the words learn the acts"
+
+
+JOURNEY_PARTS: list[Any] = []
+JOURNEY_ASKS: list[int] = [1]
+#: What a part asks: an act LIA performs once confirmed (False), or the person's own hands
+#: on the page — a takeover (True, ADR-403).
+JOURNEY_HANDS: list[bool] = [False]
+_HANDED_CARD = {
+    "takeover_id": "t-1",
+    "site": "shop.example",
+    "reason": "sign_in",
+    "expires_at": "2999-01-01T00:00:00+00:00",
+}
+
+
+async def _journey(task: str) -> Any:
+    """A call in parts (ADR-059 (k)): each part asks one act until every act was asked."""
+    from src.domains.agents.drafts.models import DraftType
+    from src.domains.agents.drafts.service import DraftService
+    from src.domains.agents.orchestration.step_results import drafts_of
+    from src.domains.agents.tools.call_resume import CALL_REPORT_KEY, asking, resume_for
+
+    record = resume_for({"task": task})
+    JOURNEY_PARTS.append(record)
+    part = record.part if record is not None else 1
+    if part > JOURNEY_ASKS[0]:
+        receipt = f"Receipt after {part - 1} act(s)."
+        return UnifiedToolOutput.data_success(message=receipt, structured_data={"content": receipt})
+    draft = DraftService().create_draft(
+        DraftType.BROWSER_TAKEOVER if JOURNEY_HANDS[0] else DraftType.BROWSER_COMMITMENT,
+        content=(
+            dict(_HANDED_CARD)
+            if JOURNEY_HANDS[0]
+            else {"label": f"Act {part}", "site": "shop.example"}
+        ),
+        source_tool="probe_journey_tool",
+    )
+    return UnifiedToolOutput.data_success(
+        message=f"Part {part} ran; act {part} awaits the person.",
+        structured_data={"content": f"Part {part} ran."},
+        registry_updates=draft.registry_updates,
+        metadata={
+            "requires_confirmation": True,
+            "pending_drafts": drafts_of(draft, "probe_journey_tool", None),
+            CALL_REPORT_KEY: asking({"task": task}, f"Report of part {part}."),
+        },
+    )
+
+
+@pytest.fixture
+def journey(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A journey tool, and an executor that performs the act the person confirmed."""
+    from src.domains.agents.effects.runtime import gated_executor
+    from src.domains.agents.services.draft_executor_registry import ensure_executors_registered
+    from src.domains.agents.services.draft_executor_types import EXECUTOR_REGISTRY
+
+    async def performed(content: dict[str, Any], user_id: Any, deps: Any) -> dict[str, Any]:
+        PERFORMED.append(("act", str(content["label"])))
+        return {"success": True, "url": "https://shop.example/next", "title": "Next"}
+
+    ensure_executors_registered()
+    monkeypatch.setitem(
+        EXECUTOR_REGISTRY, "browser_commitment", gated_executor("browser_commitment", performed)
+    )
+    _register("probe_journey_tool", _journey, "task", "reversible")
+    JOURNEY_PARTS.clear()
+    JOURNEY_ASKS[0] = 1
+    JOURNEY_HANDS[0] = False
+
+
+@pytest.mark.usefixtures("journey")
+class TestACallThatGoesOnRunsItsNextPart:
+    """ADR-059 (k): once its act ran, the step that asked runs again and reports the end."""
+
+    async def test_the_first_pass_keeps_the_calls_record_and_comes_back(self) -> None:
+        from src.domains.agents.tools.call_resume import CallResume, Round
+
+        state = await _first_pass(_plan(_step("s1", "probe_journey_tool", task="Order")))
+
+        (record,) = state["held_plan"]["calls"].values()
+        assert CallResume.from_state(record) == CallResume(
+            {"task": "Order"}, (Round("Report of part 1."),)
+        )
+        assert "call_report" not in state["pending_drafts"][0], "never on a card's draft"
+        assert _due(_decide(state, "confirm")), "the answer comes back to the plan"
+
+    async def test_confirmed_the_step_runs_its_next_part_and_is_reported(self) -> None:
+        state = await _first_pass(_plan(_step("s1", "probe_journey_tool", task="Order")))
+
+        update = await _resume(_decide(state, "confirm"))
+
+        assert PERFORMED == [("act", "Act 1")], "the confirmed act ran once"
+        assert (
+            len(JOURNEY_PARTS) == 2
+        ), "the next part RAN: it was not served the first one's record"
+        resumed = JOURNEY_PARTS[1]
+        assert resumed.reports == ("Report of part 1.",)
+        assert [act.outcome for act in resumed.last_acts] == ["done"]
+        assert resumed.last_acts[0].result["url"] == "https://shop.example/next"
+        assert update["completed_steps"]["s1"]["content"] == "Receipt after 1 act(s)."
+        assert update["held_plan"]["acted"] == ["s1"], "the response tells what it returned"
+        assert "Receipt after 1 act(s)." in _summary(update)
+        assert not _asks_for_an_answer(_summary(update))
+        assert not update.get("pending_draft_critique"), "nothing more is asked"
+        assert update["draft_action_result"] is None, "the response executes nothing again"
+
+    async def test_a_step_that_waited_reads_what_the_journey_returned_in_the_end(self) -> None:
+        plan = _plan(
+            _step("s1", "probe_journey_tool", task="Order"),
+            _step("s2", "probe_notify_tool", text="$steps.s1.content"),
+        )
+        state = await _first_pass(plan)
+        assert RECEIVED == [], "s2 waits: what s1 found is not final"
+
+        await _resume(_decide(state, "confirm"))
+
+        assert RECEIVED == ["Receipt after 1 act(s)."], "never the first part, never the act's page"
+
+    async def test_a_part_that_asks_again_starts_a_new_round(self) -> None:
+        JOURNEY_ASKS[0] = 2
+        plan = _plan(
+            _step("s1", "probe_journey_tool", task="Order"),
+            _step("s2", "probe_notify_tool", text="$steps.s1.content"),
+        )
+        state = await _first_pass(plan)
+
+        first = await _resume(_decide(state, "confirm"))
+        assert RECEIVED == [], "what waits for the journey waits for its END, not its next part"
+        assert first["pending_draft_critique"]["draft_content"]["label"] == "Act 2"
+        (record,) = first["held_plan"]["calls"].values()
+        assert len(record["rounds"]) == 2 and record["rounds"][0]["acts"][0]["outcome"] == "done"
+        second = await _resume(
+            _decide(
+                {**state, **first, "pending_drafts": [first["pending_draft_critique"]]}, "confirm"
+            )
+        )
+
+        assert PERFORMED == [("act", "Act 1"), ("act", "Act 2")], "each act once"
+        assert [len(part.rounds) if part else 0 for part in JOURNEY_PARTS] == [0, 1, 2]
+        assert second["completed_steps"]["s1"]["content"] == "Receipt after 2 act(s)."
+        assert len(second["executed_drafts"]) == 2
+        assert RECEIVED == ["Receipt after 2 act(s)."], "the waiting step ran once, on the end"
+
+    async def test_refused_the_step_is_not_run_again_and_what_waited_is_said(self) -> None:
+        plan = _plan(
+            _step("s1", "probe_journey_tool", task="Order"),
+            _step("s2", "probe_notify_tool", text="$steps.s1.content"),
+        )
+        state = await _first_pass(plan)
+
+        update = await _resume(_decide(state, "cancel"))
+
+        assert PERFORMED == [] and len(JOURNEY_PARTS) == 1, "nothing ran after the person's no"
+        assert RECEIVED == []
+        assert update["held_plan"]["not_run"] == {"s2": "refused"}
+
+    async def test_refused_the_answer_tells_what_the_step_had_found_and_what_was_decided(
+        self,
+    ) -> None:
+        """Answered by its card alone, a refusal lost everything the first part had found."""
+        state = await _first_pass(_plan(_step("s1", "probe_journey_tool", task="Order")))
+
+        update = await _resume(_decide(state, "cancel"))
+
+        summary = _summary(update)
+        assert "Report of part 1." in summary, "what it found is not lost with the act"
+        assert summary.index("Report of part 1.") < summary.index("REFUSED"), "the verdict last"
+        assert not _asks_for_an_answer(summary), "nothing awaits the person any more"
+        assert update["held_plan"]["acted"] == ["s1"]
+
+    async def test_a_later_act_refused_keeps_the_earlier_one_told_as_done(self) -> None:
+        JOURNEY_ASKS[0] = 2
+        state = await _first_pass(_plan(_step("s1", "probe_journey_tool", task="Order")))
+        first = await _resume(_decide(state, "confirm"))
+
+        second = await _resume(
+            _decide(
+                {**state, **first, "pending_drafts": [first["pending_draft_critique"]]}, "cancel"
+            )
+        )
+
+        summary = _summary(second)
+        assert PERFORMED == [("act", "Act 1")] and len(JOURNEY_PARTS) == 2
+        assert "it was performed" in summary and "REFUSED" in summary
+        assert summary.index("Report of part 1.") < summary.index("Report of part 2.")
+
+
+@pytest.fixture
+def one_page(journey: None) -> None:
+    """Journeys that share ONE page: their tool declares an exclusive resource."""
+    _register("probe_journey_tool", _journey, "task", "reversible", scope="probe_page")
+
+
+def _two_journeys() -> ExecutionPlan:
+    """Two journeys, what reads the second, what reads the first."""
+    return _plan(
+        _step("s1", "probe_journey_tool", task="Order"),
+        _step("s2", "probe_journey_tool", task="Compare"),
+        _step("s3", "probe_notify_tool", text="$steps.s2.content"),
+        _step("s4", "probe_notify_tool", text="$steps.s1.content"),
+    )
+
+
+@pytest.mark.usefixtures("one_page")
+class TestNoOtherJourneyStartsOnceOneAsked:
+    """ADR-059 (k), owner decision: one task that asks per turn.
+
+    The page an act stands on must stay as the person is shown it, and once they answered
+    no other journey begins: the second task never runs in the turn — before the answer or
+    after it, confirmed or refused — and the answer says it was not done.
+    """
+
+    async def test_the_second_journey_does_not_run_beside_the_first_ones_act(self) -> None:
+        from src.domains.agents.nodes.plan_resume import ONE_PER_TURN
+
+        state = await _first_pass(_two_journeys())
+
+        assert JOURNEY_PARTS == [None], "one journey ran, once"
+        assert [draft["step_id"] for draft in state["pending_drafts"]] == ["s1"], "one card"
+        assert state["held_plan"]["not_run"] == {"s2": ONE_PER_TURN, "s3": ONE_PER_TURN}
+        assert state["held_plan"]["held"].keys() == {"s4"}, "what reads the first one's end waits"
+        assert "s2" not in state["held_plan"]["ordered"]
+
+    async def test_confirmed_the_first_goes_on_and_the_second_still_does_not_start(self) -> None:
+        from src.domains.agents.nodes.plan_resume import ONE_PER_TURN
+
+        state = await _first_pass(_two_journeys())
+
+        update = await _resume(_decide(state, "confirm"))
+
+        assert PERFORMED == [("act", "Act 1")]
+        assert [part.arguments for part in JOURNEY_PARTS[1:]] == [
+            {"task": "Order"}
+        ], "the journey that asked went on — and no other one began"
+        assert RECEIVED == [
+            "Receipt after 1 act(s)."
+        ], "what read its end ran; what read s2 did not"
+        assert update["held_plan"]["not_run"] == {"s2": ONE_PER_TURN, "s3": ONE_PER_TURN}
+        assert "s2" not in update["completed_steps"]
+
+    async def test_refused_the_second_does_not_start_either(self) -> None:
+        from src.domains.agents.nodes.plan_resume import ONE_PER_TURN
+
+        state = await _first_pass(_two_journeys())
+
+        update = await _resume(_decide(state, "cancel"))
+
+        assert PERFORMED == [] and len(JOURNEY_PARTS) == 1 and RECEIVED == []
+        assert update["held_plan"]["not_run"] == {
+            "s2": ONE_PER_TURN,
+            "s3": ONE_PER_TURN,
+            "s4": "refused",
+        }
+
+    async def test_the_answer_is_told_what_was_not_started_and_why(self) -> None:
+        from src.domains.agents.nodes.plan_resume import ONE_PER_TURN
+
+        state = await _first_pass(_two_journeys())
+        update = await _resume(_decide(state, "confirm"))
+
+        block = held_not_run_block({**state, **update})
+
+        assert f"- probe_journey_tool: {ONE_PER_TURN}" in block
+        assert (
+            f'"{ONE_PER_TURN}" means' in block
+        ), "a reason the directive never explains is guessed"
+
+    async def test_journeys_that_ask_nothing_all_run(self) -> None:
+        """The rule bounds a task that ASKS: reading two sites in one turn stays possible."""
+        JOURNEY_ASKS[0] = 0
+
+        state = await _first_pass(_two_journeys())
+
+        assert len(JOURNEY_PARTS) == 2 and state["held_plan"] is None
+        assert sorted(RECEIVED) == ["Receipt after 0 act(s).", "Receipt after 0 act(s)."]
+
+
+class TestAPageHandedToThePersonIsAPauseOfItsStep:
+    """ADR-403 as a pause (ADR-059 (k)): given back, the step goes on; nothing is LIA's act."""
+
+    @pytest.fixture(autouse=True)
+    def _the_real_door(self, journey: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[AsyncMock]:
+        """The takeover's own executor and release, as registered — the request's store doubled.
+
+        After ``journey``: that fixture sets the probe to ask an act, this one a takeover.
+        """
+        from src.domains.agents.tools import browser_handover
+
+        JOURNEY_HANDS[0] = True
+        with real_draft_executors():
+            closed = AsyncMock()
+            monkeypatch.setattr(browser_handover, "close_request", closed)
+            yield closed
+
+    @pytest.fixture(autouse=True)
+    def _live_view(self, monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+        """What the server saw of the page: given back through the live view, unless a test
+        says the answer came as a word alone."""
+        from src.domains.agents.browser import takeover
+
+        given_back = AsyncMock(return_value=True)
+        monkeypatch.setattr(takeover, "given_back", given_back)
+        return given_back
+
+    async def test_a_yes_no_live_view_backs_stops_the_step_and_never_says_the_person_acted(
+        self, _turn: _WinningLedger, _the_real_door: AsyncMock, _live_view: AsyncMock
+    ) -> None:
+        """The door's own net, should a word ever reach it: no resumption on an unattested act."""
+        from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+
+        _live_view.return_value = False
+        state = await _first_pass(_plan(_step("s1", "probe_journey_tool", task="Read my orders")))
+
+        update = await _resume(_decide(state, "confirm"))
+
+        lines = dict(parse_prompt_sections(read_prompt_file("call_resume_lines"), 2))
+        _live_view.assert_awaited_once_with("t-1")
+        _the_real_door.assert_awaited_once_with("t-1")
+        assert len(JOURNEY_PARTS) == 1, "the step did not go on"
+        summary = _summary(update)
+        assert "Report of part 1." in summary and lines["not_taken"] in summary
+        assert len(_turn.keys) == 1, "the step's one part; nothing for the page"
+
+    async def test_given_back_the_step_runs_its_next_part_and_no_effect_is_claimed_for_the_page(
+        self, _turn: _WinningLedger, _the_real_door: AsyncMock
+    ) -> None:
+        state = await _first_pass(_plan(_step("s1", "probe_journey_tool", task="Read my orders")))
+        assert state["pending_drafts"][0]["draft_type"] == "browser_takeover"
+
+        update = await _resume(_decide(state, "confirm"))
+
+        _the_real_door.assert_awaited_once_with("t-1")
+        assert len(JOURNEY_PARTS) == 2, "the same step went on"
+        assert JOURNEY_PARTS[1].last_acts[0].draft_type == "browser_takeover"
+        assert JOURNEY_PARTS[1].went_through
+        assert update["completed_steps"]["s1"]["content"] == "Receipt after 1 act(s)."
+        assert not any(
+            key.startswith("draft:") for key in _turn.keys
+        ), "the person acted with their own hands: the register holds LIA's acts"
+        assert len(_turn.keys) == 2, "the step's two parts, each claimed once"
+
+    async def test_declined_the_step_stops_and_says_what_it_had_found(
+        self, _turn: _WinningLedger, _the_real_door: AsyncMock
+    ) -> None:
+        from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+
+        state = await _first_pass(_plan(_step("s1", "probe_journey_tool", task="Read my orders")))
+
+        update = await _resume(_decide(state, "cancel"))
+
+        lines = dict(parse_prompt_sections(read_prompt_file("call_resume_lines"), 2))
+        _the_real_door.assert_awaited_once_with("t-1")
+        assert len(JOURNEY_PARTS) == 1, "nothing ran after the person's no"
+        summary = _summary(update)
+        assert "Report of part 1." in summary and lines["not_taken"] in summary
+        assert lines["refused"] not in summary, "no act of LIA's was refused"
+        assert len(_turn.keys) == 1

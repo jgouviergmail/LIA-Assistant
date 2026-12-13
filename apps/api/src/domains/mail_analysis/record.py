@@ -5,7 +5,8 @@ what a gesture needs, rest encrypted here (``analysis_encrypted``): the summary 
 mail calls for and what it brings (``items``), the money it states, the appointment it sets or
 moves, what LIA proposes — each proposal with what its gesture opens (the event in its
 calendar, the task in its list, the reminder) or what it creates —, the events in that
-appointment's way, and who the sender is to the reader.
+appointment's way, who the sender is to the reader, and the person's own label the mail
+belongs under (``labels``).
 
 A brief's words and proposals win over the sort's; without one, what the mail calls for becomes
 the creations it proposes (``proposals.proposals_of_sort``). A record an older version wrote is
@@ -24,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.core.security.utils import decrypt_data, encrypt_data
 from src.domains.mail_analysis.brief import BriefedMail
 from src.domains.mail_analysis.items import MailItem
+from src.domains.mail_analysis.labels import ChosenLabel, LabelKind
 from src.domains.mail_analysis.proposals import Proposal, proposals_of_sort
 from src.domains.mail_analysis.records import Record, RecordKind
 from src.domains.mail_analysis.sender import MailSender, SenderKind
@@ -39,8 +41,8 @@ from src.domains.mail_analysis.vocabulary import (
 logger = structlog.get_logger(__name__)
 
 #: The shape a record is written in; a reader takes what an older one lacks at its defaults
-#: (2: what the mail brings, the appointment's day without a time).
-RECORD_VERSION: Final = 2
+#: (2: what the mail brings, the appointment's day without a time; 3: the label proposed).
+RECORD_VERSION: Final = 3
 
 
 class RecordedTarget(BaseModel):
@@ -107,6 +109,20 @@ class RecordedBill(BaseModel):
     payment: BillPayment | None = Field(default=None, description="How it moves.")
 
 
+class RecordedLabel(BaseModel):
+    """The person's own label a mail belongs under: what the panel's gesture applies."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    kind: LabelKind = Field(description="A label put on the mail, or a folder it moves into.")
+    ref: str = Field(description="What the Tools' door takes: a label's id, a folder's path.")
+    name: str = Field(description="The person's own spelling.")
+
+    def chosen(self) -> ChosenLabel:
+        """The label it records."""
+        return ChosenLabel(kind=self.kind, ref=self.ref, name=self.name)
+
+
 class AnalysisRecord(BaseModel):
     """What the analysis said of one mail (see the module)."""
 
@@ -141,6 +157,10 @@ class AnalysisRecord(BaseModel):
     sender: SenderKind = Field(default="unknown", description="Who the sender is to the reader.")
     sender_name: str = Field(
         default="", description="The contact's name, when the sender is or claims to be one."
+    )
+    label: RecordedLabel | None = Field(
+        default=None,
+        description="The person's own label it belongs under; none, or settled by a label put.",
     )
 
 
@@ -217,6 +237,11 @@ def recorded(
         in_the_way=[_target(record) for record in briefed.collides] if briefed else [],
         sender=sender.kind,
         sender_name=sender.name,
+        label=(
+            RecordedLabel(kind=chosen.kind, ref=chosen.ref, name=chosen.name)
+            if (chosen := sorted_mail.label) is not None
+            else None
+        ),
     )
 
 
@@ -240,6 +265,7 @@ __all__ = [
     "AnalysisRecord",
     "RecordedBill",
     "RecordedItem",
+    "RecordedLabel",
     "RecordedProposal",
     "RecordedTarget",
     "open_record",

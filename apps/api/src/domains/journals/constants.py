@@ -16,6 +16,26 @@ JOURNAL_ENTRY_CONTENT_ABSOLUTE_MAX_LENGTH = 2000
 # Changing the compilation doctrine makes every stored portrait eligible for a recompilation.
 JOURNAL_PORTRAIT_POLICY_VERSION = "analytical_reading_v5"
 
+# The offline proxy every budget of the consolidation's prompt is counted with: one
+# counter for the shares of the slot's window (the portrait sources, the exchange
+# history) and for the portrait's published sizes — an estimate that needs no provider.
+JOURNAL_TOKEN_PROXY_MODEL = "gpt-4o"
+
+# Recurrence (J7, ADR-079 amendment 2026-12-10): the most exchanges one update of the
+# consolidation may cite as what the person said again. Published in the prompt; the
+# tail past it is cut, never the action refused. Two distinct exchanges already carry a
+# rule to « high ».
+JOURNAL_RECURRENCE_REFS_MAX = 10
+# The key a recurrence is recorded under, one per exchange and rule version: an exchange
+# counts once for a version of a rule, whichever pass cites it.
+JOURNAL_RECURRENCE_EVENT_PREFIX = "exchange:"
+
+# J4 (ADR-088 amendment 2026-12-10): the most patterns (L2) a turn reads whatever its
+# message, beside the directives chosen by relevance. The journal holds a handful (two in
+# production on 2026-12-10); the bound keeps a turn's prompt bounded if that grows. The
+# most trusted, then the newest, are read first; the character budget applies to all.
+JOURNAL_CONTEXT_PATTERNS_MAX = 5
+
 # =========================================================================
 # Extraction defaults
 # =========================================================================

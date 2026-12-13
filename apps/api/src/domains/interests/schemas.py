@@ -10,12 +10,31 @@ Schemas:
 """
 
 from datetime import datetime
-from typing import Literal
+from typing import Final, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
+from src.core.config import settings
 from src.domains.interests.models import InterestCategory, InterestFeedback, InterestStatus
+
+
+def _describes(reason: str) -> dict[str, JsonValue]:
+    """Census metadata the agents' semantic inventory reads; no model ever reads it."""
+    return {"x-semantic-disposition": {"category": "description", "reason": reason}}
+
+
+#: What the agents' semantic census reads of a weight's explanation, which the
+#: assistant's interest tools return (ADR-407 reshaped it): each field says why it
+#: names no object.
+_WEIGHT_EXPLANATION: Final = _describes("The inputs and coefficients of one interest's weight")
+_SIGNAL_COUNT: Final = _describes("A count of the person's reactions the weight remembers")
+_EVIDENCE_CAP: Final = _describes("The most signals a weight is computed from: a bound")
+_COEFFICIENT: Final = _describes("A coefficient of the published weight formula")
+_WEIGHT: Final = _describes("A weight between 0 and 1, as the ranking computes it")
+_DAYS_WITHOUT_A_SIGN: Final = _describes("A number of days the weight's decay applies")
+_INSTANT: Final = _describes("When something last happened to the interest")
+_STATUS: Final = _describes("The interest's lifecycle state, in its own vocabulary")
 
 # =============================================================================
 # Interest Schemas
@@ -75,12 +94,16 @@ class InterestUpdate(BaseModel):
     positive_signals: int | None = Field(
         None,
         ge=1,
-        description="Positive signals count (min 1 for Bayesian prior)",
+        description=(
+            "Positive signals count (min 1 for Bayesian prior). Together with the "
+            "negative ones it is kept under the published evidence cap: a larger "
+            "pair is brought back under it in proportion."
+        ),
     )
     negative_signals: int | None = Field(
         None,
         ge=0,
-        description="Negative signals count",
+        description="Negative signals count (see positive_signals for the cap).",
     )
 
 
@@ -133,6 +156,18 @@ class InterestFeedbackRequest(BaseModel):
         return stripped or None
 
 
+class InterestFeedbackResponse(BaseModel):
+    """What a verdict changed: the confirmation, and the interest as it now reads.
+
+    The screen used to guess the outcome (two signals more, a tenth of weight):
+    a second implementation of the policy, wrong as soon as the counts are a
+    bounded memory. The interest is returned so that nothing is computed twice.
+    """
+
+    message: str = Field(description="Localized confirmation.")
+    interest: InterestResponse = Field(description="The interest after the verdict.")
+
+
 class InterestListResponse(BaseModel):
     """List of interests with metadata."""
 
@@ -143,6 +178,15 @@ class InterestListResponse(BaseModel):
     dormant_count: int = Field(
         default=0,
         description="Number of dormant interests (low weight, awaiting reactivation)",
+    )
+    evidence_cap: int = Field(
+        default_factory=lambda: settings.interest_evidence_cap,
+        description=(
+            "The most signals (positive + negative) an interest keeps (ADR-407): "
+            "published so that whoever edits the two counts knows the bound the "
+            "write applies."
+        ),
+        json_schema_extra=_EVIDENCE_CAP,
     )
 
 
@@ -327,33 +371,76 @@ class InterestExplanation(BaseModel):
     ever could.
     """
 
-    positive_signals: int = Field(ge=0, description="Reinforcements observed.")
-    negative_signals: int = Field(ge=0, description="Rejections observed.")
-    prior_alpha: float = Field(gt=0, description="Beta prior alpha (optimistic start).")
-    prior_beta: float = Field(gt=0, description="Beta prior beta.")
-    base_weight: float = Field(ge=0.0, le=1.0, description="Beta mean before any temporal decay.")
+    model_config = ConfigDict(json_schema_extra=_WEIGHT_EXPLANATION)
+
+    positive_signals: int = Field(
+        ge=0, description="Reinforcements kept in memory.", json_schema_extra=_SIGNAL_COUNT
+    )
+    negative_signals: int = Field(
+        ge=0, description="Rejections kept in memory.", json_schema_extra=_SIGNAL_COUNT
+    )
+    evidence_cap: int = Field(
+        gt=0,
+        description=(
+            "The most signals an interest keeps: beyond it, older ones make room, so "
+            "the weight follows the recent reactions."
+        ),
+        json_schema_extra=_EVIDENCE_CAP,
+    )
+    prior_alpha: float = Field(
+        gt=0, description="Beta prior alpha (optimistic start).", json_schema_extra=_COEFFICIENT
+    )
+    prior_beta: float = Field(gt=0, description="Beta prior beta.", json_schema_extra=_COEFFICIENT)
+    base_weight: float = Field(
+        ge=0.0,
+        le=1.0,
+        description="Beta mean before any temporal decay.",
+        json_schema_extra=_WEIGHT,
+    )
     decay_rate_per_day: float = Field(
-        gt=0, description="Fraction of weight lost per day without a mention."
+        gt=0,
+        description="Fraction of weight lost per day without a sign of interest.",
+        json_schema_extra=_COEFFICIENT,
     )
     decay_floor: float = Field(
         gt=0,
         description=(
-            "Floor under the decay. Without it a long-unmentioned interest "
+            "Floor under the decay. Without it an interest left alone for long "
             "would reach zero, never be notified, and therefore never be "
             "mentioned again."
         ),
+        json_schema_extra=_COEFFICIENT,
     )
-    days_since_last_mention: int = Field(ge=0, description="Days since the last mention.")
+    days_since_last_sign: int = Field(
+        ge=0,
+        description=(
+            "Whole days since the last sign of interest — a mention in conversation "
+            "or a thumbs-up on a notification: what the decay applies."
+        ),
+        json_schema_extra=_DAYS_WITHOUT_A_SIGN,
+    )
     effective_weight: float = Field(
         ge=0.0,
         le=1.0,
         description="What the ranking actually applies — base weight times decay.",
+        json_schema_extra=_WEIGHT,
     )
-    last_mentioned_at: datetime = Field(description="Last time the subject came up.")
+    last_mentioned_at: datetime = Field(
+        description="Last time the subject came up.", json_schema_extra=_INSTANT
+    )
+    last_thumbs_up_at: datetime | None = Field(
+        default=None,
+        description="Last thumbs-up on a notification about it; None if never.",
+        json_schema_extra=_INSTANT,
+    )
     last_notified_at: datetime | None = Field(
-        default=None, description="Last time LIA wrote about it; None if never."
+        default=None,
+        description="Last time LIA wrote about it; None if never.",
+        json_schema_extra=_INSTANT,
     )
-    status: str = Field(description="active / dormant / blocked.")
+    status: str = Field(description="active / dormant / blocked.", json_schema_extra=_STATUS)
     dormant_since: datetime | None = Field(
-        default=None, description="When it went dormant, if it did."
+        default=None,
+        description="When it went dormant, if it did.",
+        json_schema_extra=_INSTANT,
     )

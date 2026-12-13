@@ -7,6 +7,7 @@ Models:
 
 import uuid
 from datetime import UTC, datetime
+from typing import Literal
 
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
@@ -14,6 +15,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.database.models import UUIDMixin
 from src.infrastructure.database.session import Base
+
+#: What can wake a heartbeat decision: the periodic tick, a push notification
+#: (ADR-261) or an anticipated moment (ADR-281). The audit row keeps it.
+HeartbeatTrigger = Literal["tick", "push", "moment"]
 
 
 class HeartbeatNotification(Base, UUIDMixin):
@@ -107,12 +112,24 @@ class HeartbeatNotification(Base, UUIDMixin):
         comment="When the user gave feedback (presence source).",
     )
 
-    # ADR-261: what woke the decision — the periodic tick or a push notification.
+    # ADR-375 amendment (2026-12-08): WHEN the person's own next message
+    # directly followed this notification in its discussion. Three notifications
+    # in four end with a question and nobody gives a thumb: the answer typed in
+    # the chat is the reaction that exists. Written once; whoever reads it
+    # applies the freshness window (HEARTBEAT_REPLY_WINDOW_MINUTES).
+    replied_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="When the person's next own message directly followed this notification.",
+    )
+
+    # What woke the decision: the periodic tick, a push notification (ADR-261)
+    # or an anticipated moment (ADR-281) — ``HeartbeatTrigger``.
     trigger: Mapped[str] = mapped_column(
         String(16),
         nullable=False,
         server_default="tick",
-        comment="tick | push — what triggered this decision.",
+        comment="tick | push | moment — what triggered this decision.",
     )
 
     # ADR-214 — the learned habit a past missed-routine offer carried. The

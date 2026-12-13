@@ -9,30 +9,32 @@
  * card leaves at once and the focus it held returns to the composer.
  */
 
-import { useMemo } from 'react';
-
+import { useAnswerPart } from '@/hooks/useAnswerPart';
 import {
-  habitProposalOf,
+  habitProposalSchema,
   useProposalDecisions,
   type HabitProposal,
   type ProposalDecisions,
 } from '@/hooks/useHabitProposals';
+import { CONVERSATION_MESSAGES } from '@/lib/answer-origins';
 import type { Message } from '@/types/chat';
 
+/** The proposal the latest answer carries, unread (pure, exported for tests). */
+export function carriedProposal(messages: Message[]): unknown {
+  const last = messages[messages.length - 1];
+  return last?.role === 'assistant' ? last.metadata?.habit_proposal : undefined;
+}
+
 /**
- * Visibility rule (pure, exported for tests): the proposal the latest answer
- * carries, unless the surface is busy or the person already decided it here.
+ * Visibility rule (pure, exported for tests): the proposal read from the latest
+ * answer, unless the surface is busy or the person already decided it here.
  */
 export function visibleProposal(
-  messages: Message[],
+  proposal: HabitProposal | null,
   blocked: boolean,
   decided: ReadonlySet<string>
 ): HabitProposal | null {
-  if (blocked) return null;
-  const last = messages[messages.length - 1];
-  if (!last || last.role !== 'assistant') return null;
-  const proposal = habitProposalOf(last.metadata?.habit_proposal);
-  return proposal && !decided.has(proposal.id) ? proposal : null;
+  return proposal && !blocked && !decided.has(proposal.id) ? proposal : null;
 }
 
 export interface ChatProposal {
@@ -48,9 +50,10 @@ function focusComposer(restoreFocus: boolean): void {
 
 export function useChatProposal(messages: Message[], busy: boolean, lng: string): ChatProposal {
   const decisions = useProposalDecisions({ lng, onDecided: focusComposer });
-  const proposal = useMemo(
-    () => visibleProposal(messages, busy, decisions.decided),
-    [messages, busy, decisions.decided]
-  );
-  return { proposal, decisions };
+  // The metadata is untyped JSON: a proposal the page cannot read is said, never shown.
+  const read = useAnswerPart(habitProposalSchema, carriedProposal(messages), {
+    ...CONVERSATION_MESSAGES,
+    part: 'habit_proposal',
+  });
+  return { proposal: visibleProposal(read, busy, decisions.decided), decisions };
 }

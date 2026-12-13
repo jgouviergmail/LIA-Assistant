@@ -80,7 +80,7 @@ class TestDeleteServerLock:
     """Arbitrage F: plugin components leave through the plugin uninstall."""
 
     def _owned_server(self, user_id):
-        server = MagicMock()
+        server = MagicMock(managed_by=None)
         server.id = uuid4()
         server.user_id = user_id
         server.name = "plugin:api"

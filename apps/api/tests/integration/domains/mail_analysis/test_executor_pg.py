@@ -166,6 +166,10 @@ class _Doubles:
     threads: list[Section[str]] = field(default_factory=list)
     handlers: list[BaseCallbackHandler] = field(default_factory=list)
     opened: int = 0
+    #: The labels each sort was told, the references each mail wore, and the label reads.
+    labels: list[Any] = field(default_factory=list)
+    applied: list[frozenset[str]] = field(default_factory=list)
+    label_reads: int = 0
 
 
 def _install(
@@ -177,12 +181,15 @@ def _install(
     known: MailContext = KNOWN,
     blocked: bool = False,
     concurrency: int | None = None,
+    labels: Any = None,
 ) -> _Doubles:
     doubles = _Doubles()
 
     async def sort_mail(mail: Any, context: Any, *, user_id: UUID, tokens: Any) -> SortedMail:
         doubles.sorts.append(mail.message_id)
         doubles.conversations.append(context.conversation)
+        doubles.labels.append(context.labels)
+        doubles.applied.append(context.applied)
         doubles.handlers.append(tokens)
         await asyncio.sleep(0)  # another run may claim meanwhile
         answer = sort(mail.message_id)
@@ -214,8 +221,13 @@ def _install(
             client=mailbox, connector_type=ConnectorType.GOOGLE_GMAIL, preferred_name=None
         )
 
+    async def read_own_labels(_opened: ActiveClient, _user_id: UUID) -> Any:
+        doubles.label_reads += 1
+        return labels if labels is not None else executor.NO_LABELS
+
     monkeypatch.setattr(executor, "sort_mail", sort_mail)
     monkeypatch.setattr(executor, "brief_mail", brief_mail)
+    monkeypatch.setattr(executor, "read_own_labels", read_own_labels)
     monkeypatch.setattr(executor, "read_context", read_context)
     monkeypatch.setattr(executor, "open_active_client", opened)
     monkeypatch.setattr(executor, "source_of", lambda _opened: GMAIL)
@@ -748,3 +760,55 @@ async def test_a_row_due_for_its_brief_reads_back_the_sort_it_holds(
     assert record is not None and record.briefed
     assert record.event_start == _sorted().event_start, "the appointment read back"
     assert doubles.sorts == [] and doubles.briefs == ["m1"]
+    # A brief alone proposes no label: the person's labels are not read for it.
+    assert doubles.label_reads == 0
+
+
+@pytest.mark.asyncio
+async def test_the_label_a_sort_proposes_is_kept_the_labels_read_once_per_run(
+    async_engine: AsyncEngine, committed_user_ids: list[UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The person's labels are read ONCE for the run's sorts (owner request 2026-12-12)."""
+    from src.domains.mail_analysis.labels import ChosenLabel, OwnLabel, OwnLabels
+
+    owner = await analysis_owner(async_engine, committed_user_ids)
+    first = await analysis_row(async_engine, owner, "m1")
+    second = await analysis_row(async_engine, owner, "m2")
+    theirs = OwnLabels(kind="label", entries=(OwnLabel(ref="Label_1", name="Factures"),))
+    filed = ChosenLabel(kind="label", ref="Label_1", name="Factures")
+    doubles = _install(
+        monkeypatch,
+        _Mailbox(),
+        sort=lambda message: replace(_sorted(), label=filed if message == "m1" else None),
+        labels=theirs,
+    )
+
+    await _run(owner)
+
+    assert doubles.label_reads == 1
+    assert doubles.labels == [theirs, theirs]
+    kept = open_record((await stored_row(async_engine, first)).analysis_encrypted or "")
+    plain = open_record((await stored_row(async_engine, second)).analysis_encrypted or "")
+    assert kept is not None and kept.label is not None
+    assert (kept.label.kind, kept.label.ref, kept.label.name) == ("label", "Label_1", "Factures")
+    assert plain is not None and plain.label is None
+
+
+@pytest.mark.asyncio
+async def test_the_labels_a_mail_wears_are_told_to_its_sort(
+    async_engine: AsyncEngine, committed_user_ids: list[UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A label the mail already wears is never proposed: its sort knows which it wears."""
+    owner = await analysis_owner(async_engine, committed_user_ids)
+    await analysis_row(async_engine, owner, "m1")
+
+    class _Labelled(_Mailbox):
+        async def get_message(self, message_id: str, **kwargs: Any) -> dict[str, Any]:
+            mail = await super().get_message(message_id, **kwargs)
+            return {**mail, "labelIds": ["INBOX", "Label_1"]}
+
+    doubles = _install(monkeypatch, _Labelled())
+
+    await _run(owner)
+
+    assert doubles.applied == [frozenset({"INBOX", "Label_1"})]

@@ -16,6 +16,7 @@ seam would only make the call site harder to check against the bag above it.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import Any
 
 from langgraph.store.base import BaseStore
@@ -28,8 +29,9 @@ from src.domains.agents.analysis.query_intelligence_helpers import get_qi_attr
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.effects.decisions import note_resumed_engine
 from src.domains.agents.models import MessagesState
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
-__all__ = ["build_runtime_context"]
+__all__ = ["build_runtime_context", "with_owner_identity"]
 
 
 def _turn_request(state: MessagesState) -> str:
@@ -60,6 +62,7 @@ def build_runtime_context(
     is_automated_source: bool = False,
     application_origin: ApplicationOrigin | None = None,
     resuming: bool = False,
+    relayed_by_voice: bool = False,
 ) -> LiaRuntimeContext:
     """Build the context of one conversation run.
 
@@ -92,6 +95,8 @@ def build_runtime_context(
         is_automated_source: True for runs the user did not type.
         application_origin: Live authenticated HTTP session authority, withdrawn from
             automated or mismatched-actor runs. Never read from graph state or client hints.
+        relayed_by_voice: True when the message is a voice session's delegation —
+            words a voice model wrote for the person (``LiaRuntimeContext``).
         resuming: True when the run resumes an interrupted turn. Such a turn never
             meets the router again, so its engine is settled here from the state —
             the engine it started with, whatever the person chose since — and so is
@@ -129,6 +134,7 @@ def build_runtime_context(
         browser_context=browser_context,
         user_message=user_message,
         turn_request=_turn_request(state) if resuming else "",
+        relayed_by_voice=relayed_by_voice,
         side_channel_queue=side_channel_queue,
         **{key: value for key, value in optional.items() if value is not None},
     )
@@ -137,3 +143,19 @@ def build_runtime_context(
         # The turn's record learns it too: its answer's badge names the engine.
         note_resumed_engine(context.turn_engine.settle(str(resumed_engine)))
     return context
+
+
+async def with_owner_identity(context: LiaRuntimeContext) -> LiaRuntimeContext:
+    """The run's context, told who the person is (ADR-412).
+
+    Read for each run on a short session of its own, closed before any model call, and
+    carried by the context alone, never by the graph state: the checkpoints are not
+    encrypted, while the phone number is encrypted at rest in ``users``.
+
+    Args:
+        context: The run's context.
+
+    Returns:
+        The same context, its ``owner_identity`` read from the account.
+    """
+    return replace(context, owner_identity=await load_owner_identity(context.user_id))

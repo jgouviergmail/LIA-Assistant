@@ -12,6 +12,7 @@ import {
   ArrowUp,
   Bookmark,
   CheckCircle2,
+  Copy,
   Clock,
   FileText,
   Image as ImageIcon,
@@ -25,6 +26,7 @@ import {
   Settings,
   SlidersHorizontal,
   Undo2,
+  X,
 } from '@/lib/icons';
 import { MonochromeIcons } from '@/lib/icon-style-context';
 
@@ -33,6 +35,7 @@ import { cn } from '@/lib/utils';
 import {
   Cursor,
   KeyCap,
+  MiniBubble,
   MiniChip,
   MiniComposer,
   MiniSettingRow,
@@ -474,6 +477,78 @@ function WaitingMessageScene({ active, labels }: SceneProps) {
   );
 }
 
+type ReplyPhase = 'read' | 'hover' | 'banner' | 'typed' | 'sent';
+const REPLY_STEPS: readonly TimelineStep<ReplyPhase>[] = [
+  { at: 0, state: 'read' },
+  { at: 900, state: 'hover' },
+  { at: 1900, state: 'banner' },
+  { at: 3000, state: 'typed' },
+  { at: 4300, state: 'sent' },
+];
+
+/**
+ * Reply to any answer (ADR-381 amendment 2026-12-11): « Reply » is the first icon under an
+ * answer; pressed, the answer stands above the field with a cross, and the sent message carries
+ * its « In reply to » line. Resting frame: the reply sent, the banner gone.
+ */
+function ReplyBannerScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(REPLY_STEPS, { active });
+  const iconsShown = phase === 'hover' || phase === 'banner';
+  const banner = phase === 'banner' || phase === 'typed';
+  const sent = phase === 'sent';
+  return (
+    <div className={cn(STAGE, 'justify-end gap-1 pb-2')}>
+      <div className="flex w-full max-w-[15rem] flex-col gap-1">
+        <div className="flex flex-col items-start gap-0.5">
+          <MiniBubble side="assistant">{labels.answer}</MiniBubble>
+          <span
+            className={cn(
+              'flex items-center gap-1 pl-1 text-muted-foreground transition-opacity duration-300',
+              iconsShown ? 'opacity-100' : 'opacity-0'
+            )}
+          >
+            <Reply className={cn('h-3 w-3', phase === 'banner' && 'text-primary')} aria-hidden="true" />
+            <Copy className="h-3 w-3" aria-hidden="true" />
+          </span>
+        </div>
+        <div
+          className={cn(
+            'flex flex-col items-end transition-all duration-300 motion-reduce:transition-none',
+            sent ? 'max-h-12 opacity-100' : 'max-h-0 opacity-0'
+          )}
+        >
+          <span className="pr-1 text-px-9 text-muted-foreground">↩ {labels.in_reply}</span>
+          <MiniBubble side="user">{labels.question}</MiniBubble>
+        </div>
+        <div
+          className={cn(
+            'flex items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1 text-px-9 transition-all duration-300 motion-reduce:transition-none',
+            banner ? 'max-h-8 opacity-100' : 'max-h-0 border-transparent py-0 opacity-0'
+          )}
+        >
+          <Reply className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">
+            <span className="font-semibold">{labels.in_reply}</span> · {labels.answer}
+          </span>
+          <X className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </div>
+        <MiniComposer>
+          {phase === 'typed' ? (
+            <span className="text-px-10 text-foreground/80">{labels.question}</span>
+          ) : undefined}
+        </MiniComposer>
+      </div>
+      <Cursor
+        className={cn(
+          phase === 'read' ? 'left-[70%] top-[60%] opacity-0' : 'opacity-100',
+          (phase === 'hover' || phase === 'banner') && 'left-[19%] top-[38%]',
+          (phase === 'typed' || phase === 'sent') && 'left-[80%] top-[86%] opacity-0'
+        )}
+      />
+    </div>
+  );
+}
+
 export const WRITE_SCENES: Readonly<Record<string, SceneComponent>> = {
   draft_survives: DraftSurvivesScene,
   waiting_message: WaitingMessageScene,
@@ -484,4 +559,5 @@ export const WRITE_SCENES: Readonly<Record<string, SceneComponent>> = {
   bring_back: BringBackScene,
   send_undo: SendUndoScene,
   reply_as_draft: ReplyAsDraftScene,
+  reply_banner: ReplyBannerScene,
 };

@@ -1,0 +1,34 @@
+# One-line scaffolds of the interest notification's INPUT, `key|template` per line;
+# blank lines and #-comments are ignored (ADR-284: prose never lives in a .py).
+# Read by the writer of the notification (src/domains/interests/writer.py), which
+# renders the material and the recent messages the prompt is shown; the instruction
+# on how to USE them is interest_content_prompt.txt's, one instruction per context.
+#
+# What only the model reads is technical English (ADR-323).
+
+# One article of the material: its number, where and when it was published, then
+# its headline and what the search said it reports (the last line only when it
+# says anything).
+article_head|[{number}] {outlet} — published {age}
+article_title|Title: {title}
+article_summary|What it reports: {summary}
+
+# How old an article is, read against the person's own day.
+age_today|today
+age_yesterday|yesterday
+age_days|{days} days ago
+age_unknown|at an unknown date
+
+# What stands in the material when no search source serves the person.
+no_article|No article is available for this interest: write from what you know with certainty.
+
+# One of the writer's own recent messages about the interest, and what stands
+# there when it never wrote any.
+recent_telling|- ({age}) {message}
+no_recent_telling|(none yet)
+
+# What stands for the inner state when none could be read.
+no_inner_state|(not available)
+
+# Where the conversation stands is rendered by the one door every opening writer shares
+# (recent_exchanges_lines.txt, src/domains/shared/conversation_opening.py).

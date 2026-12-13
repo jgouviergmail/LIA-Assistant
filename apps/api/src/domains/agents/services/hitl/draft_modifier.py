@@ -20,6 +20,13 @@ Generic Design:
     - Each type has specific preserved fields (e.g., "to" for email)
     - LLM prompt adapts to draft type
 
+Drafts their own tool validated before the card was shown (an SMS, a routine, an auto-reply,
+a filter, a document's text, a sheet's rows, a call's objective) are edited under ONE
+contract each (``draft_edit_rules.EDIT_CONTRACTS``): what the model is told and shown, and
+what its answer becomes once it passed the tool's own rules again. An edit a draft cannot
+hold, or an answer the provider cut at its budget, is REFUSED (``DraftEditRefused``): the
+caller keeps the card and tells the person — nothing is merged on a guess.
+
 Created: 2025-12-23
 """
 
@@ -27,6 +34,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from functools import lru_cache
 from typing import Any
 
@@ -44,9 +52,20 @@ from src.domains.agents.calendar.event_options import (
 from src.domains.agents.constants import DEFAULT_CONTACT_NAME
 from src.domains.agents.draft_source import preserve_source_target
 from src.domains.agents.drive.share_manifest import FILE_SHARE_ROLES
+from src.domains.agents.services.hitl.draft_edit_rules import (
+    EDIT_CONTRACTS,
+    DraftEditRefused,
+    EditRefusal,
+    clearable_fields,
+    edit_context,
+    edit_view,
+    editable_now,
+    settled_changes,
+)
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.instrumentation import create_instrumented_config
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
+from src.infrastructure.llm.output_truncation import is_output_truncated
 from src.infrastructure.observability.log_facts import log_unreadable_text
 
 logger = structlog.get_logger(__name__)
@@ -132,7 +151,29 @@ CONTENT_FIELDS: dict[str, list[str]] = {
     ],
     "contact_delete": ["name", "email", "phone", "organization", "notes", "address"],
     "task_delete": ["title", "notes", "due", "status"],
+    # Drafts held to their own tool's rules: the contract IS the declaration.
+    **{kind: list(contract.fields) for kind, contract in EDIT_CONTRACTS.items()},
 }
+
+#: The fields an empty value removes, whatever the draft (a copy line the person drops).
+_ALWAYS_CLEARABLE: frozenset[str] = frozenset({"cc", "bcc"})
+
+
+def is_editable(draft_type: str, content: Mapping[str, Any] | None = None) -> bool:
+    """Whether an instruction can change something of this draft.
+
+    The ONE reading of ``CONTENT_FIELDS``: a type that declares no field shows what stands
+    elsewhere — a page's own form, the hosts a script asks for, a record about to be
+    deleted. Its card offers no « edit » (``hitl/action_requests``), and an edit asked of it
+    is answered without a model (``hitl_dispatch_node``): asking one changed nothing. A
+    card of an editable type that shows nothing editable (an auto-reply being turned off)
+    is not editable either, when the caller holds its content.
+
+    Args:
+        draft_type: A draft type's value; an unknown one is not editable.
+        content: The draft's content, when the caller holds it.
+    """
+    return bool(CONTENT_FIELDS.get(draft_type)) and editable_now(draft_type, content)
 
 
 @lru_cache(maxsize=1)
@@ -155,6 +196,61 @@ def _within_what_a_calendar_takes(draft_type: str, modified: dict[str, Any]) -> 
         return modified
     logger.warning("draft_modification_answer_off_vocabulary", draft_type=draft_type)
     return {}
+
+
+def _whole_answer(message: Any) -> str:
+    """The model's answer, when the provider did not cut it at its output budget.
+
+    A half-written JSON is no answer (ADR-275): parsed, it would change the draft by what
+    happened to fit; taken whole, it would become an e-mail's body.
+
+    Raises:
+        DraftEditRefused: The provider reports the answer as cut.
+    """
+    if is_output_truncated(message):
+        raise DraftEditRefused(EditRefusal.NOT_APPLIED)
+    return str(message.text)
+
+
+def _expected_fields(
+    parsed: object, content_fields: list[str], emptied: frozenset[str]
+) -> dict[str, Any]:
+    """The expected fields a model's JSON answer holds, and nothing else of it.
+
+    Args:
+        parsed: The answer, parsed. Anything but an object holds no field: a bare string
+            used to be searched as text, then indexed — the edit crashed.
+        content_fields: The fields an instruction may change.
+        emptied: The fields of this draft an EMPTY STRING removes. A null there is a model
+            saying nothing of the field: it stays as it was.
+
+    Returns:
+        The fields to change: a value said (``False`` and ``0`` are said: « free »,
+        « when it starts »), or an empty string for a field removed — a copy line left
+        falsy in any way (the e-mails' rule, unchanged), or a declared field emptied.
+    """
+    if not isinstance(parsed, dict):
+        return {}
+    result: dict[str, Any] = {}
+    for field in content_fields:
+        if field not in parsed:
+            continue
+        if parsed[field] or parsed[field] == 0:
+            result[field] = parsed[field]
+        elif field in _ALWAYS_CLEARABLE or (field in emptied and parsed[field] == ""):
+            result[field] = ""
+    return result
+
+
+def _unfenced(response: str) -> str:
+    """The answer without the Markdown code fence a model may wrap its JSON in."""
+    response = response.strip()
+    for fence in ("```json", "```"):
+        if fence in response:
+            start = response.find(fence) + len(fence)
+            end = response.find("```", start)
+            return response[start:end].strip() if end > start else response
+    return response
 
 
 class DraftModificationService:
@@ -219,6 +315,8 @@ class DraftModificationService:
             Modified draft content dict with regenerated content fields
 
         Raises:
+            DraftEditRefused: The draft cannot hold this edit, or the provider cut the
+                answer at its budget: nothing was merged, the card stays as it was.
             Exception: If LLM invocation fails
         """
         logger.info(
@@ -277,8 +375,7 @@ class DraftModificationService:
 
         try:
             # Call LLM
-            result = await self.llm.ainvoke(prompt, config=config)
-            content = result.text
+            content = _whole_answer(await self.llm.ainvoke(prompt, config=config))
 
             logger.debug(
                 "draft_modification_llm_raw_response",
@@ -296,9 +393,15 @@ class DraftModificationService:
                 content_fields,
                 original_draft,
                 sensitive=draft_type == "application_action",
+                rescue_body=draft_type in EMAIL_DRAFT_TYPES,
+                clearable=clearable_fields(draft_type),
             )
 
             modified_content = _within_what_a_calendar_takes(draft_type, modified_content)
+            # A draft its own tool validated passes that validation again, or is refused.
+            modified_content = settled_changes(
+                draft_type, original_draft, modified_content, resolve_language(user_language)
+            )
 
             # Post-processing: if the LLM didn't change recipient fields but the
             # instructions contain explicit email addresses, apply them directly.
@@ -336,6 +439,15 @@ class DraftModificationService:
 
             return modified_draft
 
+        except DraftEditRefused as refused:
+            # No failure: the draft cannot hold this edit, and the caller tells the person.
+            logger.info(
+                "draft_modification_refused",
+                run_id=run_id,
+                draft_type=draft_type,
+                reason=refused.reason.value,
+            )
+            raise
         except Exception as e:
             # Its type, never its text: a parse error quotes what the model wrote
             # about the person's draft (ADR-317).
@@ -376,8 +488,9 @@ class DraftModificationService:
             from src.domains.agents.application.prompts import build_application_edit_prompt
 
             return build_application_edit_prompt(original_draft, instructions)
-        # Extract current content for the modifiable fields
-        current_content = {
+        # The modifiable fields as the model reads them: the content's own, unless the
+        # draft's contract shows them another way (a routine's schedule, as it is spoken).
+        current_content = edit_view(draft_type, original_draft) or {
             field: original_draft.get(field, "")
             for field in content_fields
             if field in original_draft
@@ -447,6 +560,9 @@ class DraftModificationService:
 
     def _build_context_info(self, draft: dict[str, Any], draft_type: str) -> str:
         """Build context information about preserved fields."""
+        held = edit_context(draft_type, draft)
+        if held is not None:
+            return held
         templates = _modifier_lines()
         if draft_type in EMAIL_DRAFT_TYPES:
             to_addr = draft.get("to", templates["recipient_unspecified"])
@@ -589,6 +705,8 @@ class DraftModificationService:
         original_draft: dict[str, Any],
         *,
         sensitive: bool = False,
+        rescue_body: bool = True,
+        clearable: frozenset[str] = frozenset(),
     ) -> dict[str, Any]:
         """
         Parse LLM response to extract modified content.
@@ -597,40 +715,19 @@ class DraftModificationService:
             response: Raw LLM response
             content_fields: Expected fields
             original_draft: Original draft for fallback
+            sensitive: Whether the response may not be quoted, even unreadable.
+            rescue_body: Whether an answer that is no JSON may be taken whole as the
+                ``body`` — an e-mail's rescue; any other draft keeps its words.
+            clearable: The fields of this draft an empty string removes, besides the copy
+                lines every draft may drop.
 
         Returns:
             Dict with modified content fields
         """
-        # Try to extract JSON from response
-        response = response.strip()
-
-        # Handle markdown code blocks
-        if "```json" in response:
-            start = response.find("```json") + 7
-            end = response.find("```", start)
-            if end > start:
-                response = response[start:end].strip()
-        elif "```" in response:
-            start = response.find("```") + 3
-            end = response.find("```", start)
-            if end > start:
-                response = response[start:end].strip()
+        response = _unfenced(response)
 
         try:
-            parsed = json.loads(response)
-
-            # Validate and extract only expected fields
-            result = {}
-            # Fields where empty string means "remove" (not "keep original")
-            clearable_fields = {"cc", "bcc"}
-            for field in content_fields:
-                if field in parsed:
-                    # False and 0 are said: « free », « when it starts ».
-                    if parsed[field] or parsed[field] == 0:
-                        result[field] = parsed[field]
-                    elif field in clearable_fields:
-                        # Allow explicit clearing of optional fields (cc, bcc)
-                        result[field] = ""
+            result = _expected_fields(json.loads(response), content_fields, clearable)
 
             # If no fields were extracted, log warning and return empty
             if not result:
@@ -665,7 +762,7 @@ class DraftModificationService:
 
             # Fallback: try to extract content heuristically
             # For email, the response might just be the new body text
-            if "body" in content_fields and len(response) > 10:
+            if rescue_body and "body" in content_fields and len(response) > 10:
                 return {"body": response}
 
             return {}

@@ -7,6 +7,12 @@ from src.domains.agents.application.bookmark_delete_spec import BOOKMARK_DELETE_
 from src.domains.agents.application.bookmark_download_spec import BOOKMARK_DOWNLOAD_OPERATION
 from src.domains.agents.application.bookmark_keep_spec import BOOKMARK_KEEP_OPERATION
 from src.domains.agents.application.bookmark_read_spec import BOOKMARK_READ_OPERATION
+from src.domains.agents.application.composio_action_specs import (
+    COMPOSIO_CONNECT_OPERATION,
+    COMPOSIO_DISCONNECT_OPERATION,
+    COMPOSIO_TOOLS_OPERATION,
+)
+from src.domains.agents.application.composio_read_spec import COMPOSIO_READ_OPERATION
 from src.domains.agents.application.discussion_specs import DISCUSSION_OPERATIONS
 from src.domains.agents.application.document_archive_spec import DOCUMENT_ARCHIVE_OPERATION
 from src.domains.agents.application.document_delete_spec import DOCUMENT_DELETE_OPERATION
@@ -94,6 +100,10 @@ from src.domains.agents.application.memory_spec import (
     MEMORY_PROVENANCE_OPERATION,
     MEMORY_READ_OPERATION,
     MEMORY_UPDATE_OPERATION,
+)
+from src.domains.agents.application.notification_preference_spec import (
+    NOTIFICATION_PREFERENCES_READ_OPERATION,
+    NOTIFICATION_PREFERENCES_UPDATE_OPERATION,
 )
 from src.domains.agents.application.open_loop_spec import (
     OPEN_LOOP_CLOSE_OPERATION,
@@ -234,6 +244,8 @@ NATIVE_OPERATIONS = (
     MEETING_TEMPLATE_READ_OPERATION,
     MEETING_PREFERENCE_READ_OPERATION,
     MEETING_PREFERENCE_UPDATE_OPERATION,
+    NOTIFICATION_PREFERENCES_READ_OPERATION,
+    NOTIFICATION_PREFERENCES_UPDATE_OPERATION,
     ASSET_RETENTION_OPERATION,
     ASSET_DELETE_OPERATION,
     ASSET_DOWNLOAD_OPERATION,
@@ -252,6 +264,10 @@ NATIVE_OPERATIONS = (
     PERSONAL_MCP_OAUTH_DISCONNECT_OPERATION,
     PERSONAL_MCP_CONFIGURATION_OPERATION,
     PERSONAL_MCP_OAUTH_OPERATION,
+    COMPOSIO_READ_OPERATION,
+    COMPOSIO_CONNECT_OPERATION,
+    COMPOSIO_DISCONNECT_OPERATION,
+    COMPOSIO_TOOLS_OPERATION,
     PLUGIN_DELETE_OPERATION,
     PLUGIN_URL_IMPORT_OPERATION,
     PLUGIN_FILE_UPLOAD_OPERATION,

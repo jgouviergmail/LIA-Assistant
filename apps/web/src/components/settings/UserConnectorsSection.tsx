@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/accordion';
 import { toast } from 'sonner';
 import { useState } from 'react';
+import { useAppConfig } from '@/hooks/useAppConfig';
 
 // Import from extracted modules
 import {
@@ -37,6 +38,7 @@ import {
   MICROSOFT_CONNECTORS_METADATA,
   API_KEY_CONNECTOR_TYPES,
   API_KEY_CONNECTORS,
+  apiKeyConnectorOffered,
   GOOGLE_CONNECTORS_METADATA,
   GOOGLE_AUTH_ENDPOINTS,
   MICROSOFT_AUTH_ENDPOINTS,
@@ -81,6 +83,11 @@ export default function UserConnectorsSection({ lng }: BaseSettingsProps) {
 
 function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
   const { t } = useTranslation(lng);
+  // A card whose feature this instance does not offer is never offered (ADR-061).
+  const { config } = useAppConfig();
+  const offeredApiKeyConnectors = API_KEY_CONNECTORS.filter(connector =>
+    apiKeyConnectorOffered(connector.type, config)
+  );
 
   // State for API key input forms
   const [apiKeyInputs, setApiKeyInputs] = useState<Record<string, string>>({});
@@ -440,7 +447,7 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
   const unconnectedMicrosoftCount = MICROSOFT_CONNECTORS_METADATA.filter(
     meta => !isConnectorTypeExists(connectors, meta.type)
   ).length;
-  const unconnectedApiKeyCount = API_KEY_CONNECTORS.filter(
+  const unconnectedApiKeyCount = offeredApiKeyConnectors.filter(
     c => !isConnectorTypeActive(connectors, c.type)
   ).length;
 
@@ -939,7 +946,7 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
                 {t('settings.connectors.api_key.description')}
               </p>
               <div className="space-y-2">
-                {API_KEY_CONNECTORS.map(connector => {
+                {offeredApiKeyConnectors.map(connector => {
                   const isConnected = isConnectorTypeActive(connectors, connector.type);
                   const isActivating = activatingConnector === connector.type;
 
@@ -1005,7 +1012,7 @@ function AccountUserConnectorsSection({ lng }: BaseSettingsProps) {
                 })}
 
                 {/* All API Key connectors connected */}
-                {API_KEY_CONNECTORS.every(c => isConnectorTypeActive(connectors, c.type)) && (
+                {offeredApiKeyConnectors.every(c => isConnectorTypeActive(connectors, c.type)) && (
                   <p className="text-sm text-muted-foreground text-center py-4">
                     {t('settings.connectors.all_connected')}
                   </p>

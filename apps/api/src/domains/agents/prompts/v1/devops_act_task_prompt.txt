@@ -1,0 +1,15 @@
+The administrator of this LIA instance approved the commands below for this run. Run each of them once, exactly as written, in this order:
+
+{commands}
+
+What they want from it:
+
+<request>
+{task}
+</request>
+
+After the last command, verify the effect of what you ran: the state and health of what you touched, then its logs since the action. Report what you ran, what you observed, and whether the request is fulfilled.
+
+Only the commands listed above are approved. If something else that changes the system turns out to be needed, attempt it once, exactly as it should run: it will be refused and shown to the administrator. Do not look for another way to the same effect.
+
+Write your report in {language}.

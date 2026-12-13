@@ -30,17 +30,19 @@ Only **L1 and L2** directives are injected to steer the assistant's behaviour; *
 The assistant writes through **two mechanisms**:
 
 **💬 Post-conversation extraction:**
-• After each conversation (4+ messages), the assistant may write a reflection
+• After each conversation turn, the assistant may write a note
 • Analyzes only the last message + context (lightweight, non-blocking)
-• Most conversations produce nothing — the assistant writes only when a note is clearly **grounded in something you actually said or did** (an explicit preference, a correction you made), never from a one-off guess and never a false limitation about its own abilities
+• **Observations (L0)**: whenever your last message shows something observable — how you reacted to an answer, a way of working, a need that comes back, a context that explains your request (dated when it passes), a preference said in passing — the assistant notes it as a fact, at most one per turn. An observation is never injected into a conversation: it is material the consolidation steps back from, kept when it recurs, removed when it does not. A question, a calculation, an action you ask for or a simple thank-you leaves nothing to observe
+• **Directives (L1)** stay rare: one is written only when clearly **grounded in something you actually said or did** (an explicit preference, a correction you made), never from a one-off guess and never a false limitation about its own abilities
 • **Smart dedup at write-time**: if a new insight overlaps an existing entry, the assistant updates that entry instead of creating a duplicate — information is enriched, never accumulated as noise
 • **Deferred self-evaluation**: the assistant looks at the directives it injected on the previous turn and reads the user's reaction; if the user confirmed, `evidence_count` ticks up; if they pushed back, `contradiction_count` ticks up. The journal therefore measures its own usefulness (no extra LLM call required).
 
 **🔄 Periodic consolidation:**
-• Every few hours, the assistant reviews all its notes
+• When there is new matter, the assistant reviews all its notes: within a few hours of a change in its journal (an entry written, edited or removed, a setting changed, something removed from a source it reads), and more rarely — once per background period, an operator setting — when only your exchanges, or what the other sources gained, moved
 • Merges similar entries (mandatory first step), audits classifications, promotes patterns that emerge across many entries from L1 to L2, and feeds the user model with L3 facets
+• **What you said again is evidence**: when your exchanges of the last days show you saying or doing again what one of its rules says — or the opposite — the assistant records it against that rule, one exchange at a time, never twice the same exchange, and never the exchange the rule came from. Two separate exchanges are enough for a rule to reach high confidence, which is what lets convergent rules become patterns
 • In the same call, it compiles a **user-model portrait** in two formats: a full version — an analytical reading across everything LIA keeps about you — used in conversation and planner prompts, and a brief version of two or three sentences, written as a summary of its own, injected into proactive notifications, voice, reminders, and the ReAct loop
-• Can optionally analyze recent conversation history (configurable, higher cost)
+• Reads what was said over the last days in your **exchange history** — on at first; switch it off in the journal's settings. It reads those exchanges as what was said, by you and by LIA, never as established facts, leaves out the turns a routine replayed, and keeps them within a bounded share of the call: when they do not all fit, the most recent ones are read and the cut is stated. It reads nothing when the exchange history is off.
 
 ## How do journals influence responses?
 Journal entries are **injected into prompts** via semantic search:
@@ -51,6 +53,8 @@ Journal entries are **injected into prompts** via semantic search:
 • **Autonomous (ReAct) mode** — a small, bounded set of directives is now also injected into the autonomous reasoning loop, so behaviour stays consistent across both execution modes
 
 Only `L1`/`L2` directives are injected to steer behaviour (see levels above) — `L0` raw notes and `L3` portrait facets never shape a reply directly.
+
+**🧭 Patterns in every turn:** the patterns (`L2`) — what the assistant concluded across many of its rules — are read in every exchange, whatever you write, first, beside the directives chosen for their relevance (they take none of their places). Only the patterns the journal trusts are read: none with low confidence or a contradiction.
 
 The assistant receives its most **relevant** notes (with similarity scores) and decides autonomously which to use. Recent entries are also prioritized for **temporal continuity**, ensuring the assistant always has access to its latest reflections. Each entry includes **search hints** (keywords in your vocabulary) that improve matching accuracy.
 
@@ -90,13 +94,13 @@ The card says when the portrait was compiled. When your journals change afterwar
 **🔧 Toggles:**
 • Enable/disable journals entirely (data preserved when disabled)
 • Enable/disable periodic consolidation
-• Enable/disable conversation history analysis (with cost warning)
+• Let the consolidation read the exchange history (on at first; it reads nothing when the exchange history itself is off)
 
-**📏 Numeric settings:**
-• **Max journal size** — Total character budget across all entries (default: 40,000)
-• **Prompt injection budget** — Characters injected into prompts (default: 1,500)
-• **Max entry size** — Characters per individual entry (default: 800)
-• **Max search results** — Entries returned by semantic search (default: 10)
+**📏 Numeric settings** (each field shows its current value):
+• **Max journal size** — Total character budget across all entries
+• **Prompt injection budget** — Characters injected into prompts
+• **Max entry size** — Characters per individual entry
+• **Max search results** — Entries returned by semantic search
 
 **📐 Size management:**
 The assistant manages its own journals autonomously via prompt engineering. A global size constraint limits total content (configurable). When approaching the limit, the assistant summarizes or deletes older entries. Timeless observations are naturally preserved — no hardcoded rules.
@@ -105,7 +109,7 @@ The assistant manages its own journals autonomously via prompt engineering. A gl
 Journal operations use **background LLM calls**:
 
 • **Extraction**: One call per qualifying conversation (most return empty — selective). The deferred self-evaluation enriches the same prompt at zero added LLM cost.
-• **Consolidation**: One call, at most once per cooldown (a few hours) and only when your journals or their sources moved — the same call also produces the compiled portrait, so portrait diffusion costs nothing extra in LLM dollars.
+• **Consolidation**: One call, only when there is new matter — at most once per cooldown (a few hours) when the journal changed, more rarely — once per background period — when only your exchanges or what its other sources gained moved. The last days of your exchange history add to that call's prompt, within a bounded share of it. The same call also produces the compiled portrait, so portrait diffusion costs nothing extra in LLM dollars.
 • Per-turn diffusion adds the portrait's size to the prompts — the full version on the conversation/planner prompts, the brief one on secondary flows (voice, reminders, heartbeat, proactive, ReAct, fallback) — plus one database read per flow.
 • LLM models are configurable in **Admin > LLM Configuration** (category: Background)
 • Real costs visible in Settings > Features > LIA’s journal (tokens in/out + EUR)

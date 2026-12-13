@@ -55,6 +55,7 @@ from src.domains.agents.orchestration.plan_schemas import ExecutionPlan
 from src.domains.agents.orchestration.pre_execution import execute_steps_first
 from src.domains.agents.registry.catalogue import ACTING_POLICIES
 from src.domains.agents.registry.manifest_resolution import resolve_tool_manifest_named
+from src.domains.agents.semantic.plan_proof_scope import execution_evidence
 from src.domains.agents.services.planner.parameter_bounds import clamp_to_parameter_schema
 from src.domains.agents.tools.runtime_helpers import extract_value_by_path
 from src.domains.agents.utils.type_domain_mapping import (
@@ -95,6 +96,9 @@ class ChoicePass:
     completed: dict[str, dict[str, Any]] = field(default_factory=dict)
     registry: dict[str, Any] = field(default_factory=dict)
     not_run: dict[str, str] = field(default_factory=dict)
+    #: What the lookups' own pass proved about the cards they produced: the plan
+    #: resumes from them, so it reads their proofs too (``execution_evidence``).
+    evidence: dict[str, Any] | None = None
     #: The plan bound to the item the person designated, when the planner
     #: looked it up again (``orchestration/designation_repair.py``).
     plan: ExecutionPlan | None = None
@@ -279,13 +283,21 @@ async def settle_plan_choice(
     if context.get("declined"):
         not_run = _not_chosen(plan, context)
         logger.info("plan_choice_declined", run_id=run_id, not_run=len(not_run))
-        return ChoicePass(completed=completed, registry=registry, not_run=not_run, plan=bound)
+        return ChoicePass(
+            completed=completed,
+            registry=registry,
+            not_run=not_run,
+            plan=bound,
+            evidence=context.get("evidence"),
+        )
     pending = _next_question(context, completed)
     if pending is not None:
         logger.info("plan_choice_asked", run_id=run_id, candidates=len(pending["candidates"]))
         ask = {**context, "pending": pending}
         return ChoicePass(ask={STATE_KEY_PLAN_CHOICE: ask, STATE_KEY_EXECUTION_PLAN: plan})
-    return ChoicePass(completed=completed, registry=registry, plan=bound)
+    return ChoicePass(
+        completed=completed, registry=registry, plan=bound, evidence=context.get("evidence")
+    )
 
 
 def _bound_to_designation(plan: ExecutionPlan, state: Any, run_id: str) -> ExecutionPlan | None:
@@ -344,6 +356,7 @@ async def _first_pass(
         "paths": {p.source_step_id: p.list_path for p in points},
         "completed": result.completed_steps,
         "registry": result.registry or {},
+        "evidence": execution_evidence(result),
         "answered": {},
     }
 

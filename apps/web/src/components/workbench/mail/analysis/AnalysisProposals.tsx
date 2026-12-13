@@ -28,10 +28,12 @@ import {
   CalendarClock,
   CalendarPlus,
   CalendarX,
+  FolderInput,
   ListChecks,
   ListPlus,
   ListX,
   Reply,
+  Tag,
   type LucideIcon,
 } from '@/lib/icons';
 import { formatDate } from '@/lib/format';
@@ -159,29 +161,37 @@ export function RowProposals({
   row,
   lng,
   gestures,
+  onFile = null,
+  busy = false,
 }: {
   row: MailAnalysisRow;
   lng: Language;
   gestures: AnalysisGestures | null;
+  /** Files the mail under the label the analysis proposes; null when none is offered. */
+  onFile?: (() => Promise<unknown>) | null;
+  /** The row's act is on its way: the filing chip says so and takes no second press. */
+  busy?: boolean;
 }) {
   const { t } = useTranslation(lng);
   const reads = useMailAnalysisReads();
   const [pending, setPending] = useState<number | null>(null);
-  if (!gestures || row.proposals.length === 0) return null;
-  const shown = row.proposals
-    .map((proposal, index) => ({
-      proposal,
-      index,
-      gesture: proposalGesture(proposal, row, { lng }),
-    }))
-    .filter(
-      (entry): entry is typeof entry & { gesture: ProposalGesture } =>
-        entry.gesture !== null && offered(entry.gesture, entry.proposal, gestures)
-    );
-  if (shown.length === 0) return null;
+  const filing = row.label && onFile ? { label: row.label, onFile } : null;
+  const shown = gestures
+    ? row.proposals
+        .map((proposal, index) => ({
+          proposal,
+          index,
+          gesture: proposalGesture(proposal, row, { lng }),
+        }))
+        .filter(
+          (entry): entry is typeof entry & { gesture: ProposalGesture } =>
+            entry.gesture !== null && offered(entry.gesture, entry.proposal, gestures)
+        )
+    : [];
+  if (shown.length === 0 && !filing) return null;
 
   const run = async (proposal: MailProposal, index: number) => {
-    if (pending !== null) return;
+    if (pending !== null || !gestures) return;
     const gesture = proposalGesture(proposal, row, { lng });
     if (!gesture || gesture.kind === 'open') return;
     setPending(index);
@@ -212,7 +222,7 @@ export function RowProposals({
               aria-label={name}
               title={t(`${PREFIX}.opens_${proposal.record.kind}`)}
               className={chipVariants({ size: 'compact', tone: 'suggestion' })}
-              onClick={() => gestures.offerChange(gesture.record, gesture.source)}
+              onClick={() => gestures?.offerChange(gesture.record, gesture.source)}
             >
               <Icon aria-hidden="true" />
               {label}
@@ -232,6 +242,21 @@ export function RowProposals({
           />
         );
       })}
+      {filing && (
+        // The analysis proposes; the person files, through the Tools' own act (ADR-369).
+        <FilterChip
+          size="compact"
+          tone="suggestion"
+          icon={filing.label.kind === 'folder' ? FolderInput : Tag}
+          label={t(`${PREFIX}.file_${filing.label.kind}`, { name: filing.label.name })}
+          name={t(`${PREFIX}.file_${filing.label.kind}_name`, {
+            name: filing.label.name,
+            sender: row.sender_name || row.sender_address,
+          })}
+          busy={busy}
+          onClick={() => void filing.onFile()}
+        />
+      )}
     </div>
   );
 }

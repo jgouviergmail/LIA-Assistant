@@ -93,6 +93,8 @@ def build_reconfiguration_questions(current: PublicAnswers) -> tuple[Question, .
         "personal_growth": _yes_no(current.personal_growth),
         "media": _yes_no(current.media),
         "news": _yes_no(current.news),
+        "composio": _yes_no(current.composio),
+        "external_access": _yes_no(current.external_access),
         "web_search": _yes_no(current.web_search),
         "ntfy_server": _yes_no(current.ntfy_server),
         "ntfy_domain": current.ntfy_domain,
@@ -288,6 +290,20 @@ def build_questions() -> tuple[Question, ...]:
             key="news",
             kind=QuestionKind.BOOL,
             message_id="question.news",
+            default="no",
+        ),
+        # Composio (ADR-413): a ceiling only, each person brings their own key.
+        Question(
+            key="composio",
+            kind=QuestionKind.BOOL,
+            message_id="question.composio",
+            default="no",
+        ),
+        # External access (ADR-420): off unless the operator offers it.
+        Question(
+            key="external_access",
+            kind=QuestionKind.BOOL,
+            message_id="question.external_access",
             default="no",
         ),
         # Offered ON (ADR-382): without it, a person with no search key of their

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.security.utils import decrypt_data
-from src.domains.news.contracts import NewsArticleRef
+from src.domains.news.contracts import NewsArticleRef, feed_evidence
 from src.domains.news.job_models import NewsJob
 from src.domains.news.job_state import NewsCallPlan
 from src.domains.news.schemas import NewsStoredContent
@@ -37,15 +37,26 @@ async def best_copy_evidence(
     copies: Sequence[NewsTranslation],
     fallback: NewsStoredContent,
 ) -> NewsStoredContent:
-    """Keep the acquired complete body when one was published, not only its original feed excerpt."""
+    """Keep the acquired complete body when one was published, not only its original feed excerpt.
+
+    Args:
+        db: The session holding the account fence.
+        copies: The article's ready locale projections.
+        fallback: The feed's record, which never proves the whole article: a copy kept from it
+            claims what a feed may (`contracts.feed_evidence`, ADR-402 amendment (s)).
+
+    Returns:
+        The source the published body was prepared from, else the feed's record.
+    """
+    feed_record = fallback.model_copy(update={"content_kind": feed_evidence(fallback.content_kind)})
     body = next((row for row in copies if row.part == TranslationPart.BODY), None)
     if body is None:
-        return fallback
+        return feed_record
     sealed = await db.scalar(select(NewsJob.plan_encrypted).where(NewsJob.id == body.job_id))
     if sealed is None:
-        return fallback
+        return feed_record
     publication = NewsCallPlan.model_validate_json(decrypt_data(sealed)).publication
-    return publication.source if publication is not None else fallback
+    return publication.source if publication is not None else feed_record
 
 
 def copy_locale_views(db: AsyncSession, copies: Sequence[NewsTranslation], saved_id: UUID) -> None:

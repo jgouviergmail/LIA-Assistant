@@ -111,10 +111,10 @@ describe('pitch content contract', () => {
   });
 
   it.each([
-    ['fr', '16 novembre 2026'],
-    ['en', 'November 16, 2026'],
-    ['de', '16. November 2026'],
-    ['zh', '2026年11月16日'],
+    ['fr', '13 décembre 2026'],
+    ['en', 'December 13, 2026'],
+    ['de', '13. Dezember 2026'],
+    ['zh', '2026年12月13日'],
   ] as const)('dates the sources as a calendar day, whatever the zone (%s)', (lng, date) => {
     expect(formatSourcesReadOn(lng)).toBe(date);
   });

@@ -9,6 +9,7 @@ import {
 } from '@/hooks/useApplicationAccountLifetime';
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import { publishApplicationResources } from '@/lib/application-resources';
+import { readAnswer } from '@/lib/server-answer';
 import { eraseOneSms } from '@/lib/sms/erase';
 import {
   smsCompletionSchema,
@@ -17,6 +18,9 @@ import {
   type SmsOperation,
   type SmsProposal,
 } from '@/types/sms';
+
+/** Where an SMS management act is proposed: its answer carries the scope the person confirms. */
+export const SMS_COMMANDS = '/sms/commands';
 
 /** Only an explicit confirm sends the reviewed digest. Secret delivery is never retried. */
 export function useSmsManagement() {
@@ -42,8 +46,10 @@ export function useSmsManagement() {
       setError(false);
       setUncertain(false);
       try {
-        const selected = smsProposalSchema.parse(
-          await mutate('/sms/commands', { operation_id, payload })
+        const selected = readAnswer(
+          smsProposalSchema,
+          await mutate(SMS_COMMANDS, { operation_id, payload }),
+          { method: 'POST', endpoint: SMS_COMMANDS }
         );
         if (isCurrent()) setProposal(selected);
       } catch {
@@ -67,10 +73,11 @@ export function useSmsManagement() {
     setBusy(true);
     setError(false);
     try {
-      const completed = smsCompletionSchema.parse(
-        await mutate(`/sms/commands/${selected.command_id}/confirm`, {
-          content_digest: selected.content_digest,
-        })
+      const endpoint = `${SMS_COMMANDS}/${selected.command_id}/confirm`;
+      const completed = readAnswer(
+        smsCompletionSchema,
+        await mutate(endpoint, { content_digest: selected.content_digest }),
+        { method: 'POST', endpoint }
       );
       if (!isCurrent()) return;
       if (completed.secret && selected.operation_id === 'sms_token.create')

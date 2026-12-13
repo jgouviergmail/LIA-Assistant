@@ -22,6 +22,7 @@ export function mcpToolBehaviorFixture(overrides: Partial<MCPToolBehavior> = {})
     choice: null,
     suspended: false,
     default_asks: true,
+    enabled: true,
     ...overrides,
   };
 }

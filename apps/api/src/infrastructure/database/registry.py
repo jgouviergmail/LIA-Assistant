@@ -24,6 +24,8 @@ def import_all_models() -> None:
 
     import src.domains.account_export.models  # noqa: F401
     import src.domains.agents.application.command_models  # noqa: F401
+    import src.domains.agents.authority.models  # noqa: F401
+    import src.domains.agents.browser.site_session_models  # noqa: F401
     import src.domains.agents.effects.models  # noqa: F401
     import src.domains.agents.python_sandbox.egress.models  # noqa: F401
     import src.domains.attachments.models  # noqa: F401
@@ -34,12 +36,15 @@ def import_all_models() -> None:
     import src.domains.chat.models  # noqa: F401
     import src.domains.connectors.models  # noqa: F401
     import src.domains.conversations.cleanup_models  # noqa: F401
+    import src.domains.conversations.exchange_history_models  # noqa: F401
     import src.domains.conversations.execution_models  # noqa: F401
     import src.domains.conversations.live_models  # noqa: F401
     import src.domains.conversations.models  # noqa: F401
     import src.domains.conversations.reservation_models  # noqa: F401
     import src.domains.conversations.waiting_models  # noqa: F401
+    import src.domains.devops.models  # noqa: F401
     import src.domains.diagnostics.models  # noqa: F401
+    import src.domains.external_access.models  # noqa: F401
     import src.domains.focus.attempt_models  # noqa: F401
     import src.domains.focus.lifecycle  # noqa: F401 — installs the SQL-only privacy owner
     import src.domains.focus.models  # noqa: F401
@@ -107,9 +112,12 @@ def import_all_models() -> None:
     import src.domains.training.models  # noqa: F401
     import src.domains.usage_limits.models  # noqa: F401
     import src.domains.user_mcp.models  # noqa: F401
+    import src.domains.user_mcp.server_icons  # noqa: F401
     import src.domains.user_mcp.tool_choices  # noqa: F401
+    import src.domains.user_mcp.tool_disables  # noqa: F401
     import src.domains.users.file_writer_models  # noqa: F401
     import src.domains.users.models  # noqa: F401
+    import src.domains.vault.models  # noqa: F401
     import src.domains.voice.fishaudio.models  # noqa: F401
     import src.domains.weather_alerts.models  # noqa: F401
     import src.domains.workbench.source_models  # noqa: F401

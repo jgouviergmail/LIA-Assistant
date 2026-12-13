@@ -79,12 +79,14 @@ from src.domains.connectors.clients.calendar_lists import event_key, read_owned_
 from src.domains.connectors.clients.event_order import soonest_first
 from src.domains.connectors.clients.normalizers.calendar_links import CONFERENCE_FIELDS
 from src.domains.connectors.clients.task_lists import TaskListing, read_every_task_list
+from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.mail_reply_states import attach_reply_states
 from src.domains.health_metrics.service import HealthMetricsService
 from src.domains.reminders.service import ReminderService
 from src.domains.shared.commercial_content import commercial_mail
 from src.domains.shared.sms_command_mail import without_sms_commands
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 if TYPE_CHECKING:
     from src.domains.scheduled_actions.models import ScheduledAction
@@ -292,6 +294,7 @@ async def _unread_inbox(
     ``get_message`` is a cache hit. LIA's own SMS command e-mails are left out
     (spec 2026-11-18): their subject is the sending code, and a model qualifies
     the card; the card's exact total, the mailbox's own figure, stands beside.
+    A mail the person wrote (a note to themself) says so (ADR-412).
     """
     try:
         result = await client.search_emails(
@@ -319,7 +322,9 @@ async def _unread_inbox(
             continue
         if full:
             full_messages.append(full)
-    return without_sms_commands(full_messages)[0]
+    readable = without_sms_commands(full_messages)[0]
+    attach_mail_authorship(readable, await load_owner_identity(user.id))
+    return readable
 
 
 # =============================================================================

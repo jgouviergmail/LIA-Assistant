@@ -6,17 +6,22 @@ Supports GDPR compliance (export, delete all) and emotional profiling.
 """
 
 from datetime import datetime
-from typing import Any, Literal, get_args
+from typing import Any, Final, Literal, get_args
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, JsonValue, StrictInt, model_validator
 
 from src.core.config import settings
 from src.core.constants import (
+    CONVERSATION_SEARCH_MAX_LENGTH,
+    CONVERSATION_SEARCH_MIN_LENGTH,
     MEMORY_CONTENT_MIN_CHARS,
+    MEMORY_PASSING_RETENTION_DAYS_MAX,
+    MEMORY_PASSING_RETENTION_DAYS_MIN,
     MEMORY_TRIGGER_TOPIC_MAX_CHARS,
     MEMORY_USAGE_NUANCE_MAX_CHARS,
 )
-from src.domains.memories.models import PurgeRiskLevel
+from src.domains.conversations.exchange_history_schemas import ExchangeListItem
+from src.domains.journals.schemas import JournalEntryResponse
 
 # DERIVED from the enum the database column stores — never restated. Two hand
 # written copies drifted when ADR-236 added `procedural`, and the drift was
@@ -65,6 +70,16 @@ def assert_category_vocabulary_completeness(
     extra = declared - stored
     assert not missing, f"category vocabulary drift — {surface} is missing {sorted(missing)}"
     assert not extra, f"category vocabulary drift — {surface} invents {sorted(extra)}"
+
+
+#: Census metadata the agents' semantic inventory reads of the assistant's memory
+#: reads (``get_lia_memories_tool``); no model ever reads it. A date names no object.
+_FADES_AT: Final[dict[str, JsonValue]] = {
+    "x-semantic-disposition": {
+        "category": "description",
+        "reason": "The instant a passing memory fades unless something recalls it before",
+    }
+}
 
 
 class MemoryBase(BaseModel):
@@ -164,19 +179,18 @@ class MemoryResponse(MemoryStored):
         default=None,
         description="When the memory was last updated",
     )
-    # Phase 6: Purge tracking fields
     pinned: bool = Field(
         default=False,
-        description="If True, memory is protected from automatic purge",
+        description="If True, the memory lasts: it never fades (always True for a directive)",
     )
     usage_count: int = Field(
         default=0,
         ge=0,
-        description="Number of times this memory was retrieved with high relevance",
+        description="Number of times this memory was recalled (given to the model by a search)",
     )
     last_accessed_at: datetime | None = Field(
         default=None,
-        description="When the memory was last accessed with high relevance",
+        description="The instant its count of days starts from: its last recall, or a restore",
     )
     context_biometric: dict[str, Any] | None = Field(
         default=None,
@@ -185,13 +199,15 @@ class MemoryResponse(MemoryStored):
             "(baseline deltas, trends, events — never raw values)."
         ),
     )
-    purge_risk: PurgeRiskLevel = Field(
-        default=PurgeRiskLevel.SAFE,
-        description="Auto-purge risk state (read-only, computed). Does not affect the purge job.",
-    )
-    retention_score: float | None = Field(
+    fades_at: datetime | None = Field(
         default=None,
-        description="Computed retention score (0-1); None when pinned or within grace period.",
+        description=(
+            "When this passing fact fades unless something recalls it before (read-only, "
+            "computed from its last recall and its owner's count of days); null for a "
+            "memory that lasts (a pinned one, or a directive), and for every memory while "
+            "its owner keeps memory switched off: nothing fades then."
+        ),
+        json_schema_extra=_FADES_AT,
     )
 
 
@@ -228,25 +244,85 @@ class MemoryLimits(BaseModel):
     )
 
 
+class MemoryPartCounts(BaseModel):
+    """The exact size of each part of the memory screen (ADR-185, ADR-415)."""
+
+    directives: int = Field(default=0, description="The person's rules and directives")
+    lasting: int = Field(default=0, description="The facts that last (pinned), directives apart")
+    passing: int = Field(default=0, description="The facts that pass (unpinned)")
+
+
 class MemoryListResponse(BaseModel):
-    """Response for listing memories."""
+    """The memories a screen lists, with the exact counts of the whole set beside them.
+
+    ``items`` is a page of at most ``MEMORY_LIST_MAX_ITEMS`` memories, the strongest
+    first: the directives, the facts that last, then the passing ones, each newest
+    first. Every count is an aggregate over the whole set, so a page shorter than its
+    total states its own cut (ADR-185), and that cut falls on the oldest passing facts.
+    """
 
     items: list[MemoryResponse] = Field(
         default_factory=list,
-        description="List of memories",
+        description="A page of the memories, the strongest first, each part newest first",
     )
     total: int = Field(
         default=0,
-        description="Total number of memories",
+        description="The exact number of memories the list reads from, whatever the page",
     )
     by_category: dict[str, int] = Field(
         default_factory=dict,
-        description="Count of memories per category",
+        description="The exact count of each category of the account",
+    )
+    parts: MemoryPartCounts = Field(
+        default_factory=MemoryPartCounts,
+        description="The exact size of each part of the memory screen",
     )
     limits: MemoryLimits = Field(
         default_factory=MemoryLimits,
         description="The bounds a memory's text is held to on every write",
     )
+    search_min_chars: int = Field(
+        default=CONVERSATION_SEARCH_MIN_LENGTH,
+        description="The fewest characters the search over every memory reads",
+    )
+    search_max_chars: int = Field(
+        default=CONVERSATION_SEARCH_MAX_LENGTH,
+        description="The most characters the search over every memory reads",
+    )
+
+
+class MemorySearchMemories(BaseModel):
+    """One memory part found by a search: a page of its matches and the exact count."""
+
+    items: list[MemoryResponse] = Field(description="A page of matches, the newest first")
+    total: int = Field(ge=0, description="The exact count of the part's matches")
+
+
+class MemorySearchExchanges(BaseModel):
+    """The exchanges found by a search: a page of them and the exact count."""
+
+    items: list[ExchangeListItem] = Field(
+        description="A page of matches, the newest first, a long text by its piece"
+    )
+    total: int = Field(ge=0, description="The exact count of the exchanges that match")
+
+
+class MemorySearchJournal(BaseModel):
+    """LIA's journal entries found by a search: a page of them and the exact count."""
+
+    items: list[JournalEntryResponse] = Field(description="A page of matches, the newest first")
+    total: int = Field(ge=0, description="The exact count of the entries that match")
+
+
+class MemorySearchResponse(BaseModel):
+    """One search over every memory, from the strongest to the weakest, then the journal."""
+
+    query: str = Field(description="The words searched, as read")
+    directives: MemorySearchMemories = Field(description="The person's rules and directives")
+    lasting: MemorySearchMemories = Field(description="The facts that last")
+    passing: MemorySearchMemories = Field(description="The facts that pass")
+    exchanges: MemorySearchExchanges = Field(description="What was said, kept in the history")
+    journal: MemorySearchJournal = Field(description="LIA's journal entries")
 
 
 class MemoryImportResponse(BaseModel):
@@ -301,7 +377,7 @@ class MemoryPinRequest(BaseModel):
 
     pinned: bool = Field(
         ...,
-        description="True to pin (protect from auto-purge), False to unpin",
+        description="True to pin (the fact lasts), False to unpin (it may fade)",
     )
 
 
@@ -310,6 +386,74 @@ class MemoryPinResponse(BaseModel):
 
     id: str = Field(description="Memory identifier")
     pinned: bool = Field(description="New pinned state")
+    fades_at: datetime | None = Field(
+        default=None,
+        description=(
+            "When the fact now fades unless recalled before; null once it is pinned, and "
+            "while its owner keeps memory switched off"
+        ),
+    )
+
+
+# =============================================================================
+# Lifetimes (ADR-415): the person's count of days, their directives, the trail
+# =============================================================================
+
+
+class DirectivesState(BaseModel):
+    """How the person's directives are read: whole at every turn, or chosen by relevance."""
+
+    count: int = Field(ge=0, description="Exact number of active directives")
+    total_chars: int = Field(ge=0, description="Exact number of characters their texts total")
+    max_chars: int = Field(ge=0, description="The size under which they are all read at each turn")
+    read_whole: bool = Field(
+        description="True when every directive is read at every turn; False past the size"
+    )
+
+
+class MemorySettingsResponse(BaseModel):
+    """What the memory screen says of lifetimes, with every bound it enforces (ADR-184)."""
+
+    passing_retention_days: int = Field(
+        description="Days without a recall after which the person's passing facts fade"
+    )
+    passing_retention_days_min: int = Field(
+        default=MEMORY_PASSING_RETENTION_DAYS_MIN, description="Smallest accepted count"
+    )
+    passing_retention_days_max: int = Field(
+        default=MEMORY_PASSING_RETENTION_DAYS_MAX, description="Largest accepted count"
+    )
+    forgotten_retention_days: int = Field(
+        description="Days a faded fact stays restorable before it is deleted for good"
+    )
+    directives: DirectivesState = Field(description="How the person's directives are read")
+
+
+class MemorySettingsUpdate(BaseModel):
+    """The person's own count of days."""
+
+    passing_retention_days: StrictInt = Field(
+        ge=MEMORY_PASSING_RETENTION_DAYS_MIN,
+        le=MEMORY_PASSING_RETENTION_DAYS_MAX,
+        description="Days without a recall after which a passing fact fades",
+    )
+
+
+class ForgottenMemory(BaseModel):
+    """A fact that faded and can still be restored."""
+
+    id: str = Field(description="Memory identifier")
+    content: str = Field(description="The fact, as stored")
+    category: MemoryCategoryType = Field(description="Category of the memory")
+    forgotten_at: datetime = Field(description="When it faded")
+    restorable_until: datetime = Field(description="When it is deleted for good")
+
+
+class ForgottenMemoriesResponse(BaseModel):
+    """A page of the faded facts, the most recently faded first, and their exact total."""
+
+    items: list[ForgottenMemory] = Field(default_factory=list, description="The page")
+    total: int = Field(ge=0, description="Exact number of faded facts still restorable")
 
 
 # =============================================================================

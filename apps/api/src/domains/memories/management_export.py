@@ -9,8 +9,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.domains.memories.forgetting import fading_days
 from src.domains.memories.management_bulk import iter_owned_memories
-from src.domains.memories.read_models import build_retention_config, memory_to_response
+from src.domains.memories.read_models import memory_to_response
 from src.domains.memories.schemas import MemoryResponse
 
 
@@ -54,11 +55,13 @@ async def memory_export_rows(
     observed_at: datetime,
     for_update: bool = False,
 ) -> AsyncGenerator[Mapping[str, object]]:
-    policy = build_retention_config()
+    # ``observed_at`` belongs to the export sources' shared signature: a memory's
+    # projection reads no clock, the day a fact fades comes from its owner's count.
+    days = await fading_days(db, actor_id)
     async with aclosing(
         iter_owned_memories(db, actor_id, for_update=for_update, include_invalidated=False)
     ) as rows:
         async for row in rows:
-            memory = memory_to_response(row, observed_at, policy)
+            memory = memory_to_response(row, days)
             record = memory_csv_export_record(memory) if format == "csv" else memory
             yield record.model_dump(mode="json")

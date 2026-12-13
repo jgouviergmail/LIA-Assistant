@@ -64,6 +64,7 @@ from src.domains.interests.schemas import (
     InterestCategoryResponse,
     InterestCreate,
     InterestFeedbackRequest,
+    InterestFeedbackResponse,
     InterestListResponse,
     InterestResponse,
     InterestSettingsResponse,
@@ -527,16 +528,21 @@ async def update_interest(
 
 @router.post(
     "/{interest_id}/feedback",
+    response_model=InterestFeedbackResponse,
     status_code=status.HTTP_200_OK,
     summary="Submit feedback",
-    description="Submit feedback on an interest (thumbs_up, thumbs_down, block).",
+    description=(
+        "Submit feedback on an interest (thumbs_up, thumbs_down, block). Answers the "
+        "interest as the verdict left it, so the screen states the score instead of "
+        "guessing it."
+    ),
 )
 async def submit_feedback(
     interest_id: UUID,
     data: InterestFeedbackRequest,
     user: User = Depends(get_current_active_session),
     db: AsyncSession = Depends(get_db),
-) -> dict[str, str]:
+) -> InterestFeedbackResponse:
     """Submit feedback on an interest."""
     owner = user.id
 
@@ -572,7 +578,10 @@ async def submit_feedback(
             audit_updated=effects.audit_updated,
         )
 
-        return {"message": APIMessages.feedback_submitted_successfully()}
+        return InterestFeedbackResponse(
+            message=APIMessages.feedback_submitted_successfully(),
+            interest=_interest_to_response(interest, repo),
+        )
 
     except ResourceNotFoundError:
         raise

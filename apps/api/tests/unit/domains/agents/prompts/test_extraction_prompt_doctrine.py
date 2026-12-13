@@ -67,6 +67,7 @@ class TestInterestAdmissionDoctrine:
             existing_interests="- [id=x] escalade (sports)",
             current_datetime="27/07/2026 20:00",
             user_language="French",
+            owner_identity="",
         )
 
         assert "bonjour" in rendered

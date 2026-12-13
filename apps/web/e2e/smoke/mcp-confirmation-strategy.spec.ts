@@ -81,6 +81,8 @@ function behavior(
         choice: deleteChoice,
         suspended: false,
         default_asks: true,
+        // Every tool switched on (ADR-413 lot A): the server says each tool's switch.
+        enabled: true,
       },
       {
         tool_name: 'read_note',
@@ -91,6 +93,7 @@ function behavior(
         choice: null,
         suspended: false,
         default_asks: true,
+        enabled: true,
       },
     ],
     unattended_refused: ['delete_note', 'read_note'],

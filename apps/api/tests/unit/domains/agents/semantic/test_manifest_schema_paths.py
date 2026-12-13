@@ -104,7 +104,7 @@ def test_nested_reference_has_exact_consumer_path_shape_and_requiredness() -> No
 
 
 def test_union_keeps_roles_distinct_until_its_discriminant_selects_a_branch() -> None:
-    roles = [SemanticFieldRole("reference", entity_types=(name,)) for name in ("Email", "Event")]
+    roles = [SemanticFieldRole(name) for name in ("email_reference", "event_reference")]
     parameter = ParameterSchema(
         "request",
         "object",
@@ -317,7 +317,7 @@ def test_nullable_outputs_remain_conditional_read_suggestions() -> None:
 
 
 def test_allof_annotations_share_only_the_same_value_and_keep_constraints() -> None:
-    role = SemanticFieldRole("reference", entity_types=("Email",))
+    role = SemanticFieldRole("email_reference", ("email_id",))
     parameter = ParameterSchema(
         "request",
         "object",

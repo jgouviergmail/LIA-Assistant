@@ -17,7 +17,10 @@ self-contradictory wording ("must not go ACTIVE on a format-only check").
 
 from __future__ import annotations
 
+from unittest.mock import MagicMock
+
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 import src.domains.connectors.api_key_verifiers as verifiers_mod
 from src.domains.connectors.api_key_verifiers import API_KEY_FUNCTIONAL_VERIFIERS
@@ -32,8 +35,14 @@ GOOD_KEY = "abcd1234efgh"  # gitleaks:allow
 
 
 def _service() -> ConnectorService:
-    """A ConnectorService whose ``validate_api_key`` needs no DB (it uses none)."""
-    return object.__new__(ConnectorService)
+    """A ConnectorService whose session ``validate_api_key`` never reads for these types.
+
+    A service always holds one; only a capability gate reads it, for a connector that is
+    the door of a platform capability (``connectors/capability_gates``) — none here.
+    """
+    service = object.__new__(ConnectorService)
+    service.db = MagicMock(spec=AsyncSession)
+    return service
 
 
 def _ui_functionally_verified(is_valid: bool, connector_type: ConnectorType) -> bool:

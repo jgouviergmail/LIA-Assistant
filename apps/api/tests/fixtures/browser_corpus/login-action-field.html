@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Connexion</title>
+</head>
+<body>
+<main>
+  <h1>Connexion</h1>
+  <!-- A hidden control named « action », as many server-rendered sites post it: in the DOM it
+       stands in place of the form's own « action » property (measured on a live booking site,
+       2026-12-11). Nothing declares an autocomplete either. -->
+  <form name="form1" action="/echo?login" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="action" value="login">
+    <p><label>Adresse e-mail <input type="email" name="input_login" data-id="user"></label></p>
+    <p><label>Mot de passe <input type="password" name="input_passwd" data-id="password"></label></p>
+    <button type="submit" name="btnlogin" value="1" data-id="sign-in">Me connecter</button>
+  </form>
+</main>
+</body>
+</html>

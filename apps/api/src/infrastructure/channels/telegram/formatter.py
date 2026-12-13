@@ -17,9 +17,10 @@ import html
 import re
 
 from src.core.config import settings
-from src.core.html_markdown import html_to_markdown, is_html_document
 from src.core.i18n import resolve_language
 from src.core.i18n_drafts import label_separator
+from src.domains.agents.display.answer_text import answer_markdown
+from src.domains.agents.display.answer_text import strip_html_cards as strip_html_cards
 from src.domains.shared.markdown_literal import RESERVED_MARKERS, read_as_markdown
 from src.infrastructure.channels.telegram.structure import (
     QUOTE_CLOSE,
@@ -455,8 +456,6 @@ _EMPHASIS: list[tuple[re.Pattern[str], str]] = [
 ]
 #: Where a drawn link's opening tag waits while the emphasis rules run.
 _ANCHOR = RESERVED_MARKERS[0]
-#: The root of the data cards appended under an answer (``display/card_collection.py``).
-_CARDS_ROOT = re.compile(r"""<div\b[^>]*\bclass\s*=\s*["']lia-response-wrapper\b""", re.I)
 
 
 def markdown_to_telegram_html(text: str, language: str | None = None) -> str:
@@ -507,24 +506,6 @@ def telegram_answer_html(content: str, language: str | None = None) -> str:
         Telegram HTML.
     """
     return markdown_to_telegram_html(answer_markdown(content), language)
-
-
-def answer_markdown(content: str) -> str:
-    """An answer as Markdown: an HTML document converted, its cards left out.
-
-    Whether an answer IS a document has one reading (``is_html_document``);
-    cards alone hold no prose, and draw nothing.
-
-    Args:
-        content: What LIA wrote.
-
-    Returns:
-        The Markdown Telegram's conversion reads.
-    """
-    if is_html_document(content):
-        cards = _CARDS_ROOT.search(content)
-        return html_to_markdown(content[: cards.start()] if cards else content).strip()
-    return strip_html_cards(content)
 
 
 def _escaped(char: str) -> str:
@@ -620,48 +601,6 @@ def split_message(text: str, max_length: int | None = None) -> list[str]:
 # ============================================================================
 # Notification Formatting
 # ============================================================================
-
-
-def strip_html_cards(text: str) -> str:
-    """
-    Remove HTML card blocks from agent response text.
-
-    The response_node injects HTML cards (weather widgets, email cards,
-    contact cards, etc.) at the end of the LLM response for the web frontend.
-    These are useless for Telegram — strip them before sending.
-
-    Strategy (applied in order):
-
-    1. Cut everything from the card injection point (``\\n\\n<div``) onwards.
-    2. Cut from the first HTML **closing** tag onwards (``</div>``, ``</span>``…).
-       The LLM writes Markdown — any ``</tag>`` is a leaked card fragment.
-    3. Cut from the first HTML **opening** tag with attributes onwards
-       (``<a href=…>``, ``<span class=…>``…).  Plain ``<b>`` without attributes
-       is left alone (rare in practice, but safe).
-    4. Strip remaining self-closing tags (``<img … />``, ``<br/>``).
-
-    Args:
-        text: Agent response text that may contain appended HTML cards.
-
-    Returns:
-        Clean text with HTML card blocks removed.
-    """
-    # 1. Remove full card block from the injection point.
-    #    response_node injects: final_content + "\n\n" + <div class="lia-...">
-    cleaned = re.sub(r"\n\n<div[\s>].*", "", text, flags=re.DOTALL)
-
-    # 2. Remove from first closing tag onwards (orphaned card fragments).
-    #    LLM text is Markdown — any </tag> is injected card HTML.
-    cleaned = re.sub(r"</[a-zA-Z][a-zA-Z0-9]*\s*>.*", "", cleaned, flags=re.DOTALL)
-
-    # 3. Remove from first opening tag with attributes onwards.
-    #    Card components always have attributes: <a href="...">, <span class="...">.
-    cleaned = re.sub(r"<[a-zA-Z][a-zA-Z0-9]*\s+[^>]*>.*", "", cleaned, flags=re.DOTALL)
-
-    # 4. Remove self-closing tags (<img ... />, <br/>, <hr/>).
-    cleaned = re.sub(r"<[a-zA-Z][^>]*/\s*>", "", cleaned)
-
-    return cleaned.rstrip()
 
 
 def format_notification(title: str, body: str, language: str | None = None) -> str:

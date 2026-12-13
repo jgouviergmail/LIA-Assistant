@@ -20,8 +20,9 @@ An entry is admitted on measured facts, never on a vendor's page alone:
    ``Authorization``). The catalogue holds the header's NAME, never a value: the secret
    is the person's to type in the form;
 3. for a server that needs no account, what its tools weigh in a prompt was read and
-   stays moderate (a server whose five tools weigh seventeen thousand tokens is left to
-   be added by hand, knowingly).
+   stays moderate, unless the owner lists a heavier one knowingly: AllTrails' five tools
+   weigh about eighteen thousand tokens (measured 2026-12-12), carried by every prompt
+   they are bound to.
 
 ``task mcp:known-servers:check`` re-measures 1 and 2 for every entry (network, read-only,
 no account): run it before a release, an address a vendor moved is a dead card.
@@ -38,6 +39,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Final, Literal
+from urllib.parse import urlsplit
 
 #: How a known server authenticates. An API key or a bearer token is the person's own: the
 #: catalogue names the scheme (and the header of a key), the person types the value.
@@ -99,6 +101,18 @@ KNOWN_MCP_SERVERS: Final[tuple[KnownMCPServer, ...]] = (
         auth_type="oauth2",
         domain_description="The person's Airtable workspace: bases, tables and records.",
         icon="airtable.png",
+    ),
+    KnownMCPServer(
+        key="alltrails",
+        name="AllTrails",
+        url="https://www.alltrails.com/mcp",
+        auth_type="none",
+        domain_description=(
+            "AllTrails: hiking, running, biking and backpacking trails: trails near a "
+            "place, within an area or by name, a trail's details and its trailhead "
+            "weather forecast."
+        ),
+        icon="alltrails.png",
     ),
     KnownMCPServer(
         key="asana",
@@ -439,6 +453,30 @@ KNOWN_MCP_SERVERS: Final[tuple[KnownMCPServer, ...]] = (
 KNOWN_MCP_SERVER_KEYS: Final[tuple[str, ...]] = tuple(server.key for server in KNOWN_MCP_SERVERS)
 
 _BY_KEY: Final[dict[str, KnownMCPServer]] = {server.key: server for server in KNOWN_MCP_SERVERS}
+
+
+def _address_identity(url: str) -> str:
+    """An address as two spellings of it compare: scheme and host folded, no final slash."""
+    parts = urlsplit(url.strip())
+    return f"{parts.scheme.lower()}://{parts.netloc.lower()}{parts.path.rstrip('/')}"
+
+
+_BY_ADDRESS: Final[dict[str, KnownMCPServer]] = {
+    _address_identity(server.url): server for server in KNOWN_MCP_SERVERS
+}
+
+
+def known_server_at(url: str) -> KnownMCPServer | None:
+    """The catalogue entry served at an address, whoever typed it (its icon ships with the page).
+
+    Args:
+        url: A server's address; scheme and host case and a final slash do not matter,
+            a query does (the catalogue publishes none).
+
+    Returns:
+        The entry, or ``None`` when no catalogue server answers there.
+    """
+    return _BY_ADDRESS.get(_address_identity(url))
 
 
 def find_known_server(key: str) -> KnownMCPServer | None:

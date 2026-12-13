@@ -26,6 +26,7 @@ from src.domains.memories.management_commands import (
     set_locked_memory_pin,
 )
 from src.domains.memories.models import Memory
+from src.domains.memories.protection import pin_for
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 
 
@@ -64,6 +65,9 @@ async def prepare_memory_pin(
     await require_application_tools(db)
     await load_actor(db, actor_id)
     row = await get_active_owned_memory(db, actor_id, selected.memory_id)
+    if pin_for(row.category, selected.pinned) != selected.pinned:
+        # Said before any card (ADR-415): a directive is always pinned.
+        raise CommandRejected("DIRECTIVE_ALWAYS_PINNED")
     expected = memory_pin_snapshot(row)
     before = MemoryPinPatch(memory_pin=MemoryPinValues(expected=expected, pinned=expected.pinned))
     after = MemoryPinPatch(memory_pin=MemoryPinValues(expected=expected, pinned=selected.pinned))

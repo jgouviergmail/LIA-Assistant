@@ -29,6 +29,15 @@ describe('bucketConcludes', () => {
     expect(bucketConcludes('margin', 0, 0.02)).toBe(true);
   });
 
+  it('holds a probability from its threshold up, across the whole range', () => {
+    expect(bucketConcludes('probability', 35, 0.35)).toBe(true);
+    expect(bucketConcludes('probability', 34, 0.35)).toBe(false);
+    // The two ends: at 0 every judgement holds, at 1 only a certain one.
+    expect(bucketConcludes('probability', 0, 0)).toBe(true);
+    expect(bucketConcludes('probability', 99, 1)).toBe(false);
+    expect(bucketConcludes('probability', 100, 1)).toBe(true);
+  });
+
   it('reads a threshold at the hundredth whatever its floating-point spelling', () => {
     // 0.29 * 100 is 28.999999999999996 in floating point.
     expect(bucketConcludes('choice_confidence', 29, 0.29)).toBe(true);

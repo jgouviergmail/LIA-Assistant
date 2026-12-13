@@ -27,6 +27,10 @@ thread_reader|the reader
 thread_unnamed|someone
 # What the sort is told before the mail when it answers earlier messages (nothing otherwise).
 sort_conversation|The messages before it in its conversation, oldest first, one line each (when, who, how it began):
+# What the sort is told before the mail when the reader made labels or folders (nothing
+# otherwise): the list its `label` field answers from (owner request 2026-12-12).
+sort_labels|The reader's own labels, one per line:
+sort_labels_cut|({left_out} more of the reader's labels, past these by name, are not listed.)
 
 # Why a section of the brief's context holds nothing (ADR-292): never « none » for a source
 # that could not be read, or that nothing connects.

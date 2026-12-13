@@ -90,3 +90,10 @@ réponse à cette question.
 
 - ADR-172 — recherche rapide et liens profonds des réglages
 - ADR-185 — un compte affiché est exact, ou il n'existe pas
+
+
+## Amendement du 2026-12-07 (ADR-406)
+
+Un bandeau sous l'en-tête garde, sur chaque page, ce que la personne n'a pas encore lu ; la page
+« Alertes » reste l'historique complet, que le bandeau désigne (« Toutes les alertes »). Le bandeau
+ne fait que pointer : lire un avis ne retire rien des alertes.

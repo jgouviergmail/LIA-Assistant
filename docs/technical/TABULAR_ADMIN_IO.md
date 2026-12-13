@@ -54,13 +54,13 @@ Les colonnes sont résolues **par clé technique**, jamais par position :
 réordonner, masquer ou ajouter une colonne dans Excel est sans effet, et changer
 de langue entre l'export et l'import ne change rien.
 
-### Les 31 colonnes
+### Les 33 colonnes
 
 | Bloc | Colonnes | Modifiable |
 |---|---|---|
 | Identité | `model_name` (clé), `provider`, `kind` | oui (`provider` à la création seulement) |
 | État | `is_active` | oui — désactivation **et** réactivation |
-| Capacités | `max_input_tokens`, `max_output_tokens`, `supports_tools`, `supports_structured_output`, `supports_strict_mode`, `supports_streaming`, `supports_vision` | oui |
+| Capacités | `max_input_tokens`, `max_output_tokens`, `supports_tools`, `supports_structured_output`, `supports_strict_mode`, `supports_streaming`, `supports_vision`, `supports_deferred_tools` et `max_tools` (combien d'outils le modèle reçoit, ADR-404, format v6) | oui |
 | Sampling | `supports_temperature`, `supports_top_p`, `supports_frequency_penalty`, `supports_presence_penalty` | oui |
 | Raisonnement | `is_reasoning_model`, `reasoning_enum_values`, `reasoning_shape` (lecture seule), `reasoning_doc_i18n_key` | modèle à raisonnement, échelle, clé d'aide (format v2) |
 | Tarif | `pricing_unit`, `input_unit_price`, `cached_input_unit_price`, `output_unit_price`, `audio_input_unit_price`, `audio_output_unit_price` (la paire audio d'un modèle live, ADR-300, format v3), `video_input_unit_price` (le prix image d'un modèle live qui voit, amendement 2026-12-04 de l'ADR-299, format v5), `effective_from` | prix + unité |
@@ -77,7 +77,8 @@ de langue entre l'export et l'import ne change rien.
    import de 124 lignes créerait 124 versions inutiles.
 5. **Une cellule de prix de cache ou de prix image vidée signifie NULL**, exprimé
    explicitement ; la paire audio s'efface quand ses DEUX cellules sont vidées (une seule
-   vidée est une demi-paire, que le service refuse).
+   vidée est une demi-paire, que le service refuse). Une cellule `max_tools` vidée signifie
+   « aucun plafond connu », exprimé de même (ADR-404).
 6. **Plages horaires** : `windows` (l'onglet fait autorité), `flat` (effacement),
    `inherit` (inchangé) — le contrat d'ADR-223 rendu lisible dans le fichier. Une
    réécriture des fenêtres est une ligne `time_slots` du plan (avant / après),
@@ -89,6 +90,10 @@ de langue entre l'export et l'import ne change rien.
 9. **Verrou optimiste par ligne** : seules les lignes modifiées entre-temps sont
    refusées.
 10. **Un changement de `provider` est signalé**, jamais avalé en silence.
+11. **Ce que l'écriture refuserait, l'aperçu le nomme** : un palier de raisonnement que la
+    famille n'offre pas, ou `supports_deferred_tools` sur un modèle qui n'appelle pas d'outils
+    ou d'un fournisseur sans mécanisme de chargement différé (`deferred_tools_unsupported`,
+    ADR-404) : le fichier n'est pas applicable, plutôt qu'une application qui échoue.
 
 ## Endpoints
 

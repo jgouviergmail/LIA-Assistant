@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Réservation des courts</title>
+</head>
+<body>
+<header>
+  <nav aria-label="Compte">
+    <a href="/login" data-id="sign-in-link">Me connecter</a>
+    <a href="/signup" data-id="sign-up-link">Créer un compte</a>
+  </nav>
+</header>
+<main>
+  <h1>Disponibilités des courts</h1>
+  <form method="get" action="/booking-grid" aria-label="Choisir une date">
+    <p><label>Choisir une date de réservation
+      <input type="date" name="date" data-id="date"></label></p>
+    <button type="submit" data-id="search">Rechercher</button>
+  </form>
+  <p>Une réservation demande un compte : connectez-vous pour réserver un créneau.</p>
+  <table aria-label="Grille des créneaux">
+    <thead><tr><th>Créneau</th><th>Court 1</th><th>Court 2</th></tr></thead>
+    <tbody>
+      <tr><th>15:00 - 16:00</th><td data-id="slot-1">Libre</td><td data-id="slot-2">Réservé</td></tr>
+      <tr><th>16:00 - 17:00</th><td data-id="slot-3">Libre</td><td data-id="slot-4">Libre</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

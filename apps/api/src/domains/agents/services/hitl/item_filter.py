@@ -30,11 +30,13 @@ from typing import Any
 
 import structlog
 
+from src.domains.agents.context.runtime_context import runtime_owner_identity
 from src.domains.agents.prompts import load_prompt
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.instrumentation import create_instrumented_config
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
 from src.infrastructure.observability.log_facts import log_unreadable_text
+from src.infrastructure.owner_identity import owner_identity_block
 
 logger = structlog.get_logger(__name__)
 
@@ -182,7 +184,9 @@ class ItemFilterService:
         # The whole system prompt is the versioned ``hitl_item_filter_prompt``;
         # values are never parsed by str.format, so criteria may contain braces.
         return load_prompt("hitl_item_filter_prompt").format(
-            exclude_criteria=exclude_criteria, items_list=items_list
+            owner_identity=owner_identity_block(runtime_owner_identity()),
+            exclude_criteria=exclude_criteria,
+            items_list=items_list,
         )
 
     def _parse_filter_response(self, response: str, max_index: int) -> list[int]:

@@ -242,7 +242,12 @@ def _mails(data: MailsData) -> Iterator[PersonalDraft]:
         if mail.reply_state is not None and mail.reply_state.status == "answered":
             continue
         sender = mail.sender_name or mail.sender_email or "an unknown sender"
-        text = f'Unread e-mail from {sender}: "{mail.subject}" ({mail.received_local})'
+        # A note the listener sent themself is theirs, never « from » their own name (ADR-412).
+        text = (
+            f'Unread e-mail the listener wrote themself: "{mail.subject}" ({mail.received_local})'
+            if mail.mail_authorship is not None
+            else f'Unread e-mail from {sender}: "{mail.subject}" ({mail.received_local})'
+        )
         key = f"email:{mail.id or digest(sender, mail.subject, mail.received_local)}"
         yield PersonalDraft(FactKind.EMAIL, text, key, Sensitivity.PERSONAL)
 

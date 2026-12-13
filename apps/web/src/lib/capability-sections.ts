@@ -56,6 +56,7 @@ export const CAPABILITY_SECTION: Readonly<Record<string, SettingsSectionToken>> 
   media: 'media',
   peers: 'peer-connections',
   channels: 'channels',
+  external_access: 'external-access',
   ntfy: 'notifications',
   telephony: 'telephony-calls',
   live: 'live-mode',

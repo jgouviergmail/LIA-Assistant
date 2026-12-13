@@ -39,7 +39,7 @@
 | Job ID | Trigger | Schedule | Description | Feature Flag |
 |--------|---------|----------|-------------|-------------|
 | `sync_currency_rates` | Cron | 3:00 AM UTC | Sync taux USD→EUR | Toujours |
-| `memory_cleanup` | Cron | 4:00 AM UTC | Purge memoires obsoletes | Toujours |
+| `memory_cleanup` | Cron | 4:00 AM UTC | Purge de la trace, puis effacement des faits ponctuels que rien n'a rappelés depuis le nombre de jours de leur titulaire (ADR-415) | Toujours |
 | `interest_cleanup` | Cron | 3:00 AM UTC | Nettoyage centres d'interet dormants | Toujours |
 | `unverified_account_cleanup` | Cron | 5:00 AM UTC | Suppression comptes non verifies | Toujours |
 | `reminder_notification` | Interval | Toutes les minutes | Traitement rappels dus | `FCM_ENABLED` |
@@ -133,8 +133,7 @@ class AgentsSettings(BaseSettings):
     # Memory cleanup schedule
     memory_cleanup_hour: int = Field(default=4, description="Hour (UTC) for cleanup")
     memory_cleanup_minute: int = Field(default=0)
-    memory_min_age_for_cleanup_days: int = Field(default=7, description="Grace period before purge eligibility")
-    memory_recency_decay_days: int = Field(default=45, description="Horizon over which recency_factor decays to 0")
+    memory_invalidated_retention_days: int = Field(default=90, description="Days the trail keeps a faded or corrected fact")
 
     # Currency sync schedule
     currency_sync_enabled: bool = Field(default=True)

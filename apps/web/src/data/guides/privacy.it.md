@@ -2,8 +2,8 @@
 
 > I tuoi dati. Il tuo assistente. Le tue regole.
 
-**Versione**: 1.3
-**Data**: 2026-11-03
+**Versione**: 1.5
+**Data**: 2026-12-11
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
@@ -51,6 +51,7 @@ LIA tratta le seguenti categorie di dati per fornire il servizio e le funzionali
 - Piani di esecuzione generati dal sistema di pianificazione
 - Risultati delle azioni eseguite dagli agenti (ricerca di email, creazione di eventi, ecc.)
 - Cronologia delle conversazioni, salvata sotto forma di checkpoint in PostgreSQL
+- Cronologia degli scambi: le parole delle tue conversazioni, le tue e quelle dell'assistente, conservate oltre una conversazione reimpostata o eliminata, per i giorni che scegli
 - Ricordi, preferenze, documenti e altri contenuti che fornisci per personalizzare l'assistente
 
 **Dati di connessione a servizi di terze parti:**
@@ -58,6 +59,8 @@ LIA tratta le seguenti categorie di dati per fornire il servizio e le funzionali
 - Token di accesso e di aggiornamento OAuth per i servizi che utilizzano OAuth, tra cui Google Workspace e Microsoft 365
 - Password specifiche per le applicazioni o altre credenziali per connettori come Apple iCloud, e chiavi API dei fornitori che configuri
 - Questi segreti memorizzati sono cifrati con Fernet (AES-128-CBC con autenticazione HMAC-SHA256)
+- Gli accessi ai siti che conserva nella Cassaforte (il sito, il suo identificativo e la sua password): identificativo e password sono sigillati con la cifratura autenticata propria della cassaforte (AES-256-GCM), legata al suo account e a quell'accesso; la password non viene mai più mostrata, esportata né scritta in un registro, e il server di LIA la digita solo sul sito per cui l'ha conservata, dopo la sua conferma o un permesso da lei concesso, senza che alcun modello la veda
+- La chiave dell'autenticatore di un sito, se la conserva nella Cassaforte: sigillata allo stesso modo, mai più mostrata né esportata, serve soltanto al server di LIA per calcolare il codice che il sito chiede dopo la password; la sua password e il suo secondo fattore per quel sito stanno allora nello stesso posto
 
 **Dati delle funzionalità opzionali:**
 
@@ -123,6 +126,7 @@ La sessione dell'applicazione utilizza un cookie HttpOnly, mentre le credenziali
 **Cifratura dei dati sensibili:**
 
 - Le credenziali dei connettori, i segreti dei fornitori e i campi di localizzazione designati che vengono memorizzati sono cifrati con [Fernet](https://cryptography.io/en/latest/fernet/) (AES-128-CBC + autenticazione HMAC-SHA256)
+- Gli accessi della Cassaforte (l'identificativo, la password e, se conservata, la chiave dell'autenticatore di un sito) sono sigillati con AES-256-GCM, con una chiave derivata da quella dell'istanza (HKDF-SHA256) e dati associati che legano ogni sigillo all'account, all'accesso e al campo: un sigillo spostato non si apre
 - Le password sono sottoposte a hashing con bcrypt (fattore di costo adattivo)
 - L'accesso all'applicazione ospitata avviene tramite HTTPS; la protezione delle connessioni interne e dei backup dipende dalla distribuzione
 
@@ -187,6 +191,7 @@ I periodi di conservazione sono definiti in base alla natura dei dati:
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Account utente                              | I contenuti personali vengono eliminati nella fase di cancellazione; il record dell'account e le registrazioni di fatturazione restano fino alla rispettiva fase di rimozione o al termine di conservazione applicabile | Funzionamento del servizio, contabilità e obblighi di legge applicabili |
 | Cronologia delle conversazioni              | Fino alla cancellazione da parte dell'utente o alla cancellazione dell'account                                                                                                                                          | Continuità del servizio                                                 |
+| Cronologia degli scambi                     | Conservata oltre la reimpostazione o l'eliminazione della sua conversazione, per i giorni che scegli (90 per impostazione predefinita); puoi disattivarla o svuotarla                                                   | Memoria di ciò che è stato detto                                        |
 | Credenziali cifrate dei connettori          | Fino alla disconnessione del servizio o alla cancellazione dell'account                                                                                                                                                 | Accesso ai servizi collegati                                            |
 | Posizione del browser memorizzata           | Sostituita quando viene aggiornata e cancellata quando si disattiva la memorizzazione volontaria; la sua attualità ne limita l'utilizzo                                                                                 | Richieste basate sulla posizione senza una cronologia delle posizioni   |
 | Sessioni Redis                              | Scadenza automatica secondo le impostazioni della sessione e di «Ricordami»                                                                                                                                             | Sicurezza                                                               |

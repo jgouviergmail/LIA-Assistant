@@ -19,7 +19,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
@@ -62,18 +62,9 @@ class MemoryCategory(str, Enum):
     PROCEDURAL = "procedural"
 
 
-class PurgeRiskLevel(str, Enum):
-    """Auto-purge risk classification for a memory (read-only, computed).
-
-    Not persisted — derived at request time from the retention score. Mirrors
-    the str-Enum pattern used by ``MemoryCategory`` so it serializes to its
-    value in API responses.
-    """
-
-    PROTECTED = "protected"  # pinned: never auto-purged
-    SAFE = "safe"  # not eligible (grace) or comfortably above threshold
-    AT_RISK = "at_risk"  # eligible and close to the purge threshold
-    IMMINENT = "imminent"  # eligible and below threshold (purged next run)
+#: The parts of the memory screen that are memories, from the strongest to the weakest
+#: (ADR-415): the person's rules and directives, the facts that last, the facts that pass.
+MemoryPart = Literal["directives", "lasting", "passing"]
 
 
 class Memory(BaseModel):
@@ -96,9 +87,15 @@ class Memory(BaseModel):
         trigger_topic: Keyword that activates this memory in search
         usage_nuance: Guidance for how the assistant should use this info
         importance: Absolute importance score (0.0 to 1.0)
-        usage_count: Times retrieved with high relevance (Phase 6 tracking)
-        last_accessed_at: Last high-relevance retrieval timestamp
-        pinned: Protected from automatic purge (user-controlled)
+        usage_count: Times recalled: given to the model by a search (ADR-415)
+        last_accessed_at: The instant a passing fact's count of days starts from
+        pinned: The memory lasts: protected from forgetting and from nothing else,
+            maintenance still corrects, retires and merges it (ADR-405). Decided at
+            birth, always True for a directive, and the person changes a fact's
+            (ADR-415)
+        consolidation_checked_at: When the daily consolidation last compared it with
+            its near-duplicates; NULL = to compare
+        forgotten: It left the active set because nothing recalled it in time
         embedding: pgvector 1536-dim for cosine distance search
         char_count: Content length for statistics
     """
@@ -156,6 +153,9 @@ class Memory(BaseModel):
         default=0,
         server_default="0",
     )
+    # ADR-415: the instant a passing fact's count of days starts from — its last
+    # recall, its restore from the trail, or its owner switching memory back on.
+    # NULL = never recalled: the count then starts at ``created_at``.
     last_accessed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
@@ -165,6 +165,18 @@ class Memory(BaseModel):
         nullable=False,
         default=False,
         server_default="false",
+    )
+    # ADR-405: when the daily consolidation last compared this memory with its
+    # near-duplicates; NULL = to compare (created, imported, a successor, or edited
+    # since). A run reads only the rows not yet compared, so its cost follows what
+    # changed, never the square of a store that no longer shrinks by itself.
+    consolidation_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment=(
+            "When the daily consolidation last compared this memory with its neighbours; "
+            "NULL = to compare."
+        ),
     )
 
     # Semantic embeddings (Gemini gemini-embedding-001: 1536 dims)
@@ -214,6 +226,19 @@ class Memory(BaseModel):
         ForeignKey("memories.id", ondelete="SET NULL"),
         nullable=True,
         comment="Successor row when the fact was replaced (NULL on plain invalidation).",
+    )
+    # ADR-415: the fact left the active set because nothing recalled it in time, not
+    # because a correction retired it. Its owner restores it from the trail, and the
+    # trail's purge takes it like any invalidated row.
+    forgotten: Mapped[bool] = mapped_column(
+        Boolean(),
+        nullable=False,
+        default=False,
+        server_default="false",
+        comment=(
+            "Left the active set because nothing recalled it in time; "
+            "restorable while the trail keeps it."
+        ),
     )
 
     # Relationships

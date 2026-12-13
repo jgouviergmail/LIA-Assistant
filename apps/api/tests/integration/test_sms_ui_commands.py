@@ -154,14 +154,11 @@ async def test_source_state_conflict_closes_command_without_replaying(db_session
         db_session,
         test_user.id,
         "sms_preferences.update",
-        {"ingestion_enabled": True, "assistant_enabled": True, "push_enabled": True},
+        {"ingestion_enabled": True, "assistant_enabled": True},
         origin,
     )
-    test_user.sms_preferences = {
-        "ingestion_enabled": True,
-        "assistant_enabled": False,
-        "push_enabled": False,
-    }
+    # Changed since the proposal: the archive was closed meanwhile.
+    test_user.sms_preferences = {"ingestion_enabled": False, "assistant_enabled": False}
     await db_session.commit()
     with pytest.raises(ResourceConflictError):
         await confirm_sms_ui(

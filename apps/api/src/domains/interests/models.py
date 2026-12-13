@@ -11,10 +11,21 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from src.domains.interests.stories import STORY_KEY_CHARS
 from src.infrastructure.database.models import BaseModel, UUIDMixin
 from src.infrastructure.database.session import Base
 
@@ -68,6 +79,8 @@ class UserInterest(BaseModel):
         status: Current status (active/blocked/dormant)
         last_mentioned_at: Last time mentioned in conversation
         last_notified_at: Last time notified about this interest
+        last_thumbs_up_at: Last thumbs-up on a notification about it
+        last_searched_at: Last search that found nothing to tell about it
         dormant_since: When interest became dormant
         embedding: Embedding vector for deduplication (model set by INTEREST_EMBEDDING_MODEL)
         subject: LLM-assigned subject label for thematic grouping (nullable, derived)
@@ -121,6 +134,24 @@ class UserInterest(BaseModel):
         DateTime(timezone=True),
         nullable=True,
     )
+    # The other sign of interest (ADR-407). The score decayed from the last mention
+    # in conversation alone, so an interest whose every notification was liked still
+    # faded and was put to sleep. Kept apart from ``last_mentioned_at`` on purpose:
+    # the portrait and the proactive discussions read that one as « the person
+    # brought it up », which a thumbs-up is not.
+    last_thumbs_up_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="Last thumbs-up on a notification about it; NULL when never liked.",
+    )
+    # An interest searched and found to hold nothing to tell rests like one that was
+    # told (ADR-407), instead of being searched again at the next pass. Apart from
+    # ``last_notified_at``: nothing was said to the person.
+    last_searched_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="Last search that found nothing to tell; NULL when never.",
+    )
     dormant_since: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
@@ -162,6 +193,17 @@ class UserInterest(BaseModel):
         Index("ix_user_interests_user_status", "user_id", "status"),
     )
 
+    @property
+    def last_signal_at(self) -> datetime:
+        """The last sign of interest: a mention in conversation, or a thumbs-up.
+
+        The ONE clock the score's decay and the dormancy read.
+        """
+        liked = self.last_thumbs_up_at
+        if liked is None or liked < self.last_mentioned_at:
+            return self.last_mentioned_at
+        return liked
+
     def __repr__(self) -> str:
         return f"<UserInterest(id={self.id}, topic='{self.topic[:30]}...', status={self.status})>"
 
@@ -170,7 +212,7 @@ class InterestNotification(Base, UUIDMixin):
     """
     Audit trail for sent interest notifications.
 
-    Tracks notifications sent to users with deduplication
+    Tracks notifications sent to users with the stories each one told
     and feedback tracking capabilities.
 
     NOTE: This is an audit table - no updated_at column.
@@ -180,8 +222,8 @@ class InterestNotification(Base, UUIDMixin):
         user_id: Reference to user
         interest_id: Reference to interest (nullable if deleted)
         run_id: Unique ID linking to token tracking
-        content_hash: SHA256 hash for exact deduplication
-        content_embedding: Embedding for semantic deduplication
+        content_hash: SHA256 hash of the delivered content
+        story_keys: Digests of the stories the notification told (ADR-407)
         source: Content source used
         user_feedback: User's feedback if provided
         created_at: Timestamp of notification creation
@@ -231,14 +273,20 @@ class InterestNotification(Base, UUIDMixin):
         comment="Message sent to the user; NULL for rows predating the column.",
     )
 
-    # Deduplication
     content_hash: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
     )
-    content_embedding: Mapped[list[float] | None] = mapped_column(
-        ARRAY(Float()),  # Float array for embeddings
-        nullable=True,
+    # What keeps LIA from telling the same story twice (ADR-407): for each story a
+    # notification told, a digest of its address and one of its headline's
+    # fingerprint (``stories.story_keys``). An embedding of the text stood here and
+    # could not say it: two texts about one article are not close enough.
+    story_keys: Mapped[list[str]] = mapped_column(
+        ARRAY(String(STORY_KEY_CHARS)),
+        nullable=False,
+        default=list,
+        server_default=text("'{}'"),
+        comment="Digests of the stories this notification told (address, headline fingerprint).",
     )
 
     # Content source

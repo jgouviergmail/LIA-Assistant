@@ -11,11 +11,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ChevronDown, PlayCircle, ShieldCheck, Users, MapPin } from '@/lib/icons';
 import { GithubIcon } from '@/components/icons/GithubIcon';
+import { InstagramIcon } from '@/components/icons/InstagramIcon';
 import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 import { getPublicShowroomVariant } from '@/lib/showroom-config';
 import type { Language } from '@/i18n/settings';
 import { APP_VERSION, LAST_UPDATED } from '@/lib/version';
 import { PresentationButton } from '../video/PresentationButton';
+import { LIA_INSTAGRAM_URL } from '../constants';
 
 const HERO_DATE_LOCALES: Record<string, string> = {
   fr: 'fr-FR',
@@ -92,6 +94,16 @@ export async function CosmosHero({ lng }: CosmosHeroProps) {
                 >
                   <GithubIcon className="w-3.5 h-3.5" />
                   {t('landing.hero.badge_opensource')}
+                </Badge>
+              </a>
+              {/* LIA's own account, followed from the first screen (owner, 2026-12-13). */}
+              <a href={LIA_INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
+                <Badge
+                  variant="outline"
+                  className="gap-1.5 cursor-pointer hover:bg-muted/50 transition-colors"
+                >
+                  <InstagramIcon className="w-3.5 h-3.5" />
+                  {t('landing.hero.badge_instagram')}
                 </Badge>
               </a>
               <span className="hidden text-xs text-muted-foreground whitespace-nowrap sm:inline">

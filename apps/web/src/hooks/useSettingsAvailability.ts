@@ -13,6 +13,7 @@
  * a page costs no request more for carrying it (ADR-277, D7).
  */
 
+import { browserMounted } from '@/lib/browser/availability';
 import { useContext, useMemo } from 'react';
 
 import { AppConfigSeedContext, useAppConfig, type AppConfig } from '@/hooks/useAppConfig';
@@ -58,6 +59,9 @@ export function settingsCapabilityVerdicts(config: AppConfig | null): SettingsCa
     weatherAlertsEnabled: capabilityMounted(config, 'weather_alerts'),
     mailAnalysisEnabled: capabilityMounted(config, 'mail_analysis'),
     sandboxEgressEnabled: capabilityMounted(config, 'python_sandbox_egress'),
+    // The keys stay listed and revocable under the operator's switch.
+    externalAccessEnabled: capabilityMounted(config, 'external_access'),
+    browserEnabled: browserMounted(config),
     telephonyEnabled: capabilityMounted(config, 'telephony'),
     // The routes these sections read refuse under the operator's switch:
     // they could show nothing but that refusal.

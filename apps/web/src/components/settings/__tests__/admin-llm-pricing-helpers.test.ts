@@ -22,6 +22,8 @@ import {
   buildCachedPriceUpdate,
   buildVideoPricePayload,
   validateAudioPair,
+  buildToolCapacityCreate,
+  buildToolCapacityUpdate,
   type ModelPricingFormData,
   type TimeSlotFormRow,
 } from '@/components/settings/admin-llm-pricing-helpers';
@@ -36,6 +38,8 @@ const baseFormData: ModelPricingFormData = {
   supports_strict_mode: false,
   supports_streaming: true,
   supports_vision: false,
+  supports_deferred_tools: false,
+  max_tools: '',
   kind: 'chat',
   is_reasoning_model: false,
   reasoning_enum_values_csv: '',
@@ -492,6 +496,38 @@ describe('buildCachedPriceUpdate', () => {
     });
     expect(buildCachedPriceUpdate({ ...baseFormData, cached_input_unit_price: null })).toEqual({
       clear_cached_input_price: true,
+    });
+  });
+});
+
+describe('tool capacity (ADR-404)', () => {
+  it('sends deferred loading only for a tool-calling model of a provider with a mechanism', () => {
+    const asked = { ...baseFormData, supports_deferred_tools: true };
+
+    expect(buildToolCapacityCreate({ ...asked, provider: 'anthropic' }).supports_deferred_tools).toBe(
+      true
+    );
+    expect(buildToolCapacityCreate({ ...asked, provider: 'gemini' }).supports_deferred_tools).toBe(
+      false
+    );
+    expect(
+      buildToolCapacityCreate({ ...asked, supports_tools: false }).supports_deferred_tools
+    ).toBe(false);
+  });
+
+  it('creates with no ceiling when the cell is empty, and with the typed one otherwise', () => {
+    expect(buildToolCapacityCreate(baseFormData).max_tools).toBeNull();
+    expect(buildToolCapacityCreate({ ...baseFormData, max_tools: ' 128 ' }).max_tools).toBe(128);
+  });
+
+  it('clears an emptied ceiling on update instead of sending a null the backend drops', () => {
+    expect(buildToolCapacityUpdate(baseFormData)).toEqual({
+      supports_deferred_tools: false,
+      clear_max_tools: true,
+    });
+    expect(buildToolCapacityUpdate({ ...baseFormData, max_tools: '128' })).toEqual({
+      supports_deferred_tools: false,
+      max_tools: 128,
     });
   });
 });

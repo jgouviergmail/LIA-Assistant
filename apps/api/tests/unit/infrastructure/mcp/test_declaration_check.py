@@ -283,6 +283,7 @@ async def test_react_confirmation_identical_after_hydration() -> None:
         timeout_seconds=30,
         domain_description=None,
         discovered_tools_cache=None,
+        managed_by=None,
     )
     discovered = Entry(user_id=uuid4(), server_id=server.id, last_used=0.0, tools=[destructive])
     hydrated = UserMCPClientPool().hydrate(
@@ -465,6 +466,7 @@ async def test_a_registered_server_builds_its_adapters_from_the_entry_they_came_
         timeout_seconds=30,
         domain_description=None,
         discovered_tools_cache=None,
+        managed_by=None,
     )
     entry = UserMCPClientPool().hydrate(
         user_id=uuid4(),

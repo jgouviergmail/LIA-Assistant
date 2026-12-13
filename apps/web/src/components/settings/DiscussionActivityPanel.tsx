@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { UsageLine, meterFigures } from '@/components/ui/usage-line';
 import { formatNumber } from '@/lib/format';
 import { lifecycleTone } from '@/lib/status-tone';
-import { discussionActivitySchema, type DiscussionActivity } from '@/types/proactive-discussions';
+import type { DiscussionActivity } from '@/types/proactive-discussions';
 
 type Budget = DiscussionActivity['budget'];
 type Awaiting = NonNullable<DiscussionActivity['awaiting_reply']>;
@@ -210,15 +210,14 @@ export function DiscussionActivityPanel({
   lng: Language;
   activity: DiscussionActivity | undefined;
 }) {
-  const parsed = discussionActivitySchema.safeParse(activity);
-  if (!parsed.success) return null;
+  if (!activity) return null;
   const {
     last_rebuild: rebuild,
     last_update: update,
     last_run: run,
     budget,
     awaiting_reply: awaiting,
-  } = parsed.data;
+  } = activity;
   const ceiling = budget.configured && budget.reached !== null;
   const dated = Boolean(rebuild || update || run);
   if (!dated && !ceiling && !awaiting) return null;

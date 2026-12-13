@@ -48,8 +48,8 @@ _SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 #: than the SQL (``llm_config_overrides``, left at 41 when ADR-244 lowered the
 #: floor to 39) declared a correct fresh install broken.
 _REFERENCE_COUNTS: tuple[tuple[str, int, bool], ...] = (
-    ("personalities", 14, True),
-    ("personality_translations", 84, True),
+    ("personalities", 15, True),
+    ("personality_translations", 90, True),
     ("google_api_pricing", 18, False),
     ("image_generation_pricing", 27, False),
     ("llm_model_pricing", 139, False),

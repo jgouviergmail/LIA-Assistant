@@ -1,4 +1,5 @@
-"""Linear HTML-markup detection shared by rich text and saved-answer projections."""
+"""Linear HTML-markup detection shared by rich text, saved-answer projections and the
+readers of an answer (the model's history of it, a reply quoting it)."""
 
 import re
 
@@ -40,6 +41,46 @@ ICON_SPAN_RE = re.compile(
     r"""material-symbols-outlined[^"']*+["'][^<>]*+>[^<]*+</span\s*+>""",
     re.IGNORECASE,
 )
+
+
+#: LIA's own display markup names itself: every class of its vocabulary (the
+#: response root, a card, an app's placeholder) opens on ``lia-``. Its renderers
+#: write double quotes; a model's HTML sometimes single ones.
+_LIA_CLASS_MARKERS = ('class="lia-', "class='lia-")
+
+
+def carries_lia_markup(text: str) -> bool:
+    """Whether a text carries LIA's display markup: a card, an app, the response root.
+
+    The one test the readers of an answer share — the model's history of it, a
+    reply quoting it — for « this answer holds what LIA drew, not only what it
+    wrote ». Linear: two substring searches.
+
+    Args:
+        text: An answer, or any text.
+
+    Returns:
+        True when the text holds a ``lia-`` class attribute (``class="lia-…`` or
+        ``class='lia-…``), the only way LIA's renderers write one; a reader that
+        needs the tag itself asks :func:`lia_markup_start`.
+    """
+    return any(marker in text for marker in _LIA_CLASS_MARKERS)
+
+
+def lia_markup_start(text: str) -> int | None:
+    """Where LIA's display markup starts in a text: the tag holding its first ``lia-`` class.
+
+    Args:
+        text: An answer, or any text.
+
+    Returns:
+        The offset of that tag's ``<``, or None when the text carries no such tag.
+    """
+    found = [at for at in (text.find(marker) for marker in _LIA_CLASS_MARKERS) if at >= 0]
+    if not found:
+        return None
+    tag = text.rfind("<", 0, min(found))
+    return tag if tag >= 0 else None
 
 
 def looks_like_html(text: str) -> bool:

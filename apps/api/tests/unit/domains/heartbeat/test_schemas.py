@@ -265,8 +265,7 @@ class TestHeartbeatContext:
         from src.domains.agents.prompts.prompt_loader import load_prompt
 
         content = load_prompt("heartbeat_decision_prompt")
-        rule = next(line for line in content.splitlines() if line.startswith("24."))
-        assert "LEARNED RHYTHM" in rule
+        assert "LEARNED RHYTHM" in content
         assert "habit_offered" not in content
         assert "MISSED ROUTINE" not in content
 

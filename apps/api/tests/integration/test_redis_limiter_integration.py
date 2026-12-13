@@ -246,6 +246,20 @@ class TestRedisRateLimiterIntegration:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
+    async def test_a_slot_is_admitted_then_its_wait_is_named(self, limiter, test_key):
+        """The tools' window answers WHEN a refused read may come back (ADR-017 amendment).
+
+        The real Lua script: the score comes back from ZRANGE as a string, the wait as a
+        string too (Redis would truncate a Lua float to an integer reply).
+        """
+        assert await limiter.acquire_slot(test_key, max_calls=2, window_seconds=30) is None
+        assert await limiter.acquire_slot(test_key, max_calls=2, window_seconds=30) is None
+
+        wait = await limiter.acquire_slot(test_key, max_calls=2, window_seconds=30)
+
+        assert wait is not None and 29.0 < wait <= 30.0
+        assert await limiter.redis.zcard(test_key) == 2, "a refused call is not counted"
+
     async def test_concurrent_requests_same_key(self, limiter, test_key):
         """
         Test concurrent requests to same key are handled correctly.

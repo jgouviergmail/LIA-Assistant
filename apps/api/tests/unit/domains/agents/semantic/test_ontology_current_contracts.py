@@ -3,6 +3,7 @@
 import pytest
 
 from src.domains.agents.semantic.core_types import load_core_types
+from src.domains.agents.semantic.ontology_links import reachable_value_types
 from src.domains.agents.semantic.type_registry import TypeRegistry
 
 pytestmark = pytest.mark.unit
@@ -26,18 +27,30 @@ def test_complete_ontology_is_consistent_and_idempotent(ontology: TypeRegistry) 
 @pytest.mark.parametrize(
     ("entity", "ranges"),
     [
-        ("Contact", {"contact_id", "email_address", "organization_name", "birthday"}),
-        ("Place", {"place_id", "physical_address", "coordinate", "website_url"}),
-        ("CalendarEvent", {"event_id", "calendar_id", "datetime", "conference_link"}),
+        (
+            "Contact",
+            {"contact_id", "email_address", "organization_name", "birthday", "physical_address"},
+        ),
+        ("Place", {"place_id", "physical_address", "locality", "coordinate", "website_url"}),
+        ("CalendarEvent", {"event_id", "calendar_id", "datetime", "physical_address"}),
         ("EmailMessage", {"message_id", "email_address", "email_label_id", "attachment_info"}),
     ],
 )
-def test_evidence_entities_declare_current_payload_values(
+def test_evidence_entities_provide_current_payload_values(
     ontology: TypeRegistry, entity: str, ranges: set[str]
+) -> None:
+    """What an entity provides, through its nested classes (ADR-335, 2026-12-06)."""
+    assert ranges <= reachable_value_types(ontology, entity)
+
+
+@pytest.mark.parametrize("entity", ["Contact", "Place", "CalendarEvent"])
+def test_an_address_is_a_postal_address_that_holds_a_locality(
+    ontology: TypeRegistry, entity: str
 ) -> None:
     definition = ontology.get(entity)
     assert definition is not None
-    assert ranges <= set(definition.properties.values())
+    assert "PostalAddress" in definition.properties.values()
+    assert {"physical_address", "locality"} <= reachable_value_types(ontology, entity)
 
 
 def test_dates_and_units_do_not_claim_incompatible_parent_types(ontology: TypeRegistry) -> None:

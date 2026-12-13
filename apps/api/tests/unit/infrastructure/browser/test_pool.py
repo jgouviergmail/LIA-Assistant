@@ -27,6 +27,9 @@ class _Browser:
 
     version = "154.0.8037.92"
 
+    def on(self, event: str, handler: object) -> None:
+        """The pool hears the browser's death; this one never dies."""
+
     async def close(self) -> None:
         """Nothing to release."""
 
@@ -91,6 +94,7 @@ class TestBrowserPoolLaunch:
         self, monkeypatch: pytest.MonkeyPatch, declared: str | None
     ) -> None:
         monkeypatch.setattr(settings, "browser_chromium_executable", declared)
+        monkeypatch.setattr(settings, "browser_server_endpoint_file", "")  # no browser service
         pool = BrowserPool()
 
         with _driver() as driver:
@@ -100,8 +104,10 @@ class TestBrowserPoolLaunch:
         (launch,) = driver.chromium.launches
         assert launch["executable_path"] == declared
         assert launch["headless"] is True
-        # Docker has no user namespace for Chromium's own sandbox (ADR-059).
-        assert "--no-sandbox" in launch["args"]  # type: ignore[operator]
+        # In the API container no seccomp profile lets Chromium build its own sandbox, and
+        # the worker's own engine reaches out directly (ADR-059 amendment (h)).
+        assert launch["chromium_sandbox"] is False
+        assert launch["proxy"] is None
 
     async def test_a_failed_launch_is_counted_and_releases_the_driver(
         self, monkeypatch: pytest.MonkeyPatch
@@ -140,17 +146,18 @@ class TestBrowserPoolSessionLimit:
 async def test_an_uninitialized_context_is_closed_without_losing_the_primary_failure(
     monkeypatch: pytest.MonkeyPatch, cancelled: bool, cleanup_fails: bool, redis_cleanup_fails: bool
 ) -> None:
-    """Playwright owns a context even when installing its initial script fails."""
+    """Playwright owns a context even when installing its network guard fails."""
     failure = asyncio.CancelledError() if cancelled else RuntimeError("initialization failed")
     context = MagicMock()
-    context.add_init_script = AsyncMock(side_effect=failure)
+    context.route = AsyncMock(side_effect=failure)
+    context.route_web_socket = AsyncMock()
     context.close = AsyncMock(side_effect=OSError("cleanup failed") if cleanup_fails else None)
     browser = MagicMock()
     browser.new_context = AsyncMock(return_value=context)
     pool = BrowserPool()
     pool._browser = browser
     pool._healthy = True
-    monkeypatch.setattr(pool, "_reserve_session_redis", AsyncMock(return_value=None))
+    monkeypatch.setattr(pool, "_reserve_session_redis", AsyncMock(return_value=(None, None)))
     monkeypatch.setattr(
         pool,
         "_remove_session_redis",

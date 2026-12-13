@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Interactions</title>
+  <script src="/recorder.js"></script>
+</head>
+<body>
+<main>
+  <h1>Interactions</h1>
+  <nav aria-label="Menu">
+    <button type="button" data-id="menu"
+      onmouseenter="document.getElementById('submenu').hidden = false">Produits</button>
+    <ul id="submenu" hidden>
+      <li><a href="#chaussures" data-id="sub-shoes">Chaussures de course</a></li>
+    </ul>
+  </nav>
+  <div role="button" aria-label="Article" data-id="source" draggable="true"
+       ondragstart="event.dataTransfer.setData('text/plain', 'article')"
+       style="width: 80px; height: 40px; background: #cde">Article</div>
+  <div role="region" aria-label="Panier" data-id="target"
+       ondragover="event.preventDefault()"
+       ondrop="event.preventDefault(); document.body.dataset.dropped = 'yes'"
+       style="width: 160px; height: 80px; border: 1px dashed #333">Déposez ici</div>
+  <button type="button" data-id="compute"
+    onclick="setTimeout(() => {
+      const done = document.createElement('p'); done.textContent = 'Calcul terminé';
+      document.querySelector('main').append(done); document.getElementById('pending').remove();
+    }, 1500)">Calculer</button>
+  <p id="pending">Calcul en cours</p>
+</main>
+</body>
+</html>

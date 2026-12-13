@@ -34,6 +34,7 @@ from src.domains.proactive_discussions.run_types import RunClaim
 from src.domains.proactive_discussions.schemas import DiscussionPolicy
 from src.domains.shared.discussion_sources import DiscussionEvidence, SourceKey, SourceSnapshot
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.owner_identity import OwnerIdentity
 
 logger = structlog.get_logger(__name__)
 
@@ -51,16 +52,19 @@ class NativeContextStore:
         policy: DiscussionPolicy,
         directives_revision: str,
         language: str,
+        identity: OwnerIdentity,
     ) -> None:
         self.claim, self.policy, self.directives_revision = claim, policy, directives_revision
         self.language = language
+        # Who the person is (ADR-412): part of what an interpretation means.
+        self.identity = identity
         self.sources = effective_sources(policy, frozenset(SourceKey))
         self.topics = frozenset(policy.sensitive_topics)
 
     @property
     def signature(self) -> str:
         """What this run's interpretation depends on (its sources narrowed by the rules)."""
-        return interpretation_signature(self.policy, self.language)
+        return interpretation_signature(self.policy, self.language, identity=self.identity)
 
     @property
     def owner(self) -> UUID:

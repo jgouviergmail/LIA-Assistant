@@ -1,31 +1,37 @@
 'use client';
 
 /**
- * VoiceModeBadge - the chat header's hands-free (voice mode) control.
+ * VoiceModeBadge - the chat header's microphone (owner, 2026-12-06).
  *
  * ALWAYS rendered, as an icon alone at every width — the state rides the icon
- * and the colour, the words ride the accessible name and the tooltip:
- * - Off (muted, greyed microphone): a tap turns hands-free mode on.
- * - Unsupported browser (greyed, crossed microphone): disabled, named as such.
- * - On, a long press (500 ms, or holding Space) turns it off; a tap acts on
- *   the current state:
- *   - Initializing (amber spin): the wake-word model still loading
- *   - Listening (green microphone): a tap starts recording — its name says
- *     the phrase while the wake word listens, and « tap » when it cannot
- *   - Recording (green pulse): a tap stops recording
- *   - Processing (green spin): STT in progress, disabled
- *   - Speaking (green audio lines): LIA's answer playing — distinct from
- *     listening by its icon, since no label tells the two apart any more
+ * and the colour, the words ride the accessible name, its descriptions and the
+ * tooltip. Two gestures, in every language:
+ * - A TAP speaks: it starts a recording, which ends by itself at the first
+ *   silence and goes to LIA; a tap while it records cancels it, nothing sent
+ *   (a press by mistake). The transcription in flight is disabled.
+ * - A LONG PRESS (500 ms, or holding Space) turns the wake word on or off, the
+ *   same preference as Settings › Voice. It is offered where a phrase exists
+ *   for the interface language (French, « Dis LIA », in beta), or to turn off
+ *   a preference left on where none does; never while a recording runs.
  *
- * Both transitions persist the preference server-side, the same PATCH the
- * Settings › Voice switch sends, and are announced with that page's own words
- * through a polite status beside the badge — never a toast, which the toaster
- * would stack right over the badge.
+ * Grey at rest, green while something listens or records:
+ * - Idle (grey microphone): nothing listens, a tap speaks
+ * - Unsupported browser (greyed, crossed microphone): disabled, named as such
+ * - Initializing (amber spin): the wake-word model still loading
+ * - Listening (green microphone): the wake word listens, a tap still speaks now
+ * - Recording (green pulse): a tap cancels
+ * - Processing (green spin): STT in progress, disabled
+ * - Speaking (green audio lines): LIA's answer playing
  *
- * Accessibility:
- * - aria-label describes what a tap does now
- * - aria-pressed reflects whether hands-free mode is on
- * - the long press has a keyboard equivalent: holding Space (Enter is a tap)
+ * A finger reaches the badge as a pointer does: the long press listens to
+ * pointer events and never cancels a touch. It used to call `preventDefault()`
+ * on `touchend`, which cancels the click that follows a tap — on a phone the
+ * badge answered no tap at all (measured in a touch Chromium, 2026-12-06).
+ *
+ * The wake word's two transitions persist the preference server-side, the same
+ * PATCH the Settings › Voice switch sends, and are announced with that page's
+ * own words through a polite status beside the badge — never a toast, which
+ * the toaster would stack right over the badge.
  *
  * Usage:
  * ```tsx
@@ -35,7 +41,7 @@
  * ```
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { AudioLines, Mic, MicOff, Loader2 } from '@/lib/icons';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -47,29 +53,54 @@ import { useVoiceMode } from '@/hooks/useVoiceMode';
 import { useAuth } from '@/hooks/useAuth';
 import apiClient from '@/lib/api-client';
 import { logger } from '@/lib/logger';
+import type { WakeListenerState } from '@/lib/audio/wake-word/listener';
 import type { VoiceModeState } from '@/stores/voiceModeStore';
 
 // Long-press duration in milliseconds
 const LONG_PRESS_DURATION_MS = 500;
 
-/**
- * What the badge shows: the hook's state, refined by the two situations the
- * hook does not name as a state — a browser that cannot capture, and the
- * wake-word model still loading. `off` covers « enabled but idle » too, which
- * nothing else would offer a way out of.
- */
-type BadgePhase = 'unsupported' | 'off' | 'initializing' | Exclude<VoiceModeState, 'idle'>;
+/** What the badge shows: at rest (idle, or the wake word loading or listening), or at work. */
+type BadgePhase =
+  | 'unsupported'
+  | 'idle'
+  | 'initializing'
+  | 'listening'
+  | 'recording'
+  | 'processing'
+  | 'speaking';
 
-function badgePhaseOf(
-  isSupported: boolean,
-  isEnabled: boolean,
-  isInitializing: boolean,
-  state: VoiceModeState
-): BadgePhase {
+/** What the badge reads from the voice-mode hook to say where it stands. */
+interface BadgeSignals {
+  isSupported: boolean;
+  isEnabled: boolean;
+  wakeWordState: WakeListenerState;
+  state: VoiceModeState;
+}
+
+/**
+ * The badge's phase. At work, the recording's own state; at rest, the wake
+ * word's: green only while it listens (or loads), grey when nothing listens —
+ * the wake word off, or none for the interface language.
+ */
+function badgePhaseOf({ isSupported, isEnabled, wakeWordState, state }: BadgeSignals): BadgePhase {
   if (!isSupported) return 'unsupported';
-  if (!isEnabled || state === 'idle') return 'off';
-  if (isInitializing) return 'initializing';
-  return state;
+  if (state === 'recording' || state === 'processing' || state === 'speaking') return state;
+  if (!isEnabled || wakeWordState === 'unavailable') return 'idle';
+  return wakeWordState === 'loading' ? 'initializing' : 'listening';
+}
+
+/**
+ * Whether a long press turns the wake word on or off: where a phrase exists
+ * for the interface language, or to turn off a preference left on where none
+ * does — never while a recording or its transcription runs.
+ */
+function isLongPressOffered(
+  phase: BadgePhase,
+  isEnabled: boolean,
+  wakeWordState: WakeListenerState
+): boolean {
+  if (phase === 'unsupported' || phase === 'recording' || phase === 'processing') return false;
+  return isEnabled || wakeWordState !== 'unavailable';
 }
 
 const ICON_CLASSES = 'h-3.5 w-3.5';
@@ -77,7 +108,7 @@ const ICON_CLASSES = 'h-3.5 w-3.5';
 /** One icon per phase: with no visible label, the icon carries the state. */
 const PHASE_ICONS: Record<BadgePhase, React.ReactNode> = {
   unsupported: <MicOff className={ICON_CLASSES} />,
-  off: <Mic className={ICON_CLASSES} />,
+  idle: <Mic className={ICON_CLASSES} />,
   initializing: <Loader2 className={cn(ICON_CLASSES, 'animate-spin')} />,
   listening: <Mic className={ICON_CLASSES} />,
   recording: <Mic className={ICON_CLASSES} />,
@@ -86,15 +117,15 @@ const PHASE_ICONS: Record<BadgePhase, React.ReactNode> = {
 };
 
 /**
- * Off, the badge takes the header's neutral tone (`header-chrome.ts`, shared
- * with the spaces indicator) — greyed, not hidden; on, the green family it
- * always had.
+ * At rest the badge takes the header's neutral tone (`header-chrome.ts`, shared
+ * with the spaces indicator) — greyed, not hidden; listening or at work, the
+ * green family it always had.
  */
 const DISCREET_CLASSES = `${HEADER_BADGE_TONE} hover:bg-muted hover:text-foreground`;
 
 const PHASE_CLASSES: Record<BadgePhase, string> = {
   unsupported: DISCREET_CLASSES,
-  off: DISCREET_CLASSES,
+  idle: DISCREET_CLASSES,
   initializing: 'bg-warning text-warning-foreground cursor-wait',
   listening: 'bg-success text-success-foreground hover:bg-success/90',
   recording: 'bg-success text-success-foreground hover:bg-success/90 animate-pulse',
@@ -102,40 +133,45 @@ const PHASE_CLASSES: Record<BadgePhase, string> = {
   speaking: 'bg-success text-success-foreground hover:bg-success/90',
 };
 
-/**
- * What a tap does while the mode listens: the phrase to say (and the word that
- * cuts LIA's voice, when the model ships it), or the button alone when no
- * phrase is listening.
- */
-function listeningLabelOf(
-  t: TFunction,
-  listening: boolean,
-  phrase: string | null,
-  stopWord: string | null
-): string {
-  if (!listening || !phrase) return t('chat.voice_mode.click_to_speak');
-  return stopWord
-    ? t('chat.voice_mode.hint_listening_stop', { phrase, stop: stopWord })
-    : t('chat.voice_mode.hint_listening', { phrase });
-}
-
 /** The badge's accessible name: what a tap does now, or why it cannot. */
-function ariaLabelOf(t: TFunction, phase: BadgePhase, listeningLabel: string): string {
+function labelOf(t: TFunction, phase: BadgePhase): string {
   switch (phase) {
     case 'unsupported':
       return t('chat.voice_mode.error_not_supported');
-    case 'off':
-      return t('chat.voice_mode.enable');
+    case 'recording':
+      return t('chat.voice_mode.click_to_cancel');
+    case 'processing':
+      return t('chat.voice_mode.processing');
+    default:
+      return t('chat.voice_mode.click_to_speak');
+  }
+}
+
+/**
+ * What the microphone is doing, beside the name: the phrase to say (and the
+ * word that cuts LIA's voice, when the model ships it) while the wake word
+ * listens, the model loading, the recording, LIA's answer. Null when the name
+ * says enough.
+ */
+function phaseDescriptionOf(
+  t: TFunction,
+  phase: BadgePhase,
+  wake: { state: WakeListenerState; phrase: string | null; stopWord: string | null }
+): string | null {
+  switch (phase) {
     case 'initializing':
       return t('chat.voice_mode.badge_initializing');
     case 'listening':
-      return listeningLabel;
+      if (wake.state !== 'listening' || !wake.phrase) return null;
+      return wake.stopWord
+        ? t('chat.voice_mode.hint_listening_stop', { phrase: wake.phrase, stop: wake.stopWord })
+        : t('chat.voice_mode.hint_listening', { phrase: wake.phrase });
     case 'recording':
-      return t('chat.voice_mode.click_to_stop');
-    case 'processing':
-      return t('chat.voice_mode.processing');
+      return t('chat.voice_mode.hint_recording');
     case 'speaking':
       return t('chat.voice_mode.speaking');
+    default:
+      return null;
   }
 }
 
@@ -176,6 +212,8 @@ export function VoiceModeBadge({
 }: VoiceModeBadgeProps) {
   const { t } = useTranslation();
   const { refreshUser } = useAuth();
+  const phaseDescriptionId = useId();
+  const longPressDescriptionId = useId();
 
   /**
    * Get user-friendly error message.
@@ -199,17 +237,14 @@ export function VoiceModeBadge({
   const {
     isEnabled,
     state,
-    isRecording,
     isProcessing,
-    isSpeaking,
-    isListening,
     wakeWordState,
     wakePhrase,
     stopWord,
     enable,
     disable,
     startRecording,
-    stopRecording,
+    cancelRecording,
     isSupported,
   } = useVoiceMode({
     onTranscription,
@@ -221,18 +256,35 @@ export function VoiceModeBadge({
     },
   });
 
-  // Initializing while the wake-word model loads. Anything else — listening,
-  // unavailable (no model, no runtime), paused, a refused microphone — leaves
-  // the badge usable: voice mode works tap-to-speak without the phrase, and a
-  // badge stuck on « initializing » would say otherwise.
-  const isInitializing = isEnabled && isListening && wakeWordState === 'loading';
-  const listeningLabel = listeningLabelOf(t, wakeWordState === 'listening', wakePhrase, stopWord);
+  const phase = badgePhaseOf({ isSupported, isEnabled, wakeWordState, state });
+  const longPressOffered = isLongPressOffered(phase, isEnabled, wakeWordState);
+  const label = labelOf(t, phase);
+  const phaseDescription = phaseDescriptionOf(t, phase, {
+    state: wakeWordState,
+    phrase: wakePhrase,
+    stopWord,
+  });
+  const longPressDescription = longPressOffered
+    ? t(
+        isEnabled
+          ? 'chat.voice_mode.hold_to_disable_wake_word'
+          : 'chat.voice_mode.hold_to_enable_wake_word'
+      )
+    : null;
+  // What the microphone does, what a tap does, then what a long press does —
+  // each on its own line, so no language has to join two sentences with
+  // punctuation of ours.
+  const tooltip = [phaseDescription, label, longPressDescription]
+    .filter(line => line !== null)
+    .join('\n');
+  const describedBy = [
+    phaseDescription ? phaseDescriptionId : null,
+    longPressDescription ? longPressDescriptionId : null,
+  ]
+    .filter(id => id !== null)
+    .join(' ');
 
-  const phase = badgePhaseOf(isSupported, isEnabled, isInitializing, state);
-  const label = ariaLabelOf(t, phase, listeningLabel);
-  const isOn = phase !== 'off' && phase !== 'unsupported';
-
-  // Long-press state (turning hands-free mode OFF)
+  // Long-press state (the wake word on or off)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isLongPressing, setIsLongPressing] = useState(false);
   const didLongPressRef = useRef(false);
@@ -266,19 +318,20 @@ export function VoiceModeBadge({
   // Chromium, 2026-10-01). The badge's colour and icon show the state.
   const [announcement, setAnnouncement] = useState('');
 
-  const turnOn = useCallback(() => {
-    enable();
-    setAnnouncement(t('settings.voice_mode.enabled_success'));
-    void syncToServer(true);
-  }, [enable, t, syncToServer]);
+  /** The long press: the wake word on where it is off, off where it is on. */
+  const toggleWakeWord = useCallback(() => {
+    if (isEnabled) {
+      disable();
+      setAnnouncement(t('settings.voice_mode.disabled_success'));
+      void syncToServer(false);
+    } else {
+      enable();
+      setAnnouncement(t('settings.voice_mode.enabled_success'));
+      void syncToServer(true);
+    }
+  }, [isEnabled, enable, disable, t, syncToServer]);
 
-  const turnOff = useCallback(() => {
-    disable();
-    setAnnouncement(t('settings.voice_mode.disabled_success'));
-    void syncToServer(false);
-  }, [disable, t, syncToServer]);
-
-  /** Cancels a long press not yet fired (release, leave, blur). */
+  /** Cancels a long press not yet fired (release, leave, cancel, blur). */
   const cancelLongPress = useCallback(() => {
     setIsLongPressing(false);
     if (longPressTimerRef.current) {
@@ -288,48 +341,36 @@ export function VoiceModeBadge({
   }, []);
 
   /**
-   * Arms the long press. It only ever turns hands-free mode OFF: while the mode
-   * is off nothing is armed, and the click that ends the press turns it on.
+   * Arms the long press where it is offered. Nothing else is armed: the click
+   * that ends a short press is the tap.
    */
   const armLongPress = useCallback(() => {
     didLongPressRef.current = false;
-    if (!isOn) return;
+    if (!longPressOffered) return;
     cancelLongPress();
     setIsLongPressing(true);
     longPressTimerRef.current = setTimeout(() => {
       longPressTimerRef.current = null;
       didLongPressRef.current = true;
       setIsLongPressing(false);
-      turnOff();
+      toggleWakeWord();
     }, LONG_PRESS_DURATION_MS);
-  }, [isOn, cancelLongPress, turnOff]);
+  }, [longPressOffered, cancelLongPress, toggleWakeWord]);
 
-  /**
-   * Handle long-press start (pointer down).
-   */
-  const handlePressStart = useCallback(
-    (e: React.MouseEvent | React.TouchEvent) => {
-      // Prevent text selection on mobile
-      if ('touches' in e) {
-        e.preventDefault();
-      }
-      armLongPress();
+  /** A press starts with the primary button or a finger; nothing is cancelled. */
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (e.button === 0) armLongPress();
     },
     [armLongPress]
   );
 
-  /**
-   * Handle long-press end (pointer up/leave).
-   */
-  const handlePressEnd = useCallback(
-    (e?: React.MouseEvent | React.TouchEvent) => {
-      // Prevent text selection on mobile
-      if (e && 'touches' in e) {
-        e.preventDefault();
-      }
-      cancelLongPress();
+  /** A finger held on the badge is a long press, not a request for the context menu. */
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      if (longPressOffered) e.preventDefault();
     },
-    [cancelLongPress]
+    [longPressOffered]
   );
 
   /**
@@ -351,40 +392,18 @@ export function VoiceModeBadge({
     [cancelLongPress]
   );
 
-  /**
-   * Handle badge click (short tap).
-   * Only processes if long-press didn't trigger.
-   */
+  /** The tap: speak now, or cancel the recording under way (nothing sent). */
   const handleClick = useCallback(async () => {
-    // If long-press triggered, ignore click
     if (didLongPressRef.current) {
       didLongPressRef.current = false;
       return;
     }
-
-    if (phase === 'off') {
-      turnOn();
-    } else if (state === 'listening') {
-      // Start recording
-      await startRecording();
-    } else if (isRecording) {
-      // Stop recording
-      stopRecording();
-    } else if (isProcessing || isSpeaking) {
-      // Show hint that long-press is needed to disable
-      toast.info(t('chat.voice_mode.hold_to_disable'));
+    if (phase === 'recording') {
+      cancelRecording();
+      return;
     }
-  }, [
-    phase,
-    state,
-    isRecording,
-    isProcessing,
-    isSpeaking,
-    turnOn,
-    startRecording,
-    stopRecording,
-    t,
-  ]);
+    await startRecording();
+  }, [phase, cancelRecording, startRecording]);
 
   const isDisabled = disabled || !isSupported || isProcessing;
 
@@ -395,25 +414,25 @@ export function VoiceModeBadge({
         variant="ghost"
         size="sm"
         onClick={handleClick}
-        onMouseDown={handlePressStart}
-        onMouseUp={handlePressEnd}
-        onMouseLeave={handlePressEnd}
-        onTouchStart={handlePressStart}
-        onTouchEnd={handlePressEnd}
+        onPointerDown={handlePointerDown}
+        onPointerUp={cancelLongPress}
+        onPointerLeave={cancelLongPress}
+        onPointerCancel={cancelLongPress}
+        onContextMenu={handleContextMenu}
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
         onBlur={cancelLongPress}
         disabled={isDisabled}
         aria-label={label}
-        aria-pressed={isEnabled}
-        // The tooltip adds how to turn the mode off, on its own line so no
-        // language has to join two sentences with punctuation of ours.
-        title={isOn ? `${label}\n${t('chat.voice_mode.hold_to_disable')}` : label}
+        aria-describedby={describedBy || undefined}
+        aria-pressed={phase === 'recording'}
+        title={tooltip}
         className={cn(
           // The header's one shape (`header-chrome.ts`): the discussion
-          // selector's height, square while it holds a single glyph.
+          // selector's height. A phone gets a wider target (owner, 2026-12-06:
+          // the selector beside it gives the room, its title truncating).
           HEADER_CONTROL_SHAPE,
-          'min-w-10 px-2 sm:px-3 touch-manipulation transition-all duration-200',
+          'min-w-12 px-2 sm:min-w-10 sm:px-3 touch-manipulation select-none transition-all duration-200',
           PHASE_CLASSES[phase],
           isLongPressing && 'scale-95 opacity-80',
           className
@@ -421,6 +440,16 @@ export function VoiceModeBadge({
       >
         {PHASE_ICONS[phase]}
       </Button>
+      {phaseDescription && (
+        <span id={phaseDescriptionId} className="sr-only">
+          {phaseDescription}
+        </span>
+      )}
+      {longPressDescription && (
+        <span id={longPressDescriptionId} className="sr-only">
+          {longPressDescription}
+        </span>
+      )}
       <span role="status" className="sr-only">
         {announcement}
       </span>

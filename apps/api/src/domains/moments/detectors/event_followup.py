@@ -20,6 +20,9 @@ Three rules that are not conventions:
   hours ahead, and the world moves: the event is cancelled, moved, or declined.
   The revalidation re-reads it, which is also why the stored payload carries no
   names — they would be a stale copy of something re-read anyway.
+
+The calendar is read once per pass for every kind (``moments/detection.py``),
+and re-read through the same door, which tells a fact gone from a read failed.
 """
 
 from __future__ import annotations
@@ -34,20 +37,13 @@ from zoneinfo import ZoneInfo
 import structlog
 
 from src.core.config import get_settings
-from src.core.constants import CALENDAR_WINDOW_READ_MAX
 from src.core.time_utils import resolve_user_timezone
-from src.domains.connectors.calendar_access import CalendarAccess, open_active_calendar
-from src.domains.connectors.clients.calendar_lists import (
-    calendar_ref,
-    event_key,
-    owned_calendar_by_ref,
-    read_owned_events,
-)
 from src.domains.moments.calendar_reading import (
     event_instant,
     is_cancelled,
     is_declined_by_self,
 )
+from src.domains.moments.detection import CALENDAR_REF_KEY, DetectionPass, reread_event
 from src.domains.moments.importance import EventScore, score_event
 from src.domains.moments.models import MomentKind
 from src.domains.moments.repository import MomentCandidate
@@ -56,23 +52,6 @@ from src.domains.shared.text_normalization import fold_email, fold_name
 from src.infrastructure.database import get_db_context
 
 logger = structlog.get_logger(__name__)
-
-#: Where the filed payload keeps the digest of a calendar other than the default.
-_CALENDAR_REF_KEY = "calendar_ref"
-
-#: What the detector asks the provider for. ``attendees`` and ``organizer`` are
-#: what the score is made of; ``status`` is how a cancelled event says so.
-_EVENT_FIELDS: list[str] = [
-    "id",
-    "summary",
-    "start",
-    "end",
-    "location",
-    "attendees",
-    "organizer",
-    "status",
-    "hangoutLink",
-]
 
 
 def _has_other_people(event: Mapping[str, Any]) -> bool:
@@ -211,15 +190,8 @@ def _payload(
         "attendee_count": len(attendees) if isinstance(attendees, list) else 0,
     }
     if calendar is not None:
-        payload[_CALENDAR_REF_KEY] = calendar
+        payload[CALENDAR_REF_KEY] = calendar
     return payload
-
-
-def _calendar_of(calendar_id: str | None, default_id: str) -> str | None:
-    """What a filed moment keeps of the calendar an event was read in: nothing for the default."""
-    if calendar_id is None or calendar_id == default_id:
-        return None
-    return calendar_ref(calendar_id)
 
 
 def _candidate_for(
@@ -286,83 +258,56 @@ def _candidate_for(
     )
 
 
-async def detect(user: Any, now: datetime) -> list[MomentCandidate]:
+async def detect(detection: DetectionPass) -> list[MomentCandidate]:
     """Find the finished meetings this account should be asked about.
 
+    The pass's window reaches past ``now`` by at least the chain gap: the block
+    rule asks whether another meeting starts within that gap AFTER this one
+    ends, and a window stopping at ``now`` could not see one that has not
+    started — answering « nothing follows » about a block whose end it could not
+    see, and a filed moment is never un-filed. What comes back from the future
+    half is a chain BREAKER only: ``_candidate_for`` refuses what has not ended.
+
     Args:
-        user: The account row (id, timezone, email).
-        now: The instant the pass runs at.
+        detection: The pass, whose calendar read is shared by every kind.
 
     Returns:
-        Candidates for the repository to file, possibly empty. Never raises: a
-        provider failure costs one pass, never the sweep.
+        Candidates for the repository to file, possibly empty.
+
+    Raises:
+        SourceNotOpened: No calendar is connected.
+        CalendarUnreadable: The calendar could not be read this pass.
     """
+    window = await detection.calendar()
+    if not window.events:
+        return []
     settings = get_settings()
+    user = detection.user
     user_id = UUID(str(user.id))
     user_tz = resolve_user_timezone(user)
-
-    try:
-        async with open_active_calendar(user_id) as access:
-            if not isinstance(access, CalendarAccess):
-                return []
-            default_id = access.calendar_id
-            lookback = now - timedelta(minutes=settings.moments_detect_lookback_minutes)
-            # Past ``now`` by exactly the chain gap, and no further. The block rule
-            # asks whether another meeting starts within that gap AFTER this one
-            # ends; a window stopping at ``now`` cannot see a meeting that has not
-            # started, so the rule answered « nothing follows » about a block whose
-            # end it could not see — and a filed moment is never un-filed. What comes
-            # back from the future half is a chain BREAKER only: `_candidate_for`
-            # refuses anything that has not ended.
-            horizon = now + timedelta(minutes=settings.moments_event_chain_gap_minutes)
-            # Every calendar the account owns: an invitation sits in the main
-            # calendar whichever one events are created in (owner rule 2026-11-15).
-            owned = await read_owned_events(
-                access.client,
-                default_id,
-                [(lookback.isoformat(), horizon.isoformat())],
-                bound=CALENDAR_WINDOW_READ_MAX,
-                fields=_EVENT_FIELDS,
-            )
-    except Exception as exc:  # noqa: BLE001 — one pass, never the sweep
-        logger.warning(
-            "moment_calendar_read_failed",
-            user_id=str(user_id),
-            error_type=type(exc).__name__,
-        )
-        return []
-
-    events = [item for item in owned.events if isinstance(item, Mapping)]
-    if not events:
-        return []
-    # The default as it was READ: ``primary`` is read under the main calendar's id.
-    default_read = owned.calendars[0] if owned.calendars else default_id
-
     local = await _local_context(
-        user_id, since=now - timedelta(minutes=settings.moments_detect_lookback_minutes)
+        user_id, since=detection.now - timedelta(minutes=settings.moments_detect_lookback_minutes)
     )
     user_email = getattr(user, "email", None)
-
-    candidates = [
+    return [
         candidate
-        for event in events
+        for event in window.events
         if (
             candidate := _candidate_for(
                 event,
-                events,
+                window.events,
                 user_id=user_id,
                 user_tz=user_tz,
                 user_email=user_email,
                 favorite_keys=local.favorites,
                 linked_keys=local.linked,
                 recorded=local.recorded,
-                now=now,
-                calendar=_calendar_of(owned.calendar_of.get(event_key(event)), default_read),
+                now=detection.now,
+                calendar=window.calendar_ref_of(event),
             )
         )
         is not None
     ]
-    return candidates
 
 
 def _people_line(event: Mapping[str, Any], user_email: str | None) -> str | None:
@@ -416,18 +361,6 @@ def _fact_lines(
     return tuple(lines)
 
 
-async def _calendar_to_reread(access: CalendarAccess, payload: Mapping[str, Any]) -> str | None:
-    """The calendar the detector read the event in, or None when it is no longer theirs.
-
-    A moment that names none came from the default one (and every moment filed
-    before calendars were all read did): it is re-read there, with no listing.
-    """
-    ref = payload.get(_CALENDAR_REF_KEY)
-    if not ref:
-        return str(access.calendar_id)
-    return await owned_calendar_by_ref(access.client, access.calendar_id, str(ref))
-
-
 async def revalidate(user: Any, source_ref: str, payload: Mapping[str, Any]) -> MomentFacts:
     """Re-read the event, and say whether there is still something to ask about.
 
@@ -438,33 +371,17 @@ async def revalidate(user: Any, source_ref: str, payload: Mapping[str, Any]) -> 
 
     Returns:
         The facts to put in front of the decision, or ``still_valid=False`` when
-        the event was cancelled or the person declined it in the meantime.
+        the event was cancelled, deleted, or declined in the meantime.
+
+    Raises:
+        CalendarUnreadable: The calendar could not be read: said as a failed
+            revalidation, never as a meeting that no longer happened.
     """
-    user_id = UUID(str(user.id))
     user_tz = resolve_user_timezone(user)
     title = str(payload.get("title") or "a meeting")
 
-    try:
-        async with open_active_calendar(user_id) as access:
-            if not isinstance(access, CalendarAccess):
-                return MomentFacts(still_valid=False)
-            calendar_id = await _calendar_to_reread(access, payload)
-            if calendar_id is None:
-                return MomentFacts(still_valid=False)  # no longer a calendar of theirs
-            event = await access.client.get_event(
-                event_id=source_ref,
-                calendar_id=calendar_id,
-                fields=_EVENT_FIELDS,
-            )
-    except Exception as exc:  # noqa: BLE001 — a re-read that fails says nothing
-        logger.info(
-            "moment_revalidation_unreadable",
-            user_id=str(user_id),
-            error_type=type(exc).__name__,
-        )
-        return MomentFacts(still_valid=False)
-
-    if not isinstance(event, Mapping) or not event:
+    event = await reread_event(user, source_ref, payload)
+    if event is None:
         return MomentFacts(still_valid=False)
     if is_cancelled(event):
         return MomentFacts(still_valid=False)
@@ -477,7 +394,8 @@ async def revalidate(user: Any, source_ref: str, payload: Mapping[str, Any]) -> 
     end = event_instant(event.get("end"), user_tz)
     if end is None or end > datetime.now(UTC):
         # Moved into the future while the moment waited: there is nothing to
-        # debrief yet, and the detector will file it again once it really ends.
+        # debrief yet. Its new end is a new instant, so the detector files it
+        # again once it really ends (``MomentRepository.insert_candidates``).
         return MomentFacts(still_valid=False)
 
     return MomentFacts(

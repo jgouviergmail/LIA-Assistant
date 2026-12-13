@@ -1,4 +1,4 @@
-"""Selected nested facts retain their role, position and current account proof."""
+"""Selected nested facts retain their meaning, position and current account proof."""
 
 from dataclasses import asdict, replace
 
@@ -6,7 +6,7 @@ import pytest
 
 from src.domains.agents.registry.catalogue import ParameterSchema, ToolManifest
 from src.domains.agents.semantic.param_guard import guarded_values, proven_by_binding
-from src.domains.agents.semantic.reference_bindings import selected_reference_sources
+from src.domains.agents.semantic.reference_sites import selected_reference_sources
 from src.domains.agents.semantic.registry_value_bindings import bind_observed_arguments
 from src.domains.agents.semantic.value_bindings import binding_scope_from_config
 from src.domains.agents.weather.catalogue_manifests import get_current_weather_catalogue_manifest
@@ -96,7 +96,9 @@ def test_only_applicable_branch_can_supply_a_nested_binding(kind: str) -> None:
     assert bool(bindings) is (kind == "place")
 
 
-@pytest.mark.parametrize("fault", ["account", "value", "source", "status", "role"])
+@pytest.mark.parametrize(
+    "fault", ["account", "value", "source", "status", "type", "relation", "entity"]
+)
 def test_nested_location_never_binds_incomplete_or_inconsistent_evidence(fault: str) -> None:
     with _contracts():
         _, _, sources = binding_scope_from_config(_selected_config())
@@ -106,7 +108,10 @@ def test_nested_location_never_binds_incomplete_or_inconsistent_evidence(fault: 
         "value": {"value": "Lyon"},
         "source": {"source_ref": "$registry.another.locality"},
         "status": {"status": "unusable"},
-        "role": {"role": "recipient"},
+        # A type the consumer refuses, a field the ontology relates to nothing, no entity.
+        "type": {"semantic_type": "person_name"},
+        "relation": {"predicate": None},
+        "entity": {"entity_type": None},
     }
     selected = updates[fault]
     assert isinstance(selected, dict)

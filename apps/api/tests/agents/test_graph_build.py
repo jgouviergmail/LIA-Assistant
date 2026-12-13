@@ -15,7 +15,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
 
 from src.core.config import Settings
-from src.domains.agents.constants import AGENT_BROWSER, ALL_AGENTS
+from src.domains.agents.constants import ALL_AGENTS
 from src.domains.agents.graph import build_graph
 
 pytestmark = pytest.mark.unit
@@ -197,6 +197,13 @@ class TestGraphConstruction:
         # Note: Exact structure depends on LangGraph internal representation
         # Validation: graph should not raise errors during compilation
 
+    async def test_a_paused_model_call_can_be_sent_back_to_the_model(self, test_settings):
+        """ADR-404 amendment: the router continues a turn the provider paused."""
+        graph, _ = await build_graph(config=test_settings, checkpointer=None)
+
+        edges = {(edge.source, edge.target) for edge in graph.get_graph().edges}
+        assert ("react_call_model", "react_call_model") in edges
+
     async def test_a_domain_is_no_node(self, test_settings):
         """
         GIVEN a compiled graph
@@ -205,7 +212,7 @@ class TestGraphConstruction:
         """
         graph, _ = await build_graph(config=test_settings, checkpointer=None)
 
-        assert (set(graph.nodes) & set(ALL_AGENTS)) - {AGENT_BROWSER} == set()
+        assert set(graph.nodes) & set(ALL_AGENTS) == set()
 
     async def test_graph_ends_at_response_node(self, test_settings):
         """

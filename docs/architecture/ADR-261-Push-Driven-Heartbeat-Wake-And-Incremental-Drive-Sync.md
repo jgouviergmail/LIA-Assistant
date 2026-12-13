@@ -159,3 +159,67 @@ Proof: `test_drive_push.py`, `test_drive_restore_files.py` and PostgreSQL
 `test_drive_window_outcome.py`, over Google Drive and OneDrive routing identities.
 Provider responses are controlled doubles; no real provider qualification is
 claimed by these tests.
+
+## Amendment 2026-12-08 — the departure advice is a kept plan, said inside its window, once
+
+Point 7 still holds: a changed agenda deletes `heartbeat:departure:{user}:*`.
+What that key family holds has changed (`heartbeat/departure.py`).
+
+It held the advice itself for fifteen minutes, which was shown to the decision
+from the moment its event entered the lookahead — up to 150 minutes before the
+time to leave — and after that time had passed; the DRIVE request carried an
+`arrival_time` the Routes client reads for TRANSIT alone; a video link was sent
+as a destination, and a route nobody could compute was asked again at every
+pass (measured 2026-12-08). It now holds a **plan** — the travel time, when it
+was asked, and whether it was told — kept until the event starts, refreshed with
+the traffic of the moment once its window is open. The advice is shown from one
+global cooldown and one pass before the time to tell (the time to leave, or the
+start of whatever fills the calendar until then) until the time to leave — two
+passes were one cooldown wide, and a notification sent just before the window
+refused both — and a notification that cited it marks the plan told.
+
+**An interaction this point keeps, deliberately.** A calendar push deletes the
+told mark with the plan: after any change of the agenda the advice may be shown
+once more. The event itself may have moved — its key would then change anyway —
+and the decision still reads the notification it already sent in its recent
+window, which its rules forbid repeating. Keeping the mark under a key the push
+does not reach would be a second family for one fact.
+
+A notification about the advice no longer outlives it on an offline device: its
+app push (Firebase) expires when the event starts (`ProactiveTaskResult.delivery`,
+`HEARTBEAT_AUTONOME.md`, « What a notification tells its transport »).
+
+## Amendment 2026-12-08 (b) — the advice passes while the person writes, and its route is asked with coordinates
+
+**What a long conversation took.** The activity cooldown — no notification within
+fifteen minutes of the person's last message — refused every pass of the
+advice's window while the person kept writing: in a simulation of the real
+gates, 27 to 29 % of the advices were lost at four messages an hour, 66 % at
+eight, under 0.2 % once the advice passes. The owner decided that it passes, and
+it alone.
+
+**How the exception is held.** The activity cooldown is the checker's last gate
+(pinned by test), so a refusal for it means every other gate passed. A task
+DECLARES an exemption by inheriting `ExemptsActivityCooldown`
+(`infrastructure/proactive/admission.py`); the runner asks it for that refusal
+only, inside the pass's accounting and consultation register, because answering
+reads the calendar and may call Routes. The heartbeat answers for a tick only
+(`departure.departure_due`, which reads the calendar where the pass reads it,
+`heartbeat/calendar_context.py`): a wake or a moment carries a reason of its
+own, and the next tick carries the advice. The pass it admits is told so — its
+context says the person is writing and that only the advice may be told — and
+the decision door withholds any notification that does not cite
+`DEPARTURE_ADVICE` (`withhold_beyond_departure`, outcome
+`withheld_while_writing`). Measured on five model families, two runs each: ten
+notifications of the advice alone, an urgent-looking mail beside it never
+mentioned (0.0197 €).
+
+**The route had never been computed.** The origin was sent as a « lat,lon »
+string, which the Routes client turns into an ADDRESS waypoint — and Routes
+refuses a coordinate written as an address (400 `INVALID_ARGUMENT`, one real call
+on the proof account, 2026-12-08). Production billed no Routes call in ninety
+days, and one notification ever cited the advice. The origin now travels as
+coordinates, like every other caller's, and the client's docstring no longer
+shows the refused form. A drive request asks for tolls, so it is billed at the
+Enterprise tier (0.0138 € for the proof's call); asking for the duration alone
+is a change of the shared client, not made here.

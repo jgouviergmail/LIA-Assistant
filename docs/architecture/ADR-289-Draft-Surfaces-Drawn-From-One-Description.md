@@ -150,3 +150,35 @@ ligne qui le dit déjà (« Réunion de lundi », puis « Objet : Réunion de lu
 `card_spec.without_title_row` retire la première ligne dont la valeur EST le titre,
 dans les deux formes ; une note ou un bloc n'est jamais retiré, et l'aperçu détaillé
 d'un commentaire de ticket, sans titre au-dessus, garde toutes ses lignes.
+
+## Amendement — le résultat EST la carte du brouillon (2026-12-08, propriétaire)
+
+« Header et corps du brouillon et de la confirmation doivent être homogènes (prendre
+en référence le brouillon). » Le point 3 de l'amendement du 24/11 (un résultat titré
+par son issue, sur un bandeau teinté, au-dessus d'une feuille sans cadre) est remplacé :
+
+1. **Un brouillon seul a pour résultat sa carte de confirmation, fermée par son
+   issue.** `describe_execution_result` redécrit la carte depuis ce qui a été approuvé
+   (`preview_renderer.confirmation_card_spec`, la description même de la carte
+   confirmée ; la tête vient de `drafts/card_head.py`, une pour les deux) : même
+   vignette, même titre, même feuille encadrée, mêmes lignes. La dernière ligne dit
+   l'issue là où la carte disait jusqu'à quand l'approbation valait : l'icône de
+   l'issue dans la couleur sémantique du thème, la phrase en gras
+   (`lia-draft-outcome--success|warning|error|muted|pending`).
+2. **Une opération d'application** (ADR-410) garde ses faits et perd ce qu'elle
+   annonçait (conséquences, échéance) : dit d'un acte refusé ou échoué, un
+   avertissement prétendrait ce qui n'a pas eu lieu.
+3. **Un brouillon classique** garde toutes les lignes de sa carte — le texte entier
+   d'un message compris, qui n'est plus coupé à 200 caractères — puis ce que
+   l'exécution seule connaît : les liens que le registre déclare (`is_link`,
+   l'adresse de visioconférence créée) et `html_link`.
+4. **Tout résultat confirmé porte ce qui a été approuvé** (`draft_executor._approved`,
+   tous types) : l'échec d'un brouillon classique ne portait rien, sa carte ne
+   nommait rien, et une entrée de lot échouée n'avait pas de nom.
+5. Sans brouillon connu — contenu absent, ou carte que son renderer ne peut
+   redessiner (au mieux, comme la carte de confirmation) — et pour un lot, l'issue
+   reste en tête. La forme Markdown suit la même règle : l'en-tête du brouillon
+   (`card_spec.card_heading`, une écriture pour les deux), ses lignes, puis l'issue.
+
+Ce qui est perdu : le bandeau teinté qui annonçait l'issue avant tout le reste ;
+l'issue reste visible, en couleur, en pied de la carte.

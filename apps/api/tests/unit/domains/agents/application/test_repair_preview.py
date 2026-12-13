@@ -16,4 +16,4 @@ def test_explicit_font_repair_presents_the_actual_out_of_range_saved_value() -> 
         proposal, get_draft_preview_labels("en"), lambda value: value or ""
     )
     assert isinstance(lines[0], Row)
-    assert lines[0].value == "Before: 26 → After: 17"
+    assert lines[0].value == "26 → 17"

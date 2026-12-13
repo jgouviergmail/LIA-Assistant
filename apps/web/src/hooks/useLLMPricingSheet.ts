@@ -23,8 +23,9 @@ export type SheetIssueCode =
   | 'duplicate_key'
   | 'provider_immutable'
   | 'row_changed_since_export'
-  | 'creation_needs_template'
-  | 'creation_field_missing';
+  | 'reasoning_level_unknown'
+  | 'creation_field_missing'
+  | 'deferred_tools_unsupported';
 
 /** What an import would do to one model. */
 export type SheetChangeAction = 'create' | 'update' | 'deactivate' | 'reactivate' | 'unchanged';

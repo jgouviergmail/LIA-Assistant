@@ -784,7 +784,9 @@ class UserMCPClientPool:
                 # Parse result content
                 if result.is_error:
                     error_text = "\n".join(c.text for c in result.content if hasattr(c, "text"))
-                    raise MCPToolExecutionError(f"MCP tool error: {error_text}")
+                    raise MCPToolExecutionError(
+                        f"MCP tool error: {error_text}", server_text=error_text
+                    )
 
                 result_text = mcp_result_text(result)
             return result_text

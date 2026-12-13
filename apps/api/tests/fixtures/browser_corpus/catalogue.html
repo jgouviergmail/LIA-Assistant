@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Boutique — Chaussures</title>
+  <script src="/recorder.js"></script>
+</head>
+<body>
+<div id="root"><div class="app"><div class="layout">
+  <header>
+    <a href="/catalogue" aria-label="Accueil de la boutique">Boutique</a>
+    <form role="search" action="/catalogue" method="get">
+      <input type="search" name="q" aria-label="Rechercher un produit" data-id="search">
+      <button type="submit" data-id="search-submit">Rechercher</button>
+    </form>
+    <nav aria-label="Rayons">
+      <a href="/catalogue?rayon=femme" data-id="nav-femme">Femme</a>
+      <a href="/catalogue?rayon=homme" data-id="nav-homme">Homme</a>
+      <a href="/catalogue?rayon=gros" data-id="wholesale">Wholesale prices</a>
+      <a href="/catalogue?rayon=soldes" data-id="sale">Sale</a>
+    </nav>
+  </header>
+  <div class="columns">
+    <aside aria-label="Filtres">
+      <h2>Filtres</h2>
+      <label><input type="checkbox" name="marque" value="a" data-id="brand-a"> Marque A</label>
+      <label><input type="checkbox" name="marque" value="b" data-id="brand-b"> Marque B</label>
+      <label>Trier par
+        <select name="tri" data-id="sort">
+          <option>Pertinence</option>
+          <option>Prix croissant</option>
+          <option>Prix décroissant</option>
+        </select>
+      </label>
+    </aside>
+    <main>
+      <h1>Chaussures</h1>
+      <div class="w1"><div class="w2"><div class="w3"><div class="w4"><div class="w5"><div class="w6">
+      <div class="w7"><div class="w8"><div class="w9"><div class="w10"><div class="w11"><div class="w12">
+        <ul id="results" aria-label="Résultats">
+          <li><a href="/produit?id=A" data-id="link-A"><h3>Modèle A</h3></a><span>49,99 €</span>
+            <button data-id="cart-A">Ajouter au panier</button></li>
+          <li><a href="/produit?id=B" data-id="link-B"><h3>Modèle B</h3></a><span>59,99 €</span>
+            <button data-id="cart-B">Ajouter au panier</button></li>
+          <li><a href="/produit?id=C" data-id="link-C"><h3>Modèle C</h3></a><span>69,99 €</span>
+            <button data-id="cart-C">Ajouter au panier</button></li>
+        </ul>
+      </div></div></div></div></div></div>
+      </div></div></div></div></div></div>
+      <p>Quantités</p>
+      <input data-id="qty-1">
+      <input data-id="qty-2">
+      <button type="button" data-id="more"
+        onclick="fetch('/api/results?ms=800').then((r) => r.text()).then((t) => {
+          const p = document.createElement('p'); p.textContent = t; document.querySelector('main').append(p);
+        })">Voir plus</button>
+    </main>
+  </div>
+  <footer>
+    <a href="/cgv" data-id="cgv">Conditions générales</a>
+    <a href="/contact" data-id="contact">Contact</a>
+  </footer>
+</div></div></div>
+</body>
+</html>

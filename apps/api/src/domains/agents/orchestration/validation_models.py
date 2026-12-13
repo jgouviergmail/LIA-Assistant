@@ -10,6 +10,7 @@ Aligned with the "Seven Deadly Sins" taxonomy from semantic_validator_prompt v2.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from enum import Enum
 
@@ -185,4 +186,49 @@ class SemanticValidationResult:
     fallback_reason: str | None = None  # Reason for fallback (timeout, error, etc.)
     clarification_field: str | None = (
         None  # Field for which clarification was asked (e.g., "subject")
+    )
+
+
+def programmatic_rejection(
+    issue_type: SemanticIssueType,
+    description: str,
+    suggested_fix: str,
+    criticality: CriticalityLevel,
+    started_at: float,
+) -> SemanticValidationResult:
+    """Build the verdict of a DETERMINISTIC rule (no LLM was consulted).
+
+    The pre-LLM rules reject the same way — one issue, full confidence, no
+    clarification — so the shape lives here instead of being retyped at each
+    site, where a divergence would be invisible.
+
+    Args:
+        issue_type: Which of the deadly sins the plan committed.
+        description: What was detected, for the trace and the replan prompt.
+        suggested_fix: The correction instruction handed back to the planner.
+        criticality: How much the issue costs if executed as-is.
+        started_at: ``time.time()`` at validation entry, for the duration.
+
+    Returns:
+        An invalid result carrying exactly one issue, routed to auto-replan.
+    """
+    return SemanticValidationResult(
+        is_valid=False,
+        issues=[
+            SemanticIssue(
+                issue_type=issue_type,
+                description=description,
+                suggested_fix=suggested_fix,
+                severity="high",
+                # These descriptions are English technical literals written for
+                # the trace and the replan prompt — never for the user. Saying
+                # so here is what keeps them out of a clarification question.
+                user_facing=False,
+            )
+        ],
+        confidence=1.0,  # Programmatic detection = 100% confident
+        requires_clarification=False,
+        clarification_questions=[],
+        validation_duration_seconds=time.time() - started_at,
+        criticality=criticality,
     )

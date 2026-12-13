@@ -15,10 +15,13 @@ import {
   volumeProfile,
   type VolumeCharacter,
   type VolumeMask,
+  type VolumePose,
   type VolumeProfile,
   type VolumeMesh,
 } from './volume-geometry';
 import { createClothGpu } from './cloth-gpu';
+import { createCrownGpu } from './crown-gpu';
+import { crownOpacity } from './crown-fit';
 import { scarfOpacity } from './scarf-fit';
 import { readVolumeMask } from './volume-mask';
 import { bodySurfaceProfile } from './volume-distance';
@@ -44,6 +47,8 @@ const BODY_MATERIAL = {
   monitor: 'casing',
 } as const satisfies Record<VolumeCharacter, SurfaceMaterial>;
 
+const NOTHING_WORN = { scarf: false, crown: false } as const;
+const NOTHING_DRAWN = { body: false, ...NOTHING_WORN } as const;
 const painters = new WeakMap<HTMLElement, VolumeBinding>();
 const snapshots = new WeakMap<HTMLElement, Readonly<ChannelValues>>();
 const projections = new WeakMap<HTMLElement, (values: Readonly<ChannelValues>) => void>();
@@ -104,19 +109,27 @@ export function bindBodyVolume(
     nativeGl: WebGLRenderingContext | null = null,
     gpu: ReturnType<typeof createMeshGpu> = null,
     image: HTMLImageElement | null = null,
-    cloth: ReturnType<typeof createClothGpu> | null = null;
+    cloth: ReturnType<typeof createClothGpu> | null = null,
+    crown: ReturnType<typeof createCrownGpu> | null = null;
   let mask: VolumeMask | null = null,
     mesh: VolumeMesh | null = null,
     fringe: HTMLCanvasElement | null = null,
     failed = false,
     loading = false,
     contextLost = false;
-  const last = new Float64Array(6 + LIMB_CHANNELS.length).fill(NaN);
-  const ready = (bodyReady: boolean, scarfReady = false, cold = 0) => {
-    const clothRequired = scarfOpacity(cold) > 0;
-    const value = bodyReady && (!clothRequired || scarfReady);
+  const last = new Float64Array(7 + LIMB_CHANNELS.length).fill(NaN);
+  /** The live avatar shows only once the body and every garment the weather asks
+   * for are drawn; until then the whole avatar keeps its coherent fallback. */
+  const ready = (
+    drawn: { body: boolean; scarf: boolean; crown: boolean } = NOTHING_DRAWN,
+    values?: Readonly<ChannelValues>
+  ) => {
+    const clothRequired = scarfOpacity(values?.weatherCold ?? 0) > 0;
+    const crownRequired = crownOpacity(values?.weatherFreezing ?? 0) > 0;
+    const value = drawn.body && (!clothRequired || drawn.scarf) && (!crownRequired || drawn.crown);
     root.dataset.volumeReady = String(value);
-    root.dataset.volumeScarfReady = String(value && scarfReady);
+    root.dataset.volumeScarfReady = String(value && drawn.scarf);
+    root.dataset.volumeCrownReady = String(value && drawn.crown);
     return value;
   };
   const stop = () => {
@@ -124,7 +137,9 @@ export function bindBodyVolume(
     gpu = null;
     cloth?.dispose();
     cloth = null;
-    ready(false);
+    crown?.dispose();
+    crown = null;
+    ready();
     last.fill(NaN);
     projections.get(root)?.(snapshots.get(root) ?? restChannelValues());
   };
@@ -139,6 +154,7 @@ export function bindBodyVolume(
         values.lightCool,
         cold,
         cold > 0 ? values.scarfTrail : 0,
+        crownOpacity(values.weatherFreezing),
         ...LIMB_CHANNELS.map(channel => values[channel]),
       ];
     if (!force && current.every((value, index) => Math.abs(value - last[index]) < 0.0001))
@@ -151,10 +167,14 @@ export function bindBodyVolume(
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const drawn = gpu.draw(pose, values.lightWarm, values.lightCool, 1, values);
-    const scarfReady = drawn && (cloth?.draw(values, pose) ?? false);
-    return ready(drawn, scarfReady, values.weatherCold);
+    const body = gpu.draw(pose, values.lightWarm, values.lightCool, 1, values);
+    // A garment is drawn only over a body that was.
+    return ready({ body, ...(body ? drawGarments(values, pose) : NOTHING_WORN) }, values);
   };
+  const drawGarments = (values: Readonly<ChannelValues>, pose: VolumePose) => ({
+    scarf: cloth?.draw(values, pose) ?? false,
+    crown: crown?.draw(values, pose) ?? false,
+  });
   const redraw = () => {
     const values = snapshots.get(root) ?? restChannelValues();
     if (paint(values, true)) projections.get(root)?.(values);
@@ -225,6 +245,7 @@ export function bindBodyVolume(
       return;
     }
     cloth = createClothGpu(canvas, gl, profile.collar, redraw, VOLUME_EXTENT, profile);
+    crown = createCrownGpu(canvas, gl, profile.crown, redraw, VOLUME_EXTENT);
     gpu.upload(image, fringe ?? undefined);
     redraw();
   };
@@ -245,7 +266,7 @@ export function bindBodyVolume(
     },
   };
   painters.set(root, binding);
-  ready(false);
+  ready();
   start();
   const lost = (event: Event) => {
     event.preventDefault();

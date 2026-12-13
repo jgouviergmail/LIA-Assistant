@@ -40,6 +40,23 @@ class TestRedisRateLimiter:
         """Create RedisRateLimiter instance with mocked Redis."""
         return RedisRateLimiter(mock_redis)
 
+    async def test_a_slot_answer_is_admitted_or_the_wait(self, limiter, mock_redis):
+        """The tools' window (ADR-017 amendment 2026-12-13): « ok », or seconds to wait."""
+        mock_redis.evalsha.side_effect = ["ok", b"42.5"]
+        assert await limiter.acquire_slot("tool_rate_limit:t:u", 10, 60) is None
+        assert await limiter.acquire_slot("tool_rate_limit:t:u", 10, 60) == 42.5
+
+    async def test_a_slot_never_fails_open(self, limiter, mock_redis):
+        """Redis away raises: the caller falls back to a window of its own."""
+        mock_redis.evalsha.side_effect = RedisError("Connection failed")
+        with pytest.raises(RedisError):
+            await limiter.acquire_slot("tool_rate_limit:t:u", 10, 60)
+
+    async def test_a_flushed_slot_script_is_reloaded(self, limiter, mock_redis):
+        mock_redis.evalsha.side_effect = [NoScriptError("NOSCRIPT"), "ok"]
+        assert await limiter.acquire_slot("tool_rate_limit:t:u", 10, 60) is None
+        assert mock_redis.script_load.await_count == 2
+
     @pytest.mark.asyncio
     async def test_script_loads_once(self, limiter, mock_redis):
         """

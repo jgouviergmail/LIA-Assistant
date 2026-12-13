@@ -136,4 +136,56 @@ describe('normalizeSearchText', () => {
     expect(ranges).toHaveLength(1);
     expect(text.slice(ranges[0].start, ranges[0].end)).toBe('d’authentification');
   });
+
+  it('maps every match where a scan of the whole text would (bisection, same ranges)', () => {
+    /** The mapping as it was first written, one scan of the text per bound: the reference. */
+    const scanned = (text: string, query: string) => {
+      const normalized = normalizeSearchText(text);
+      const map: number[] = [];
+      let position = 0;
+      for (let i = 0; i < text.length; i++) {
+        map.push(position);
+        position += normalizeSearchText(text[i]).length;
+      }
+      map.push(position);
+      const startOf = (ns: number) => {
+        for (let i = 0; i < text.length; i++) if (map[i + 1] > ns) return i;
+        return text.length;
+      };
+      const endOf = (ne: number) => {
+        for (let i = 0; i < text.length; i++) if (map[i] >= ne) return i;
+        return text.length;
+      };
+      const ranges: Array<{ start: number; end: number }> = [];
+      for (let from = 0; query; ) {
+        const ns = normalized.indexOf(query, from);
+        if (ns === -1) break;
+        ranges.push({ start: startOf(ns), end: endOf(ns + query.length) });
+        from = ns + query.length;
+      }
+      return ranges;
+    };
+    const texts = [
+      'Réunion, RÉUNION et reunion : trois fois réunion.',
+      // Accents written as a letter then a combining mark: the mark maps to nothing.
+      'été d’été, puis l’été',
+      'aaaaa',
+      'Größe / cœur / æther, encore cœur',
+      `${'x'.repeat(40)}fin`,
+      'fin',
+      '',
+    ];
+    const queries = ['reunion', 'ete', 'aa', 'a', 'fin', 'coeur', 'x', 'é', 'r', 'absent'];
+    let matches = 0;
+    for (const text of texts) {
+      for (const query of queries) {
+        const normalizedQuery = normalizeSearchText(query);
+        const found = findNormalizedMatches(text, normalizedQuery);
+        expect(found, `${JSON.stringify(text)} / ${query}`).toEqual(scanned(text, normalizedQuery));
+        matches += found.length;
+      }
+    }
+    // The corpus exercises the mapping, not only its absence.
+    expect(matches).toBeGreaterThan(50);
+  });
 });

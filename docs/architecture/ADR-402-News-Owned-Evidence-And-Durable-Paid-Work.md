@@ -442,6 +442,71 @@ scrolls on its own, without carrying the page (`overscroll-contain`), still stic
 
 Evidence: `news-assists.spec.ts` (sticky, `overflow-y: auto`, the window's height less 96 px).
 
+## Amendment 2026-12-13 (s) — a feed never proves the whole article; a refusal judges one answer
+
+Two owner reports: articles shown incomplete while the publisher's page holds them whole, and
+« En attente de traduction et exclus de la recherche textuelle : 100 », a count that only grew.
+Both were measured in production (read only) before anything changed.
+
+1. **A feed's words are an excerpt, whatever the feed declares.** A body made its item `full`
+   and the page was never read. Production: of 1,771 revisions declared `full`, 1,108 held a
+   picture's caption and 528 a teaser; one source alone gave its articles whole. On 31 public
+   feeds an ellipsis ended only 42 of the 373 bodies declared full, and 26 of the 31 such
+   articles opened were a teaser, a caption or a part, so no rule read from the feed can tell:
+   the publisher's page decides, read at the person's opening
+   (`translation/body.py`). A complete page is the article, its blocks keeping the structure a
+   feed flattens, unless the feed's own body holds more than `NEWS_FEED_BODY_PAGE_RATIO` times
+   its visible characters (twice by default); an unreadable page leaves the feed's own words as an excerpt; a feed that gave only its lead is
+   refused, as before. A fingerprint keeps its inputs (`coverage` still says whether a body was
+   carried), so this rule makes no revision.
+2. **A Media RSS description is never article text.** feedparser reads it as a second
+   description: the item's body when a lead came first, its lead when none did, and its detail
+   type then decides how an HTML lead is read. The item's own markup, already parsed, says which
+   words were a caption (`sources/parsing.py`); a lead or a body the caption repeats is kept.
+   Those items change fingerprint once (on 21 feeds measured, exactly the 113 items whose body was
+   a caption; none other).
+3. **The page's article is chosen by its structure** (`web_content/html.py`). Teaser cards are
+   `<article>` elements too: of several top-level ones, the page's holds more than half of the
+   paragraph text they hold, else it is the only one holding the page's single `<h1>`; a chosen
+   or lone `<article>` must hold that title or more than half of the page's paragraph text (a
+   live page's side card is no article). Played on 56 real pages: 9 of the 10 refused for
+   ambiguity resolved, each with its lead; the live page refused instead of shown as 55
+   characters. Readability as a fallback was measured and rejected: 2 to 8 times less text.
+4. **Bodies prepared from a declared body are re-opened** when no model was called for them
+   (revision `a3f6c1d9e274`; 21 in production): the next opening reads the page. A paid one and
+   every kept copy stay.
+5. **A refusal judges one answer, under one rule** (`translation/retry_policy.py`, revision
+   `b81e4c7d2f95`). A refused projection was final for the automatic pass: production counted 103
+   titles « awaiting translation », all refused, 93 of them by a figure rule corrected on
+   2026-12-05 that compared spellings (« 4.3 » against « 4,3 »). A projection now records its
+   attempts, the rules version they were judged under and when it is offered again: a refusal
+   before any call left is offered again at once; a refused answer (a call left and brought back
+   no words, or words a check refused, billed or not) waits the next of
+   `NEWS_TRANSLATION_RETRY_WAITS_SECONDS` (an hour, then a day, by default); every call that left
+   counts, one attempt plus one per wait, after which only the person retries; an unknown outcome
+   is never offered again by itself (ADR-221). Bumping `NEWS_TRANSLATION_RULES_VERSION`, a code
+   fact `test_translation_rules_version.py` holds to what the rules decide, offers every
+   refusal judged under an older rule again. The revision offers every known refusal of a feed
+   article again once, an unknown outcome excepted.
+6. **The page says what is true.** `NewsPage.untranslatable` counts, among the unsearchable, what
+   nothing will prepare by itself; the feed and the dashboard card say it apart from what waits
+   (`lib/news/translation-counts.ts`), in six languages. A record a feed declared « full » reads
+   as an excerpt everywhere (`contracts.feed_evidence`, derived in SQL by `selection.py`), and a
+   copy kept from it claims no more (`saved_copy.best_copy_evidence`); a copy kept after its page
+   was read holds the whole article and says so.
+
+What is given up: a feed that truly gives the whole text is read on its page too, one bounded
+request per opening, and its article then carries the page's own chrome (a byline, a partner
+block) where the feed's text was clean. A paid refusal may be paid again, once per
+configured wait and per rules version. Caption revisions a feed no longer lists
+keep their caption until they expire.
+
+Evidence: `test_feed_bodies.py` (fingerprints recorded before the change), `test_article_body.py`,
+`test_article_extraction.py`, `test_retry_policy.py`, `test_translation_rules_version.py` (it
+fails on the figure rule of v6.1.0), `test_translation_refusals.py`, `test_feed_evidence.py` and
+the two migration proofs on PostgreSQL; the cited article read end to
+end (4,053 characters instead of 355).
+
 ## Operational references
 
 - [Technical contracts](../technical/NEWS.md)

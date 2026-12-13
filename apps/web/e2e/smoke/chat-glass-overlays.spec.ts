@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, loadedChatRoutes, waitForHydration } from '../fixtures';
+import { revealAnswerActions } from '../fixtures/chat';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
 
 async function applyTheme(page: Page, theme: string) {
@@ -140,6 +141,8 @@ for (const sample of [
     await expect(dialog).toHaveCount(0);
     await expect(attachment).toBeFocused();
 
+    // The answer's icons fold until its bubble is selected (owner, 2026-12-12).
+    await revealAnswerActions(page, 'Bonjour.');
     const copy = page.getByRole('button', { name: 'Copy message', exact: true });
     await copy.click();
     const success = page.locator('[data-sonner-toast][data-type=success]');
@@ -249,6 +252,7 @@ test('glass tooltip and system accessibility preferences', async ({
   await page.goto('/en/dashboard/chat');
   await waitForHydration(page, 'textarea');
   await awaitStyledPage(page, 'glass preferences');
+  await revealAnswerActions(page, 'Bonjour.');
   const copy = page.getByRole('button', { name: 'Copy message', exact: true });
   await copy.hover();
   await copy.focus();
@@ -271,6 +275,8 @@ test('glass tooltip and system accessibility preferences', async ({
     ).toBe(true);
     await page.mouse.move(0, 550);
     await copy.evaluate((node: HTMLElement) => node.blur());
+    // Escape let the bubble go and nothing holds its icons any more: select it again.
+    await revealAnswerActions(page, 'Bonjour.');
     await copy.hover();
     await copy.focus();
     await expect(tooltip).toBeVisible();
@@ -281,6 +287,8 @@ test('glass tooltip and system accessibility preferences', async ({
   if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
     await page.mouse.move(0, 550);
     await copy.evaluate((node: HTMLElement) => node.blur());
+    // Escape let the bubble go and nothing holds its icons any more: select it again.
+    await revealAnswerActions(page, 'Bonjour.');
     await copy.hover();
     await copy.focus();
     await expect(tooltip).toBeVisible();

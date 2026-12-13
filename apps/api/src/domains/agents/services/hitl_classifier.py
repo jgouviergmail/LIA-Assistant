@@ -24,12 +24,12 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
 
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import SystemMessage
 from pydantic import Field
 
 from src.core.config import settings
 from src.core.field_names import FIELD_QUERY
 from src.core.llm_config_helper import get_llm_config_for_agent
+from src.core.prompt_layout import single_call_messages
 from src.domains.agents.prompts import (
     get_current_datetime_context,
     get_hitl_classifier_prompt,
@@ -241,7 +241,7 @@ class HitlResponseClassifier:
             )
 
         # Every other reply retains the full classifier and its parameter parsing.
-        prompt = self._build_prompt(user_response, action_context)
+        rendered = self._render_prompt(user_response, action_context)
 
         try:
             # Phase 6 - LLM Observability: Use instrumented config for Langfuse tracing
@@ -270,7 +270,7 @@ class HitlResponseClassifier:
             try:
                 classification = await get_structured_output(
                     llm=self.llm,
-                    messages=prompt,
+                    messages=single_call_messages(rendered),
                     schema=ClassificationResult,
                     provider=self._provider,
                     node_name="hitl_classifier",
@@ -285,7 +285,7 @@ class HitlResponseClassifier:
                     error_type=type(structured_err).__name__,
                     msg="Structured output failed, falling back to raw invoke + JSON parsing",
                 )
-                result = await self.llm.ainvoke(prompt, config=config)
+                result = await self.llm.ainvoke(single_call_messages(rendered), config=config)
                 content = result.text
                 classification = self._parse_result(content)
             classification_duration = time.time() - classification_start
@@ -372,15 +372,19 @@ class HitlResponseClassifier:
             )
             raise
 
-    def _build_prompt(self, response: str, context: list[dict]) -> list:
-        """Build optimized classification prompt with action type context.
+    def _render_prompt(self, response: str, context: list[dict]) -> str:
+        """Render the classification prompt with its action type context.
+
+        Sent through ``single_call_messages``: its static part (the rules, the examples
+        of this action type) as the system message, the call's data after the marker as
+        the user message — a provider refuses a call holding a system message alone.
 
         Args:
             response: User response string.
             context: Action context from interrupt.
 
         Returns:
-            List of messages for LLM (system + user message if needed).
+            The rendered prompt, its ``DYNAMIC CONTEXT`` marker where the call's data starts.
         """
         # Extract action type and description
         action_type = self._extract_action_type(context)
@@ -421,7 +425,7 @@ class HitlResponseClassifier:
             )
             system_prompt = get_hitl_classifier_prompt(action_desc, response)
 
-        return [SystemMessage(content=system_prompt)]
+        return system_prompt
 
     def _extract_action_type(self, context: list[dict]) -> str:
         """Extract action type for contextualized classification.

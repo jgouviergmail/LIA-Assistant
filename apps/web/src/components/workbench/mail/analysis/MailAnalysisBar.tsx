@@ -36,7 +36,7 @@ import {
   type MailAnalysisFold,
 } from '@/lib/workbench/mail';
 import { WORKBENCH_LEAD_HEIGHT_VAR, WORKBENCH_PANE_FLOOR_VAR } from '@/lib/workbench/tools';
-import type { MailAnalysisPanel, MailAnalysisRow } from '@/types/mail-analysis';
+import type { MailAnalysisPanel, MailAnalysisRow, MailLabel } from '@/types/mail-analysis';
 
 import { AnalysisFoldedBar } from './AnalysisFoldedBar';
 import { AnalysisCorrectionDialog } from './AnalysisCorrectionDialog';
@@ -66,6 +66,8 @@ export interface MailAnalysisBarProps {
   openHref: (messageId: string) => string;
   /** The Tools' own act: mails to the trash; the ones that went there. */
   trashMail: (messageIds: string[]) => Promise<readonly string[]>;
+  /** The Tools' own act filing a mail under the label the analysis proposes; whether it was. */
+  fileMail?: (messageId: string, label: MailLabel) => Promise<boolean>;
   /** The forms the proposals open: the mail tool's own. */
   gestures?: AnalysisGestures;
 }
@@ -149,7 +151,7 @@ function AnalysisOn({
   expanded: boolean;
   setExpanded: (expanded: boolean) => void;
 }) {
-  const { lng, zone, analysis, actsOpen, openHref, trashMail, gestures } = props;
+  const { lng, zone, analysis, actsOpen, openHref, trashMail, fileMail, gestures } = props;
   const { t } = useTranslation(lng);
   const fold = useSyncExternalStore(subscribeMailAnalysisFold, readMailAnalysisFold, folded);
   const [asking, setAsking] = useState(false);
@@ -199,6 +201,7 @@ function AnalysisOn({
           onWholeInbox={() => setAsking(true)}
           openHref={openHref}
           trashMail={trashMail}
+          fileMail={fileMail}
           onRefused={refused}
           gestures={gestures}
           onCorrect={setCorrecting}

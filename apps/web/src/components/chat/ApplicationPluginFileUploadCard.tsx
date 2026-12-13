@@ -6,6 +6,7 @@ import { Upload } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { PluginImportReportDetails } from '@/components/settings/PluginImportReportDetails';
 import { ApplicationFileUploadControls } from './ApplicationFileUploadControls';
+import { useUploadReceipt } from '@/hooks/useApplicationFileUpload';
 import { useApplicationPluginFileUpload } from '@/hooks/useApplicationPluginFileUpload';
 import { useApplicationCommandDeadline } from '@/hooks/useApplicationCommandDeadline';
 import { pluginFileUploadReceiptSchema } from '@/lib/application-plugin-file-upload';
@@ -15,30 +16,13 @@ import type { ApplicationCommandStatus } from '@/types/application-commands';
 const copy = 'settings.application_tools';
 type UploadAction = ReturnType<typeof useApplicationPluginFileUpload>;
 
-function acknowledgedUpload(status: ApplicationCommandStatus, action: UploadAction): boolean {
-  if (action.mode === 'accepted') return true;
-  const receipt = pluginFileUploadReceiptSchema.safeParse(
-    action.acceptedDetails ?? status.outcome?.values
-  );
-  return status.outcome?.committed === true && receipt.success;
-}
-
-function reportState(status: ApplicationCommandStatus, action: UploadAction) {
-  const receipt = pluginFileUploadReceiptSchema.safeParse(
-    action.acceptedDetails ?? status.outcome?.values
-  );
-  const cachePending =
-    action.cacheRefreshPending ||
-    (status.outcome?.committed === true && receipt.success && receipt.data.cache_refresh_pending);
-  return { receipt, cachePending };
-}
-
 function uploadMessage(
   status: ApplicationCommandStatus,
   action: UploadAction,
+  committedReceipt: boolean,
   expired: boolean
 ): string {
-  if (acknowledgedUpload(status, action)) return 'plugin_file_upload_accepted';
+  if (action.mode === 'accepted' || committedReceipt) return 'plugin_file_upload_accepted';
   if (action.mode === 'uncertain' || status.outcome?.error_code === 'COMPLETION_UNKNOWN')
     return 'secure_unknown';
   if (status.outcome?.committed === true) return 'plugin_file_upload_partial';
@@ -62,7 +46,15 @@ export function ApplicationPluginFileUploadCard({
   const checkButton = useRef<HTMLButtonElement>(null);
   const expired = useApplicationCommandDeadline(status.expires_at, action.scopeKey);
   const selection = action.selection;
-  const { receipt, cachePending } = reportState(status, action);
+  const receipt = useUploadReceipt(
+    pluginFileUploadReceiptSchema,
+    status,
+    'plugin_upload_receipt',
+    action.acceptedDetails
+  );
+  const committedReceipt = status.outcome?.committed === true && receipt !== null;
+  const cachePending =
+    action.cacheRefreshPending || (committedReceipt && receipt.cache_refresh_pending);
   return (
     <section
       className="mt-2 w-full min-w-0 rounded-lg border bg-muted/20 p-3"
@@ -74,7 +66,7 @@ export function ApplicationPluginFileUploadCard({
         {t(`${copy}.plugin_file_upload_title`)}
       </h3>
       <p className="mt-1 break-words text-sm text-muted-foreground" role="status">
-        {t(`${copy}.${uploadMessage(status, action, expired)}`)}
+        {t(`${copy}.${uploadMessage(status, action, committedReceipt, expired)}`)}
       </p>
       {selection && (
         <div className="mt-2 min-w-0 space-y-1 text-sm">
@@ -112,9 +104,9 @@ export function ApplicationPluginFileUploadCard({
           {t(`${copy}.plugin_file_upload_cache_pending`)}
         </p>
       )}
-      {receipt.success && (
+      {receipt && (
         <div className="mt-2 min-w-0">
-          <PluginImportReportDetails report={receipt.data.plugin_file_upload} t={t} />
+          <PluginImportReportDetails report={receipt.plugin_file_upload} t={t} />
         </div>
       )}
       {readError && (

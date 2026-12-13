@@ -147,6 +147,8 @@ const entries: EffectEntry[] = [...ACTS]
       source,
       execution_mode: 'pipeline',
       approval_kind,
+      // ADR-418: the words of the person's message that waived the card; none here.
+      approval_words: null,
       error_code: status === 'refused' ? 'user_cancelled' : null,
       claimed_at,
       closed_at: took === null ? null : new Date(Date.parse(claimed_at) + took).toISOString(),

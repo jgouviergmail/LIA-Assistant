@@ -1,17 +1,13 @@
 'use client';
 
-import { useState, useMemo, useRef } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import {
   AlertTriangle,
   BookUser,
   Brain,
-  Clock,
   Download,
-  Pencil,
   Pin,
-  PinOff,
   Plus,
-  RefreshCw,
   Save,
   Trash2,
   Upload,
@@ -22,9 +18,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { InfoBox } from '@/components/ui/info-box';
-import { RowActions } from '@/components/ui/row-actions';
 import { Switch } from '@/components/ui/switch';
 import {
   Dialog,
@@ -35,28 +29,30 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { apiEndpointUrl } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 import { useTranslation } from '@/i18n/client';
-import { type Language, getIntlLocale } from '@/i18n/settings';
+import { useNow } from '@/components/media/use-now';
+import { ExchangeHistorySettings } from '@/components/settings/ExchangeHistorySettings';
+import { MemoryDeleteAllDialog } from '@/components/settings/MemoryDeleteAllDialog';
+import { MemoryParts, type MemoryRowActs } from '@/components/settings/MemoryParts';
+import { MemorySearch } from '@/components/settings/MemorySearch';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { SectionToolbar } from '@/components/settings/SectionToolbar';
 import {
-  CATEGORY_ICONS,
   EMPTY_MEMORY_FORM,
   MemoryFormFields,
+  isMemoryFormSavable,
+  memoryFormPayload,
   type MemoryFormData,
 } from '@/components/settings/MemoryFormFields';
-import {
-  useMemories,
-  getEmotionalEmoji,
-  type MemoryCategory,
-  type Memory,
-} from '@/hooks/useMemories';
+import { useMemories, type MemoryCategory, type Memory } from '@/hooks/useMemories';
+import { useMemoryLifetimes } from '@/hooks/useMemoryLifetimes';
 import { useAuth } from '@/hooks/useAuth';
 import { useApplicationAccountToast } from '@/hooks/useApplicationAccountToast';
 import { useMemoryCreateForm } from './useMemoryCreateForm';
 import { useMemoryImportAction } from './useMemoryImportAction';
 import apiClient from '@/lib/api-client';
-import { isMemoryTextSavable, isRefusedInput } from '@/lib/memories/text-bounds';
+import { isRefusedInput } from '@/lib/memories/text-bounds';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -67,53 +63,21 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
 import type { BaseSettingsProps } from '@/types/settings';
+import type { ForgottenMemory } from '@/lib/memories/lifetimes';
+
+/** How often a row re-reads the present to tell a day ahead from one passed. */
+const FADE_CLOCK_STEP_MS = 60_000;
 
 /**
- * Format a date for display using the user's locale.
+ * What changes when the person's directives may have: the lifetimes are then read
+ * again in place, so how the directives are read stays the API's own answer.
  */
-function formatMemoryDate(dateString: string | undefined, lng: Language): string {
-  if (!dateString) return '';
-  try {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat(getIntlLocale(lng), {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(date);
-  } catch {
-    return dateString;
-  }
-}
-
-/**
- * Sort memories by date descending (most recent first).
- */
-function sortMemoriesByDate(memories: Memory[]): Memory[] {
-  return [...memories].sort((a, b) => {
-    const dateA = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const dateB = b.created_at ? new Date(b.created_at).getTime() : 0;
-    return dateB - dateA; // Descending order
-  });
-}
-
-/**
- * Whether a memory should show a purge-risk warning.
- */
-function isAtPurgeRisk(memory: Memory): boolean {
-  return memory.purge_risk === 'at_risk' || memory.purge_risk === 'imminent';
-}
-
-function memoryDetailTone(pinned: boolean | undefined): string {
-  return pinned ? 'text-foreground' : 'text-muted-foreground';
+function directivesKeyOf(memories: Memory[]): string {
+  return memories
+    .filter(memory => memory.category === 'procedural')
+    .map(memory => `${memory.id}:${memory.content.length}`)
+    .join('|');
 }
 
 export function MemorySettings({ lng }: BaseSettingsProps) {
@@ -128,7 +92,9 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
   const {
     memories,
     total,
+    parts,
     limits,
+    searchBounds,
     loading,
     deleting,
     updating,
@@ -140,15 +106,70 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
     togglePin,
     importing,
     importMemories,
+    refetch,
   } = useMemories();
   const importInput = useRef<HTMLInputElement>(null);
   const importPicked = useMemoryImportAction(importMemories, limits, toast, t);
+
+  // Lifetimes (ADR-415): the person's count of days, their directives, the trail.
+  const {
+    lifetimes,
+    failed: lifetimesFailed,
+    retrying: retryingLifetimes,
+    retry: retryLifetimes,
+    forgotten,
+    forgottenTotal,
+    saving,
+    setRetentionDays,
+    restore,
+    rereadForgotten,
+  } = useMemoryLifetimes(directivesKeyOf(memories));
+  const nowMs = useNow(FADE_CLOCK_STEP_MS);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+
+  // The days the rows show are the API's: a new count, or a fact back among the
+  // memories, is read again in place. A re-read that fails leaves the list as it is.
+  const rereadMemories = () => refetch().catch(() => undefined);
+
+  const handleSaveRetention = async (days: number) => {
+    try {
+      await setRetentionDays(days);
+      toast.success(t('memories.lifetimes.saved'));
+      await rereadMemories();
+    } catch {
+      toast.error(t('memories.lifetimes.save_error'));
+    }
+  };
+
+  const handleRestore = async (memory: ForgottenMemory) => {
+    setRestoringId(memory.id);
+    try {
+      await restore(memory.id);
+      toast.success(t('memories.forgotten.restored'));
+      await rereadMemories();
+    } catch {
+      toast.error(t('memories.forgotten.restore_error'));
+    } finally {
+      setRestoringId(null);
+    }
+  };
 
   // State for memory enabled toggle
   const [updatingMemoryEnabled, setUpdatingMemoryEnabled] = useState(false);
 
   // State for pin toggle loading
   const [togglingPin, setTogglingPin] = useState<string | null>(null);
+
+  // What the search over every memory reads again: the memories the page lists, and every
+  // act — a search finds memories past the page's cut, whose acts the page does not see.
+  const [acted, setActed] = useState(0);
+  const searchRevision = useMemo(
+    () =>
+      `${acted}|${total}|` +
+      memories.map(m => `${m.id}:${m.pinned ? 1 : 0}:${m.category}:${m.content}`).join('|'),
+    [acted, total, memories]
+  );
+  const actedOn = () => setActed(count => count + 1);
 
   // Controlled confirm for the mass deletion (opened from the toolbar).
   const [confirmDeleteAllOpen, setConfirmDeleteAllOpen] = useState(false);
@@ -160,6 +181,7 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
     setTogglingPin(memory.id);
     try {
       await togglePin(memory.id, !memory.pinned);
+      actedOn();
       toast.success(memory.pinned ? t('memories.unpin_success') : t('memories.pin_success'));
     } catch {
       toast.error(t('memories.pin_error'));
@@ -178,6 +200,9 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
       });
       await refreshUser();
       toast.success(enabled ? t('memories.enabled_success') : t('memories.disabled_success'));
+      // Nothing fades while memory is off, and every count starts again when it comes
+      // back: the days the rows show are read again (ADR-415).
+      await rereadMemories();
     } catch {
       toast.error(t('common.error'));
     } finally {
@@ -223,7 +248,8 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
   const handleSaveEdit = async () => {
     if (!editingMemoryId) return;
     try {
-      await updateMemory(editingMemoryId, editForm);
+      await updateMemory(editingMemoryId, memoryFormPayload(editForm));
+      actedOn();
       toast.success(t('memories.update_success'));
       handleCloseEdit();
     } catch (error) {
@@ -234,6 +260,7 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
   const handleDeleteMemory = async (memoryId: string) => {
     try {
       await deleteMemory(memoryId);
+      actedOn();
       toast.success(t('memories.delete_success'));
     } catch {
       toast.error(t('memories.delete_error'));
@@ -267,39 +294,36 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
       } else {
         toast.success(t('memories.delete_all_success'));
       }
+      // The faded facts went with them (none is pinned): the trail is read again.
+      await rereadForgotten();
     } catch {
       toast.error(t('memories.delete_all_error'));
     }
   };
 
-  // Count pinned memories
-  const pinnedCount = useMemo(() => {
-    return memories.filter(m => m.pinned).length;
-  }, [memories]);
+  // What lasts — the directives and the pinned facts — at the API's exact sizes; the
+  // rows of the page alone when it stated none.
+  const pinnedCount = parts
+    ? parts.directives + parts.lasting
+    : memories.filter(m => m.pinned).length;
 
   const handleExport = () => {
     window.open(apiEndpointUrl('/memories/export'), '_blank');
   };
 
-  // Group memories by category for display, sorted by date DESC within each category
-  const groupedMemories = useMemo(() => {
-    const groups: Record<string, Memory[]> = {};
-    for (const memory of memories) {
-      if (!groups[memory.category]) {
-        groups[memory.category] = [];
-      }
-      groups[memory.category].push(memory);
-    }
-    // Sort each category's memories by date descending
-    for (const category of Object.keys(groups)) {
-      groups[category] = sortMemoriesByDate(groups[category]);
-    }
-    return groups;
-  }, [memories]);
-
   // Get localized category label
   const getCategoryLabel = (category: MemoryCategory): string => {
     return t(`memories.categories.${category}`) || category;
+  };
+
+  // What the person can do on a memory's row, in its part or where the search found it.
+  const rowActs: MemoryRowActs = {
+    pinBusyId: togglingPin,
+    editBusy: updating,
+    deleteBusy: deleting,
+    onTogglePin: target => void handleTogglePin(target),
+    onEdit: handleOpenEdit,
+    onDelete: handleDeleteClick,
   };
 
   const content = (
@@ -382,234 +406,75 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
             className="hidden"
             onChange={importPicked}
           />
-          <AlertDialog open={confirmDeleteAllOpen} onOpenChange={setConfirmDeleteAllOpen}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t('memories.confirm_delete_all_title')}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {pinnedCount > 0 ? (
-                    <>{t('memories.confirm_delete_all_with_pinned', { count: pinnedCount })}</>
-                  ) : (
-                    <>{t('memories.confirm_delete_all_description')}</>
-                  )}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-                {pinnedCount > 0 ? (
-                  <div className="flex flex-col-reverse sm:flex-row gap-2">
-                    <AlertDialogAction onClick={() => handleDeleteAll(true)} variant="warning">
-                      <Pin className="h-4 w-4 mr-1" />
-                      {t('memories.delete_all_keep_pinned')}
-                    </AlertDialogAction>
-                    <AlertDialogAction onClick={() => handleDeleteAll(false)} variant="destructive">
-                      <Trash2 className="h-4 w-4 mr-1" />
-                      {t('memories.delete_all_including_pinned')}
-                    </AlertDialogAction>
-                  </div>
-                ) : (
-                  <AlertDialogAction onClick={() => handleDeleteAll(false)} variant="destructive">
-                    <Trash2 className="h-4 w-4 mr-1" />
-                    {t('memories.delete_all_including_pinned')}
-                  </AlertDialogAction>
-                )}
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <MemoryDeleteAllDialog
+            lng={lng}
+            open={confirmDeleteAllOpen}
+            onOpenChange={setConfirmDeleteAllOpen}
+            pinnedCount={pinnedCount}
+            onDelete={preservePinned => void handleDeleteAll(preservePinned)}
+          />
 
-          {/* Memories List */}
-          {total === 0 ? (
+          {/* A new account: how its memories come to be, above the parts they will fill. */}
+          {total === 0 && (
             <EmptyState
               icon={Brain}
               title={t('memories.empty')}
               description={t('memories.empty_hint')}
             />
-          ) : (
-            <Accordion type="multiple" defaultValue={[]} className="space-y-2">
-              {Object.entries(groupedMemories).map(([category, categoryMemories]) => (
-                <Card key={category} surface="nested" variant="flat" className="px-3">
-                  <AccordionItem value={category} className="border-0">
-                    <AccordionTrigger className="py-3 hover:no-underline">
-                      <div className="flex items-center gap-2">
-                        <span>{CATEGORY_ICONS[category as MemoryCategory]}</span>
-                        <span className="font-medium">
-                          {getCategoryLabel(category as MemoryCategory)}
-                        </span>
-                        <span className="text-muted-foreground text-sm">
-                          ({categoryMemories.length})
-                        </span>
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent>
-                      <div className="space-y-2">
-                        {/* A directive was DICTATED, not inferred: nothing
-                          automated takes it back (owner, 2026-09-10). Said
-                          here because the guarantee is invisible otherwise —
-                          the reader would have to notice an absence. */}
-                        {category === 'procedural' && (
-                          <p className="text-xs text-muted-foreground">
-                            {t('memories.procedural_never_deleted')}
-                          </p>
-                        )}
-                        {categoryMemories.map(memory => (
-                          <div
-                            key={memory.id}
-                            // A pinned memory wears the theme tint (owner request
-                            // 2026-08-05) — the peer-bubble pair, solid enough
-                            // against the plain bg-card of its neighbours.
-                            className={
-                              memory.pinned
-                                ? 'flex items-start gap-3 rounded-lg border p-3 bg-primary/10 border-primary/25'
-                                : 'flex items-start gap-3 rounded-lg border p-3 bg-card'
-                            }
-                          >
-                            <div className="flex shrink-0 items-center self-center sm:self-start">
-                              <span
-                                className="text-lg"
-                                title={`${t('memories.field_emotional_weight')}: ${memory.emotional_weight}`}
-                              >
-                                {getEmotionalEmoji(memory.emotional_weight)}
-                              </span>
-                            </div>
-
-                            {/* Content */}
-                            <div className="flex-1 min-w-0">
-                              {/* The pin sits IN FRONT of the content, on the
-                                emoji's line (owner request 2026-08-05) —
-                                inline, so wrapped text flows under it instead
-                                of opening a gutter. Every size: the ⋮ menu
-                                hides the pin BUTTON on phones, and on sm+ the
-                                tinted action alone was a state easy to miss. */}
-                              <p className="text-sm">
-                                {memory.pinned && (
-                                  <Pin
-                                    className="mr-1 inline-block h-3.5 w-3.5 align-text-bottom text-primary"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                {memory.content}
-                              </p>
-                              {memory.usage_nuance && (
-                                <p
-                                  className={
-                                    'text-xs mt-1 italic ' + memoryDetailTone(memory.pinned)
-                                  }
-                                >
-                                  {memory.usage_nuance}
-                                </p>
-                              )}
-                              {/* Trigger topic badge */}
-                              {memory.trigger_topic && (
-                                <div className="mt-1">
-                                  {/* Theme-coloured, not grey: an active trigger
-                                    topic is not an inactive element (owner
-                                    rule 2026-08-05). */}
-                                  <Badge variant="default" className="text-xs">
-                                    {memory.trigger_topic}
-                                  </Badge>
-                                </div>
-                              )}
-                              {/* Metadata, ONE line worth reading: created date,
-                                usage, importance, purge risk. The update and
-                                last-access dates (two more full timestamps,
-                                glyph-prefixed) said little and doubled the
-                                row's footprint — a 390px screen wrapped this
-                                into three lines of fragments. */}
-                              <div
-                                className={
-                                  'flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 ' +
-                                  memoryDetailTone(memory.pinned)
-                                }
-                              >
-                                {memory.created_at && (
-                                  <span
-                                    className="text-xs flex items-center gap-1"
-                                    title={t('memories.created_at')}
-                                  >
-                                    <Clock className="h-3 w-3" aria-hidden="true" />
-                                    {formatMemoryDate(memory.created_at, lng)}
-                                  </span>
-                                )}
-                                {typeof memory.usage_count === 'number' &&
-                                  memory.usage_count > 0 && (
-                                    <span
-                                      className="text-xs flex items-center gap-1"
-                                      title={t('memories.usage_count')}
-                                    >
-                                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                                      {memory.usage_count}×
-                                    </span>
-                                  )}
-                                {typeof memory.importance === 'number' && (
-                                  <span className="text-xs" title={t('memories.field_importance')}>
-                                    ★ {(memory.importance * 100).toFixed(0)}%
-                                  </span>
-                                )}
-                                {isAtPurgeRisk(memory) && !memory.pinned && (
-                                  <span
-                                    className={
-                                      'text-xs flex items-center gap-1 ' +
-                                      (memory.purge_risk === 'imminent'
-                                        ? 'text-destructive'
-                                        : 'text-warning')
-                                    }
-                                    title={t('memories.purge_risk_tooltip')}
-                                  >
-                                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                                    {memory.purge_risk === 'imminent'
-                                      ? t('memories.purge_risk_badge_imminent')
-                                      : t('memories.purge_risk_badge_at_risk')}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            <RowActions
-                              // Truncated: a memory's content is a paragraph, and
-                              // an accessible name is an utterance, not a document.
-                              menuLabel={t('common.actions_for', {
-                                name:
-                                  memory.content.length > 60
-                                    ? `${memory.content.slice(0, 60)}…`
-                                    : memory.content,
-                              })}
-                              actions={[
-                                {
-                                  key: 'pin',
-                                  label: memory.pinned ? t('memories.unpin') : t('memories.pin'),
-                                  icon: memory.pinned ? Pin : PinOff,
-                                  loading: togglingPin === memory.id,
-                                  iconClassName: memory.pinned
-                                    ? 'text-primary hover:text-primary'
-                                    : undefined,
-                                  onSelect: () => void handleTogglePin(memory),
-                                },
-                                {
-                                  key: 'edit',
-                                  label: t('memories.edit'),
-                                  icon: Pencil,
-                                  disabled: updating,
-                                  onSelect: () => handleOpenEdit(memory),
-                                },
-                                {
-                                  key: 'delete',
-                                  label: t('memories.delete'),
-                                  icon: Trash2,
-                                  tone: 'destructive',
-                                  loading: deleting,
-                                  onSelect: () => handleDeleteClick(memory),
-                                },
-                              ]}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                </Card>
-              ))}
-            </Accordion>
           )}
+
+          {/* An API that states no part size cannot say which part its page cut: the cut
+              is then said once, for the whole list, with the two figures it did give. */}
+          {parts === undefined && memories.length < total && (
+            <p className="text-xs text-muted-foreground">
+              {t('memories.forgotten.shown_of_total', {
+                shown: formatNumber(memories.length, lng),
+                total: formatNumber(total, lng),
+              })}
+            </p>
+          )}
+
+          {/* One search over every memory replaces the parts while words are searched
+              (owner request 2026-12-12). The four memories, from the strongest to the
+              weakest: the rules and directives, the facts that last, the facts that pass
+              (ADR-415), then what was said, kept beyond its discussion (ADR-416). ONE list:
+              its four parts follow one another at the same step. */}
+          <MemorySearch
+            lng={lng}
+            bounds={searchBounds}
+            revision={searchRevision}
+            nowMs={nowMs}
+            acts={rowActs}
+          >
+            <div className="space-y-2">
+              <MemoryParts
+                lng={lng}
+                memories={memories}
+                parts={parts}
+                whole={memories.length >= total}
+                nowMs={nowMs}
+                acts={rowActs}
+                lifetime={{
+                  lng,
+                  lifetimes,
+                  paused: user?.memory_enabled === false,
+                  failed: lifetimesFailed,
+                  retrying: retryingLifetimes,
+                  onRetry: retryLifetimes,
+                  saving,
+                  onSave: days => void handleSaveRetention(days),
+                }}
+                trail={{
+                  items: forgotten,
+                  total: forgottenTotal,
+                  retentionDays: lifetimes?.forgotten_retention_days ?? 0,
+                  restoringId,
+                  onRestore: memory => void handleRestore(memory),
+                }}
+              />
+              <ExchangeHistorySettings lng={lng} />
+            </div>
+          </MemorySearch>
 
           {/* Info box */}
           <InfoBox>
@@ -645,7 +510,7 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
                 </Button>
                 <Button
                   onClick={handleSaveEdit}
-                  disabled={!isMemoryTextSavable(editForm, limits)}
+                  disabled={!isMemoryFormSavable(editForm, limits)}
                   isLoading={updating}
                 >
                   <Save className="h-4 w-4 mr-1" />
@@ -679,7 +544,7 @@ function AccountMemorySettings({ lng }: BaseSettingsProps) {
                 </Button>
                 <Button
                   onClick={handleSaveCreate}
-                  disabled={!isMemoryTextSavable(createForm, limits)}
+                  disabled={!isMemoryFormSavable(createForm, limits)}
                   isLoading={creating}
                 >
                   <Plus className="h-4 w-4 mr-1" />

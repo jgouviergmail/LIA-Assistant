@@ -64,6 +64,12 @@ export const buttonVariants = cva(
 
         softWarning:
           'bg-warning/15 text-warning border-2 border-warning/25 hover:bg-warning/15 hover:border-warning/40 shadow-sm hover:shadow-md active:scale-[0.98]',
+
+        // The notice banner's controls (ADR-406): near-black words on its fixed mustard, a
+        // darker mustard under the pointer, the focus ring in the words' colour — the accent's
+        // ring is not measured on this ground, these are (design-contrast.guard.test.ts).
+        notice:
+          'text-notice-foreground hover:bg-notice-hover focus-visible:ring-notice-foreground focus-visible:ring-offset-notice active:scale-[0.98]',
       },
       size: {
         default: 'h-10 px-4 py-2',

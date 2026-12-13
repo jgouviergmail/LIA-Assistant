@@ -27,20 +27,23 @@ vi.mock('@/hooks/useUserMCPServers', () => ({ useUserMCPServers }));
 const known = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@/hooks/useKnownMCPServers', () => ({ useKnownMCPServers: known.read }));
 type BehaviorQuery = ReturnType<typeof import('@/hooks/useMCPServerBehavior').useMCPServerBehavior>;
-const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice } = vi.hoisted(() => ({
-  useMCPServerBehavior: vi.fn(
-    (): BehaviorQuery => ({ behavior: undefined, loading: false, error: null, refetch: vi.fn() })
-  ),
-  useMCPBehaviorPreview: vi.fn(() => ({
-    previewServer: vi.fn(async () => ({ behavior: undefined, questions_lost: [] })),
-    previewStrategy: vi.fn(async () => ({ questions_lost: [] })),
-  })),
-  useMCPToolChoice: vi.fn(() => ({ setToolChoice: vi.fn() })),
-}));
+const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice, useMCPToolState } =
+  vi.hoisted(() => ({
+    useMCPServerBehavior: vi.fn(
+      (): BehaviorQuery => ({ behavior: undefined, loading: false, error: null, refetch: vi.fn() })
+    ),
+    useMCPBehaviorPreview: vi.fn(() => ({
+      previewServer: vi.fn(async () => ({ behavior: undefined, questions_lost: [] })),
+      previewStrategy: vi.fn(async () => ({ questions_lost: [] })),
+    })),
+    useMCPToolChoice: vi.fn(() => ({ setToolChoice: vi.fn() })),
+    useMCPToolState: vi.fn(() => ({ setToolState: vi.fn() })),
+  }));
 vi.mock('@/hooks/useMCPServerBehavior', () => ({
   useMCPServerBehavior,
   useMCPBehaviorPreview,
   useMCPToolChoice,
+  useMCPToolState,
 }));
 const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('sonner', () => ({ toast }));
@@ -94,6 +97,8 @@ function hook(over: Partial<McpHook> = {}) {
     testing: false,
     disconnecting: false,
     generatingDescription: false,
+    // The managed platforms the listing tells (ADR-413): none here.
+    platforms: [],
     ...over,
   };
 }
@@ -121,7 +126,7 @@ describe('the known servers of the MCP settings', () => {
   it('offers the gallery beside « Add server », and not without a catalogue', () => {
     const { unmount } = render();
     expect(knownButton()).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'settings.mcp.add_server' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'settings.mcp.add_title' })).toBeInTheDocument();
     unmount();
 
     known.read.mockReturnValue({ servers: [], loading: false, oauthRedirectUri: null });
@@ -201,7 +206,7 @@ describe('the known servers of the MCP settings', () => {
       expect(screen.queryByRole('dialog', { name: 'settings.mcp.add_title' })).toBeNull()
     );
 
-    await user.click(screen.getByRole('button', { name: 'settings.mcp.add_server' }));
+    await user.click(screen.getByRole('button', { name: 'settings.mcp.add_title' }));
 
     const form = await screen.findByRole('dialog', { name: 'settings.mcp.add_title' });
     expect(within(form).getByLabelText('settings.mcp.field_name')).toHaveValue('');

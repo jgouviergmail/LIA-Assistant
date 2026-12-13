@@ -587,6 +587,16 @@ class MessagesState(TypedDict):
     # text, written_at, anchor_id, passes_before) — shown per call after their
     # anchor, never written to `messages`, folded into the question at the exit.
     react_turn_notes: list[dict[str, Any]]
+    # ADR-059 (k): the call that asked the person and goes on once they answered —
+    # {"call": {id, name, args}, "record": CallResume state}. It stays, settled, until
+    # the turn ends: no other journey of its scope opens once the person answered.
+    react_asking_call: dict[str, Any] | None
+    # ADR-288 amendment 2026-12-12: the drafts of one model message handed to the
+    # confirmation sequence — {"drafted", "calls", "resumed", "report", "tells"}
+    # (``nodes/react_message_handoff.MessageHandoff``). A message that carried other
+    # calls, or a turn whose request asks to be told something, comes back to the
+    # tools node once the person answered.
+    react_message_handoff: dict[str, Any] | None
 
 
 class AgentMessagesState(TypedDict):

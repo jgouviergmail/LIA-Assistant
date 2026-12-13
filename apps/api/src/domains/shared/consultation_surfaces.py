@@ -365,16 +365,17 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "calendar": "event",
         },
     ),
-    # Nobody asked, and nobody was watching: the sweep reads the calendar on
-    # LIA's own schedule to find out whether a meeting just ended. The section
-    # name is the KIND of moment, so a kind added later declares its own read
-    # rather than borrowing this one's.
+    # Nobody asked, and nobody was watching: the sweep reads the calendars on
+    # LIA's own schedule, to find a meeting that ended, an invitation still
+    # unanswered, a first day back. Every kind shares ONE read per pass
+    # (``moments/detection.py``), so the section names that read, filed once:
+    # three rows for one read would be a count that lies (2026-12-12).
     "moment": ConsultationSurface(
         key="moment",
         prefix="moment:",
         source="proactive",
         domains={
-            "event_followup": "event",
+            "calendar": "event",
         },
     ),
     # A meeting the person RECORDED is matched to their calendar — the event
@@ -545,12 +546,15 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "perplexity": "perplexity",
             # The instance's web search, for a person with no Brave key (lot 18).
             "searxng": "web_search",
-            "wikipedia": "wikipedia",
             # The in-meeting guard reads the calendar before the sweep speaks
             # (A11, 2026-09-11) — a live read, filed like the heartbeat's.
             "calendar": "event",
-            # A reflection re-reads the person's OWN declared interests, which
-            # is the one source here that is theirs.
+            # The writer opens from the conversation's last exchanges (ADR-407):
+            # filed like the owner call's, by the door every opening notification
+            # shares (``shared/conversation_opening.read_opening_exchanges``).
+            "recent_exchanges": "automation",
+            # Filed before ADR-407, by sources it removed: kept to name those rows.
+            "wikipedia": "wikipedia",
             "llm_reflection": "interest",
         },
     ),
@@ -598,6 +602,11 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             # the only one that leaves the deployment to a paid provider.
             "departure": "route",
             "memories": "context",
+            # A notification that is not urgent opens from the conversation it lands
+            # in (owner decision 2026-12-08): its last exchanges, read once the message
+            # is about to be written and filed by the door the interest notification
+            # shares (``shared/conversation_opening.read_opening_exchanges``).
+            "recent_exchanges": "automation",
         },
     ),
 }

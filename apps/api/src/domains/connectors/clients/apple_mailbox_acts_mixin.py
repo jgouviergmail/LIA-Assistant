@@ -66,7 +66,9 @@ from src.domains.connectors.clients.mail_moves import (
     MailPlaceRole,
     Moved,
     UnreadCounts,
+    UnreadScope,
     in_selection_order,
+    known_figures,
     moved_result,
 )
 from src.domains.connectors.clients.mail_read_state import (
@@ -131,7 +133,9 @@ class _AppleActsHost(Protocol):
 
     async def _empty_trash_impl(self, limit: int) -> dict[str, Any]: ...
 
-    async def _unread_counts_impl(self, folders_max: int) -> UnreadCounts: ...
+    async def _unread_counts_impl(
+        self, folders_max: int, only: UnreadScope | None
+    ) -> UnreadCounts: ...
 
     async def _find_by_message_id_impl(self, plain: str) -> str | None: ...
 
@@ -196,17 +200,20 @@ class AppleMailboxActsMixin:
             "empty_trash", self._empty_trash_impl, limit, max_retries=0
         )
 
-    async def unread_counts(self: _AppleActsHost, folders_max: int) -> UnreadCounts:
+    async def unread_counts(
+        self: _AppleActsHost, folders_max: int, only: UnreadScope | None = None
+    ) -> UnreadCounts:
         """What the inbox, the spam and the person's folders leave unread, in one session.
 
         Args:
             folders_max: The folders of the person's own read at most.
+            only: The roles and folders to read, and nothing else; None reads them all.
 
         Returns:
             The figures, ``complete`` False when a folder was left out.
         """
         return await self._execute_with_retry(
-            "unread_counts", self._unread_counts_impl, folders_max
+            "unread_counts", self._unread_counts_impl, folders_max, only
         )
 
     async def find_by_message_id(self: _AppleActsHost, rfc_message_id: str) -> str | None:
@@ -402,25 +409,40 @@ class AppleMailboxActsMixin:
         logger.info("apple_trash_emptied", user_id=str(self.user_id), deleted=result["deleted"])
         return result
 
-    async def _unread_counts_impl(self: _AppleActsHost, folders_max: int) -> UnreadCounts:
+    async def _unread_counts_impl(
+        self: _AppleActsHost, folders_max: int, only: UnreadScope | None
+    ) -> UnreadCounts:
         def count(mailbox: MailBox) -> UnreadCounts:
-            listed = [
-                info
-                for info in mailbox.folder.list()
-                if _NOT_SELECTABLE not in {flag.casefold() for flag in info.flags}
-            ]
-            own = [info.name for info in listed if info.name not in ROLE_FOLDER_NAMES]
-            read = own[:folders_max]
-            roles = {"inbox": _unseen(mailbox, INBOX), "spam": _junk_unseen(mailbox)}
+            read, wanted, roles = _counted(_own_folder_names(mailbox), folders_max, only)
             folders = {name: _unseen(mailbox, name) for name in read}
             return UnreadCounts(
-                roles={role: unseen for role, unseen in roles.items() if unseen is not None},
-                folders={name: unseen for name, unseen in folders.items() if unseen is not None},
-                complete=len(read) == len(own) and None not in folders.values(),
+                roles=known_figures({role: _ROLE_READERS[role](mailbox) for role in roles}),
+                folders=known_figures(folders),
+                complete=len(read) == wanted and None not in folders.values(),
             )
 
         counted: UnreadCounts = await self._in_session(count)
         return counted
+
+
+def _own_folder_names(mailbox: MailBox) -> list[str]:
+    """The person's own folders a mailbox lists: selectable, none of the roles'."""
+    return [
+        info.name
+        for info in mailbox.folder.list()
+        if _NOT_SELECTABLE not in {flag.casefold() for flag in info.flags}
+        and info.name not in ROLE_FOLDER_NAMES
+    ]
+
+
+def _counted(
+    own: Sequence[str], folders_max: int, only: UnreadScope | None
+) -> tuple[list[str], int, list[str]]:
+    """What one read of the figures reads: the folders, how many it should, the roles."""
+    if only is None:
+        return list(own[:folders_max]), len(own), list(_ROLE_READERS)
+    read = [name for name in own if name in only.folders]
+    return read, len(only.folders), [role for role in _ROLE_READERS if role in only.roles]
 
 
 def _first_carrying(mailbox: MailBox, plain: str, principal: str) -> str | None:
@@ -593,6 +615,13 @@ def _junk_unseen(mailbox: MailBox) -> int | None:
         return _unseen(mailbox, special_folder(mailbox, JUNK_ROLE))
     except MailboxFolderUnavailableError:
         return None
+
+
+#: How each counted role's figure is read.
+_ROLE_READERS: Final[dict[str, Callable[[MailBox], int | None]]] = {
+    "inbox": lambda mailbox: _unseen(mailbox, INBOX),
+    "spam": _junk_unseen,
+}
 
 
 __all__ = ["AppleMailboxActsMixin"]

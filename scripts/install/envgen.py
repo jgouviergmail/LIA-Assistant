@@ -65,6 +65,8 @@ ANSWER_DERIVED_KEYS: frozenset[str] = frozenset(
         "MEDIA_AI_ENABLED",
         "NEWS_ENABLED",
         "NEWS_AI_ENABLED",
+        "COMPOSIO_ENABLED",
+        "EXTERNAL_ACCESS_ENABLED",
         "GRAFANA_ADMIN_USER",
         "GRAFANA_ADMIN_PASSWORD",
         "OBSERVABILITY_HOST",
@@ -359,6 +361,12 @@ def derive_environment(
         # under the daily News allowance; no Compose service and no instance key.
         "NEWS_ENABLED": "true" if public.news else "false",
         "NEWS_AI_ENABLED": "true" if public.news else "false",
+        # Composio (ADR-413): the « MCP Composio » connector and its catalogue; each
+        # person brings their own Composio key, nothing is provisioned here.
+        "COMPOSIO_ENABLED": "true" if public.composio else "false",
+        # External access (ADR-420): mounts the plain-text REST routes; the operator's
+        # capability switch and each person's own switch still open the door.
+        "EXTERNAL_ACCESS_ENABLED": "true" if public.external_access else "false",
         "AVATAR_MINTS_PER_HOUR": "6",
         "AVATAR_SESSION_LENGTH_SECONDS": "3600",
         "AVATAR_IDLE_SECONDS": "3600",

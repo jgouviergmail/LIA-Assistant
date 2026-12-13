@@ -7,16 +7,18 @@ and stamped on the audit row as ``trigger = "moment"``.
 
 The bypass is the part worth pinning, and it is narrow on purpose.
 
-``check_eligibility`` applies the rhythm deferral (ADR-214 §11.2) and — from lot
-3 — the in-meeting guard. Both DEFER: they answer « not now, later today ». For
-a tick that is right, because a tick comes back. For a moment it is fatal: a
-moment carries a short validity window, so deferring it by two hours expires it
-unserved. A tick deferred returns; a moment deferred dies.
+``check_eligibility`` applies the rhythm deferral (ADR-214 §11.2) and the
+in-meeting guard. The rhythm answers « later today, inside a learned window »,
+hours away: an instant does not wait that long, so a moment skips it. The
+in-meeting guard answers « once this meeting is over »: a moment stands aside
+for it like a wake does, because the sweep hands a moment refused by a gate
+that passes back to ``pending`` instead of consuming it (ADR-281 amendment
+2026-12-08) — it is asked again five minutes later, while it is still worth
+something.
 
-So a moment answers on the account's flag alone — and nothing else is bypassed.
-The window, the daily quota, the global cooldown, the cross-type cooldown and
-the activity cooldown all live in ``EligibilityChecker``, which the sweep runs
-in full. A moment changes WHEN a decision is taken, never how many may fire.
+Nothing else is bypassed. The window and the three cooldowns live in
+``EligibilityChecker``, which the sweep runs in full. A moment changes WHEN a
+decision is taken, never how many may fire.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ def _moment(**overrides: object) -> ServedMoment:
         "kind": "event_followup",
         "headline": "A meeting on their calendar has just ended.",
         "lines": ('Meeting: "Point budget"', "Ended at: 15:00 (their local time)"),
+        "guidance": "Ask ONE open question about it.",
     }
     fields.update(overrides)
     return ServedMoment(**fields)  # type: ignore[arg-type]
@@ -50,12 +53,12 @@ def _moment(**overrides: object) -> ServedMoment:
 
 class TestWhatAMomentBypasses:
     async def test_a_moment_is_never_deferred_by_the_rhythm(self) -> None:
-        """Deferring a moment expires it: it would never be served at all."""
+        """The rhythm answers « hours from now »: an instant does not wait that long."""
         task = HeartbeatProactiveTask(moment=_moment())
 
         with (
             patch(_DEFER, new=AsyncMock(return_value=True)) as defer,
-            patch(_BUSY, new=AsyncMock(return_value=AgendaVerdict(busy=True))) as busy,
+            patch(_BUSY, new=AsyncMock(return_value=AgendaVerdict(busy=False))),
         ):
             eligible = await task.check_eligibility(
                 uuid4(), {"heartbeat_enabled": True}, None  # type: ignore[arg-type]
@@ -63,9 +66,21 @@ class TestWhatAMomentBypasses:
 
         assert eligible is True
         defer.assert_not_awaited()
-        # The in-meeting guard defers too, so it is bypassed for the same
-        # reason: a debrief speaks exactly when a meeting has just ended.
-        busy.assert_not_awaited()
+
+    async def test_a_moment_stands_aside_for_a_meeting_in_progress(self) -> None:
+        """Held an hour by a cooldown, it would otherwise ask in the middle of
+        an unrelated meeting; the sweep hands it back, so waiting costs nothing."""
+        task = HeartbeatProactiveTask(moment=_moment())
+
+        with (
+            patch(_DEFER, new=AsyncMock(return_value=False)),
+            patch(_BUSY, new=AsyncMock(return_value=AgendaVerdict(busy=True))),
+        ):
+            eligible = await task.check_eligibility(
+                uuid4(), {"heartbeat_enabled": True}, None  # type: ignore[arg-type]
+            )
+
+        assert eligible is False
 
     async def test_a_tick_is_still_deferred_by_the_rhythm(self) -> None:
         """The bypass is the moment's, not everyone's."""

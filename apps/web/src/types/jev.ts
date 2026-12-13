@@ -15,15 +15,19 @@ export type JevUsage =
   | 'email_classification'
   | 'event_classification'
   | 'execution_mode'
-  | 'news_categories';
+  | 'news_categories'
+  | 'memory_pin';
 export type JevReadiness =
   | 'ready'
   | 'missing_key'
   | 'unavailable_model'
   | 'missing_price'
   | 'unavailable';
-/** What a gate's score is (ADR-374): a confidence, a bounded concentration, a Noul margin. */
-export type JevGateKind = 'choice_confidence' | 'choice_concentration' | 'margin';
+/**
+ * What a gate's score is (ADR-374): a confidence, a bounded concentration, a Noul margin,
+ * or a Noul probability the condition holds from (ADR-415: both sides of it decide).
+ */
+export type JevGateKind = 'choice_confidence' | 'choice_concentration' | 'margin' | 'probability';
 /** Each answer alone, or every answer of one call. */
 export type JevGateScope = 'each' | 'all';
 /** One threshold of a usage, its published bounds and the value the next call uses. */
@@ -68,7 +72,7 @@ export interface JevGateStatistics {
   kind: JevGateKind;
   /** The threshold the next operation decides with. */
   threshold: number;
-  /** A confidence concludes from bucket threshold × 100 up, a margin up to it. */
+  /** A confidence or a probability concludes from bucket threshold × 100 up, a margin up to it. */
   buckets: number[];
 }
 /** An observer's verdicts beside what its extractor proposed, for one bucket. */

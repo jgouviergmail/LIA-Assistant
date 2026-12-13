@@ -27,6 +27,7 @@ import { describe, it, expect } from 'vitest';
 import {
   answerGradeTone,
   callOutcomeTone,
+  commandOutcomeTone,
   correctionTrendTone,
   debriefVerdictTone,
   focusPhaseTone,
@@ -177,6 +178,37 @@ describe('lifecycleTone', () => {
     // Set aside or lapsed: inactive, never an alarm.
     expect(lifecycleTone('dismissed')).toBe('secondary');
     expect(lifecycleTone('expired')).toBe('secondary');
+  });
+
+  it('carries the five states of an operations run (ADR-408)', () => {
+    // Recorded, not yet confirmed by its host: in flight, like « running » —
+    // the fallback would have drawn a live run in the grey of the inactive.
+    expect(lifecycleTone('starting')).toBe('info');
+    expect(lifecycleTone('running')).toBe('info');
+    expect(lifecycleTone('succeeded')).toBe('success');
+    expect(lifecycleTone('failed')).toBe('destructive');
+    // No result nobody will ever read: the record is incomplete, nothing is broken.
+    expect(lifecycleTone('lost')).toBe('warning');
+  });
+});
+
+describe('commandOutcomeTone', () => {
+  it('says a refused command as what needs the person, never as an incident nor as inert', () => {
+    expect(commandOutcomeTone('ran')).toBe('success');
+    expect(commandOutcomeTone('failed')).toBe('destructive');
+    // Nothing is broken, and it is not idle either: the rules held it back and the
+    // person may have to decide (grey is reserved for what is inactive).
+    expect(commandOutcomeTone('refused')).toBe('warning');
+    // It never started: inert.
+    expect(commandOutcomeTone('never')).toBe('secondary');
+  });
+
+  it('asks for a look at a command a cut run could not account for', () => {
+    expect(commandOutcomeTone('unknown')).toBe('warning');
+  });
+
+  it('keeps an outcome this build does not know neutral', () => {
+    expect(commandOutcomeTone('a-newer-outcome')).toBe('secondary');
   });
 
   it('gives the seven workboard columns a tone, and never grey to a live one', () => {

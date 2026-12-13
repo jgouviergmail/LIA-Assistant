@@ -80,6 +80,12 @@
       "stack": ["Telegram", "python-telegram-bot"],
       "src": "af11d59eaa52"
     },
+    "t.external_access": {
+      "name": "Externer Zugriff",
+      "role": "Die persönlichen Schlüssel der Geräte und die Klartext-Tür, die sie öffnen: Erstellung, Rotation, Stufe und die Option „knappe Antworten“, Widerruf; nur der SHA-256-Hashwert eines Geheimnisses wird gespeichert, und ein Schlüssel kann nur auf einen Zugang seines eigenen Kontos verweisen (zusammengesetzter Fremdschlüssel).",
+      "stack": ["FastAPI", "PostgreSQL", "SHA-256"],
+      "src": "aeb3bd366b43"
+    },
     "t.edge": {
       "name": "Tunnel, CSP und Rate-Limit",
       "role": "Den Dienst ohne eingehenden Port erreichbar machen, festlegen, was der Browser laden darf, die Rate pro Aufrufer begrenzen und die Adresse des Aufrufers an einer einzigen Stelle lesen.",
@@ -310,6 +316,17 @@
       "role": "Einen Browser oder ein Telefon erreichen, mit oder ohne Google-Dienste; unter iOS transportiert ein Relais nur eine opake Kennung und einen inhaltslosen Satz.",
       "stack": ["Firebase Cloud Messaging", "iOS-Weckrelais", "Web Push", "ntfy"],
       "src": "8dab9d58d4e3"
+    },
+    "t.operations": {
+      "name": "Betrieb auf dem Host",
+      "role": "Die Claude-CLI läuft auf dem Host unter einem Kit, das LIA liefert und das root gehört: ein erzwungener SSH-Befehl als einziger Zugang, ein Hook, der die harte Liste ablehnt und nur den genauen Text der genehmigten Befehle durchlässt. Jede Ausführung ist eine dauerhafte Zeile, geschlossen anhand des Urteils des Hosts durch den Worker, der sie verfolgt, oder durch den Durchlauf des Leaders, und ihr Ergebnis wird genau einmal mitgeteilt.",
+      "stack": [
+        "Host-Kit in Python, nur Standardbibliothek",
+        "SSH mit erzwungenem Befehl, angehefteter Host-Schlüssel",
+        "Dauerhafte Ausführungen, von PostgreSQL bezeugter Anspruch",
+        "Claude Code CLI"
+      ],
+      "src": "522149ab6bf0"
     },
     "t.scheduler": {
       "name": "Scheduler mit einem Leader",

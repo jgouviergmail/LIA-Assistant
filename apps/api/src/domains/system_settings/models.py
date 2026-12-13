@@ -72,6 +72,7 @@ class SystemSettingKey(str, enum.Enum):
     CAPABILITY_BROWSER_ENABLED = "capability_browser_enabled"
     CAPABILITY_SKILLS_ENABLED = "capability_skills_enabled"
     CAPABILITY_MCP_ENABLED = "capability_mcp_enabled"
+    CAPABILITY_COMPOSIO_ENABLED = "capability_composio_enabled"
     CAPABILITY_TELEPHONY_ENABLED = "capability_telephony_enabled"
     CAPABILITY_MEETINGS_ENABLED = "capability_meetings_enabled"
     CAPABILITY_SMS_ENABLED = "capability_sms_enabled"
@@ -88,6 +89,7 @@ class SystemSettingKey(str, enum.Enum):
     CAPABILITY_PSYCHE_ENABLED = "capability_psyche_enabled"
     CAPABILITY_CHANNELS_ENABLED = "capability_channels_enabled"
     CAPABILITY_NTFY_ENABLED = "capability_ntfy_enabled"
+    CAPABILITY_EXTERNAL_ACCESS_ENABLED = "capability_external_access_enabled"
     CAPABILITY_OPEN_LOOPS_ENABLED = "capability_open_loops_enabled"
     CAPABILITY_MEMORY_ENABLED = "capability_memory_enabled"
     CAPABILITY_INTERESTS_ENABLED = "capability_interests_enabled"
@@ -150,6 +152,7 @@ class SystemSettingKey(str, enum.Enum):
     JEV_EVENT_CLASSIFICATION_ENABLED = "jev_event_classification_enabled"
     JEV_EXECUTION_MODE_ENABLED = "jev_execution_mode_enabled"
     JEV_NEWS_CATEGORIES_ENABLED = "jev_news_categories_enabled"
+    JEV_MEMORY_PIN_ENABLED = "jev_memory_pin_enabled"
     # ADR-374: each deciding usage's thresholds, a JSON object of gate key → value;
     # absent or unusable values read as the declared defaults (jev_gates.py).
     JEV_MEETING_TEMPLATE_THRESHOLDS = "jev_meeting_template_thresholds"
@@ -164,6 +167,7 @@ class SystemSettingKey(str, enum.Enum):
     JEV_EVENT_CLASSIFICATION_THRESHOLDS = "jev_event_classification_thresholds"
     JEV_EXECUTION_MODE_THRESHOLDS = "jev_execution_mode_thresholds"
     JEV_NEWS_CATEGORIES_THRESHOLDS = "jev_news_categories_thresholds"
+    JEV_MEMORY_PIN_THRESHOLDS = "jev_memory_pin_thresholds"
 
     # Future settings can be added here:
     # MAINTENANCE_MODE = "maintenance_mode"

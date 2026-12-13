@@ -307,6 +307,10 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         "GET /api/v1/mcp/servers/{server_id}/behavior",
         "POST /api/v1/mcp/servers/{server_id}/behavior/preview",
         "POST /api/v1/mcp/servers/{server_id}/generate-description",
+        # ADR-413 lot I2: the product icon of the visitor's OWN server (ownership-checked),
+        # read through the public fetcher (validated, pinned, ADR-326) — reviewed, the
+        # same outbound exposure as its connection test below.
+        "POST /api/v1/mcp/servers/{server_id}/icon",
         "POST /api/v1/mcp/servers/{server_id}/oauth/authorize",
         "POST /api/v1/mcp/servers/{server_id}/oauth/disconnect",
         "POST /api/v1/mcp/servers/{server_id}/test",
@@ -314,6 +318,9 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         # Spec 2026-10-30 D6: a tool's choice on the visitor's OWN server (ownership-
         # checked) — reviewed, same exposure as the server's own PATCH above.
         "PUT /api/v1/mcp/servers/{server_id}/tool-confirmations",
+        # ADR-413 lot A: a tool switched off on the visitor's OWN server (ownership-
+        # checked) — reviewed, same exposure as the tool confirmations above.
+        "PUT /api/v1/mcp/servers/{server_id}/tool-states",
         "DELETE /api/v1/memories",
         "GET /api/v1/memories",
         "POST /api/v1/memories",
@@ -323,17 +330,57 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         # own spend ceilings, and a lower ceiling in the demonstrator's template
         # (MEMORY_IMPORT_MAX_MEMORIES) — reviewed, same exposure as the creation above.
         "POST /api/v1/memories/import",
+        # ADR-415 (2026-12-10): the visitor's OWN lifetimes — their count of days
+        # (held between its bounds), how their directives are read, the facts of their
+        # account that faded, and the restore of one. Every statement is scoped to the
+        # authenticated account; no model is called — reviewed, same exposure as the
+        # list and the pin beside them.
+        "GET /api/v1/memories/forgotten",
+        "GET /api/v1/memories/settings",
+        "PATCH /api/v1/memories/settings",
         "DELETE /api/v1/memories/{memory_id}",
         "GET /api/v1/memories/{memory_id}",
         "PATCH /api/v1/memories/{memory_id}",
         "PATCH /api/v1/memories/{memory_id}/pin",
         "GET /api/v1/memories/{memory_id}/provenance",
+        "POST /api/v1/memories/{memory_id}/restore",
+        # One search over every memory (2026-12-12): the visitor's OWN directives, facts,
+        # exchanges and journal, read by the words they typed. Every statement is scoped
+        # to the authenticated account, its pages bounded, no model and no vector called
+        # — reviewed, same exposure as the list and the exchange history's search.
+        "GET /api/v1/memories/search",
+        "GET /api/v1/memories/search/exchanges",
+        "GET /api/v1/memories/search/journal",
+        "GET /api/v1/memories/search/{part}",
+        # ADR-416 (2026-12-10): the visitor's OWN exchange history — whether what is
+        # said in their discussions is kept, their count of days (held between its
+        # bounds), the exact size of what is kept, and its erasure. Every statement is
+        # scoped to the authenticated account; no model is called — reviewed, same
+        # exposure as the memory lifetimes beside them on the same screen.
+        "DELETE /api/v1/exchange-history",
+        "GET /api/v1/exchange-history/settings",
+        "PATCH /api/v1/exchange-history/settings",
+        # ADR-416 amendment (2026-12-10): the list the memory screen shows of that
+        # history, and one of its exchanges read whole. Both read the authenticated
+        # account's own rows alone (another account's exchange answers as an unknown
+        # one), a page is bounded in rows and in characters, no model is called —
+        # reviewed.
+        "GET /api/v1/exchange-history",
+        "GET /api/v1/exchange-history/{exchange_id}",
         "POST /api/v1/notifications/admin/broadcast",
         # ADR-312: the history under the send form, superuser-only like its sibling.
         "GET /api/v1/notifications/admin/broadcasts",
         "GET /api/v1/notifications/broadcasts/unread",
         "POST /api/v1/notifications/broadcasts/{broadcast_id}/read",
         "GET /api/v1/notifications/hub-counts",
+        # Decided 2026-12-07 (ADR-406): the visitor's own unread banner and per-event
+        # grid. Each demands a session and touches only the visitor's rows (pointers to
+        # their own messages, their own switches): no spend, no outside call.
+        "GET /api/v1/notifications/notices",
+        "POST /api/v1/notifications/notices/dismiss",
+        "DELETE /api/v1/notifications/notices/{notice_id}",
+        "GET /api/v1/notifications/preferences",
+        "PATCH /api/v1/notifications/preferences",
         # Decided 2026-08-24 (ADR-246): a demonstrator visitor running a
         # native shell needs it, it demands a session, and it answers only
         # values every published Android build already ships in its APK.
@@ -357,6 +404,20 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         "POST /api/v1/personalities/admin/{personality_id}/translations",
         "GET /api/v1/personalities/current",
         "PATCH /api/v1/personalities/current",
+        # The visitor's permissions (ADR-418): user-scoped like the register
+        # below. The demonstrator switches them off (ACT_AUTHORIZATIONS_ENABLED
+        # =false), so the page says so, a typed grant is refused, and every card
+        # still asks — the screen is shown as the product draws it.
+        "DELETE /api/v1/act-authorizations/{grant_id}",
+        "GET /api/v1/act-authorizations",
+        "POST /api/v1/act-authorizations",
+        # The visitor's vault (ADR-419): user-scoped like the permissions above. The
+        # demonstrator switches it off (VAULT_ENABLED=false): the page says so, a typed
+        # login is refused, and no visitor's password is ever kept there.
+        "GET /api/v1/vault/logins",
+        "POST /api/v1/vault/logins",
+        "DELETE /api/v1/vault/logins/{login_id}",
+        "PATCH /api/v1/vault/logins/{login_id}",
         # The action register (ADR-263): a visitor's own record of what the
         # assistant did for them, on their own demo account. Same class as
         # memories and journals — read-only, user-scoped, and the settings page
@@ -397,9 +458,10 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         "POST /api/v1/relations/merges",
         "DELETE /api/v1/relations/merges/{name}",
         "GET /api/v1/relations/overview-scope",
-        # The contact's photo (2026-12-05): read through the account's own contacts
-        # connector, which the demonstrator never links, so a visitor's answer is a 404.
-        "GET /api/v1/relations/photo",
+        # The contact's face, its photo and job line (2026-12-05, 2026-12-11): read through
+        # the account's own contacts connector, which the demonstrator never links, so a
+        # visitor's answer is an empty face.
+        "GET /api/v1/relations/face",
         "PUT /api/v1/relations/overview-scope",
         "GET /api/v1/relations/{name}",
         "GET /api/v1/relations/{name}/context",

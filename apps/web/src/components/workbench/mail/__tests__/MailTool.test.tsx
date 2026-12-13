@@ -123,6 +123,7 @@ function rail(
         bounds: ready
           ? {
               search_max_chars: 500,
+              counts_folders_max: 40,
               assist_text_max_chars: 8000,
               assist_instruction_max_chars: 500,
               recipients_max: 100,
@@ -590,15 +591,17 @@ describe('MailTool — the conversation of a message', () => {
     api.get.mock.calls.filter(([path]) => path === '/workbench/mail/conversation');
   const opener = () => screen.findByRole('button', { name: 'workbench.mail.conversation_count' });
 
-  it('is read once the message landed, from that message', async () => {
+  it('is read once the message landed, from that message, by the thread it names', async () => {
+    // The thread travels: the provider is not asked the message again to learn it (ADR-414).
     nav.search = 'id=m1';
+    messages = { ...messages, m1: message('m1', { thread_id: 'thread-of-m1' }) };
     conversation = { items: [row('m0'), row('m1')], truncated: false };
 
     screenOf();
 
     await opener();
     expect(reads()).toHaveLength(1);
-    expect(reads()[0][1]).toMatchObject({ params: { id: 'm1' } });
+    expect(reads()[0][1]).toMatchObject({ params: { id: 'm1', thread_id: 'thread-of-m1' } });
   });
 
   it('opens another of its messages in the place of this one', async () => {
@@ -1265,6 +1268,40 @@ describe('MailTool — after a message goes to the trash', () => {
     await waitFor(() =>
       expect(nav.replace).toHaveBeenCalledWith('/en/dashboard/tools/mail', { scroll: false })
     );
+  });
+
+  /** The figures each read of the counts named; undefined for a read of every figure. */
+  function countReads(): (string[] | undefined)[] {
+    return api.get.mock.calls
+      .filter(([path]) => path === '/workbench/mail/counts')
+      .map(
+        ([, options]) => (options as { params?: { folder?: string[] } } | undefined)?.params?.folder
+      );
+  }
+
+  it('reads again the figures the trash may have moved, never the whole pane', async () => {
+    // Prod 2026-12-09: Gmail counts one label per call; every act read ~43 again, and the
+    // account's provider budget made the next deletion wait for seconds.
+    unread = {
+      counts: { 'system:inbox': 3, 'system:spam': 0, Label_1: 2, Label_2: 1 },
+      truncated: false,
+    };
+    page = {
+      items: [row('m1', { label_ids: ['Label_1'] }), row('m2'), row('m3')],
+      next_page_token: null,
+      skipped: 0,
+    };
+    nav.search = 'id=m1';
+    api.post.mockResolvedValue(MOVED);
+    const { user } = screenOf();
+    const reader = await screen.findByRole('article');
+    await waitFor(() => expect(countReads()).toEqual([undefined]));
+
+    await user.click(await within(reader).findByRole('button', { name: /workbench\.mail\.trash/ }));
+
+    await waitFor(() => expect(countReads()).toHaveLength(2));
+    // The inbox and the spam too: on Gmail a row names its own labels, never those two.
+    expect([...(countReads()[1] ?? [])].sort()).toEqual(['Label_1', 'system:inbox', 'system:spam']);
   });
 });
 

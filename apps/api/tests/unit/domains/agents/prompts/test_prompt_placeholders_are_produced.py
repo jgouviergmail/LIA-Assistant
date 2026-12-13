@@ -62,6 +62,9 @@ LOADED_INDIRECTLY: dict[str, str] = {}
 #: declared, source-relative, and read by the same AST walk — a wrong path or a
 #: renderer that stopped producing a key fails the build.
 RENDERED_BY: dict[str, tuple[str, ...]] = {
+    # Loaded by ``semantic_validator.validator_lines``; the chained-value verdict
+    # (ADR-335) is rendered by the pre-execution link check it hands them to.
+    "semantic_validator_lines": ("domains/agents/orchestration/plan_link_check.py",),
     # News reads the shared prompt store without importing the agent domain.
     "news_translation_prompt": ("domains/news/translation/planning.py",),
     # The name is a constant of ``briefing/constants.py``; ``briefing/llm.py`` formats.
@@ -129,8 +132,14 @@ RENDERED_BY: dict[str, tuple[str, ...]] = {
     # ONE helper every voice mandate shares (ADR-301, ``personality_block``).
     "telephony_self_call_lines": ("domains/voice_sessions/mandate.py",),
     # Loaded once by ``mail_analysis/mail_block.lines``; the brief's context sections and its
-    # appointment line are rendered by ``brief_block``.
-    "mail_analysis_lines": ("domains/mail_analysis/brief_block.py",),
+    # appointment line are rendered by ``brief_block``, the cut of the person's labels by ``sort``.
+    "mail_analysis_lines": (
+        "domains/mail_analysis/brief_block.py",
+        "domains/mail_analysis/sort.py",
+    ),
+    # Loaded once by ``heartbeat/prompt_lines.heartbeat_lines``; the context projection
+    # renders the person's window and the pause's bounds into its lines.
+    "heartbeat_prompt_lines": ("domains/heartbeat/context_prompt.py",),
 }
 
 #: Files whose ``{{x}}`` is NOT a ``str.format`` escape but a third party's own

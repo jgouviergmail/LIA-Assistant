@@ -9,6 +9,7 @@ import { CHANNEL_KEYS, restChannelValues, type ChannelKey } from '../rig/channel
 import { activeFrameSubscribers } from '../rig/scheduler';
 import { installSpiritBrowser } from '@/components/spirit/__tests__/browser';
 import { SCARF_WRAP_SEGMENTS } from '../volume/scarf-wrap';
+import { CROWN_WRAP_SEGMENTS } from '../volume/crown-wrap';
 
 /** The sheet as a browser reads it: comments out, one entry per rule. Read from
  * disk on purpose: a `?raw` CSS import comes back empty under vitest. */
@@ -39,28 +40,43 @@ afterEach(() => {
 });
 
 describe('offline weather decorations', () => {
-  it('provides ten decorative material slots without eager image or inline background requests', () => {
+  it('provides nine decorative material slots without eager image or inline background requests', () => {
     const { container } = render(<AmbientAccessories />);
-    for (const weather of [
-      'rain',
-      'storm',
-      'cold',
-      'freezing',
-      'snow',
-      'hot',
-      'heat',
-      'fog',
-      'wind',
-      'night',
-    ]) {
+    // The night's moon is the sky's, not the head's (2026-12-13).
+    expect(container.querySelector('.lia-ambient-weather--night')).toBeNull();
+    for (const weather of ['rain', 'storm', 'cold', 'snow', 'hot', 'heat', 'fog', 'wind']) {
       const slot = container.querySelector(`.lia-ambient-weather--${weather}`);
       expect(slot).toHaveAttribute('aria-hidden', 'true');
       expect(slot?.querySelectorAll('.lia-ambient-prop')).toHaveLength(weather === 'snow' ? 7 : 1);
       expect(slot?.querySelector('.lia-ambient-prop')).not.toHaveAttribute('style');
     }
+    // The freezing cold wears the crown around the head: two halves of facets.
+    const crown = container.querySelectorAll('.lia-ambient-weather--freezing.lia-crown-wrap');
+    expect(crown).toHaveLength(2);
+    for (const half of crown) expect(half).toHaveAttribute('aria-hidden', 'true');
+    // A facet carries its geometry inline; its picture is the sheet's alone.
+    for (const styled of container.querySelectorAll('[style]'))
+      expect(styled.getAttribute('style')).not.toMatch(/url\(|background-image/);
     expect(container.querySelectorAll('img, canvas')).toHaveLength(0);
     expect(container.textContent).toBe('');
     expect(activeFrameSubscribers()).toBe(0);
+  });
+
+  it('wears the frost crown around the head: the rear half first, the ring cut in halves', () => {
+    const { container } = render(<AmbientAccessories />);
+    const [back, front, ...rest] = container.querySelectorAll('.lia-crown-wrap');
+    expect(rest).toHaveLength(0);
+    expect(back).toHaveClass('lia-crown-wrap--back');
+    expect(front).toHaveClass('lia-crown-wrap--front');
+    // The two sides of the ring are facet edges: neither half shares a facet.
+    expect(back.querySelectorAll('.lia-crown-wrap-facet')).toHaveLength(CROWN_WRAP_SEGMENTS / 2);
+    expect(front.querySelectorAll('.lia-crown-wrap-facet')).toHaveLength(CROWN_WRAP_SEGMENTS / 2);
+    for (const facet of container.querySelectorAll<HTMLElement>('.lia-crown-wrap-facet')) {
+      expect(facet.style.getPropertyValue('--wrap-facet-transform')).toMatch(/^translate3d\(/);
+      expect(facet.children).toHaveLength(0);
+    }
+    // The breath stays at the mouth, switched by the same announcement.
+    expect(container.querySelectorAll('.lia-ambient-weather--freezing')).toHaveLength(3);
   });
 
   it('lets the weather happen around the face: drops, falling snow, a gust, a breath', () => {
@@ -77,8 +93,12 @@ describe('offline weather decorations', () => {
     expect(wind?.querySelectorAll('.lia-ambient-prop.lia-ambient-gust-leaf')).toHaveLength(1);
     const breath = container.querySelector('.lia-ambient-weather--freezing.lia-ambient-breath');
     expect(breath?.querySelectorAll('.lia-ambient-breath-puff')).toHaveLength(1);
-    // Every particle is placed and timed by the sheet, never by an inline style.
-    expect(container.querySelectorAll('[style]')).toHaveLength(1);
+    // Every particle is placed and timed by the sheet, never by an inline style:
+    // the only geometry written inline is a garment's (the scarf, the crown's facets).
+    const styled = [...container.querySelectorAll('[style]')];
+    expect(styled.filter(element => !element.matches('.lia-crown-wrap-facet'))).toEqual([
+      container.querySelector('.lia-ambient-weather--cold'),
+    ]);
     expect(container.querySelectorAll('img, canvas, svg')).toHaveLength(0);
     expect(activeFrameSubscribers()).toBe(0);
   });
@@ -97,17 +117,23 @@ describe('offline weather decorations', () => {
     }
   });
 
-  it('brings the sky of an ordinary day on three boxes: the sun, its turning rays, a passing cloud', () => {
+  it('brings the sky on four boxes: the night moon first, then the sun, its turning rays, a passing cloud', () => {
     // The sky is there most days, and every box under the face is restyled on
-    // each frame the rig writes: the sun paints its glow and core itself.
+    // each frame the rig writes: the sun paints its glow and core itself, the
+    // night's slot its moon, so the moon is one box with nothing inside.
     const { container } = render(<SkyAccessories />);
-    const sun = container.querySelector('.lia-ambient-weather--sun');
+    const [night, sun, ...rest] = container.children;
+    expect(rest).toHaveLength(0);
+    expect(night).toHaveClass('lia-ambient-weather', 'lia-ambient-weather--night');
+    expect(night).toHaveAttribute('aria-hidden', 'true');
+    expect(night.children).toHaveLength(0);
+    expect(sun).toHaveClass('lia-ambient-weather--sun');
     expect(sun).toHaveAttribute('aria-hidden', 'true');
-    expect(sun?.querySelectorAll('.lia-sky-rays')).toHaveLength(1);
-    const cloud = sun?.querySelector('.lia-ambient-weather--cloud');
+    expect(sun.querySelectorAll('.lia-sky-rays')).toHaveLength(1);
+    const cloud = sun.querySelector('.lia-ambient-weather--cloud');
     expect(cloud).toHaveAttribute('aria-hidden', 'true');
     expect(cloud?.children).toHaveLength(0);
-    expect(container.querySelectorAll('*')).toHaveLength(3);
+    expect(container.querySelectorAll('*')).toHaveLength(4);
     expect(container.querySelectorAll('[style], img, canvas, svg')).toHaveLength(0);
     expect(container.textContent).toBe('');
   });
@@ -144,13 +170,17 @@ describe('offline weather decorations', () => {
     expect(
       slots.map(slot => [...slot.classList].find(name => name.startsWith('lia-ambient-weather--')))
     ).toEqual([
-      // The sky does not ride the head: it stays where the day is.
+      // The sky does not ride the head: it stays where the day, or the night, is.
+      // The moon comes first: everything after it is drawn over it.
+      'lia-ambient-weather--night',
       'lia-ambient-weather--sun',
       'lia-ambient-weather--cloud',
       'lia-ambient-weather--cold',
       'lia-ambient-weather--cold',
       'lia-ambient-weather--rain',
       'lia-ambient-weather--storm',
+      // The crown's rear and front halves, then the breath.
+      'lia-ambient-weather--freezing',
       'lia-ambient-weather--freezing',
       'lia-ambient-weather--freezing',
       'lia-ambient-weather--snow',
@@ -158,7 +188,6 @@ describe('offline weather decorations', () => {
       'lia-ambient-weather--heat',
       'lia-ambient-weather--fog',
       'lia-ambient-weather--wind',
-      'lia-ambient-weather--night',
       // What a scene carries rides the head, so it meets the head (2026-11-13).
       'lia-ambient-weather--drop',
       'lia-ambient-weather--flake',
@@ -174,13 +203,32 @@ describe('offline weather decorations', () => {
       expect(half.querySelectorAll('.lia-scarf-wrap-layer')).toHaveLength(1);
     }
     expect(head?.querySelectorAll('.lia-ambient-weather')).toHaveLength(12);
-    expect(container.querySelector('.lia-ambient-weather--sun')?.parentElement).toBe(
-      container.querySelector('.lia-eyes')
-    );
+    // The crown rides the head it goes around: both halves in it, before the face,
+    // so the face is drawn over the crown as over the head's own picture.
+    const crown = head?.querySelectorAll(':scope > .lia-crown-wrap');
+    expect(crown).toHaveLength(2);
+    const face = head?.querySelector('.lia-eyes-gaze');
+    for (const half of crown ?? [])
+      expect(half.compareDocumentPosition(face!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const root = container.querySelector('.lia-eyes');
+    expect(container.querySelector('.lia-ambient-weather--sun')?.parentElement).toBe(root);
+    // The night's moon stands behind the whole companion: the face's first box,
+    // ahead of the ground shadow and the body in the document, so both are drawn
+    // over it, and out of the head, so it never turns with it.
+    const moon = container.querySelector('.lia-ambient-weather--night');
+    expect(moon?.parentElement).toBe(root);
+    expect(root?.firstElementChild).toBe(moon);
+    expect(head?.querySelector('.lia-ambient-weather--night')).toBeNull();
+    for (const drawnOver of ['.lia-head-shadow', '.lia-body-motion'])
+      expect(
+        moon!.compareDocumentPosition(container.querySelector(drawnOver)!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        drawnOver
+      ).toBeTruthy();
     expect(head?.querySelector('.lia-scarf-wrap')).toBeNull();
     expect(container.querySelectorAll('.lia-scarf-wrap-knot')).toHaveLength(1);
     expect(container.querySelectorAll('.lia-scarf-wrap-tail')).toHaveLength(1);
-    expect(container.querySelectorAll('.lia-ambient-prop')).toHaveLength(15);
+    expect(container.querySelectorAll('.lia-ambient-prop')).toHaveLength(13);
     expect(container.querySelectorAll('img, canvas')).toHaveLength(0);
     expect(activeFrameSubscribers()).toBe(0);
   });
@@ -236,6 +284,13 @@ describe('offline weather decorations', () => {
     // (measured 2026-11-11: 73 elements with a box, 35 without the fallback).
     const drawnByTheCloth = ".lia-eyes[data-volume-scarf-ready='true'] .lia-ambient-weather--cold";
     const rules = styleRules().filter(rule => rule.selectors.includes(drawnByTheCloth));
+    expect(rules.map(rule => rule.display)).toEqual(['none']);
+  });
+
+  it('takes the fallback crown out of the style tree while the native garment draws it', () => {
+    // Its 24 facets would otherwise be restyled on every frame the rig writes.
+    const drawnNatively = ".lia-eyes[data-volume-crown-ready='true'] .lia-crown-wrap";
+    const rules = styleRules().filter(rule => rule.selectors.includes(drawnNatively));
     expect(rules.map(rule => rule.display)).toEqual(['none']);
   });
 });

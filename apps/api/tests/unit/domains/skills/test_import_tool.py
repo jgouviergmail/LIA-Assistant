@@ -211,11 +211,11 @@ class TestImportUserSkillTool:
     async def test_where_no_card_reaches_the_person_nothing_is_proposed(self) -> None:
         """A ticket run's rows stay out of the chat, a channel renders plain text:
         a card queued there would never be seen, and the model would announce it."""
-        from src.domains.agents.api.run_origin import plain_surface_ctx
+        from src.domains.agents.api.run_origin import AnswerSurface, answer_surface_ctx
 
         settings = MagicMock(skills_chat_import_enabled=True)
         propose = AsyncMock()
-        token = plain_surface_ctx.set(True)
+        token = answer_surface_ctx.set(AnswerSurface.TELEGRAM)
         try:
             with (
                 patch("src.core.config.get_settings", return_value=settings),
@@ -225,7 +225,7 @@ class TestImportUserSkillTool:
                     files={"SKILL.md": _VALID_SKILL_MD}, runtime=_runtime()
                 )
         finally:
-            plain_surface_ctx.reset(token)
+            answer_surface_ctx.reset(token)
 
         assert result.success is False
         assert result.error_code == "CONFIGURATION_ERROR"

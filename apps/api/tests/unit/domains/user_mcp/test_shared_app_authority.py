@@ -52,3 +52,34 @@ async def test_widget_proxy_reads_fresh_refusal_before_any_rpc(
             )
     manager.call_tool.assert_not_awaited()
     manager.read_resource.assert_not_awaited()
+
+
+async def test_a_proxied_admin_call_answers_with_the_whole_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The widget's own call gets what the tool's call got: content and ``_meta`` too."""
+    from src.infrastructure.mcp.utils import MCPResultText
+
+    monkeypatch.setattr(admin_router, "require_shared_mcp_access", AsyncMock())
+    manager = MagicMock()
+    manager.discovered_tools = {"shared": []}
+    manager.call_tool = AsyncMock(
+        return_value=MCPResultText(
+            '{"chart": true}',
+            blocks=({"type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png"},),
+            meta={"view": "bars"},
+        )
+    )
+    monkeypatch.setattr(
+        "src.infrastructure.mcp.client_manager.get_mcp_client_manager", lambda: manager
+    )
+    user = User(id=uuid4(), is_active=True, deleted_at=None, admin_mcp_disabled_servers=[])
+
+    response = await admin_router.admin_app_proxy_call_tool(
+        "shared", McpAppCallToolRequest(tool_name="chart", arguments={}), user
+    )
+
+    assert response.success is True
+    assert response.result == '{"chart": true}'
+    assert response.content == [{"type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png"}]
+    assert response.meta == {"view": "bars"}

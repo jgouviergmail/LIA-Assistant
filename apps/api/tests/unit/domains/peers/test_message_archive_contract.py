@@ -28,6 +28,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domains.peers.constants import (
     PEER_MESSAGE_TASK_TYPE,
@@ -70,6 +71,8 @@ async def _capture_archived_metadata(*, task_type: str, metadata: dict[str, Any]
             content: str,
             metadata: dict[str, Any],
             db: Any,
+            *,
+            administration_notice: bool = False,
         ) -> SimpleNamespace:
             captured.update(metadata)
             return SimpleNamespace(id=uuid4())
@@ -84,7 +87,7 @@ async def _capture_archived_metadata(*, task_type: str, metadata: dict[str, Any]
             task_type=task_type,
             target_id=str(uuid4()),
             metadata=metadata,
-            db=AsyncMock(),
+            db=AsyncMock(spec=AsyncSession),
         )
     return captured
 

@@ -21,6 +21,7 @@ $item SYNTAX (CRITICAL — use EXACTLY as written):
 
 PARAMETER BINDING: For each parameter, ask "should this differ per item?"
 YES → "$item.field" | NO → static value.
+LINKS: a dependency Reference "$steps.<step>.{collection}[0].<field>" is written "$item.<field>" in the for_each step.
 
 CROSS-DOMAIN: The action tool (step 2) CAN be from a DIFFERENT domain than the collection.
 

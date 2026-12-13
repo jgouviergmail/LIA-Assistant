@@ -125,6 +125,13 @@ test('native functions: private memory read/pin, denied peer mutation and embedd
     const panel = page.locator('#settings-section-memories');
     // The real authority must accept the walk from the courtyard into the home.
     await expect(panel).toBeVisible({ timeout: 30000 });
+    // A fact stands in the part its lifetime says — lasting when pinned, passing
+    // otherwise — and under its category there; each folds closed until opened.
+    await panel
+      .locator('summary', {
+        hasText: t(memory.pinned ? 'memories.parts.lasting_title' : 'memories.lifetimes.title'),
+      })
+      .click();
     await panel
       .getByRole('button', { name: new RegExp(t('memories.categories.preference')) })
       .click();

@@ -35,6 +35,8 @@ from src.domains.connectors.clients.mail_moves import (
     MOVE_CONCURRENCY,
     MailPlace,
     UnreadCounts,
+    UnreadScope,
+    known_figures,
     moved_result,
     settle_each,
 )
@@ -59,6 +61,8 @@ _GONE: Final = frozenset({404, 410})
 _INBOX: Final = "INBOX"
 _SPAM: Final = "SPAM"
 _STARRED: Final = "STARRED"
+#: The counted roles, and the label each one is here.
+_ROLE_LABELS: Final = {"inbox": _INBOX, "spam": _SPAM}
 
 
 class _GmailStateHost(Protocol):
@@ -229,37 +233,35 @@ class GmailMessageStateMixin:
         add, remove = ([_STARRED], None) if starred else (None, [_STARRED])
         return await self._relabel(message_ids, add, remove)
 
-    async def unread_counts(self: _GmailStateHost, folders_max: int) -> UnreadCounts:
+    async def unread_counts(
+        self: _GmailStateHost, folders_max: int, only: UnreadScope | None = None
+    ) -> UnreadCounts:
         """What the inbox, the spam and the person's labels leave unread.
 
         ``labels.list`` carries no figure: each label is read on its own, a few at a
-        time, and a label removed meanwhile simply has none.
+        time, and a label removed meanwhile simply has none — which is why a read that
+        follows an act names the figures it wants (``only``): one call each, never the
+        whole pane.
 
         Args:
             folders_max: The labels of the person's own read at most; 0 reads the
                 inbox and the spam alone, without listing the labels.
+            only: The roles and labels to read, and nothing else; None reads them all.
 
         Returns:
             The figures, ``complete`` False when labels were left out.
         """
-        labels = await self.list_labels_full(use_cache=False) if folders_max > 0 else []
-        own = [str(label["id"]) for label in labels if label.get("type") == "user"]
-        read = own[:folders_max]
-        gate = asyncio.Semaphore(MOVE_CONCURRENCY)
-        figures = await asyncio.gather(
-            *(_label_unread(self, label_id, gate) for label_id in (_INBOX, _SPAM, *read))
-        )
-        inbox, spam, *folders = figures
-        roles = {"inbox": inbox, "spam": spam}
+        roles = [role for role in _ROLE_LABELS if only is None or role in only.roles]
+        if only is None:
+            read, complete = await _own_labels_read(self, folders_max)
+        else:
+            # A scope is read whole.
+            read, complete = sorted(only.folders), True
+        figures = await _labels_unread(self, [*(_ROLE_LABELS[role] for role in roles), *read])
         return UnreadCounts(
-            roles={role: count for role, count in roles.items() if count is not None},
-            folders={
-                label: count
-                for label, count in zip(read, folders, strict=True)
-                if count is not None
-            },
-            # No label listed is no label read: « complete » is never claimed for it.
-            complete=folders_max > 0 and len(read) == len(own),
+            roles=known_figures({role: figures.get(_ROLE_LABELS[role]) for role in roles}),
+            folders=known_figures({label: figures.get(label) for label in read}),
+            complete=complete,
         )
 
     async def mark_read(
@@ -327,6 +329,25 @@ class GmailMessageStateMixin:
                 continue
             updated.append(message_id)
         return read_state_result(updated, failed)
+
+
+async def _own_labels_read(host: _GmailStateHost, folders_max: int) -> tuple[list[str], bool]:
+    """The person's labels a whole pane reads, at most ``folders_max``, and whether all are.
+
+    No label listed is no label read: « complete » is never claimed for that one.
+    """
+    if folders_max <= 0:
+        return [], False
+    labels = await host.list_labels_full(use_cache=False)
+    own = [str(label["id"]) for label in labels if label.get("type") == "user"]
+    return own[:folders_max], len(own) <= folders_max
+
+
+async def _labels_unread(host: _GmailStateHost, labels: Sequence[str]) -> dict[str, int | None]:
+    """Each label's unread figure, a few at a time (None: removed meanwhile)."""
+    gate = asyncio.Semaphore(MOVE_CONCURRENCY)
+    found = await asyncio.gather(*(_label_unread(host, label, gate) for label in labels))
+    return dict(zip(labels, found, strict=True))
 
 
 async def _label_unread(

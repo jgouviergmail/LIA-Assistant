@@ -162,6 +162,7 @@ class Fleet:
             react_expand_iterative=None,
             domain_description=None,
             auth_type="none",
+            managed_by=None,
         )
         self.network[server.url] = tools
         if snapshot_age is not None and isinstance(tools, list):
@@ -768,6 +769,9 @@ def _wire_setup(
             return None
 
         async def tool_choices(self, server_ids: list[UUID]) -> dict[UUID, dict[str, object]]:
+            return {}
+
+        async def disabled_tools(self, server_ids: list[UUID]) -> dict[UUID, frozenset[str]]:
             return {}
 
     @asynccontextmanager

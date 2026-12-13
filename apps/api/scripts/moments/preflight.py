@@ -1,9 +1,10 @@
 """Read-only diagnostic: would a moment be produced for this account, right now?
 
-Reads the calendar exactly as the detector does, and prints what it WOULD file.
-Nothing is written: no row, no notification, no consultation record — the
-product path (``_detect_for``) is deliberately not used, so running this leaves
-the person's register untouched.
+Reads the calendars through the pass every detector shares (``DetectionPass``),
+exactly as the sweep does, and prints what each kind WOULD file. Nothing is
+written: no row, no notification, no consultation record — the product path
+(``_detect_for``) is deliberately not used, so running this leaves the person's
+register untouched.
 """
 
 from __future__ import annotations
@@ -26,20 +27,17 @@ from sqlalchemy import select  # noqa: E402
 
 from src.core.config import settings  # noqa: E402
 from src.core.time_utils import resolve_user_timezone  # noqa: E402
-from src.domains.connectors.calendar_access import (  # noqa: E402
-    CalendarAccess,
-    open_active_calendar,
-)
 from src.domains.moments.calendar_reading import event_instant  # noqa: E402
+from src.domains.moments.detection import CalendarUnreadable, DetectionPass  # noqa: E402
 from src.domains.moments.detectors.event_followup import (  # noqa: E402
-    _EVENT_FIELDS,
     _local_context,
-    detect,
     is_chained,
 )
 from src.domains.moments.importance import score_event  # noqa: E402
+from src.domains.moments.kinds import MOMENT_KIND_SPECS  # noqa: E402
 from src.domains.moments.models import ProactiveMoment  # noqa: E402
-from src.domains.moments.preferences import disabled_kinds_for  # noqa: E402
+from src.domains.moments.preferences import disabled_kinds_for, is_kind_enabled  # noqa: E402
+from src.domains.shared.consultation_surfaces import SourceNotOpened  # noqa: E402
 from src.domains.users.models import User  # noqa: E402
 from src.infrastructure.database.session import get_db_context  # noqa: E402
 from src.infrastructure.proactive.eligibility import is_within_hour_window  # noqa: E402
@@ -78,29 +76,22 @@ async def main() -> None:
         )
         print(f"  genres refuses   : {sorted(disabled_kinds_for(user)) or 'aucun'}")
 
-        # The calendar, read exactly as the detector reads it.
+        # The calendars, read once for every kind, exactly as the sweep reads them.
         lookback = timedelta(minutes=settings.moments_detect_lookback_minutes)
-        gap = timedelta(minutes=settings.moments_event_chain_gap_minutes)
+        detection = DetectionPass(user, now)
         try:
-            async with get_db_context() as db, open_active_calendar(db, user.id) as access:
-                if not isinstance(access, CalendarAccess):
-                    print(f"  calendrier       : INDISPONIBLE ({access})\n")
-                    continue
-                result = await access.client.list_events(
-                    time_min=(now - lookback).isoformat(),
-                    time_max=(now + gap).isoformat(),
-                    max_results=25,
-                    calendar_id=access.calendar_id,
-                    fields=_EVENT_FIELDS,
-                )
-        except Exception as exc:
-            print(f"  calendrier       : ILLISIBLE ({type(exc).__name__}: {exc})\n")
+            window = await detection.calendar()
+        except SourceNotOpened:
+            print("  calendrier       : AUCUN (pas de connecteur d'agenda)\n")
+            continue
+        except CalendarUnreadable:
+            print("  calendrier       : ILLISIBLE (connexion expiree ou fournisseur en panne)\n")
             continue
 
-        events = [e for e in (result.get("items") or []) if isinstance(e, dict)]
+        events = list(window.events)
         print(
-            f"  fenetre lue      : -{settings.moments_detect_lookback_minutes} min "
-            f"a +{settings.moments_event_chain_gap_minutes} min -> {len(events)} evenement(s)"
+            f"  fenetre lue      : {window.start.astimezone(tz):%d/%m %H:%M} a "
+            f"{window.end.astimezone(tz):%d/%m %H:%M} -> {len(events)} evenement(s)"
         )
 
         local_ctx = await _local_context(user.id, since=now - lookback)
@@ -139,14 +130,19 @@ async def main() -> None:
                 why = f"RETENUE score={verdict.score} due a {due.astimezone(tz):%H:%M}"
             print(f"    . {title:<48} {why}")
 
-        candidates = await detect(user, now)
-        print(f"  => le detecteur deposerait : {len(candidates)} moment(s)")
-        for candidate in candidates:
-            print(
-                f"     {candidate.source_ref[:24]} due={candidate.due_at.astimezone(tz):%H:%M} "
-                f"jusqu_a={candidate.not_after.astimezone(tz):%H:%M} "
-                f"score={candidate.payload.get('score')}"
-            )
+        # Each kind on the same pass: the calendars are not read again.
+        for kind, spec in MOMENT_KIND_SPECS.items():
+            if not is_kind_enabled(user, kind.value):
+                print(f"  => {kind.value} : refuse par la personne")
+                continue
+            candidates = await spec.detector(detection)
+            print(f"  => {kind.value} : {len(candidates)} moment(s) deposable(s)")
+            for candidate in candidates:
+                print(
+                    f"     {candidate.source_ref[:24]} "
+                    f"due={candidate.due_at.astimezone(tz):%d/%m %H:%M} "
+                    f"jusqu_a={candidate.not_after.astimezone(tz):%d/%m %H:%M}"
+                )
 
         async with get_db_context() as db:
             rows = (

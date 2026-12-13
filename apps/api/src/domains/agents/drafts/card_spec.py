@@ -52,6 +52,7 @@ __all__ = [
     "PreviewLine",
     "ResultItem",
     "ResultSpec",
+    "ReturnedAnswer",
     "Row",
     "first_block_index",
     "linkable",
@@ -80,6 +81,9 @@ class Row:
     #: An emoji the Markdown form puts before the label (the result rows do);
     #: the HTML form draws an icon from ``key`` instead.
     emoji: str | None = None
+    #: The Material Symbols name the HTML form draws, for a row no ``key``
+    #: names (an application card's fact, ADR-410); it wins over the key's.
+    icon: str | None = None
 
 
 @dataclass(frozen=True)
@@ -94,20 +98,25 @@ class Note:
     href: str | None = None
     #: An emoji put before the line (a link's kind).
     emoji: str | None = None
+    #: The Material Symbols name the HTML form draws before a statement that
+    #: declares one (a consequence, a warning); a link wears the link's.
+    icon: str | None = None
 
 
 @dataclass(frozen=True)
 class Block:
     """A labelled TEXT that carries its own paragraphs.
 
-    As a :class:`Row`, ``key`` lets the HTML form pick its icon and ``emoji``
-    is what the Markdown form puts before the label.
+    As a :class:`Row`, ``key`` lets the HTML form pick its icon, ``icon``
+    declares it outright and ``emoji`` is what the Markdown form puts before
+    the label.
     """
 
     label: str
     text: str
     key: str | None = None
     emoji: str | None = None
+    icon: str | None = None
 
 
 PreviewLine = Row | Note | Block
@@ -137,11 +146,32 @@ class ResultItem:
     secondary: str
     fields: tuple[Row, ...]
     excerpt: str | None
+    #: The answer this entry's execution returned to be read, as returned.
+    body: str | None = None
+
+
+@dataclass(frozen=True)
+class ReturnedAnswer:
+    """An answer an execution returned to be read (``drafts/result_channel``).
+
+    ``label`` names the batch entry it belongs to — DATA, drawn as itself —
+    and is empty for a single result; ``text`` is the answer as returned.
+    """
+
+    label: str
+    text: str
 
 
 @dataclass(frozen=True)
 class ResultSpec:
-    """An execution result, described: the headline, then rows or items."""
+    """An execution result, described: the card its draft showed, then its outcome.
+
+    A single draft's result is the card the person confirmed (owner rule
+    2026-12-08): ``title``, ``icon`` and ``emoji`` head it as they headed the
+    draft, ``lines`` are its facts, and the outcome — ``mark`` and ``headline``
+    — is its last line. With no approved draft to show (``title`` empty), or for
+    a batch, the outcome heads the card.
+    """
 
     emoji: str
     mark: str
@@ -151,6 +181,29 @@ class ResultSpec:
     separator: str
     lines: tuple[PreviewLine, ...]
     items: tuple[ResultItem, ...]
+    #: The answer the execution RETURNED to be read (``drafts/result_channel``),
+    #: as returned: never a field of the card, shown whole under it.
+    body: str | None = None
+    #: The draft card's title — data, drawn as itself; empty when no draft is known.
+    title: str = ""
+    #: The draft card's icon (a Material Symbols name).
+    icon: str = ""
+
+
+def card_heading(emoji: str, title: str) -> str:
+    """A card's Markdown heading: its emoji, then its title drawn as data, in bold.
+
+    ONE spelling for the confirmation card and for its result, so that the two
+    open on the same line (owner rule 2026-12-08).
+
+    Args:
+        emoji: The card's emoji, possibly empty.
+        title: The card's title, a thing's own name.
+
+    Returns:
+        The heading, with no leading or trailing whitespace.
+    """
+    return f"{emoji} **{markdown_data_literal(title)}**".strip()
 
 
 def without_title_row(lines: tuple[PreviewLine, ...], title: str) -> tuple[PreviewLine, ...]:

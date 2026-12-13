@@ -24,6 +24,7 @@ import { ChatState, ChatAction, initialChatState } from '@/types/chat-state';
 import { initialHitlCardState } from '@/types/hitl';
 import { performedEffectsFromMetadata } from '@/lib/performed-effects-hydration';
 import { withCardActionDoneMetadata, retryCompositionMetadata } from '@/lib/card-actions';
+import { retryReplyMetadata } from '@/lib/reply-context';
 import { capTraceSteps } from '@/types/execution-trace';
 import { Message } from '@/types/chat';
 import { mergeServerPage } from '@/lib/chat-merge';
@@ -60,6 +61,8 @@ function doneMessageMetadata(
   return {
     ...current,
     application_interactions: metadata.application_interactions,
+    // ADR-403: a page handed to the person rides in the metadata, archived and live alike.
+    ...(metadata.browser_takeovers ? { browser_takeovers: metadata.browser_takeovers } : {}),
     psyche_state: metadata.psyche_state,
     // Expressivity (ADR-253): the register the answering model declared for
     // THIS answer — read by the live bridge as the voice's delivery note. Live
@@ -83,8 +86,8 @@ function doneMessageMetadata(
     ...(metadata.initiative_motivation
       ? { initiative_motivation: metadata.initiative_motivation }
       : {}),
-    // ADR-375: the habit proposal the answer shows, read through
-    // `habitProposalOf` like a reloaded row.
+    // ADR-375: the habit proposal the answer shows, read through the door
+    // (`useChatProposal`) like a reloaded row.
     ...(metadata.habit_proposal ? { habit_proposal: metadata.habit_proposal } : {}),
     // ADR-390: the engine an AUTOMATIC turn ran on, under the archived row's
     // key; a chosen mode sends none, and the bubble then says nothing.
@@ -310,6 +313,7 @@ function errorBubble(messages: Message[], error: string): Message {
       type: 'error',
       ...(lastUserText ? { retryPrompt: lastUserText } : {}),
       ...retryCompositionMetadata(lastUser),
+      ...retryReplyMetadata(lastUser),
     },
   };
 }

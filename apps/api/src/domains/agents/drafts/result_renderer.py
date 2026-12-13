@@ -1,7 +1,11 @@
 """What a person reads once they confirmed: the execution result (ADR-276 lot 13).
 
 A draft is shown twice — the card that asks (``preview_renderer``) and this,
-the outcome of what they approved. Lot 13 gave the card ONE vocabulary,
+the outcome of what they approved. Since 2026-12-08 the second IS the first:
+the card the person confirmed, described again from what they approved
+(``confirmation_card_spec``), its last line saying what became of it where the
+card said how long its approval held (owner rule: « header et corps du
+brouillon et de la confirmation doivent être homogènes »). Lot 13 gave the card ONE vocabulary,
 Markdown, and left this one in HTML: it opened every field with ``<br/>`` AND
 joined the fields with ``\\n``, so the chat — which renders Markdown with no
 hard-break plugin and keeps newlines — showed a blank line between every field
@@ -35,30 +39,38 @@ belonging beside the preview it must agree with.
 from __future__ import annotations
 
 from contextlib import suppress
-from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE, DRAFT_RESULT_EXCERPT_MAX_CHARS
 from src.core.i18n import _, resolve_language
 from src.core.i18n_drafts import (
+    DRAFT_CONCISE_OUTCOMES,
     EXCERPT_QUOTES,
     compose_result_header,
+    get_concise_outcome,
     get_draft_preview_labels,
     label_separator,
 )
 from src.core.text_clip import clip_spelled, one_line
+from src.domains.agents.application.cards.door import operation_title, result_lines
+from src.domains.agents.drafts.card_head import card_head
 from src.domains.agents.drafts.card_html import CardSurface, to_html_result
 from src.domains.agents.drafts.card_spec import (
     Block,
+    CardSpec,
     Note,
     PreviewLine,
     ResultItem,
     ResultSpec,
+    ReturnedAnswer,
     Row,
+    card_heading,
     linkable,
     shown_value,
     to_markdown_lines,
+    without_title_row,
 )
+from src.domains.agents.drafts.dates import draft_datetime_formatter
 from src.domains.agents.drafts.display import (
     get_draft_display_config,
     item_label,
@@ -68,20 +80,23 @@ from src.domains.agents.drafts.markdown_grammar import (
     plain_row,
     readable,
 )
-from src.domains.agents.drafts.models import DraftAction
-from src.domains.shared.markdown_literal import markdown_data_literal
+from src.domains.agents.drafts.models import Draft, DraftAction, DraftType
+from src.domains.agents.drafts.preview_renderer import confirmation_card_spec
+from src.domains.agents.drafts.result_channel import result_body
+from src.domains.agents.drafts.summary_renderer import render_summary
+from src.domains.shared.markdown_literal import markdown_data_literal, untrusted_markdown
 from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
     from src.core.i18n import Language
     from src.domains.agents.drafts.display import DraftDisplayConfig
 
-__all__ = ["describe_execution_result", "render_execution_result"]
+__all__ = ["describe_execution_result", "render_execution_result", "returned_answers"]
 
 logger = get_logger(__name__)
 
-#: Body-like fields carry paragraphs; a confirmation states what was done, it
-#: does not reproduce the whole message.
+#: Body-like fields carry paragraphs; a BATCH row states what was done, it does
+#: not reproduce the whole message (a single draft's result is its whole card).
 _TEXT_FIELDS = frozenset({"body", "description", "notes"})
 _TEXT_FIELD_MAX_CHARS = 200
 #: The fields a batch row quotes as its excerpt (ADR-289): the text the action
@@ -103,6 +118,25 @@ _STATUS_MARKS = {
     "partial_error": "⚠️",
     "error": "❌",
 }
+
+
+def _assert_concise_outcomes_complete() -> None:
+    """Refuse a status mark no concise outcome was written for (ADR-085 pattern).
+
+    Raises:
+        RuntimeError: Naming the language and the statuses left out; it stops the import,
+            and so the boot.
+    """
+    for language, words in DRAFT_CONCISE_OUTCOMES.items():
+        missing = sorted(set(_STATUS_MARKS) - set(words))
+        if missing:
+            raise RuntimeError(
+                f"DRAFT_CONCISE_OUTCOMES[{language!r}] has no word for {missing} "
+                "(core/i18n_drafts.py)."
+            )
+
+
+_assert_concise_outcomes_complete()
 
 
 def _headline(domain_emoji: str, mark: str, message: str) -> str:
@@ -175,59 +209,76 @@ def _detail_value(
     return text
 
 
-def _detail_lines(
-    config: DraftDisplayConfig | None,
-    draft: dict[str, Any],
-    data: dict[str, Any],
-    user_lang: Language,
-    user_tz: str,
-) -> list[PreviewLine]:
-    """One described line per detail field the registry declares.
+def _link_line(label: str, link: str, *, emoji: str = "", key: str | None = None) -> PreviewLine:
+    """A link the execution returned: a link note, or its address as data.
+
+    Only a URL that cannot end the link early is drawn as a link: « …/x)
+    ![](https://…) » would have drawn an image after it (review 14).
+    """
+    return Note(label, href=link, emoji=emoji) if linkable(link) else Row(label, link, key=key)
+
+
+def _execution_links(
+    config: DraftDisplayConfig | None, data: dict[str, Any], user_lang: Language
+) -> tuple[PreviewLine, ...]:
+    """What the execution made known, that no draft could hold, as lines of its card.
+
+    The link fields the registry declares (a meeting's join address, the one the
+    provider actually created), then where the thing now lives (``html_link``).
 
     Args:
         config: The type's display configuration, or None for an unknown type.
-        draft: The stored draft content.
         data: The execution result's data dict.
         user_lang: The person's language.
+
+    Returns:
+        The lines, possibly none.
+    """
+    labels = get_draft_preview_labels(user_lang)
+    lines = [
+        _link_line(
+            labels.get(field.label_key, field.content_key),
+            str(data[field.content_key]),
+            emoji=field.emoji,
+            key=field.label_key,
+        )
+        for field in (config.detail_fields if config else ())
+        if field.is_link and data.get(field.content_key)
+    ]
+    html_link = data.get("html_link")
+    if html_link:
+        lines.append(_link_line(_("Link", user_lang), str(html_link), emoji="🔗"))
+    return tuple(lines)
+
+
+def _draft_card(
+    draft_type: str, content: object, user_lang: Language, user_tz: str
+) -> CardSpec | None:
+    """The card the person confirmed, described again from what they approved.
+
+    Args:
+        draft_type: The draft's type.
+        content: What they approved (the record's ``_draft_content``).
+        user_lang: The reader's language.
         user_tz: Their IANA timezone.
 
     Returns:
-        The rows, in registry order, plus the permalink row when one exists,
-        then the blocks — a row after a block would land inside its paragraph.
+        The card as the chat showed it (``confirmation_card_spec``), or
+        ``None`` when the record carries no approved draft of a known type —
+        or one its renderer cannot draw again: best-effort, as the confirmation
+        card is (``draft_critique._card_prefix``), the outcome then heads alone.
     """
-    labels = get_draft_preview_labels(user_lang)
-    rows: list[PreviewLine] = []
-    blocks: list[PreviewLine] = []
-    for field in config.detail_fields if config else ():
-        text = _detail_value(field, draft, data, user_tz, user_lang)
-        if text is None:
-            continue
-        label = labels.get(field.label_key, field.content_key)
-        if field.is_link and linkable(text):
-            # A field DECLARED a link (a conference link) reads as one, never
-            # as a raw URL dump — and only a URL that cannot end the link
-            # early: « …/x) ![](https://…) » would have drawn an image after
-            # it. Any other value is data, a URL included: a task titled with
-            # one read « [Tâche](https://evil.example/login) » (review 14).
-            rows.append(Note(label, href=text, emoji=field.emoji))
-        elif "\n" in text:
-            # A value carrying its own paragraphs cannot live in a list item:
-            # the second paragraph escapes the item and the list ends there.
-            # The confirmation CARD already renders such a value as its own
-            # block, so the outcome does too — otherwise the same mail reads
-            # one way before confirmation and another after (measured on a
-            # two-paragraph body, which is most of them).
-            blocks.append(Block(label, text, key=field.label_key, emoji=field.emoji))
-        else:
-            rows.append(Row(label, text, key=field.label_key, emoji=field.emoji))
-    html_link = data.get("html_link")
-    if html_link:
-        link_label = _("Link", user_lang)
-        link = str(html_link)
-        rows.append(
-            Note(link_label, href=link, emoji="🔗") if linkable(link) else Row(link_label, link)
+    if not isinstance(content, dict) or not content:
+        return None
+    try:
+        return confirmation_card_spec(
+            Draft(type=DraftType(draft_type), content=content), user_lang, user_tz
         )
-    return rows + blocks
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        logger.warning(
+            "draft_result_card_unavailable", draft_type=draft_type, error_type=type(error).__name__
+        )
+        return None
 
 
 def _batch_locale(batch_results: list[dict[str, Any]]) -> tuple[Language, str]:
@@ -363,6 +414,24 @@ def _item_fields(
     return tuple(rows), excerpt
 
 
+def _returned_by(item: dict[str, Any], draft_type: str, data: dict[str, Any]) -> str | None:
+    """What one entry of a batch returned to the person.
+
+    Only what RAN returned anything: a refused or failed entry has no answer.
+
+    Args:
+        item: The entry's result.
+        draft_type: The batch's draft type, for an entry that carries none.
+        data: The entry's data.
+
+    Returns:
+        The returned words, or None.
+    """
+    if item.get("status") != "success":
+        return None
+    return result_body(str(item.get("draft_type") or draft_type), data)
+
+
 def _describe_items(
     draft_type: str,
     config: DraftDisplayConfig | None,
@@ -394,6 +463,11 @@ def _describe_items(
         row_config = row_config or config
         status = item.get("status")
         mark = _STATUS_MARKS.get(str(status), _STATUS_MARKS["error"])
+        # Read before the label, so an entry nothing names keeps its own answer.
+        body = _returned_by(item, draft_type, item_data or {})
+        if str(own_type or draft_type) == DraftType.APPLICATION_ACTION.value and content:
+            items.append(_application_item(item, content, mark, user_lang, user_tz))
+            continue
         label = _item_label(row_config, content)
         if not label:
             logger.warning(
@@ -401,11 +475,11 @@ def _describe_items(
                 draft_type=own_type or draft_type,
                 available_keys=sorted(content.keys()),
             )
-            items.append(ResultItem(mark, str(item.get("message", "")), "", (), None))
+            items.append(ResultItem(mark, str(item.get("message", "")), "", (), None, body))
             continue
         fields, excerpt = _item_fields(row_config, content, user_lang, user_tz)
         secondary = _item_secondary(row_config, content, user_lang, user_tz)
-        items.append(ResultItem(mark, label, secondary, fields, excerpt))
+        items.append(ResultItem(mark, label, secondary, fields, excerpt, body))
     return tuple(items)
 
 
@@ -468,24 +542,152 @@ def _describe_batch(
     )
 
 
-def _describe_single(
-    domain_emoji: str,
-    config: DraftDisplayConfig | None,
-    message: str,
-    data: dict[str, Any],
-) -> ResultSpec:
-    """The description of a single confirmed draft's success: its detail fields."""
-    draft = data.get("_draft_content", {}) if isinstance(data, dict) else {}
-    draft = draft if isinstance(draft, dict) else {}
-    user_lang = resolve_language(draft.get("user_language"))
-    user_tz = draft.get("user_timezone") or DEFAULT_USER_DISPLAY_TIMEZONE
+def _outcome_words(status: str, message: str) -> str:
+    """The outcome's sentence: LIA's own for a done act; any other may quote a source.
+
+    Args:
+        status: The record's status.
+        message: Its sentence.
+
+    Returns:
+        The sentence as the headline carries it, a quoted answer drawn as data.
+    """
+    return message if status == "success" else _drawn(message)
+
+
+def _describe_draft(
+    status: str, draft_type: str, message: str, data: dict[str, Any]
+) -> ResultSpec | None:
+    """A confirmed draft's outcome: the card the person confirmed, closed by it.
+
+    Its top and its lines are the confirmation card's (owner rule 2026-12-08),
+    then where the thing it made lives; the outcome is its last line. A refusal
+    names what was not done too: beside work that ran, a bare « Action
+    annulée » was read as that work cancelled (measured 2026-10-30).
+
+    Args:
+        status: The record's status.
+        draft_type: The draft's type.
+        message: The record's sentence.
+        data: The record's data.
+
+    Returns:
+        The description, or ``None`` for a status nobody declared or a record
+        that does not carry what was approved.
+    """
+    mark = _STATUS_MARKS.get(status)
+    content = data.get("_draft_content")
+    if mark is None or not isinstance(content, dict):
+        return None
+    user_lang = resolve_language(content.get("user_language"))
+    user_tz = content.get("user_timezone") or DEFAULT_USER_DISPLAY_TIMEZONE
+    card = _draft_card(draft_type, content, user_lang, user_tz)
+    if card is None:
+        return None
     return ResultSpec(
-        emoji=domain_emoji,
-        mark=_STATUS_MARKS["success"],
-        headline=message,
-        separator=label_separator(user_lang),
-        lines=tuple(_detail_lines(config, draft, data, user_lang, user_tz)),
+        emoji=card.emoji,
+        mark=mark,
+        headline=_outcome_words(status, message),
+        separator=card.separator,
+        lines=(
+            *card.lines,
+            *_execution_links(get_draft_display_config(draft_type), data, user_lang),
+        ),
         items=(),
+        body=result_body(draft_type, data) if status == "success" else None,
+        title=card.title,
+        icon=card.icon,
+    )
+
+
+def _application_lines(
+    content: dict[str, Any],
+    user_lang: Language,
+    user_tz: str,
+    returned: dict[str, Any] | None = None,
+) -> tuple[PreviewLine, ...]:
+    """The facts of an application operation, as its confirmation card said them.
+
+    ``returned`` is what a successful execution returned, which the operation's
+    view reads as it declares (``View.returned``).
+    """
+    return result_lines(
+        content,
+        get_draft_preview_labels(user_lang),
+        draft_datetime_formatter(content.get("user_timezone") or user_tz, user_lang),
+        returned,
+    )
+
+
+def _describe_application(status: str, message: str, data: dict[str, Any]) -> ResultSpec | None:
+    """An application operation's outcome: the card the person confirmed, closed by it.
+
+    Done, refused, failed or waiting, the card is headed as its confirmation
+    was and lists the facts it showed (ADR-410, owner rule 2026-12-08) — never
+    what it warned of nor how long the approval held: said of an act that was
+    refused or failed, a consequence would claim what did not happen.
+
+    Args:
+        status: The record's status.
+        message: Its sentence (``DraftExecutionResult`` wrote the operation's own).
+        data: The record's data.
+
+    Returns:
+        The description, or ``None`` for a status nobody declared or a record
+        that does not carry what was approved.
+    """
+    mark = _STATUS_MARKS.get(status)
+    content = data.get("_draft_content")
+    if mark is None or not isinstance(content, dict):
+        return None
+    user_lang = resolve_language(None)
+    head = card_head(Draft(type=DraftType.APPLICATION_ACTION, content=content), user_lang)
+    # What the act returned is read on a success alone: a refused or failed act
+    # returned nothing the person asked for.
+    values = data.get("values") if status == "success" else None
+    facts = _application_lines(
+        content,
+        user_lang,
+        DEFAULT_USER_DISPLAY_TIMEZONE,
+        values if isinstance(values, dict) else None,
+    )
+    return ResultSpec(
+        emoji=head.emoji,
+        mark=mark,
+        headline=_outcome_words(status, message),
+        separator=head.separator,
+        lines=without_title_row(facts, head.title),
+        items=(),
+        title=head.title,
+        icon=head.icon,
+    )
+
+
+def _application_item(
+    item: dict[str, Any], content: dict[str, Any], mark: str, user_lang: Language, user_tz: str
+) -> ResultItem:
+    """One application operation among several decisions: its title, its facts, its reason.
+
+    Args:
+        item: The entry's record.
+        content: What the person approved for it.
+        mark: The entry's outcome mark.
+        user_lang: The reader's language.
+        user_tz: Their IANA timezone.
+
+    Returns:
+        The entry: named by its operation, its rows as fields, its first text
+        as the excerpt — and, when it did not succeed, why.
+    """
+    lines = _application_lines(content, user_lang, user_tz)
+    text = next((line.text for line in lines if isinstance(line, Block)), None)
+    reason = "" if item.get("status") in ("success", "cancelled") else str(item.get("message", ""))
+    return ResultItem(
+        mark,
+        operation_title(str(content.get("operation_id", "")), user_lang),
+        reason,
+        tuple(line for line in lines if isinstance(line, Row)),
+        _excerpt(text, user_lang) if text else None,
     )
 
 
@@ -526,10 +728,28 @@ def describe_execution_result(result: dict[str, Any] | None) -> ResultSpec | Non
     ):
         return _describe_batch(status, draft_type, domain_emoji, config, data)
 
-    if status == "success":
-        return _describe_single(domain_emoji, config, message, data)
+    described = (
+        _describe_application(status, message, data)
+        if draft_type == DraftType.APPLICATION_ACTION.value
+        else _describe_draft(status, draft_type, message, data)
+    )
+    if described is not None:
+        return described
 
-    # The two specs below carry no row: their separator joins nothing. Their
+    # No approved draft to show: the outcome heads the card, its permalink under it.
+    if status == "success":
+        user_lang = resolve_language(None)
+        return ResultSpec(
+            emoji=domain_emoji,
+            mark=_STATUS_MARKS["success"],
+            headline=message,
+            separator=label_separator(user_lang),
+            lines=_execution_links(config, data, user_lang),
+            items=(),
+            body=result_body(draft_type, data),
+        )
+
+    # The specs below carry no row: their separator joins nothing. Their
     # message is an executor's words, and an error may quote what a provider
     # answered: it is drawn as data, like every value of a card.
     if status == "partial_error":
@@ -543,13 +763,6 @@ def describe_execution_result(result: dict[str, Any] | None) -> ResultSpec | Non
             (),
             (),
         )
-
-    if status == "cancelled" and isinstance(data.get("_draft_content"), dict):
-        # A refusal names what was not done, with the rows its success would
-        # show: beside work that ran, a bare « Action annulée » was read as that
-        # work cancelled (measured 2026-10-30).
-        described = _describe_single(domain_emoji, config, _drawn(message), data)
-        return replace(described, mark=_STATUS_MARKS[status])
 
     if status in ("cancelled", "error", "waiting"):
         return ResultSpec(domain_emoji, _STATUS_MARKS[status], _drawn(message), "", (), ())
@@ -606,33 +819,109 @@ def _joined(headline: str, rows: list[str]) -> str:
 
 
 def _to_markdown(spec: ResultSpec) -> str:
-    """The lot-13 Markdown form of a described result."""
+    """The lot-13 Markdown form of a described result.
+
+    A draft's result opens as its confirmation card opened (``card_heading``),
+    lists the same lines and ends on its outcome, where the card ended on how
+    long its approval held (owner rule 2026-12-08). With no draft to show, or
+    for a batch, the outcome is the heading.
+    """
+    if spec.title:
+        rows = to_markdown_lines(spec.lines, spec.separator)
+        rows.append(plain_row(_headline("", spec.mark, spec.headline)))
+        # Stripped as the confirmation card is: a block carries its own blank lines.
+        preview = "\n".join(rows).strip()
+        return f"{card_heading(spec.emoji, spec.title)}\n\n{preview}"
     headline = _headline(spec.emoji, spec.mark, spec.headline)
     rows = to_markdown_lines(spec.lines, spec.separator)
     rows.extend(_item_markdown(item, spec.separator) for item in spec.items)
     return _joined(headline, rows)
 
 
+def _to_concise(result: dict[str, Any], spec: ResultSpec) -> str:
+    """The concise form of a described result: what became of the act, in one line (ADR-420).
+
+    A device whose key asks for concise answers may read its answer aloud: it is told the
+    outcome and the act's own summary (``summary_renderer``), the one line that named what was
+    about to happen — never the card's rows, its body or its links. The outcome word and the
+    summary are joined by the reader's punctuation, the act's values drawn as themselves. A
+    lot, or an outcome with no approved act to name, is its headline alone.
+    """
+    data = result.get("data")
+    content = data.get("_draft_content") if isinstance(data, dict) else None
+    if spec.items or not spec.title or not isinstance(content, dict):
+        return spec.headline
+    try:
+        draft = Draft(type=DraftType(str(result.get("draft_type"))), content=content)
+    except ValueError:
+        return spec.headline
+    language = resolve_language(content.get("user_language"))
+    outcome = get_concise_outcome(str(result.get("status")), language)
+    summary = markdown_data_literal(render_summary(draft, language))
+    return f"{outcome}{label_separator(language)}{summary}"
+
+
+def _answers_of(spec: ResultSpec) -> tuple[ReturnedAnswer, ...]:
+    """The answers a described result returned: its own, or one per batch entry."""
+    if spec.body is not None:
+        return (ReturnedAnswer("", spec.body),)
+    return tuple(ReturnedAnswer(item.label, item.body) for item in spec.items if item.body)
+
+
+def returned_answers(result: dict[str, Any] | None) -> tuple[ReturnedAnswer, ...]:
+    """What an execution returned to be READ, beside the act its card states.
+
+    Args:
+        result: The draft execution result (see :func:`describe_execution_result`).
+
+    Returns:
+        One answer for a single draft whose type declares a body
+        (``drafts/result_channel``), one per entry of a batch that returned
+        one, in batch order; empty for an act whose card says everything.
+    """
+    spec = describe_execution_result(result)
+    return _answers_of(spec) if spec is not None else ()
+
+
 def render_execution_result(
-    result: dict[str, Any] | None, surface: CardSurface = CardSurface.PLAIN
+    result: dict[str, Any] | None,
+    surface: CardSurface = CardSurface.PLAIN,
+    *,
+    with_body: bool = True,
 ) -> str:
     """What a person reads once a confirmed draft has run.
 
     ADR-289: described once (:func:`describe_execution_result`), drawn per
-    surface — Markdown for a surface that renders no markup, the chat's
-    ``lia-card`` otherwise.
+    surface — Markdown for a surface that renders no markup, one line for a
+    device asking for concise answers (ADR-420), the chat's ``lia-card``
+    otherwise. An answer the execution returned
+    (``drafts/result_channel``) follows the act, whole, as Markdown that can
+    fetch and forge nothing (``untrusted_markdown``): a report quotes whatever
+    its source holds. A batch's answers follow in batch order, each under the
+    name of its entry.
 
     Args:
         result: The draft execution result (see :func:`describe_execution_result`).
         surface: Where the result is drawn.
+        with_body: Whether the returned answers follow the act; a reader that
+            composes them apart (the model's account) asks for the act alone.
 
     Returns:
-        Markdown or one line of HTML, with no leading or trailing whitespace.
-        ``""`` when there is nothing to say.
+        Markdown, or one line of HTML followed by the answers' Markdown, with
+        no leading or trailing whitespace. ``""`` when there is nothing to say.
     """
     spec = describe_execution_result(result)
-    if spec is None:
+    if spec is None or result is None:
         return ""
     if surface is CardSurface.CHAT:
-        return to_html_result(spec)
-    return _to_markdown(spec)
+        drawn = to_html_result(spec)
+    elif surface is CardSurface.CONCISE:
+        drawn = _to_concise(result, spec)
+    else:
+        drawn = _to_markdown(spec)
+    parts = [drawn]
+    for answer in _answers_of(spec) if with_body else ():
+        if answer.label:
+            parts.append(f"**{_drawn(answer.label)}**")
+        parts.append(untrusted_markdown(answer.text))
+    return "\n\n".join(parts)

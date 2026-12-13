@@ -17,7 +17,9 @@ from src.domains.agents.application.interest_feedback_schemas import (
 )
 from src.domains.agents.application.interest_spec import INTEREST_FEEDBACK_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
+from src.domains.agents.application.setting_choices import setting_choices
 from src.domains.agents.application.state_changes import changed_resources
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -68,13 +70,13 @@ def test_feedback_preview_and_editor_expose_only_source_verdict_authority(langua
         after.model_dump(mode="json"),
     )
     labels = get_draft_preview_labels(language)
-    preview = str(
+    preview = said(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_interest_feedback_note"] in preview
-    assert (
-        "Source topic" in preview and "thumbs_down" in preview and "all_interest_cards" in preview
-    )
+    # The topic, and the verdict as the interface names it: no raw value, no scope key.
+    assert "Source topic" in preview
+    assert setting_choices()["interests.feedback"][language]["thumbs_down"] in preview
+    assert "thumbs_down" not in preview and "all_interest_cards" not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Choose another verdict")
     assert json.loads(prompt[1]["content"])["intent"] == {
         "interest_id": str(before.interest_feedback.expected.id),

@@ -76,9 +76,11 @@ def test_psyche_confirmation_and_editor_show_exact_source_values(language: str) 
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_psyche_settings_note"] in preview
+    # ADR-410: one row per setting, old then new, the numbers as the source holds them.
     for field in PsycheSettingField:
         assert labels[f"application_field_{field.value}"] in preview
+    assert "50 → 0" in preview and "50 → 100" in preview
+    assert "true" not in preview and "false" not in preview
     messages = build_application_edit_prompt(
         draft.model_dump(mode="json"), "Show the emotional avatar"
     )

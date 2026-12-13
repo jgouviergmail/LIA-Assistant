@@ -235,6 +235,8 @@ anything sensitive. Each prompt is prefixed with its key (for example
 | `personal_growth`      | always                | `yes` / `no` — offer Focus, the Theatre and the Language Quarter (ADR-392, ADR-396): private sessions out of memory and journals, their coaching charged to each person, their voice on each person's own Live key | `no`    |
 | `media`                | always                | `yes` / `no` — offer Media (ADR-401): each person's TV guide from declared public sources, and the cinema when a TMDB key is set | `no`    |
 | `news`                 | always                | `yes` / `no` — offer News (ADR-402): the sources each person chooses, read in their language, translations and AI help billed to each person under their daily allowance | `no`    |
+| `composio`             | always                | `yes` / `no` — offer Composio (ADR-413): each person connects the apps of their own Composio project as personal MCP servers, with their own Composio key; LIA asks before it acts | `no`    |
+| `external_access`      | always                | `yes` / `no` — offer external access (ADR-420): each person's own devices (a Siri Shortcut, an Android automation, an ESP32) talk to LIA in plain text over REST, each with a revocable key; the API must be reachable from those devices | `no`    |
 | `web_search`           | always                | `yes` / `no` — the instance's web search (SearXNG, ADR-382) for every person with no search key of their own; a person's own Brave key always wins | `yes`   |
 | `ntfy_server`          | always                | `yes` / `no` — the instance's own ntfy server (ADR-391): people receive LIA's notifications in the ntfy app (Android or iPhone, no Google account); without it a person can still subscribe through a public server such as ntfy.sh | `no`    |
 | `ntfy_domain`          | `ntfy_server` = `yes`, exposure = `proxy`/`caddy` | the ntfy server's own public domain (ntfy serves no sub-path), different from the web and API domains | — |
@@ -330,6 +332,8 @@ when needed.
 | `FOCUS_ENABLED`, `FOCUS_COACHING_ENABLED`, `THEATRE_ENABLED`, `LANGUAGE_QUARTER_ENABLED` | Your `personal_growth` answer; the administrator capability switches remain effective |
 | `MEDIA_ENABLED`, `MEDIA_AI_ENABLED` | Your `media` answer; `TMDB_API_KEY` comes from the private `tmdb_api_key` answer and is kept as configured when skipped |
 | `NEWS_ENABLED`, `NEWS_AI_ENABLED` | Your `news` answer; News' own bounds (`NEWS_*`) keep their defaults, and its categories stay a JEV usage the administrator switches on |
+| `COMPOSIO_ENABLED`      | Your `composio` answer; no instance key: each person's own Composio key opens the connector, and the administrator capability switch remains effective |
+| `EXTERNAL_ACCESS_ENABLED` | Your `external_access` answer: it mounts the plain-text routes; the administrator capability switch and each person's own switch still open the door, and the limits (`EXTERNAL_ACCESS_*`) keep their defaults |
 | `SEARXNG_URL`, `SEARXNG_SECRET` | Your `web_search` answer: `http://searxng:8080` and a generated 64-hex secret, kept across reconfigurations (an empty URL when `no`); the `searxng` Compose profile follows the same answer |
 | `NTFY_SERVER_URL`, `NTFY_PUBLIC_URL`, `NTFY_BEHIND_PROXY`, `NTFY_UPSTREAM_BASE_URL` | Your `ntfy_server`, `ntfy_domain` and `ntfy_ios_relay` answers: `http://ntfy:80` where LIA publishes, `http://<server_host>:2586` (LAN) or `https://<ntfy_domain>` where phones subscribe, `true` behind a proxy, `https://ntfy.sh` when iPhones are relayed; empty URLs when `no`. The `ntfy` Compose profile follows the same answer |
 | `NTFY_PUBLISH_TOKEN`, `NTFY_ACCOUNT_HASH` | Generated when the ntfy server runs, kept across reconfigurations (and while it is off, for a re-enable), replaced only when the server could not start on them: LIA's access token, and its account's hash — random characters no password matches, so the token is the account's only key |
@@ -987,6 +991,7 @@ LICENSE                             infrastructure/caddy/Caddyfile.template
 infrastructure/caddy/Caddyfile.ntfy.template
 infrastructure/docker/postgres-init.sql
 infrastructure/searxng/settings.yml infrastructure/sandbox-egress/
+infrastructure/browser/             infrastructure/browser-egress/
 scripts/install/                    infrastructure/observability/
 scripts/deploy/lib/deploy_volume_carry.sh
 infrastructure/database/seeds/      data/skills/system/

@@ -17,6 +17,7 @@ from src.domains.briefing.constants import SECTION_WEATHER_TTL_SECONDS
 from src.domains.briefing.router import router
 from src.domains.briefing.schemas import AgendaData, CardSection, CardStatus, WeatherData
 from src.domains.briefing.service import BriefingService
+from src.domains.connectors.companion_sun import CompanionSunDay
 from src.domains.connectors.companion_weather import CompanionObservation
 from src.domains.users.models import User
 from src.infrastructure.cache.session_store import SessionStore
@@ -122,7 +123,7 @@ def test_endpoint_cache_misses_and_malformed_data_never_fetch_weather(raw: str |
     ):
         result = client.get("/briefing/companion-context")
     assert result.status_code == 200
-    assert result.json() == {"timezone": "Europe/Paris", "weather": None}
+    assert result.json() == {"timezone": "Europe/Paris", "weather": None, "sun": []}
     cache.get.assert_awaited_once()
     fetch.assert_not_awaited()
 
@@ -163,7 +164,7 @@ def test_redis_failure_degrades_to_the_accounts_clock() -> None:
     ):
         result = client.get("/briefing/companion-context")
     assert result.status_code == 200
-    assert result.json() == {"timezone": "Pacific/Auckland", "weather": None}
+    assert result.json() == {"timezone": "Pacific/Auckland", "weather": None, "sun": []}
 
 
 @pytest.mark.parametrize("endpoint", ["/briefing/companion-context", "/briefing/cached-weather"])
@@ -314,3 +315,33 @@ def test_a_hidden_weather_card_hides_every_read_from_the_face() -> None:
 
     assert outcome["json"]["weather"] is None
     outcome["observed"].assert_not_awaited()
+
+
+_SUN = CompanionSunDay(
+    sunrise=datetime(2026, 12, 11, 7, 39, tzinfo=UTC),
+    sunset=datetime(2026, 12, 11, 15, 53, tzinfo=UTC),
+)
+
+
+@pytest.mark.parametrize("hidden", [[], ["weather"]])
+def test_the_face_reads_the_sun_kept_at_the_persons_place(hidden: list[str]) -> None:
+    """ADR-294, follow-up of 2026-12-11: the face's night follows the sunset LIA read.
+
+    A hidden weather card hides the weather, never the day's light: the sun is no
+    condition the face plays, it says when the night falls.
+    """
+    user = User(
+        id=uuid4(),
+        language="fr",
+        timezone="Europe/Paris",
+        briefing_preferences={"hidden": hidden},
+    )
+    with patch(
+        "src.domains.briefing.router.read_companion_sun", AsyncMock(return_value=[_SUN])
+    ) as sun:
+        outcome = _endpoint(user, None, None)
+
+    assert outcome["json"]["sun"] == [
+        {"sunrise": "2026-12-11T07:39:00Z", "sunset": "2026-12-11T15:53:00Z"}
+    ]
+    assert sun.await_args.args[0] == user.id

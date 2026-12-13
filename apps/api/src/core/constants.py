@@ -718,8 +718,9 @@ WEB_FETCH_MAX_CONTENT_LENGTH = 2_000_000  # bytes, max HTTP response body size
 WEB_FETCH_MAX_OUTPUT_LENGTH = 30_000  # chars, max markdown output after extraction
 WEB_FETCH_MIN_OUTPUT_LENGTH = 1_000  # chars, minimum allowed max_length parameter
 WEB_FETCH_TIMEOUT_SECONDS = 15  # httpx request timeout
-WEB_FETCH_RATE_LIMIT_CALLS = 10  # per-user max calls per window
-WEB_FETCH_RATE_LIMIT_WINDOW = 60  # rate limit window in seconds
+# Defaults of web_fetch_rate_limit_calls / web_fetch_rate_limit_window (core/config/agents.py).
+WEB_FETCH_RATE_LIMIT_CALLS_DEFAULT: int = 10  # per-user max calls per window
+WEB_FETCH_RATE_LIMIT_WINDOW_SECONDS_DEFAULT: int = 60  # sliding window, in seconds
 WEB_FETCH_TRUNCATION_MARKER = "\n\n[... Content truncated ...]"
 WEB_FETCH_DEFAULT_EXTRACT_MODE = "article"  # "article" (readability) or "full" (entire page)
 WEB_FETCH_USER_AGENT = "LIA/1.0 (Web Fetch Tool)"
@@ -926,6 +927,24 @@ NEWS_TRANSLATION_QUEUE_MAX: Final = 20
 # The most articles one pass shows as they arrive, where their words need no model: what is
 # left waits for its account's sweep.
 NEWS_ARRIVAL_ORIGINALS_MAX: Final = 200
+# The version of the rules a paid translation is held to (`translation/validation.py`): a code
+# fact, never a setting. Bump it when a rule would decide differently (held to the rules by
+# `test_translation_rules_version.py`): every refusal judged under an older version is offered
+# to the automatic pass again. Production, 2026-12-13: 93 titles refused by a figure rule
+# corrected on 2026-12-05 had stayed refused, for good.
+NEWS_TRANSLATION_RULES_VERSION: Final = 1
+# The waits before the automatic pass offers a refused translation again, one per further
+# attempt (an answer varies: a later one may hold its figures); a refusal after the last wait is
+# final until the rules change. Default of `NEWS_TRANSLATION_RETRY_WAITS_SECONDS`.
+NEWS_TRANSLATION_RETRY_WAITS_SECONDS_DEFAULT: Final = (3600, 86400)
+NEWS_TRANSLATION_RETRY_WAIT_SECONDS_MIN: Final = 60
+NEWS_TRANSLATION_RETRY_WAIT_SECONDS_MAX: Final = 30 * 86400
+NEWS_TRANSLATION_RETRY_WAITS_MAX: Final = 10
+# A feed's own body is kept instead of its page's text only when it holds more than this many
+# times the page's visible characters, a page read only in part; otherwise the page wins, with
+# the structure a feed flattens (one feed gave a whole article as a single 88,000-character
+# paragraph, 2026-12-13). Default of `NEWS_FEED_BODY_PAGE_RATIO`.
+NEWS_FEED_BODY_PAGE_RATIO_DEFAULT: Final = 2.0
 NEWS_COLLECTION_TIMEOUT_SECONDS_DEFAULT: Final = 60.0
 NEWS_COLLECTION_BACKOFF_MAX_SECONDS_DEFAULT: Final = 86400
 NEWS_COLLECTION_BACKOFF_BASE_SECONDS: Final = 60
@@ -1382,6 +1401,22 @@ HTML_RESPONSE_TAG_MAX_CHARS: Final = 2048
 #: (three or more at a line start) or, mid-line, prose. Bounding the opener is
 #: what stops a run of N backticks from being compared N times over.
 MARKDOWN_CODE_SPAN_TICKS_MAX: Final = 3
+# --- The declarations an answer appends, whatever envelope they arrive in -----
+# The answering model appends machine declarations after its answer (psyche
+# self-report, tone, « nothing new »). Measured 2026-12-11/13: it sometimes garbles
+# their envelope (a lost « < », a JSON object). A line is read as such a declaration
+# only within these bounds, by the stream and the stored answer alike
+# (`agents/services/answer_declarations.py`, ADR-253 amendment 2026-12-13).
+#: The longest line read as a declaration: one is a hundred-odd characters, and the
+#: token stream never holds a longer line back from its reader.
+ANSWER_DECLARATION_LINE_MAX_CHARS: Final = 512
+#: How far into a line (spaces, closing tags) its first significant token may start
+#: for the line to be read as a declaration: the stream holds no more than this
+#: before releasing the line as prose.
+ANSWER_DECLARATION_PROBE_MAX_CHARS: Final = 160
+#: The tail of a cleaned answer searched for a declaration left in place — to SAY
+#: it (a warning), never to remove it.
+ANSWER_DECLARATION_SUSPECT_TAIL_CHARS: Final = 400
 # The label of a link in a text body handed to a model: technical English
 # (ADR-256); the cards re-label it in the user's language at render time.
 HTML_TEXT_LINK_LABEL: str = "link"
@@ -2519,6 +2554,15 @@ WEATHER_FORECAST_MAX_DAYS = 10  # Google Weather's own daily horizon (forecast/d
 PRESENT_WEATHER_FRESH_SECONDS = 3600
 # Redis prefix of each account's newest such observation (no place in it).
 COMPANION_WEATHER_CACHE_PREFIX = "companion:weather"
+# The sun at the person's place (owner request 2026-12-11): each day's sunrise and sunset the
+# provider's daily summaries carry, kept from any read of the days at the person's own place
+# until a day has passed since the last kept sunset. The provider reads ten days in one request.
+COMPANION_SUN_CACHE_PREFIX = "companion:sun"
+COMPANION_SUN_MAX_DAYS = 10
+# The days the companion's answer carries: the one that set within the last day (its night is
+# under way), the one whose light is under way or next, and the one after it (a page reads its
+# environment every quarter of an hour).
+COMPANION_SUN_SHOWN_DAYS = 3
 
 # Cache TTL for Google Routes API responses (in seconds)
 ROUTES_CACHE_TRAFFIC_TTL = 300  # 5 minutes - routes with traffic (volatile)
@@ -2888,11 +2932,9 @@ MAX_BROWSER_TOOL_TIMEOUT_SECONDS = 600.0  # 10 minutes - hard ceiling for browse
 IMAGE_GENERATION_TOOL_TIMEOUT_SECONDS_DEFAULT = 180.0
 MAX_IMAGE_GENERATION_TOOL_TIMEOUT_SECONDS_DEFAULT = 300.0
 
-# DevOps `claude_server_task_tool` runs a Claude CLI investigation over SSH on
-# a remote server. The wall-clock at the parallel-executor level is shorter
-# than the SSH-side `devops_command_timeout` (which bounds the remote command
-# itself), but still longer than the generic tool default because the round
-# trip includes SSH connect + Claude CLI startup.
+# The operations tools wait on a host (ADR-408). The inspection follows its run for
+# this long, less a margin, then hands it over: the run goes on, on the host, up to
+# `devops_command_timeout`, and its answer is told in the discussion when it ends.
 DEVOPS_CLAUDE_TOOL_TIMEOUT_SECONDS_DEFAULT = 120.0
 
 # Sub-agent delegation tool runs a bounded ReAct loop over a read-only toolset
@@ -2959,6 +3001,9 @@ REDIS_KEY_OAUTH_STATE_PREFIX = "oauth:state:"
 # HITL (Human-in-the-Loop) keys
 REDIS_KEY_HITL_PENDING_PREFIX = "hitl_pending:"
 REDIS_KEY_HITL_RATE_LIMIT_PREFIX = "hitl_rate_limit:"
+# The window every worker shares for a tool's @rate_limit, keyed
+# ``tool_rate_limit:{tool}:{account id | __global__}`` (ADR-017 amendment 2026-12-13).
+REDIS_KEY_TOOL_RATE_LIMIT_PREFIX = "tool_rate_limit:"
 REDIS_KEY_HITL_REQUEST_TS_PREFIX = "hitl:request_ts:"
 REDIS_KEY_RUNTIME_WRITER_PREFIX = "conversation:writer:"
 REDIS_KEY_RUNTIME_INVENTORY_PREFIX = "conversation:inventory:"
@@ -2990,6 +3035,10 @@ CONVERSATION_SEARCH_MAX_LENGTH = 200  # Upper bound to prevent pathological quer
 # words it found (the person reads the whole message in the chat).
 CONVERSATION_SEARCH_TOOL_MAX_RESULTS_DEFAULT = 10
 CONVERSATION_SEARCH_EXCERPT_CHARS = 280
+# Reading around a passage (ADR-417): the messages read before and after it in the
+# discussion it was said in, and the characters each of them keeps.
+CONVERSATION_SEARCH_AROUND_SPAN = 3
+CONVERSATION_SEARCH_AROUND_CHARS = 1200
 CONVERSATION_TITLE_MAX_LENGTH = 500
 CONVERSATION_TITLE_PATTERN = r"^[^\x00]*$"  # PostgreSQL text cannot store NUL.
 CONVERSATION_LIST_SQL_MAX = 2_147_483_647  # Native INTEGER limit/offset parameters.
@@ -3466,6 +3515,14 @@ USAGE_BATCH_RECOVERY_LIMIT = 50
 REDIS_KEY_GMAIL_SEARCH_PREFIX = "gmail:search:"
 REDIS_KEY_GMAIL_MESSAGE_PREFIX = "gmail:message:"
 REDIS_KEY_GMAIL_LABELS_PREFIX = "gmail:labels:"
+# An Outlook message as Graph answered it, kept for the readers of the same moment (ADR-414).
+REDIS_KEY_OUTLOOK_MESSAGE_PREFIX = "outlook:message:"
+# One provider read of a message for every reader of the same moment (ADR-414): how long a
+# reader waits for the read in flight before reading itself (a hard ceiling: a provider read
+# takes ~0.3 s, a throttled one a few seconds), and the longest pause between two looks at its
+# copy.
+MAIL_MESSAGE_FLIGHT_WAIT_SECONDS: Final = 10.0
+MAIL_MESSAGE_FLIGHT_POLL_CAP_SECONDS: Final = 0.04
 # A mailbox's cache generation (ADR-369): every write to the mailbox moves it,
 # and every cached read is keyed by it, so no read after a write is stale.
 REDIS_KEY_MAIL_GENERATION_PREFIX: Final = "mail:generation:"
@@ -3819,28 +3876,11 @@ INTEREST_DEDUP_SEARCH_LIMIT = 20  # Max embeddings to check for similarity
 # Gemini gemini-embedding-001 with RETRIEVAL task types produces discriminative scores.
 # Thresholds calibrated for Gemini (may need re-tuning if model changes).
 INTEREST_DEDUP_SIMILARITY_THRESHOLD = 0.89  # Calibrated for Gemini embedding-001 (2026-04-09 v2)
-INTEREST_CONTENT_SIMILARITY_THRESHOLD = 0.90  # Calibrated for Gemini embedding-001 (2026-04-09 v2)
 
-# Notification batch processing
-INTEREST_NOTIFICATION_BATCH_SIZE = 50  # Users per scheduler run
+# List limits (the pacing, the rests and the weight's coefficients are settings:
+# their defaults are the ``INTEREST_*_DEFAULT`` constants further down)
 INTEREST_USER_LIST_LIMIT = 100  # Default limit for user interest queries
 INTEREST_ACTIVE_LIST_LIMIT = 50  # Default limit for active interests
-INTEREST_CONTENT_LOOKBACK_DAYS = (
-    30  # Repository default; overridden by settings.interest_content_lookback_days
-)
-
-# Interest selection (top N% for notification)
-INTEREST_TOP_PERCENT = 0.2  # Select from top 20% by weight
-
-# Cooldown periods (hours)
-INTEREST_GLOBAL_COOLDOWN_HOURS = 2  # Minimum between any two notifications
-INTEREST_PER_TOPIC_COOLDOWN_HOURS = 24  # Minimum before re-notifying same interest
-INTEREST_ACTIVITY_COOLDOWN_MINUTES = 5  # Don't notify if user sent message within N minutes
-
-# Weight evolution
-INTEREST_DECAY_RATE_PER_DAY = 0.01  # -1% weight per day without mention
-INTEREST_DORMANT_THRESHOLD_DAYS = 30  # Days below 0.5 weight before dormant
-INTEREST_DELETION_THRESHOLD_DAYS = 90  # Days dormant before auto-deletion
 
 # Scheduler job identifiers
 SCHEDULER_JOB_INTEREST_NOTIFICATION = "interest_notification"
@@ -3873,10 +3913,21 @@ HEARTBEAT_INTEREST_SAMPLE_SIZE_DEFAULT = 5
 HEARTBEAT_RECENT_WINDOW_COUNT_DEFAULT = 10
 HEARTBEAT_RECENT_WINDOW_DAYS_DEFAULT = 7
 HEARTBEAT_ENRICHMENT_TIMEOUT_SECONDS_DEFAULT = 45
+# How much of the conversation a notification that is not urgent opens from (owner
+# decision 2026-12-08: the interest notification's opening, extended to the heartbeat).
+HEARTBEAT_OPENING_EXCHANGES_DEFAULT = 6
+HEARTBEAT_OPENING_EXCHANGE_CHARS_DEFAULT = 300
 
 # Cooldowns
 HEARTBEAT_GLOBAL_COOLDOWN_HOURS_DEFAULT = 1
 HEARTBEAT_ACTIVITY_COOLDOWN_MINUTES_DEFAULT = 15
+
+# A message the person writes right under a notification is a reaction to it
+# while it is still fresh (ADR-375 amendment 2026-12-08). The instant of the
+# reply is stored as it happened; this window is applied by whoever READS it, so
+# it can be recalibrated without losing a row. Not a setting: nothing an
+# operator tunes, and no measurement yet says what another value would buy.
+HEARTBEAT_REPLY_WINDOW_MINUTES: Final = 60
 
 # Cross-type proactive notification cooldown (shared between interest + heartbeat)
 # Prevents two different proactive notification types from firing in quick succession
@@ -4058,6 +4109,21 @@ INTEREST_NOTIFY_INTERVAL_MINUTES_DEFAULT = 5
 # Used when truncating notification content for push notifications
 PROACTIVE_NOTIFICATION_MAX_LENGTH_DEFAULT = 150
 
+# Per-event notification channels (ADR-406). A channel nobody switched is ON: the
+# owner's decision Q1 (2026-12-07) — push, toast and banner, for every event.
+NOTIFICATION_CHANNEL_DEFAULT_ENABLED = True
+# The banner under the header (the persistent, unread notifications).
+NOTIFICATION_BANNER_ENABLED_DEFAULT = True
+# Unread notices one account keeps; the oldest beyond go (the chat keeps them all).
+NOTIFICATION_NOTICES_MAX_PER_USER_DEFAULT = 200
+NOTIFICATION_NOTICES_MAX_PER_USER_MIN = 20
+NOTIFICATION_NOTICES_MAX_PER_USER_MAX = 1000
+# One page of the banner (it browses notice by notice; a page is what one read brings).
+NOTIFICATION_NOTICES_PAGE_SIZE_DEFAULT = 20
+NOTIFICATION_NOTICES_PAGE_SIZE_MAX = 50
+# What the expanded banner reads of a chat message, as plain text; the rest is « open ».
+NOTIFICATION_NOTICE_PREVIEW_MAX_CHARS = 2000
+
 # Output budget of the reminder notification's model call (tokens). It bounds
 # the ANSWER, so it is applied only where the slot's model can stop reasoning
 # (``short_answer_config``): on a model that thinks by default and bills the
@@ -4126,96 +4192,34 @@ MOMENTS_EVENT_FOLLOWUP_MIN_SCORE_DEFAULT = 2
 # moment. Without it three meetings in a row would spend three decisions and
 # three quota slots to say one thing.
 MOMENTS_EVENT_CHAIN_GAP_MINUTES_DEFAULT = 15
-# Short cache of the detector's calendar read (USER_CACHE family, ADR-260).
+# invitation_pending: how long before an unanswered invitation starts LIA may
+# raise it, and the notice under which it no longer does (the heartbeat's own
+# hour-before calendar alert covers the rest).
+MOMENTS_INVITATION_LEAD_HOURS_DEFAULT = 24
+MOMENTS_INVITATION_MIN_NOTICE_MINUTES_DEFAULT = 60
+# absence_return: the shortest period away (calendar days it covers) that earns
+# a welcome back, and how long into the first day back that welcome stays worth
+# saying, counted from local midnight.
+MOMENTS_ABSENCE_MIN_DAYS_DEFAULT = 2
+MOMENTS_ABSENCE_RETURN_WINDOW_HOURS_DEFAULT = 14
+# How soon before the first day back a period away is filed: the pass sees the
+# period while it is under way, never after it ended (its read looks back four
+# hours), so it files it on its last day, whatever the person's active hours.
+MOMENTS_ABSENCE_FILING_HORIZON_HOURS = 36
+# Short cache of the busy gate's calendar read (``busy_gate``; USER_CACHE family, ADR-260).
 REDIS_KEY_MOMENTS_AGENDA_PREFIX = "moments:agenda:"  # + {user_id}
+# Detection and service are two clocks (owner decision 2026-12-12): an account's calendar is
+# read to DETECT at most this often, and sooner when an event it read ends (a follow-up is
+# filed once its event has ended), while the sweep serves at every pass. Not longer than the
+# detector's lookback, or an event that ended between two reads could go unseen.
+MOMENTS_DETECT_INTERVAL_MINUTES_DEFAULT = 30
+# The per-account mark of that clock (``moments/cadence``; USER_RUNTIME family, ADR-260).
+REDIS_KEY_MOMENTS_DETECTED_PREFIX = "moments:detected:"  # + {user_id}
 # Do-not-disturb guard: the window read around ``now`` and how long a verdict
 # is trusted. Short, because a tick per account every thirty minutes must not
 # become a calendar call every thirty minutes for a verdict that barely moves.
 MOMENTS_BUSY_GUARD_WINDOW_HOURS_DEFAULT = 2
 MOMENTS_BUSY_GUARD_CACHE_SECONDS_DEFAULT = 600
-
-# Raw content max length (source content before LLM presentation)
-# Used by Brave Search, Perplexity, Wikipedia sources for truncation
-INTEREST_SOURCE_CONTENT_MAX_LENGTH = 1000
-
-# Brave Search source settings for interest content generation
-BRAVE_SEARCH_DEFAULT_FRESHNESS = "pw"  # pd=24h, pw=7d, pm=31d, py=1y
-BRAVE_SEARCH_DEFAULT_COUNT = 5  # Number of web results to request
-
-# Wikipedia source settings for interest content generation
-INTEREST_WIKIPEDIA_SEARCH_LIMIT_DEFAULT = 3  # Max Wikipedia search results to consider
-
-# Perplexity source settings for interest content generation
-INTEREST_PERPLEXITY_RECENCY_FILTER_DEFAULT = "week"  # day, week, month, year
-INTEREST_PERPLEXITY_RETURN_RELATED_QUESTIONS_DEFAULT = False  # Whether to include related questions
-
-# Interest content diversity angles for retry when all sources return duplicates.
-# When initial content is flagged as duplicate by the dedup check, the generator
-# retries once with a modified topic (e.g., "IA : perspectives futures") to force
-# different search results and LLM output. One random angle is picked per retry.
-# Key: canonical language code, Value: list of angle suffixes.
-INTEREST_CONTENT_DIVERSITY_ANGLES: dict[str, list[str]] = {
-    "fr": [
-        "tendances actuelles",
-        "analyse approfondie",
-        "histoire et évolution",
-        "impact et conséquences",
-        "perspectives futures",
-        "controverses et débats",
-        "aspects méconnus",
-        "chiffres clés et statistiques",
-    ],
-    "en": [
-        "current trends",
-        "in-depth analysis",
-        "history and evolution",
-        "impact and consequences",
-        "future perspectives",
-        "controversies and debates",
-        "lesser-known aspects",
-        "key facts and statistics",
-    ],
-    "es": [
-        "tendencias actuales",
-        "análisis en profundidad",
-        "historia y evolución",
-        "impacto y consecuencias",
-        "perspectivas futuras",
-        "controversias y debates",
-        "aspectos poco conocidos",
-        "cifras clave y estadísticas",
-    ],
-    "de": [
-        "aktuelle Trends",
-        "tiefgehende Analyse",
-        "Geschichte und Entwicklung",
-        "Auswirkungen und Folgen",
-        "Zukunftsperspektiven",
-        "Kontroversen und Debatten",
-        "wenig bekannte Aspekte",
-        "Schlüsselzahlen und Statistiken",
-    ],
-    "it": [
-        "tendenze attuali",
-        "analisi approfondita",
-        "storia ed evoluzione",
-        "impatto e conseguenze",
-        "prospettive future",
-        "controversie e dibattiti",
-        "aspetti poco conosciuti",
-        "dati chiave e statistiche",
-    ],
-    "zh-CN": [
-        "当前趋势",
-        "深度分析",
-        "历史与演变",
-        "影响与后果",
-        "未来展望",
-        "争议与辩论",
-        "鲜为人知的方面",
-        "关键数据与统计",
-    ],
-}
 
 # ============================================================================
 # SCOPE GMAIL
@@ -4436,6 +4440,12 @@ SEMANTIC_EXPANSION_EVIDENCE_DRIVEN_ENABLED_DEFAULT = True
 # domain grows the planner catalogue and prompt).
 SEMANTIC_EXPANSION_MAX_ADDED_DOMAINS_DEFAULT = 3
 SEMANTIC_LINKING_MAX_SUGGESTIONS_DEFAULT = 5
+# How many properties an ontology relation may compose (Contact → address →
+# addressLocality is 2). A structural bound on the walk, never a tuning knob:
+# the deepest relation the ontology declares today is 2 (ADR-335 amendment 2026-12-06).
+ONTOLOGY_RELATION_MAX_DEPTH = 4
+# Ranges of an ontology property that are raw value shapes, not ontology types.
+ONTOLOGY_PRIMITIVE_RANGES = frozenset({"str", "float", "int", "bool"})
 HITL_CLASSIFIER_CONFIDENCE_THRESHOLD_DEFAULT = 0.7
 HITL_FUZZY_MATCH_AMBIGUITY_THRESHOLD_DEFAULT = 0.05
 ROUTER_DEBUG_LOG_PATH_DEFAULT = "/var/log/lia/router_debug.log"
@@ -4446,6 +4456,66 @@ FOR_EACH_MUTATION_THRESHOLD_DEFAULT = 1
 MAX_CONTEXT_BATCH_SIZE_DEFAULT = 10
 MEMORY_MAX_RESULTS_DEFAULT = 25  # Aligned from .env.prod
 MEMORY_MIN_SEARCH_SCORE_DEFAULT = 0.70  # Calibrated for Gemini embedding-001 (2026-04-09)
+# ADR-415: every directive the person dictated is read at every turn while their texts
+# fit together under this many characters; past it they are chosen by the search like
+# any memory, and the memory screen says so. About 24 directives of the longest size.
+MEMORY_DIRECTIVES_MAX_CHARS_DEFAULT = 12000
+# ADR-415: a passing (unpinned) fact fades once nothing recalled it for this many days.
+# The count is each person's own (``users.memory_passing_retention_days``); the bounds
+# are held by the column's CHECK, the write schema and the screen that publishes them.
+MEMORY_PASSING_RETENTION_DAYS_DEFAULT = 180
+MEMORY_PASSING_RETENTION_DAYS_MIN = 1
+MEMORY_PASSING_RETENTION_DAYS_MAX = 36500
+# The memory screen reads at most this many of an account's memories, the strongest
+# first (directives, lasting facts, then passing ones); the exact counts of the whole
+# set travel beside the page, so a cut is stated (ADR-185).
+MEMORY_LIST_MAX_ITEMS = 200
+# The faded facts a person may restore are listed by pages, their exact total beside.
+MEMORY_FORGOTTEN_PAGE_SIZE_DEFAULT = 50
+MEMORY_FORGOTTEN_PAGE_SIZE_MAX = 200
+# ADR-416: the exchange history keeps what was said beyond its discussion, for a count
+# of days each person sets (``users.exchange_history_retention_days``); the bounds are
+# held by the column's CHECK, the write schema and the screen that publishes them.
+EXCHANGE_HISTORY_RETENTION_DAYS_DEFAULT = 90
+EXCHANGE_HISTORY_RETENTION_DAYS_MIN = 1
+EXCHANGE_HISTORY_RETENTION_DAYS_MAX = 36500
+# What the archive names a row's nature, kept beside its words as a bounded label.
+EXCHANGE_HISTORY_KIND_MAX_CHARS = 64
+# A text a route searches holds at least one character that is no blank: a length
+# alone lets « two spaces » through, which would match every row.
+NOT_BLANK_PATTERN = r"\S"
+# The memory screen lists the history by pages; a page carries at most this many
+# characters of one text (a longer one is cut, the cut said, and read whole on demand).
+EXCHANGE_HISTORY_LIST_PAGE_SIZE_DEFAULT = 20
+EXCHANGE_HISTORY_LIST_PAGE_SIZE_MAX = 50
+EXCHANGE_HISTORY_LIST_WORDS_MAX_CHARS = 320
+# The memory screen's search over every memory (owner request 2026-12-12): each part
+# answers a page of its matches beside their exact count, and is paged further alone.
+MEMORY_SEARCH_PAGE_SIZE_DEFAULT = 20
+MEMORY_SEARCH_PAGE_SIZE_MAX = 50
+# How far a part of that search is paged: far past any part a person holds, and an integer
+# the database reads (an unbounded one past int64 answered 500, never 422).
+MEMORY_SEARCH_OFFSET_MAX = 1_000_000
+# ADR-417: the vector a turn computed for the person's message, kept beside their words.
+# The memory embedding's width: one test holds it equal to the memories column, whose
+# width the boot holds equal to the setting.
+EXCHANGE_HISTORY_VECTOR_DIMENSIONS = 1536
+# ADR-417: what the history gives back to a turn. At most this many earlier exchanges
+# close to the person's message by meaning, each with its author and its date; 0
+# switches the recall off for the instance.
+EXCHANGE_RECALL_MAX_EXCHANGES_DEFAULT = 3
+# The similarity an earlier message needs to be recalled: the turn's own vector against
+# the one an earlier turn computed the same way (measured, ADR-417).
+EXCHANGE_RECALL_MIN_SCORE_DEFAULT = 0.75
+# The similarity from which an earlier message is the SAME request issued again (a
+# routine asked once more): it wants a fresh answer, the one it got is not recalled
+# (measured, ADR-417).
+EXCHANGE_RECALL_SAME_REQUEST_SCORE_DEFAULT = 0.90
+# Most characters of LIA's answer a recalled exchange keeps; a cut ends on an ellipsis.
+EXCHANGE_RECALL_ANSWER_MAX_CHARS_DEFAULT = 600
+# How many of an account's most recent messages a recall ranks: a vector is read whole
+# to be compared, so a turn's read must not grow with the history (measured, ADR-417).
+EXCHANGE_RECALL_SCAN_MAX_MESSAGES_DEFAULT = 10_000
 # A memory's text bounds, enforced at every write door and published to every producer:
 # the settings form through `MemoryLimits`, the extraction model through its prompt.
 MEMORY_CONTENT_MAX_CHARS_DEFAULT = 500  # `content` is a Text column: a setting can move it
@@ -4463,21 +4533,11 @@ MEMORY_EMBEDDING_MODEL_DEFAULT = "models/gemini-embedding-001"
 MEMORY_EMBEDDING_DIMENSIONS_DEFAULT = 1536
 INTEREST_EMBEDDING_MODEL_DEFAULT = "models/gemini-embedding-001"
 INTEREST_EMBEDDING_DIMENSIONS_DEFAULT = 1536
-MEMORY_PURGE_THRESHOLD_DEFAULT = 0.5  # Score below this triggers purge
-MEMORY_PURGE_AT_RISK_MARGIN_DEFAULT = 0.1  # "At risk" band above purge threshold (UI hint)
 MEMORY_CLEANUP_HOUR_DEFAULT = 4
 MEMORY_CLEANUP_MINUTE_DEFAULT = 0
-MEMORY_RELEVANCE_THRESHOLD_DEFAULT = 0.76  # Calibrated for Gemini embedding-001 (2026-04-09)
-# Retention score = weight_importance * importance + weight_recency * recency_factor
-# usage_count is NOT a positive signal (eligibility at 0.72 != actual use in response).
-# It is kept as a negative penalty only: if usage_count==0 beyond usage_penalty_age_days,
-# the score is multiplied by usage_penalty_factor.
-MEMORY_RETENTION_WEIGHT_IMPORTANCE_DEFAULT = 0.7
-MEMORY_RETENTION_WEIGHT_RECENCY_DEFAULT = 0.3
-MEMORY_MIN_AGE_FOR_CLEANUP_DAYS_DEFAULT = 7  # Memories younger than this are not eligible for purge
-MEMORY_RECENCY_DECAY_DAYS_DEFAULT = 45  # Horizon over which recency_factor decays from 1.0 to 0.0
-# Lot 2-B1 (ADR-235): how long an INVALIDATED row (supersession trail) is
-# kept before purge — successors carry the live facts.
+# How long a row that left the active set stays in the trail before it is deleted for
+# good: a fact a correction retired (ADR-235, its successor carries the live fact) and
+# a passing fact that faded, which its owner may restore meanwhile (ADR-415).
 MEMORY_INVALIDATED_RETENTION_DAYS_DEFAULT = 90
 
 # Voice prosody modulation (Lot 4-D4, ADR-237): PAD arousal bends the
@@ -4488,14 +4548,11 @@ VOICE_PROSODY_STYLE_GAIN = 0.25
 VOICE_PROSODY_STABILITY_GAIN = 0.2
 VOICE_PROSODY_DEFAULT_STABILITY = 0.5
 VOICE_PROSODY_DEFAULT_STYLE = 0.0
-MEMORY_USAGE_PENALTY_AGE_DAYS_DEFAULT = 30  # Age threshold for applying zero-usage penalty
-MEMORY_USAGE_PENALTY_FACTOR_DEFAULT = (
-    0.5  # Multiplier on score when usage_count==0 beyond threshold
-)
 
 # Memory Consolidation (daily semantic deduplication of near-identical memories)
-# A pair is consolidated only if similarity >= threshold, neither is pinned,
-# categories match, and emotional weights don't differ drastically.
+# A pair is consolidated only if similarity >= threshold, categories match, and
+# emotional weights don't differ drastically; pinned memories are merged too
+# (ADR-405). A run compares only the memories not compared yet.
 MEMORY_CONSOLIDATION_ENABLED_DEFAULT = True
 MEMORY_CONSOLIDATION_HOUR_DEFAULT = 5  # UTC, right after memory_cleanup (4 AM UTC)
 MEMORY_CONSOLIDATION_SIMILARITY_THRESHOLD_DEFAULT = 0.9  # Cosine similarity threshold
@@ -4554,6 +4611,21 @@ INTEREST_PER_TOPIC_COOLDOWN_HOURS_DEFAULT = 12  # Aligned from .env.prod (was 24
 INTEREST_ACTIVITY_COOLDOWN_MINUTES_DEFAULT = 5
 INTEREST_PRIOR_ALPHA_DEFAULT = 2
 INTEREST_PRIOR_BETA_DEFAULT = 1
+# What one sign of interest weighs in an interest's two counts. A verdict on a
+# notification (thumbs-up, thumbs-down) says more than bringing the subject up.
+INTEREST_MENTION_SIGNAL_WEIGHT: Final = 1
+INTEREST_FEEDBACK_SIGNAL_WEIGHT: Final = 2
+# The most evidence an interest keeps (ADR-407): the last ten verdicts. Unbounded, an
+# interest liked sixty times read 99 % and a thumbs-down moved it to 98 % (production,
+# 2026-12-07); at 20 a thumbs-down on a long-liked interest costs nine points and six
+# in a row put it to sleep.
+INTEREST_EVIDENCE_CAP_DEFAULT = 20
+# Under this the memory could not hold one verdict beside the evidence it shifts.
+INTEREST_EVIDENCE_CAP_MIN: Final = 2 * INTEREST_FEEDBACK_SIGNAL_WEIGHT
+# The score under which an interest with no recent sign is put to sleep: the line
+# between « rather liked » and « rather not ». A design invariant, not a tuning knob:
+# the draw's heat reads the score above it, so its range is this line to one.
+INTEREST_DORMANT_SCORE: Final = 0.5
 INTEREST_DORMANT_THRESHOLD_DAYS_DEFAULT = 15  # Aligned from .env.prod (was 30)
 INTEREST_DELETION_THRESHOLD_DAYS_DEFAULT = 30  # Aligned from .env.prod (was 90)
 INTEREST_DECAY_RATE_PER_DAY_DEFAULT = 0.005  # Aligned from .env.prod (was 0.01)
@@ -4579,6 +4651,8 @@ PROVENANCE_MAX_REFERENCES_PER_SUBJECT = 5
 # it. Extracted from `calculate_effective_weight`, where it was a bare literal,
 # so the explanation shown to the reader quotes the value the code applies.
 INTEREST_DECAY_FLOOR = 0.1
+# How far back the ledger of told stories is read at least (ADR-407): the memory
+# always reaches one day past the oldest story a search may still find.
 INTEREST_CONTENT_LOOKBACK_DAYS_DEFAULT = 7  # Aligned from .env.prod (was 30)
 INTEREST_DEDUP_SEARCH_LIMIT_DEFAULT = 20
 # Deduplication scan window, deliberately larger than the prompt window above.
@@ -4594,18 +4668,58 @@ INTEREST_DEDUP_SIMILARITY_THRESHOLD_DEFAULT = (
     # Caen~Strasbourg 0.890 — destructive, irreversible) where 0.89's are
     # missed merges (a duplicate, recoverable). Keep 0.89.
 )
-INTEREST_CONTENT_SIMILARITY_THRESHOLD_DEFAULT = (
-    0.90  # Calibrated for Gemini embedding-001 (2026-04-09)
-)
 # Subject-based selection (ADR-131). Bench-validated defaults 2026-07-18:
 # batch LLM clustering 98.2% stable; V5 variant (subject + intra-subject rarity).
 # Final annotation: preserves the literal type for the Literal-typed Settings field.
 INTEREST_SELECTION_MODE_DEFAULT: Final = "subject_rarity"
-INTEREST_SUBJECT_COOLDOWN_HOURS_DEFAULT = 36
 INTEREST_SUBJECT_RARITY_GAMMA_DEFAULT = 1.0
-INTEREST_SUBJECT_WEIGHT_BETA_DEFAULT = 0.0  # Sim: no measurable effect (weights 0.75-0.98)
 INTEREST_INTRA_SUBJECT_RARITY_GAMMA_DEFAULT = 1.0  # V5: starvation 0.8 -> 0.3 interests/30d
 INTEREST_RARITY_LOOKBACK_DAYS_DEFAULT = 30
+# The draw's calibration (ADR-407), settled by replaying 30 days on the pool shapes
+# measured in production (2026-12-08; six shapes, three rates).
+# 0 gave every SUBJECT one share: three interests alone in their subject took 54 % of
+# what was sent. 1 gives every INTEREST one: a subject of 7 among 13 takes 46 %, the
+# complaint ADR-131 answered. The square root sits between: 37 % and 36 %.
+INTEREST_SUBJECT_SIZE_EXPONENT_DEFAULT = 0.5
+# An interest weighs its score: at 100 % it is told twice as often as at 50 %, the
+# score under which it falls asleep — bounded by construction.
+INTEREST_SCORE_HEAT_EXPONENT_DEFAULT = 1.0
+# An interest rests half a rotation of the pool, a subject half its own return
+# period. The 36 h subject rest ADR-131 measured on 12 subjects IS this half; on the
+# 5 subjects of 2026-12 that fixed value was ignored one draw in two (fail-open).
+INTEREST_RETURN_COOLDOWN_FRACTION_DEFAULT = 0.5
+# What LIA tells about an interest starts from dated ARTICLES (ADR-407). Measured in
+# production on 2026-12-07 with a web search of the week and no memory of what was
+# told: 47 % of the notifications linked an address already given for the same
+# interest within seven days, and 41 % of the links were hub pages.
+# The oldest story worth telling, and the horizon every search service is asked for.
+INTEREST_STORY_MAX_AGE_DAYS_DEFAULT = 7
+# The most stories the writer is shown at once: enough to choose from, few enough
+# for each to be read.
+INTEREST_STORIES_PER_TELLING_DEFAULT = 6
+# How many articles one search asks its service for — more than the writer is shown,
+# so that what the person was already told still leaves something to tell.
+INTEREST_STORY_SEARCH_COUNT_DEFAULT = 20
+# How many interests one pass may try: an interest with nothing new rests and
+# another is drawn, so that a dry search does not cost the person their notification
+# (simulated 2026-12-08, 30 % of dry interests: 2.80 sends a day with one draw, 3.89
+# with three, for 4 asked).
+INTEREST_DRAWS_PER_TICK_DEFAULT = 3
+# The length the writer aims at, in words. The notifications of 2026-12 ran 190 to
+# 248 words and all 29 ended on a question: a notification is read on a phone,
+# between two things.
+INTEREST_MESSAGE_TARGET_WORDS_DEFAULT = 80
+# How many of its last notifications about an interest the writer is shown, so that
+# it neither repeats itself nor opens the same way twice.
+INTEREST_RECENT_TELLINGS_SHOWN_DEFAULT = 3
+# The last exchanges of the discussion the notification lands in, which the writer opens
+# from so the message does not drop in out of nowhere (owner request 2026-12-08): a few
+# turns, each cut to what tells where the conversation stands.
+INTEREST_OPENING_EXCHANGES_DEFAULT = 6
+INTEREST_OPENING_EXCHANGE_CHARS_DEFAULT = 300
+# The notification's title is the interest itself, cut at a word for a lock screen.
+# It used to be the same « For you » on every one of them.
+INTEREST_PUSH_TITLE_MAX_CHARS_DEFAULT = 60
 INTEREST_SUBJECT_RECLUSTER_INTERVAL_MINUTES_DEFAULT = 30
 INTEREST_SUBJECT_RECLUSTER_FULL_HOUR_DEFAULT = 4  # After 03:00 cleanup+merge
 INTEREST_SUBJECT_RECLUSTER_BATCH_SIZE_DEFAULT = 50
@@ -4837,9 +4951,176 @@ MCP_MAX_SERVERS_DEFAULT = 20
 MCP_MAX_TOOLS_PER_SERVER_DEFAULT = 40
 # The longest raw tool name a person's per-tool confirmation choice is stored for.
 MCP_TOOL_CHOICE_NAME_MAX_LENGTH = 255
+# Act authority (ADR-418): a grant names an act (authority/acts.Act) and a normalised target
+# — an address (RFC 5321 caps a path at 256), an E.164 line, a host (253), or ``own``.
+ACT_AUTHORIZATION_ACT_MAX_LENGTH = 32
+ACT_AUTHORIZATION_TARGET_MAX_LENGTH = 320
+# A draft's identifier, as the register's approval_ref holds it (ADR-418, C4).
+ACT_MESSAGE_WAIVER_DRAFT_ID_MAX_LENGTH = 64
+# The person's own words that dispense one act (C4), read by a model: on once its
+# qualification held (ADR-418 §9); an operator switches the reading off.
+ACT_MESSAGE_WAIVER_ENABLED_DEFAULT = True
+# The operator's switch: on, a grant answers a card in the person's place (ADR-418).
+ACT_AUTHORIZATIONS_ENABLED_DEFAULT = True
+# Grants typed or revoked in the settings, per account and minute (ADR-418).
+RATE_LIMIT_ACT_AUTHORIZATIONS_WRITE_PER_MINUTE = 30
+# A personal MCP server's product icon, found once at registration (domains/user_mcp/icons):
+# fetched through the public reader, decoded off the loop into a small transparent WebP.
+MCP_SERVER_ICON_EDGE = 64
+MCP_SERVER_ICON_IMAGE_MAX_BYTES = 262_144  # One fetched icon file
+MCP_SERVER_ICON_PAGE_MAX_BYTES = 524_288  # The product's home page, read for its <link rel=icon>
+MCP_SERVER_ICON_MAX_PIXELS = 4_194_304  # Decoded source area admitted (2048 × 2048)
+MCP_SERVER_ICON_QUALITY = 90
+MCP_SERVER_ICON_MAX_CHARS = 32_768  # The stored data URI; the column's CHECK holds it too
+MCP_SERVER_ICON_RESOLVE_SECONDS = 8  # The whole resolution, every fetch and search included
+MCP_SERVER_ICON_HTTP_TIMEOUT_SECONDS = 4
+MCP_SERVER_ICON_CANDIDATES_MAX = 4  # Icon files tried per site, best first
+MCP_SERVER_ICON_SEARCH_RESULTS = 5
+MCP_SERVER_ICON_RETRY_DAYS = 7  # A lookup that found nothing is tried again after this delay
+# How long a managed platform's key is held by a pooled connection's auth: a connector
+# switched off, deleted or rotated reaches every worker within this delay (ADR-413).
+MCP_PLATFORM_KEY_CACHE_SECONDS = 30
+# A server's contract change is told once per new contract within this window: two writers
+# seeing one change notify once, a server flapping between two catalogues twice a day at most.
+MCP_CONTRACT_NOTICE_COOLDOWN_SECONDS = 86_400
+# Composio, a managed platform of personal MCP servers (domains/user_mcp/composio): the
+# person's own key, one Composio session per connected toolkit.
+COMPOSIO_API_BASE_URL_DEFAULT = "https://backend.composio.dev"
+COMPOSIO_HTTP_TIMEOUT_SECONDS_DEFAULT = 15.0
+COMPOSIO_CATALOGUE_CACHE_TTL_SECONDS_DEFAULT = 3_600  # The toolkit catalogue, per account
+COMPOSIO_CONNECT_STATE_TTL_SECONDS_DEFAULT = 900  # A Connect Link's single-use return state
+COMPOSIO_CLIENT_RATE_LIMIT_PER_SECOND = 5.0  # Per account; the org allows 2,000 a minute
+COMPOSIO_TOOLKITS_PAGE_LIMIT = 1_000  # The vendor's largest page of its toolkit list
+COMPOSIO_TOOLS_PAGE_LIMIT = 1_000  # A toolkit's tools, per page
+COMPOSIO_ACCOUNTS_PAGE_LIMIT = 1_000  # A Composio user's connected accounts, per page
+COMPOSIO_MAX_PAGES = 20  # Pages one listing drains; a cursor that never ends is a failure
+COMPOSIO_CATALOGUE_PAGE_SIZE_DEFAULT = 48  # Toolkits per page of the catalogue dialog
+COMPOSIO_CATALOGUE_PAGE_SIZE_MAX = 200
+COMPOSIO_SETUP_FIELDS_MAX = 20  # Values one project auth config may be given
+COMPOSIO_SETUP_VALUE_MAX_CHARS = 4_096  # One value (an OAuth client secret, a URL)
+COMPOSIO_SETUP_FIELD_NAME_PATTERN = r"^[A-Za-z0-9_.\-]{1,64}$"
+#: The only host a toolkit's logo is shown from (the vendor's logo service, SVG: the page
+#: draws it as an image, where an SVG runs nothing), and a toolkit's logo there.
+COMPOSIO_LOGO_HOST = "logos.composio.dev"
+COMPOSIO_LOGO_URL_TEMPLATE = f"https://{COMPOSIO_LOGO_HOST}/api/{{item}}"
+#: Where a Connect Link brings the person back (under MCP_USER_OAUTH_CALLBACK_BASE_URL).
+COMPOSIO_CALLBACK_PATH = "/api/v1/mcp/composio/callback"
+#: The settings section a return lands on, and the parameter saying how it went.
+COMPOSIO_RETURN_SECTION = "mcp-servers"
+COMPOSIO_RETURN_PARAM = "composio"
+COMPOSIO_RETURN_TOOLKIT_PARAM = "toolkit"
+#: The Composio user id of an account: a fixed prefix and the account's UUID, never an
+#: e-mail or a name (the vendor sees no personal datum it does not need).
+COMPOSIO_USER_ID_PREFIX = "lia-"
+MCP_ICON_USER_AGENT = "LIA-Icons/1.0 (+https://github.com/jgouviergmail/LIA)"
+#: Hosts that serve other people's apps: their site is not the product's, so the icon is
+#: looked for on the site the web search finds for the server's name instead.
+MCP_SERVER_ICON_GENERIC_HOSTS: frozenset[str] = frozenset(
+    {
+        "amazonaws.com",
+        "appspot.com",
+        "azurecontainerapps.io",
+        "azurewebsites.net",
+        "cloudfront.net",
+        "cloudfunctions.net",
+        "deno.dev",
+        "firebaseapp.com",
+        "fly.dev",
+        "github.io",
+        "gitlab.io",
+        "glama.ai",
+        "glitch.me",
+        "herokuapp.com",
+        "hf.space",
+        "koyeb.app",
+        "mcp.run",
+        "modal.run",
+        "netlify.app",
+        "ngrok-free.app",
+        "ngrok.app",
+        "ngrok.io",
+        "on.aws",
+        "onrender.com",
+        "pages.dev",
+        "railway.app",
+        "repl.co",
+        "replit.app",
+        "run.app",
+        "smithery.ai",
+        "supabase.co",
+        "trycloudflare.com",
+        "val.run",
+        "vercel.app",
+        "web.app",
+        "workers.dev",
+    }
+)
+#: Two-label public suffixes: the product's domain keeps one label more under them.
+MCP_SERVER_ICON_SECOND_LEVEL_SUFFIXES: frozenset[str] = frozenset(
+    {
+        "ac.uk",
+        "co.in",
+        "co.jp",
+        "co.kr",
+        "co.nz",
+        "co.uk",
+        "co.za",
+        "com.au",
+        "com.br",
+        "com.cn",
+        "com.hk",
+        "com.mx",
+        "com.sg",
+        "com.tr",
+        "com.tw",
+        "gov.uk",
+        "ne.jp",
+        "net.au",
+        "or.jp",
+        "org.au",
+        "org.uk",
+    }
+)
 MCP_CONNECTION_RETRY_MAX_DEFAULT = 3
 MCP_MAX_STRUCTURED_ITEMS_PER_CALL = 25  # Cap structured items parsed from a single MCP call
 MCP_APP_MAX_HTML_SIZE_DEFAULT = 2 * 1024 * 1024  # 2MB max HTML from read_resource (MCP Apps F2.6)
+# What an MCP App receives of its result beyond the words (owner request 2026-12-11): the
+# content blocks the server sent and the result's ``_meta`` (AllTrails' map reads its pins
+# there), each carried when its JSON fits this budget; past it, the words alone, as before.
+MCP_APP_RESULT_CONTENT_MAX_BYTES = 256 * 1024
+# The pictures and videos a tool result names (owner rule 2026-12-11, ``data_registry/media.py``)
+# and the answer places (``display/answer_media.py``). Bounds of the finder (what one item
+# keeps, how far a result is walked), of the catalogue the response model is shown and of
+# what one answer shows; past any of them the cut is stated, never silent.
+MEDIA_MAX_PER_ITEM: Final = 4
+ANSWER_MEDIA_MAX: Final = 12
+ANSWER_MEDIA_CATALOGUE_MAX: Final = 24
+# The layout words the response model may give a placed block (owner requests 2026-12-11 and
+# 2026-12-12: the model drives the layout with as much autonomy as it can, the page honours
+# it, responsive). Each word is a class the stylesheet draws (``lia-media--{word}``); an
+# unknown word is ignored, a missing size is the default one.
+ANSWER_MEDIA_SIZES: Final = ("small", "medium", "large", "full")
+ANSWER_MEDIA_DEFAULT_SIZE: Final = "medium"
+#: Beside the words that follow the block, on that side of them.
+ANSWER_MEDIA_SIDES: Final = ("start", "end")
+#: A picture whole at its own proportions, or cropped to one frame.
+ANSWER_MEDIA_FITS: Final = ("whole", "crop")
+#: No caption under the media (the words beside them already name them).
+ANSWER_MEDIA_BARE: Final = "bare"
+MEDIA_WALK_MAX_NODES: Final = 2_000
+MEDIA_WALK_MAX_DEPTH: Final = 8
+MEDIA_TEXT_MAX_CHARS: Final = 200_000
+MEDIA_URL_MAX_CHARS: Final = 2_048
+MEDIA_CAPTION_MAX_CHARS: Final = 200
+# A picture a server sends as bytes (an ``image`` content block) is shown re-encoded, never
+# as received: decoded under these bounds off the event loop, its metadata dropped, and
+# carried as a WebP ``data:`` address no larger than the encoded bound.
+MEDIA_PICTURES_MAX_PER_CALL: Final = 4
+MEDIA_PICTURE_MAX_BYTES: Final = 8 * 1024 * 1024
+MEDIA_PICTURE_MAX_PIXELS: Final = 40_000_000
+MEDIA_PICTURE_EDGE: Final = 1_024
+MEDIA_PICTURE_QUALITY: Final = 78
+MEDIA_PICTURE_ENCODED_MAX_BYTES: Final = 200_000
 MCP_DISPLAY_EMOJI = "\U0001f50c"  # 🔌 — Shared display emoji for MCP tools in card metadata
 MCP_REFERENCE_TOOL_NAME = "read_me"  # Convention: MCP tool providing format reference documentation
 # Discovery follows a server's tools/list pages (MCP: clients MUST NOT assume a fixed
@@ -4885,6 +5166,11 @@ MCP_USER_SLOW_PREPARATION_NOTICE_SECONDS_DEFAULT = 10
 # per distinct JSON schema.
 MCP_SERVER_VECTOR_CACHE_MAX_DEFAULT = 32
 MCP_ARGS_SCHEMA_CACHE_MAX_DEFAULT = 512
+# The output fields walked from a declared MCP output schema, one entry per distinct
+# schema: the walk resolves every reference and semantic hint of every field, the same
+# work for the same schema on every turn and every call (ADR-390 amendment 2026-12-12:
+# 49 ms of an 80 ms turn preparation for 66 declared answers).
+MCP_OUTPUT_FIELDS_CACHE_MAX = 512
 MCP_USER_POOL_MAX_TOTAL_DEFAULT = 50  # Global pool limit across all users
 MCP_USER_POOL_EVICTION_INTERVAL_DEFAULT = 60  # Seconds between eviction sweeps
 # A server that failed to connect is paused before the next attempt, the pause
@@ -4980,6 +5266,29 @@ INITIATIVE_SUMMARY_MAX_STEPS = 5  # Step results when the registry is empty
 INITIATIVE_SUMMARY_TEXT_MAX_CHARS = 150  # A text field, then an ellipsis
 INITIATIVE_SUMMARY_LIST_ITEM_MAX_CHARS = 80  # The first item of a list field
 INITIATIVE_SUMMARY_STEP_RESULT_MAX_CHARS = 200  # A step result without a message
+# A card read by its meaning (ADR-062 amendment 2026-12-07): a text that IS the matter (a
+# mail's body: the date it proposes often comes after its greeting) is kept longer than a
+# label, and a list says how many items it left.
+INITIATIVE_SUMMARY_LONG_TEXT_MAX_CHARS = 600
+INITIATIVE_SUMMARY_LIST_MAX_ITEMS = 10
+# A text this long another field of the card already holds (a mail's snippet in its body)
+# is said once; a shorter value (a number, a code) is never dropped for appearing elsewhere.
+INITIATIVE_SUMMARY_CONTAINED_MIN_CHARS = 20
+# A tool is said by what it is for (its first sentence), a parameter anchored on a time or
+# a place keeps its words (ADR-062 amendment 2026-12-07).
+INITIATIVE_TOOL_PURPOSE_MAX_CHARS = 160
+INITIATIVE_PARAMETER_DESCRIPTION_MAX_CHARS = 200
+# Past this many values a closed list is a vocabulary of identifiers (countries,
+# languages): its description says what kind of code it holds, never each one
+# (ADR-184 amendment 2026-12-13). At or under it, the description names each value.
+CLOSED_LIST_NAMEABLE_MAX = 40
+# The longest a planned read waits, in all, for its tool's rate window to free a slot
+# (between attempts, outside the tool's own timeout) before its refusal stands. Reads
+# over a window pass in rounds, one window (+1 s) apart: three one-minute windows let a
+# fan-out of three times a tool's bound complete — 30 pages at the page-fetch tool's 10
+# a minute, where the routine refused on 2026-12-07 read at least 21. A refusal naming
+# a longer wait (a five-minute window full) stands at once (ADR-017 amendment 2026-12-13).
+TOOL_RATE_LIMIT_MAX_WAIT_SECONDS_DEFAULT = 180
 
 # Token-tracking run-record dicts (chat/service.py): bound the number of
 # run_ids kept in memory. Runs that never reach cleanup_run_records (errors,
@@ -5142,12 +5451,13 @@ RELATIONS_PROVIDER_RATE_LIMIT_WINDOW_SECONDS_DEFAULT = 60
 RELATIONS_PROVIDER_CONTACT_TTL_SECONDS = 21600  # 6 h — an address book barely moves
 RELATIONS_PROVIDER_EMAILS_TTL_SECONDS = 900  # 15 min — new mail matters, quotas too
 RELATIONS_PROVIDER_EVENTS_TTL_SECONDS = 900  # 15 min — same cadence as the agenda card
-# The contact photos the relationships page shows (owner request 2026-12-05): one per card on
-# screen, each a cached search then one provider read. Its OWN budget, never the 360° reads':
-# a page of cards must not exhaust the allowance of the card the reader opens next.
-RELATIONS_PHOTO_RATE_LIMIT_CALLS = 120
-RELATIONS_PHOTO_RATE_LIMIT_WINDOW_SECONDS = 60
-# The longest name a relationship is asked by (a merge, a lookup, a photo): past it, refused
+# The contact faces the relationships page shows (owner requests 2026-12-05, 2026-12-11): one
+# per card on screen, each a cached search then the photo's provider read; the job line rides
+# the same search. Its OWN budget, never the 360° reads': a page of cards must not exhaust the
+# allowance of the card the reader opens next.
+RELATIONS_FACE_RATE_LIMIT_CALLS = 120
+RELATIONS_FACE_RATE_LIMIT_WINDOW_SECONDS = 60
+# The longest name a relationship is asked by (a merge, a lookup, a face): past it, refused
 # before any read.
 RELATION_NAME_MAX_CHARS = 255
 
@@ -6632,6 +6942,20 @@ MAIL_ANALYSIS_EVENT_WAS_PAST_DAYS: Final = 7
 #: The bounds the sort's prompt publishes and its answer is held to (measured on the bench).
 MAIL_ANALYSIS_SUMMARY_MAX_CHARS: Final = 220
 MAIL_ANALYSIS_BILL_FIELD_MAX_CHARS: Final = 80
+#: The person's own labels (Gmail) or folders (Outlook, iCloud) the sort is shown, to propose
+#: the one a mail belongs under (owner request 2026-12-12): every one up to this bound, by name
+#: (a few tokens each), so a mailbox of thousands costs every sort a bounded list; past it the
+#: sort is told how many were left out (ADR-185), never a silent cut.
+MAIL_ANALYSIS_LABELS_MAX: Final = 150
+#: How long the person's own labels are kept per mailbox, read for every run that sorts a
+#: mail: they change rarely, and a listing is not one request everywhere (Outlook walks its
+#: folders and reads each well-known one: about ten Graph requests). Family
+#: ``mail_analysis:labels`` (USER_CACHE, ADR-260); a label made meanwhile is proposed after.
+MAIL_ANALYSIS_LABELS_CACHE_SECONDS: Final = 3600
+REDIS_KEY_MAIL_ANALYSIS_LABELS_PREFIX: Final = "mail_analysis:labels:"
+#: How long a forgotten listing stays marked once LIA made, renamed or deleted a label: longer
+#: than any live listing, so a run that read the old one before the act cannot keep it after.
+MAIL_ANALYSIS_LABELS_FORGOTTEN_SECONDS: Final = 300
 #: What a mail brings to its reader's calendar and lists (``mail_analysis.items``): at most
 #: this many things, each named in a few words, its place and its person as the mail writes
 #: them. The most useful come first: a mail that brings more is shown its first ones.
@@ -7441,8 +7765,8 @@ SUBAGENT_RESEARCH_TOOLS_WHITELIST_DEFAULT = (
 # BROWSER CONTROL (F7 — Playwright-based Web Interaction)
 # ============================================================================
 # Interactive web browsing: navigate, click, fill forms, extract content.
-# Uses Playwright + Chromium with accessibility tree (CDP) for LLM interaction.
-# Reference: docs/technical/BROWSER_CONTROL.md, docs/architecture/ADR-056-Browser-Control.md
+# The agent reads Playwright's AI snapshot of the page and acts through its references.
+# Reference: docs/technical/BROWSER_CONTROL.md, docs/architecture/ADR-059-Browser-Control.md
 
 # Scheduler
 SCHEDULER_JOB_BROWSER_CLEANUP = "browser_session_cleanup"
@@ -7456,20 +7780,99 @@ BROWSER_DEFAULT_TIMEOUT_MS = 120_000
 # Mirrors REACT_AGENT_MAX_ITERATIONS / MCP_REACT_MAX_ITERATIONS.
 BROWSER_REACT_MAX_ITERATIONS_DEFAULT = 50
 
-# Default token budget for the accessibility-tree snapshot handed to the LLM.
-# Too low and the model can't see forms / interactive elements past the cutoff
-# (browser_ax_tree_truncated); too high inflates per-step LLM input cost.
+# Default token budget of one page view handed to the browser agent's model. Past it the
+# view is cut at a line and says how much it hid (`infrastructure/browser/page_view.py`).
 BROWSER_AX_TREE_MAX_TOKENS_DEFAULT = 30000
+
+# Waiting for what an action set off (`infrastructure/browser/completion.py`, a port of
+# Playwright MCP's waitForCompletion): the pause before and after it, the bound on the
+# requests an action started, and the bound on a quiet network after a navigation
+# (measured 0.7 to 4.2 s on 9 real pages; a page that never goes quiet is read at the cap).
+BROWSER_ACTION_SETTLE_MS_DEFAULT = 500
+BROWSER_ACTION_REQUESTS_WAIT_SECONDS_DEFAULT = 5
+BROWSER_NETWORKIDLE_WAIT_SECONDS_DEFAULT = 3
+
+# After an action the agent reads what changed on the page it already sees; past this share
+# of the new view the changes are the page itself, shown whole (measured: an input changes
+# 0.25 to 10 % of a real page).
+BROWSER_VIEW_CHANGES_MAX_SHARE_DEFAULT = 0.5
+# A session idle this long yields its place to a new one when the pool is full (a task
+# in progress holds a lease renewed well within it); the browser of a worker without a
+# session stops after the second delay; a dead or stopped browser is relaunched on
+# demand, at most once per the third (ADR-059 amendment 2026-12-06 (e)).
+BROWSER_SESSION_YIELD_AFTER_SECONDS_DEFAULT: int = 60
+BROWSER_IDLE_SHUTDOWN_SECONDS_DEFAULT: int = 900
+BROWSER_RELAUNCH_BACKOFF_SECONDS_DEFAULT: int = 30
+# A session whose act waits for the person's confirmation keeps its page this long: the
+# confirmed act is replayed on the live page (ADR-059 amendment 2026-12-06 (g)).
+BROWSER_COMMITMENT_HOLD_SECONDS_DEFAULT: int = 1800
+# The person takes the wheel (ADR-403): how long a page waits for them, the live view's frames
+# (JPEG quality, widest frame), the bounds of what they send, and how long a sign-in they keep
+# for a site lasts. A ticket opens ONE live view, within a minute.
+BROWSER_TAKEOVER_SECONDS_DEFAULT: int = 900
+BROWSER_TAKEOVER_FRAME_QUALITY: int = 60
+BROWSER_TAKEOVER_FRAME_MAX_WIDTH: int = 1280
+BROWSER_TAKEOVER_TEXT_MAX_CHARS: int = 1000
+BROWSER_TAKEOVER_SCROLL_MAX_PIXELS: int = 4000
+# While the person drives, the page is laid out for their frame (a phone's page on a phone),
+# within these bounds; the widest is the widest frame. Its own viewport comes back after.
+BROWSER_TAKEOVER_VIEWPORT_MIN_PIXELS: int = 320
+BROWSER_TAKEOVER_VIEWPORT_MAX_HEIGHT: int = 1600
+BROWSER_TAKEOVER_TICKET_SECONDS: int = 60
+BROWSER_TAKEOVER_COMMANDS_PER_SECOND: int = 30
+BROWSER_SITE_SESSION_DAYS_DEFAULT: int = 30
+REDIS_KEY_BROWSER_TAKEOVER_PREFIX = "browser:takeover:"
+REDIS_KEY_BROWSER_TAKEOVER_TICKET_PREFIX = "browser:takeover_ticket:"
+
+# The browser service (ADR-059 amendment 2026-12-06 (h)): ONE sandboxed Chromium, bound on the
+# internal network for every API worker, its address published in a file the API reads. An
+# empty endpoint file means no service: each worker launches its own engine. The four others
+# are the service's own defaults, read from its environment (browser/server.py), never by the API.
+BROWSER_SERVER_ENDPOINT_FILE_DEFAULT: str = ""
+BROWSER_SERVER_HOST_DEFAULT: str = "browser"
+BROWSER_SERVER_PORT_DEFAULT: int = 3000
+BROWSER_CHROMIUM_SANDBOX_DEFAULT: bool = True
+BROWSER_EGRESS_PROXY_DEFAULT: str = ""
 
 # Redis key prefix for cross-worker session recovery
 REDIS_KEY_BROWSER_SESSION_PREFIX = "browser:session:"
 REDIS_KEY_BROWSER_POOL_REGISTRY = "browser:pool:registry"
 BROWSER_COORDINATION_TIMEOUT_SECONDS = 2.0
+# A session moves between workers WITH its page (ADR-059 amendment (i)): every context of the
+# shared browser carries its scope's mark, a cookie on a reserved domain (RFC 6761) no request
+# reaches; a worker taking a session over asks its holder to let go and waits for its word.
+BROWSER_SCOPE_MARK_COOKIE = "lia_scope"
+BROWSER_SCOPE_MARK_DOMAIN = "lia.invalid"
+# What a context carries of the person moves with it too (ADR-059 amendment (k)): the sites it
+# acts on under their account are marked beside its scope, so a worker that adopts the context
+# still asks before acting there. A mark too long for a cookie says « every site »: an account
+# is never forgotten. A request's body is read up to BROWSER_SENT_BODY_READ_BYTES, and the
+# numbering plans read BROWSER_PHONE_READ_CHARS characters of it (measured 2026-12-09: about
+# 8 ms a thousand under two regions, on the event loop). A typed value shorter than
+# BROWSER_TYPED_CONTACT_MIN_CHARS is found in too many payloads to name a contact, and the
+# newest BROWSER_TYPED_CONTACTS_KEPT are remembered.
+BROWSER_ACCOUNT_MARK_COOKIE = "lia_account"
+BROWSER_ACCOUNT_MARK_MAX_CHARS = 3000
+BROWSER_ACCOUNT_MARK_EVERYWHERE = "*"
+BROWSER_SENT_BODY_READ_BYTES = 262_144
+BROWSER_PHONE_READ_CHARS = 4000
+BROWSER_TYPED_CONTACT_MIN_CHARS = 4
+BROWSER_TYPED_CONTACTS_KEPT = 32
+BROWSER_HANDOFF_MESSAGE_KIND = "browser_handoff"
+REDIS_KEY_BROWSER_HANDOFF_PREFIX = "browser:handoff:"
+BROWSER_HANDOFF_WAIT_SECONDS = 3.0
+BROWSER_HANDOFF_POLL_SECONDS = 0.1
+BROWSER_HANDOFF_ACK_TTL_SECONDS = 30
 BROWSER_SESSION_MAINTENANCE_INTERVAL_SECONDS = 10.0
 BROWSER_RECOVERY_URL_MAX_CHARS = 8192
 BROWSER_RECOVERY_TITLE_MAX_CHARS = 512
 
-# ARIA roles considered interactive (receive [EN] references)
+# The lean view of a page (`infrastructure/browser/page_view.py`), measured on 9 real pages on
+# 2026-12-06: median 7.5k tokens, every control and field of the full snapshot kept. It keeps
+# every actionable control (named or not), headings, landmarks and named content; it cuts text
+# at BROWSER_VIEW_TEXT_CHARS characters and any other line at BROWSER_VIEW_LINE_CHARS, and folds
+# a list (or a select's options) past BROWSER_VIEW_LIST_KEEP items behind the reference that
+# unfolds it.
 BROWSER_INTERACTIVE_ROLES = frozenset(
     {
         "button",
@@ -7490,46 +7893,138 @@ BROWSER_INTERACTIVE_ROLES = frozenset(
         "menuitemradio",
     }
 )
-
-# ARIA roles considered content (receive [EN] references if named)
-BROWSER_CONTENT_ROLES = frozenset(
+BROWSER_LANDMARK_ROLES = frozenset(
     {
-        "heading",
-        "paragraph",
-        "listitem",
-        "cell",
-        "img",
-        "figure",
+        "banner",
+        "navigation",
+        "main",
+        "complementary",
+        "contentinfo",
+        "dialog",
+        "alertdialog",
+        "form",
+        "search",
+        "region",
     }
 )
+#: Kept only when the snapshot names them: an unnamed image or cell says nothing.
+BROWSER_NAMED_CONTENT_ROLES = frozenset(
+    {"img", "cell", "row", "columnheader", "rowheader", "gridcell"}
+)
+BROWSER_VIEW_TEXT_CHARS = 100
+BROWSER_VIEW_LINE_CHARS = 120
+BROWSER_VIEW_LIST_KEEP = 12
+# Reading a page: a main landmark holding fewer characters is a skip-link target, not the
+# content; the reading moves on to the next candidate (article, then body).
+BROWSER_MAIN_TEXT_MIN_CHARS = 100
+
+# The cookie step (`infrastructure/browser/consent.py`): the WHOLE labels of a refusal, in the six
+# languages, lower-cased and blank-collapsed. Inside a consent container only these are
+# clicked; the browser never accepts cookies (owner decision Q2, 2026-12-06).
+BROWSER_CONSENT_REFUSAL_LABELS = frozenset(
+    {
+        "tout refuser",
+        "refuser tout",
+        "refuser",
+        "refuser et fermer",
+        "je refuse",
+        "continuer sans accepter",
+        "uniquement les cookies nécessaires",
+        "reject all",
+        "reject",
+        "refuse all",
+        "decline",
+        "decline all",
+        "continue without accepting",
+        "only necessary",
+        "necessary cookies only",
+        "only necessary cookies",
+        "use necessary cookies only",
+        "alle ablehnen",
+        "ablehnen",
+        "nur notwendige",
+        "nur notwendige cookies",
+        "nur erforderliche cookies",
+        "rechazar todo",
+        "rechazar todas",
+        "rechazar",
+        "continuar sin aceptar",
+        "solo necesarias",
+        "rifiuta tutto",
+        "rifiuta tutti",
+        "rifiuta",
+        "continua senza accettare",
+        "solo necessari",
+        "拒绝",
+        "全部拒绝",
+        "拒绝全部",
+        "仅必要",
+    }
+)
+
+# The manifest scope of the conversation's browser session: two browser tasks never drive
+# its page at once (`orchestration/step_scopes.py`).
+BROWSER_EXCLUSIVE_SCOPE = "browser_session"
+
+# browser_find_tool: matches one call returns at most, and when the model names no count.
+BROWSER_FIND_MAX_RESULTS = 30
+BROWSER_FIND_DEFAULT_RESULTS = 10
 
 # URL schemes blocked for browser navigation (SSRF prevention)
 BROWSER_BLOCKED_SCHEMES = frozenset({"file", "javascript", "data", "chrome", "about", "blob"})
 
-# SEC-032 — the browser request interceptor.
+# SEC-032 — the browser's network guard (`infrastructure/browser/security.py`).
 #
 # `validate_navigation_url` only guards the URL the agent explicitly asks for.
-# Everything else the page then does — redirects, sub-resources, iframes, XHR,
-# navigations triggered by a click — goes through the interceptor instead, which
-# historically checked the scheme and nothing more (and let any exception
-# through, fail-open).
-#
-# Enforcement starts OFF on purpose. The check resolves DNS and refuses
-# non-public addresses; on real pages that also touches CDNs, analytics and font
-# hosts, so the block rate has to be observed before it can be trusted. Flip
-# BROWSER_SSRF_ENFORCE to true once `browser_request_ssrf_blocked` shows only
-# what it should.
+# Everything the page then does — sub-resources, frames, XHR, form posts, popups,
+# WebSockets, and each redirect hop of a document — reaches the guard installed on
+# the browser context, which refuses every non-public destination. Enforced by
+# default; `false` is report-only (`browser_request_ssrf_report_only` in the logs).
 BROWSER_SSRF_ENFORCE_DEFAULT = True
 
 # Per-host verdict cache. A single page can pull hundreds of sub-resources, and
-# an uncached check would add a DNS lookup to each one. The TTL is deliberately
-# short: this window is also how long a rebinding attack could reuse a verdict.
+# an uncached check would add a DNS lookup to each one. The TTL stays short so a
+# name's verdict follows its address changes. The browser resolves the name again
+# after the check, so DNS rebinding is out of this layer's reach (ADR-059).
 BROWSER_SSRF_CACHE_TTL_SECONDS_DEFAULT = 30
 BROWSER_SSRF_CACHE_MAX_HOSTS_DEFAULT = 512
 
 # Progressive screenshots: SSE side-channel thumbnails during browser actions
 BROWSER_SCREENSHOT_THUMBNAIL_WIDTH: int = 640
 BROWSER_SCREENSHOT_THUMBNAIL_QUALITY: int = 60
+
+# ============================================================================
+# THE PERSON'S VAULT (ADR-419)
+# ============================================================================
+# The logins a person keeps for LIA to sign in with: a site, an identifier and a password,
+# sealed by domains/vault/crypto. Reference: docs/architecture/ADR-419-The-Persons-Vault.md
+
+# The operator's switch: on, a person keeps logins; off, the kept ones stay listed and deletable.
+VAULT_ENABLED_DEFAULT = True
+# A site as kept: an https host (253 characters, RFC 1035) and its port.
+VAULT_SITE_MAX_LENGTH = 260
+# A site as the person may paste it: any address on the site.
+VAULT_SITE_TYPED_MAX_LENGTH = 2048
+# The identifier a site knows the person by (an address fits in 254; some sites take more).
+VAULT_USERNAME_MAX_LENGTH = 320
+# A password as typed: a passphrase fits, a pasted document does not.
+VAULT_PASSWORD_MAX_LENGTH = 1024
+# The logins one account keeps: LIA signs in for the person, it is no password manager.
+VAULT_LOGINS_MAX_PER_USER = 100
+# Logins kept, replaced or deleted in the settings, per account and minute.
+RATE_LIMIT_VAULT_WRITE_PER_MINUTE = 30
+# One account's logins are counted and written under this lock (infrastructure/database/owner_lock).
+VAULT_OWNER_LOCK_SCOPE = "vault_logins"
+# An authenticator key as a site shows it at enrolment (base32, often grouped by spaces).
+VAULT_AUTHENTICATOR_KEY_MAX_LENGTH = 128
+# A key shorter than this many bytes is no authenticator key (RFC 4226 asks 16; sites give 10+).
+VAULT_AUTHENTICATOR_KEY_MIN_BYTES = 10
+# The code such a key means unless its site says otherwise (RFC 6238: SHA-1, 30 s, 6 digits).
+# The site's own parameters, not LIA's second factor (TOTP_* above), which may change apart.
+VAULT_AUTHENTICATOR_DIGITS = 6
+VAULT_AUTHENTICATOR_INTERVAL_SECONDS = 30
+# A code with fewer seconds than this left is not typed: the next one is awaited.
+VAULT_AUTHENTICATOR_FRESH_SECONDS = 3
 
 # ============================================================================
 # PERSONAL JOURNALS (Carnets de Bord — Assistant Logbooks)
@@ -7541,7 +8036,10 @@ BROWSER_SCREENSHOT_THUMBNAIL_QUALITY: int = 60
 # User-level feature defaults (used in User model server_default and getattr fallbacks)
 JOURNALS_ENABLED_DEFAULT = True
 JOURNAL_CONSOLIDATION_ENABLED_DEFAULT = True
-JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT = False
+# True since 2026-12-10 (ADR-416 amendment): the consolidation reads the last days of
+# the exchange history unless the person switches it off; the history's own switch and
+# a share of the slot's window still bound what it reads.
+JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT = True
 
 # Scheduler
 SCHEDULER_JOB_JOURNAL_CONSOLIDATION = "journal_consolidation"
@@ -7569,9 +8067,22 @@ ADAPTIVE_THRESHOLD_STATE_TTL_DAYS_DEFAULT = 90
 # stalled for months). Eligibility is now delta-driven (entries touched since
 # the last stamp) — the floor only excludes truly empty journals.
 JOURNAL_CONSOLIDATION_MIN_ENTRIES_DEFAULT = 1
-JOURNAL_CONSOLIDATION_HISTORY_MAX_MESSAGES_DEFAULT = 20
 JOURNAL_CONSOLIDATION_HISTORY_MAX_DAYS_DEFAULT = 7
 JOURNAL_CONSOLIDATION_HISTORY_MESSAGE_MAX_CHARS = 500
+# The consolidation reads the last days of the EXCHANGE HISTORY as one block (ADR-416
+# amendment 2026-12-10): what was said, which outlives a reset. Two bounds, both stated
+# to the model when reached: a share of the slot's context window (the newest exchanges
+# that fit are kept), and the most exchanges one read may load. Measured 2026-12-10 on
+# a development database: about 120 proxy tokens an exchange once a text is cut at the
+# bound above, so 0.15 of a 128k window holds a week of an active account.
+JOURNAL_CONSOLIDATION_HISTORY_WINDOW_FRACTION_DEFAULT = 0.15
+JOURNAL_CONSOLIDATION_HISTORY_MAX_EXCHANGES_DEFAULT = 400
+# The rhythm of BACKGROUND matter (ADR-343 amendment 2026-12-10): what a portrait source
+# gained and what was said since the last consolidation are paid for once in this many
+# hours. A journal that changed, a setting, a gate that closed and something erased keep
+# the cooldown's rhythm. Measured 2026-12-10: 165 consolidation calls in thirty days of
+# production for one maintenance action in a week's twenty-nine passes.
+JOURNAL_CONSOLIDATION_BACKGROUND_HOURS_DEFAULT = 24
 
 # The portrait's budgets (2026-09-16 design, part B). They used to be prose in
 # the prompt (« ~150-220 tokens »): a number a prompt states is a number
@@ -8190,21 +8701,70 @@ SCHEDULER_JOB_MEETINGS_RETENTION: str = "meetings_audio_retention"
 # ============================================================================
 DEVOPS_DOMAIN_NAME: str = "devops"
 DEVOPS_AGENT_NAME: str = "devops_agent"
-DEVOPS_DEFAULT_SSH_PORT: int = 22
-DEVOPS_DEFAULT_SSH_TIMEOUT: int = 30
+# The notification task type of a run's outcome told after the turn that asked for it.
+DEVOPS_RUN_TASK_TYPE: str = "devops_run"
+# The leader's pass that closes the runs nobody follows any more, and tells their outcome.
+# Short: it is what brings an answer back after the action restarted LIA itself, and a
+# pass with nothing to do is two indexed reads.
+SCHEDULER_JOB_DEVOPS_RUN_RECOVERY: str = "devops_run_recovery"
+DEVOPS_RECOVERY_INTERVAL_SECONDS_DEFAULT: int = 15
+# The protocol the API speaks to the host kit's gate (`infrastructure/claude-cli/host`,
+# `lia_ops.PROTOCOL`): the API refuses a kit of another one, and a test holds the two equal.
+DEVOPS_GATE_PROTOCOL: int = 1
+# How long a connection to a host's gate, and a verb that gives one answer, may take.
+DEVOPS_GATE_TIMEOUT_SECONDS_DEFAULT: float = 20.0
+# The model the kit's self-test runs on: four canary commands, nothing to reason about.
+DEVOPS_SELFTEST_MODEL_DEFAULT: str = "haiku"
+# How long a self-test is waited for: the kit bounds it at 240 s on the host.
+DEVOPS_SELFTEST_WAIT_SECONDS: float = 270.0
+# The kit's own bounds on a run's wall clock (`lia_ops.request.LIMITS`): the setting is
+# held inside them, so a value the host would refuse is refused when it is set.
+DEVOPS_RUN_TIMEOUT_MIN_SECONDS: int = 30
+DEVOPS_RUN_TIMEOUT_MAX_SECONDS: int = 3600
+# Between two attempts to follow a run whose host stopped answering (it may be the very
+# host the run restarts): short, the follower's own wait is the bound.
+DEVOPS_FOLLOW_RETRY_SECONDS: float = 3.0
+# Why a run was closed by an administrator's decision with no answer from its host
+# (the host is gone or no longer declared): its outcome is unknown, and that is said.
+DEVOPS_ABANDONED_CODE: str = "abandoned"
+# How long an administration request waits for a host (a self-test, the CLI's update)
+# before it answers that the host has not said yet. With the first read of the host
+# (`devops_gate_timeout_seconds` at most), the whole request stays under the web proxy's
+# 90-second idle timeout.
+DEVOPS_ADMIN_WAIT_SECONDS: float = 60.0
+# What a credential of the CLI is made of — the host kit's own contract
+# (`lia_ops.request._CREDENTIAL`, held equal by a test): a credential the kit would
+# refuse at a run is refused when an administrator sets it.
+DEVOPS_CREDENTIAL_PATTERN: str = r"[A-Za-z0-9._~+/=-]+"
+DEVOPS_CREDENTIAL_MIN_CHARS: int = 16
+DEVOPS_CREDENTIAL_MAX_CHARS: int = 4096
+# A CLI version an administrator may ask a host to install — the kit's own contract
+# (`lia_ops.gate._VERSION`, held equal by a test): it becomes one argument of the CLI.
+DEVOPS_CLI_VERSION_PATTERN: str = r"\d+\.\d+\.\d+|latest|stable"
+# What one confirmation may carry: the kit's own bounds on approved commands
+# (`lia_ops.request.LIMITS`), which a test holds these inside. The tool's manifest and
+# its schema publish them from here: the bound the model reads is the bound enforced.
+DEVOPS_ACT_COMMANDS_MAX: int = 20
+DEVOPS_COMMAND_MAX_CHARS: int = 2000
+# What an operations task may say, in characters: it is a request in plain words,
+# never a script. With the commands above, a run's prompt fits the host kit's own
+# bound (`LIMITS["prompt_max_chars"]`, guarded).
+DEVOPS_TASK_MAX_CHARS: int = 4000
+# The inspect tool answers this long before its step would be cut: time to hand the
+# run over and say its answer will come.
+DEVOPS_TOOL_RETURN_MARGIN_SECONDS: float = 10.0
+# A confirmed action is waited for as long as the run may take on the host, plus this:
+# the verdict arrives right after the host's own wall clock.
+DEVOPS_ACT_WAIT_MARGIN_SECONDS: float = 30.0
 DEVOPS_DEFAULT_COMMAND_TIMEOUT: int = 300
-DEVOPS_DEFAULT_MAX_OUTPUT_CHARS: int = 50000
-DEVOPS_CLAUDE_OUTPUT_FORMAT: str = "json"
-DEVOPS_CLAUDE_STREAM_OUTPUT_FORMAT: str = "stream-json"
 # Model and effort every DevOps CLI run is started with (`--model`, `--effort`).
 # Without them the CLI runs whatever its own account default is that day.
 DEVOPS_CLAUDE_MODEL_DEFAULT: str = "claude-opus-5-5"
 DevOpsClaudeEffort = Literal["low", "medium", "high", "xhigh", "max"]  # the CLI's `--effort` ladder
 DEVOPS_CLAUDE_EFFORT_DEFAULT: DevOpsClaudeEffort = "low"
-DEVOPS_DEFAULT_ALLOWED_TOOLS: tuple[str, ...] = ("Read", "Grep", "Glob", "Bash")
 
 # Tool-level rate limiting (per-user sliding window, @rate_limit decorator).
-# claude_server_task_tool is a paid external API call (Claude CLI tokens) plus
+# An operations tool is a paid external call (the Claude CLI's own credential) plus
 # real actions on remote servers over SSH. Admin-only reduces exposure but not
 # runaway risk (a ReAct loop can chain calls). Each task runs up to ~120s
 # wall-clock, so 5 calls / 10 min cannot hinder normal sequential admin use.
@@ -8302,6 +8862,30 @@ REACT_TOOL_BUDGET_SECONDS_DEFAULT: int = 900
 REACT_REPEATED_CALL_BLOCK_THRESHOLD_DEFAULT: int = 4
 REACT_REPEATED_CALL_TERMINAL_THRESHOLD_DEFAULT: int = 5
 REACT_AGENT_MAX_TOOLS_DEFAULT: int = 100
+# Deferred tool loading (ADR-404): the request declares every tool, the model
+# searches what it needs. OpenAI groups deferred functions into NAMESPACES whose
+# names a vendor may reserve (`browser` refused, measured 2026-12-07): every
+# name LIA sends carries this prefix. Namespace names follow function names'
+# rules; the description is what the model reads to decide what to load, kept
+# short (« Avoid overly long descriptions »).
+DEFERRED_TOOLS_NAMESPACE_PREFIX: str = "lia_"
+DEFERRED_TOOLS_NAMESPACE_NAME_MAX_CHARS: int = 64
+DEFERRED_TOOLS_GROUP_DESCRIPTION_MAX_CHARS: int = 400
+OPENAI_TOOL_SEARCH_TOOL: str = "tool_search"
+# A domain whose tools declare at least this many binding units is grouped per
+# unit: a hosted search loads a group WHOLE, and the settings (203 tools in 44
+# units, 2026-12-07) would load everything for one preference. Tools of no
+# domain and no agent are grouped under the last key.
+DEFERRED_TOOLS_UNIT_SPLIT_MIN: int = 2
+DEFERRED_TOOLS_UNOWNED_GROUP: str = "other"
+# The eager ceiling the tool-capacity proof tries after a model refuses the whole
+# catalogue: every model measured on 2026-12-07 took it (29K tokens of schemas),
+# and the relevance selection stays under it (116 tools at most).
+DEFERRED_TOOLS_PROBE_CEILING: int = 128
+# Anthropic's tool search: BM25 found the right tool 12/12 with the groups
+# announced, regex 10/12 (2026-12-07); the search tool itself is never deferred.
+ANTHROPIC_TOOL_SEARCH_TYPE: str = "tool_search_tool_bm25_20251119"
+ANTHROPIC_TOOL_SEARCH_NAME: str = "tool_search_tool_bm25"
 # How far down the turn's GLOBAL relevance order the ReAct loop binds, beside
 # the detected domains' tools and the coverage of every tool family (ADR-293).
 # About a third of a full catalogue: a tool the router's domains missed is
@@ -8333,6 +8917,20 @@ REACT_MCP_EXPAND_ITERATIVE_ENABLED_DEFAULT: bool = True
 # readable field of any e-mail — eleven iterations, a wrong answer.
 REACT_TOOL_RESULT_MAX_TOKENS_DEFAULT: int = 25_000
 REACT_TOOL_RESULT_WINDOW_FRACTION_DEFAULT: float = 0.25
+# The message a person replies to reaches the model whole up to this many tokens, its
+# beginning past them, the cut said in its frame (ADR-381 amendment 2026-12-11). Measured
+# 2026-12-11 on 3 412 visible answers of the development archive: p99 367 tokens, p99.9
+# 714, two above 2 000 (both above 4 000): an ordinary answer is never cut.
+CHAT_REPLY_QUOTE_MAX_TOKENS_DEFAULT: int = 2_000
+# The chat shows a reply's quoted message on the person's bubble as this many characters
+# at most, single-spaced: a display shape, archived beside the reference.
+REPLY_EXCERPT_MAX_CHARS: int = 280
+# A sub-agent loop (browser, MCP, ...) closes on its answer once its next call (system
+# prompt, tool schemas, history and one more round as large as its largest so far) would
+# pass this share of its model's context window: a long task ends with what it found
+# instead of a provider refusing the call. The rest covers the answer and a provider's
+# tokenizer counting more than tiktoken does.
+REACT_RUNNER_CONTEXT_CLOSING_FRACTION_DEFAULT: float = 0.7
 # ADR-308, ADR-311: the default exchange rhythm of an account that never chose
 # its own. True = frequent exchanges: every available tool bound in registration
 # order, the turn's context after the question, the history dropped by blocks,
@@ -8819,6 +9417,11 @@ REDIS_KEY_DIAGNOSTICS_OVERVIEW_CACHE = "diagnostics:overview:v1"
 REDIS_KEY_DIAGNOSTICS_SCHEDULER_TICK = "diagnostics:self_check:last_tick"
 REDIS_KEY_DIAGNOSTICS_DIAGNOSIS_COST_PREFIX = "diagnostics:diagnosis_cost:"
 REDIS_KEY_DIAGNOSTICS_NOTIFY_PREFIX = "diagnostics:notify:"
+# A personal MCP server's contract change, told once per new contract (contract_notices).
+REDIS_KEY_MCP_CONTRACT_NOTICE_PREFIX = "mcp:contract_notice:"
+# Composio: an account's toolkit catalogue (a cache) and a Connect Link's return state.
+REDIS_KEY_COMPOSIO_CATALOGUE_PREFIX = "composio:catalogue:"
+REDIS_KEY_COMPOSIO_CONNECT_PREFIX = "composio:connect:"
 
 
 # =============================================================================
@@ -9597,6 +10200,50 @@ SMS_DESTINATION_RESEND_SECONDS_DEFAULT = 60
 # How many of a thread's latest messages the SMS writer reads to answer one (spec § 5.8); the
 # conversation is further bounded in tokens by SMS_CONTEXT_TOKEN_BUDGET, the cut stated.
 SMS_WRITER_THREAD_MESSAGES = 10
+
+# External access (spec 2026-11-29, Part 1): the person's own devices — an iPhone Shortcut
+# started by Siri, an ESP32, a web server — talk to LIA in plain text with a personal key.
+# Off until an operator opens it, then off for each person until they turn it on.
+EXTERNAL_ACCESS_ENABLED_DEFAULT = False
+# Measured 2026-12-11 (production, 30 days): pipeline turns p50 22.6 s, ReAct p50 37.2 s with
+# 42 % above 45 s. A device waits 25 s by default, then reads the answer through its handle;
+# a wait never outlasts the edge's read timeout (100 s), hence the 90 s ceiling.
+EXTERNAL_ACCESS_DEFAULT_WAIT_SECONDS_DEFAULT = 25
+EXTERNAL_ACCESS_MAX_WAIT_SECONDS_DEFAULT = 90
+EXTERNAL_ACCESS_MAX_WAIT_SECONDS_CEILING = 90
+EXTERNAL_ACCESS_ADMISSION_WAIT_SECONDS_DEFAULT = 10
+EXTERNAL_ACCESS_POLL_INTERVAL_SECONDS_DEFAULT = 2
+EXTERNAL_ACCESS_RUN_TIMEOUT_SECONDS_DEFAULT = 300
+# Measured 2026-12-11: 49 chat turns at most in one day for one account.
+EXTERNAL_ACCESS_REQUESTS_PER_MINUTE_PER_KEY_DEFAULT = 6
+EXTERNAL_ACCESS_REQUESTS_PER_DAY_PER_KEY_DEFAULT = 100
+EXTERNAL_ACCESS_REQUESTS_PER_MINUTE_PER_USER_DEFAULT = 20
+EXTERNAL_ACCESS_MAX_KEYS_PER_USER_DEFAULT = 10
+EXTERNAL_ACCESS_MAX_BODY_BYTES_DEFAULT = 16384
+EXTERNAL_ACCESS_HANDLE_TTL_SECONDS_DEFAULT = 86400
+EXTERNAL_ACCESS_IDEMPOTENCY_TTL_SECONDS_DEFAULT = 86400
+EXTERNAL_ACCESS_IDEMPOTENCY_LEASE_SECONDS_DEFAULT = 60
+# The secret's own prefix (never a Redis prefix): it lets the extraction refuse a foreign
+# token early and lets a secret scanner recognise a leaked key.
+EXTERNAL_ACCESS_SECRET_PREFIX = "lak_"
+# Characters of a secret the list shows: the prefix and eight more.
+EXTERNAL_ACCESS_SECRET_SHOWN_CHARS = 12
+EXTERNAL_ACCESS_LABEL_MAX_CHARS = 128
+EXTERNAL_ACCESS_IDEMPOTENCY_KEY_MAX_CHARS = 128
+# The last-used stamp is written at most once a minute per key.
+EXTERNAL_ACCESS_STAMP_INTERVAL_SECONDS = 60
+# A busy account is asked again after this pause.
+EXTERNAL_ACCESS_BUSY_RETRY_AFTER_SECONDS = 15
+# A key asking for concise answers hears the acts waiting for a confirmation named up to this
+# many; past it, it hears how many (a lot of twenty, read aloud, is no longer concise).
+EXTERNAL_ACCESS_CONCISE_DRAFTS_NAMED = 3
+# Session id prefix of a device's turn: not one of HUMAN_CHAT_SESSION_PREFIXES, so a device
+# that speaks at fixed hours never teaches the rhythm learner a habit (ADR-214).
+EXTERNAL_ACCESS_SESSION_PREFIX = "external_"
+# Writes of the settings screen (switch, keys) per account and minute.
+RATE_LIMIT_EXTERNAL_ACCESS_SETTINGS_WRITE_PER_MINUTE = 30
+# Rate buckets, idempotency claims and last-used markers; never removed by a reset.
+REDIS_KEY_EXTERNAL_ACCESS_PREFIX: str = "external_access"
 
 # Shared world: opt-in until its launch qualification has passed.
 WORLD_ENABLED_DEFAULT = False

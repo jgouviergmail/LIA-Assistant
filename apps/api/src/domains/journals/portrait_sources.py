@@ -37,6 +37,7 @@ from uuid import UUID
 import structlog
 
 from src.core.config import settings
+from src.domains.journals.constants import JOURNAL_TOKEN_PROXY_MODEL
 from src.domains.journals.portrait_catalogue import (
     complete_item_lines,
     eligible_source_items,
@@ -55,9 +56,6 @@ logger = structlog.get_logger(__name__)
 
 #: The persisted provenance's shape; bump when a reader of the JSON must change.
 PROVENANCE_VERSION = 1
-
-#: The offline proxy every budget of the pipeline is counted with.
-_PROXY_MODEL = "gpt-4o"
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +79,7 @@ def _count(section: PortraitSourceSection) -> None:
 
 def _rendered_tokens(counter: OpenAITokenCounter, key: str, text: str) -> int:
     """What the section costs AS THE MODEL READS IT: references included."""
-    return counter.count(render_catalogue_sections({key: text})[key], _PROXY_MODEL)
+    return counter.count(render_catalogue_sections({key: text})[key], JOURNAL_TOKEN_PROXY_MODEL)
 
 
 def _bounded(section: PortraitSourceSection) -> tuple[PortraitSourceSection, int]:

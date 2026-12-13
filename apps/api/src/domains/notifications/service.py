@@ -8,6 +8,7 @@ and managing FCM tokens.
 import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import DELIVERY_RETRY_AFTER_DEFAULT_SECONDS, PUSH_RELAY_HANDLE_PREFIX
+from src.core.field_names import FIELD_TOAST
 from src.core.notification_privacy import PRIVATE_NOTIFICATION_MARKER, NotificationPrivacy
 from src.domains.notifications.delivery_payload import (
     build_broadcast_message,
@@ -28,7 +30,9 @@ from src.domains.notifications.device_commands import (
 )
 from src.domains.notifications.models import UserFCMToken
 from src.domains.notifications.ntfy_delivery import NtfyBatch, push_to_ntfy
+from src.domains.notifications.preferences import push_data_flag
 from src.domains.notifications.repository import FCMTokenRepository
+from src.infrastructure.cache.user_channel import ChannelNotice
 from src.infrastructure.external.push_relay_client import PushRelayClient
 
 logger = structlog.get_logger(__name__)
@@ -270,6 +274,8 @@ class FCMNotificationService:
         body: str,
         data: dict | None = None,
         image_url: str | None = None,
+        expires_at: datetime | None = None,
+        urgent: bool = False,
     ) -> FCMBatchResult:
         """
         Send notification to all user's active devices, and to their ntfy topics.
@@ -283,6 +289,9 @@ class FCMNotificationService:
             body: Notification body
             data: Optional data payload (``url``: the path the notification opens)
             image_url: Optional image URL
+            expires_at: The instant the notification stops being true, if it
+                names one: a device push does not outlive it.
+            urgent: The person should see it now.
 
         Returns:
             FCMBatchResult with success/failure counts, ntfy's included
@@ -301,6 +310,8 @@ class FCMNotificationService:
                 body=body,
                 data=data,
                 image_url=image_url,
+                expires_at=expires_at,
+                urgent=urgent,
             )
             for token in tokens
         ]
@@ -366,6 +377,7 @@ class FCMNotificationService:
         reminder_id: str,
         *,
         snooze: Mapping[str, str] | None = None,
+        toast: bool = True,
     ) -> FCMBatchResult:
         """
         Send a reminder notification.
@@ -377,6 +389,7 @@ class FCMNotificationService:
             reminder_id: Reminder UUID for tracking
             snooze: The fields that let a web push offer the postponement of the
                 occurrence that rang (ADR-268 amendment 2026-11-16), or None.
+            toast: Whether an open app shows it as a toast (ADR-406).
 
         Returns:
             FCMBatchResult
@@ -386,9 +399,10 @@ class FCMNotificationService:
             title=title,
             body=body,
             data={
-                "type": "reminder",
+                "type": ChannelNotice.REMINDER,
                 "reminder_id": reminder_id,
                 "click_action": "OPEN_CHAT",
+                FIELD_TOAST: push_data_flag(toast),
                 **(snooze or {}),
             },
         )
@@ -417,6 +431,8 @@ class FCMNotificationService:
         data: dict | None = None,
         image_url: str | None = None,
         occurrence_key: str | None = None,
+        expires_at: datetime | None = None,
+        urgent: bool = False,
     ) -> FCMSendResult:
         """
         Send notification to a single FCM token.
@@ -427,6 +443,9 @@ class FCMNotificationService:
             body: Notification body
             data: Optional data payload
             image_url: Optional image URL
+            occurrence_key: The thing said, collapsing its repeats on the device
+            expires_at: The instant the push must not outlive, if any
+            urgent: The person should see it now
 
         Returns:
             FCMSendResult
@@ -455,6 +474,8 @@ class FCMNotificationService:
                 data=data or {},
                 image_url=image_url,
                 occurrence=occurrence_key,
+                expires_at=expires_at,
+                urgent=urgent,
             )
 
             # Send message (messaging.send is a blocking HTTP call — keep it

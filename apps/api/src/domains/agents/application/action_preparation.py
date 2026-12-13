@@ -7,7 +7,7 @@ from pydantic import BaseModel, JsonValue
 
 from src.core.config import settings
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
-from src.core.i18n_drafts import get_draft_summary_label
+from src.domains.agents.application.cards.door import operation_title
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
 from src.domains.agents.application.operation_spec import ApplicationOperationSpec, OperationKind
 from src.domains.agents.context.runtime_context import runtime_context_if_running
@@ -38,7 +38,9 @@ def build_action_content(
         intent=validated.model_dump(mode="json", exclude_unset=True),
         before=before,
         after=after,
-        title=get_draft_summary_label("application_action", context.language if context else None),
+        # The operation's own title (« Créer un rappel »): what the card, a
+        # sequence row and a batch entry are named by (ADR-410).
+        title=operation_title(spec.operation_id, context.language if context else None),
         user_timezone=context.timezone if context else DEFAULT_USER_DISPLAY_TIMEZONE,
         expires_at=datetime.now(UTC) + timedelta(seconds=settings.application_command_ttl_seconds),
     )

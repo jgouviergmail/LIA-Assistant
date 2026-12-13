@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.users.models import User
 from tests.unit.domains.notifications.test_device_commands import device
 
@@ -105,19 +106,13 @@ def test_device_preview_displays_identity_and_removal_without_private_digest() -
     visible = str(
         render_application_preview(
             content.model_dump(mode="json"),
-            {
-                "application_field_notification_device_to_remove": "Notification device",
-                "application_notification_device_remove": "Remove server registration; browser permission is unchanged",
-                "application_before": "Before",
-                "application_after": "After",
-                "application_expiry": "Expires",
-                "application_unavailable": "Unavailable",
-            },
+            get_draft_preview_labels("en"),
             lambda value: value or "",
         )
     )
-    assert "My browser" in visible and str(snapshot.id) in visible
-    assert "browser permission is unchanged" in visible
+    # The device by its name — never its identifier — and what stays.
+    assert "My browser" in visible and str(snapshot.id) not in visible
+    assert "permission does not change" in visible
     assert snapshot.token_digest not in visible and "private-notification-token" not in visible
 
 

@@ -17,6 +17,7 @@ from src.core.constants import BROWSER_COORDINATION_TIMEOUT_SECONDS, REDIS_KEY_B
 from src.infrastructure.browser.errors import BrowserRefusal, BrowserRefusalReason
 from src.infrastructure.browser.models import BrowserSessionInfo
 from src.infrastructure.cache import redis as redis_cache
+from src.infrastructure.observability.metrics_browser import browser_pool_events_total
 
 
 class BrowserCoordinationUnavailable(RuntimeError):
@@ -68,16 +69,32 @@ if op == 'claim' then
             redis.call('HDEL', KEYS[1], ARGV[7])
         end
     end
+    local yielded = ''
     if not previous and redis.call('HLEN', KEYS[1]) >= tonumber(ARGV[6]) then
-        return {'full', ''}
+        -- The record whose session was ACTIVE longest ago yields, past the grace: a
+        -- worker's renewal keeps a record alive, only activity stamps it.
+        local quiet_since, victim, oldest = now - tonumber(ARGV[8]), nil, nil
+        local fields = redis.call('HGETALL', KEYS[1])
+        for index = 1, #fields, 2 do
+            local other = decode(fields[index + 1])
+            if other and fields[index] ~= user then
+                local active = tonumber(other.active_ms) or (other.expires_ms - ttl)
+                if active <= quiet_since and (not oldest or active < oldest) then
+                    victim, oldest = fields[index], active
+                end
+            end
+        end
+        if not victim then return {'full', ''} end
+        redis.call('HDEL', KEYS[1], victim)
+        yielded = '1'
     end
     if previous then
         info.current_url = previous.info.current_url
         info.page_title = previous.info.page_title
     end
-    redis.call('HSET', KEYS[1], user, cjson.encode({expires_ms=now+ttl, info=info}))
+    redis.call('HSET', KEYS[1], user, cjson.encode({expires_ms=now+ttl, active_ms=now, info=info}))
     redis.call('HPEXPIREAT', KEYS[1], now+ttl, 'FIELDS', 1, user)
-    return {'ok', previous and cjson.encode(previous.info) or ''}
+    return {'ok', previous and cjson.encode(previous.info) or '', yielded}
 end
 local item = decode(redis.call('HGET', KEYS[1], user))
 if not item or item.expires_ms <= now then
@@ -90,6 +107,7 @@ if op == 'release' then
     return {'ok', ''}
 end
 if op == 'update' then item.info = cjson.decode(ARGV[5]) end
+if ARGV[9] == '1' then item.active_ms = now end
 item.expires_ms = now + ttl
 redis.call('HSET', KEYS[1], user, cjson.encode(item))
 redis.call('HPEXPIREAT', KEYS[1], now+ttl, 'FIELDS', 1, user)
@@ -102,6 +120,8 @@ async def _change(
     scope: BrowserScope,
     token: str,
     info: BrowserSessionInfo | None = None,
+    *,
+    active: bool = False,
 ) -> tuple[bool, BrowserSessionInfo | None]:
     try:
         async with asyncio.timeout(BROWSER_COORDINATION_TIMEOUT_SECONDS):
@@ -117,6 +137,8 @@ async def _change(
                 info.model_dump_json() if info else "",
                 settings.browser_max_concurrent_sessions,
                 scope.legacy_key or "",
+                settings.browser_session_yield_after_seconds * 1000,
+                "1" if active else "0",
             )
     except (RedisError, OSError) as exc:
         raise BrowserCoordinationUnavailable("browser coordination unavailable") from exc
@@ -127,6 +149,8 @@ async def _change(
         raise BrowserRefusal(BrowserRefusalReason.COORDINATION_UNSUPPORTED)
     if verdict not in {"ok", "lost"}:
         raise ValueError("unexpected browser coordination verdict")
+    if len(reply) > 2 and reply[2] in (b"1", "1"):
+        browser_pool_events_total.labels(event="session_yielded").inc()
     try:
         previous = BrowserSessionInfo.model_validate_json(reply[1]) if reply[1] else None
     except ValueError:
@@ -141,17 +165,46 @@ async def reserve(scope: BrowserScope, info: BrowserSessionInfo) -> BrowserSessi
     return previous
 
 
-async def renew(scope: BrowserScope, token: str) -> bool:
-    """An old owner cannot revive an expired record or overwrite its replacement."""
-    owned, _ = await _change("renew", scope, token)
+async def renew(scope: BrowserScope, token: str, *, active: bool = False) -> bool:
+    """An old owner cannot revive an expired record or overwrite its replacement.
+
+    Args:
+        scope: The session's owner.
+        token: Its owner token.
+        active: The session is used (a tool call, a task's lease): its activity is stamped,
+            so a full registry does not take it for idle. A worker's maintenance renews
+            without stamping.
+
+    Returns:
+        Whether this owner still holds the session.
+    """
+    owned, _ = await _change("renew", scope, token, active=active)
     return owned
 
 
 async def update(scope: BrowserScope, info: BrowserSessionInfo) -> bool:
     """Publish navigation only if this context still owns the logical session."""
     _require_scope(scope, info)
-    owned, _ = await _change("update", scope, info.session_id, info)
+    owned, _ = await _change("update", scope, info.session_id, info, active=True)
     return owned
+
+
+async def live_scope_keys() -> frozenset[str]:
+    """The scopes a live record names (each field expires on its own; Redis TIME rules).
+
+    Returns:
+        Their registry keys (``BrowserScope.key``).
+
+    Raises:
+        BrowserCoordinationUnavailable: Redis did not answer: no context may be judged.
+    """
+    try:
+        async with asyncio.timeout(BROWSER_COORDINATION_TIMEOUT_SECONDS):
+            redis = await redis_cache.get_redis_cache()
+            fields = await redis.hkeys(REDIS_KEY_BROWSER_POOL_REGISTRY)
+    except (RedisError, OSError, TimeoutError) as exc:
+        raise BrowserCoordinationUnavailable("browser coordination unavailable") from exc
+    return frozenset(f.decode() if isinstance(f, bytes) else str(f) for f in fields)
 
 
 async def release(scope: BrowserScope, token: str) -> None:

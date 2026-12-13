@@ -14,6 +14,11 @@ import {
   ScanFace,
   type LucideIcon,
 } from '@/lib/icons';
+import {
+  capabilityAvailable,
+  type CapabilityConfig,
+  type DoorCapability,
+} from '@/lib/capability-availability';
 import { TELEPHONY_PROVIDERS, isTelephonyConnectorType } from '@/lib/telephony/providers';
 
 // ============================================================================
@@ -42,6 +47,7 @@ export const API_KEY_CONNECTOR_TYPES = [
   'perplexity',
   'brave_search',
   'simli',
+  'composio',
 ] as const;
 
 export const APPLE_CONNECTOR_TYPES = ['apple_email', 'apple_calendar', 'apple_contacts'] as const;
@@ -194,6 +200,7 @@ export const CONNECTOR_ICONS: Record<string, ConnectorIconConfig> = {
   elevenlabs_live: { emoji: '🎙️', color: 'indigo' },
   fishaudio_live: { emoji: '🎙️', color: 'indigo' },
   simli: { icon: ScanFace, color: 'indigo' },
+  composio: { icon: Plug, color: 'violet' },
 };
 
 // Uniform background class for all connector icons
@@ -238,7 +245,27 @@ export const API_KEY_CONNECTORS: readonly ApiKeyConnectorConfig[] = [
     color: 'violet',
   },
   { type: 'simli', icon: ScanFace, color: 'indigo' },
+  { type: 'composio', icon: Plug, color: 'violet' },
 ] as const;
+
+/**
+ * The capabilities an API-key connector's card needs on this instance: a connector
+ * whose feature the instance does not offer is never offered (gate-keeper, ADR-061).
+ * A key already stored stays listed among the connected ones (ADR-280).
+ */
+const API_KEY_CONNECTOR_CAPABILITIES: Partial<Record<string, readonly DoorCapability[]>> = {
+  composio: ['mcp', 'composio'],
+};
+
+/** Whether the instance offers an API-key connector's card to this account. */
+export function apiKeyConnectorOffered(
+  type: string,
+  config: CapabilityConfig | null | undefined
+): boolean {
+  return (API_KEY_CONNECTOR_CAPABILITIES[type] ?? []).every(capability =>
+    capabilityAvailable(config, capability)
+  );
+}
 
 // ============================================================================
 // CONNECTORS WITH PREFERENCES

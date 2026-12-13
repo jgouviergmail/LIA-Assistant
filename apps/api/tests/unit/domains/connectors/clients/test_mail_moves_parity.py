@@ -28,7 +28,7 @@ from src.domains.connectors.clients.mail_folders import (
     MailFolderNotEmptyError,
     SystemFolderError,
 )
-from src.domains.connectors.clients.mail_moves import MailPlace, UnreadCounts
+from src.domains.connectors.clients.mail_moves import MailPlace, UnreadCounts, UnreadScope
 from src.domains.connectors.clients.mail_read_state import (
     READ_STATE_FAILED,
     READ_STATE_NOT_FOUND,
@@ -290,6 +290,38 @@ class TestGmail:
         assert counts == UnreadCounts(roles={"inbox": 312, "spam": 4}, folders={}, complete=False)
         assert not any(path.endswith("/labels") for _, path, _ in recorder.calls)
 
+    async def test_a_scoped_read_asks_only_the_figures_it_names(
+        self, client: GoogleGmailClient
+    ) -> None:
+        """After an act, the touched figures cost a call each — never the whole pane."""
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            unread = {"INBOX": 5, "Label_7": 2}[request.url.path.rsplit("/", 1)[-1]]
+            return httpx.Response(200, json={"messagesUnread": unread})
+
+        recorder = _Recorder(answer)
+        scope = UnreadScope(roles=frozenset({"inbox"}), folders=frozenset({"Label_7"}))
+        counts = await _drive(client, recorder, lambda: client.unread_counts(10, only=scope))
+
+        assert counts == UnreadCounts(roles={"inbox": 5}, folders={"Label_7": 2}, complete=True)
+        assert sorted(path for _, path, _ in recorder.calls) == [
+            "/gmail/v1/users/me/labels/INBOX",
+            "/gmail/v1/users/me/labels/Label_7",
+        ]
+
+    async def test_a_scoped_label_removed_meanwhile_has_no_figure(
+        self, client: GoogleGmailClient
+    ) -> None:
+        def answer(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(404, json={"error": {"code": 404}})
+
+        scope = UnreadScope(folders=frozenset({"Label_gone"}))
+        counts = await _drive(
+            client, _Recorder(answer), lambda: client.unread_counts(10, only=scope)
+        )
+
+        assert counts == UnreadCounts(roles={}, folders={}, complete=True)
+
 
 class TestOutlook:
     @pytest.fixture
@@ -491,6 +523,44 @@ class TestOutlook:
         counts = await _drive(client, recorder, lambda: client.unread_counts(0))
 
         assert counts == UnreadCounts(roles={"inbox": 312, "spam": 4}, folders={}, complete=False)
+
+    async def test_a_scoped_read_of_a_role_walks_no_folder(
+        self, client: MicrosoftOutlookClient
+    ) -> None:
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/mailFolders/inbox"):
+                return httpx.Response(200, json={"unreadItemCount": 4})
+            raise AssertionError(f"asked {request.url.path}")
+
+        scope = UnreadScope(roles=frozenset({"inbox"}))
+        counts = await _drive(
+            client, _Recorder(answer), lambda: client.unread_counts(10, only=scope)
+        )
+
+        assert counts == UnreadCounts(roles={"inbox": 4}, folders={}, complete=True)
+
+    async def test_a_scoped_read_of_a_folder_keeps_that_folder_alone(
+        self, client: MicrosoftOutlookClient
+    ) -> None:
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith(("/mailFolders/inbox", "/mailFolders/junkemail")):
+                raise AssertionError(f"asked {request.url.path}")
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {"id": "f-9", "displayName": "Projects", "unreadItemCount": 2},
+                        {"id": "f-8", "displayName": "Clients", "unreadItemCount": 7},
+                    ]
+                },
+            )
+
+        scope = UnreadScope(folders=frozenset({"Projects"}))
+        counts = await _drive(
+            client, _Recorder(answer), lambda: client.unread_counts(10, only=scope)
+        )
+
+        assert counts == UnreadCounts(roles={}, folders={"Projects": 2}, complete=True)
 
 
 class TestApple:
@@ -727,6 +797,20 @@ class TestApple:
 
         assert len(counts.folders) == 2
         assert counts.complete is False
+
+    async def test_a_scoped_read_asks_only_the_folders_it_names(
+        self, client: AppleEmailClient, imap: FakeImap
+    ) -> None:
+        imap.put("INBOX", self._message("One"))
+        imap.put("Junk", self._message("Two"))
+        imap.put("Projects", self._message("Three"))
+        imap.store["Clients"] = {}
+
+        scope = UnreadScope(folders=frozenset({"Projects"}))
+        counts = await client.unread_counts(10, only=scope)
+
+        assert counts == UnreadCounts(roles={}, folders={"Projects": 1}, complete=True)
+        assert [call.args[0] for call in imap.folder.status.call_args_list] == ["Projects"]
 
 
 class TestOutlookFolders:

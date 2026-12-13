@@ -19,6 +19,7 @@
  *    alone, and every click was refused.
  */
 import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
+import { revealAnswerActions } from '../fixtures/chat';
 
 const ARCHIVED_ID = '00000000-0000-4000-8000-000000000001';
 const BOOKMARK_ID = 'b1b2c3d4-0000-4000-8000-000000000009';
@@ -177,6 +178,8 @@ test.describe('message bookmarks', () => {
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(toggle).toHaveAccessibleName('Conserver cette réponse');
 
+    // The bubble's icon actions show once it is selected (owner request 2026-12-12).
+    await revealAnswerActions(page, 'Salle B réservée à 14 h.');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(toggle).toHaveAccessibleName('Retirer des bookmarks');
@@ -335,6 +338,7 @@ test.describe('message bookmarks', () => {
     const toggle = page.getByTestId('bookmark-toggle');
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
+    await revealAnswerActions(page, 'Salle B réservée à 14 h.');
     await toggle.click();
 
     await expect.poll(() => asked).toContain(`DELETE /bookmarks/by-message/${ARCHIVED_ID}`);

@@ -18,7 +18,7 @@ vi.mock('@/lib/api-client', async importOriginal => ({
   default: { post, get, patch },
 }));
 import { SmsHubSection } from '../SmsHubSection';
-const preferences = { ingestion_enabled: true, assistant_enabled: false, push_enabled: true };
+const preferences = { ingestion_enabled: true, assistant_enabled: false };
 beforeEach(() => {
   vi.clearAllMocks();
   get.mockImplementation(async (path: string) =>
@@ -27,7 +27,7 @@ beforeEach(() => {
       : { preferences }
   );
   patch.mockImplementation(async () => {
-    const changed = { ...preferences, push_enabled: false };
+    const changed = { ...preferences, assistant_enabled: true };
     get.mockResolvedValue({ preferences: changed });
     return changed;
   });

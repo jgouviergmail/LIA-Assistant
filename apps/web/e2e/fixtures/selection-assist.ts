@@ -97,6 +97,7 @@ export const selectionRoutes: MockRoute[] = [
           recipient_max_chars: 320,
           subject_max_chars: 998,
           body_max_chars: 100000,
+          counts_folders_max: 40,
         },
       })),
       limits: {
@@ -113,7 +114,8 @@ export const selectionRoutes: MockRoute[] = [
     url: '**/api/v1/workbench/mail/folders',
     json: { folders: [{ id: 'system:inbox', kind: 'system', role: 'inbox', name: null }] },
   },
-  { url: '**/api/v1/workbench/mail/counts', json: { unread: {}, total_unread: 0 } },
+  // What the server answers, the whole mailbox or the figures one act touched (ADR-414).
+  { url: '**/api/v1/workbench/mail/counts*', json: { counts: {}, truncated: false } },
   { url: '**/api/v1/workbench/mail/messages*', json: { items: [], next_page_token: null } },
   { url: '**/api/v1/workbench/mail/signature*', json: { text: '', html: '' } },
   { url: '**/api/v1/workbench/mail/recipients*', json: { items: [] } },

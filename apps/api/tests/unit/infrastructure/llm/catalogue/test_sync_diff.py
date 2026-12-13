@@ -73,7 +73,18 @@ def test_embedding_row_is_never_given_an_output_cap() -> None:
 
 def test_no_price_or_reasoning_field_is_ever_proposed() -> None:
     fields = {c.field for c in compute_diff([_row()])}
-    for forbidden in ("cost", "price", "reasoning", "effort", "streaming", "temperature", "kind"):
+    # The tool capacity (ADR-404) too: no registry carries it, LIA measures it.
+    for forbidden in (
+        "cost",
+        "price",
+        "reasoning",
+        "effort",
+        "streaming",
+        "temperature",
+        "kind",
+        "deferred_tools",
+        "max_tools",
+    ):
         assert not any(forbidden in f for f in fields)
 
 

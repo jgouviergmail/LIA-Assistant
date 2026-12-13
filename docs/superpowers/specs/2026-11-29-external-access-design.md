@@ -1,319 +1,352 @@
-# External access to LIA — personal REST API and MCP server: design
+# External access to LIA — personal plain-text REST API (Siri, ESP32) and, later, an MCP server: design
 
-**Date**: 2026-11-29 · **Status**: Proposed, owner decisions recorded · **ADR**: ADR-402 (to write in phase 9)
+**Date**: 2026-11-29 · **Version**: 4 (2026-12-11) · **Status**: Implemented 2026-12-11 (ADR-420); see « Implemented — what changed against v4 »
+**ADR**: the next free number when it is written (ADR-419 on 2026-12-11; ADR-402 is taken)
 **Analysis** (French): [2026-11-29-external-access-analysis.md](../plans/2026-11-29-external-access-analysis.md)
 **Plan**: [2026-11-29-external-access-plan.md](../plans/2026-11-29-external-access-plan.md)
+**Previous version**: `git show 09a9421e6:docs/superpowers/specs/2026-11-29-external-access-design.md` (v2; v3 was never committed)
 
-**Relates to**:
-- ADR-301 (a request handed to LIA becomes the person's chat turn);
-- ADR-263 (effects claimed, registers);
-- ADR-280 (one switch per capability);
-- ADR-284 (a prompt states what the code enforces);
-- ADR-303 (a failure is said);
-- ADR-304 (nothing held across a wait);
-- ADR-309 (stable prefix before volatile tail);
-- ADR-317 (no PII above DEBUG);
-- ADR-326 (validated URL fetched on the checked address);
-- ADR-378 (Main and annexes, account-wide execution slot);
-- ADR-384 (words written while LIA works);
-- ADR-386 (signed routine webhooks).
+**Relates to**: ADR-263 (effects, registers), ADR-272 (ceilings), ADR-280 (one switch per
+capability), ADR-284 (a prompt states what the code enforces), ADR-301 (a request handed to LIA is
+the person's turn), ADR-303 (a failure is said), ADR-304 (nothing held across a wait), ADR-309
+(stable prefix), ADR-317 (no PII above DEBUG), ADR-378 (Main and annexes), ADR-384 (stop and run
+ends), ADR-411 (the web reads answers at the door), ADR-414 (provider calls per trigger), ADR-418
+(dispensing LIA from asking; chantier VII).
 
-## 1. Goal
+## Implemented — what changed against v4 (2026-12-11)
+
+Implemented on 2026-12-11 (Lots 1 to 8 and 10; ADR-420). Where the code and this document
+differ, the code and [ADR-420](../../architecture/ADR-420-External-Access-Speaks-As-The-Person-In-Plain-Text.md)
+are right, and these are the differences:
+
+- **Error envelope**: a refusal's body is `detail: {code, …}` (`external_access/errors.py`), never
+  `error` / `message`; the web reads `getApiErrorCode`.
+- **The settings view**: `ExternalAccessView{enabled, rest_url, keys, full_dispenses}`. There is no
+  `capability_open` (the web reads the operator's door at its one door, `/config`) and no
+  `dispensing_open`: `full_dispenses` lists the acts a Complete key answers on this instance, empty
+  when `ACT_AUTHORIZATIONS_ENABLED` is off.
+- **The settings routes**: `PATCH /keys/{id}/level` (re-authentication; Complete passes the second
+  step in the screen) and `PATCH /keys/{id}` (« concise answers ») are two routes.
+- **No `revoke_reason`, no realm**: one value each, so neither is stored. The secret's prefix is
+  `EXTERNAL_ACCESS_SECRET_PREFIX` (`lak_`), and `.gitleaks.toml` recognises a real key.
+- **D4 narrowed**: the `AnswerSurface` section is emitted for a device alone; Telegram and the chat
+  are unchanged (owner, 2026-12-11: no regression, only a new channel).
+- **A device that cannot read headers**: an iPhone Shortcut reads the body alone, so a Shortcut cannot
+  loop on `X-LIA-Status`. `GET /assistant/requests/latest` answers for the latest request of the
+  calling key, and the guide gives two Shortcuts (ask with `wait=50`; ask for the rest). The
+  `running` sentence says « ask for the rest », not « with this request ».
+- **A closed failure vocabulary**: a failed run reaches the device as `interrupted`, a ceiling's code
+  or `failed`, never an engine's exception name; a ceiling's refusal always carries
+  `usage_limit_exceeded` or `instance_budget_exhausted`, at the door as in the run.
+- **The `full` level**: the key's source lives in `authority/standing.py` (`_key_approval`), before
+  the grants; the acts a key dispenses are NAMED in `authority/external_keys.py`, every `Act`
+  classified and the import refusing a gap (`Act.SIGN_IN`, ADR-419, is kept asking until the owner
+  decides). A device's words never waive a card (`draft_standing._persons_own_words`): without that,
+  a Standard key would have dispensed a card whose message named every target.
+- **The register** names the kind (« one of your Complete keys »); which key is read from the turn's
+  archive stamp, not shown in the journal.
+- **The evidence recipe** of `ExternalAccessAuthRefusalsHigh` (ADR-266) and the dashboard panel of
+  `external_access_dispensed_total` were added for the existing gates.
+
+## 1. Goal and scope
 
 A person lets their own devices and programs talk to their assistant from outside the app:
-- an iOS Shortcut;
+- an iOS Shortcut started by Siri;
 - an Android automation app (HTTP Shortcuts, Tasker);
-- an ESP32;
-- the **server** side of a website;
-- any MCP client (Claude, ChatGPT, Cursor, VS Code, Claude Code, Gemini CLI…).
+- an ESP32 with a button, a screen or a speaker;
+- the **server** side of a website.
 
-A request is a chat turn of the person. It runs with their settings, memory, personality,
-confirmations and quotas. It is archived in the discussion it names: Main by default, an annex by
-id or by exact name. The device receives the whole answer as text.
+A request is a chat message of the person. It runs with their settings, memory, personality and
+ceilings. It is archived in the discussion it names: Main by default, an annex by id or by exact
+name. **Text goes in, plain text comes out**. A device that wants speech reads the text aloud
+itself.
 
-### Owner decisions (2026-11-29)
+**Part 1 (this version, v1)** is the personal REST API. **Part 2** (MCP server, OAuth 2.1) comes
+later, on the same core, under its own plan (§15).
 
-| # | Decision |
+### Owner decisions
+
+| # | Decision (2026-11-29, refined 2026-12-11) |
 |---|---|
-| D1 | Each credential has an **access level**: `read`, `standard` (acts, confirmations in the app; the default) or `full` (confirmations from the device). An MCP application's level is chosen at consent. |
-| D2 | A named discussion that does not exist answers 404, unless the request sets `create_discussion_if_missing`. |
-| D3 | External turns teach LIA like typed ones (`learns = true`). A credential marked **automation** (`learns = false`) does not teach. |
+| D1 | Each key has an **access level**: `read`; `standard` (acts; every confirmation in the app; the default); `full` (acts the person may dispense run **without asking**, the rest asks in the app). |
+| D2 | A named discussion that does not exist answers 404, unless the request sets `create=1`. |
+| D3 | Every request is the person's own message: it teaches LIA like a typed one. There is **no automation mode** (2026-12-11). |
 | D4 | The plain-text answer directive applies to **every** plain surface, Telegram included. |
-| D5 | Personal keys are created from the settings only. No assistant tool creates one in v1. |
-| D6 | An MCP server per the **2026-07-28** revision, with OAuth 2.1 for clients that need it. |
+| D5 | Keys are created from the settings only. No assistant tool creates one in v1. |
+| D6 | REST first (2026-12-11). The MCP server (revision 2026-07-28) and OAuth 2.1 are Part 2. |
 | D7 | The person turns the feature on in their settings (off by default), inside the operator's ceiling. |
-| D8 | Clear integration guides (six languages) live in the settings section where keys are made. |
+| D8 | Integration guides (six languages) live in the settings section where keys are made. |
+| D9 | **Plain text both ways** (2026-12-11): the request body is the message, the response body is plain text; never markdown, HTML, JSON or audio. |
+
+### Arbitrations (analysis §4.1)
+
+- **A1**: one kind of key, the person speaking.
+- **A2**: `full` dispenses every act the act registry (`agents/authority/acts.py`) declares
+  dispensable, toward any target, for the turns the key starts. Everything else asks in the app.
+- **A3**: a clarification or a choice is answered by the device's next message. A confirmation is
+  given in the app; the device gets 409 `question_pending`.
+- **A4**: the default wait is 25 s, with a maximum of 90 s.
+- **A5**: options go in the query string; status, handle and error code go in response headers.
+- **A6**: the execution mode may be chosen per request.
+- **A7**: the v2 technical corrections (handle without a stream id, real cancellation, idempotency
+  lease, total status table).
 
 ### Non-goals (v1), each said in the guides
-- No queue when the account is busy: the answer is `busy` with `retry_after`. Section 13 gives the
-  path to ADR-384.
-- No audio, image or file input. Files the answer produced are named, not returned.
-- No SSE streaming on the REST API.
-- No MCP Tasks extension or MCP Apps until client support is measured.
-- No browser-side calls from third-party origins (CORS stays closed by design).
+
+- No queue when the account is busy: the answer is `busy` with `Retry-After`.
+- No audio, image or file input. Files the turn produced are mentioned in the text and visible in
+  the app; no URL is returned.
+- No JSON, no SSE. Long turns use a handle and a long-poll.
+- No discussion listing; the person sees the discussions in the app.
+- No answer endpoint: questions are answered by the next message or in the app.
+- No browser-side calls from third-party origins: CORS stays closed by design.
+- No MCP and no OAuth (Part 2).
 
 ## 2. Verified context
 
-The facts and their file references are in analysis §2.1. Those that shape this design:
-- `stream_instruction` (`infrastructure/scheduler/out_of_turn_run.py`) already runs a person's own
-  turn (`spoken_by_person=True`, `resume_pending`, `original_run_id`, `person_waiting`) and returns
-  a `RunResult` (`SUCCESS | WAITING | FAILED | QUOTA_BLOCKED | BUSY | PENDING_QUESTION`, `interrupt`).
-- `voice_delegation.delegate` is the precedent for a bounded wait. It runs the turn in a supervised
-  task under `asyncio.shield` and lets it continue after the caller's bound.
-- One graph execution per **account** (`ConversationBusy`). Executions are durable rows
-  (`conversation_executions`: `run_id`, `stream_id`, `phase`, `end_state`).
-- HITL answers: structured decisions (`hitl_decision = {message_id, action}`) or words classified by
-  `HitlResponseClassifier`. Telegram's `_HITL_TYPE_BUTTONS` declares, per `HitlInteractionType`,
-  either a pair of actions or free text, and is boot-asserted.
-- `mcp==2.2.0` (SDK v2):
-  - `MCPServer(token_verifier=…, auth=AuthSettings(…), request_state_security=…)`;
-  - `streamable_http_app(stateless_http=True, transport_security=…)` serves 2026-07-28 requests and
-    the legacy handshake;
-  - `RequestStateBoundary` seals MRTR state (principal, expiry, request digest);
-  - `create_protected_resource_routes` serves RFC 9728.
-- Its authorization-server routes support neither Client ID Metadata Documents nor RFC 9207 `iss`.
+The facts, with their file references, are in analysis §1.2. The production measurements are in
+§1.3. Those that shape this design:
+
+- **Engine.** `stream_instruction` runs the person's own turn (`spoken_by_person=True`), resumes a
+  pending question (`resume_pending`, `original_run_id`) and returns a `RunResult`. Its `before_run`
+  hook runs after admission and the question check.
+- **Wiring.** `stream_chat_response` accepts `browser_context`, and `internal_turn` accepts
+  `cancellable`.
+- **Stream identity.** Admission mints the `stream_id`. A Stop is honoured only by a driver that
+  watches the signal (`channel_gateway._StopWatch`, `_settle_stop`).
+- **Native acts always ask through a draft.** Grants answer a draft before its card, in
+  `nodes/draft_standing.answer_by_standing`, through the single door
+  `authority/standing.standing_approval`. The act registry `authority/acts.py` declares every draft
+  type dispensable (with its target reader) or never dispensed (with its reason).
+- **One reader of approvals.** A draft's approval has one reader,
+  `effects/draft_approval.valid_draft_approval` (kinds `draft_critique` and
+  `standing_authorization`; chantier VII, in progress).
+- **Durations, measured in production.** Pipeline p50 22.6 s; ReAct p50 37.2 s, with 42 % above
+  45 s. A chat turn costs 0.023 € at the median and 0.071 € on average.
 
 ## 3. Architecture
 
 ```mermaid
 flowchart LR
   subgraph Clients
-    SC[iOS Shortcut / HTTP Shortcuts / ESP32 / web server]
-    MC[MCP client]
+    SC[iOS Shortcut / Siri, HTTP Shortcuts, ESP32, web server]
   end
   subgraph LIA API
-    REST[REST adapter<br/>/api/v1/assistant/*]
-    MCPA[MCP adapter<br/>/mcp · MCPServer stateless]
-    AS[OAuth 2.1 AS<br/>/.well-known + /api/v1/oauth/*]
-    AUTH[authenticate_bearer<br/>one verifier]
-    CORE[ExternalTurnService<br/>submit · observe · answer · cancel · discussions]
+    REST[REST adapter, text/plain<br/>/api/v1/assistant/*]
+    AUTH[authenticate_key<br/>one verifier]
+    CORE[ExternalTurnService<br/>submit · observe · cancel]
     RUN[run_external_turn<br/>supervised · bounded wait]
     OBS[derive_turn_status<br/>facts → TurnView]
   end
-  SC --> REST --> AUTH
-  MC --> MCPA --> AUTH
-  MC -. consent .-> AS
-  AUTH --> CORE --> RUN --> SI[stream_instruction<br/>person's own turn]
+  SC --> REST --> AUTH --> CORE --> RUN --> SI[stream_instruction<br/>the person's turn]
   CORE --> OBS
   SI --> G[LangGraph turn · registers · archive]
-  OBS --> DB[(executions · archive · pending HITL)]
+  OBS --> DB[(executions · archive · pending question)]
 ```
 
-- **One core, two adapters.** Transports only translate. Every rule (admission, discussion, level,
-  HITL, answer shaping, status) lives in `ExternalTurnService` and the modules it calls.
-- **One verifier.** Personal keys and OAuth access tokens resolve to one `ExternalPrincipal`.
+- **One core, one adapter now, a second later.** The REST adapter renders a `TurnView` as plain text
+  and headers. Every rule lives in `ExternalTurnService` and the modules it calls; the MCP adapter of
+  Part 2 reuses them.
+- **One verifier.** A personal key resolves to one `ExternalPrincipal`.
 - **Nothing held across a wait.** Authentication, discussion resolution and observation each use a
   short `get_db_context()` session, closed before any Redis wait, graph run or poll (ADR-304).
 
-## 4. Credentials, principal and per-person switch
+## 4. Keys, principal and the person's switch
 
-### 4.1 Vocabulary
+### 4.1 Vocabulary (`domains/external_access/vocabulary.py`)
 
 ```python
-class AccessScope(StrEnum):
-    CONVERSE = "assistant:converse"   # ask, read the answer, list discussions
-    ACT = "assistant:act"             # the turn is offered acting tools (confirmations still asked)
-    CONFIRM = "assistant:confirm"     # answer a confirmation from outside the app
-
 class AccessLevel(StrEnum):
-    READ = "read"           # {CONVERSE}
-    STANDARD = "standard"   # {CONVERSE, ACT}            — default (D1)
-    FULL = "full"           # {CONVERSE, ACT, CONFIRM}
+    READ = "read"           # ask and read; acting tools withheld
+    STANDARD = "standard"   # acts; every confirmation in the app (default)
+    FULL = "full"           # acts; dispensable acts run without asking
 
 class CredentialKind(StrEnum):
-    PERSONAL_KEY = "personal_key"
-    OAUTH = "oauth"
+    PERSONAL_KEY = "personal_key"   # Part 2 adds OAUTH
 ```
 
-`scopes_for(level) -> frozenset[AccessScope]` and `level_for(scopes) -> AccessLevel` are the only
-mapping. The second takes the highest level whose scopes are all present.
+`level_allows_acts(level) -> bool` and `level_dispenses(level) -> bool` are the only readers of what
+a level means.
 
-### 4.2 Storage (new tables, one migration)
+### 4.2 Storage (one migration)
 
-**`external_access_grants`** — one row per device or application the person authorized.
+**`external_access_grants`**: one row per key (Part 2 adds OAuth applications to it).
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | UUID PK | `UUIDMixin` |
-| `user_id` | FK `users.id` `ON DELETE CASCADE` | indexed with `revoked_at` |
+| `user_id` | FK `users.id` `ON DELETE CASCADE` | index `(user_id, revoked_at)` |
 | `kind` | `String(16)` | `CredentialKind` |
-| `label_encrypted` | `Text` | the person's own words (`encrypt_data`) |
-| `client_id` | `String(512)` NULL | OAuth `client_id` (a URL for CIMD) |
-| `client_name` | `String(200)` NULL | from client metadata, shown at consent and in the list |
+| `label_encrypted` | `Text` | the person's words (`encrypt_data`) |
 | `access_level` | `String(16)` | `AccessLevel` |
-| `learns` | `Boolean` | D3, default true |
-| `resources` | `ARRAY(String(512))` | canonical resource URIs the grant may reach |
-| `last_used_at`, `revoked_at` | `DateTime(tz)` NULL | |
-| `revoke_reason` | `String(32)` NULL | `owner`, `rotated`, `refresh_reuse`, `code_reuse` |
+| `concise_answers` | `Boolean`, default false | the « concise answers » option (§8) |
+| `last_used_at` | `DateTime(tz)` NULL | |
+| `revoked_at` | `DateTime(tz)` NULL | |
+| `revoke_reason` | `String(32)` NULL | `owner` or `rotated` |
 | `created_at`, `updated_at` | `TimestampMixin` | |
 
-**`external_access_tokens`** — secrets, stored as SHA-256 hex, never in clear.
+**`external_access_tokens`**: secrets, stored as SHA-256 hex, never in clear.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | UUID PK | |
-| `grant_id` | FK grants `ON DELETE CASCADE` | |
-| `user_id` | FK `users.id` `ON DELETE CASCADE` | denormalized for purge and lookup |
-| `kind` | `String(16)` | `personal`, `access`, `refresh` |
+| `grant_id` | FK grants `ON DELETE CASCADE` | indexed |
+| `user_id` | FK `users.id` `ON DELETE CASCADE` | denormalized for lookup and purge |
+| `kind` | `String(16)` | `personal` (Part 2: `access`, `refresh`) |
 | `token_hash` | `String(64)` UNIQUE | |
 | `token_prefix` | `String(16)` | the first 12 characters, shown in the list |
-| `expires_at` | `DateTime(tz)` NULL | NULL for a personal key |
-| `consumed_at` | `DateTime(tz)` NULL | a refresh token's single use |
 | `revoked_at` | `DateTime(tz)` NULL | |
 | `created_at` | `DateTime(tz)` | |
 
-**`external_access_clients`** (global) — clients registered through RFC 7591. CIMD clients are
-never stored; their documents are cached in Redis.
-
-| Column | Type |
-|---|---|
-| `id` | UUID PK |
-| `client_id` | `String(64)` UNIQUE |
-| `client_name` | `String(200)` |
-| `redirect_uris` | `ARRAY(Text)` |
-| `grant_types` | `ARRAY(String(32))` |
-| `token_endpoint_auth_method` | `String(32)` (`none` or `client_secret_basic`) |
-| `client_secret_hash` | `String(64)` NULL |
-| `application_type` | `String(16)` (`web` or `native`) |
-| `created_at`, `last_used_at` | `DateTime(tz)` |
-
-**Other schema changes:**
-- `users.external_access_preferences` (JSONB NULL), read through
-  `ExternalAccessPreferences(enabled: StrictBool = False)`. Fail closed: an unreadable value reads
-  as disabled.
+**Other schema changes**:
+- `users.external_access_preferences` (`JSONB(none_as_null=True)` NULL), read through
+  `ExternalAccessPreferences(enabled: StrictBool = False)`. It fails closed: an unreadable value
+  reads as disabled.
 - Index `ix_conversation_executions_user_run (user_id, run_id)`, used by observation (§6.6).
 
-**Data map:**
-- grants: `USER_PURGED` + `FULL` export (label decrypted, level, dates);
-- tokens: `USER_PURGED` + `EXCLUDED`;
-- clients: global;
+**Data map**:
+- grants: `USER_PURGED` with a `FULL` export (label decrypted, level, dates);
+- tokens: `USER_PURGED` and `EXCLUDED` from the export;
 - `users.external_access_preferences`: `SCRUBBED_PREFERENCE`.
 
 ### 4.3 Personal keys
-- Format: `lak_` + `secrets.token_urlsafe(32)`. The prefix lets `extract_bearer` refuse foreign
-  tokens early and lets secret scanners recognize it (gitleaks rule in phase 9).
-- Shown **once**, in the answer of the request that created it.
-- Default resources: REST and MCP (`{api_url}/api/v1/assistant` and `{api_url}/mcp`, canonical, no
-  trailing slash).
-- Lifecycle:
-  - **issue**: step-up required, limit `EXTERNAL_ACCESS_MAX_KEYS_PER_USER` active;
-  - **rotate**: a new token on the same grant; the previous token is revoked at once;
+
+- **Format**: `lak_` + `secrets.token_urlsafe(32)`. The prefix lets the extraction refuse foreign
+  tokens early, and lets secret scanners recognize the key (gitleaks rule).
+- **One set of primitives.** `extract_token` and `hash_token` move from `domains/ingestion/token_auth.py`
+  to `core/security/bearer_tokens.py`, and ingestion re-exports them. The extraction accepts
+  `Authorization: Bearer lak_…`, or the bare key in that header. A token in the query string is never
+  read.
+- **Shown once**, in the answer of the request that created it.
+- **Lifecycle**:
+  - **issue**: step-up required; at most `EXTERNAL_ACCESS_MAX_KEYS_PER_USER` active keys;
+  - **change level**: step-up required; raising a key to `full` goes through the same second step as
+    creating it (§11.1);
+  - **rotate**: a new token on the same grant; the previous one is revoked at once;
   - **revoke**: the grant and every token it holds.
-- Label: 1–128 characters, no NUL.
 
-### 4.4 Verification (`authenticate_bearer`)
-1. `extract_bearer(header)` accepts only `Authorization: Bearer <token>`. A token in the query
-   string is ignored.
-2. Look up `token_hash` joined to its grant and user: token, grant and user all active, token not
-   expired, and the grant's `resources` contain the resource being called.
-3. Check the person's switch (D7). Off: 403 `external_access_disabled`.
-4. Return `ExternalPrincipal(user_id, grant_id, kind, client_id, scopes, learns, resources)`.
-5. `last_used_at` is stamped on a session of its own, under `SET LOCAL lock_timeout`, at most once a
-   minute per grant (a Redis marker). A failed stamp never fails the request.
+  Each path locks the owner (`SELECT … FOR UPDATE` on `users`, as `ingestion/authority.lock_active_owner`
+  does) and commits once.
+- **Label**: 1 to 128 characters, no NUL, refused through a centralized raiser otherwise.
 
-Failure answers:
-- 401 with `WWW-Authenticate: Bearer realm="LIA"`. On `/mcp` with OAuth on, the header also carries
-  `resource_metadata=".../.well-known/oauth-protected-resource/mcp"` and `scope="assistant:converse"`.
-- Missing scope: 403 `insufficient_scope`.
+### 4.4 Verification (`authenticate_key`)
+
+1. `extract_token(header, prefix="lak_")`; nothing → 401.
+2. One `get_db_context()` read joins the token, its grant and the user. The token, the grant and the
+   user must all be active.
+3. The person's switch (D7) must be on; off → 403 `external_access_disabled`. The capability must be
+   open; closed → 403 `capability_closed`.
+4. The result is `ExternalPrincipal(user_id, grant_id, kind, level, language, timezone)`.
+5. `last_used_at` is stamped on a session of its own, through `safe_fire_and_forget`, at most once a
+   minute per grant (Redis `SET NX EX 60` in `external_access:stamp`). A failed stamp never fails the
+   request.
+
+A failure answers 401 with `WWW-Authenticate: Bearer realm="LIA"`, through `raise_bearer_auth_failed`
+extended with an optional realm. A 401 on these routes earns no strike from the scan protection.
 
 ### 4.5 Admission and limits (fail closed)
 
-Run before any graph work. Redis buckets in family `external_access:rate`:
-- per grant per minute (6) and per day (200);
-- per account per minute (20).
+Admission runs before any graph work. Redis buckets live in the family `external_access:rate`,
+through `get_rate_limiter().acquire(…, fail_open=False)`:
+- per key, per minute (6) and per day (100);
+- per account, per minute (20).
 
-Then `UsageLimitService.check_user_allowed`. Redis unavailable: 503 with `Retry-After: 60`
-(precedent: `ingestion/limits.py`). Every number is a setting (§12).
+Then `UsageLimitService.check_user_allowed` runs; a refusal answers 429 with
+`raise_for_blocked_verdict`. If Redis is unavailable, the answer is 503 with `Retry-After: 60`.
 
 ## 5. Discussion resolution
 
 `resolve_discussion(owner_id, reference: str | None, *, create_if_missing: bool, language: str,
-request_id: UUID) -> ResolvedDiscussion`, which opens its own short sessions (ADR-304):
-- `None` or blank: Main, created on first use (`ensure_primary`).
-- A UUID: that discussion if owned and not deleted, at its **current** revision. Otherwise 404,
-  existence hidden.
-- Otherwise a name:
-  - normalized by `normalize_discussion_title`: NFKC, `casefold()`, whitespace collapsed, stripped;
-  - compared, in Python, with the normalized titles of the owner's non-deleted **secondary**
-    discussions, all of them, read by one repository query that returns id, title and revision;
-  - zero matches: 404 `discussion_not_found`, unless `create_if_missing` is set, which calls
-    `create_secondary(request_id=<derived from the Idempotency-Key, else uuid4>, title=<as given>)`
-    and respects `secondary_conversations_enabled`;
-  - two or more: 409 `discussion_ambiguous`, with the candidates' `{id, title, updated_at}`.
+request_id: UUID) -> ResolvedDiscussion`. It opens its own short sessions.
 
-The resolution's `ConversationRef` is passed to `StreamRequest` with its revision. A reset between
-resolution and admission refuses with `ResourceConflictError`; the core maps it to 409
-`discussion_changed`, and the client retries.
+- **`None` or blank**: Main, created on first use (`ensure_primary`).
+- **A UUID**: that discussion, if it is owned and not deleted, at its current revision. Otherwise 404,
+  existence hidden.
+- **Otherwise, a name**:
+  - it is normalized by `normalize_discussion_title`: NFKC, `casefold()`, whitespace collapsed,
+    stripped;
+  - it is compared, in Python, with the normalized titles of every non-deleted **titled** annex. An
+    untitled annex is reachable by id only;
+  - zero matches → 404 `discussion_not_found`. With `create_if_missing`, the request calls
+    `create_secondary(ConversationCreateRequest(request_id=…, title=…))` and respects
+    `secondary_conversations_enabled`;
+  - two or more matches → 409 `discussion_ambiguous`. The text body lists the candidates' titles, one
+    per line.
+
+The resolved `ConversationRef` and its revision go into the `StreamRequest`. A reset between
+resolution and admission raises `ResourceConflictError`, mapped to 409 `discussion_changed`.
 
 ## 6. The core: `ExternalTurnService`
 
-`domains/external_access/turns.py`; every method takes an `ExternalPrincipal`.
+`domains/external_access/turns.py`. Every method takes an `ExternalPrincipal`.
 
 ```python
 async def submit(self, principal, command: SubmitCommand) -> TurnView
 async def observe(self, principal, handle: str, *, wait_seconds: int | None) -> TurnView
-async def answer(self, principal, command: AnswerCommand) -> TurnView
 async def cancel(self, principal, handle: str) -> TurnView
-async def discussions(self, principal) -> list[DiscussionView]
 ```
 
 ### 6.1 `SubmitCommand`
 
-| Field | Type |
-|---|---|
-| `text` | `str` 1..`CHAT_MESSAGE_MAX_LENGTH` |
-| `discussion` | `str \| None` |
-| `create_discussion_if_missing` | `bool` |
-| `wait_seconds` | `int \| None`, clamped to `[0, EXTERNAL_ACCESS_MAX_WAIT_SECONDS]`, default `EXTERNAL_ACCESS_DEFAULT_WAIT_SECONDS` |
-| `location` | `GeoPoint \| None` |
-| `idempotency_key` | `str \| None` |
-| `transport` | `Transport` (`rest` or `mcp`, for metrics) |
+| Field | Source on the wire | Type |
+|---|---|---|
+| `text` | the request body | `str`, 1..`CHAT_MESSAGE_MAX_LENGTH` |
+| `discussion` | `?discussion=` | `str \| None` |
+| `create_discussion_if_missing` | `?create=1` | `bool` |
+| `wait_seconds` | `?wait=` | `int \| None`, clamped to `[0, EXTERNAL_ACCESS_MAX_WAIT_SECONDS]`; default `EXTERNAL_ACCESS_DEFAULT_WAIT_SECONDS` |
+| `execution_mode` | `?mode=` | `Literal["auto", "pipeline", "react"] \| None`; default the person's chat mode |
+| `location` | `?lat=&lon=&accuracy=` | `GeoPoint \| None` (all or none) |
+| `idempotency_key` | `Idempotency-Key` header | `str \| None` |
 
 ### 6.2 Submission flow
-1. Admission (§4.5).
-2. Idempotency, when a key is given: `SET NX` of `external_access:idem:{user}:{sha256(key)}`, value
-   `{payload_digest, handle?}`, TTL `EXTERNAL_ACCESS_IDEMPOTENCY_TTL_SECONDS`.
-   - Key present with the same digest: return `observe(handle)`.
-   - Different digest: 422 `idempotency_key_reused`.
-   - Present but no handle yet (concurrent first attempt): 409 `request_in_progress` with
-     `Retry-After: 2`.
-3. Resolve the discussion (§5).
-4. Pending question: if the discussion's runtime holds one, return status `question_pending` with
-   the `QuestionView` (§6.4). Nothing runs; nothing is answered implicitly.
-5. Mint the run identity: `run_id = stream_id = generate_run_id()`, then seal the handle (§6.5) and
-   store it under the idempotency key.
-6. Start `run_external_turn` (§7) in a supervised task. Wait at most `wait_seconds`, then build the
-   view from the `RunResult` (`view_from_result`) or, if the wait elapsed, from `observe`
-   (status `running`).
 
-### 6.3 Answering a question (`AnswerCommand`)
+1. **Admission** (§4.5).
+2. **Idempotency**, when a key is given. The Redis key is `external_access:idem:{user}:{sha256(key)}`
+   and its value is `{digest, owner, handle?}`.
+   - Claim it with an owner token and a lease of `EXTERNAL_ACCESS_IDEMPOTENCY_LEASE_SECONDS`.
+   - **Bind it to the handle once the turn is admitted** (step 6), with a compare-and-set on the
+     owner, which extends it to `EXTERNAL_ACCESS_IDEMPOTENCY_TTL_SECONDS`.
+   - Release it, with a compare-and-delete, on every outcome where **no turn ran**: a refusal, a
+     confirmation waiting, a busy account, a question found at admission. A retry after « busy » then
+     gets a turn of its own, never the observation of a run that never existed.
 
-| Field | Notes |
-|---|---|
-| `question_id` | the pending interrupt's `message_id` |
-| `discussion` | `str \| None` |
-| `decision` | one of the question's declared `answers` |
-| `text` | free words |
+   On a second request with the same key:
+   - same digest and a handle bound → `observe(handle, wait_seconds)`;
+   - same digest, no handle yet (a live lease) → 409 `request_in_progress` with `Retry-After: 2`;
+   - a different digest → 422 `idempotency_key_reused`.
+3. **Resolve the discussion** (§5).
+4. **Pending question** (§6.3):
+   - none → a new turn;
+   - a clarification or a choice → the message answers it: `resume_pending=True`, and
+     `original_run_id` is the pending run;
+   - a confirmation → 409 `question_pending`. The body is the question and the app's link; nothing
+     runs.
 
-Exactly one of `decision` and `text`.
+   `internal_turn` checks again, atomically, at admission.
+5. **Mint the run id**: `run_id = generate_run_id()`, unless the turn resumes a question, in which case
+   the pending run's id is used. Seal the handle (§6.5).
+6. **Run**: start `run_external_turn` (§7) in a supervised task, then wait in two bounds.
+   - **Admission.** Wait for admission or a settled result: the `before_run` hook sets an
+     `asyncio.Event`. This wait lasts at most `EXTERNAL_ACCESS_ADMISSION_WAIT_SECONDS` plus 1 s, and
+     the waiting caller holds nothing. So a handle always names an admitted run. Once admitted, the
+     idempotency key is bound; a run that settled without admission releases it.
+   - **Result.** Then wait for the result for at most `wait_seconds`. The view comes from the
+     `RunResult` (`view_from_result`) or, once the wait has elapsed, from `observe` (`running`).
 
-**Rules:**
-- **Staleness**: the question must be the discussion's **current** pending question with this
-  `message_id`, otherwise 409 `question_expired`.
-- **Scope**: kinds in `CONFIRMATION_KINDS` require `assistant:confirm`. The other kinds (`clarification`,
-  `entity_disambiguation`) require `assistant:act`. Missing scope: 403 `insufficient_scope` with the
-  scope named.
-- **Single use**: `SET NX external_access:answer:{user}:{question_id}`, TTL 10 min. A second answer
-  to the same question returns `observe` of the first.
+### 6.3 Pending-question policy (`agents/services/hitl/question_kinds.py`)
 
-**Execution:** `run_external_turn` with `resume_pending=True`, `original_run_id = pending.run_id`, and:
-- a decision: `hitl_decision = {"message_id": question_id, "action": decision}`; no classifier call;
-- words: `prompt = text`; classified exactly as in the chat.
+- `CONFIRMATION_KINDS: frozenset[str]` holds every `HitlInteractionType` except `clarification` and
+  `entity_disambiguation`. `assert_question_kinds_complete(kinds)` checks at boot that every type is
+  classed.
+- **A clarification or a choice** is answered by the device's next message, exactly as a typed
+  message answers it in the chat: classified, or read without a model for a « which one? »
+  (`_read_disambiguation`). A message that answers nothing is the person's new request, as in the
+  chat.
+- **A confirmation** is never answered from a device. It waits in the app at every level: the device
+  gets 409 `question_pending` with the question and `{frontend_url}/{lng}/dashboard/chat?conversation=…`.
+  No structured decision exists on the wire, so `confirm_always` cannot travel (ADR-418 §5).
 
-`CONFIRMATION_KINDS` lives in `domains/agents/services/hitl/plain_answers.py`. Every
-`HitlInteractionType` is classed there, and this is asserted at boot.
-
-### 6.4 `TurnView` (shared by REST and MCP)
+### 6.4 `TurnView` (internal; rendered as text by REST, as structured content by MCP later)
 
 ```python
 class TurnStatus(StrEnum):
@@ -326,77 +359,86 @@ class TurnStatus(StrEnum):
     REFUSED = "refused"           # a ceiling refused the turn before it ran
     UNKNOWN = "unknown"           # nothing recorded can say (never read as success)
 
-class QuestionView(BaseModel):
-    id: str
-    kind: str
-    text: str                     # plain text; a draft's content is included
-    answers: list[str] | None     # e.g. ["confirm", "cancel"]; None = free words
-    answerable_here: bool         # scope check against the caller
-    confirm_url: str | None       # {frontend_url}/{lng}/dashboard/chat?conversation=…&conversation_revision=…
-
 class TurnView(BaseModel):
     status: TurnStatus
     request: str | None           # sealed handle
-    discussion: DiscussionView    # id, kind ("main"|"secondary"), title (None for Main)
-    answer: AnswerText | None     # {text, markdown, files: [{name, kind}]}
-    question: QuestionView | None
+    discussion: DiscussionView    # id, kind ("main" | "secondary"), title (None for Main)
+    text: str                     # the answer, the question, or a status sentence; always plain text
+    confirm_url: str | None       # a confirmation waiting in the app
     retry_after_seconds: int | None
-    error: ErrorView | None       # {code, message (person's language)}
+    error_code: str | None
 ```
 
-Every field carries a `Field(description=…)` for the OpenAPI schema and the MCP `outputSchema`.
+The status sentences (`running`, `busy`, `refused`, the failures) and the confirmation line come from
+`APIMessages`, in the person's language and in six languages. Every field carries a
+`Field(description=…)`.
 
 ### 6.5 Handles
-- `seal_handle(RequestHandle) -> str` and `open_handle(token, principal) -> RequestHandle`.
-- Built on `encrypt_data` / `decrypt_data` (Fernet: authenticated and timestamped).
-- Payload: `{"v": 1, "u": user_id, "g": grant_id, "c": conversation_id, "r": revision,
-  "run": run_id, "s": stream_id, "t": issued_at}`.
-- `open_handle` refuses (404 `request_unknown`) when the token is unreadable, older than
-  `EXTERNAL_ACCESS_HANDLE_TTL_SECONDS`, not version 1, or for another user or grant.
-- A handle holds no secret: it is useless without the credential of the grant it names.
+
+- `seal_handle(RequestHandle) -> str` and `open_handle(token, principal) -> RequestHandle`, on
+  `encrypt_data` / `decrypt_data`.
+- Payload: `{"p": "external_access_handle", "v": 1, "u": user_id, "g": grant_id,
+  "c": conversation_id, "r": revision, "run": run_id, "t": issued_at}`. There is no stream id, because
+  admission mints it.
+- `open_handle` refuses with 404 `request_unknown` when the token is unreadable, has another purpose
+  or version, is older than `EXTERNAL_ACCESS_HANDLE_TTL_SECONDS` (compared on absolute UTC instants),
+  or names another user or key.
+- A handle holds no secret: it is useless without the key it names.
 
 ### 6.6 Observation: status from recorded facts
 
-`derive_turn_status(facts: TurnFacts, handle: RequestHandle, *, principal: ExternalPrincipal,
-language: str) -> TurnView` is a **pure** decision table, tested exhaustively.
-`collect_turn_facts(handle)` reads, on short sessions:
+`collect_turn_facts(handle) -> TurnFacts` reads, on short sessions:
 
 | Fact | Source |
 |---|---|
-| active execution with this `run_id` | `snapshot_for_owner(user_id)` |
-| latest closed execution for `(user_id, run_id)` and its `end_state` | new index |
-| pending question with this `run_id` | `check_pending_hitl_uncached(runtime_id)` |
-| answer row: assistant, visible, `run_id`, not `hitl_question`, not `turn_note`, created after `issued_at` | through a declared reader in `conversations/message_readers.py` (`VISIBLE_ONLY`) |
+| the active execution of the account, and whether its `run_id` is the handle's | `snapshot_for_owner(user_id)` → `RunBusy` |
+| the latest closed execution for `(user_id, run_id)` and its `end_state` | new index, `ConversationExecutionRepository.latest_for_run` |
+| the pending question, and whether it carries this `run_id` | `check_pending_hitl_uncached(runtime_id, raise_on_error=True)` |
+| the answer row: assistant, visible, this `run_id`, not `hitl_question`, not `turn_note`, created after `issued_at` | a reader declared `VISIBLE_ONLY` in `conversations/message_readers.py` |
 | the discussion's current revision | catalogue |
 
-**Order of the rules:**
-1. Revision changed: `UNKNOWN`, code `discussion_reset`.
-2. Active execution: `RUNNING`; if its phase is `recovering`, `UNKNOWN`, code `recovering`.
-3. Pending question: `QUESTION`.
-4. Answer row: `ANSWERED`, or `FAILED` with code `interrupted` and the partial text when the row's
-   metadata says `interrupted`.
-5. Latest end `INTERRUPTED`: `FAILED`, code `interrupted`; `UNSTARTED`: `FAILED`, code `not_started`;
-   `NORMAL` with no answer row: `UNKNOWN`, code `no_answer_recorded`.
-6. Nothing: `UNKNOWN`, code `not_found`.
+`derive_turn_status(facts, handle, *, principal, language) -> TurnView` is a **pure** table, tested
+exhaustively. It is written as an ordered tuple of rules, each a small function. The rules, in order:
 
-**Agreement test:** `view_from_result(RunResult)` (the synchronous path) and `derive_turn_status`
-(the observation path) give the same status for every scenario of the shared fixture.
+1. Revision changed → `UNKNOWN`, code `discussion_reset`.
+2. Active execution with this run:
+   - phase `running` or `draining` → `RUNNING`;
+   - phase `recovering` → `UNKNOWN`, code `recovering`.
+3. Pending question with this run → `QUESTION` (with `confirm_url` for a confirmation).
+4. Answer row → `ANSWERED`, or `FAILED` with code `interrupted` and the partial text when the row
+   says it was interrupted.
+5. Latest end of the run:
+   - `interrupted` → `FAILED`, code `interrupted`. A requested stop and another interruption end the
+     same way;
+   - `unstarted` → `FAILED`, code `not_started`;
+   - `normal` → `UNKNOWN`, code `no_answer_recorded`;
+   - no end declared → `UNKNOWN`, code `end_not_declared` (8 % of executions in production).
+6. Nothing → `UNKNOWN`, code `not_found`.
 
-**Long-poll:** `observe(..., wait_seconds=N)` re-collects every `EXTERNAL_ACCESS_POLL_INTERVAL_SECONDS`
-(2 s) while the status is `RUNNING`, up to N seconds, with no session held between reads.
+**Agreement test**: `view_from_result` and `derive_turn_status` give the same status for every
+scenario of a shared fixture.
+
+**Long-poll**: `observe(..., wait_seconds=N)` re-collects every
+`EXTERNAL_ACCESS_POLL_INTERVAL_SECONDS` while the status is `RUNNING`, up to N seconds, with no
+session held between reads.
 
 ### 6.7 Cancellation
-`cancel(handle)` signals the turn's stream (`request_cancel`, the web Stop's signal). External
-turns are admitted `cancellable=True`. It returns `observe`. The REST client disconnecting does
-**not** cancel (§9.4); MCP is covered in §10.6.
 
-### 6.8 Answer shaping
-- `answer_markdown(content)`: an HTML document converted, cards left out. It moves from
-  `infrastructure/channels/telegram/formatter.py` to `domains/agents/display/answer_text.py`, and
-  Telegram imports it from there.
-- `answer_plain_text(content) = markdown_to_plain_text(answer_markdown(content))`.
-- Generated files: `answer.files = [{name, kind}]`, from the `done` chunk's file ids. They are shown
-  in the app; no URL is returned in v1.
+`cancel(handle)`:
+1. It reads `snapshot_for_owner`. When the active run is the handle's, in phase `running`, and
+   `cancellable`, it sends `request_cancel(stream_id)`, the web Stop's signal.
+2. It returns `observe`.
+
+The runner watches the signal (§7) and closes the turn `interrupted`, its question and its signal
+forgotten. A client that times out does **not** cancel. The person can also stop the turn from the
+app.
+
+### 6.8 Answer shaping (`domains/agents/display/answer_text.py`)
+
+- `answer_markdown(content)` moves from `infrastructure/channels/telegram/formatter.py`. Telegram
+  imports it from there, with no second copy.
+- `answer_plain_text(content) = markdown_to_plain_text(answer_markdown(content))`. It is the only form
+  the API returns: line breaks kept, no mark, no link markup, no card.
 
 ## 7. Execution: `run_external_turn`
 
@@ -411,486 +453,410 @@ class ExternalTurnRequest:
     run_id: str
     original_run_id: str | None
     resume_pending: bool
-    hitl_decision: Mapping[str, str] | None
     location: GeoPoint | None
-    wait_seconds: int
-    context: RunContext            # resolve_run_context(...)
+    execution_mode: str
+    context: RunContext
+    admitted: asyncio.Event
 
-async def run_external_turn(request: ExternalTurnRequest) -> RunResult | None   # None: the wait elapsed, the turn runs on
+async def run_external_turn(request: ExternalTurnRequest) -> RunResult
 ```
 
 It builds a `StreamRequest` with:
-- `spoken_by_person = principal.learns` (an automation credential runs as an automated source, D3);
+- `spoken_by_person = True`;
 - the memory, journals and psyche flags from `RunContext`;
-- `execution_mode = context.execution_mode`;
-- `display_mode = "markdown"`: no data cards for a plain surface, and the answer is sized to what is
-  shown;
-- `max_attempts = 1`: a generation whose outcome is unknown is never relaunched (ADR-221);
+- `execution_mode = request.execution_mode`;
+- `display_mode = "markdown"`;
+- `max_attempts = 1` (ADR-221);
 - `timeout_seconds = unattended_turn_seconds(settings.external_access_run_timeout_seconds)`;
-- `person_waiting = wait_seconds > 0`;
+- `person_waiting = True` while a caller waits;
 - `cancellable = True`;
-- conversation id and revision from `target`; `run_id`, `original_run_id`, `resume_pending`;
-- `hitl_decision`;
-- `browser_context = BrowserContext(geolocation=…)` from `location`.
+- the conversation id and revision from `target`, plus `run_id`, `original_run_id` and
+  `resume_pending`;
+- `browser_context = BrowserContext(geolocation=BrowserGeolocation(lat, lon, accuracy))` from
+  `location`;
+- `before_run = admitted.set` (as an awaitable).
 
-`StreamRequest` gains `browser_context`, `hitl_decision` and `cancellable`, passed through
-`_one_attempt` and `internal_turn`.
+`StreamRequest` gains `browser_context` and `cancellable`, both defaulting to nothing.
+- `_drive_admitted` passes `cancellable` to `internal_turn` and, when it is true, arms the stop watch
+  around the attempts.
+- `_one_attempt` passes `browser_context` to `stream_chat_response`.
+- The stop watch and the stop settlement move from `channel_gateway.py` to `agents/api/turn_stop.py`,
+  and both drivers use them.
+- A stop the watch honours settles `FAILED` with `error_code = RUN_STOPPED_ERROR_CODE` and declares
+  the end `INTERRUPTED`.
 
-Around the call, two ContextVars are published, both reset in `finally`:
+Around the call, two ContextVars are published inside the supervised task, both reset in `finally`:
 - `answer_surface_ctx = AnswerSurface.EXTERNAL` (§8);
-- `external_access_ctx = ExternalAccessContext(grant_id, kind, level, learns)`. It is read by the
-  catalogue filter (§7.1) and by the archive stamp (§7.2).
+- `external_access_ctx = ExternalAccessContext(grant_id, kind, level, concise)`.
 
-Account busy: wait up to `EXTERNAL_ACCESS_ADMISSION_WAIT_SECONDS` (10 s) for admission, polling
-every second, within the caller's budget. Then `BUSY` with `retry_after_seconds = 15`.
+When the account is busy, `stream_instruction` is re-tried every second while
+`EXTERNAL_ACCESS_ADMISSION_WAIT_SECONDS` lasts, then the result is `BUSY` with
+`retry_after_seconds = 15`.
 
-### 7.1 Level enforcement (one authority)
-`build_turn_catalogue` (`agents/services/turn_catalogue.py`) gains a fifth filter: when
-`external_access_ctx` says `read`, keep only manifests where `is_offerable_read_only(m)`.
+### 7.1 `read`: the catalogue
+
+`build_turn_catalogue` (`agents/services/turn_catalogue.py`) gains a **sixth** filter. When
+`external_access_ctx` says `read`, it keeps only the manifests for which
+`is_offerable_read_only(manifest)` holds:
 
 ```python
 def is_offerable_read_only(manifest: ToolManifest) -> bool:
-    return is_read_only_tool(manifest) and manifest.mutation_policy not in ACTING_POLICIES
+    return is_read_only_tool(manifest) and manifest.mutation_policy == "read"
 ```
 
-It lives in `registry/catalogue.py`, beside `is_read_only_tool`. MCP manifests carry their derived
-policy since registration. `standard` and `full` are not filtered at tool level: an act still asks.
-The difference is only who may answer (§6.3).
+A `read` key is therefore offered no MCP tool, no browser task and no sandbox; the settings and the
+guide say so.
 
-### 7.2 Provenance
+### 7.2 `full`: dispensable acts run without asking (chantier VII)
+
+- **The door.** `authority/standing.standing_approval(account, draft_type, content)` gains one more
+  source of approval. When `current_external_access()` says `full` and
+  `settings.act_authorizations_enabled` is on, a draft whose `act_reach(draft_type, content)` is not
+  None is approved, whatever its targets.
+  - A non-None `act_reach` means the act registry declares the draft dispensable: mail (send, reply,
+    forward, mailbox draft), SMS, call, and the creation of an event, a task, a contact or a routine,
+    plus the application operations it lists.
+  - The draft is confirmed before its card, in `draft_standing.answer_by_standing`, exactly as a
+    person's grant confirms it.
+- **What still asks in the app**:
+  - every draft type the registry never dispenses: the nine deletions, a site's form, a host
+    command, a script's network access, a connected (MCP) tool (it keeps its own « never ask »,
+    ADR-368) and the browser takeover;
+  - every type whose reach is not read yet (updates, shares, document writes);
+  - a lot confirmed whole (FOR_EACH);
+  - any draft while the operator's switch is off.
+- **Scope.** The dispensation holds for the turns the key starts, and nothing else. A routine the key
+  creates runs later under the routines' own rules.
+- **The register: a third approval kind**, agreed with chantier VII on 2026-12-11.
+  `standing_authorization` means « the person dispensed THIS act toward THIS target » (ADR-418 §6). A
+  `full` key is another authority, and merging them would make the register wrong to read. So:
+  1. a kind (working name `external_key_authorization`, fixed when the lot starts) is declared in
+     `effects/draft_approval.py` and added to `DRAFT_APPROVAL_KINDS`. That is the single reader of
+     « this draft is approved », and the strict families (application command, SMS, peer message)
+     accept the kind without another change;
+  2. `approval_ref` stays the **draft's** id. The binding of the idempotency key and the content
+     fingerprint is unchanged: with the act as the reference, an authorized reminder was refused at
+     execution (chantier VII's real proof);
+  3. the key itself is read from the turn's origin (`external_access_ctx`, and the archive stamp of
+     §7.3), never from `approval_ref`;
+  4. the source is read in `draft_standing.answer_by_standing`, at the same place as
+     `standing_approval`, and returns its own kind. `services/draft_executor._approval_of`, which today
+     admits only `standing_authorization` and classes everything else as `draft_critique`, admits it.
+- **No widening of grants.** Nothing from outside writes a grant, because no structured decision
+  travels on the wire.
+- **Order.** The lot comes after chantier VII's lots and with its session's agreement: the two touch
+  `authority/standing.py`, `draft_standing.py` and `effects/draft_approval.py`.
+
+### 7.3 Provenance
+
 `with_origin_stamp` (`agents/api/run_origin.py`), called by every archive builder and by
 `archive_user_message_first`, also stamps `{"external_access": {"grant_id": …, "kind": …}}` when
 `external_access_ctx` is set. It returns a new dict. `test_archive_rows_are_stamped_guard.py` gains
-the assertion. The register `source` stays `user`, or `scheduled` when `learns` is false (D3).
+the assertion.
 
 ## 8. Plain-text answers (D4)
 
 - `plain_surface_ctx: ContextVar[bool]` becomes `answer_surface_ctx: ContextVar[AnswerSurface | None]`,
-  with `AnswerSurface = StrEnum("telegram", "external")`.
+  with `AnswerSurface(StrEnum)`: `TELEGRAM = "telegram"` and `EXTERNAL = "external"`.
 - Every reader of the old boolean reads `renders_markup() -> bool`: `card_html.card_surface`,
-  `chat_cards_reach_the_person`, `notices_reach_the_person`, `channel_gateway`.
-- A new line in `prompts/v1/response_context_sections.txt`, placed before `user_query` so it stays in
-  the dynamic tail (ADR-309):
+  `run_origin.chat_cards_reach_the_person`, `turn_preparation.notices_reach_the_person`, and the
+  channel gateway, which sets `TELEGRAM`.
+- A line in `prompts/v1/response_context_sections.txt`. Its place, before or after `user_query`, is
+  decided by S5:
 
 ```
-answer_surface|AnswerSurface|This answer is delivered as plain text and nothing else is shown with it: no card, no table, no button. State in the sentences themselves every fact the person asked for (times, dates, names, places, amounts, counts), most important first; never refer to anything shown below, above or on screen.
+answer_surface|AnswerSurface|How this answer reaches the person (described in this section): as plain text and nothing else, no card, no table, no button, no markup. Write sentences; a list is short lines. State in the sentences themselves every fact the person asked for (times, dates, names, places, amounts, counts), most important first; never refer to anything shown below, above or on screen. A file you produced is in the app: say so, never give its address.
 ```
 
-- Its content comes from a new lines file `prompts/v1/answer_surface_lines.txt`, read by
-  `parse_prompt_sections`, one line per surface:
+- The section's VALUE is the surface's line from `prompts/v1/answer_surface_lines.txt`, read by
+  `parse_prompt_sections`:
   - `telegram|A Telegram chat: it shows text and links.`
-  - `external|A device or program of the person's (a phone shortcut, a small screen, a speaker, a server): it receives text only.`
-- `get_response_prompt` reads the surface, empty outside a plain surface, so the section is not
-  emitted (ADR-284). Zero lines added to `response_node.py`.
-- **Measurement before keeping the wording (S5)**: a corpus of 20 requests (agenda, mail, weather,
-  places, contacts, tasks, mixed) in `cards`, `markdown` and `markdown` + directive. Oracle: each fact
-  of the tool results the request asked for appears in the text. Paid; the owner approves the budget
-  first.
+  - `external|A device or program of the person's (a phone shortcut, a small screen, a server): it receives plain text, which it may read aloud.`
+  - `external_concise|…the same, and the person asked for concise answers: …` (the key's « concise
+    answers » option). It removes words, never a fact: no greeting, preamble, recap, offer of more
+    help or filler; every value the person asked for stays, exact. The personality keeps its voice in
+    the few words left. S5 measures that no expected fact is lost.
+- `get_response_prompt` computes the section itself. It is empty outside a plain surface, so nothing
+  is emitted (ADR-284). Zero lines are added to `response_node.py`.
+- **Measurement before keeping the wording (S5)**:
+  - a corpus of 20 requests;
+  - run in `cards` and stripped, in `markdown`, and in `markdown` with the section before and after
+    `user_query`;
+  - oracle: each fact of the tool results the request asked for appears in the plain text;
+  - on dev, on the proof account, under the plan's budget.
 
-## 9. REST API
+## 9. REST API (plain text)
 
-Prefix `/api/v1/assistant`. The router is mounted when `EXTERNAL_ACCESS_ENABLED` is set; guarded by
-`capability_dependencies(PlatformCapability.EXTERNAL_ACCESS)`; authenticated by Bearer only (no
-session, no cookie).
+The prefix is `/api/v1/assistant`. The router is mounted when `EXTERNAL_ACCESS_ENABLED` is set and
+guarded by `capability_dependencies(PlatformCapability.EXTERNAL_ACCESS)`. It authenticates by key
+only: no session, no cookie.
 
 | Method and path | Purpose | Success |
 |---|---|---|
-| `POST /messages` | submit | 200 (`answered`, `question`), 202 (`running`) |
-| `POST /questions/{question_id}/answer` | answer | as above |
-| `GET /requests/{request}` `?wait_seconds=` | observe (long-poll) | 200 or 202 |
-| `DELETE /requests/{request}` | cancel | 202 |
-| `GET /discussions` | list (Main first, then annexes by `updated_at` desc) | 200 |
+| `POST /messages` | submit | 200 (`answered`, `question`, `failed`, `unknown`), 202 (`running`) |
+| `GET /requests/{request}` `?wait=` | observe (long-poll) | 200 or 202 |
+| `DELETE /requests/{request}` | cancel | 202 (signal sent) or 200 (already settled) |
 
-### 9.1 Bodies
-- **`POST /messages`**:
-  - `application/json` with `{text, discussion?, create_discussion_if_missing?, wait_seconds?,
-    location?: {lat, lon, accuracy_m?}}`;
-  - or `text/plain; charset=utf-8`, the body being `text` with every default.
-  - `extra="forbid"`. Request body limit: 16 KiB.
-- **`POST /questions/{id}/answer`**: `{discussion?, decision?, text?, wait_seconds?}`.
+### 9.1 Requests
+
+- **Body of `POST /messages`**: the message itself, UTF-8, at most `EXTERNAL_ACCESS_MAX_BODY_BYTES`
+  (16 KiB) and `CHAT_MESSAGE_MAX_LENGTH` characters.
+  - It is read through `ingestion/parser.read_bounded_body`.
+  - The `Content-Type` is `text/plain` (charset UTF-8 assumed) or absent.
+  - JSON and forms are refused with 415, and the body says to send plain text.
+  - An empty body is 422.
+- **Query string**: `discussion`, `create` (`1` or `0`), `wait` (seconds), `mode` (`auto`,
+  `pipeline`, `react`), and `lat`, `lon`, `accuracy` (all or none). An unknown parameter is a 422
+  that names it.
 - **Headers**:
-  - `Authorization: Bearer lak_…`;
-  - `Idempotency-Key` (optional, 1–128 printable ASCII);
-  - `Accept: application/json` (default) or `text/plain`. Plain text returns the answer, or the
-    question's text, or the error message, with the same status codes; `X-LIA-Status` carries the
-    `TurnStatus` and `X-LIA-Request` the handle.
+  - `Authorization: Bearer lak_…`, or the bare key in that header;
+  - `Idempotency-Key` (optional, 1 to 128 printable ASCII characters).
 
-### 9.2 Status codes
+### 9.2 Responses
 
-| Outcome | HTTP | Extra headers |
-|---|---|---|
-| `answered`, `question`, `failed`, `unknown` | 200 | |
-| `running` | 202 | `Location: /api/v1/assistant/requests/{request}`, `Retry-After: 5` |
-| `busy`, `question_pending`, `question_expired`, `discussion_ambiguous`, `discussion_changed`, `request_in_progress` | 409 | `Retry-After` when meaningful |
-| `refused` (usage limit, instance budget) | 429 | `Retry-After` when the window is known |
-| invalid body, `idempotency_key_reused` | 422 | |
-| missing or invalid credential | 401 | `WWW-Authenticate` |
-| insufficient scope, person's switch off, capability closed | 403 | |
-| discussion or request not found | 404 | |
-| body too large | 413 | |
-| admission store unavailable | 503 | `Retry-After: 60` |
+Every response is `Content-Type: text/plain; charset=utf-8` with `Cache-Control: no-store`, and
+carries:
+- `X-LIA-Status`: the `TurnStatus`, or `error` for a refusal before the turn;
+- `X-LIA-Request`: the handle, whenever a run exists;
+- `X-LIA-Error`: the code, on a failure or a refusal;
+- `Retry-After` and `Location` where the table says so.
 
-Every response carries `Cache-Control: no-store`.
-
-Errors use LIA's single contract: `{"detail": {"error_code", "message"}}`, raised through
-`core/exceptions.py`, with the message in the person's language via `APIMessages` (6 languages).
-RFC 9457 was considered and set aside: CLAUDE.md integration rule 13 keeps one error contract.
-The guides document each `error_code`.
-
-### 9.3 CORS
-Unchanged. `settings.cors_origins` is the app's own. A third-party page cannot call the API with a
-key, by design. The guides say so and show the server-side pattern.
-
-### 9.4 Disconnection
-A REST client that times out does not cancel the turn: its answer lands in the discussion and stays
-readable through the handle. `DELETE /requests/{request}` cancels explicitly.
-
-## 10. MCP server
-
-### 10.1 Endpoint and protocol
-- `{api_url}/mcp`, mounted on the API app. It exists when `EXTERNAL_ACCESS_ENABLED` and
-  `EXTERNAL_ACCESS_MCP_ENABLED` are both set.
-- Built by `build_mcp_app()`: `MCPServer(name="LIA", …)` with
-  `.streamable_http_app(streamable_http_path="/", stateless_http=True, json_response=False,
-  transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
-  allowed_hosts=[api host], allowed_origins=settings.external_access_mcp_allowed_origins))`.
-- The SDK's session manager runs inside LIA's lifespan, as a startup step in
-  `infrastructure/startup/integrations.py` with its shutdown counterpart.
-- **Protocols served**: 2026-07-28 (the SDK's modern path) and 2025-11-25 and earlier through the
-  SDK's legacy path, stateless (no session kept across workers). Lot 0 proves both and records what
-  each supports.
-- **Transport rules enforced by the SDK and asserted by our tests**:
-  - `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` validated (`HeaderMismatch` -32020);
-  - an invalid `Origin` answers 403;
-  - GET or DELETE on the endpoint answers 405 for the modern path;
-  - notifications are acknowledged 202.
-- Body limit 64 KiB. Global rate limit as for any route, plus §4.5 admission on `tools/call`.
-
-### 10.2 Tools
-
-`tools/list` is deterministic and per principal: a `read` principal does not see
-`answer_lia_question`. Results carry `ttlMs = 300000` and `cacheScope = "private"`.
-
-| Tool | Arguments | Annotations |
-|---|---|---|
-| `ask_lia` | `message` (1..10000), `discussion?`, `create_discussion_if_missing?`, `wait_seconds?` (0..max, MCP default 25) | `readOnlyHint` = level is `read`; `destructiveHint` = level is not `read`; `idempotentHint=false`; `openWorldHint=true` |
-| `get_lia_result` | `request`, `wait_seconds?` | `readOnlyHint=true`, `idempotentHint=true`, `openWorldHint=false` |
-| `answer_lia_question` | `question`, `discussion?`, `decision?`, `text?`, `wait_seconds?` | `readOnlyHint=false`, `destructiveHint=true` |
-| `cancel_lia_request` | `request` | `readOnlyHint=false`, `destructiveHint=false`, `idempotentHint=true` |
-| `list_lia_discussions` | — | `readOnlyHint=true`, `idempotentHint=true`, `openWorldHint=false` |
-
-- **Output**: every tool declares an `outputSchema` (JSON Schema 2020-12) that is `TurnView`'s, or a
-  list of `DiscussionView`. `structuredContent` carries the view; `content` carries one `TextContent`
-  in the person's language, the answer text or a status sentence from a lines file.
-- **Errors**: a refusal the person can act on (`busy`, `question_pending`, `refused`) is a result with
-  `isError=true` and the view in `structuredContent`. Protocol errors are JSON-RPC errors.
-- **Descriptions**: technical English from a versioned lines file, `mcp_server_tool_lines.txt`. They
-  state the bounds the code enforces (ADR-284).
-
-### 10.3 Confirmations through MRTR
-
-When a turn stops on a question, the tool decides from the question kind, the caller's scopes and
-the client's declared capabilities (`ctx.client_capabilities`):
-
-| Question | Caller | Client declares | Result |
+| Outcome | HTTP | Body | Extra headers |
 |---|---|---|---|
-| confirmation kind | `assistant:confirm` | form elicitation | `InputRequiredResult`, `inputRequests.lia_answer` = `elicitation/create`, `mode: "form"`, `requestedSchema` `{decision: {type: string, enum: answers}}`, message = question text |
-| confirmation kind | no `assistant:confirm` | URL elicitation | `InputRequiredResult`, `mode: "url"`, `url = confirm_url` (the person confirms in LIA's app) |
-| clarification kind | `assistant:act` | form elicitation | form with `{answer: {type: string, maxLength: 10000}}` |
-| any | any | none of the above | complete result, `status = question`, the question and its `answerable_here`, telling the model to call `answer_lia_question` or to send the person to `confirm_url` |
+| `answered` | 200 | the answer, plain text | |
+| `question` | 200 | the question; for a confirmation, a last line with the app's link | |
+| `failed`, `unknown` | 200 | a sentence that says what happened | `X-LIA-Error` |
+| `running` | 202 | a sentence (« LIA is still working on it ») | `Location: /api/v1/assistant/requests/{request}`, `Retry-After: 5` |
+| `busy`, `question_pending`, `discussion_ambiguous`, `discussion_changed`, `request_in_progress` | 409 | a sentence; for `question_pending`, the question and the link; for an ambiguity, the titles | `Retry-After` when meaningful |
+| `refused` (account or instance ceiling), rate limit | 429 | a sentence | `Retry-After` when known |
+| empty body, `idempotency_key_reused`, unknown parameter | 422 | a sentence naming the field | |
+| missing or invalid key | 401 | a sentence | `WWW-Authenticate: Bearer realm="LIA"` |
+| switch off, capability closed | 403 | a sentence | |
+| discussion or request not found | 404 | a sentence | |
+| body too large | 413 | a sentence | |
+| JSON or form body | 415 | « send the message as plain text » | |
+| admission store unavailable | 503 | a sentence | `Retry-After: 60` |
 
-- `requestState` is sealed by the SDK's `RequestStateBoundary` (`request_state_security`), which
-  binds the principal, a short expiry (10 min) and the request digest. Payload:
-  `{handle, question_id, kind}`.
-- **Retry**:
-  - `inputResponses.lia_answer` is mapped to `AnswerCommand` (`accept` gives the decision or the
-    text; `decline` or `cancel` gives the question's second action for a confirmation kind, else
-    returns `status = question` again);
-  - a URL elicitation's retry calls `observe(handle)` and returns its view: the answer once
-    confirmed in the app, the same `InputRequiredResult` while the question still waits.
-- Single use is enforced server-side (§6.3). A state replayed after the question was answered
-  returns the observed view, never a second decision.
-- Never sent: an `inputRequests` type the client did not declare (spec MUST). Sampling, roots and
-  logging are never used (deprecated in 2026-07-28).
+- The pre-turn refusals are raised by centralized raisers (`core/exceptions_domains.py`), with the
+  dominant structured detail `{"error": <code>, "message": <localized>}`.
+- A small exception handler, scoped to this router, renders that detail as plain text with
+  `X-LIA-Error`, so the app's JSON contract for other routes is unchanged.
+- The guide documents every code.
 
-### 10.4 Long turns and progress
-- `ask_lia` waits at most `wait_seconds`. MCP default: `EXTERNAL_ACCESS_MCP_DEFAULT_WAIT_SECONDS`,
-  25 s, below common client tool timeouts.
-- If the request carries a `progressToken`, `ctx.report_progress` is emitted every 5 s with a
-  localized line ("LIA is working…"). This keeps an SSE response alive behind proxies.
-- When the wait elapses: `status = running` and `request = <handle>`. The model calls
-  `get_lia_result`, which is the 2026-07-28 recommendation of an explicit handle passed as an argument.
+### 9.3 Settings routes (session)
 
-### 10.5 Authentication
-- `token_verifier = ExternalAccessTokenVerifier` returns `AccessToken(token, client_id = grant id or
-  OAuth client_id, scopes, expires_at, resource = the canonical MCP URI, subject = user id,
-  claims = {"iss": issuer})` for a personal key or an OAuth access token whose resources include the
-  MCP URI.
-- `AuthSettings(issuer_url=settings.api_url, resource_server_url={api_url}/mcp,
-  required_scopes=["assistant:converse"], validate_token_resource=True)`.
-- **Runtime insufficient scope**: a middleware in front of the app reads `Mcp-Method: tools/call` and
-  `Mcp-Name`. For `answer_lia_question` with a decision on a confirmation kind and no
-  `assistant:confirm`, it answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope",
-  scope="assistant:confirm", resource_metadata="…"` (spec §Scope Challenge). Legacy-era requests,
-  which carry no `Mcp-Name`, get the same refusal as a tool result.
+These live under `/api/v1/external-access`, are mounted with the same flag, and answer JSON for the
+app.
 
-### 10.6 Cancellation
-A closed response stream cancels the **wait** of the tool call (spec: the server stops work on the
-request). The LIA turn it started keeps running, and its answer lands in the person's discussion.
-This is a deliberate reading of the spec's SHOULD: the turn is the person's message, recorded like
-one they typed. `cancel_lia_request` stops it explicitly. The guides say so.
+| Route | Notes |
+|---|---|
+| `GET /` | `ExternalAccessView{enabled, capability_open, dispensing_open, rest_url, keys: list[KeyView]}` |
+| `PATCH /preferences` | `{enabled}` |
+| `POST /keys` | `{label, level, concise_answers}`; step-up; answers `IssuedKeyView{key, secret}` |
+| `PATCH /keys/{key_id}` | `{level?, concise_answers?}`; step-up for a level change |
+| `POST /keys/{key_id}/rotate` | step-up; answers `IssuedKeyView` |
+| `DELETE /keys/{key_id}` | 204 |
 
-## 11. OAuth 2.1 authorization server (for MCP)
+- `rest_url` is the one source of the address: `{settings.api_url}/api/v1/assistant`.
+- `dispensing_open` mirrors `settings.act_authorizations_enabled`, so the screen can say when `full`
+  behaves as `standard`.
+- Each route uses `Depends(get_current_active_session)` or `require_recent_step_up`, declares a
+  response model, sends `Cache-Control: no-store`, and checks ownership with
+  `check_resource_ownership(..., hide_existence=True)`.
+- The routes are rate-limited by `create_user_rate_limiter`.
+- With the capability closed, the view lists the keys and allows revoking them; creation and level
+  changes are refused (ADR-280).
 
-Enabled by `EXTERNAL_ACCESS_OAUTH_ENABLED`, which requires the MCP flag. Issuer: `settings.api_url`
-(canonical, no trailing slash). Wire models come from `mcp.shared.auth` so field names follow the RFCs.
+### 9.4 CORS and the network
 
-### 11.1 Discovery
-- `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728): `{resource: "{api_url}/mcp",
-  authorization_servers: [issuer], scopes_supported: ["assistant:converse"],
-  bearer_methods_supported: ["header"], resource_name: "LIA", resource_documentation: <guide URL>}`.
-- `GET /.well-known/oauth-authorization-server` (RFC 8414):
+- CORS is unchanged: a third-party page cannot call the API with a key.
+- The global per-address limit (300/min) and the scan protection apply as to any route. A wrong key
+  or a repeated wrong URL never bans the household's address.
 
-```json
-{
-  "issuer": "<issuer>",
-  "authorization_endpoint": "<issuer>/api/v1/oauth/authorize",
-  "token_endpoint": "<issuer>/api/v1/oauth/token",
-  "registration_endpoint": "<issuer>/api/v1/oauth/register",
-  "revocation_endpoint": "<issuer>/api/v1/oauth/revoke",
-  "scopes_supported": ["assistant:converse", "assistant:act", "assistant:confirm"],
-  "response_types_supported": ["code"],
-  "grant_types_supported": ["authorization_code", "refresh_token"],
-  "code_challenge_methods_supported": ["S256"],
-  "token_endpoint_auth_methods_supported": ["none", "client_secret_basic"],
-  "revocation_endpoint_auth_methods_supported": ["none", "client_secret_basic"],
-  "client_id_metadata_document_supported": true,
-  "authorization_response_iss_parameter_supported": true,
-  "service_documentation": "<guide URL>"
-}
-```
+## 10. Configuration
 
-Both documents carry `Cache-Control: public, max-age=3600`.
-
-### 11.2 Client registration
-1. **CIMD**: a `client_id` that is an `https` URL with a path is fetched through LIA's validated
-   public fetcher (ADR-326: one validated hop at a time, the checked address pinned), with:
-   - 5 s timeout, 64 KiB maximum, JSON only;
-   - cache in `external_access:cimd` for `min(Cache-Control max-age, 3600)`.
-
-   Checks: document `client_id` equals the URL exactly; `client_name` and `redirect_uris` present;
-   `token_endpoint_auth_method` is `none` (`private_key_jwt` is refused in v1: `invalid_client`).
-2. **DCR** (RFC 7591, kept for older clients, deprecated by MCP 2026-07-28):
-   - `POST /api/v1/oauth/register`, rate-limited per IP, 10 an hour;
-   - accepts `redirect_uris` (https, or loopback http), `application_type`, `client_name`,
-     `token_endpoint_auth_method` (`none` or `client_secret_basic`);
-   - returns `client_id` (and `client_secret` when confidential, stored hashed);
-   - unused registrations are purged after 30 days by a scheduler job (jitter declared).
-3. Pre-registration is not offered in v1.
-
-### 11.3 Authorization request — `GET /api/v1/oauth/authorize`
-- **Required**: `response_type=code`, `client_id`, `redirect_uri`, `code_challenge` with
-  `code_challenge_method=S256`, `resource` (must equal `{api_url}/mcp`, RFC 8707), `state`.
-- **`scope`**: optional, a subset of the three; default `assistant:converse assistant:act`.
-- **Redirect URI**: exact string match against the registered or document list. A loopback URI
-  (`http://127.0.0.1`, `http://[::1]`, `http://localhost`) matches with any port (RFC 8252 §7.3).
-- **Errors**: an invalid `client_id` or `redirect_uri` is shown on an error page, never redirected.
-  Other errors are redirected with `error`, `state` and `iss` (RFC 9207).
-- **Session**: without a LIA session, the request is kept in `external_access:oauth:request` (TTL
-  10 min) and the browser goes to the web login, which returns to it.
-- With a session, a consent ticket is minted (`external_access:oauth:consent`, bound to the session's
-  id, TTL 10 min), and the browser is redirected to `{frontend_url}/{lng}/oauth/consent?ticket=…`.
-
-### 11.4 Consent (web)
-- **Page** `app/[lng]/oauth/consent`: `noindex`, `frame-ancestors 'none'`. It shows:
-  - the client's name, and its `client_id` **host** in full, so a name cannot impersonate;
-  - the redirect host;
-  - the access level the client asked for;
-  - a level choice no higher than asked;
-  - the **learns** switch.
-- **`POST /api/v1/oauth/consent/{ticket}`** (session; the ticket must belong to the session):
-  - approve: creates the grant and a code (43 random characters, hashed in
-    `external_access:oauth:code`, TTL 600 s, bound to client, redirect, challenge, resource, scopes,
-    grant);
-  - returns `{redirect_to}` with `code`, `state` and `iss`;
-  - deny: `error=access_denied`, `state`, `iss`.
-
-### 11.5 Tokens — `POST /api/v1/oauth/token`
-- Form-encoded; errors per RFC 6749 (`invalid_request`, `invalid_grant`, `invalid_client`,
-  `unsupported_grant_type`, `invalid_scope`).
-- **`authorization_code`**:
-  - code taken with `GETDEL`; client, redirect and resource must match; PKCE S256 verified;
-  - **a code presented twice** revokes the grant and every token it issued (`revoke_reason = code_reuse`);
-  - returns `access_token` (`lat_…`, 3600 s), `refresh_token` (`lrt_…`, 30 days), `token_type=Bearer`,
-    `expires_in`, `scope`.
-- **`refresh_token`**:
-  - single use (`consumed_at`) and rotated;
-  - **a consumed refresh presented again** revokes the grant (`refresh_reuse`);
-  - `scope` may narrow, never widen;
-  - refused when the person's switch is off.
-- **Revocation** (RFC 7009, `/api/v1/oauth/revoke`): revokes the token. A refresh token revokes the
-  grant. Always 200.
-- Rate limits per IP and per client on all three endpoints.
-
-### 11.6 Connected applications
-The settings list grants of kind `oauth`: client name and host, level, created, last used. Revoking
-one revokes every token it holds.
-
-## 12. Configuration
-
-All settings live in `core/config/external_access.py` (`ExternalAccessSettings`, in the `Settings`
-MRO), with defaults in `core/constants.py` and the five env templates plus the four live env files.
+`core/config/external_access.py` (`ExternalAccessSettings`, in the `Settings` MRO). The defaults
+live in `core/constants.py`, and the keys are added to the five env templates and the four live env
+files. The capability is off on the demonstrator.
 
 | Setting | Default | Bound |
 |---|---|---|
 | `EXTERNAL_ACCESS_ENABLED` | false | |
-| `EXTERNAL_ACCESS_MCP_ENABLED` | false | requires the above |
-| `EXTERNAL_ACCESS_OAUTH_ENABLED` | false | requires MCP |
-| `EXTERNAL_ACCESS_DEFAULT_WAIT_SECONDS` | 45 | 0..max |
-| `EXTERNAL_ACCESS_MAX_WAIT_SECONDS` | 90 | 1..110 (under Cloudflare's 125 s) |
-| `EXTERNAL_ACCESS_MCP_DEFAULT_WAIT_SECONDS` | 25 | 0..max |
+| `EXTERNAL_ACCESS_DEFAULT_WAIT_SECONDS` | 25 | 0..max |
+| `EXTERNAL_ACCESS_MAX_WAIT_SECONDS` | 90 | 1..90 (under the edge's read timeout) |
 | `EXTERNAL_ACCESS_ADMISSION_WAIT_SECONDS` | 10 | 0..30 |
 | `EXTERNAL_ACCESS_POLL_INTERVAL_SECONDS` | 2 | 1..10 |
-| `EXTERNAL_ACCESS_RUN_TIMEOUT_SECONDS` | 300 | through `unattended_turn_seconds` |
-| `EXTERNAL_ACCESS_REQUESTS_PER_MINUTE_PER_GRANT` | 6 | 1..60 |
-| `EXTERNAL_ACCESS_REQUESTS_PER_DAY_PER_GRANT` | 200 | 1..10000 |
+| `EXTERNAL_ACCESS_RUN_TIMEOUT_SECONDS` | 300 | 60..1800, through `unattended_turn_seconds` |
+| `EXTERNAL_ACCESS_REQUESTS_PER_MINUTE_PER_KEY` | 6 | 1..60 |
+| `EXTERNAL_ACCESS_REQUESTS_PER_DAY_PER_KEY` | 100 | 1..10000 |
 | `EXTERNAL_ACCESS_REQUESTS_PER_MINUTE_PER_USER` | 20 | 1..120 |
 | `EXTERNAL_ACCESS_MAX_KEYS_PER_USER` | 10 | 1..100 |
-| `EXTERNAL_ACCESS_HANDLE_TTL_SECONDS` | 86400 | |
-| `EXTERNAL_ACCESS_IDEMPOTENCY_TTL_SECONDS` | 86400 | |
-| `EXTERNAL_ACCESS_MCP_ALLOWED_ORIGINS` | empty | list |
-| `EXTERNAL_ACCESS_OAUTH_ACCESS_TOKEN_TTL_SECONDS` | 3600 | 300..86400 |
-| `EXTERNAL_ACCESS_OAUTH_REFRESH_TOKEN_TTL_DAYS` | 30 | 1..90 |
-| `EXTERNAL_ACCESS_OAUTH_CODE_TTL_SECONDS` | 600 | 60..600 |
+| `EXTERNAL_ACCESS_MAX_BODY_BYTES` | 16384 | 1024..65536 |
+| `EXTERNAL_ACCESS_HANDLE_TTL_SECONDS` | 86400 | 3600..604800 |
+| `EXTERNAL_ACCESS_IDEMPOTENCY_TTL_SECONDS` | 86400 | 60..604800 |
+| `EXTERNAL_ACCESS_IDEMPOTENCY_LEASE_SECONDS` | 60 | 10..600 |
 
 **Capability**: `PlatformCapability.EXTERNAL_ACCESS` (`family="reach"`, `route_enforced=True`,
-`service_enforced=True`, setting key `CAPABILITY_EXTERNAL_ACCESS_ENABLED`). It is a capability-map
-node `external_access` paired with the settings section `external-access`, and it is **off** on the
-demonstrator (four demo env files).
+`service_enforced=True`, setting key `CAPABILITY_EXTERNAL_ACCESS_ENABLED`, env flag
+`external_access_enabled`). It is a capability-map node `external_access` paired with the settings
+section `external-access`.
 
-**Redis families** (`key_families.py`):
+**Redis families** (`key_families.py`), all `USER_RUNTIME`: `external_access:rate`,
+`external_access:idem`, `external_access:stamp`.
 
-| Family | Scope |
-|---|---|
-| `external_access:rate` | `USER_RUNTIME` |
-| `external_access:idem` | `USER_RUNTIME` |
-| `external_access:answer` | `USER_RUNTIME` |
-| `external_access:stamp` | `USER_RUNTIME` |
-| `external_access:oauth:request` | `USER_RUNTIME` |
-| `external_access:oauth:consent` | `USER_RUNTIME` |
-| `external_access:oauth:code` | `USER_RUNTIME` |
-| `external_access:cimd` | `GLOBAL` |
+## 11. Settings section and guides
 
-## 13. Settings, guides and the busy path
+### 11.1 Section `external-access`
 
-### 13.1 Settings section `external-access`
-Placed in Preferences › Notifications and communication, after `channels`, in
-`ExternalAccessSettings.tsx`. It holds, in order:
-1. The person's switch. When the capability is closed, it says why and is not offered.
-2. The addresses (REST and MCP) with copy buttons (`IngestionApiPanel`).
-3. **Personal keys**:
-   - list: label, prefix, level, learns, created, last used; actions rotate and revoke (`RowActions`);
-   - create: label, level (three `OptionCard`s, Standard preselected), learns switch, wrapped in
+The section sits in Preferences › Notifications and communication, after `channels`, in
+`ExternalAccessSettings.tsx`. It is registered in the four files (`settings-sections.ts`,
+`settings-section-registry.tsx`, `settings-search.ts` with its keywords in six languages,
+`settings-section-icons.ts`). It holds, in order:
+
+1. **The person's switch** (`Switch` with `busy`). When the capability is closed, the section says so
+   and offers no switch.
+2. **The address** (`rest_url` from the server's view) with a copy button.
+3. **Keys**:
+   - the list shows label, prefix, level, creation date and last use, with change level, rotate and
+     revoke through `RowActions`;
+   - the creation form takes a label, a level (three `OptionCard`s, Standard preselected) and a
+     « Concise answers » switch, off by default and editable on each row. It is wrapped in
      `useStepUpGuard`;
-   - the secret shown once in `IngestionApiPanel`, with the focus on it and an `aria-live`
+   - **choosing Complete opens a second step** before the key is made or raised. It lists what LIA will
+     no longer ask (mail, SMS, calls, creations), what it will always ask (deletions, site forms,
+     connected tools, network access, the browser), and says that the person stays responsible and
+     that a stolen key could act in their name (the ADR-418 « stop asking » pattern). When the
+     operator's switch is off, the step says that Complete behaves as Standard;
+   - the secret is shown once in `IngestionApiPanel`, which takes the focus, with an `aria-live`
      announcement.
-4. **Connected applications** (OAuth), revocable.
-5. **"Integration guide"**: opens the guide page.
+4. **"Integration guide"**: a link to the guide page.
 
-Mobile-first: one column, 16 px fields, 40 px controls, no horizontal scroll. The section follows
-every frontend CLAUDE.md rule (refresh in place, `aria-disabled`, `FormSection`, `RowActions`,
-`OptionCard`).
+The section reads through `useApiQuery` with `decode` (ADR-411); its closed lists are declared in the
+two web guards. It is mobile-first: one column, 16 px fields, 40 px controls, no horizontal scroll at
+320 px. It refreshes in place and uses `aria-disabled`.
 
-### 13.2 Integration guides (D8)
-- Six files `apps/web/src/data/guides/external-access.{en,fr,de,es,it,zh}.md`, app-controlled static
-  content.
-- Rendered by `app/[lng]/dashboard/settings/external-access/guide/page.tsx`, a server component that
-  reads the file. A client part replaces `{{API_ORIGIN}}`, `{{REST_URL}}`, `{{MCP_URL}}` and
-  `{{APP_URL}}` with the instance's addresses (`apiEndpointUrl`). The secret is never injected.
+### 11.2 Integration guides (D8)
+
+- Six files, `apps/web/src/data/guides/external-access.{en,fr,de,es,it,zh}.md`, read server-side as
+  `HowContent.tsx` reads its guide.
+- The page is `app/[lng]/dashboard/settings/external-access/guide/page.tsx`. A client part replaces
+  `{{REST_URL}}` and `{{APP_URL}}` with the server's view. The secret is never injected.
 - Sections, in order:
-  1. Principles (key, level, discussion, sync and async, questions, limits, security rules).
-  2. REST reference (requests, responses, statuses, `error_code`s, idempotency, plain text).
-  3. iOS Shortcuts (dictate, send, speak; the waiting loop; Siri phrase; share sheet).
-  4. Android (HTTP Shortcuts, Tasker).
-  5. ESP32 (Arduino sketch: CA bundle, NTP, `setTimeout(60000)`, ArduinoJson, `secrets.h` kept out
-     of git).
-  6. Server side of a website (curl, Python, Node; why never in the browser).
-  7. MCP (address; OAuth clients; header-based clients; the five tools; confirmations).
-  8. Troubleshooting by status and code.
-- Client-specific syntax is checked against each client's current documentation when the guide is
-  written. The guide states the date of that check.
+  1. **Principles**: key, levels (what Complete does and does not do), discussion, waiting and the
+     handle, questions, limits, security rules (never in a web page; never give a Complete key to a
+     program that relays someone else's text).
+  2. **Siri and iOS Shortcuts, step by step**: dictate; « Obtenir le contenu de l'URL » with method
+     POST, body « Fichier » holding the dictated text, headers `Authorization` and
+     `Content-Type: text/plain`, URL `…/messages?wait=25`. Then, if `X-LIA-Status` is `running`,
+     repeat up to 8 times a GET of `…/requests/<X-LIA-Request>?wait=25`. Speak the text on the iPhone.
+     Give the Siri phrase. Explain that a clarification is answered by running the Shortcut again.
+  3. **Android** (HTTP Shortcuts, Tasker).
+  4. **ESP32**: an Arduino sketch with the CA bundle, NTP, `setTimeout(60000)`, a plain-text body
+     read by `getString()`, and `secrets.h` kept out of git.
+  5. **The server side of a website**: curl, Python, Node, and why never from the browser.
+  6. **Reference**: query parameters, headers, statuses and every code.
+  7. **Troubleshooting** by status and code (401 with or without `Bearer`, 403 switch, 409 busy or
+     confirmation waiting, 415 JSON sent, 429 ceiling, 524 at the edge).
+- Each client's syntax is checked against its current documentation when the guide is written, and
+  the guide states the date of that check.
 
-### 13.3 Busy path (documented, not built)
-A later lot may keep a busy request as a waiting message (ADR-384) and return `queued`. The release
-settles it, and observation finds its turn through the waiting message's departure, which then must
-record the run id it started.
-
-## 14. Cross-cutting
+## 12. Cross-cutting
 
 - **Observability**:
-  - metrics: `external_access_requests_total{transport,outcome}`,
-    `external_access_wait_seconds{transport}` (histogram), `external_access_auth_refusals_total{transport,reason}`,
-    `external_access_rate_limited_total{bucket}`, `external_access_oauth_events_total{event}`,
-    `external_access_cimd_fetch_total{outcome}`, all exported at zero;
+  - metrics `external_access_requests_total{outcome}`, `external_access_wait_seconds` (histogram),
+    `external_access_auth_refusals_total{reason}`, `external_access_rate_limited_total{bucket}`,
+    `external_access_keys_total{event}` and `external_access_dispensed_total{act}`, all exported at
+    zero with bounded labels;
   - an « External access » row in `12-channels.json`;
-  - alerts `ExternalAccessCredentialReuseDetected` and `ExternalAccessAuthRefusalsHigh`, each with a
-    runbook;
-  - logs carry ids, codes, counts and durations, never text, titles, labels, client names or tokens
-    (ADR-317).
-- **Registers and memory**: §7.2. No LangGraph state key is added. Memory, journals and psyche follow
-  D3.
-- **Costs**: an external request costs the same chat turn. The added prompt tokens are the surface
-  section (about 100, dynamic tail). Structured decisions skip the classifier. Each figure is measured
-  in S9 before release.
-- **Privacy**: grants exported, tokens never. Account deletion cascades and purges the Redis families.
-  The person's switch removes the capability, never the records (ADR-280).
+  - alert `ExternalAccessAuthRefusalsHigh`, with its runbook;
+  - logs carry ids, codes, counts and durations, never text, titles, labels or keys (ADR-317).
+- **Registers and memory**:
+  - every request is the person's message (source `user`); the extractions and recall run as for a
+    typed one;
+  - the archive is stamped (§7.3); an act the `full` level dispensed is filed under the key (§7.2);
+  - no LangGraph state key is added.
+- **Costs and provider calls (ADR-414)**:
+  - a request costs the chat turn it starts (0.023 € median, 0.071 € mean today);
+  - an observation, a long-poll, the settings screen and the key lifecycle cost zero provider calls;
+  - the surface section adds about 60 to 100 prompt tokens in the dynamic tail;
+  - the `full` level adds no call.
+- **Privacy**: keys are exported, secrets never. Account deletion cascades and purges the Redis
+  families. The switch removes the capability, never the records (ADR-280).
 - **Documentation**:
-  - ADR-402; `docs/technical/EXTERNAL_ACCESS.md`; `CHANNELS_INTEGRATION.md` updated;
-  - `docs/knowledge/50_external_access.md`; FAQ section in six languages;
-  - INDEX, ADR_INDEX, living maps (brick `t.external_access`, functional brick, history entry, six
-    languages, `task docs:maps`);
-  - a gitleaks rule for `lak_`, `lat_` and `lrt_`;
-  - CLAUDE.md: at most three lines, under Systemic Rules › Tools or Platform.
+  - the ADR (next free number), which also amends ADR-418 for the `full` level;
+  - `docs/technical/EXTERNAL_ACCESS.md`, and `docs/technical/CHANNELS_INTEGRATION.md` for D4;
+  - `docs/knowledge/51_external_access.md` and a FAQ section in six languages;
+  - INDEX, ADR_INDEX, the living maps, a gitleaks rule for `lak_`, and CLAUDE.md (at most three
+    lines).
 
-## 15. Risks
+## 13. Risks
 
 | Risk | Mitigation |
 |---|---|
-| Stolen credential | Hashes only; shown once; Standard by default; rotation and revocation; `last_used`; rate limits; reuse detection on codes and refresh tokens |
-| Implicit answer to a pending question | `question_pending`; explicit answers only; single use |
-| Client timeouts (Shortcuts about 60 s, ESP32 65 s, Cloudflare 100–125 s) | Defaults 45 s REST and 25 s MCP; max 90 s; handles; S2–S4 |
-| Answers losing card details | Surface section and S5 |
-| SSRF through CIMD | Validated fetcher, size and time bounds |
-| Open redirect or phishing at consent | Exact redirect match; host shown; errors never redirected for bad client or redirect |
-| SDK legacy-era gaps | Lot 0 spike; fallback tool path |
-| Contention with the web chat | `busy` with `retry_after`; limits |
-| Regressions on Telegram (D4, ContextVar change) | Characterization tests first |
-| Leakage in logs | Guard `test_log_content_guard.py` |
+| Stolen key | hashes only; shown once; Standard by default; rotation and revocation; last use shown; rate limits |
+| Stolen `full` key | explicit second step; listed acts; deletions and payments excluded; every dispensed act filed under the key; immediate revocation |
+| Someone else's text relayed by a server holding a `full` key (injection) | the guide forbids it; Standard recommended for servers; chantier VII's C3 guard will apply once built |
+| Implicit answer to a confirmation | a confirmation is never answered from a device (409) |
+| Unknown Siri timeout | 25 s default; handle and loop; S2 |
+| Edge bot rules on non-browser clients | S3; a documented exception rule if needed |
+| Telegram regression (D4, ContextVar, stop watch) | characterization tests first |
+| Regression on routines, tickets, voice (shared engine) | optional fields; watch armed only when cancellable; `test:backend:agents` |
+| Crossing chantier VII's writes | the `full` lot after its lots, with its session's agreement |
+| Stuck idempotency key | lease, release on refusal, crash test |
+| Leakage in logs | `test_log_content_guard.py` |
 
-## 16. Test strategy
+## 14. Test strategy
 
 - **Unit**:
-  - vocabulary mappings; key format; `extract_bearer`; normalization;
-  - `derive_turn_status`, exhaustive over the facts, plus the agreement test with `view_from_result`;
-  - handle seal and open (tamper, expiry, cross-user); idempotency digest;
-  - catalogue filter over the whole registry; plain answers completeness;
-  - surface section emitted only when set; prompt prefix identical for web and external turns;
-  - question shaping per kind and scope; MRTR decision table; tool annotations per level;
-  - OAuth validators (redirect matching, PKCE, scope narrowing, metadata documents).
-- **Integration** (PostgreSQL + Redis /15):
-  - issue, rotate and revoke; `last_used` stamp under lock timeout;
+  - the level rules; key format; extraction; title normalization;
+  - the pending-question policy for every `HitlInteractionType`;
+  - `derive_turn_status`, exhaustive, and its agreement with `view_from_result`;
+  - handle seal and open: tamper, age, other user, other key, other purpose;
+  - the idempotency state machine;
+  - the read-only filter over the whole registry;
+  - the surface section, emitted only when set, with an identical static prefix;
+  - the status → HTTP mapping, the headers, and the plain-text body of each status and refusal.
+- **Integration** (PostgreSQL and Redis /15):
+  - issue, change level, rotate and revoke; the `last_used` stamp;
   - no session held during the wait (`pg_stat_activity`);
-  - name resolution and the reset race; admission fail-closed;
-  - the full REST flow with a stubbed graph: answered, running then observed, question then
-    decision, `question_pending`, busy, quota, cancel;
-  - OAuth code and refresh reuse; DCR; CIMD with a local fake server.
-- **Agents**: `task test:backend:agents` after the `out_of_turn_run` changes.
-- **MCP conformance**: the SDK's own client over the ASGI app, in modern and legacy eras: discover,
-  list, call, MRTR form and url, auth 401 with `resource_metadata`, `insufficient_scope` 403, header
-  mismatch, Origin 403. MCP Inspector by hand.
-- **Frontend**: vitest (section states, step-up, secret once and focus, i18n names, refresh in place),
-  hermetic Playwright (create, copy and revoke; switch; consent approve and deny; guide), 320 px proof.
+  - admission failing closed; name resolution and the reset race;
+  - the full REST flow with a stubbed graph: answered; running then observed; clarification then
+    next message; confirmation waiting → 409; busy; ceiling; cancel; idempotent replay; crash between
+    claim and bind; JSON refused;
+  - `full`: a dispensable draft is confirmed without a card and filed under the key; a deletion still
+    asks; the operator's switch off makes it ask.
+- **Agents**: `task test:backend:agents` after the `out_of_turn_run` change.
+- **Frontend**: vitest for the section's states, step-up, the second step of Complete, the secret
+  shown once with the focus, i18n names, refresh in place and the decoded answers; hermetic
+  Playwright for enable, create (Complete included), copy, revoke, the guide, keyboard-only use and
+  320 px.
 - **Guards**: demo exposed routes, env parity, key families, capability coverage, data map, log
-  content, metric coverage, file size, i18n parity, `task lint:docs`.
-- **Owner proofs**: iPhone Shortcut, Android HTTP Shortcuts, ESP32, one OAuth MCP client, one
-  header-based MCP client.
+  content, metric coverage, file size, i18n parity, web closed lists, the act registry,
+  `task lint:docs`.
+- **Owner proofs**: an iPhone with Siri (S2, then S6 with a `full` key), the edge with real clients
+  (S3), an ESP32 (S4), Android.
+
+## 15. Part 2 (deferred): MCP server and OAuth 2.1
+
+The v2 design (`git show 09a9421e6:…`, its §10 and §11) stays the basis. It covers:
+- a stateless MCP 2026-07-28 server built on the SDK's `MCPServer`, mounted at `/mcp`;
+- tools on `ExternalTurnService`;
+- confirmations through MRTR;
+- an OAuth 2.1 authorization server with CIMD, DCR, PKCE, RFC 8707 and RFC 9207.
+
+Its plan will be written after Part 1 ships. It will first apply what the 2026-12-11 validation
+found:
+- decide the SDK version (2.3.0 shipped on 2026-10-02, with server-side changes) and record a dated
+  acceptance if the minor stays pinned (ADR-331);
+- build a safe return path through the web login (today it always lands on `/dashboard`);
+- keep the global `frame-ancestors 'self'` for the consent page (a `'none'` would change `csp.ts` and
+  call for `task mobile:probe:{android,ios}`);
+- answer MRTR questions with the same rule as Part 1: a clarification is answered, a confirmation is
+  never confirmed from outside except by the `full` level's dispensation, and `confirm_always` stays
+  impossible;
+- add the grant's `client_id`, `client_name` and `resources` columns then, with an additive
+  migration;
+- register the DCR purge outside `startup/schedulers.py` (14 lines of room), with its agenda label in
+  six languages;
+- have the demonstrator's Caddyfile refuse `/mcp` and `/.well-known/oauth-*` explicitly;
+- state that a single-origin deployment does not serve `/mcp` or `/.well-known/*`.

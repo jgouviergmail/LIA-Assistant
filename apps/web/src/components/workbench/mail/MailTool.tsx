@@ -59,6 +59,7 @@ import {
   MAIL_INBOX,
   MAIL_SPAM,
   MAIL_TRASH,
+  figuresMoved,
   listingParams,
   lineMembers,
   readMailDensity,
@@ -72,6 +73,7 @@ import {
   type MailDensity,
   type MailGrouping,
   type MailLine,
+  type MailMoveSeen,
   type MailSearch,
   type MailWhen,
 } from '@/lib/workbench/mail';
@@ -119,6 +121,7 @@ import { DraftsView } from './DraftsView';
 import { FolderColumn, FolderSelect, useFolderName, type FolderPaneProps } from './FolderPane';
 import { LabelsManager } from './LabelsManager';
 import type { AnalysisGestures } from './analysis/AnalysisProposals';
+import type { MailLabel } from '@/types/mail-analysis';
 import { MailAnalysisBar } from './analysis/MailAnalysisBar';
 import { MailboxSettingsPanel } from './MailboxSettingsPanel';
 import { MailDrag } from './MailDrag';
@@ -256,18 +259,25 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
   );
   const conversation = useConversation(reading, open.item);
   const { lines, grouping } = useMailLines(mail.messages.items);
-  const { adjust: adjustCount, reread: rereadCounts } = mailCounts;
+  const { adjust: adjustCount, reread: rereadCounts, rereadFigures, counts: drawn } = mailCounts;
   const unreadMoved = useCallback(
     (delta: number) => adjustCount(address.folder, delta),
     [address.folder, adjustCount]
   );
   const { refresh: rereadAnalysis } = analysis;
-  // A message that left a folder moves the figures — and, out of the inbox or back into it,
-  // the analysis, which the act told itself (owner request 2026-12-03): both read again, in place.
-  const sent = useCallback(() => {
-    rereadCounts();
-    void rereadAnalysis({ unasked: true });
-  }, [rereadCounts, rereadAnalysis]);
+  const countsBound = tool.bounds.counts_folders_max ?? 0;
+  // A message that left a folder moves the figures — only those the move may have changed are
+  // read again (ADR-369 amendment 2026-12-09) — and, out of the inbox or back into it, the
+  // analysis, which the act told itself (owner request 2026-12-03): both read again, in place.
+  const sent = useCallback(
+    (move: MailMoveSeen | null) => {
+      const figures = move && figuresMoved(move, can.labels, drawn, countsBound);
+      if (figures) rereadFigures(figures);
+      else rereadCounts();
+      void rereadAnalysis({ unasked: true });
+    },
+    [can.labels, countsBound, drawn, rereadAnalysis, rereadCounts, rereadFigures]
+  );
   const acts = useMailActs(lng, mail, open, address.folder, unreadMoved, sent);
   // A selection ticks lines, and a sort weighs them: another listing, or another way of drawing
   // it, lets go of both.
@@ -307,6 +317,17 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
     offerChange: (record, source) => {
       if (user) offerChange(user.id, record, source);
     },
+  };
+  // The analysis proposes a label; the person files the mail through the Tools' own acts: a
+  // folder by a move (which says it, with its way back), a Gmail label by its own act.
+  const fileMail = async (messageId: string, label: MailLabel): Promise<boolean> => {
+    if (label.kind === 'folder') {
+      return (await acts.send([messageId], 'move', label.ref)).includes(messageId);
+    }
+    const done = await acts.labelMessages([messageId], [label.ref]);
+    if (done)
+      toast.success(t('workbench.mail.analysis.proposals.filed_label', { name: label.name }));
+    return done;
   };
   const shortcuts = useMailShortcuts({
     address,
@@ -399,6 +420,7 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
         actsOpen={capabilityAvailable(config, 'mail_analysis')}
         openHref={asked.inboxMessageHref}
         trashMail={messageIds => acts.send(messageIds, 'trash')}
+        fileMail={fileMail}
         gestures={analysisGestures}
       />
       <MailDrag

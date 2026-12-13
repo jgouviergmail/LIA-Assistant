@@ -166,6 +166,7 @@ ROUTINE_READ_MANIFEST = ToolManifest(
             path="scheduled_actions",
             type="array",
             description="The Studio's public configuration and clock metadata",
+            semantic_type="Routine",
         ),
         OutputFieldSchema(
             path="actions",

@@ -291,17 +291,24 @@
   }
 }
 
-/* A proposal lays what it asks on a framed sheet under a dashed rule; a result
-   carries its outcome on a tinted band. Both wear the shell every card wears
-   (lia-cards-craft.css), grounds alternating from it inward. */
+/* A proposal lays what it asks on a framed sheet under a dashed rule; its result
+   is the same card, its last line saying what became of it where the proposal
+   said how long its approval held (owner rule 2026-12-08). Both wear the shell
+   every card wears (lia-cards-craft.css), grounds alternating from it inward. */
 .lia-card:is(.lia-draft, .lia-draft-result) {
   /* Draft rows use the same theme palette as their paper, including on tinted surfaces. */
   --lia-text-secondary: var(--lia-craft-muted);
   color: var(--lia-craft-ink);
   overflow-wrap: anywhere;
 }
-.lia-card.lia-draft .lia-card-top {
+.lia-card:is(.lia-draft, .lia-draft-result) .lia-card-top {
   border-block-end: 1px dashed var(--lia-craft-muted);
+}
+/* A card with nothing under its top (an outcome no draft names) rules off nothing. */
+.lia-card:is(.lia-draft, .lia-draft-result) .lia-card-top:last-child {
+  border-block-end: 0;
+  margin-block-end: 0;
+  padding-block-end: 0;
 }
 .lia-draft__paper {
   min-inline-size: 0;
@@ -310,6 +317,14 @@
   border-radius: var(--lia-radius-md);
   background: var(--lia-craft-soft);
 }
+/* A section opening the sheet stands under the sheet's own edge: its rule and
+   its space above separate it from nothing (measured 2026-12-08, a purge whose
+   first line is the list of what goes drew an empty band and a rule). */
+.lia-draft__paper > .lia-sec:first-child {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
 .lia-draft__paper .lia-desc-block {
   /* Outside the cards' wrapper, so the side rule is withdrawn here too. */
   border: 0;
@@ -317,16 +332,32 @@
   color: var(--lia-craft-ink);
   line-height: 1.65;
 }
-.lia-draft-result .lia-card-top {
-  background: var(--lia-craft-tint);
-  padding: var(--lia-space-md);
-  border-radius: var(--lia-radius-md);
+/* The outcome reads in the card's ink, its icon filled in the state's colour. */
+.lia-d-row.lia-draft-outcome {
+  color: var(--lia-craft-ink);
+  font-weight: 600;
 }
-.lia-draft-result .lia-draft__paper {
-  border: 0;
-  border-block-start: 1px dashed var(--lia-craft-muted);
-  border-radius: 0;
-  background: none;
+.lia-d-row.lia-draft-outcome > .material-symbols-outlined {
+  font-variation-settings:
+    'FILL' 1,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 20;
+}
+.lia-d-row.lia-draft-outcome--success > .material-symbols-outlined {
+  color: var(--color-success);
+}
+.lia-d-row.lia-draft-outcome--warning > .material-symbols-outlined {
+  color: var(--color-warning);
+}
+.lia-d-row.lia-draft-outcome--error > .material-symbols-outlined {
+  color: var(--color-destructive);
+}
+.lia-d-row.lia-draft-outcome--pending > .material-symbols-outlined {
+  color: var(--color-primary);
+}
+.lia-d-row.lia-draft-outcome--muted > .material-symbols-outlined {
+  color: var(--color-muted-foreground);
 }
 
 /* The existing generated-file lifecycle and previews remain React-owned. */

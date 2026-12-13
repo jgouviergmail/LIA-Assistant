@@ -26,6 +26,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.conversation_target import ConversationOrigin
 from src.core.field_names import (
@@ -80,7 +81,7 @@ async def _dispatch_and_capture(
             task_type="interest",
             target_id=str(uuid4()),
             metadata={},
-            db=AsyncMock(),
+            db=AsyncMock(spec=AsyncSession),
             run_id=run_id,
             origin=origin,
         )

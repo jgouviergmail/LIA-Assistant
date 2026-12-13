@@ -9,6 +9,7 @@ from prometheus_client import REGISTRY
 from src.infrastructure.browser import pool as module
 from src.infrastructure.browser.models import BrowserSessionInfo
 from tests.fixtures.browser_scope import browser_scope
+from tests.helpers.browser_harness import open_guard
 
 
 @pytest.mark.parametrize("cancel_first", [False, True])
@@ -78,8 +79,9 @@ async def test_shutdown_continues_past_context_and_browser_failures(
 ) -> None:
     pool = module.BrowserPool()
     first_failure = OSError("context could not close")
-    first = MagicMock(close=AsyncMock(side_effect=first_failure))
-    second = MagicMock(close=AsyncMock())
+    # Sessions this worker still drives: no other worker took their page over.
+    first = MagicMock(close=AsyncMock(side_effect=first_failure), lost=False)
+    second = MagicMock(close=AsyncMock(), lost=False)
     browser = MagicMock(close=AsyncMock(side_effect=OSError("browser disconnected")))
     driver = MagicMock(stop=AsyncMock())
     pool._browser = browser
@@ -108,6 +110,35 @@ async def test_shutdown_continues_past_context_and_browser_failures(
     assert REGISTRY.get_sample_value("browser_sessions_active") == before
 
 
+async def test_shutdown_forgets_a_session_another_worker_took_over_without_closing_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its page is driven by the worker that adopted it (ADR-059 (i)): closing it would end
+    that worker's task, and its record now names that worker."""
+    pool = module.BrowserPool()
+    taken = MagicMock(close=AsyncMock(), lost=True)
+    pool._browser = MagicMock(close=AsyncMock())
+    pool._playwright = MagicMock(stop=AsyncMock())
+    pool._healthy = True
+    pool._sessions = {browser_scope("taken"): taken}
+    pool._session_info = {browser_scope("taken"): MagicMock(spec=BrowserSessionInfo)}
+    remove = AsyncMock()
+    discard = AsyncMock()
+    monkeypatch.setattr(pool, "_remove_session_redis", remove)
+    monkeypatch.setattr(pool, "_discard_reservation", discard)
+    before = REGISTRY.get_sample_value("browser_sessions_active") or 0
+    module.browser_sessions_active.inc()
+
+    await pool.close()
+
+    taken.close.assert_not_awaited()
+    remove.assert_not_awaited()
+    discard.assert_not_awaited()
+    assert not pool._sessions
+    assert not pool._session_info
+    assert REGISTRY.get_sample_value("browser_sessions_active") == before
+
+
 async def test_context_close_failure_reaches_the_pool_after_page_cleanup() -> None:
     from src.infrastructure.browser.session import BrowserSession
 
@@ -115,7 +146,7 @@ async def test_context_close_failure_reaches_the_pool_after_page_cleanup() -> No
     context = MagicMock(close=AsyncMock(side_effect=failure))
     page = MagicMock(close=AsyncMock(side_effect=OSError("page disconnected")))
     page.is_closed.return_value = False
-    session = BrowserSession(browser_scope("user"), context, MagicMock())
+    session = BrowserSession(browser_scope("user"), context, MagicMock(), open_guard())
     session.page = page
 
     with pytest.raises(OSError) as caught:

@@ -34,10 +34,19 @@ from src.domains.tool_assists.mail import (
 )
 from src.domains.tool_assists.text import WrittenText
 from src.domains.workbench.features import TOOL_PROVIDERS, WorkbenchTool
+from tests.helpers.owner_identity import FICTIONAL_OWNER, install_owner_identity
 
 pytestmark = pytest.mark.unit
 
 MESSAGE_ID = "m1"
+
+
+@pytest.fixture(autouse=True)
+def _nobody_known(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Who the person is is read from no database here (ADR-412)."""
+    install_owner_identity(monkeypatch, mail)
+
+
 DIGEST = {
     "gist": "Ana asks for the budget.",
     "key_points": ["Due Friday"],
@@ -646,3 +655,27 @@ async def test_a_conversation_never_hands_a_command_email_to_the_model(
     await summarize_conversation(_run(), MESSAGE_ID)
 
     assert _COMMAND_CODE not in thread_slot[0] and "Real words" in thread_slot[0]
+
+
+async def test_a_conversation_tells_which_messages_the_person_wrote(
+    monkeypatch: pytest.MonkeyPatch, thread_slot: list[str]
+) -> None:
+    """Asked where a conversation stands, the model reads whose each message is (ADR-412)."""
+    install_owner_identity(monkeypatch, mail, FICTIONAL_OWNER)
+    thread = _Thread(["Their question", "My answer"])
+
+    async def read(message_id: str, *, use_cache: bool) -> dict[str, Any]:
+        message = await _Thread.get_message(thread, message_id, use_cache=use_cache)
+        if message_id == "m1":
+            message["from"] = "Robin <robin@example.test>"
+        return message
+
+    monkeypatch.setattr(thread, "get_message", read)
+    _opened_on(monkeypatch, thread)
+
+    await summarize_conversation(_run(), MESSAGE_ID)
+
+    prompt = thread_slot[0]
+    answer = prompt[prompt.index("Robin <robin@example.test>") :]
+    assert answer.splitlines()[1] == "Written by: the account owner, who sent it"
+    assert prompt.count("Written by:") == 1

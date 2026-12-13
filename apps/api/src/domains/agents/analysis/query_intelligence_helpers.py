@@ -35,6 +35,7 @@ from src.domains.agents.analysis.efficacy_context import read_analysis, read_tur
 from src.domains.agents.analysis.requested_outcomes import anchored_requirements, parse_requirements
 from src.domains.agents.analysis.resolved_references import (
     ResolvedReferenceEntry,
+    memory_subjects,
     read_resolved_references,
 )
 from src.domains.agents.constants import INTENTION_ACTION, STATE_KEY_ROUTING_HISTORY
@@ -303,6 +304,21 @@ def turn_references(state: Mapping[str, Any]) -> tuple[ResolvedReferenceEntry, .
     return read_resolved_references(intelligence.get("resolved_references"))
 
 
+def turn_memory_subjects(state: Mapping[str, Any]) -> tuple[str, ...]:
+    """Who the CURRENT turn designates, as lookups into the person's memories.
+
+    Read after the router only: before it, the state still holds the previous
+    turn's QueryIntelligence.
+
+    Args:
+        state: The graph state.
+
+    Returns:
+        The subjects (``memory_subjects``), possibly empty.
+    """
+    return memory_subjects(turn_references(state))
+
+
 __all__ = [
     "resolve_actionable_domain",
     "get_qi_attr",
@@ -310,5 +326,6 @@ __all__ = [
     "reconstruct_query_intelligence",
     "STATE_KEY_QUERY_INTELLIGENCE",
     "STATE_KEY_QUERY_INTELLIGENCE_OBJ",
+    "turn_memory_subjects",
     "turn_references",
 ]

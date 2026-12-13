@@ -1,4 +1,9 @@
-"""Content-free notification policy, rechecked under the owner fence."""
+"""Content-free notification policy, rechecked under the owner fence.
+
+Whether an SMS may be announced at all (the archive open, SMS offered, the sender not
+blocked). Which channels the announcement takes is the person's ``sms`` row of the
+per-event notification channels (ADR-406), read by the delivery worker.
+"""
 
 from dataclasses import dataclass
 from uuid import UUID
@@ -39,7 +44,7 @@ async def notice_for(db: AsyncSession, owner: UUID, receipt_id: UUID) -> SmsNoti
     if user is None or not user.is_active or user.deleted_at is not None:
         return None
     prefs = SmsPreferences.from_stored(user.sms_preferences)
-    if not prefs.ingestion_enabled or not prefs.push_enabled:
+    if not prefs.ingestion_enabled:
         return None
     try:
         await require_capability_fresh(db, PlatformCapability.SMS)

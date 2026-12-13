@@ -65,7 +65,8 @@ const place = z
     details: details.nullish(),
   })
   .strict();
-const positionMap = z
+/** The card's `data-place-position` attribute, read through the door (`jsonText`, `useAnswerPart`). */
+export const placePositionSchema = z
   .object({
     version: z.union([z.literal(1), z.literal(2)]),
     places: z.array(place).min(1).max(64),
@@ -80,14 +81,8 @@ const positionMap = z
       data.unlocated_count <= data.places.length + data.omitted_count
   );
 
-export type PlacePositionData = z.infer<typeof positionMap>;
+export type PlacePositionData = z.infer<typeof placePositionSchema>;
 export type PlacePositionDetails = z.infer<typeof details>;
-export function parsePlacePosition(wire: unknown): PlacePositionData | null {
-  if (typeof wire !== 'string' || wire.length > 512 * 1024) return null;
-  try {
-    const result = positionMap.safeParse(JSON.parse(wire));
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
-}
+
+/** The longest attribute a position card is read from. */
+export const PLACE_POSITION_MAX_CHARS = 512 * 1024;

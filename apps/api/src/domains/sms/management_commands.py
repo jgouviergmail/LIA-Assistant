@@ -223,7 +223,7 @@ async def _write_preferences(
     check: Callable[[], Awaitable[None]],
 ) -> None:
     actor.sms_preferences = changed.model_dump()
-    if not changed.push_enabled or not changed.ingestion_enabled:
+    if not changed.ingestion_enabled:
         await cancel_sms_deliveries(db, actor.id)
     if changed.assistant_enabled != expected.assistant_enabled:
         invalidate_extractions(actor)

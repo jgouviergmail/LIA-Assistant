@@ -14,10 +14,10 @@ from src.domains.interests.models import InterestNotification, UserInterest
 from src.domains.peers.history_queries import PeerHistoryRepository
 from src.domains.peers.models import PeerBlock, PeerConnection, PeerMessage, canonical_pair
 from src.domains.proactive_discussions.models import DiscussionOpeningRecord, DiscussionRun
-from src.domains.proactive_discussions.openings import list_display_openings
+from src.domains.proactive_discussions.openings import OpeningPage, list_display_openings
 from src.domains.reminders.models import Reminder
 from src.domains.reminders.repository import ReminderRepository
-from src.domains.shared.display_query import DisplayQuery
+from src.domains.shared.display_query import DisplayQuery, DisplaySort
 from src.domains.users.models import User
 from src.domains.workboard.models import WorkboardTicket
 from src.domains.workboard.repository import WorkboardRepository
@@ -26,18 +26,22 @@ pytestmark = pytest.mark.integration
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
 
 
-async def test_discussion_search_only_reads_visible_archived_words(
-    async_session: AsyncSession,
-    test_user: User,
+async def _archive_openings(
+    session: AsyncSession, owner: User, words: list[tuple[str, bool]]
 ) -> None:
-    conversation = Conversation(user_id=test_user.id)
-    async_session.add(conversation)
-    await async_session.flush()
-    for index, (content, hidden) in enumerate(
-        [("Zèbre", False), ("Alpha", False), ("Hidden", True)]
-    ):
+    """Archive one opening per entry, a second apart, oldest first.
+
+    Args:
+        session: The test's session.
+        owner: The account the openings belong to.
+        words: Each opening's archived words, and whether its message is hidden.
+    """
+    conversation = Conversation(user_id=owner.id)
+    session.add(conversation)
+    await session.flush()
+    for index, (content, hidden) in enumerate(words):
         run = DiscussionRun(
-            user_id=test_user.id,
+            user_id=owner.id,
             fence=index,
             policy_revision=0,
             context_epoch=0,
@@ -47,11 +51,11 @@ async def test_discussion_search_only_reads_visible_archived_words(
         message = ConversationMessage(
             conversation_id=conversation.id, role="assistant", content=content, hidden=hidden
         )
-        async_session.add_all([run, message])
-        await async_session.flush()
-        async_session.add(
+        session.add_all([run, message])
+        await session.flush()
+        session.add(
             DiscussionOpeningRecord(
-                user_id=test_user.id,
+                user_id=owner.id,
                 run_id=run.id,
                 message_id=message.id,
                 conversation_id=conversation.id,
@@ -66,7 +70,47 @@ async def test_discussion_search_only_reads_visible_archived_words(
                 created_at=NOW + timedelta(seconds=index),
             )
         )
-    await async_session.flush()
+    await session.flush()
+
+
+async def test_discussion_default_view_pages_newest_first_with_its_exact_total(
+    async_session: AsyncSession,
+    test_user: User,
+) -> None:
+    """The hub's first read, with no search: the one path whose total is counted in SQL."""
+    await _archive_openings(
+        async_session, test_user, [("Zèbre", False), ("Alpha", False), ("Hidden", True)]
+    )
+    cut = NOW + timedelta(seconds=5)
+
+    async def page_of(*, limit: int, offset: int, sort: DisplaySort | None = None) -> OpeningPage:
+        return await list_display_openings(
+            async_session,
+            test_user.id,
+            limit=limit,
+            offset=offset,
+            criteria=DisplayQuery(sort=sort, as_of=cut),
+        )
+
+    first = await page_of(limit=1, offset=0)
+    assert first.total == 2 and [item.content for item in first.items] == ["Alpha"]
+    assert first.items[0].state == "expired" and first.items[0].feedback is None
+    second = await page_of(limit=1, offset=1)
+    assert second.total == 2 and [item.content for item in second.items] == ["Zèbre"]
+    oldest = await page_of(limit=10, offset=0, sort="oldest")
+    assert [item.content for item in oldest.items] == ["Zèbre", "Alpha"]
+    # Past the end the page is empty and the total still exact.
+    beyond = await page_of(limit=1, offset=100)
+    assert beyond.total == 2 and beyond.items == ()
+
+
+async def test_discussion_search_only_reads_visible_archived_words(
+    async_session: AsyncSession,
+    test_user: User,
+) -> None:
+    await _archive_openings(
+        async_session, test_user, [("Zèbre", False), ("Alpha", False), ("Hidden", True)]
+    )
     cut = NOW + timedelta(seconds=5)
     page = await list_display_openings(
         async_session,
@@ -256,6 +300,10 @@ async def test_interest_name_and_body_share_one_owned_topic_join(
         test_user.id, limit=10, offset=0, criteria=DisplayQuery(q="Visible", as_of=NOW)
     )
     assert total == 1 and page[0].topic is None
+    # The default view, with no search: its total is counted in SQL, beside each row.
+    page, total = await repo.page(test_user.id, limit=2, offset=1, criteria=DisplayQuery(as_of=NOW))
+    assert total == 3 and len(page) == 2
+    assert {item.content for item in page} <= {"Body", "Été in body", "Visible body"}
 
 
 async def test_reminders_sort_by_trigger_and_search_only_the_displayed_content(

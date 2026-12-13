@@ -109,3 +109,13 @@ measurement rather than extrapolation from this fixture.
 - [Read reuse](../../apps/api/src/domains/agents/nodes/react_read_reuse.py)
 - [Serializable execution contracts](../../apps/api/src/domains/agents/utils/react_execution_contracts.py)
 - [Turn reset and budgets](../../apps/api/src/domains/agents/utils/react_budget.py)
+
+## Amendment 2026-12-12 — a pending draft no longer ends its message's segments
+
+A segment used to be the last of its message as soon as one of its calls prepared a draft: the
+router sent the turn to the confirmation and every later call of the message was lost. The
+segments now go on while that message has a call that may run beside drafts awaiting answers
+(a read, another draft); the other calls wait for the answers and run in later segments of the
+same message once the person answered
+([ADR-288 amendment 2026-12-12](ADR-288-Independent-Drafts-Reviewed-One-At-A-Time.md)). The
+segment boundary, its checkpoint and the read reuse are unchanged.

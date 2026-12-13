@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Réserver un court</title>
+</head>
+<body>
+<main>
+  <h1>Réserver un court</h1>
+  <!-- Every form posts a hidden control named « action », as many server-rendered sites do:
+       in the DOM it stands in place of the form's own « action » property (measured on a live
+       booking site, 2026-12-11). -->
+  <form method="post" action="/echo?slots" aria-label="Disponibilités">
+    <input type="hidden" name="action" value="search">
+    <input name="d" aria-label="Jour" data-id="day">
+    <button data-id="show">Afficher</button>
+  </form>
+
+  <form method="post" action="/echo?book" aria-label="Réservation">
+    <input type="hidden" name="action" value="book">
+    <input name="nom" aria-label="Nom" autocomplete="name" data-id="name">
+    <button data-id="book">Réserver</button>
+  </form>
+
+  <!-- A booking a script sends from a plain button, beside those forms. -->
+  <button type="button" data-id="quick-book"
+          onclick="fetch('/echo?quick', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({slot: 2})})
+                   .then(() => { document.getElementById('booked').hidden = false })">Court n° 2</button>
+  <p id="booked" hidden>Court retenu</p>
+</main>
+</body>
+</html>

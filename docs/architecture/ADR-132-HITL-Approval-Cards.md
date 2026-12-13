@@ -246,3 +246,142 @@ Preuves : `useChat.test.ts` (décisions concurrentes, reprise après échec),
 `e2e/smoke/chat-hitl-card.spec.ts` (double activation, échec puis reprise,
 320 px, anglais).
 
+
+## Amendement 2026-12-10 — « Modifier » n'est offert que là où le brouillon est modifiable
+
+**Mesuré** (10/12/2026, en revue du lot « engagements du navigateur », ADR-059 amendement (k)).
+Le modificateur (`hitl/draft_modifier.py`) ne sait changer que les champs que `CONTENT_FIELDS`
+déclare, et 20 types de brouillon sur 36 n'en déclarent aucun : ils montrent ce qui existe
+ailleurs — le formulaire d'une page (`browser_commitment`), les hôtes qu'un script demande
+(`sandbox_egress`), un enregistrement à supprimer, un appel d'outil. Leur carte offrait
+pourtant « Modifier » (P1-V2 émet `['confirm','edit','cancel']` pour tout brouillon), et une
+modification demandée — par le bouton ou tapée à côté de la carte — dépensait un appel de
+modèle dont la réponse était écartée faute de champ attendu, puis remontrait la même carte
+sans un mot. La question de repli sans modèle (« Veux-tu confirmer, modifier ou annuler ? »)
+faisait la même promesse.
+
+**Décision.** Un prédicat, `draft_modifier.is_editable` (la lecture unique de `CONTENT_FIELDS`),
+et trois lecteurs :
+
+- `draft_available_actions` n'émet `edit` que pour un brouillon modifiable ; les cartes
+  restaurées suivent (`with_available_actions`) ;
+- `hitl_dispatch_node._answerable` répond à toute décision `edit` sur un brouillon non
+  modifiable par un `clarify` qui le dit (`HitlMessages.get_draft_not_editable`, six langues) :
+  aucun appel de modèle, la carte revient telle quelle, sous la borne d'itérations de la
+  boucle. L'aide réécrit la décision avant la chaîne des branches : le point chaud
+  `_handle_draft_critique` ne grossit pas ;
+- la question de repli d'un tel brouillon est celle d'une confirmation (« Dois-je
+  continuer ? »), sans promesse de modification.
+
+Un type qui gagne un champ dans `CONTENT_FIELDS` redevient modifiable partout d'un coup.
+
+**Conséquence visible.** Les types qui déclarent un champ gardent « Modifier » ; les autres ne
+l'offrent plus. Rendre l'un d'eux réellement modifiable (un SMS, une routine, un message à un
+pair) reste une décision de son domaine : une entrée dans `CONTENT_FIELDS`, et ce que son
+exécuteur accepte.
+
+**Preuves.** `test_draft_editability.py` (le prédicat est la déclaration du modificateur ; la
+carte offre `edit` exactement là où le brouillon est modifiable, pour chaque type ; la question
+de repli ne promet une modification que là où elle existe ; le message en six langues),
+`test_hitl_dispatch_replay.py` (vrai nœud dans un mini-graphe : aucun appel au modificateur, la
+carte revient intacte avec la phrase, la confirmation exécute ce qui était montré, la borne
+d'itérations ferme la boucle). Mutants sur une copie du code : 10 sur 10.
+
+## Amendement 2026-12-10 (b) — « Modifier » branché là où il a un sens
+
+**Décision du propriétaire** (10/12/2026) : « Retirer "modifier" là où ça n'a pas de sens ;
+implémenter "modifier" là où ça a un sens. » L'amendement précédent avait retiré le bouton
+des vingt types qui ne déclaraient aucun champ ; huit d'entre eux montrent pourtant un
+contenu qu'une personne veut corriger avant de confirmer.
+
+**Ce qui se modifie désormais, et ce qui reste fixe.**
+
+| Carte | Ce qu'une instruction change | Ce qui reste fixe |
+|---|---|---|
+| `sms` | le texte | les destinataires (lignes résolues) |
+| `phone_call` | l'objectif de l'appel | le numéro et le correspondant |
+| `scheduled_action` | le titre, l'instruction, l'horaire | le fuseau |
+| `vacation_responder` (activation) | l'objet (Gmail), le texte, les dates | activer ou désactiver, la boîte |
+| `email_filter` | les critères, archiver, marquer lu | le libellé |
+| `document_append`, `document_replace` | le texte | le fichier, sa version |
+| `spreadsheet_write` | les lignes | le fichier, la feuille, le mode, la plage |
+
+Restent sans bouton : les six suppressions sans contenu modifiable, les deux cartes du
+navigateur, les hôtes d'un script, l'appel d'outil MCP, les commandes d'exploitation — et le
+message à un pair, dont l'outil envoie directement : plus aucune carte de ce type n'est
+produite, l'historique se confirme ou s'annule.
+
+**Règles.**
+
+1. **Un contrat par type** (`services/hitl/draft_edit_rules.EDIT_CONTRACTS`), qui EST la
+   déclaration (`CONTENT_FIELDS` le lit) : les champs, ce que le modèle est dit (une ligne de
+   `prompts/v1/hitl_draft_edit_contexts.txt`), ce qu'il voit, et ce que sa réponse devient.
+2. **Ce qu'un modèle a réécrit repasse par la validation de la création, sans réseau** : la
+   borne d'un SMS et son filtre des secrets, la borne de l'objectif d'un appel, l'unique
+   traduction d'un horaire dicté et les limites d'une routine, les dates d'une réponse
+   automatique et ce que la boîte active sait tenir, ce qu'un filtre doit garder pour exister,
+   la borne d'un texte, la forme et le plafond des lignes. Les morceaux purs que l'outil et la
+   règle partagent vivent hors du paquet des outils (`agents/emails/mailbox_filters.py`,
+   `mailbox_vacation.py`, `agents/drive/write_checks.py`) : ni copie, ni cycle.
+3. **La borne dite au modèle est la borne appliquée, lue à la même constante** (ADR-184).
+4. **L'horaire d'une routine se lit et se redit dans le vocabulaire de la dictée** (ADR-268) :
+   `core/recurrence/dictation.parameters_from_recurrence`, inverse de l'unique traduction,
+   montre l'horaire courant ; le jour de départ est toujours dit, pour qu'une modification ne
+   déplace pas la phase d'« une semaine sur deux ».
+5. **Une modification refusée est dite, la carte reste** (`DraftEditRefused` →
+   `HitlMessages.get_draft_edit_refused`, six langues) : trop long avec la borne, texte qui
+   ressemble à un secret, résultat que l'outil refuse. Avant, toute erreur annulait la carte.
+6. **Une modification qui ne change rien est dite**, avec ce que la carte permet de changer
+   (`get_draft_edit_changed_nothing`). Avant, la même carte revenait sans un mot.
+7. **Une réponse de modèle coupée à son budget n'est jamais une réponse** (ADR-275), pour tous
+   les types : elle était analysée telle quelle, ou prise entière comme corps d'un e-mail. Le
+   secours « la réponse est le corps » reste celui des e-mails ; une réponse JSON qui n'est pas
+   un objet ne fait plus tomber la modification.
+8. **Une carte qui ne montre rien de modifiable n'offre pas « Modifier »**, même d'un type
+   modifiable : une réponse automatique que l'on désactive (`is_editable(type, contenu)`).
+9. **Un champ dérivé suit le champ modifié, et rien de périmé ne reste dans le brouillon** : la
+   phrase d'horaire d'une routine et le résumé d'un filtre sont recalculés ; le créneau
+   enregistré avec un appel (`date_window`, que seul lit le modèle de la question) est
+   abandonné quand l'objectif est redit, sinon la question pouvait redire l'ancien jour à
+   côté du nouveau. Relecture du 10/12 : les huit contenus comparés champ par champ à ce que
+   leur outil écrit, c'était le seul champ qui restait.
+
+**Complexité.** La branche « edit » sort de `_handle_draft_critique` (34 → 26) vers
+`nodes/draft_edit.py` ; `_parse_modification_response` passe sous le seuil (18 → moins de 12).
+
+**Des lignes que leur plage ne tient pas** (correction du 10/12 au soir, défaut de ce lot).
+La règle « un rectangle tient ses valeurs ou les refuse ; une cellule nomme où elles
+commencent » ne vivait que dans le client OneDrive (`onedrive_office._written_address`). Deux
+conséquences : une carte de tableur MODIFIÉE pouvait montrer des lignes que l'écriture
+refuserait ensuite (l'outil l'aurait refusée avant la carte) ; et sur Google, la même écriture
+n'était refusée qu'après la confirmation, par l'API. La plage A1 a désormais UN lecteur pur
+(`domains/connectors/sheet_ranges.py`) : le client OneDrive s'en sert pour son adresse Graph,
+et la porte commune de l'outil et de la règle (`agents/drive/write_checks.checked_write`)
+refuse avant toute lecture, pour les deux fournisseurs, des lignes qu'un rectangle ne tient
+pas (`range_too_small`). Une modification qui les apporterait est refusée et dite, la carte
+reste (`EditRefusal.RANGE_TOO_SMALL`, six langues). Ce que le lecteur ne sait pas lire (une
+colonne, une plage nommée, un rectangle nommé depuis un autre coin que sa première cellule)
+reste jugé par le fournisseur. La règle est publiée à ceux qui
+produisent les valeurs (ADR-184) : la description de `a1_range` au planificateur, la ligne de
+contexte au modèle qui réécrit la carte.
+
+**Preuves** (10/12/2026). Tests écrits d'abord : règles par type
+(`test_draft_edit_rules.py` : chaque refus, chaque borne lue à sa constante, la ligne dite au
+modèle), modificateur (`test_draft_modifier_held_drafts.py` : la déclaration, ce que le
+modèle voit, une réponse coupée, une réponse qui n'est pas un objet, un champ laissé à null),
+nœud réel dans un mini-graphe (`test_draft_edit.py` : refus dit et carte gardée, la
+confirmation exécute ce qui était montré, rien changé dit, panne qui annule encore), dictée
+(`test_dictation_roundtrip.py` : aller-retour sur les dix-huit familles du corpus). Mutants
+sur une copie du code : 36 sur 36. Vrai modèle du créneau de l'instance sur des brouillons
+inventés des huit types (13 appels, 0,0024 EUR) : nouvelle heure d'un SMS, borne d'un SMS
+respectée quand on lui demande trois fois plus, horaire d'une routine redit sans perdre son
+jour de départ (« le lundi et le jeudi à 8 h », « une semaine sur deux », « le premier lundi
+du mois »), date de fin retirée par une chaîne vide, critère ajouté à un filtre, ligne
+ajoutée à un tableur. Les mêmes treize cas rejoués sur trois autres familles de modèles que
+l'instance de dev a configurées (39 appels, 0,0424 EUR) : même verdict sur chacun des treize,
+les quatre horaires redits donnent la même récurrence d'une famille à l'autre. Vrai tour sur
+la pile de dev (compte de preuve) : carte de routine en
+7,6 s, « plutôt à 8 h, et seulement le lundi et le jeudi » tapé à côté → même brouillon, carte
+redite en 5,8 s ; une demande hors de ce que la carte change → « Je n'ai rien changé à cette
+carte : ici, je peux modifier le titre, la planification ou l'instruction… » ; annulation,
+rien de persisté.

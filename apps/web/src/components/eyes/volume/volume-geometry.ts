@@ -4,6 +4,7 @@ import type { SpiritVariant } from '@/components/spirit/catalogue';
 import { alphaOutlineMesh } from './volume-outline';
 import { silhouetteDepth } from './volume-distance';
 import type { ScarfFit } from './scarf-fit';
+import type { CrownFit } from './crown-fit';
 
 export const VOLUME_EXTENT = 1.7;
 export const VOLUME_BUFFER_MAX = 192;
@@ -67,6 +68,8 @@ export interface VolumeProfile {
   scale: number;
   lobes: readonly VolumeLobe[];
   collar: CollarProfile;
+  /** Where the frost crown is worn around the head. */
+  crown: CrownFit;
   alphaDistance?: { width: number; height: number; values: Float32Array };
 }
 export const VOLUME_SOURCE_EM = 2.6;
@@ -224,13 +227,102 @@ export function volumeProfile(character: VolumeCharacter, variant: SpiritVariant
   };
   if (character === 'bip' || character === 'oscar' || character === 'nimbo')
     collar.wrap = { ...wraps[character], radiusZ: depth };
-  return {
+  const body = {
     character,
     variant,
     scale: character === 'monitor' ? 1 : 1.13,
     lobes: anatomy(character, variant === 'male'),
     collar,
   };
+  return { ...body, crown: crownFit(body) };
+}
+
+/**
+ * Where the frost crown is worn (ADR-294, follow-up of 2026-12-08), as the scarf
+ * is worn: AROUND, its front over the forehead and its back behind the head.
+ * Measured on the paint of every head with its face (xl, a static pose): the
+ * ring's sides meet the painted silhouette at `centerY`, centred on it (`centerX`:
+ * a few heads are drawn off the frame's middle, the monitor by 0.043 em) and
+ * 0.02 em beyond it (`radiusX`; Boulon's on the side free of its key, the left,
+ * its dome being centred), and the lower edge of its band clears the face —
+ * eyes and brows at rest — by 0.12 em, by
+ * 0.06 em on the monitor, whose brows reach its bezel. Its front hangs
+ * `frontDrop` below its sides (13 % of its half-width: seen from a little above);
+ * a boxy head gets a boxier ring. The six drawn faces share the monitor's one.
+ * A surprised brow rises 0.3 to 0.44 em and may cross the band: the face is
+ * drawn over the crown, as it was over the laurel this ring replaces.
+ */
+type CrownMeasurements = readonly [
+  centerX: number,
+  centerY: number,
+  radiusX: number,
+  frontDrop: number,
+  power: number,
+];
+const CROWNS: Record<
+  VolumeCharacter,
+  readonly [female: CrownMeasurements, male: CrownMeasurements]
+> = {
+  spirit: [
+    [-0.008, -0.462, 0.459, 0.06, 2],
+    [0.031, -0.475, 0.695, 0.09, 2],
+  ],
+  moss: [
+    [0, -0.468, 0.498, 0.065, 2],
+    [0, -0.496, 0.832, 0.108, 2],
+  ],
+  lumen: [
+    [0.012, -0.474, 0.542, 0.07, 2],
+    [0.027, -0.485, 0.761, 0.099, 2],
+  ],
+  nimbo: [
+    [0, -0.561, 0.585, 0.076, 2],
+    [0, -0.548, 0.604, 0.079, 2],
+  ],
+  orbit: [
+    [0, -0.603, 0.644, 0.084, 2],
+    [0, -0.611, 0.852, 0.111, 2],
+  ],
+  bip: [
+    [-0.012, -0.701, 0.738, 0.096, 3.2],
+    [0, -0.73, 0.875, 0.114, 3.2],
+  ],
+  boulon: [
+    [0, -0.638, 0.585, 0.076, 2.2],
+    [0, -0.698, 0.773, 0.101, 2.2],
+  ],
+  oscar: [
+    [0, -0.817, 0.651, 0.085, 2],
+    [-0.012, -0.857, 0.706, 0.092, 2],
+  ],
+  monitor: [
+    [0.043, -0.924, 1.091, 0.045, 4],
+    [0.043, -0.924, 1.091, 0.045, 4],
+  ],
+};
+/** How far the ring's front stands before the body's surface. */
+export const CROWN_DEPTH_MARGIN = 0.03;
+const crowns = new Map<string, CrownFit>();
+
+/** One frozen ring per head: its identity is stable, so its facets are cut once.
+ * Its depth is the body's own before its front, never a second measurement. */
+function crownFit(body: Omit<VolumeProfile, 'crown'>): CrownFit {
+  const key = `${body.character}:${body.variant}`;
+  const known = crowns.get(key);
+  if (known) return known;
+  const [centerX, centerY, radiusX, frontDrop, power] =
+    CROWNS[body.character][Number(body.variant === 'male')];
+  const surface = volumeDepth(body, centerX, centerY + frontDrop);
+  const fit = Object.freeze({
+    centerX,
+    centerY,
+    radiusX,
+    radiusZ: surface + CROWN_DEPTH_MARGIN,
+    power,
+    frontDrop,
+  });
+  crowns.set(key, fit);
+  return fit;
 }
 
 export function volumePose(
@@ -252,7 +344,11 @@ export function volumePose(
   };
 }
 
-export function volumeDepth(profile: VolumeProfile, x: number, y: number): number {
+export function volumeDepth(
+  profile: Pick<VolumeProfile, 'scale' | 'lobes' | 'alphaDistance'>,
+  x: number,
+  y: number
+): number {
   // Anatomy is authored in source coordinates; the registered portrait scales
   // its whole footprint, including its rounded sides and lower silhouette.
   const sourceX = finite(x) / profile.scale,

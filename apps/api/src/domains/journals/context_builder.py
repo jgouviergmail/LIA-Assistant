@@ -14,6 +14,9 @@ Two distinct calls in the pipeline:
 - Planner: query = user goal (reasoning, learnings)
 
 Design decisions:
+- The journal's patterns (L2) are read FIRST and whatever the message (J4, ADR-088
+  amendment 2026-12-10), beside the relevant directives, never in their place; a
+  reader that excludes L2 reads none
 - min_score prefiltering: entries below threshold are discarded (per-user
   adaptive value inside hard bounds — see infrastructure/adaptive)
 - Recent entries injected only when ``journal_context_recent_entries`` > 0
@@ -25,7 +28,7 @@ Design decisions:
 
 from __future__ import annotations
 
-from functools import partial
+from functools import lru_cache, partial
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -37,8 +40,10 @@ from src.core.constants import (
     USER_MESSAGE_EMBEDDING_TRUNCATION_LENGTH,
 )
 from src.core.debug_observation import observe
+from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
 from src.domains.journals.constants import (
+    JOURNAL_CONTEXT_PATTERNS_MAX,
     JOURNAL_MOOD_EMOJI,
     JOURNAL_OPERATIONAL_INJECTION_EXCLUDE_LEVELS,
 )
@@ -57,6 +62,15 @@ logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from src.domains.users.models import User
+
+#: The label a pattern carries in the block (the lines file says what it means).
+_PATTERN_LABEL = "pattern"
+
+
+@lru_cache(maxsize=1)
+def _context_lines() -> dict[str, str]:
+    """The journal block's scaffolds, read once from the versioned store."""
+    return dict(parse_prompt_sections(read_prompt_file("journal_context_lines"), 2))
 
 
 def _shared_embedding_matches_journal() -> bool:
@@ -235,12 +249,26 @@ async def _recent_entries(
     return [(entry, None) for entry in raw if entry.id not in semantic_ids]
 
 
-def _render_entry(entry: JournalEntry, score: float | None) -> tuple[str, int]:
+async def _pattern_entries(
+    repo: JournalEntryRepository, user_id: UUID, excluded: list[str]
+) -> list[JournalEntry]:
+    """The patterns a turn reads whatever its message; none for a reader excluding L2."""
+    if "L2" in excluded:
+        return []
+    return await repo.get_operational_patterns(user_id, JOURNAL_CONTEXT_PATTERNS_MAX)
+
+
+def _render_entry(
+    entry: JournalEntry, score: float | None, *, pattern: bool = False
+) -> tuple[str, int]:
     """Render the complete directive with the exact version sent to the model."""
     date = entry.created_at.strftime("%Y-%m-%d")
     theme = entry.theme.replace("_", " ")
     mood = JOURNAL_MOOD_EMOJI.get(entry.mood, "")
-    score_label = f"score={score:.2f}" if score is not None else "recent"
+    if pattern:
+        score_label = _PATTERN_LABEL
+    else:
+        score_label = f"score={score:.2f}" if score is not None else "recent"
     revision = int(getattr(entry, "revision", 1) or 1)
     confidence = getattr(entry, "confidence", "medium")
     return (
@@ -267,31 +295,44 @@ def _debug_entry(entry: JournalEntry, score: float | None, revision: int) -> dic
     }
 
 
+def _patterns_first(
+    patterns: list[JournalEntry],
+    recent: list[tuple[JournalEntry, float | None]],
+    scored: list[tuple[JournalEntry, float]],
+    max_results: int,
+) -> list[tuple[JournalEntry, float | None]]:
+    """The patterns, then the relevant entries within the account's count of results.
+
+    A pattern also found by similarity is read once, with the patterns: it takes none of
+    the relevant entries' places.
+    """
+    pattern_ids = {entry.id for entry in patterns}
+    relevant = [
+        (entry, score) for entry, score in [*recent, *scored] if entry.id not in pattern_ids
+    ][:max_results]
+    return [(entry, None) for entry in patterns] + relevant
+
+
 def _pack_entries(
     entries: list[tuple[JournalEntry, float | None]],
     max_chars: int,
     truncate_to_budget: bool,
     include_debug: bool,
+    patterns: frozenset[UUID] = frozenset(),
 ) -> tuple[str, list[UUID], dict[str, int], list[dict[str, Any]]]:
-    """Account for the whole header and newlines; omitted entries retain no IDs."""
-    lines = [
-        "## PERSONAL JOURNAL — BEHAVIORAL DIRECTIVES",
-        (
-            "These are YOUR behavioral directives from past interactions. "
-            "Most follow the format: WHEN [context] → DO [action] "
-            "(BECAUSE [observation]). "
-            "Entries marked [recent] are your latest directives; scored entries "
-            "match the current context semantically."
-        ),
-        "Apply matching directives silently — do not reference them explicitly.",
-        "",
-    ]
+    """Account for the whole header and newlines; omitted entries retain no IDs.
+
+    The entries are packed in the order given: the patterns, first, have the budget
+    first.
+    """
+    scaffold = _context_lines()
+    lines = [scaffold["header"], scaffold["explanation"], scaffold["instruction"], ""]
     used = len("\n".join(lines))
     injected_ids: list[UUID] = []
     revisions: dict[str, int] = {}
     debug: list[dict[str, Any]] = []
     for entry, score in entries:
-        line, revision = _render_entry(entry, score)
+        line, revision = _render_entry(entry, score, pattern=entry.id in patterns)
         if include_debug:
             debug.append(_debug_entry(entry, score, revision))
         if truncate_to_budget and used + len(line) + 1 > max_chars:
@@ -434,19 +475,22 @@ async def build_journal_context(
         )
         repo = JournalEntryRepository(db)
         embedding = query_embedding if _shared_embedding_matches_journal() else None
+        patterns = await _pattern_entries(repo, user_id, excluded)
         scored_entries = await _semantic_entries(
             repo, user_id, query, embedding, max_results, excluded, run_id, session_id
         )
         recent_entries = await _recent_entries(
             repo, user_id, recent_count, excluded, scored_entries
         )
-        all_entries = (recent_entries + [(entry, score) for entry, score in scored_entries])[
-            :max_results
-        ]
+        all_entries = _patterns_first(patterns, recent_entries, scored_entries, max_results)
         if not all_entries:
             return None, None, []
         result, injected_ids, revisions, debug_entries = _pack_entries(
-            all_entries, max_chars, truncate_to_budget, include_entries
+            all_entries,
+            max_chars,
+            truncate_to_budget,
+            include_entries,
+            frozenset(entry.id for entry in patterns),
         )
         debug_data = _context_debug(
             result,

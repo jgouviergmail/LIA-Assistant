@@ -54,7 +54,8 @@ budget does not know.
 ## 🎯 Possible Causes
 
 ### Clients outside the application's budget
-A migration, a `psql` console left open, a backup, the DevOps CLI container, a second
+A migration, a `psql` console left open, a backup, an operations run reading the database
+(the Claude CLI on the host, ADR-408), a second
 stack pointed at the same server. The budget reserves `DATABASE_RESERVED_CONNECTIONS`
 for them and no more.
 

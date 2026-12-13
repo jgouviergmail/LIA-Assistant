@@ -55,7 +55,8 @@ ACTIVITY_ORIGIN_DESCRIPTION = (
 )
 ACTIVITY_STATUS_DESCRIPTION = (
     "Only the actions with this outcome: succeeded, failed, refused (not attempted: the "
-    "authority was missing), claimed (in progress), abandoned. Omitted: every outcome."
+    "authority was missing), claimed (in progress), abandoned, waiting (handed over: the "
+    "person or their browser is to finish it). Omitted: every outcome."
 )
 ACTIVITY_MAX_RESULTS_DESCRIPTION = (
     f"Most actions to list, 1 to {settings.effect_activity_max_actions} (default: the "

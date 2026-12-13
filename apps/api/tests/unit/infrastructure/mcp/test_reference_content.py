@@ -139,6 +139,7 @@ def _server() -> SimpleNamespace:
         hitl_required=False,
         domain_description="My notes",
         iterative_mode=False,
+        managed_by=None,
         react_expand_iterative=None,
         auth_type="none",
         discovered_tools_cache=None,

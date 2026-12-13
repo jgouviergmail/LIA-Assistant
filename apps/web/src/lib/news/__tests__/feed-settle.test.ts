@@ -32,6 +32,7 @@ const page = (items: NewsItem[], patch: Partial<NewsPageData> = {}): NewsPageDat
   total: items.length,
   unread: items.length,
   unsearchable: 0,
+  untranslatable: 0,
   unlabelled: items.length,
   set_aside: 0,
   by_source: {},

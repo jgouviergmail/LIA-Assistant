@@ -34,28 +34,31 @@ type BehaviorQuery = ReturnType<typeof import('@/hooks/useMCPServerBehavior').us
 
 // The page reads each server's synthesis and previews changes (spec 2026-10-30);
 // these tests leave it empty and every preview without a question lost.
-const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice } = vi.hoisted(() => {
-  const previews = {
-    previewServer: vi.fn(async () => ({ behavior: undefined, questions_lost: [] })),
-    previewStrategy: vi.fn(async () => ({ questions_lost: [] })),
-  };
-  return {
-    useMCPServerBehavior: vi.fn(
-      (): BehaviorQuery => ({
-        behavior: undefined,
-        loading: false,
-        error: null,
-        refetch: vi.fn(),
-      })
-    ),
-    useMCPBehaviorPreview: vi.fn(() => previews),
-    useMCPToolChoice: vi.fn(() => ({ setToolChoice: vi.fn() })),
-  };
-});
+const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice, useMCPToolState } =
+  vi.hoisted(() => {
+    const previews = {
+      previewServer: vi.fn(async () => ({ behavior: undefined, questions_lost: [] })),
+      previewStrategy: vi.fn(async () => ({ questions_lost: [] })),
+    };
+    return {
+      useMCPServerBehavior: vi.fn(
+        (): BehaviorQuery => ({
+          behavior: undefined,
+          loading: false,
+          error: null,
+          refetch: vi.fn(),
+        })
+      ),
+      useMCPBehaviorPreview: vi.fn(() => previews),
+      useMCPToolChoice: vi.fn(() => ({ setToolChoice: vi.fn() })),
+      useMCPToolState: vi.fn(() => ({ setToolState: vi.fn() })),
+    };
+  });
 vi.mock('@/hooks/useMCPServerBehavior', () => ({
   useMCPServerBehavior,
   useMCPBehaviorPreview,
   useMCPToolChoice,
+  useMCPToolState,
 }));
 const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('sonner', () => ({ toast }));
@@ -92,6 +95,8 @@ function hook(over: Partial<McpHook> = {}) {
     testing: false,
     disconnecting: false,
     generatingDescription: false,
+    // The managed platforms the listing tells (ADR-413): none here.
+    platforms: [],
     ...over,
   };
 }
@@ -109,7 +114,7 @@ const SAVE = 'common.save';
 const saveButton = () => screen.getByRole('button', { name: SAVE });
 
 async function openCreate(user: User) {
-  await user.click(screen.getByRole('button', { name: 'settings.mcp.add_server' }));
+  await user.click(screen.getByRole('button', { name: 'settings.mcp.add_title' }));
   return screen.findByLabelText(NAME);
 }
 

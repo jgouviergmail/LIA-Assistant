@@ -35,6 +35,8 @@ from src.domains.connectors.clients.mail_read_state import (
 logger = structlog.get_logger(__name__)
 
 MailPlaceRole = Literal["inbox", "archive", "spam", "trash"]
+#: The roles with an unread figure worth drawing: the rest is read where it is listed.
+COUNTED_ROLES: Final[tuple[MailPlaceRole, ...]] = ("inbox", "spam")
 
 #: Messages acted on at once where a provider has no batch: a mailbox answers a burst
 #: with 429.
@@ -77,6 +79,29 @@ class UnreadCounts:
     roles: dict[str, int]
     folders: dict[str, int]
     complete: bool
+
+
+def known_figures(figures: Mapping[str, int | None]) -> dict[str, int]:
+    """The figures a mailbox said: a folder removed meanwhile, or refused, has none."""
+    return {name: count for name, count in figures.items() if count is not None}
+
+
+@dataclass(frozen=True, slots=True)
+class UnreadScope:
+    """The figures one read asks for, when it is not every figure the pane draws.
+
+    The read that follows an act asks only what the act may have changed: a Gmail
+    label's figure costs a call of its own, and a whole pane of them read again after
+    each message sent elsewhere spent the account's provider budget (ADR-369
+    amendment 2026-12-09).
+
+    Attributes:
+        roles: The counted roles asked (``inbox``, ``spam``).
+        folders: The folders of the person's own asked, as the pane names them.
+    """
+
+    roles: frozenset[str] = frozenset()
+    folders: frozenset[str] = frozenset()
 
 
 class MessageElsewhereError(Exception):

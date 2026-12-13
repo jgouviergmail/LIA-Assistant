@@ -17,6 +17,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from src.core.constants import MAIL_ANALYSIS_PANEL_PAGE_MAX
+from src.domains.mail_analysis.labels import LabelKind
 from src.domains.mail_analysis.records import RecordKind
 from src.domains.mail_analysis.sender import SenderKind
 from src.domains.mail_analysis.vocabulary import (
@@ -80,6 +81,14 @@ class MailBillOut(BaseModel):
     payment: BillPayment | None = Field(description="How it moves.")
 
 
+class MailLabelOut(BaseModel):
+    """The person's own label a mail belongs under: what the panel offers to apply."""
+
+    kind: LabelKind = Field(description="label (Gmail: put on the mail) or folder (moved into).")
+    ref: str = Field(description="What the Tools' door takes: a label's id, a folder's path.")
+    name: str = Field(description="The person's own spelling, as the gesture names it.")
+
+
 class MailAnalysisRowOut(BaseModel):
     """One mail of the inbox, as the panel shows it at this reading."""
 
@@ -129,6 +138,10 @@ class MailAnalysisRowOut(BaseModel):
         description="When the person answered it; the row stays until the end of that day."
     )
     error_code: str | None = Field(description="Why the last step did not end, as a code.")
+    label: MailLabelOut | None = Field(
+        default=None,
+        description="The person's own label it belongs under, the panel's gesture; none.",
+    )
 
 
 class MailAnalysisCounts(BaseModel):

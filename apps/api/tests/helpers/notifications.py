@@ -15,6 +15,9 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from src.core.field_names import FIELD_CONVERSATION_ID, FIELD_RUN_ID
+from src.domains.notifications.preferences import ChannelChoice
+from src.domains.shared.notification_events import NotificationEvent
+from src.infrastructure.proactive.channel_decisions import NotificationChannels, event_of_task_type
 from src.infrastructure.proactive.notification import NotificationDispatcher
 
 if TYPE_CHECKING:
@@ -22,6 +25,7 @@ if TYPE_CHECKING:
 
     from src.core.conversation_target import ConversationOrigin
     from src.domains.users.models import User
+    from src.infrastructure.proactive.base import DeliveryTraits
 
 
 @dataclass(frozen=True)
@@ -40,6 +44,7 @@ class SentNotification:
     target_id: str
     run_id: str | None = None
     discussion: str | None = None
+    toast: bool = True
 
 
 @dataclass
@@ -56,6 +61,12 @@ class ScriptedChannels:
         sent: Every dispatch that reached the SSE step, in order.
         origins: The origin every archive was asked to publish on.
         push_links: The annex every push was asked to open.
+        choice: The person's switches for the event (ADR-406); every one on by default.
+        notices: The banner notices queued, as (event, message id).
+        message_id: The id the archive answers for the archived message.
+        push_toasts: The toast flag every push carried.
+        administration_notices: Whether each archive was declared a notice of the
+            instance's administration (ADR-416).
     """
 
     archived: bool = True
@@ -67,6 +78,13 @@ class ScriptedChannels:
     sent: list[SentNotification] = field(default_factory=list)
     origins: list[ConversationOrigin | None] = field(default_factory=list)
     push_links: list[UUID | None] = field(default_factory=list)
+    choice: ChannelChoice = field(
+        default_factory=lambda: ChannelChoice(push=True, toast=True, banner=True)
+    )
+    notices: list[tuple[NotificationEvent, UUID]] = field(default_factory=list)
+    message_id: UUID | None = None
+    push_toasts: list[bool] = field(default_factory=list)
+    administration_notices: list[bool] = field(default_factory=list)
 
 
 def sse_only() -> ScriptedChannels:
@@ -89,11 +107,29 @@ class ScriptedDispatcher(NotificationDispatcher):
         db: AsyncSession,
         conversation_id: UUID | None = None,
         origin: ConversationOrigin | None = None,
+        *,
+        administration_notice: bool = False,
     ) -> dict[str, object]:
         self.channels.origins.append(origin)
+        self.channels.administration_notices.append(administration_notice)
         if self.channels.archive_error is not None:
             raise self.channels.archive_error
-        return {"archived": self.channels.archived, "conversation_id": None, "message_id": None}
+        return {
+            "archived": self.channels.archived,
+            "conversation_id": None,
+            "message_id": self.channels.message_id,
+        }
+
+    async def _resolve_channels(
+        self, db: AsyncSession, user_id: UUID, task_type: str
+    ) -> NotificationChannels:
+        return NotificationChannels(event_of_task_type(task_type), self.channels.choice)
+
+    async def _queue_notice(
+        self, db: AsyncSession, user_id: UUID, event: NotificationEvent, message_id: UUID
+    ) -> bool:
+        self.channels.notices.append((event, message_id))
+        return True
 
     async def _annex_of(
         self, db: AsyncSession, owner_id: UUID, origin: ConversationOrigin | None
@@ -110,8 +146,11 @@ class ScriptedDispatcher(NotificationDispatcher):
         db: AsyncSession,
         run_id: str | None = None,
         discussion: UUID | None = None,
+        toast: bool = True,
+        delivery: DeliveryTraits | None = None,
     ) -> dict[str, int]:
         self.channels.push_links.append(discussion)
+        self.channels.push_toasts.append(toast)
         return {"success": self.channels.fcm_success, "failed": 0}
 
     async def _publish_sse(
@@ -122,6 +161,7 @@ class ScriptedDispatcher(NotificationDispatcher):
         task_type: str,
         target_id: str,
         metadata: Mapping[str, object],
+        toast: bool = True,
     ) -> None:
         run_id = metadata.get(FIELD_RUN_ID)
         discussion = metadata.get(FIELD_CONVERSATION_ID)
@@ -134,6 +174,7 @@ class ScriptedDispatcher(NotificationDispatcher):
                 target_id,
                 run_id if isinstance(run_id, str) else None,
                 discussion if isinstance(discussion, str) else None,
+                toast,
             )
         )
         if not self.channels.sse:

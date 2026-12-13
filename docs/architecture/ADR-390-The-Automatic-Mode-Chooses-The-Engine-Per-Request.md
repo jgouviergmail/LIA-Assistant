@@ -49,7 +49,8 @@ automatic answer says which engine produced it, in a small badge that holds on a
    other (`cross_check`), open-ended work (`open_ended`), someone or something only an item's written text
    names (`named_in_text` — a plan's `$steps` reference passes a FIELD, never a name read in a
    description). A property present, a judgement undecided or no judgement at all (`no_decision`) goes to
-   the loop. Thirteen bounded reasons, one `EngineReason`; « judged absent » has one door,
+   the loop. Fourteen bounded reasons since the amendment of 2026-12-12 (thirteen at the decision), one
+   `EngineReason`; « judged absent » has one door,
    `property_absent`, read by the verdict and by the qualification bench.
 
 3. **The judgement is a native JEV usage** (`execution_mode`, slot `jev_execution_mode`, switch
@@ -255,6 +256,88 @@ A missing, unreadable or inconsistent row leaves the original choice unknown
 and shows no automatic badge. A new turn performs no such read, and no second
 copy of the choice is added to graph state.
 
+### Amendment, 2026-12-12: a source whose answer nothing describes goes to the loop
+
+**Measured.** A plan passes a FIELD from one step to the next (`$steps.ID.result.trails[0].id`).
+A third-party tool that declares no output schema publishes only `result: any`, so the planner
+cannot see a field to pass. It then guesses a path (`mcps[0].channelId`), stops chaining, or
+writes a person's words where an identifier belongs: a channel name went into `channelId`, and
+the answer was « no video ».
+
+- On 2026-12-12, 0 of the 117 Composio tools exposed on the development account declared an
+  MCP `outputSchema`.
+- The same YouTube and AllTrails questions answered correctly in the loop, which reads the
+  answers.
+
+**Decision.** A fourteenth reason, `undescribed_answer`, sends an « auto » turn to the loop. It
+applies when a domain the analysis names offers, in the turn's catalogue
+(`get_request_tool_manifests`), a tool whose answer no declaration describes. The predicate is
+ONE, `registry/catalogue.describes_its_answer`:
+
+- a native tool is described by its manifest;
+- a run the loop delegates (an iterative server's task) reads its own answers;
+- a third-party tool is described only when its outputs name a field beyond `result`.
+
+The check sits with the shapes the analysis reads, after `calculation` and before the shape
+judgement. It is read only in « auto »: an explicit choice is obeyed, and a switched-off loop
+still plans in the pipeline.
+
+**What describes a third-party answer has ONE door**, `user_mcp/platforms.declared_output_schema`:
+
+- The server's own `outputSchema` always wins.
+- A platform's server whose tool declares none reads what the platform's catalogue declared.
+  Composio lists each tool's `output_parameters`, which its MCP session never sends:
+  - the answer itself for AllTrails;
+  - the envelope for YouTube, Hacker News and LinkedIn, whose `data` references a definition
+    of the declaration (`"$ref": "#/$defs/SearchYouTubeResponse"`), the nested shapes
+    referenced too.
+  Both forms were measured equal to the real answers once the envelope is opened. YouTube's
+  search was checked field by field on a real call: a first page lacks the optional
+  `prevPageToken`, and the real snippet carries one undeclared `publishTime`.
+- `infrastructure/mcp/result_envelope.answer_schema` tells the forms apart through the declared
+  envelope. It follows the reference with the resolver every MCP schema reader uses
+  (`json_schema.referenced_schema`, bounded) and keeps the answer's shape together with the
+  declaration's definitions, so the field walker resolves every nested reference.
+- What names a field is kept with the server, in `managed_state["answers"]`
+  (`DECLARED_ANSWERS_KEY`, `user_mcp/composio/answers.declared_answers`). It is read from the
+  listing that connecting, choosing the tools and repairing already make: no call of its own.
+- `server_selection` reads the tools alone, so the declarations never change the
+  configuration's identity.
+- The person's own server never reads a platform's facts.
+
+A domain is described when every tool of it is. A described answer gives the planner its fields,
+and the turn may stay in the pipeline. A server connected before this amendment holds no
+declaration until its tools are chosen again or it is repaired; until then, « auto » sends its
+turns to the loop, the engine that answered them.
+
+**Measured on the development account, 2026-12-12.**
+
+- Composio's catalogue describes the answers of 115 of the 117 exposed tools. The two others
+  are deletions whose answer it declares empty (`YOUTUBE_DELETE_LIVE_BROADCAST`,
+  `LINKEDIN_DELETE_LINKED_IN_POST`). That keeps the YouTube and LinkedIn domains undescribed,
+  so their « auto » turns run in the loop. A real « auto » turn on a YouTube channel's latest
+  videos was filed `undescribed_answer` and answered: the channel's own list was refused by the
+  shared quota, the loop searched instead and said so.
+- With YouTube's declarations kept, two pipeline turns cost the planner 5,605 and 2,197 more
+  input tokens (prompt and cached) than the same questions earlier that day, and planned the
+  same way. They put
+  the channel's name in `channelId` and made no details call for the durations. These failures
+  are about which tool to call and with what, not about reading an answer.
+- The planner's catalogue publishes every path of a described answer: median per tool 1,655
+  characters for YouTube and 1,062 for LinkedIn, at most 32,627 (`YOUTUBE_UPLOAD_VIDEO`) and
+  85,716 (`LINKEDIN_GET_ORG_PAGE_STATS`). A server's own `outputSchema` has always been
+  published the same way.
+- Every turn prepares the account's MCP context, and every manifest walked its schema again:
+  with YouTube's 66 declarations kept (360 KB in its row), the preparation took 80 ms instead
+  of 31. Walking a schema is pure in the schema, so `output_fields_from_schema` now walks each
+  distinct schema once per worker, in a bounded LRU keyed by the digest of its canonical JSON
+  (`MCP_OUTPUT_FIELDS_CACHE_MAX`), as an argument model is built once per schema
+  ([ADR-283](ADR-283-Worker-Memory-Anatomy.md) amendment 2026-10-12). Measured after:
+  38.7 ms instead of 34.9 without the declarations. Each tool call's semantic observations
+  read the same cache.
+- A refusal's facts reached the warning on a real call: `vendor_status=403`,
+  `vendor_request_id=log_…`, no word of the vendor's (ADR-413 amendment, decision 4).
+
 ## Left, and said
 
 - The judgement reads the request alone, never the conversation: a follow-up whose shape lives in an
@@ -277,6 +360,22 @@ copy of the choice is added to graph state.
   bench keeps no traceback.
 - The pipeline asks a bulk confirmation before reading five tickets one by one (E13); the bench answers
   no question, so those turns are unread, and « auto » sends E13 to the loop.
+- A domain counts as described only when every tool of it is, and the owner kept that rule
+  on 2026-12-12, preferring assured quality over cost.
+  - The rule was measured on six read questions over three servers, in both engines: the
+    pipeline answered the one-call reads and failed the multi-step ones.
+  - The analysis and the shape judgement sent every multi-step question to the loop. The
+    alternative, judging a read turn on the tools it reads alone, would therefore have chosen
+    as well here, and two to three times faster and cheaper on the one-call reads (median
+    9.3 s against 29.9 s per turn). Its risk is a multi-step request judged « direct » reaching
+    the pipeline.
+  - Under the kept rule, a write tool whose answer nothing describes keeps its domain's read
+    turns in the loop.
+- Every path of a described answer reaches the planner's catalogue, up to 85,716 characters for
+  one tool. The owner decided not to bound it: the cost is negligible at the configured price,
+  and no effect on quality was measured. The one exposure is a planner with a small window,
+  since the planner does not check its prompt against its slot's window. A server's own
+  `outputSchema` has always carried that same exposure.
 
 ## References
 

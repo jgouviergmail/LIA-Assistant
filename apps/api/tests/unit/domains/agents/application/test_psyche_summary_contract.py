@@ -47,7 +47,8 @@ def test_confirmation_discloses_generation_and_editor_sees_only_public_request(l
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_psyche_summary_note"] in preview
+    # A model is called and counts in the person's usage: said, the digest never.
+    assert labels["card.note.counts_in_usage"] in preview
     assert scope.digest not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Refresh proposal")
     assert json.loads(prompt[1]["content"])["intent"] == {"scope": "current_account"}

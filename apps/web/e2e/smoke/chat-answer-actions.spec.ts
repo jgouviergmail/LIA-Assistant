@@ -25,6 +25,7 @@ import {
   type MockRoute,
 } from '../fixtures';
 import { scanPage } from '../a11y/scan';
+import { revealAnswerActions } from '../fixtures/chat';
 import { discussionFixture } from '../fixtures/discussions';
 import { debugObservationFixture } from '../fixtures/debug-observation';
 
@@ -137,6 +138,8 @@ test.describe("an answer's own actions", () => {
     await page.goto('/en/dashboard/chat');
     await waitForHydration(page, 'textarea');
 
+    // The icons fold until the bubble is hovered, focused or selected (owner, 2026-12-12).
+    await revealAnswerActions(page, ANSWER.content);
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download as Markdown' }).click();
     const file = await download;
@@ -156,6 +159,7 @@ test.describe("an answer's own actions", () => {
     await page.goto('/en/dashboard/chat');
     await waitForHydration(page, 'textarea');
 
+    await revealAnswerActions(page, 'Your quarter is');
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download as Markdown' }).click();
     const file = await download;
@@ -197,6 +201,7 @@ test.describe("an answer's own actions", () => {
     await page.goto('/en/dashboard/chat');
     await waitForHydration(page, 'textarea');
 
+    await revealAnswerActions(page, ANSWER.content);
     await page.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(page.getByText('Share with a connection')).toBeVisible();
     const scan = await scanPage(page, test.info(), 'answer share menu');

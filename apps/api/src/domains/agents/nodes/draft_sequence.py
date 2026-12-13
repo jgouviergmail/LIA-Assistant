@@ -59,6 +59,7 @@ __all__ = [
     "STATE_KEY_PENDING_DRAFT_CRITIQUE",
     "advance_sequence",
     "decision_entry",
+    "executed_with",
     "settle",
 ]
 
@@ -163,6 +164,34 @@ def settle(
         STATE_KEY_DRAFT_EDIT_ITERATION: 0,
         STATE_KEY_DRAFT_CLARIFICATION_QUESTION: None,
     }
+
+
+def executed_with(
+    state: MessagesState, decision: dict[str, Any], shown: dict[str, Any] | None
+) -> dict[str, dict[str, Any]]:
+    """Every decision the turn's rounds executed, this one's record added under its key.
+
+    A plan's resume and a resumed call both execute a decision before the response runs:
+    the response reads these records and executes nothing a second time (spec D7).
+
+    Args:
+        state: The graph state, holding the earlier rounds' records.
+        decision: The decision just executed (one entry, or a ``confirm_batch``).
+        shown: The record its execution returned, None when it executed nothing.
+
+    Returns:
+        The records by decision key: a draft's id, or every id of a batch.
+    """
+    executed: dict[str, dict[str, Any]] = dict(state.get(STATE_KEY_EXECUTED_DRAFTS) or {})
+    if shown is not None:
+        batch = decision.get("batch")
+        key = (
+            "batch:" + "+".join(str(entry.get("draft_id")) for entry in batch)
+            if isinstance(batch, list)
+            else str(decision.get("draft_id"))
+        )
+        executed[key] = shown
+    return executed
 
 
 def _queued_entries(

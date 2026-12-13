@@ -4,6 +4,9 @@ from uuid import uuid4
 
 import pytest
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from tests.unit.domains.agents.application.cards.reading import said
+
 pytestmark = pytest.mark.unit
 
 
@@ -88,7 +91,11 @@ def test_delete_checkpoint_and_literal_preview_exclude_private_witnesses(languag
     )
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "source_digest" not in html + prompt and "e" * 64 not in html + prompt
-    assert "derived_minutes_kept" in html and "files_cleanup_requested" in html
+    # The card says what goes and what stays, in words: never the envelope's keys.
+    words, shown = APPLICATION_CARD_WORDS[language], said(rows)
+    assert words["card.label.audio_files"] in shown
+    assert words["card.note.derived_minutes_kept"] in shown
+    assert "derived_minutes_kept" not in html and "files_cleanup_requested" not in html
     assert not canonical_meeting_deletion(draft.model_copy(update={"after": {}}))
 
 

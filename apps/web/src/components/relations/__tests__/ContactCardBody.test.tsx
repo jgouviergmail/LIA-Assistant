@@ -83,7 +83,8 @@ describe('ContactCardBody', () => {
     );
 
     expect(screen.getByText('Aussi appelé·e Gégé')).toBeInTheDocument();
-    expect(screen.getByText('Architecte · ACME')).toBeInTheDocument();
+    // One spelling of the job line in the whole CRM (owner request 2026-12-11).
+    expect(screen.getByText('ACME – Architecte')).toBeInTheDocument();
     expect(screen.getByText('gerard@example.com')).toBeInTheDocument();
     expect(screen.getByText('+33600000000')).toBeInTheDocument();
     expect(screen.getByText('12 rue des Lilas, Lyon')).toBeInTheDocument();

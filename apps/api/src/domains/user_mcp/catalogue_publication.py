@@ -28,6 +28,7 @@ from sqlalchemy import select
 
 from src.core.time_utils import now_utc
 from src.domains.user_mcp.connection_embeddings import build_connection_embeddings
+from src.domains.user_mcp.contract_notices import arm_contract_notice
 from src.domains.user_mcp.models import UserMCPAuthType, UserMCPServer, UserMCPServerStatus
 from src.infrastructure.mcp.catalogue_snapshot import (
     CatalogueSnapshot,
@@ -95,10 +96,9 @@ async def probe_update_data(
     Returns:
         The column values to write in one update.
     """
+    snapshot = snapshot_from_entry(entry, generation=generation, discovered_at=now_utc())
     update_data: dict[str, Any] = {
-        "discovered_tools_cache": snapshot_to_jsonb(
-            snapshot_from_entry(entry, generation=generation, discovered_at=now_utc())
-        ),
+        "discovered_tools_cache": snapshot_to_jsonb(snapshot),
         "status": UserMCPServerStatus.ACTIVE.value,
         "last_connected_at": now_utc(),
         "last_error": None,
@@ -129,6 +129,17 @@ async def probe_update_data(
         logger.warning(
             "user_mcp_embedding_computation_failed", server_id=str(server.id), exc_info=True
         )
+    # Armed last, once nothing can fail before the write: a test that fails after its
+    # discovery writes an error status and commits, and an earlier notice would leave.
+    # Told to the owner once the test's write commits, when the contract changed.
+    arm_contract_notice(
+        service.db,
+        user_id=server.user_id,
+        server_id=server.id,
+        server_name=server.name,
+        previous=parse_catalogue_snapshot(server.discovered_tools_cache),
+        current=snapshot,
+    )
     return update_data
 
 
@@ -160,9 +171,20 @@ async def publish_catalogue_if_current(
                 .with_for_update()
             )
         ).scalar_one_or_none()
-        outcome: PublicationOutcome = (
-            "missing" if row is None else _publish_into(row, snapshot, tool_embeddings)
-        )
+        outcome: PublicationOutcome = "missing"
+        if row is not None:
+            previous = parse_catalogue_snapshot(row.discovered_tools_cache)
+            outcome = _publish_into(row, snapshot, tool_embeddings)
+            if outcome == "published":
+                # Told to the owner once this short session commits the new catalogue.
+                arm_contract_notice(
+                    db,
+                    user_id=user_id,
+                    server_id=server_id,
+                    server_name=row.name,
+                    previous=previous,
+                    current=snapshot,
+                )
     mcp_user_catalogue_publications_total.labels(outcome=outcome).inc()
     if outcome != "published":
         logger.info(

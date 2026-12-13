@@ -26,6 +26,7 @@ import re
 from src.domains.diagnostics.query_catalogue_accounts import ACCOUNT_QUERIES
 from src.domains.diagnostics.query_catalogue_capacity import CAPACITY_QUERIES
 from src.domains.diagnostics.query_catalogue_deliveries import DELIVERY_QUERIES
+from src.domains.diagnostics.query_catalogue_operations import OPERATIONS_QUERIES
 from src.domains.diagnostics.query_catalogue_turns import TURN_QUERIES
 from src.domains.diagnostics.query_types import WINDOW as _WINDOW
 from src.domains.diagnostics.query_types import NamedQuery as NamedQuery
@@ -242,6 +243,17 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             external_metrics=(),
         ),
         NamedQuery(
+            query_id="semantic_link_refusals_by_door",
+            title="Chained values refused for their meaning, by the door that refused them",
+            promql_template=(
+                "sum by (door) (increase(semantic_link_refusals_total[{window_minutes}m]))"
+            ),
+            params=(_WINDOW,),
+            unit="count",
+            lia_metrics=("semantic_link_refusals_total",),
+            external_metrics=(),
+        ),
+        NamedQuery(
             query_id="llm_cache_write_lifetime_unreported_by_model",
             title="Streamed Claude responses that wrote to the prompt cache without their lifetime",
             promql_template=(
@@ -418,6 +430,7 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             lia_metrics=("conversation_cleanup_snapshot_timestamp_seconds",),
             external_metrics=(),
         ),
+        *OPERATIONS_QUERIES,
         NamedQuery(
             query_id="radio_newsroom_ticks",
             title="Radio newsroom ticks by outcome (ADR-324)",

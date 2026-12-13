@@ -112,6 +112,31 @@
     "email_share"
    ]
   },
+  "/external-access": {
+   "GET": []
+  },
+  "/external-access/keys": {
+   "POST": [
+    "external_access"
+   ]
+  },
+  "/external-access/keys/{key_id}": {
+   "DELETE": [],
+   "PATCH": []
+  },
+  "/external-access/keys/{key_id}/level": {
+   "PATCH": [
+    "external_access"
+   ]
+  },
+  "/external-access/keys/{key_id}/rotate": {
+   "POST": [
+    "external_access"
+   ]
+  },
+  "/external-access/preferences": {
+   "PATCH": []
+  },
   "/habits": {
    "DELETE": [],
    "GET": []
@@ -382,6 +407,62 @@
   "/mcp/admin-servers/{server_key}/toggle": {
    "PATCH": []
   },
+  "/mcp/composio/callback": {
+   "GET": [
+    "composio",
+    "mcp"
+   ]
+  },
+  "/mcp/composio/servers/{server_id}": {
+   "DELETE": [
+    "composio",
+    "mcp"
+   ]
+  },
+  "/mcp/composio/servers/{server_id}/repair": {
+   "POST": [
+    "composio",
+    "mcp"
+   ]
+  },
+  "/mcp/composio/servers/{server_id}/tools": {
+   "GET": [
+    "composio",
+    "mcp"
+   ],
+   "PUT": [
+    "composio",
+    "mcp"
+   ]
+  },
+  "/mcp/composio/servers/{server_id}/verify": {
+   "POST": [
+    "composio",
+    "mcp"
+   ]
+  },
+  "/mcp/composio/toolkits": {
+   "GET": [
+    "composio",
+    "mcp"
+   ]
+  },
+  "/mcp/composio/toolkits/{slug}/connect": {
+   "POST": [
+    "composio",
+    "mcp"
+   ]
+  },
+  "/mcp/composio/toolkits/{slug}/setup": {
+   "GET": [
+    "composio",
+    "mcp"
+   ],
+   "POST": [
+    "composio",
+    "mcp"
+   ]
+  },
   "/mcp/servers": {
    "GET": [
     "mcp"
@@ -438,6 +519,11 @@
     "mcp"
    ]
   },
+  "/mcp/servers/{server_id}/icon": {
+   "POST": [
+    "mcp"
+   ]
+  },
   "/mcp/servers/{server_id}/oauth/authorize": {
    "POST": [
     "mcp"
@@ -459,6 +545,11 @@
    ]
   },
   "/mcp/servers/{server_id}/tool-confirmations": {
+   "PUT": [
+    "mcp"
+   ]
+  },
+  "/mcp/servers/{server_id}/tool-states": {
    "PUT": [
     "mcp"
    ]
@@ -862,6 +953,15 @@
   "/notifications/hub-counts": {
    "GET": []
   },
+  "/notifications/notices": {
+   "GET": []
+  },
+  "/notifications/notices/dismiss": {
+   "POST": []
+  },
+  "/notifications/notices/{notice_id}": {
+   "DELETE": []
+  },
   "/notifications/ntfy": {
    "GET": [
     "ntfy"
@@ -887,6 +987,10 @@
    "POST": [
     "ntfy"
    ]
+  },
+  "/notifications/preferences": {
+   "GET": [],
+   "PATCH": []
   },
   "/notifications/push-config": {
    "GET": []
@@ -2652,6 +2756,9 @@
   }
  },
  "router_flags": {
+  "composio": [
+   "mcp_user_enabled"
+  ],
   "mcp": [
    "mcp_user_enabled"
   ]

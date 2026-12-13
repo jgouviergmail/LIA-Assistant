@@ -6,6 +6,10 @@ from uuid import uuid4
 
 import pytest
 
+from src.domains.agents.data_registry.card_keys import (
+    REGISTRY_TYPE_TO_KEY,
+    assert_registry_key_completeness,
+)
 from src.domains.agents.data_registry.models import RegistryItemType
 from src.domains.agents.data_registry.trust import (
     TRUST_BY_REGISTRY_TYPE,
@@ -15,7 +19,6 @@ from src.domains.agents.data_registry.trust import (
 from src.domains.agents.display.component_registry import PRESENTATIONS
 from src.domains.agents.display.components.base import RenderContext
 from src.domains.agents.display.components.sms_card import SmsCard
-from src.domains.agents.tools.output import REGISTRY_TYPE_TO_KEY, assert_registry_key_completeness
 
 
 class Markup(HTMLParser):

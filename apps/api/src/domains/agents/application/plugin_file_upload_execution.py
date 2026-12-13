@@ -12,6 +12,7 @@ from src.domains.agents.application.draft_models import ApplicationActionDraftCo
 from src.domains.agents.application.plugin_file_upload import read_plugin_file_selection
 from src.domains.agents.application.plugin_file_upload_schemas import (
     PluginFileUploadPatch,
+    PluginFileUploadReceipt,
     PluginFileUploadSelection,
     canonical_plugin_file_upload,
 )
@@ -79,5 +80,8 @@ async def accept_plugin_file_upload(
         await install_plugin_package(db, actor_id, draft, write, receipt, check)
         if not receipt.committed or receipt.values is None:
             raise CommandRejected("COMPLETION_UNKNOWN")
-        receipt.values["upload_accepted"] = True
+        # Read through the page's contract: a receipt it could not read fails here, committed.
+        receipt.values = PluginFileUploadReceipt.model_validate(
+            {**receipt.values, "upload_accepted": True}
+        ).model_dump(mode="json")
     return receipt.values

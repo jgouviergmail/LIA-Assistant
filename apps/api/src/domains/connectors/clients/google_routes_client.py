@@ -381,6 +381,10 @@ class GoogleRoutesClient:
         """
         Build a waypoint object from a location string or dict.
 
+        A string is ALWAYS an address: coordinates written as « lat,lon » are
+        refused by Routes as an address waypoint (400 INVALID_ARGUMENT, measured
+        2026-12-08) — pass them as a dict.
+
         Args:
             location: Address string or dict with lat/lon
 
@@ -467,7 +471,7 @@ class GoogleRoutesClient:
 
         Example:
             >>> route = await client.compute_route(
-            ...     origin="48.8584,2.2945",  # Eiffel Tower
+            ...     origin={"lat": 48.8584, "lon": 2.2945},  # Eiffel Tower
             ...     destination="Lyon, France",
             ...     travel_mode=TravelMode.DRIVE,
             ...     avoid_tolls=True

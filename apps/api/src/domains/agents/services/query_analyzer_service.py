@@ -64,6 +64,7 @@ from src.domains.agents.analysis.requested_outcomes import GoalRequirement, anch
 from src.domains.agents.analysis.resolved_references import merge_resolved_references
 from src.domains.agents.context.runtime_context import (
     runtime_language,
+    runtime_owner_identity,
     runtime_timezone,
     runtime_user_id_str,
 )
@@ -97,6 +98,7 @@ from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import (
     planner_semantic_filter_terms_emitted,
 )
+from src.infrastructure.owner_identity import owner_identity_block
 
 if TYPE_CHECKING:
     from langchain_core.runnables import RunnableConfig
@@ -529,6 +531,7 @@ async def analyze_query(
             user_location=location_str,
             window_size=window_size,
             user_query=query,
+            owner_identity=owner_identity_block(runtime_owner_identity()),
         )
 
         # Call LLM with structured output (provider-agnostic via helper)

@@ -14,6 +14,7 @@ from uuid import uuid4
 
 import pytest
 
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, MailAuthorship
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.emails_tools import ReplyEmailDraftTool
 from src.domains.agents.tools.mailbox_draft_base import refusal
@@ -45,7 +46,9 @@ def _client() -> AsyncMock:
     return client
 
 
-async def _prepare(writer: AsyncMock, **fields: Any) -> tuple[ReplyEmailDraftTool, dict[str, Any]]:
+async def _prepare(
+    writer: AsyncMock, client: AsyncMock | None = None, **fields: Any
+) -> tuple[ReplyEmailDraftTool, dict[str, Any]]:
     tool = ReplyEmailDraftTool()
     tool.runtime = MagicMock()  # the turn's runtime, which execute() sets
     with (
@@ -55,7 +58,9 @@ async def _prepare(writer: AsyncMock, **fields: Any) -> tuple[ReplyEmailDraftToo
             return_value="réponds-lui que vendredi me va",
         ),
     ):
-        result = await tool.execute_api_call(_client(), uuid4(), message_id="m1", **fields)
+        result = await tool.execute_api_call(
+            client or _client(), uuid4(), message_id="m1", **fields
+        )
     return tool, result
 
 
@@ -74,6 +79,7 @@ async def test_no_words_are_written_by_the_writer_from_what_the_reply_must_say()
     tool, result = await _prepare(writer, body="", content_instruction="say Friday works")
 
     assert result["body"] == "Salut Paul,\n\nVendredi me va.\n\n++\nSeb"
+    assert writer.await_args is not None
     (original,) = writer.await_args.args
     assert original["subject"] == "Thursday"
     assert writer.await_args.kwargs["instruction"] == "say Friday works"
@@ -86,6 +92,7 @@ async def test_with_no_instruction_the_persons_own_message_says_what_to_answer()
 
     await _prepare(writer)
 
+    assert writer.await_args is not None
     assert writer.await_args.kwargs["instruction"] == "réponds-lui que vendredi me va"
 
 
@@ -99,3 +106,29 @@ async def test_what_the_writer_could_not_do_is_the_tools_refusal() -> None:
     output = tool.format_registry_response(result)
     assert output.success is False
     assert output.error_code == ToolErrorCode.RATE_LIMIT_EXCEEDED.value
+
+
+async def test_an_email_the_person_sent_reaches_the_writer_as_theirs() -> None:
+    """Replying to their own e-mail follows it up (ADR-412): the mailbox's word says who
+    wrote it, and the writer is told so."""
+    writer = AsyncMock(return_value="Hi Paul,\n\nFollowing up on my e-mail.")
+    client = _client()
+    client.get_message = AsyncMock(
+        return_value={**ORIGINAL, "labelIds": ["SENT"], "from": "me@example.com", "to": "Paul"}
+    )
+
+    await _prepare(writer, client, body="")
+
+    assert writer.await_args is not None
+    (original,) = writer.await_args.args
+    assert original[MAIL_AUTHORSHIP_KEY] == MailAuthorship.SENT_BY_OWNER.value
+
+
+async def test_an_email_someone_sent_reaches_the_writer_unmarked() -> None:
+    writer = AsyncMock(return_value="Salut Paul,\n\nVendredi me va.")
+
+    await _prepare(writer, body="")
+
+    assert writer.await_args is not None
+    (original,) = writer.await_args.args
+    assert MAIL_AUTHORSHIP_KEY not in original

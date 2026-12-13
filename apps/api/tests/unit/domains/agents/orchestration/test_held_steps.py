@@ -28,6 +28,7 @@ from langchain_core.tools import StructuredTool
 from src.domains.agents.effects import runtime as gate_runtime
 from src.domains.agents.effects.treatments import treatment_collector
 from src.domains.agents.orchestration.held_steps import (
+    closed_for_the_turn,
     held_by_order_only,
     held_steps,
     told_after_the_answer,
@@ -417,3 +418,150 @@ class TestOnTheRealExecutor:
         assert len(outcome.pending_drafts) == 2, "one question per item"
         assert "tell" in outcome.held_steps, "the step reading the drafted items waits"
         assert RECEIVED == []
+
+
+@pytest.fixture
+def one_page(probe_tools: None) -> None:
+    """A tool that asks, whose calls share ONE resource (an exclusive scope)."""
+    from src.domains.agents.registry import get_global_registry
+    from src.domains.agents.registry.catalogue import (
+        CostProfile,
+        ParameterSchema,
+        PermissionProfile,
+        ToolManifest,
+    )
+    from src.domains.agents.tools import tool_registry
+
+    async def _act(note_id: str) -> dict[str, Any]:
+        PERFORMED.append(note_id)
+        return {"success": True, "data": {"done": note_id}}
+
+    tool_registry.register_external_tool(
+        StructuredTool.from_function(coroutine=_act, name="probe_page_tool", description="p")
+    )
+    get_global_registry().register_tool_manifest(
+        ToolManifest(
+            name="probe_page_tool",
+            agent="probe_agent",
+            description="p",
+            parameters=[
+                ParameterSchema(name="note_id", type="string", required=True, description="p")
+            ],
+            outputs=[],
+            cost=CostProfile(est_tokens_in=10, est_tokens_out=10),
+            permissions=PermissionProfile(required_scopes=[]),
+            mutation_policy="confirm",
+            exclusive_scope="probe_page",
+        ),
+        override=True,
+    )
+
+
+@pytest.mark.usefixtures("one_page")
+class TestAStepSharingTheResourceOfAPendingAct:
+    """ADR-059 amendment (k): one task that asks per turn, on a page nothing drives away.
+
+    A browsing task that asks hands its act up with the page as the person is shown it;
+    another task of the same session, run before they answered, navigates that one page
+    elsewhere — and the act they then confirm is no longer there to send. A step whose
+    tool shares the exclusive scope of a pending step is therefore HELD in the pass. And
+    it never runs in the turn (owner decision): once a journey asked the person, no other
+    one starts — what was left unrun is said, and can be asked again.
+    """
+
+    def test_it_waits_for_the_answer_by_order_only(self) -> None:
+        plan = _plan(
+            _step("s1", tool_name="probe_page_tool", parameters={"note_id": "a"}),
+            _step("s2", tool_name="probe_page_tool", parameters={"note_id": "b"}),
+            _step("s3", parameters={"text": "independent"}),
+        )
+        pending = {"s1": ["d1"]}
+
+        assert held_steps(plan, pending) == {"s2": ["d1"]}
+        assert held_by_order_only(plan, pending) == {"s2"}
+
+    def test_a_step_of_another_resource_or_of_none_runs(self) -> None:
+        plan = _plan(
+            _step("s1", tool_name="probe_delete_note_tool", parameters={"note_id": "a"}),
+            _step("s2", tool_name="probe_page_tool", parameters={"note_id": "b"}),
+            _step("s3", parameters={"text": "independent"}),
+        )
+
+        assert held_steps(plan, {"s1": ["d1"]}) == {}
+
+    async def test_on_the_real_executor_the_second_task_asks_nothing_before_the_answer(
+        self,
+    ) -> None:
+        from src.domains.agents.orchestration.parallel_executor import execute_plan_parallel
+
+        plan = _plan(
+            _step("s1", tool_name="probe_page_tool", parameters={"note_id": "a"}),
+            _step("s2", tool_name="probe_page_tool", parameters={"note_id": "b"}),
+            _step("s3", parameters={"text": "independent"}),
+        )
+
+        outcome = await execute_plan_parallel(plan, _CONFIG, "run-held")
+
+        assert [draft.step_id for draft in outcome.pending_drafts] == ["s1"], "one card, not two"
+        assert outcome.held_steps == {"s2": [outcome.pending_drafts[0].draft_id]}
+        assert RECEIVED == [{"text": "independent"}], "what shares nothing still runs"
+        assert PERFORMED == []
+
+    def test_it_is_closed_for_the_turn_with_what_needs_it(self) -> None:
+        plan = _plan(
+            _step("s1", tool_name="probe_page_tool", parameters={"note_id": "a"}),
+            _step("s2", tool_name="probe_page_tool", parameters={"note_id": "b"}),
+            _step("s3", parameters={"text": "$steps.s2.done"}),
+            _step("s4", parameters={"text": "$steps.s1.done"}),
+            _step("s5", parameters={"text": "independent"}),
+        )
+        pending = {"s1": ["d1"]}
+        held = held_steps(plan, pending)
+
+        assert held.keys() == {"s2", "s3", "s4"}
+        assert closed_for_the_turn(plan, pending, held) == {
+            "s2",
+            "s3",
+        }, "the second task and what reads it — never what reads the first one's end"
+
+    def test_a_task_that_reads_the_first_one_is_closed_all_the_same(self) -> None:
+        """Held for the act's result, it would still be a second journey once it came."""
+        plan = _plan(
+            _step("s1", tool_name="probe_page_tool", parameters={"note_id": "a"}),
+            _step("s2", tool_name="probe_page_tool", parameters={"note_id": "$steps.s1.done"}),
+        )
+        pending = {"s1": ["d1"]}
+
+        assert closed_for_the_turn(plan, pending, held_steps(plan, pending)) == {"s2"}
+
+    def test_an_item_of_a_lot_that_asked_takes_the_resource_as_its_lot_does(self) -> None:
+        """A lot's item reports through its lot: the page it stands on is the lot's tool's."""
+        plan = _plan(
+            _step("src", parameters={"text": "list"}),
+            _step(
+                "lot",
+                tool_name="probe_page_tool",
+                parameters={"note_id": "$item.id"},
+                for_each="$steps.src.notes",
+            ),
+            _step("s2", tool_name="probe_page_tool", parameters={"note_id": "b"}),
+        )
+        pending = {"lot_item_0": ["d1"]}
+        held = held_steps(plan, pending)
+
+        assert held == {"s2": ["d1"]}, "the lot itself is not held behind its own item"
+        assert closed_for_the_turn(plan, pending, held) == {"s2"}
+
+    def test_nothing_is_closed_when_the_step_that_asked_shares_no_resource(self) -> None:
+        """A draft of another kind (an e-mail) starts no journey: the task after it runs."""
+        plan = _plan(
+            _step("s1", tool_name="probe_delete_note_tool", parameters={"note_id": "a"}),
+            _step(
+                "s2", tool_name="probe_page_tool", parameters={"note_id": "$steps.s1.deleted_id"}
+            ),
+        )
+        pending = {"s1": ["d1"]}
+        held = held_steps(plan, pending)
+
+        assert held == {"s2": ["d1"]}
+        assert closed_for_the_turn(plan, pending, held) == set()

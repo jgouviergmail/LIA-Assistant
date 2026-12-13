@@ -23,6 +23,18 @@ from src.domains.user_mcp.models import (
     UserMCPTestErrorCode,
 )
 from src.infrastructure.mcp.confirmation import ToolChoice
+from src.infrastructure.mcp.utils import widget_result_parts
+
+
+def _refuse_managed(value: UserMCPAuthType) -> UserMCPAuthType:
+    """Refuse the managed authentication on a person's form.
+
+    Raises:
+        ValueError: The value is ``managed`` — a platform's server is its platform's.
+    """
+    if value is UserMCPAuthType.MANAGED:
+        raise ValueError("A managed server is created and configured by its platform alone")
+    return value
 
 
 class UserMCPServerCreate(BaseModel):
@@ -123,6 +135,12 @@ class UserMCPServerCreate(BaseModel):
             "false keeps its dedicated agent, null follows the instance default"
         ),
     )
+
+    @field_validator("auth_type")
+    @classmethod
+    def refuse_managed_auth(cls, value: UserMCPAuthType) -> UserMCPAuthType:
+        """A platform's server is created by its platform alone (ADR-413)."""
+        return _refuse_managed(value)
 
     @model_validator(mode="after")
     def validate_credentials_match_auth_type(self) -> UserMCPServerCreate:
@@ -231,6 +249,12 @@ class UserMCPServerUpdate(BaseModel):
         ),
     )
 
+    @field_validator("auth_type")
+    @classmethod
+    def refuse_managed_auth(cls, value: UserMCPAuthType | None) -> UserMCPAuthType | None:
+        """No server becomes a platform's, nor leaves one, through this form (ADR-413)."""
+        return None if value is None else _refuse_managed(value)
+
     @model_validator(mode="after")
     def validate_credentials_match_auth_type(self) -> UserMCPServerUpdate:
         """Validate that provided credentials match the declared auth_type (if set)."""
@@ -269,6 +293,10 @@ class MCPDiscoveredToolResponse(BaseModel):
     choice_suspended: bool = Field(
         default=False,
         description="A « never » made against another declaration: it does not apply",
+    )
+    enabled: bool = Field(
+        default=True,
+        description="False: the person switched the tool off; no run offers it",
     )
 
 
@@ -313,6 +341,39 @@ class UserMCPServerResponse(BaseModel):
             "2026-10-30 D6)"
         ),
     )
+    disabled_tool_count: int = Field(
+        default=0,
+        ge=0,
+        description="Tools of the last catalogue the person switched off (exact count)",
+    )
+    # The product icon (domains/user_mcp/icon_lookup): drawn in this order, else the glyph.
+    icon: str | None = Field(
+        default=None,
+        description="The icon found for the current address, as a WebP data URI",
+    )
+    known_icon: str | None = Field(
+        default=None,
+        description="A known server's icon file, shipped with the page (public/mcp-icons)",
+    )
+    icon_due: bool = Field(
+        default=False,
+        description="Whether the page should ask for this server's icon lookup (once)",
+    )
+    platform_logo: str | None = Field(
+        default=None,
+        description="A platform's server: its item's logo at the platform, drawn as an image",
+    )
+    # A platform's server (domains/user_mcp/platforms, ADR-413); None on the person's own.
+    managed_by: str | None = Field(
+        default=None, description="The platform managing this server (composio), if any"
+    )
+    managed_item: str | None = Field(
+        default=None, description="The platform's key for this server (a toolkit slug)"
+    )
+    platform_available: bool | None = Field(
+        default=None,
+        description="Whether its platform is usable now (its switch on, its connector active)",
+    )
     # Non-sensitive credential metadata (extracted from encrypted blob)
     header_name: str | None = Field(
         default=None,
@@ -348,6 +409,15 @@ class UserMCPServerResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class UserMCPServerIconResponse(BaseModel):
+    """What one icon lookup found."""
+
+    icon: str | None = Field(
+        default=None,
+        description="The icon this lookup found (WebP data URI); None: nothing, or not due",
+    )
+
+
 class UserMCPDefaults(BaseModel):
     """What a choice left open inherits — published so the page holds no copy.
 
@@ -373,6 +443,16 @@ class UserMCPDefaults(BaseModel):
     )
 
 
+class MCPPlatformResponse(BaseModel):
+    """One managed platform, as the listing tells it (ADR-413)."""
+
+    platform: str = Field(description="The platform (composio)")
+    label: str = Field(description="Its brand name")
+    available: bool = Field(
+        description="Whether its servers are usable now: its switch on, its connector active"
+    )
+
+
 class UserMCPServerListResponse(BaseModel):
     """Schema for listing user MCP servers."""
 
@@ -380,6 +460,9 @@ class UserMCPServerListResponse(BaseModel):
     total: int
     defaults: UserMCPDefaults = Field(
         description="What choices left open inherit (spec 2026-10-30 D2)"
+    )
+    platforms: list[MCPPlatformResponse] = Field(
+        default_factory=list, description="Every managed platform and whether it is usable"
     )
 
 
@@ -520,11 +603,39 @@ class McpAppCallToolRequest(BaseModel):
 
 
 class McpAppCallToolResponse(BaseModel):
-    """Response for a proxied MCP App tool call."""
+    """Response for a proxied MCP App tool call: the whole result, as the widget expects it."""
 
     success: bool
-    result: str | None = None
+    result: str | None = Field(default=None, description="The result's words (or its JSON).")
+    content: list[dict[str, Any]] | None = Field(
+        default=None,
+        description=(
+            "The content blocks the server sent, in their wire form, when they fit a "
+            "widget's budget; absent, the widget reads the words alone."
+        ),
+    )
+    meta: dict[str, Any] | None = Field(
+        default=None, description="The result's ``_meta``, when the server sent one."
+    )
     error: str | None = None
+
+
+def proxied_call_response(result: str) -> McpAppCallToolResponse:
+    """A proxied call's answer: the words, and the content and ``_meta`` sent beside them.
+
+    One answer for the admin and the personal proxies, held to the budget of the widget's
+    own tool call (``MCP_APP_RESULT_CONTENT_MAX_BYTES``).
+
+    Args:
+        result: What the pool answered (an ``MCPResultText`` when it carried more).
+
+    Returns:
+        The successful response.
+    """
+    content, meta = widget_result_parts(result)
+    return McpAppCallToolResponse(
+        success=True, result=str(result), content=content, meta=meta or None
+    )
 
 
 class McpAppReadResourceRequest(BaseModel):

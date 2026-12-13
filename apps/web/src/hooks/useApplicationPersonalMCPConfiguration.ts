@@ -11,9 +11,14 @@ import { capabilityAvailable } from '@/lib/capability-availability';
 import { publishApplicationResources } from '@/lib/application-resources';
 import {
   acceptsPersonalMCPConfiguration,
-  personalMCPConfigurationSelection,
+  askedPersonalMCPConfiguration,
+  PERSONAL_MCP_CONFIGURATION,
+  personalMCPConfigurationSelectionSchema,
   personalMCPFormListSchema,
+  type PersonalMCPConfigurationSelection,
 } from '@/lib/application-personal-mcp-configuration';
+import { useAnswerPart } from '@/hooks/useAnswerPart';
+import { commandStatus } from '@/lib/answer-origins';
 import { applyKnownServer, knownMCPServerListSchema } from '@/lib/mcp-known-servers';
 import {
   editMCPServerForm,
@@ -23,7 +28,11 @@ import {
   type MCPServerFormSource,
   type MCPServerFormState,
 } from '@/lib/mcp-server-form';
+import { readAnswer } from '@/lib/server-answer';
 import type { ApplicationCommandStatus } from '@/types/application-commands';
+
+const SERVERS = '/mcp/servers';
+const KNOWN_SERVERS = '/mcp/servers/known';
 
 /** What the private form starts from: the saved server it edits, if any, and its fields. */
 interface FormStart {
@@ -36,8 +45,10 @@ async function ownedServerStart(
   serverId: string | null | undefined,
   signal: AbortSignal
 ): Promise<FormStart> {
-  const list = personalMCPFormListSchema.parse(
-    await apiClient.get<unknown>('/mcp/servers', { cache: 'no-store', signal })
+  const list = readAnswer(
+    personalMCPFormListSchema,
+    await apiClient.get<unknown>(SERVERS, { cache: 'no-store', signal }),
+    { method: 'GET', endpoint: SERVERS }
   );
   const existing = list.servers.find(item => item.id === serverId);
   if (!existing) throw new Error('Unavailable owned configuration');
@@ -53,8 +64,10 @@ async function ownedServerStart(
 async function knownServerStart(key: string, signal: AbortSignal): Promise<FormStart> {
   const empty = { server: null, form: emptyMCPServerForm() };
   try {
-    const list = knownMCPServerListSchema.parse(
-      await apiClient.get<unknown>('/mcp/servers/known', { cache: 'no-store', signal })
+    const list = readAnswer(
+      knownMCPServerListSchema,
+      await apiClient.get<unknown>(KNOWN_SERVERS, { cache: 'no-store', signal }),
+      { method: 'GET', endpoint: KNOWN_SERVERS }
     );
     const known = list.servers.find(server => server.key === key);
     return known ? { server: null, form: applyKnownServer(empty.form, known) } : empty;
@@ -68,7 +81,7 @@ async function knownServerStart(key: string, signal: AbortSignal): Promise<FormS
  * nothing is read: a new server the person types themselves.
  */
 function startReader(
-  selected: ReturnType<typeof personalMCPConfigurationSelection>
+  selected: PersonalMCPConfigurationSelection | null
 ): ((signal: AbortSignal) => Promise<FormStart>) | null {
   if (!selected?.creating) return signal => ownedServerStart(selected?.server_id, signal);
   const key = selected.known_server;
@@ -96,7 +109,11 @@ export function useApplicationPersonalMCPConfiguration(
   const transport = useRef<AbortController | null>(null);
   const started = useRef(false);
   const expired = useApplicationCommandDeadline(status.expires_at, scope);
-  const selected = personalMCPConfigurationSelection(status);
+  const selected = useAnswerPart(
+    personalMCPConfigurationSelectionSchema,
+    askedPersonalMCPConfiguration(status),
+    commandStatus(status.command_id, PERSONAL_MCP_CONFIGURATION)
+  );
   const awaited =
     status.operation_id === 'personal_mcp.configuration' &&
     status.phase === 'waiting' &&
@@ -206,7 +223,7 @@ export function useApplicationPersonalMCPConfiguration(
         { cache: 'no-store', signal: request.signal }
       );
       if (!isCurrent()) return;
-      if (!acceptsPersonalMCPConfiguration(result, status))
+      if (!acceptsPersonalMCPConfiguration(result, status, selected))
         throw new Error('Unknown configuration result');
       setMode('done');
       setOpen(false);

@@ -23,22 +23,24 @@ export function DiscussionHistory({ lng, open }: { lng: Language; open: boolean 
     'DiscussionHistory',
     open,
     undefined,
-    { params: { limit: 10, ...(cursor ? { after_id: cursor } : {}) } }
+    {
+      params: { limit: 10, ...(cursor ? { after_id: cursor } : {}) },
+      decode: discussionOpeningPageSchema,
+    }
   );
   const { refetch } = query;
   const refresh = useCallback(async () => {
     await refetch();
   }, [refetch]);
   useApplicationResourceSync(query.ownerId, 'proactive_discussions', refresh);
-  const decoded = discussionOpeningPageSchema.safeParse(query.data);
-  const data = decoded.success ? decoded.data : undefined;
+  const data = query.data;
   const formatDate = historyDateFormatter(getIntlLocale(lng));
   return (
     <div className="min-w-0 space-y-3" aria-busy={query.loading || query.refreshing}>
-      {query.loading && !query.data && <ListSkeleton rows={3} label={t('common.loading')} />}
-      {(query.error || (query.data && !data)) && (
+      {query.loading && !data && <ListSkeleton rows={3} label={t('common.loading')} />}
+      {query.error && (
         <p role="alert" className="text-sm text-destructive">
-          {t('discussions.load_error')}
+          {t('discussions.history_read_error')}
         </p>
       )}
       {data && (

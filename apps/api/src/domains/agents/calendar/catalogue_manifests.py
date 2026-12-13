@@ -10,8 +10,8 @@ Architecture Simplification (2026-01):
 
 from src.core.config import settings
 from src.core.constants import GOOGLE_CALENDAR_SCOPES
-from src.core.field_names import FIELD_EVENT_LOCATION_ADDRESS
 from src.domains.agents.calendar._catalogue_parameters import _CALENDAR_ID_PARAM
+from src.domains.agents.calendar._place_outputs import EVENT_PLACE_OUTPUTS
 
 # Re-export: the loader imports the whole calendar family from this module.
 from src.domains.agents.calendar.availability_manifest import (
@@ -44,13 +44,19 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.consumer_roles import (
+    CHAIN_A_PLACE,
+    CHAIN_AN_EMAIL,
+    EMAIL,
+    PLACE,
+)
 from src.domains.agents.registry.output_declarations import (
     collection_output,
     count_output,
     outcome_output,
 )
 from src.domains.agents.registry.read_reuse import READ_REFRESH_DESCRIPTION
-from src.domains.agents.registry.value_contracts import SemanticDisposition, SemanticFieldRole
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.registry.value_dispositions import (
     FREE_QUERY,
     RESULT_BOUND,
@@ -262,23 +268,7 @@ get_events_catalogue_manifest = ToolManifest(
             description="End instant (ISO 8601)",
             semantic_type="datetime",
         ),
-        OutputFieldSchema(
-            path="events[].location",
-            type="string",
-            nullable=True,
-            description="Free location label: may name a room or meeting link; resolve it before geographic use",
-            semantic_type="Text",
-        ),
-        OutputFieldSchema(
-            path=f"events[].{FIELD_EVENT_LOCATION_ADDRESS}",
-            type="string",
-            nullable=True,
-            description="Unique structured physical address supplied by the calendar; absent when only a label or several destinations are known",
-            semantic_type="physical_address",
-            semantic_role=SemanticFieldRole(
-                role="location", entity_types=("CalendarEvent",), predicates=("location",)
-            ),
-        ),
+        *EVENT_PLACE_OUTPUTS,
         collection_output("events[].attendees", "Attendees list"),
         OutputFieldSchema(
             path="events[].attendees[].email",
@@ -316,7 +306,7 @@ get_events_catalogue_manifest = ToolManifest(
     reference_examples=[
         "events[0].id",
         "events[0].start.dateTime",
-        "events[0].location",
+        "events[0].where",
         "events[0].description",
         "events[0].calendar_id",
         "count",
@@ -341,6 +331,7 @@ _create_desc = (
 
 create_event_catalogue_manifest = ToolManifest(
     name="create_event_tool",
+    result_class="CalendarEvent",
     tool_category="create",
     mutation_policy="draft",
     agent="event_agent",
@@ -407,8 +398,9 @@ create_event_catalogue_manifest = ToolManifest(
             name="location",
             type="string",
             required=False,
-            description="Location",
-            semantic_type="physical_address",  # Cross-domain: can use contacts[].addresses[].formattedValue
+            description="Location, as the calendar will show it. " + CHAIN_A_PLACE,
+            semantic_type="physical_address",
+            semantic_role=PLACE,
         ),
         ParameterSchema(
             name="attendees",
@@ -418,8 +410,10 @@ create_event_catalogue_manifest = ToolManifest(
             },
             type="array",
             required=False,
-            description="List of attendee email addresses. MUST be emails, NOT person names. To invite a person, first get their email from contacts.",
-            semantic_type="email_address",  # Cross-domain: can use contacts[].emails[].value
+            description="List of attendee email addresses. MUST be emails, NOT person names. To invite a person, first get their email from contacts. "
+            + CHAIN_AN_EMAIL,
+            semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         conference_parameter(
             "Attach a video-conference link (Meet/Teams by provider). Set true "
@@ -470,6 +464,7 @@ _update_desc = (
 
 update_event_catalogue_manifest = ToolManifest(
     name="update_event_tool",
+    result_class="CalendarEvent",
     tool_category="update",
     mutation_policy="draft",
     agent="event_agent",
@@ -544,8 +539,9 @@ update_event_catalogue_manifest = ToolManifest(
             name="location",
             type="string",
             required=False,
-            description="New location",
-            semantic_type="physical_address",  # Cross-domain: can use contacts[].addresses[].formattedValue
+            description="New location, as the calendar will show it. " + CHAIN_A_PLACE,
+            semantic_type="physical_address",
+            semantic_role=PLACE,
         ),
         ParameterSchema(
             name="attendees",
@@ -555,8 +551,10 @@ update_event_catalogue_manifest = ToolManifest(
             },
             type="array",
             required=False,
-            description="New list of attendee email addresses (replaces old). MUST be emails, NOT person names. To invite a person, first get their email from contacts.",
-            semantic_type="email_address",  # Cross-domain: can use contacts[].emails[].value
+            description="New list of attendee email addresses (replaces old). MUST be emails, NOT person names. To invite a person, first get their email from contacts. "
+            + CHAIN_AN_EMAIL,
+            semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         _CALENDAR_ID_PARAM,
         all_day_parameter(ALL_DAY_UPDATE_DESCRIPTION),
@@ -596,6 +594,7 @@ _delete_desc = (
 
 delete_event_catalogue_manifest = ToolManifest(
     name="delete_event_tool",
+    result_class="CalendarEvent",
     tool_category="delete",
     mutation_policy="draft",
     agent="event_agent",

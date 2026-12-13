@@ -490,3 +490,7 @@ before this path is available.
 ## What do the email and appointment badges mean?
 
 When the administrator enables the corresponding **JEV integrations**, emails can show a work, personal, spam or **Phishing/scam** category, with one priority: normal, urgent or critical. Normal priority stays visually quiet. An email that explicitly asks you for a reply or an action can also show **Reply expected**; spam and phishing never do. Appointments can show work or personal. An uncertain assessment shows no badge. The assistant receives the same accepted labels. These are advisory assessments of the visible content, not sender authentication or proof of fraud; no badge does not mean safe. The phishing badge is red, with a brief attention effect disabled under reduced motion.
+
+## Do I need a search key for LIA to search the web?
+
+No, if your instance runs its own web search (SearXNG): LIA then finds there the web links of your searches, of the enrichment of its answers, of your interests and of the Tools. If you configured your own Brave key, it keeps priority. With neither, LIA only searches Wikipedia. Only the administrator can turn the instance's search on or off, in the connectors administration. Web results are not filtered, whether they come from your Brave key or from the instance's search.

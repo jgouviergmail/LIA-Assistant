@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 from src.core.config import settings
 from src.core.constants import (
     MEMORY_CONTENT_MIN_CHARS,
+    MEMORY_PASSING_RETENTION_DAYS_DEFAULT,
     MEMORY_TRIGGER_TOPIC_MAX_CHARS,
     MEMORY_USAGE_NUANCE_MAX_CHARS,
 )
@@ -166,4 +167,6 @@ def test_a_stored_row_outside_the_bounds_stays_readable(length: int) -> None:
     A row can get there: an operator lowering ``MEMORY_CONTENT_MAX_CHARS`` leaves
     every longer memory behind.
     """
-    assert len(memory_to_response(_stored("x" * length)).content) == length
+    projection = memory_to_response(_stored("x" * length), MEMORY_PASSING_RETENTION_DAYS_DEFAULT)
+
+    assert len(projection.content) == length

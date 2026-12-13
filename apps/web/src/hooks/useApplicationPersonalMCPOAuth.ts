@@ -10,10 +10,14 @@ import { navigateToAuthorizationUrl } from '@/lib/safe-navigation';
 import { publishApplicationResources } from '@/lib/application-resources';
 import {
   acceptsPersonalMCPOAuth,
+  askedPersonalMCPOAuth,
   isPersonalMCPOAuthPending,
-  personalMCPOAuthSelection,
+  PERSONAL_MCP_OAUTH,
+  personalMCPOAuthSelectionSchema,
   personalMCPOAuthURL,
 } from '@/lib/application-personal-mcp-oauth';
+import { useAnswerPart } from '@/hooks/useAnswerPart';
+import { commandStatus } from '@/lib/answer-origins';
 import { mcpOAuthFailureOf, type MCPOAuthFailure } from '@/lib/mcp-oauth-failure';
 import type { ApplicationCommandStatus } from '@/types/application-commands';
 
@@ -34,7 +38,11 @@ export function useApplicationPersonalMCPOAuth(
   const sent = useRef({ start: false, complete: false });
   const transport = useRef<AbortController | null>(null);
   const expired = useApplicationCommandDeadline(status.expires_at, scope);
-  const selected = personalMCPOAuthSelection(status);
+  const selected = useAnswerPart(
+    personalMCPOAuthSelectionSchema,
+    askedPersonalMCPOAuth(status),
+    commandStatus(status.command_id, PERSONAL_MCP_OAUTH)
+  );
   const available =
     status.operation_id === 'personal_mcp.oauth_authorize' && !!selected && !expired;
   const waiting = available && status.phase === 'waiting' && status.interaction?.kind === 'device';
@@ -112,7 +120,8 @@ export function useApplicationPersonalMCPOAuth(
         { cache: 'no-store', signal: request.signal }
       );
       if (!isCurrent() || request.signal.aborted) return;
-      if (!acceptsPersonalMCPOAuth(result, status)) throw new Error('Unknown authorization result');
+      if (!acceptsPersonalMCPOAuth(result, status, selected))
+        throw new Error('Unknown authorization result');
       setMode('done');
       if (user?.id) publishApplicationResources(user.id, new Set(['user_mcp']));
       onAccepted?.();

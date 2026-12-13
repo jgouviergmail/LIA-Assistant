@@ -258,6 +258,38 @@ export function resolveCoepMode(raw: string | undefined): CoepMode {
 }
 
 /**
+ * The `Cross-Origin-Embedder-Policy` of the widget airlock shell: the app's own posture.
+ *
+ * A document framed under COEP must declare COEP itself, and the shell used to declare a
+ * fixed `require-corp`, the one value WebKit honours under either parent posture. That
+ * also refused every no-cors subresource without a `Cross-Origin-Resource-Policy` header:
+ * measured 2026-12-11, AllTrails' map lost `mapbox-gl.js` from `api.mapbox.com` and never
+ * loaded (« mapboxgl is not defined »), on Chromium and WebKit alike. Under the default
+ * `credentialless`, such a request leaves without credentials instead of being refused
+ * (Chromium), and WebKit, which implements no `credentialless`, applies no COEP to either
+ * document. Under an operator's `require-corp` the shell keeps `require-corp`: a WebKit
+ * parent would otherwise read the shell as declaring nothing and refuse to frame it.
+ *
+ * @param appMode - The posture the app's documents carry ({@link resolveCoepMode}).
+ * @returns The value the shell's response carries.
+ */
+export function widgetFrameCoep(appMode: CoepMode): CoepMode {
+  return appMode;
+}
+
+/**
+ * The `Cross-Origin-Resource-Policy` of the widget airlock shell.
+ *
+ * The shell is framed SANDBOXED, so its document has an opaque origin, and Firefox reads
+ * it as another origin: measured 2026-12-12, it refused the shell under either COEP
+ * posture « due to its Cross-Origin-Resource-Policy header (or lack thereof) », so no MCP
+ * App ever drew there. `cross-origin` loads it on Chromium, Firefox and WebKit alike. It
+ * opens nothing: the shell is a static public document, its framing stays
+ * `frame-ancestors 'self'`, and its own locks refuse to run unsandboxed (ADR-098).
+ */
+export const WIDGET_FRAME_CORP = 'cross-origin';
+
+/**
  * Default HSTS `max-age` in seconds — a conservative 1-day starting point.
  *
  * SEC-025 rolls HSTS out gradually: a browser remembers the HTTPS pin for

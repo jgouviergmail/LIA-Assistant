@@ -13,15 +13,18 @@ Refactored: 2025-11-16 (Session 15)
 
 import ast
 import re
-from contextlib import suppress
 from typing import Any
 
 import structlog
 
 from src.core.field_names import FIELD_ERROR, FIELD_ERROR_CODE, FIELD_MESSAGE, FIELD_SUCCESS
 from src.core.tool_outcome import error_code_of, explicit_success
+from src.domains.agents.data_registry.positions import registry_items_in_order
 
 logger = structlog.get_logger(__name__)
+
+#: The step an inserted ``$steps.<id>…`` reference names.
+_STEP_REFERENCE = re.compile(r"^\$steps\.([a-zA-Z_][a-zA-Z0-9_]*)")
 
 
 class StepDependencyError(ValueError):
@@ -287,19 +290,12 @@ class ReferenceResolver:
                 "This is a bug - executor should pass registry from state."
             )
 
-        # Get registry items sorted by timestamp (oldest first = insertion order)
-        registry_items = list(registry.values())
+        # Oldest first, the order the semantic guard reads too (data_registry.positions).
+        registry_items = registry_items_in_order(registry)
         if not registry_items:
             raise ValueError(
                 f"Cannot resolve {original_ref}: registry is empty. "
                 "No items from previous search to reference."
-            )
-
-        # Sort by timestamp to get insertion order
-        # If sorting fails, use original order (dict insertion order)
-        with suppress(TypeError, AttributeError):
-            registry_items.sort(
-                key=lambda x: x.get("meta", {}).get("timestamp", ""),
             )
 
         if index >= len(registry_items):
@@ -536,35 +532,44 @@ class ReferenceResolver:
         context: dict[str, Any] | None,
         original: str,
     ) -> str:
-        """Format a resolved reference value for embedding in a string."""
+        """Format a resolved reference value for embedding in a string.
+
+        A text that names no step of the plan (« … $steps.fake … » a person wrote) is
+        their text and stays as written.
+
+        Raises:
+            KeyError: The reference names a step of the plan and a field it does not
+                have. Left literal, the raw marker would leave in an e-mail or a note
+                (measured 2026-12-06): the step fails like a whole-value reference.
+            ValueError: The same for a path the producer cannot be read along, or a
+                producer that failed (``StepDependencyError``).
+        """
         try:
             resolved_value = self.resolve(reference, completed_steps, context)
-
-            # Format the resolved value for embedding
-            if isinstance(resolved_value, list):
-                # Flatten nested lists (e.g., emailAddresses is a list per contact)
-                flat_values = []
-                for item in resolved_value:
-                    if isinstance(item, list):
-                        flat_values.extend(item)
-                    else:
-                        flat_values.append(item)
-
-                # Join with OR for Gmail query syntax
-                if flat_values:
-                    return "(" + " OR ".join(str(v) for v in flat_values) + ")"
-                return "()"
-            return f"({resolved_value})"
         except StepDependencyError:
             raise
-        except (ValueError, KeyError) as e:
-            logger.warning(
-                "embedded_reference_resolution_failed",
-                reference=reference,
-                error=str(e),
-            )
-            # Return original on failure to allow debugging
+        except ValueError, KeyError:
+            named = _STEP_REFERENCE.match(reference)
+            if named is not None and named.group(1) in completed_steps:
+                raise
+            logger.debug("embedded_reference_kept_as_text")
             return original
+
+        # Format the resolved value for embedding
+        if isinstance(resolved_value, list):
+            # Flatten nested lists (e.g., emailAddresses is a list per contact)
+            flat_values = []
+            for item in resolved_value:
+                if isinstance(item, list):
+                    flat_values.extend(item)
+                else:
+                    flat_values.append(item)
+
+            # Join with OR for Gmail query syntax
+            if flat_values:
+                return "(" + " OR ".join(str(v) for v in flat_values) + ")"
+            return "()"
+        return f"({resolved_value})"
 
     def _navigate_path(self, data: Any, path: str, original_ref: str) -> Any:
         """

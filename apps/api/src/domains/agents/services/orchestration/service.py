@@ -37,12 +37,16 @@ from src.core.field_names import (
 )
 from src.core.i18n import resolve_language
 from src.core.i18n_api_messages import APIMessages
+from src.core.reply_context import ReplyContext
 from src.domains.agents.constants import (
     HITL_DECISION_NEW_REQUEST,
 )
 from src.domains.agents.context.extraction_revision import with_current_extraction_revision
 from src.domains.agents.context.runtime_context import executed_mode_of
-from src.domains.agents.context.runtime_context_builder import build_runtime_context
+from src.domains.agents.context.runtime_context_builder import (
+    build_runtime_context,
+    with_owner_identity,
+)
 from src.domains.agents.context.store import get_tool_context_store
 from src.domains.agents.models import (
     MessagesState,
@@ -304,6 +308,7 @@ class OrchestrationService:
         is_hitl_resumption: bool = False,
         user_display_name: str | None = None,
         hitl_decision: dict[str, Any] | None = None,
+        reply: ReplyContext | None = None,
     ) -> MessagesState:
         """
         Load existing state from checkpoints or create initial state.
@@ -337,6 +342,8 @@ class OrchestrationService:
                            deterministically (classifier bypassed); a stale or
                            mismatched decision raises HitlDecisionStaleError
                            (fail-closed, never processed as a new turn).
+            reply: The message of LIA's the person answers; its frame follows
+                   their words in the state (ADR-381 amendment 2026-12-11).
 
         Returns:
             MessagesState: Loaded or newly created state with user message added
@@ -511,7 +518,7 @@ class OrchestrationService:
         state.get("metadata", {}).pop("current_turn_attachments", None)
 
         # Add user message to state (always add, even when resuming from interrupt)
-        state["messages"].append(person_message(user_message))
+        state["messages"].append(person_message(user_message, reply))
 
         # === INCREMENT TURN_ID: New conversation turn begins ===
         state["current_turn_id"] = state.get("current_turn_id", 0) + 1
@@ -633,6 +640,7 @@ class OrchestrationService:
         is_automated_source: bool = False,  # True for automated runs (scheduled actions)
         side_channel_queue: asyncio.Queue | None = None,  # SSE side-channel for tools
         application_origin: ApplicationOrigin | None = None,
+        relayed_by_voice: bool = False,  # A voice session's delegation (ADR-299, ADR-418 C4)
     ) -> AsyncGenerator[tuple[str, Any]]:
         """
         Execute graph with streaming and yield raw (mode, chunk) tuples.
@@ -662,6 +670,8 @@ class OrchestrationService:
             is_automated_source: True for automated runs (scheduled actions); carried
                 on the run context so response_node skips memory/interest/journal/psyche
                 extraction
+            relayed_by_voice: True when the message is words a voice model wrote for the
+                person; carried on the run context, where a waiver of a card never reads them
 
         Yields:
             (mode, chunk): Raw graph stream outputs
@@ -726,9 +736,12 @@ class OrchestrationService:
             is_automated_source=is_automated_source,
             application_origin=application_origin,
             resuming=is_resuming_interrupt,
+            relayed_by_voice=relayed_by_voice,
         )
 
-        runtime_context = await with_current_extraction_revision(runtime_context)
+        runtime_context = await with_owner_identity(
+            await with_current_extraction_revision(runtime_context)
+        )
 
         # === NEW: Create RunnableConfig with thread_id for checkpoint persistence ===
         # ``configurable`` carries LangGraph PLUMBING ONLY. The 17 run-scoped values

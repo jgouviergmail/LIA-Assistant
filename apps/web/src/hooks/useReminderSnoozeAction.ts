@@ -22,10 +22,15 @@ import { getIntlLocale, type Language } from '@/i18n/settings';
 import { formatInstant } from '@/lib/format-instant';
 import { delayLabelKey, type ReminderSnoozeOffer, type SnoozeVerdict } from '@/lib/reminder-firing';
 
-/** A toast's action button. */
+/** A « later » button: the toast's, and the notice banner's (ADR-406). */
 export interface ToastAction {
   label: string;
-  onClick: () => void;
+  /**
+   * Presses « later »; resolves true once the reminder will ring again (postponed now or
+   * already), false when it was not (expired, covered by its series, refused). The verdict
+   * is said in a toast of its own either way.
+   */
+  onClick: () => Promise<boolean>;
 }
 
 /**
@@ -49,15 +54,16 @@ export function useReminderSnoozeAction(
     const { key, count } = delayLabelKey(offer.shortMinutes);
     return {
       label: live.current.t(key, { count }),
-      onClick: () => {
-        void (async () => {
-          const { t: translate, language, timeZone: zone, snooze: press } = live.current;
-          try {
-            say(await press(offer.firingId, 'short'), translate, language, zone);
-          } catch {
-            toast.error(translate('reminders.firing.failed'));
-          }
-        })();
+      onClick: async () => {
+        const { t: translate, language, timeZone: zone, snooze: press } = live.current;
+        try {
+          const verdict = await press(offer.firingId, 'short');
+          say(verdict, translate, language, zone);
+          return Boolean(verdict?.snoozed_until);
+        } catch {
+          toast.error(translate('reminders.firing.failed'));
+          return false;
+        }
       },
     };
   }, []);

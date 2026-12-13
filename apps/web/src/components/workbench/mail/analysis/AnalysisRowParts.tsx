@@ -66,6 +66,8 @@ export interface RowContext {
    * once the mail went, or did not (a card's slide waits for it).
    */
   onDelete: () => void | Promise<unknown>;
+  /** Files the mail under the label the analysis proposes; null when none is offered. */
+  onFile: (() => Promise<unknown>) | null;
   /** The forms the row's proposals open; null where the panel opens none. */
   gestures: AnalysisGestures | null;
   /** The person stopped the analysis: a mail not analysed yet waits, said so. */

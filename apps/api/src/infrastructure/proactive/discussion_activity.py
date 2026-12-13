@@ -41,6 +41,7 @@ from src.domains.shared.discussion_directives import DirectiveBudgetExceeded
 from src.domains.usage_limits.schemas import UsageLimitStatus
 from src.domains.usage_limits.service import UsageLimitService
 from src.domains.users.models import User
+from src.infrastructure.owner_identity_reader import read_owner_identity
 from src.infrastructure.proactive.discussion_attention import unanswered_opening
 from src.infrastructure.proactive.discussion_control import ControlSnapshot, preview_controls
 from src.infrastructure.proactive.discussion_run_setup import configured_limits, first_call_bound
@@ -200,7 +201,13 @@ async def _budget(
         language = normalize_language(
             await db.scalar(select(User.language).where(User.id == owner))
         )
-        minimum = first_call_bound(controls.text, policy, language, now=now)
+        minimum = first_call_bound(
+            controls.text,
+            policy,
+            language,
+            now=now,
+            identity=await read_owner_identity(db, owner),
+        )
     availability = await SpendRepository(db).availability(
         owner, limits=limits, now=now, minimum=minimum
     )

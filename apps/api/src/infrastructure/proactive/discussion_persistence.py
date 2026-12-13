@@ -9,6 +9,8 @@ from src.core.conversation_publication import CurrentPrimaryPublication
 from src.domains.conversations.service import ConversationService
 from src.domains.proactive_discussions.publication_repository import DiscussionPublicationRepository
 from src.domains.shared.discussion_archive import ArchivedDiscussion
+from src.domains.shared.notification_events import NotificationEvent
+from src.infrastructure.proactive.channel_decisions import decide_channels, queue_notice
 
 
 async def archive_discussion(
@@ -35,6 +37,13 @@ async def archive_discussion(
         metadata=metadata,
         db=db,
     )
+    # The person's banner switch for LIA's openings (ADR-406): the notice joins the
+    # publication's transaction, beside the opening it points at.
+    channels = await decide_channels(db, owner_id, NotificationEvent.DISCUSSION)
+    if channels.queues_notice:
+        await queue_notice(
+            db, user_id=owner_id, event=NotificationEvent.DISCUSSION, message_id=message.id
+        )
     return ArchivedDiscussion(conversation_id=message.conversation_id, message_id=message.id)
 
 

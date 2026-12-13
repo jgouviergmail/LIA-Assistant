@@ -6,7 +6,6 @@ import pytest
 from pydantic import ValidationError
 
 from src.core.application_tools import APPLICATION_TOOL_NAMES
-from src.core.i18n_personal_mcp import PERSONAL_MCP_DESCRIPTION_COPY
 from src.domains.agents.application.catalogue_registration import APPLICATION_MANIFESTS
 from src.domains.agents.application.management_editors import MANAGEMENT_EDITORS
 from src.domains.agents.application.management_rendering import MANAGEMENT_CANONICAL
@@ -42,7 +41,6 @@ def test_regeneration_is_registered_as_one_nonadministrative_draft():
     assert set(regenerate_lia_personal_mcp_description_tool.tool_call_schema.model_fields) == {
         "request"
     }
-    assert set(PERSONAL_MCP_DESCRIPTION_COPY) == {"fr", "en", "es", "de", "it", "zh-CN"}
 
 
 def test_original_result_growth_and_private_controls_require_explicit_review():

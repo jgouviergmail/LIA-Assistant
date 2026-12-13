@@ -4,7 +4,10 @@
  * writer as every erasure. The page's trash and a received SMS's notice share it (Task 12); the
  * service worker spells the same two steps in its own file (it cannot import the app).
  */
+import { readAnswer } from '@/lib/server-answer';
 import { smsCompletionSchema, smsSingleEraseProposalSchema, type SmsJson } from '@/types/sms';
+
+const COMMANDS = '/sms/commands';
 
 /** POST through the caller's client: the endpoint and its JSON body. */
 export type SmsPost = (endpoint: string, body: Record<string, SmsJson>) => Promise<unknown>;
@@ -35,11 +38,13 @@ export async function eraseOneSms(
 ): Promise<SmsEraseOutcome> {
   let proposal;
   try {
-    proposal = smsSingleEraseProposalSchema.parse(
-      await post('/sms/commands', {
+    proposal = readAnswer(
+      smsSingleEraseProposalSchema,
+      await post(COMMANDS, {
         operation_id: 'sms_messages.delete',
         payload: { message_ids: [messageId] },
-      })
+      }),
+      { method: 'POST', endpoint: COMMANDS }
     );
   } catch {
     return 'refused';
@@ -51,10 +56,11 @@ export async function eraseOneSms(
   )
     return 'refused';
   try {
-    smsCompletionSchema.parse(
-      await post(`/sms/commands/${proposal.command_id}/confirm`, {
-        content_digest: proposal.content_digest,
-      })
+    const endpoint = `${COMMANDS}/${proposal.command_id}/confirm`;
+    readAnswer(
+      smsCompletionSchema,
+      await post(endpoint, { content_digest: proposal.content_digest }),
+      { method: 'POST', endpoint }
     );
     return 'erased';
   } catch {

@@ -143,14 +143,14 @@ except Exception as _sub_agent_import_error:
 # Always try to import. No feature flag needed — activation is via admin connector panel.
 # If Playwright is not installed, browser_tools.py imports fine (lazy Playwright imports).
 try:
-    from src.domains.agents.tools.browser_tools import (
+    from src.domains.agents.tools.browser_page_tools import (
         browser_click_tool,
         browser_fill_tool,
         browser_navigate_tool,
         browser_press_key_tool,
         browser_snapshot_tool,
-        browser_task_tool,
     )
+    from src.domains.agents.tools.browser_tools import browser_task_tool
 
     _BROWSER_TOOLS_AVAILABLE = True
 except Exception as _browser_import_error:
@@ -245,16 +245,18 @@ if _SUB_AGENT_TOOLS_AVAILABLE:
 # DevOps Tools (Claude CLI Remote Server Management — feature-flagged)
 # Conditional import: only load when DEVOPS_ENABLED=true
 _DEVOPS_TOOLS_AVAILABLE = _devops_settings.devops_enabled
+_DEVOPS_TOOL_NAMES = ("claude_server_inspect_tool", "claude_server_act_tool")
 
 
 def __getattr__(name: str) -> BaseTool:
     # Registration can resolve the full application catalogue. Defer it until
     # callers request the tool; tool_registry also loads this module explicitly.
-    if name != "claude_server_task_tool" or not _DEVOPS_TOOLS_AVAILABLE:
+    if name not in _DEVOPS_TOOL_NAMES or not _DEVOPS_TOOLS_AVAILABLE:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    from src.domains.agents.tools.devops_tools import claude_server_task_tool
+    from src.domains.agents.tools import devops_tools
 
-    return claude_server_task_tool
+    tool: BaseTool = getattr(devops_tools, name)
+    return tool
 
 
 # Conditionally extend __all__ with browser tools
@@ -272,11 +274,7 @@ if _BROWSER_TOOLS_AVAILABLE:
 
 # Conditionally extend __all__ with devops tools
 if _DEVOPS_TOOLS_AVAILABLE:
-    __all__.extend(
-        [
-            "claude_server_task_tool",
-        ]
-    )
+    __all__.extend(_DEVOPS_TOOL_NAMES)
 
 # Self-diagnostics tools (platform telemetry read access — feature-flagged)
 # Conditional import: only load when DIAGNOSTICS_ENABLED=true

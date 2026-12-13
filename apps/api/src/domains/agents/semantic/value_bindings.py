@@ -7,7 +7,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from src.domains.agents.context.runtime_context import runtime_context_if_running
-from src.domains.agents.registry.value_contracts import SemanticFieldRole
+from src.domains.agents.registry.value_contracts import SemanticFieldRole, accepted_value_types
+from src.domains.agents.semantic.ontology_links import loaded_ontology, relation_paths
 from src.domains.agents.semantic.proof_state import (
     SEMANTIC_REGISTRY_PROOFS_KEY as SEMANTIC_REGISTRY_PROOFS_KEY,
 )
@@ -35,6 +36,10 @@ BindingStatus = Literal["present", "missing", "declared", "unusable"]
 SEMANTIC_VALUE_BINDINGS_KEY = "semantic_value_bindings"
 SEMANTIC_SOURCE_OBSERVATIONS_KEY = "semantic_source_observations"
 SEMANTIC_SELECTED_SOURCES_KEY = "semantic_selected_sources"
+#: Each plan step's tool, by step id: what a ``$steps`` copy is read from (ADR-335).
+SEMANTIC_STEP_TOOLS_KEY = "semantic_step_tools"
+#: Paths of a call whose chained value means nothing its role accepts, by reference.
+SEMANTIC_UNADMITTED_SOURCES_KEY = "semantic_unadmitted_sources"
 
 
 class SemanticValueBinding(BaseModel):
@@ -59,6 +64,10 @@ class SemanticValueBinding(BaseModel):
     role: str | None = None
     observation_id: str | None = Field(
         default=None, description="Server-owned identity of the exact read supplying this leaf"
+    )
+    subject: str | None = Field(
+        default=None,
+        description="The one subject every card of the observed kind describes (own_position)",
     )
 
 
@@ -96,23 +105,21 @@ def _binding_matches_scope(
     )
 
 
-def binding_matches_role(
-    binding: SemanticValueBinding, semantic_type: str, expected_role: SemanticFieldRole
+def binding_satisfies_consumer(
+    binding: SemanticValueBinding, semantic_type: str | None, consumer_role: SemanticFieldRole
 ) -> bool:
-    """Require an explicitly admitted value type, entity, predicate and role."""
-    accepted_types = set(expected_role.accepted_types) | {semantic_type}
-    return (
-        binding.semantic_type in accepted_types
-        and binding.role == expected_role.role
-        and bool(expected_role.entity_types)
-        and binding.entity_type in expected_role.entity_types
-        and bool(expected_role.predicates)
-        and binding.predicate in expected_role.predicates
-        and (
-            not expected_role.entity_predicates
-            or (binding.entity_type, binding.predicate) in expected_role.entity_predicates
-        )
-    )
+    """A grounded value feeds a consumer whose role accepts its declared type.
+
+    The relation the binding claims is checked against the ontology itself: a
+    binding saying a contact's ``name`` is a locality relates nothing the ontology
+    knows, so forged or stale evidence confers no meaning (ADR-335, 2026-12-06).
+    """
+    if binding.entity_type is None or not binding.predicate:
+        return False
+    if binding.semantic_type not in accepted_value_types(consumer_role, semantic_type):
+        return False
+    relations = relation_paths(loaded_ontology(), binding.entity_type, binding.semantic_type)
+    return any(relation.predicate == binding.predicate for relation in relations)
 
 
 def _binding_matches_observation(
@@ -143,17 +150,17 @@ def value_binding_exempts_collision(
     path: str,
     value: ScalarValue,
     semantic_type: str,
-    expected_role: SemanticFieldRole | None,
+    consumer_role: SemanticFieldRole | None,
     account_id: str | None,
     known_sources: Mapping[str, SemanticValueBinding],
 ) -> bool:
-    """Exempt a textual collision only after independently scoped role evidence."""
-    if expected_role is None:
+    """Exempt a textual collision only after independently scoped, grounded evidence."""
+    if consumer_role is None:
         return False
     return any(
         _binding_matches_scope(binding, path, value, account_id, known_sources)
         and _binding_matches_observation(binding, known_sources.get(binding.source_ref))
-        and binding_matches_role(binding, semantic_type, expected_role)
+        and binding_satisfies_consumer(binding, semantic_type, consumer_role)
         for binding in bindings
     )
 
@@ -187,6 +194,7 @@ def source_observation(
     unusable_paths: Collection[str] = (),
     observations_complete: bool = True,
     observation_id: str | None = None,
+    subject: str | None = None,
 ) -> SemanticValueBinding:
     """Project an observed leaf without changing its value, path or source reference.
 
@@ -210,6 +218,7 @@ def source_observation(
         predicate=predicate,
         role=role,
         observation_id=observation_id,
+        subject=subject,
     )
 
 

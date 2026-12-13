@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from src.core.config import settings
 from src.core.constants import TOOL_ASSIST_LANGUAGE_MAX_CHARS, TOOL_ASSIST_LLM_TYPE
@@ -61,6 +61,35 @@ class SelectionAnswer(BaseModel):
     usage: LLMUsage | None = Field(description="Actual captured provider usage, when present.")
 
 
+class SelectionStreamResult(BaseModel):
+    """The stream's one terminal frame for a finished answer.
+
+    The page reads each frame with a strict object (`lib/selection-assist/transport.ts`),
+    held to these models by `test_web_strict_objects_guard.py` (ADR-411).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    result: SelectionAnswer = Field(description="The finished answer.")
+
+
+class SelectionStreamRefusal(BaseModel):
+    """Why a stream ends with no answer, as the API would have refused the request."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: int = Field(ge=400, le=599, description="The refusal's HTTP status.")
+    detail: JsonValue = Field(description="The refusal's detail, as the API answers it.")
+
+
+class SelectionStreamError(BaseModel):
+    """The stream's one terminal frame for a refusal."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    error: SelectionStreamRefusal = Field(description="Why no answer comes.")
+
+
 @router.get("/selection", response_model=SelectionMetadata)
 async def get_selection_metadata(user: Person, response: Response) -> SelectionMetadata:
     """Expose live account capabilities without reading mail, files or memories."""
@@ -105,10 +134,12 @@ async def selection_events(body: SelectionRequest, user: User) -> AsyncGenerator
     """One terminal envelope; a disconnect cancels and awaits the common accountant."""
     try:
         answer = await selection_answer(body, user)
-        yield json.dumps({"result": answer.model_dump(mode="json")}, ensure_ascii=False) + "\n"
+        frame = SelectionStreamResult(result=answer).model_dump(mode="json")
+        yield json.dumps(frame, ensure_ascii=False) + "\n"
     except BaseAPIException as error:
+        refusal = SelectionStreamRefusal(status=error.status_code, detail=error.detail)
         yield json.dumps(
-            {"error": {"status": error.status_code, "detail": error.detail}}, ensure_ascii=False
+            SelectionStreamError(error=refusal).model_dump(mode="json"), ensure_ascii=False
         ) + "\n"
 
 

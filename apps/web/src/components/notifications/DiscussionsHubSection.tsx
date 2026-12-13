@@ -16,10 +16,13 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePagedSection } from '@/hooks/usePagedSection';
 import { alertParams, DEFAULT_ALERT_CRITERIA, type AlertDisplayQuery } from '@/lib/alert-query';
 import { capabilityEnabled } from '@/lib/capability-state';
+import { readAnswer } from '@/lib/server-answer';
 import {
   discussionOpeningPageSchema,
   type DiscussionOpeningPage,
 } from '@/types/proactive-discussions';
+
+const OPENINGS = '/proactive-discussions/openings';
 
 interface Props {
   /** The hub's own count, known before the section is ever opened. */
@@ -41,10 +44,11 @@ export function DiscussionsHubSection(props: Props) {
 function useHubOpenings(open: boolean, total: number | undefined, criteria: AlertDisplayQuery) {
   const { user } = useAuth();
   const query = usePagedSection<DiscussionOpeningPage, DiscussionOpeningPage['items'][number]>({
-    path: '/proactive-discussions/openings',
+    path: OPENINGS,
     enabled: open,
     params: alertParams(criteria),
-    parse: value => discussionOpeningPageSchema.parse(value),
+    parse: value =>
+      readAnswer(discussionOpeningPageSchema, value, { method: 'GET', endpoint: OPENINGS }),
     selectItems: value => value.items,
     selectTotal: value => value.total,
     selectAsOf: value => value.as_of ?? undefined,

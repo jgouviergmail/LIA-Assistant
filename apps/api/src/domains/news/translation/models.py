@@ -1,8 +1,9 @@
 """One owner-scoped locale projection per immutable reference, independent of process caches."""
 
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, SmallInteger, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.domains.news.models import _enum
@@ -39,11 +40,17 @@ class NewsTranslation(BaseModel):
     preview_text: Mapped[str | None] = mapped_column(Text)
     search_text: Mapped[str | None] = mapped_column(Text)
     view_encrypted: Mapped[str | None] = mapped_column(Text)
+    # A refusal's verdict (`translation/retry_policy.py`): paid answers spent under
+    # `rules_version`, and when the automatic pass may offer it again (None: never by itself).
+    attempts: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rules_version: Mapped[int | None] = mapped_column(SmallInteger)
     __table_args__ = (
         Index("ix_news_translation_job", "job_id"),
         CheckConstraint(
             "(revision_id IS NULL) <> (saved_id IS NULL)", name="ck_news_translation_ref"
         ),
+        CheckConstraint("attempts >= 0", name="ck_news_translation_attempts"),
         Index(
             "uq_news_translation_revision",
             "user_id",

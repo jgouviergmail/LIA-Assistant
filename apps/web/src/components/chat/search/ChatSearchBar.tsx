@@ -12,7 +12,10 @@
  * - `StatusRow`: "N results in loaded messages" + the server-search
  *   affordance;
  * - `ResultsPanel`: dated, keyset-paginated results across every discussion of
- *   the account (lot 12), a result found in another one naming it.
+ *   the account (lot 12), a result found in another one naming it. What the
+ *   exchange history kept of a discussion since reset or deleted is listed
+ *   with them as words to read (`KeptRow`, ADR-417): who said it and where,
+ *   and no control, since no thread holds it any more.
  *
  * Excerpts are rendered as React segments (`prefix`/`<mark>`/`suffix`) built
  * by `buildSearchExcerpt` — no HTML injection anywhere.
@@ -23,7 +26,7 @@ import { History, Loader2, Search, X } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
 import type { DiscussionSearchResult } from '@/hooks/useConversation';
-import { buildSearchExcerpt } from '@/lib/search-excerpt';
+import { buildSearchExcerpt, searchPlainText } from '@/lib/search-excerpt';
 import { getIntlLocale, type Language } from '@/i18n/settings';
 
 export interface ChatSearchBarProps {
@@ -65,18 +68,69 @@ interface ResultRowProps {
   onJump: (row: DiscussionSearchResult) => void;
 }
 
+/** When a result was said, written in the app's language. */
+function dateLabelOf(row: DiscussionSearchResult, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(row.created_at)
+  );
+}
+
+/** The discussion a result was said in: Main's name is the reader's translation, never a stored title. */
+function useDiscussionName(row: DiscussionSearchResult): string {
+  const { t } = useTranslation();
+  return row.conversation_kind === 'secondary'
+    ? (row.conversation_title ?? t('chat.discussions.new'))
+    : t('chat.discussions.main');
+}
+
+/** The words of a result around what was searched, the match marked. */
+function Excerpt({ row, excerptTerm }: { row: DiscussionSearchResult; excerptTerm: string }) {
+  const excerpt = buildSearchExcerpt(row.content, excerptTerm);
+  if (!excerpt) return <>{searchPlainText(row.content).slice(0, 120)}</>;
+  return (
+    <>
+      {excerpt.prefix}
+      <mark className="lia-search-mark">{excerpt.match}</mark>
+      {excerpt.suffix}
+    </>
+  );
+}
+
+/**
+ * A result the chat no longer shows (ADR-417): its discussion was reset or deleted
+ * since, and the exchange history kept its words. There is no thread to open, so it
+ * is text to read — who said it, when, where — never a control.
+ */
+function KeptRow({
+  row,
+  excerptTerm,
+  locale,
+}: Pick<ResultRowProps, 'row' | 'excerptTerm' | 'locale'>) {
+  const { t } = useTranslation();
+  const name = useDiscussionName(row);
+  // A deleted discussion took its title with it; a reset one is still there.
+  const where =
+    row.conversation_kind === null
+      ? t('chat.search.kept_deleted')
+      : t('chat.search.kept_in', { name });
+  return (
+    <li className="px-3 py-2">
+      <span className="block text-px-11 font-semibold text-muted-foreground">
+        {dateLabelOf(row, locale)} ·{' '}
+        {t(row.role === 'user' ? 'chat.search.said_by_person' : 'chat.search.said_by_lia')} ·{' '}
+        {where}
+      </span>
+      <span className="block text-xs text-foreground/90 line-clamp-3">
+        <Excerpt row={row} excerptTerm={excerptTerm} />
+      </span>
+    </li>
+  );
+}
+
 function ResultRow({ row, excerptTerm, held, elsewhere, locale, onJump }: ResultRowProps) {
   const { t } = useTranslation();
-  const dateLabel = new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(row.created_at));
-  const excerpt = buildSearchExcerpt(row.content, excerptTerm);
-  // Main's name is the reader's translation, never a stored title.
-  const name =
-    row.conversation_kind === 'secondary'
-      ? (row.conversation_title ?? t('chat.discussions.new'))
-      : t('chat.discussions.main');
+  const dateLabel = dateLabelOf(row, locale);
+  const name = useDiscussionName(row);
   // A stream holds a jump within this discussion; another one opens whenever
   // it may be left. `aria-disabled` + the guard, never `disabled`: a stream
   // starting under a focused result must not blur it.
@@ -102,15 +156,7 @@ function ResultRow({ row, excerptTerm, held, elsewhere, locale, onJump }: Result
           {elsewhere && <> · {t('chat.search.in_discussion', { name })}</>}
         </span>
         <span className="block text-xs text-foreground/90 truncate">
-          {excerpt ? (
-            <>
-              {excerpt.prefix}
-              <mark className="lia-search-mark">{excerpt.match}</mark>
-              {excerpt.suffix}
-            </>
-          ) : (
-            row.content.replace(/<[^>]*>/g, ' ').slice(0, 120)
-          )}
+          <Excerpt row={row} excerptTerm={excerptTerm} />
         </span>
       </button>
     </li>
@@ -227,21 +273,30 @@ function ResultsPanel(props: ChatSearchBarProps) {
         </button>
       </div>
       <ul className="max-h-72 overflow-y-auto p-1 space-y-0.5" role="list">
-        {props.serverResults.map(row => (
-          <ResultRow
-            key={row.message_id}
-            row={row}
-            excerptTerm={props.excerptTerm}
-            held={props.jumpDisabled}
-            elsewhere={
-              row.conversation_id === props.currentDiscussionId
-                ? null
-                : { canOpen: props.canOpenOtherDiscussions }
-            }
-            locale={locale}
-            onJump={props.onJump}
-          />
-        ))}
+        {props.serverResults.map(row =>
+          row.in_discussion ? (
+            <ResultRow
+              key={row.message_id}
+              row={row}
+              excerptTerm={props.excerptTerm}
+              held={props.jumpDisabled}
+              elsewhere={
+                row.conversation_id === props.currentDiscussionId
+                  ? null
+                  : { canOpen: props.canOpenOtherDiscussions }
+              }
+              locale={locale}
+              onJump={props.onJump}
+            />
+          ) : (
+            <KeptRow
+              key={row.message_id}
+              row={row}
+              excerptTerm={props.excerptTerm}
+              locale={locale}
+            />
+          )
+        )}
       </ul>
       {(props.serverHasMore || props.serverLoading) && (
         <div className="px-3 py-2 border-t border-border/60 text-center">

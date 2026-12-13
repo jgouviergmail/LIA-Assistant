@@ -2,6 +2,7 @@
  * Chat types for LIA AI Assistant
  */
 
+import type { BrowserTakeoverCard } from '@/lib/browser-takeover';
 import type { ExecutionEngine } from '@/lib/execution-mode';
 import type { RegistryItemType } from '@/lib/registry-items';
 import type { SkillProposalCard } from '@/lib/skill-proposals/types';
@@ -204,7 +205,7 @@ export interface DoneMetadata {
   // trigger, persisted in the archived message_metadata like the chips.
   initiative_motivation?: string;
   // ADR-375: the habit proposal this answer shows, as facts; untyped on
-  // purpose, read through `habitProposalOf` like the archived row.
+  // purpose, read through the door (`useChatProposal`) like the archived row.
   habit_proposal?: unknown;
   // ADR-390: the engine an AUTOMATIC turn ran on — absent when the person
   // chose the mode. Same key as the archived row, read through
@@ -235,6 +236,8 @@ export interface DoneMetadata {
   application_interactions?: unknown;
   // Browser screenshot card
   browser_screenshot?: { url: string; alt: string };
+  // Pages the agent handed to the person (ADR-403)
+  browser_takeovers?: BrowserTakeoverCard[];
   /** Expressivity (ADR-253): the register the answering model declared
    * for THIS answer, for the avatar to overplay. Live-only — it is not
    * persisted, because a reloaded history must not re-perform. */
@@ -374,6 +377,8 @@ export interface BrowserGeolocation {
  */
 export interface BrowserContext {
   card_composition?: import('@/types/card-actions').CardCompositionWire;
+  /** One of LIA's messages the request replies to, by id (ADR-381 amendment 2026-12-11). */
+  reply_to?: import('@/types/reply').ReplyToWire;
   geolocation?: BrowserGeolocation | null;
   /** LIA avatar gender preference: 'male' or 'female' (affects TTS voice) */
   lia_gender?: 'male' | 'female' | null;

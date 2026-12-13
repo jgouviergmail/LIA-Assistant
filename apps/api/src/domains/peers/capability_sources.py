@@ -127,6 +127,9 @@ class CapabilitySource:
 
 
 def _mcp_config(db: AsyncSession, row: UserMCPServer) -> PortableMCPConfig:
+    if row.managed_by:
+        # ADR-413: a recipient has no platform behind it; the platform's key is the owner's.
+        raise ValueError("A server managed by a platform cannot be shared")
     public, header, embedded_auth = portable_headers(row.extra_headers or {})
     auth_type = UserMCPAuthType(row.auth_type)
     if embedded_auth is not UserMCPAuthType.NONE:

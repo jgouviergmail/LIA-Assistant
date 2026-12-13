@@ -7,9 +7,43 @@ import { useTranslation } from '@/i18n/client';
 import { getIntlLocale, type Language } from '@/i18n/settings';
 import { formatNumber } from '@/lib/format';
 import { concludedShare, thresholdBands } from '@/lib/jev-statistics';
-import type { JevGateStatistics } from '@/types/jev';
+import type { JevGateKind, JevGateStatistics } from '@/types/jev';
 
 const PREFIX = 'settings.admin.jev.statistics';
+
+/** The keys a gate's figures are said with. */
+interface GateWords {
+  share: string;
+  chart: string;
+  help: string;
+  count: string;
+  secondary: string;
+}
+
+/** A gate that concludes or hands back to the existing processing. */
+const HANDS_BACK: Omit<GateWords, 'chart'> = {
+  share: 'share',
+  help: 'chartHelp',
+  count: 'concludes',
+  secondary: 'handsBack',
+};
+
+/**
+ * A probability decides on both sides of its threshold (ADR-415): its condition holds
+ * or does not, and nothing goes back to another processing.
+ */
+const WORDS: Record<JevGateKind, GateWords> = {
+  choice_confidence: { ...HANDS_BACK, chart: 'chartConfidence' },
+  choice_concentration: { ...HANDS_BACK, chart: 'chartConfidence' },
+  margin: { ...HANDS_BACK, chart: 'chartMargin' },
+  probability: {
+    share: 'shareProbability',
+    chart: 'chartProbability',
+    help: 'chartHelpProbability',
+    count: 'holds',
+    secondary: 'doesNotHold',
+  },
+};
 /** Fits « 0,90–1,00 » at the chart's 11 px, so the bars keep the room on a phone. */
 const BAND_AXIS_WIDTH = 72;
 
@@ -17,8 +51,8 @@ const BAND_AXIS_WIDTH = 72;
  * What one gate's judgements of the window conclude at the threshold the slider shows.
  *
  * Read from the buckets alone (`lib/jev-statistics.ts`), so the share follows the slider
- * as it moves, before anything is saved. The bands stack, per tenth of score, what
- * concludes and what hands back to the existing processing.
+ * as it moves, before anything is saved. The bands stack, per tenth of score, the two
+ * sides of the threshold, said in the words of the gate's kind (`WORDS`).
  */
 export function JevGateDistribution({
   lng,
@@ -45,13 +79,11 @@ export function JevGateDistribution({
       maximumFractionDigits: 2,
     });
   const bands = thresholdBands(statistics.kind, statistics.buckets, value);
-  const chartTitle = t(
-    statistics.kind === 'margin' ? `${PREFIX}.chartMargin` : `${PREFIX}.chartConfidence`
-  );
+  const words = WORDS[statistics.kind];
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
-        {t(`${PREFIX}.share`, { share, count: total, total: formatNumber(total, lng) })}
+        {t(`${PREFIX}.${words.share}`, { share, count: total, total: formatNumber(total, lng) })}
       </p>
       <Disclosure
         icon={BarChart3}
@@ -61,8 +93,8 @@ export function JevGateDistribution({
         surface="nested"
       >
         <SeriesChart
-          title={chartTitle}
-          description={t(`${PREFIX}.chartHelp`)}
+          title={t(`${PREFIX}.${words.chart}`)}
+          description={t(`${PREFIX}.${words.help}`)}
           series={{
             slices: bands.map(band => ({
               label: t(`${PREFIX}.band`, { from: score(band.from), to: score(band.to) }),
@@ -73,8 +105,8 @@ export function JevGateDistribution({
             kind: 'stacked',
           }}
           emptyLabel={t(`${PREFIX}.noJudgement`)}
-          countLabel={t(`${PREFIX}.concludes`)}
-          secondaryLabel={t(`${PREFIX}.handsBack`)}
+          countLabel={t(`${PREFIX}.${words.count}`)}
+          secondaryLabel={t(`${PREFIX}.${words.secondary}`)}
           categoryWidth={BAND_AXIS_WIDTH}
         />
       </Disclosure>

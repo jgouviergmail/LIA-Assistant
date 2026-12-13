@@ -20,6 +20,7 @@ import { awaitStyledPage, expectNoOverflow } from './overflow-report';
 
 const SWITCHES = [
   'memory_enabled',
+  'exchange_history_enabled',
   'psyche_enabled',
   'psyche_display_avatar',
   'habits_enabled',

@@ -45,6 +45,7 @@ from src.core.conversation_target import ConversationRef
 from src.core.exchange_rhythm import ExchangeRhythm, effective_exchange_rhythm
 from src.core.i18n import resolve_language
 from src.core.tool_context_scope import ToolContextScope, tool_context_scope
+from src.infrastructure.owner_identity import OwnerIdentity
 
 # ``BaseStore`` and ``asyncio`` are imported at RUNTIME, not under TYPE_CHECKING:
 # every tool's parameter is annotated ``ToolRuntime[LiaRuntimeContext, Any]``, and
@@ -60,10 +61,12 @@ __all__ = [
     "derive_sub_agent_context",
     "executed_mode_of",
     "runtime_context_if_running",
+    "runtime_owner_identity",
     "runtime_source_conversation_id",
     "runtime_tool_context_scope",
     "runtime_user_id_str",
     "runtime_voice_enabled",
+    "tool_owner_identity",
     "tool_runtime_context",
     "tool_user_id_str",
 ]
@@ -164,12 +167,20 @@ class LiaRuntimeContext:
             (``user_message`` is then the person's answer to a question); empty on a
             new turn. Read with ``user_message`` by the e-mail authorship door, so
             words the person dictated in their request stay theirs after the question.
+        relayed_by_voice: True when the turn's message is a voice session's
+            delegation (ADR-299, ADR-301): words a voice model wrote for the person,
+            not the person's own as typed. What gives authority on the person's own
+            words alone — a waiver of a card (ADR-418, C4) — never reads them.
         side_channel_queue: SSE side channel a tool can push progress onto. A
             live queue, passed by reference.
         timezone: The user's display timezone.
         language: The user's language, backend-canonical (``zh-CN``, not ``zh``).
         display_name: The user's name, used as a sender identity by
             content-generating tools such as email signatures.
+        owner_identity: Who the person is (ADR-412), read for each run and carried
+            here alone, never in the graph state: the turn's prompts state it, the
+            tools that hand a model the person's records mark which side of each the
+            person is on.
         application_origin: Live transport session reader, never a model parameter,
             checkpoint, metadata field or remembered approval. Sensitive commands bind
             its opaque identity and recheck authority at execution.
@@ -177,6 +188,10 @@ class LiaRuntimeContext:
             window refused (lot 15): its entry node compacts whatever the
             threshold says. A run-scoped instruction, never checkpointed, so it
             cannot outlive the replay.
+        counted_memory_ids: The memories whose use the turn already counted. A
+            turn may build its memory profile more than once (router-entry
+            prefetch, ReAct setup, the response's completion); the count shown
+            beside a memory moves once per turn. Shared, never copied.
     """
 
     user_id: uuid.UUID
@@ -201,19 +216,34 @@ class LiaRuntimeContext:
     timezone: str = DEFAULT_TIMEZONE
     language: str = field(default_factory=resolve_language)
     display_name: str | None = None
+    owner_identity: OwnerIdentity = field(default_factory=OwnerIdentity.empty)
 
     deps: Any = None
     browser_context: Any = None
     user_message: str = ""
     turn_request: str = ""
+    relayed_by_voice: bool = False
     side_channel_queue: asyncio.Queue | None = None
     application_origin: ApplicationOrigin | None = field(default=None, repr=False)
     compaction_forced: bool = False
+    counted_memory_ids: set[uuid.UUID] = field(default_factory=set, compare=False, repr=False)
 
     @property
     def delivery_runtime_id(self) -> str | None:
         """Temporary cards belong to the root runtime, including in a child run."""
         return str(self.runtime_id) if self.runtime_id is not None else None
+
+    def persons_words(self) -> tuple[str, ...]:
+        """The person's messages in this turn, the empty and the repeated left out.
+
+        A run that resumes the turn after a question carries the person's answer as its
+        message: the request the turn began with is read too, so words said in it stay
+        the person's (« send to Paul: “…” », then « which Paul? », then the send).
+
+        Returns:
+            ``user_message`` and ``turn_request``, in that order.
+        """
+        return tuple(dict.fromkeys(text for text in (self.user_message, self.turn_request) if text))
 
     @property
     def source_conversation_id(self) -> str | None:
@@ -308,6 +338,22 @@ def tool_user_id_str(runtime: object, default: str | None = None) -> str | None:
     return str(context.user_id) if context is not None else default
 
 
+def tool_owner_identity(runtime: object) -> OwnerIdentity:
+    """Who the person is, from the tool's own runtime (ADR-412).
+
+    Read by the tools that hand a model the person's records, to say which side of each
+    the person is on.
+
+    Args:
+        runtime: The injected ``ToolRuntime``.
+
+    Returns:
+        The turn's identity, or the empty one when the tool ran outside the agent layer.
+    """
+    context = tool_runtime_context(runtime)
+    return context.owner_identity if context is not None else OwnerIdentity.empty()
+
+
 def runtime_language(default: str | None = None) -> str:
     """The run's language, backend-canonical.
 
@@ -323,6 +369,20 @@ def runtime_language(default: str | None = None) -> str:
     if context is not None:
         return context.language
     return resolve_language(default)
+
+
+def runtime_owner_identity() -> OwnerIdentity:
+    """Who the person is, for the run in progress (ADR-412).
+
+    Read once per run when its context is built (``with_owner_identity``), for every
+    node and service of the turn, and never kept in the graph state: a checkpoint is
+    written in clear, while the phone number is encrypted at rest in ``users``.
+
+    Returns:
+        The run's identity; the empty one outside any run.
+    """
+    context = runtime_context_if_running()
+    return context.owner_identity if context is not None else OwnerIdentity.empty()
 
 
 def runtime_timezone(default: str = DEFAULT_TIMEZONE) -> str:

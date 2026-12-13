@@ -111,17 +111,28 @@ export interface ConversationPage {
   nextCursor: string | null;
 }
 
-/** One message the history search found, with the discussion that holds it (lot 12). */
+/**
+ * One message the history search found, with the discussion it was said in (lot 12).
+ *
+ * Since ADR-417 the search also reads what the exchange history kept of a discussion
+ * since reset or deleted: such a result is no longer in a thread (`in_discussion` is
+ * false), its `content` is its words, and there is nothing to open.
+ */
 export interface DiscussionSearchResult {
   message_id: string;
   role: 'user' | 'assistant' | 'system';
+  /** The message as the chat shows it; its words once it left its discussion. */
   content: string;
   created_at: string;
   conversation_id: string;
-  conversation_kind: 'main' | 'secondary';
+  /** Main or a secondary discussion; null when that discussion was deleted since. */
+  conversation_kind: 'main' | 'secondary' | null;
   /** A secondary discussion's title; null for Main, whose label is translated. */
   conversation_title: string | null;
-  conversation_revision: number;
+  /** The discussion's current generation; null when it was deleted since. */
+  conversation_revision: number | null;
+  /** Whether the chat still shows the message in its discussion. */
+  in_discussion: boolean;
 }
 
 /** One page of the history search across every discussion (lot 12).
@@ -453,8 +464,11 @@ export const useConversation = (selection?: ConversationSelection): UseConversat
           signal,
         })
       );
-      if (selection && (response.conversation_id !== selection.conversation_id ||
-        response.conversation_revision !== selection.conversation_revision)) {
+      if (
+        selection &&
+        (response.conversation_id !== selection.conversation_id ||
+          response.conversation_revision !== selection.conversation_revision)
+      ) {
         throw new ApiError('Totals do not match the selected discussion generation', 409);
       }
 

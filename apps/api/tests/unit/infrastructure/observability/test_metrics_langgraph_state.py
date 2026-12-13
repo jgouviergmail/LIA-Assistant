@@ -9,10 +9,10 @@ Phase: PHASE 2.5 - LangGraph Observability (P3)
 Created: 2025-11-22
 """
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from prometheus_client import REGISTRY
 
 from src.domains.agents.constants import (
     AGENT_CONTACT,
@@ -28,6 +28,7 @@ from src.infrastructure.observability.metrics_langgraph import (
     langgraph_state_size_bytes,
     langgraph_state_updates_total,
 )
+from tests.helpers.prometheus_children import cleared_prometheus_children
 
 # F006: the blanket module skip + `integration` marker were BOTH wrong. These
 # tests use only in-process mocks (no Redis/DB), so `integration` excluded them from
@@ -40,12 +41,10 @@ from src.infrastructure.observability.metrics_langgraph import (
 
 
 @pytest.fixture(autouse=True)
-def reset_metrics():
-    """Reset metrics before each test to ensure clean state."""
-    for collector in list(REGISTRY._collector_to_names.keys()):
-        if hasattr(collector, "_metrics"):
-            collector._metrics.clear()
-    yield
+def reset_metrics() -> Iterator[None]:
+    """Each test starts with no series, and hands the registry back as it found it."""
+    with cleared_prometheus_children():
+        yield
 
 
 class TestRouterNodeStateMetrics:

@@ -27,6 +27,7 @@ async def test_late_refusal_does_not_write_success_or_error(connection_fails: bo
         timeout_seconds=30,
         extra_headers=None,
         domain_description="Existing",
+        managed_by=None,
     )
     service.get_with_ownership_check = AsyncMock(return_value=server)
     pool = SimpleNamespace(
@@ -57,7 +58,7 @@ async def test_late_refusal_does_not_write_success_or_error(connection_fails: bo
 
 async def test_preflight_refusal_does_not_contact_server() -> None:
     service = UserMCPServerService(AsyncMock())
-    service.get_with_ownership_check = AsyncMock(return_value=MagicMock())
+    service.get_with_ownership_check = AsyncMock(return_value=MagicMock(managed_by=None))
     pool = SimpleNamespace(get_or_connect=AsyncMock())
     with patch("src.infrastructure.mcp.user_pool.get_user_mcp_pool", return_value=pool):
         with pytest.raises(AuthorizationError):
@@ -69,7 +70,7 @@ async def test_preflight_refusal_does_not_contact_server() -> None:
 
 async def test_confirmed_probe_does_not_report_a_failed_write_as_success() -> None:
     service = UserMCPServerService(AsyncMock())
-    server = MagicMock(domain_description="Existing")
+    server = MagicMock(domain_description="Existing", managed_by=None)
     service.get_with_ownership_check = AsyncMock(return_value=server)
     service.repository = AsyncMock()
     service.repository.update.side_effect = RuntimeError("storage unavailable")
@@ -89,7 +90,7 @@ async def test_confirmed_probe_does_not_report_a_failed_write_as_success() -> No
 async def test_probe_failure_logs_type_without_provider_secret() -> None:
     service = UserMCPServerService(AsyncMock())
     service.get_with_ownership_check = AsyncMock(
-        return_value=MagicMock(domain_description="Existing", auth_type="none")
+        return_value=MagicMock(domain_description="Existing", auth_type="none", managed_by=None)
     )
     service.repository = AsyncMock()
     pool = SimpleNamespace(get_or_connect=AsyncMock(side_effect=TimeoutError("private-api-key")))

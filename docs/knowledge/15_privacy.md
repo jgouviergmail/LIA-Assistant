@@ -45,7 +45,7 @@ You can ask your administrator to delete your account.
 
 **Accounting and retained records:** billing records remain. Deletion can keep your name and email for billing contact; final erasure deletes the account row. Audit or diagnostic records may still contain identifying details under their retention policies. Backup copies follow the operator’s retention policy.
 
-Disconnecting a service or clearing your conversation is a narrower alternative when you want to keep the account.
+Disconnecting a service, or clearing your conversation and emptying your memory’s exchange history, is a narrower alternative when you want to keep the account.
 
 ## Does LIA have access to all my emails/files?
 

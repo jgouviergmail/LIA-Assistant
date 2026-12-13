@@ -25,8 +25,30 @@ pytestmark = pytest.mark.unit
     [
         "src.domains.agents.drafts.summary_renderer",
         "src.domains.agents.drafts.preview_renderer",
+        # The head every draft's card and its result share, and the result
+        # that redraws its draft's card (owner rule 2026-12-08).
+        "src.domains.agents.drafts.card_head",
+        "src.domains.agents.drafts.result_renderer",
         "src.domains.agents.application.draft_rendering",
-        "src.domains.agents.application.journal_feedback_rendering",
+        # The declared cards (ADR-410): read by the renderers above, by the
+        # preparation of every command and by the outcome of a draft. The door
+        # imports every family's views, and the views their domains' own words
+        # (the routine schedule, the habit domains, the weather vocabulary).
+        "src.domains.agents.application.cards.door",
+        "src.domains.agents.application.cards.views_routines",
+        # The knowledge spaces' own table of re-created documents, the export's
+        # schema, and the one Markdown-flattening door the engine reads.
+        "src.domains.agents.application.cards.views_knowledge",
+        "src.domains.agents.application.cards.views_files",
+        # The meetings' views read core's template contracts, never the domain
+        # (it imports agents: the edge would close a cycle).
+        "src.domains.agents.application.cards.views_meetings",
+        "src.domains.agents.application.cards.views_mcp",
+        "src.domains.agents.application.cards.views_skills",
+        "src.domains.agents.application.cards.engine",
+        "src.domains.agents.application.cards.completeness",
+        "src.domains.agents.application.action_preparation",
+        "src.domains.agents.services.draft_execution_result",
     ],
 )
 def test_imports_first_in_a_fresh_interpreter(module: str) -> None:

@@ -267,6 +267,19 @@ class TestRouterResetsTheReactTurn:
                     "passes_before": 0,
                 }
             ],
+            # ADR-059 (k): a journey of the previous turn would close this turn's browsing.
+            "react_asking_call": {
+                "call": {"id": "old", "name": "old_tool", "args": {}},
+                "record": {"arguments": {}, "rounds": []},
+            },
+            # ADR-288 amendment 2026-12-12: a message handed off in the previous turn would
+            # take this turn's first draft into a sequence long answered.
+            "react_message_handoff": {
+                "drafted": ["old"],
+                "calls": ["old", "older"],
+                "resumed": False,
+                "report": {},
+            },
         }
         state = _state(HumanMessage(content="cherche jean"))
         state.update(stale)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -11,6 +12,7 @@ from langgraph.types import Command
 
 from src.domains.agents.constants import STATE_KEY_FOR_EACH_HITL_CTX
 from src.domains.agents.data_registry.models import RegistryItemType
+from src.domains.agents.nodes.for_each_hitl_prep import ForEachPreExecution
 from src.domains.agents.nodes.for_each_preview_identity import (
     apply_filtered_source_items,
     replace_filtered_source_items,
@@ -58,11 +60,12 @@ async def test_skipped_preview_keeps_original_identity_through_real_orchestrator
         {"id": "first-visible", "subject": "First visible"},
         {"id": "selected-visible", "subject": "Selected visible"},
     ]
-    provider_data = {
+    shapes: dict[str, dict[str, Any]] = {
         "emails": {"emails": original},
         "data.emails": {"data": {"emails": original}},
         "data.0.emails": {"data": [{"emails": original}]},
-    }[field_path]
+    }
+    provider_data = shapes[field_path]
     registry = dict(
         _registry_item(RegistryItemType.EMAIL, item["id"], item, "emails") for item in original
     )
@@ -74,7 +77,7 @@ async def test_skipped_preview_keeps_original_identity_through_real_orchestrator
         patch(
             "src.domains.agents.nodes.task_orchestrator_node.pre_execute_for_each_providers",
             AsyncMock(
-                return_value=(
+                return_value=ForEachPreExecution(
                     {"get_emails": provider_data},
                     {f"$steps.get_emails.{field_path}": 3},
                     registry,

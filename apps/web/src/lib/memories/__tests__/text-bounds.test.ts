@@ -15,6 +15,7 @@ import {
   isRefusedInput,
   isTooShort,
   memoryTextBounds,
+  rowName,
 } from '../text-bounds';
 import type { MemoryLimits } from '@/hooks/useMemories';
 
@@ -144,5 +145,24 @@ describe('isMemoryTextSavable', () => {
   it('asks only for some content while the limits are unknown: the API still decides', () => {
     expect(isMemoryTextSavable(form({ content: 'x'.repeat(9_999) }), undefined)).toBe(true);
     expect(isMemoryTextSavable(form({ content: ' ' }), undefined)).toBe(false);
+  });
+});
+
+describe('rowName — a memory’s words as the name of its row', () => {
+  it('keeps a short memory whole', () => {
+    expect(rowName('A trip in April')).toBe('A trip in April');
+  });
+
+  it('cuts a long one to an utterance, and says it was cut', () => {
+    const name = rowName('x'.repeat(200));
+
+    expect(name).toBe(`${'x'.repeat(60)}…`);
+  });
+
+  it('cuts on a character, never inside an emoji', () => {
+    // The sixtieth character is an emoji: two UTF-16 units, one character.
+    const name = rowName(`${'x'.repeat(59)}🎂 and what follows`);
+
+    expect(name).toBe(`${'x'.repeat(59)}🎂…`);
   });
 });

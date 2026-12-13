@@ -26,8 +26,8 @@ set -euo pipefail
 
 # --- Indirections (overridable in tests) ------------------------------------
 # Maintainer default: base + skill-sandbox (socket script skills) + devops
-# (in-container Claude CLI). Overlays preserve the pre-split behavior of the
-# reference host EXACTLY; generic self-host installs never load them.
+# (the API's access to the host's operations kit, ADR-408). Generic self-host
+# installs never load these overlays.
 : "${COMPOSE_FILE:=docker-compose.prod.yml:docker-compose.skill-sandbox.yml:docker-compose.devops.yml}"
 : "${ROLLBACK_IMAGES:=lia-api:local lia-web:local}"  # explicit compose image tags
 : "${MANIFEST_PATH:=release-manifest.json}"

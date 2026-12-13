@@ -34,10 +34,10 @@ async def fetch_varied_interest_topics(
         List of {topic} dicts for prompt injection, or None when the user has
         no active interest.
     """
-    from src.domains.interests.repository import (
+    from src.domains.interests.notification_repository import (
         InterestNotificationRepository,
-        InterestRepository,
     )
+    from src.domains.interests.repository import InterestRepository
     from src.domains.interests.selection import pick_varied_sample
 
     settings = get_settings()
@@ -45,14 +45,14 @@ async def fetch_varied_interest_topics(
     if not actives:
         return None
 
-    recent = await InterestNotificationRepository(db).get_recent_for_user(
+    recent = await InterestNotificationRepository(db).get_recent_servings(
         user_id=user_id,
         days=settings.heartbeat_recent_window_days,
     )
     sample = pick_varied_sample(
         candidates=actives,
         subject_by_interest={i.id: i.subject for i in actives},
-        recent_notifications=[(n.interest_id, n.created_at) for n in recent],
+        recent_notifications=recent,
         now=datetime.now(UTC),
         sample_size=settings.heartbeat_interest_sample_size,
         lookback_days=settings.heartbeat_recent_window_days,

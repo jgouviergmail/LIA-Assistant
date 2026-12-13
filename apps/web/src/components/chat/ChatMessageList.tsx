@@ -1,10 +1,19 @@
 import { useHydrated } from '@/hooks/useHydrated';
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Message, BrowserScreenshotData } from '@/types/chat';
 import type { StreamPhase } from '@/types/chat-state';
 import type { CardCompositionDraft } from '@/types/card-actions';
+import type { ReplyContextDraft } from '@/types/reply';
+import type { RetryTurn } from '@/lib/card-actions';
 import { ChatMessage } from './ChatMessage';
+import {
+  ReplyThreadProvider,
+  archivedClientIds,
+  archivedIdsKey,
+  revealMessage,
+  type ReplyThread,
+} from './reply-thread';
 import { BrowserScreenshotOverlay } from './BrowserScreenshotOverlay';
 import { ScrollToBottomButton } from './ScrollToBottomButton';
 import { TypingIndicator } from './TypingIndicator';
@@ -60,13 +69,14 @@ export interface ChatMessageListProps {
    * re-running an older failure would drop it into a conversation that has
    * since moved on.
    */
-  onRetry?: (
-    prompt: string,
-    selection?: import('@/types/card-actions').CardCompositionWire
-  ) => void;
+  onRetry?: RetryTurn;
   /** Peers Lot 7: composer prefill for the peer Reply quick-action. */
   onPrefillComposer?: (text: string) => void;
   onCardCompose?: (draft: CardCompositionDraft) => void;
+  /** The composer's taker of a reply to one of LIA's messages (ADR-381 amendment 2026-12-11). */
+  onReply?: (reply: ReplyContextDraft) => void;
+  /** Whether a reply can be chosen now; a Reply button refuses meanwhile, never leaves. */
+  replyAvailable?: boolean;
   /**
    * Prefill the composer from an empty-chat starter (W8). Shares the
    * follow-up chips' rail: it fills the input, it never sends.
@@ -411,6 +421,8 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
   onRetry,
   onPrefillComposer,
   onCardCompose,
+  onReply,
+  replyAvailable = false,
   onStarterPick,
   historyView = false,
   onReturnToPresent,
@@ -443,6 +455,22 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
   usePsyche(psycheOffered);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  // The bubbles' reply side (ADR-381 amendment 2026-12-11), rebuilt when a message
+  // is archived or leaves, or when replying becomes possible — never on a token.
+  // The page is read when a quote is clicked, never during a render.
+  const archivedKey = archivedIdsKey(safeMessages);
+  const replyThread = useMemo<ReplyThread>(() => {
+    const clients = archivedClientIds(archivedKey);
+    return {
+      available: replyAvailable,
+      onReply,
+      isLoaded: id => clients.has(id),
+      jumpTo: id => {
+        const clientId = clients.get(id);
+        return clientId ? revealMessage(containerRef.current, clientId) : false;
+      },
+    };
+  }, [archivedKey, replyAvailable, onReply]);
   const wasTypingRef = useRef(false);
   // Flag to cancel pending scroll-to-user if component unmounts during RAF
   const pendingScrollRef = useRef(false);
@@ -854,34 +882,37 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({
           isLoadingOlder={isLoadingOlder}
           sentinelRef={topSentinelRef}
         />
-        {messages.map(message => (
-          // scroll-mt-24 clears the sticky frosted header overlaying the
-          // scrollport's top (2026-07-30): block:'start' targets would
-          // otherwise land hidden under the glass.
-          <div
-            key={message.id}
-            data-message-role={message.role}
-            data-message-id={message.id}
-            // The answer being written is what the companion looks at.
-            {...(message.id === activeStreamId ? gazeTargetProps('answer') : undefined)}
-            className="scroll-mt-24"
-          >
-            <ChatMessage
-              message={message}
-              isUser={message.role === 'user'}
-              isLatestAssistant={message.id === lastAssistantId}
-              spiritVariant={isMale ? 'male' : 'female'}
-              avatarStyle={avatarStyle}
-              identityReady={identityReady}
-              isActiveStream={message.id === activeStreamId}
-              streamPhase={streamPhase}
-              searchHighlight={searchHighlight}
-              onRetry={message.id === lastErrorId ? onRetry : undefined}
-              onPrefillComposer={onPrefillComposer}
-              onCardCompose={onCardCompose}
-            />
-          </div>
-        ))}
+        <ReplyThreadProvider value={replyThread}>
+          {messages.map(message => (
+            // scroll-mt-24 clears the sticky frosted header overlaying the
+            // scrollport's top (2026-07-30): block:'start' targets would
+            // otherwise land hidden under the glass.
+            <div
+              key={message.id}
+              data-message-role={message.role}
+              data-message-id={message.id}
+              // The answer being written is what the companion looks at.
+              {...(message.id === activeStreamId ? gazeTargetProps('answer') : undefined)}
+              // A reply's original, brought back into view, is marked a moment.
+              className="scroll-mt-24 rounded-xl outline-none data-[reply-target=true]:ring-2 data-[reply-target=true]:ring-primary/60"
+            >
+              <ChatMessage
+                message={message}
+                isUser={message.role === 'user'}
+                isLatestAssistant={message.id === lastAssistantId}
+                spiritVariant={isMale ? 'male' : 'female'}
+                avatarStyle={avatarStyle}
+                identityReady={identityReady}
+                isActiveStream={message.id === activeStreamId}
+                streamPhase={streamPhase}
+                searchHighlight={searchHighlight}
+                onRetry={message.id === lastErrorId ? onRetry : undefined}
+                onPrefillComposer={onPrefillComposer}
+                onCardCompose={onCardCompose}
+              />
+            </div>
+          ))}
+        </ReplyThreadProvider>
 
         {/* Browser progressive screenshot — inline in chat flow */}
         {browserScreenshot && <BrowserScreenshotOverlay screenshot={browserScreenshot} />}

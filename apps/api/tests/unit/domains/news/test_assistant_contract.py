@@ -97,6 +97,7 @@ def test_a_feeds_excerpt_carries_no_mark_on_the_chat_card(language: str) -> None
 
 
 def test_public_schema_is_the_native_schema_and_every_chain_is_registered() -> None:
+    from src.domains.agents.data_registry.card_keys import REGISTRY_TYPE_TO_KEY
     from src.domains.agents.data_registry.models import RegistryItemType
     from src.domains.agents.data_registry.trust import TRUST_BY_REGISTRY_TYPE, ContentTrust
     from src.domains.agents.news.catalogue_manifests import NEWS_TOOL_MANIFESTS
@@ -104,7 +105,6 @@ def test_public_schema_is_the_native_schema_and_every_chain_is_registered() -> N
     from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY
     from src.domains.agents.registry.native_call_contracts import native_contract_errors
     from src.domains.agents.tools.news_tools import get_news_article_tool, search_news_tool
-    from src.domains.agents.tools.output import REGISTRY_TYPE_TO_KEY
 
     registry = AgentRegistry()
     for manifest in NEWS_TOOL_MANIFESTS:

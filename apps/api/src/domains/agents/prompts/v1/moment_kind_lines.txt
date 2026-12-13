@@ -1,0 +1,15 @@
+# What each kind of anticipated moment tells the heartbeat decision (ADR-281).
+# HEADLINE: what just became true, opening the FRESH block. GUIDANCE: how to treat it.
+# One line each, `<kind>.<part>|<text>`, in English like the rest of the decision's
+# dynamic context. The registry refuses to boot on a kind missing either
+# (domains/moments/kinds.py).
+event_followup.headline|A meeting on their calendar has ended.
+event_followup.guidance|Ask ONE open question grounded in at most two of its facts (title, participants), and offer the logical next step as a question ("Shall I write up the minutes?"). Never evaluate how it went, never assume success or failure.
+invitation_pending.headline|An invitation they have not answered yet starts soon.
+invitation_pending.guidance|Name it with at most two of its facts (title, who invites, when) and ask whether they want to accept or decline it: you can send their answer from the chat. Never answer it for them, never assume they will go.
+absence_return.headline|They are back from a period away on their calendar.
+absence_return.guidance|Welcome them back in a few words and offer, as ONE question, to catch them up on what arrived while they were away. If the period does not read as their own time away (someone else's absence, a project phase, a season), skip.
+# What the FRESH block says of an object carrying neither (a defensive reading:
+# every served moment carries both, checked at boot).
+fallback.headline|Something about them became true.
+fallback.guidance|Judge it by the rules above, as any other signal.

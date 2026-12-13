@@ -39,6 +39,8 @@ const sources = [
   'scheduled_actions',
   'workboard',
   'sms',
+  'focus',
+  'theatre',
 ];
 
 // The panel is read in both themes: its figures and badges must hold in the dark too.

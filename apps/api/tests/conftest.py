@@ -254,6 +254,23 @@ def _clean_response_context_prefetch():
     reset_response_context_prefetch()
 
 
+@pytest.fixture(autouse=True)
+def _withdraw_published_react_catalogue():
+    """Isolate tests from the ReAct catalogue a boot step published.
+
+    ``init_agent_registry`` publishes the catalogue's size into a process-wide
+    value that ``frequent_exchanges_supported`` reads (ADR-404). A test running the
+    real boot step left it published, and every later test of the same worker read
+    frequent exchanges as withdrawn: the account profile published ``occasional``
+    for a stored ``frequent``, depending on which tests ran before it.
+    """
+    from src.core import tool_capacity
+
+    tool_capacity._published.clear()
+    yield
+    tool_capacity._published.clear()
+
+
 @pytest.fixture
 def clean_context_registry():
     """

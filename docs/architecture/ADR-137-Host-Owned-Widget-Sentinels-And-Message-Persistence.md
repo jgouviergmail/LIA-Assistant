@@ -215,3 +215,21 @@ Consignés parce qu'ils sont représentatifs de ce que ce chemin de code fait ra
    test de non-régression (`test_system_skill_predicate.py`) passe désormais
    par le **vrai loader** sur un arbre temporaire et épingle la forme réelle
    des entrées (`scope` présent, `is_system` absent).
+
+## Amendements
+
+### Amendement 2026-12-11 : une page de widget trop lourde est relue, plus abandonnée ([ADR-421](ADR-421-The-Answer-Places-Its-Media-And-The-Response-Model-Sizes-Them.md))
+
+Au-delà de `widget_persist_max_bytes`, un `MCP_APP` dont la ressource est connue
+(`resource_uri`) est gardé **sans son HTML**, marqué `html_deferred`, si le reste
+tient alors dans le budget (`message_widgets._with_page_left_to_its_server`,
+journal `widget_persisted_page_deferred`). À la réouverture du message, la page
+relit la ressource sur son serveur par le proxy (`useMcpAppHtml`, puis
+`POST …/app/read-resource` : un `read_resource` par message rouvert), et dit son
+chargement puis son échec éventuel (`McpAppWidgetPage`, une région
+`role="status"`). Sinon le widget est abandonné comme avant, jamais tronqué.
+
+Le widget reçoit aussi le résultat complet de son outil, blocs et `_meta`
+(`tool_result_content`, `tool_result_meta`, bornés par
+`MCP_APP_RESULT_CONTENT_MAX_BYTES`), persistés avec lui : la carte d'AllTrails
+lit ses repères dans `_meta`.

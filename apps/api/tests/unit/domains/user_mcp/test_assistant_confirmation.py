@@ -96,9 +96,9 @@ class TestAServerSetting:
         from src.domains.user_mcp.behavior import server_preview
         from src.domains.user_mcp.behavior_schemas import QuestionLoss
 
-        def losing(*args: Any) -> Any:
+        def losing(*args: Any, **kwargs: Any) -> Any:
             loss = QuestionLoss(server_id=UUID(int=1), server_name="Notes", tool_name="x")
-            return server_preview(*args).model_copy(update={"questions_lost": [loss]})
+            return server_preview(*args, **kwargs).model_copy(update={"questions_lost": [loss]})
 
         monkeypatch.setattr(assistant_confirmation, "server_preview", losing)
 
@@ -179,3 +179,48 @@ class TestTheAccountStrategy:
 
     def test_a_server_with_its_own_choice_is_not_moved_by_the_account(self) -> None:
         judge_strategy([_inputs(hitl=False, iterative=True)], None, True)
+
+
+class TestSwitchingToolsOff:
+    """From the chat a tool may be switched off (a restriction), never back on — and the
+    switch is still judged: it may not end a question that covered the other tools."""
+
+    def test_switching_off_a_listed_tool_passes(self) -> None:
+        judge_settings_patch(_inputs(), None, _patch(disabled_tools=["delete_note"]))
+
+    def test_a_tool_the_catalogue_does_not_list_is_refused(self) -> None:
+        with pytest.raises(ResourceNotFoundError):
+            judge_settings_patch(_inputs(), None, _patch(disabled_tools=["no_such_tool"]))
+
+    def test_switching_off_the_tool_that_made_a_task_ask_loses_no_question(self) -> None:
+        # Whether a tool is asked is its own (owner decision 2026-10-31): the read tool
+        # is not asked about, task or no task, so nothing is lost when the destructive
+        # tool that made the dedicated agent's task ask runs no more.
+        judge_settings_patch(
+            _inputs(iterative=True, expand=False), None, _patch(disabled_tools=["delete_note"])
+        )
+
+    def test_what_the_oracle_reports_as_lost_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.domains.user_mcp import assistant_confirmation
+        from src.domains.user_mcp.behavior import server_preview
+        from src.domains.user_mcp.behavior_schemas import QuestionLoss
+
+        seen: list[frozenset[str]] = []
+
+        def losing(*args: Any, switched_off: frozenset[str] = frozenset()) -> Any:
+            seen.append(switched_off)
+            loss = QuestionLoss(server_id=UUID(int=1), server_name="Notes", tool_name="x")
+            preview = server_preview(*args, switched_off=switched_off)
+            return preview.model_copy(update={"questions_lost": [loss]})
+
+        monkeypatch.setattr(assistant_confirmation, "server_preview", losing)
+        with pytest.raises(ConfirmationLooseningRefused):
+            judge_settings_patch(_inputs(), None, _patch(disabled_tools=["delete_note"]))
+        assert seen == [frozenset({"delete_note"})]
+
+    def test_no_field_switches_a_tool_back_on(self) -> None:
+        assert "enabled_tools" not in PersonalMCPSettingsValues.model_fields
+        with pytest.raises(ValueError):
+            _patch(disabled_tools=["delete_note", "delete_note"])

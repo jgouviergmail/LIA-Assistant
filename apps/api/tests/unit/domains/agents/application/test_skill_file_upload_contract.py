@@ -103,7 +103,7 @@ def test_checkpoint_consent_and_editing_exclude_file_material(language):
     )
     assert "state_digest" not in rendered and "state_digest" not in prompt
     assert "a" * 64 not in rendered and "a" * 64 not in prompt
-    assert labels["application_skill_file_upload_note"]
+    assert labels["application_unavailable"] not in rendered
     assert changed_resources(draft) == ["skills"]
 
 

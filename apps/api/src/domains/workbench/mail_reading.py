@@ -104,7 +104,8 @@ async def read_message(user_id: UUID, message_id: str) -> MailMessage:
     async with open_tool_client(_TOOL, user_id) as opened:
         client: EmailClientProtocol = opened.client
         async with provider_call(_TOOL, "read", act=False):
-            raw = await client.get_message(message_id, use_cache=False)
+            # Fresh, and shared with the HTML and the ways out the screen asks with it (ADR-414).
+            raw = await client.get_message(message_id, use_cache=False, shared=True)
         provider = opened.connector_type
     return MailMessage(
         id=str(raw.get("id") or message_id),
@@ -123,12 +124,26 @@ async def read_message(user_id: UUID, message_id: str) -> MailMessage:
     )
 
 
-async def read_conversation(user_id: UUID, message_id: str) -> MailConversation:
-    """What was said around a message, as rows; nothing is marked read."""
+async def read_conversation(
+    user_id: UUID, message_id: str, *, thread_id: str | None = None
+) -> MailConversation:
+    """What was said around a message, as rows; nothing is marked read.
+
+    Args:
+        user_id: The account.
+        message_id: Any message of it.
+        thread_id: Its conversation, when the page knows it (its row does): the provider is
+            not asked the message to learn it (ADR-414).
+
+    Returns:
+        Its messages, oldest first, the newest kept and the cut said.
+    """
     async with open_tool_client(_TOOL, user_id) as opened:
         client: EmailClientProtocol = opened.client
         async with provider_call(_TOOL, "read_conversation", act=False):
-            raw = await client.get_conversation(message_id, listing_page_size())
+            raw = await client.get_conversation(
+                message_id, listing_page_size(), thread_id=thread_id
+            )
     return MailConversation(
         items=[_summary(hit, opened.connector_type) for hit in raw["messages"]],
         truncated=bool(raw["truncated"]),

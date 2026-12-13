@@ -22,10 +22,8 @@ from src.domains.agents.orchestration import parallel_executor as pe
 from src.domains.agents.orchestration.condition_evaluator import ReferenceResolver
 from src.domains.agents.orchestration.plan_schemas import ExecutionStep, StepType
 from src.domains.agents.registry import AgentRegistry, agent_registry
-from src.domains.agents.semantic.reference_bindings import (
-    preserve_reference_values,
-    selected_reference_sources,
-)
+from src.domains.agents.semantic.reference_bindings import preserve_reference_values
+from src.domains.agents.semantic.reference_sites import selected_reference_sources
 from src.domains.agents.sms.catalogue_manifests import SMS_TOOL_MANIFESTS
 from src.domains.agents.sms.projection import project_page
 from src.domains.agents.tools import sms_tools, tool_registry

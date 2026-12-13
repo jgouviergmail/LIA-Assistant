@@ -11,6 +11,7 @@ from src.core.recurrence.dictation import (
     DATE_PATTERN,
     NTH_WEEKDAY_PATTERN,
     REPEAT_VALUES,
+    parameters_from_recurrence,
     recurrence_from_parameters,
 )
 from src.core.recurrence.display import describe, describe_calendar, describe_until, join_clauses
@@ -60,6 +61,7 @@ __all__ = [
     "latest_occurrence",
     "next_occurrence",
     "occurrences",
+    "parameters_from_recurrence",
     "recurrence_from_parameters",
     "rearm_after",
     "series",

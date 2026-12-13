@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { z } from '@/lib/zod';
 import apiClient from '@/lib/api-client';
 import { getApiErrorDetail } from '@/lib/api-error';
+import { readAnswer } from '@/lib/server-answer';
 import { useAuth } from '@/hooks/useAuth';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { useApplicationResourceSync } from '@/hooks/useApplicationResourceSync';
@@ -23,10 +24,9 @@ const preferenceValues = z
   .strict();
 
 async function readSaved(connectorId: string): Promise<ConnectorPreferences> {
-  const response = await apiClient.get<{ preferences: unknown }>(
-    `/connectors/${connectorId}/preferences`
-  );
-  return preferenceValues.parse(response.preferences);
+  const endpoint = `/connectors/${connectorId}/preferences`;
+  const response = await apiClient.get<{ preferences: unknown }>(endpoint);
+  return readAnswer(preferenceValues, response.preferences, { method: 'GET', endpoint });
 }
 
 function canRead(

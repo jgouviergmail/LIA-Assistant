@@ -107,11 +107,6 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "synthesize_minutes",
         "'CONDENSED NOTES (from the transcript)' if condensed else 'TRANSCRIPT'",
     ): "the model's input header — a prompt",
-    (
-        "domains/interests/services/content_sources/content_generator.py",
-        "_apply_angle_to_topic",
-        "topic",
-    ): "the search the sources run (topic, then its diversity angle) — never shown",
     ("domains/agents/display/components/html_flatten.py", "html_to_text", "' : '"): (
         "html_to_text flattens a definition list exactly like the browser's projection "
         "(apps/web/src/lib/html-plain-text.ts) under one shared corpus: both sides change "

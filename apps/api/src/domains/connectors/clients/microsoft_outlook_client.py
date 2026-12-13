@@ -16,7 +16,7 @@ import asyncio
 import base64
 from collections import deque
 from collections.abc import Sequence
-from typing import Any, Final
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -30,6 +30,7 @@ from src.core.constants import (
 )
 from src.core.exceptions import ConnectorAPIError
 from src.core.field_names import FIELD_CACHED_AT, FIELD_SET_ASIDE_ON_PAGE
+from src.core.mail_vocabulary import SENT_LABEL, add_label
 from src.domains.connectors.clients.base_google_client import apply_max_items_limit
 from src.domains.connectors.clients.base_microsoft_client import BaseMicrosoftClient
 from src.domains.connectors.clients.email_attachments import (
@@ -43,35 +44,39 @@ from src.domains.connectors.clients.email_compose import forwarded_body, quoted_
 from src.domains.connectors.clients.mail_folders import (
     EXCLUDES_ITS_FOLDER,
     MailFolder,
+    MailFolderNotFoundError,
     find_mail_folder,
+    mail_folders_named,
 )
 from src.domains.connectors.clients.mail_inline_images import InlineBudget, content_id_of
 from src.domains.connectors.clients.mail_read_state import (
     unique_ids,
 )
 from src.domains.connectors.clients.mail_refs import MessageRefsPage
-from src.domains.connectors.clients.mail_unsubscribe import Unsubscribe, read_unsubscribe
 from src.domains.connectors.clients.normalizers.graph_mail_query import (
     GraphMailQuery,
     graph_mail_query,
+    well_known_folder,
 )
 from src.domains.connectors.clients.normalizers.microsoft_email_normalizer import (
-    GRAPH_ANSWERED_MARK_EXPAND,
     GRAPH_SYSTEM_FOLDERS,
     build_graph_recipients,
     graph_file_attachment,
     normalize_graph_folder,
     normalize_graph_message,
 )
+from src.domains.connectors.clients.outlook_cache_generation import OutlookCacheGenerationMixin
 from src.domains.connectors.clients.outlook_conversation_mixin import OutlookConversationMixin
 from src.domains.connectors.clients.outlook_drafts_mixin import OutlookDraftsMixin
 from src.domains.connectors.clients.outlook_mailbox_acts_mixin import OutlookMailboxActsMixin
 from src.domains.connectors.clients.outlook_mailbox_settings_mixin import (
     OutlookMailboxSettingsMixin,
 )
+from src.domains.connectors.clients.outlook_message_reads import OutlookMessageReadsMixin
 from src.domains.connectors.clients.path_segments import path_segment
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.schemas import ConnectorCredentials
+from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.email.outgoing import OutgoingAttachment
 
 logger = structlog.get_logger(__name__)
@@ -82,28 +87,21 @@ def _segment(graph_id: str) -> str:
     return path_segment(graph_id, connector_type=ConnectorType.MICROSOFT_OUTLOOK)
 
 
-#: Graph answers a body in the format this header asks for (a text body rendered as HTML).
-_PREFER_HTML_BODY: Final = {"Prefer": 'outlook.body-content-type="html"'}
-
 # Default fields to request from Microsoft Graph (performance optimization)
 #: What is read of an attachment to find a message's own images; ``contentId`` needs its cast.
 _INLINE_ATTACHMENT_FIELDS = "id,contentType,size,isInline,microsoft.graph.fileAttachment/contentId"
 
-#: A message whole, its files apart: they are a relationship, expanded or not.
-_MESSAGE_FIELDS = (
-    "id,conversationId,internetMessageId,subject,from,toRecipients,ccRecipients,bccRecipients,"
-    "replyTo,body,bodyPreview,receivedDateTime,isRead,isDraft,hasAttachments,"
-    "flag,importance,webLink,parentFolderId"
-)
-_MESSAGE_SELECT_FIELDS = f"{_MESSAGE_FIELDS},attachments"
 
-#: A listing's row: ``internetMessageId`` finds a message again once a move renamed it.
+#: A listing's row: ``internetMessageId`` finds a message again once a move renamed it;
+#: ``parentFolderId`` sets an excluded folder aside when every folder is read.
 _MESSAGE_LIST_SELECT_FIELDS = (
     "id,conversationId,internetMessageId,subject,from,toRecipients,ccRecipients,bodyPreview,"
-    "receivedDateTime,isRead,hasAttachments,flag,importance"
+    "receivedDateTime,isRead,hasAttachments,flag,importance,parentFolderId"
 )
 #: What a listing of ids reads: the id, and the scalars a page check may read — no word.
-_MESSAGE_REF_FIELDS = "id,receivedDateTime,isRead,hasAttachments,flag,importance"
+_MESSAGE_REF_FIELDS = "id,receivedDateTime,isRead,hasAttachments,flag,importance,parentFolderId"
+#: Every folder of the mailbox, Deleted Items included: Gmail's ``in:anywhere``.
+_WHOLE_MAILBOX = "/me/messages"
 
 # What a folder walk reads of each folder: its id, its name, whether it has children,
 # and what it leaves unread.
@@ -111,6 +109,8 @@ _FOLDER_WALK_FIELDS = "id,displayName,childFolderCount,unreadItemCount"
 
 
 class MicrosoftOutlookClient(
+    OutlookCacheGenerationMixin,
+    OutlookMessageReadsMixin,
     OutlookMailboxSettingsMixin,
     OutlookMailboxActsMixin,
     OutlookDraftsMixin,
@@ -144,6 +144,10 @@ class MicrosoftOutlookClient(
     ) -> None:
         """Initialize Microsoft Outlook client."""
         super().__init__(user_id, credentials, connector_service)
+
+    async def _mail_cache(self) -> Any:
+        """The message copies' cache client: the generation lives beside them (ADR-414)."""
+        return await get_redis_cache()
 
     # =========================================================================
     # SEARCH & RETRIEVAL
@@ -185,7 +189,8 @@ class MicrosoftOutlookClient(
         date. Folders are routed by endpoint (``/me/mailFolders/{id}/messages``):
         a well-known one by its Graph id, a folder of the person's own found
         among the mailbox's folders (``mail_folders``), never the inbox in its
-        place.
+        place. ``in:anywhere`` reads every folder (``/me/messages``), the
+        folders it excludes set aside on the page (:meth:`_scoped`).
 
         Args:
             query: Gmail-style query string (translated to KQL/OData). A
@@ -212,9 +217,10 @@ class MicrosoftOutlookClient(
                 a date operator whose value is not a date, or a query that
                 excludes the folder it reads.
             MailFolderLookupError: A folder the query names that no folder, or
-                several, of the mailbox answer to.
+                several, of the mailbox answer to; or a folder it excludes from
+                every folder that a listing cut short could not see.
         """
-        translated = graph_mail_query(query)
+        translated = await self._scoped(graph_mail_query(query))
         response = await self._listing(
             translated, apply_max_items_limit(max_results), page_token, _MESSAGE_LIST_SELECT_FIELDS
         )
@@ -247,7 +253,7 @@ class MicrosoftOutlookClient(
             ValueError: As :meth:`search_emails`.
             MailFolderLookupError: As :meth:`search_emails`.
         """
-        translated = graph_mail_query(query)
+        translated = await self._scoped(graph_mail_query(query))
         response = await self._listing(
             translated, min(max_results, MAIL_REFS_PAGE_MAX), page_token, _MESSAGE_REF_FIELDS
         )
@@ -278,15 +284,79 @@ class MicrosoftOutlookClient(
             return continued
 
         params: dict[str, Any] = {"$top": top, "$select": select, **translated.params}
-        folder = (
-            translated.folder
-            if translated.folder_name is None
-            else await self._folder_id(translated.folder_name)
-        )
-        endpoint = f"/me/mailFolders/{folder}/messages"
+        if translated.reads_whole_mailbox:
+            endpoint = _WHOLE_MAILBOX
+        else:
+            folder = (
+                translated.folder
+                if translated.folder_name is None
+                else await self._folder_id(translated.folder_name)
+            )
+            endpoint = f"/me/mailFolders/{folder}/messages"
         logger.debug("outlook_search_request", endpoint=endpoint, params=params)
         first: dict[str, Any] = await self._make_request("GET", endpoint, params)
         return first
+
+    async def _scoped(self, translated: GraphMailQuery) -> GraphMailQuery:
+        """The query, the folders it excludes set aside when it reads every folder.
+
+        ``/me/messages`` spans the whole mailbox, Deleted Items included, and the
+        request carries no folder condition (KQL documents none): a folder the query
+        excludes is found by its id — a well-known one by its role, a folder of the
+        person's own by its name, every folder of that name — and its messages are set
+        aside on each page (:meth:`GraphMailQuery.outside`). Reading one folder already
+        excludes the rest.
+
+        Raises:
+            MailFolderNotFoundError: As :meth:`_own_folder_ids`.
+        """
+        if not translated.reads_whole_mailbox or not translated.excluded_folders:
+            return translated
+        ids: set[str] = set()
+        own: list[str] = []
+        for name in translated.excluded_folders:
+            role = well_known_folder(name)
+            if role is None:
+                own.append(name)
+            elif found := await self._well_known_folder_id(role):
+                ids.add(found)
+        return translated.outside(ids | await self._own_folder_ids(own))
+
+    async def _own_folder_ids(self, names: Sequence[str]) -> set[str]:
+        """The ids of every folder of the person's own that ``names`` designate.
+
+        Raises:
+            MailFolderNotFoundError: A name a folder listing cut short could not see:
+                its folder may hold the very mail excluded, so the request is refused
+                rather than served.
+        """
+        if not names:
+            return set()
+        folders, complete = await self.list_folders()
+        ids: set[str] = set()
+        for name in names:
+            named = mail_folders_named(folders, name)
+            if not named and not complete:
+                raise MailFolderNotFoundError(
+                    name, [folder.path for folder in folders], complete=False
+                )
+            ids.update(folder.folder_id for folder in named)
+        return ids
+
+    async def _well_known_folder_id(self, name: str) -> str | None:
+        """The Graph id of a well-known folder; None when the mailbox never created it.
+
+        A folder the mailbox never created (no archive yet) answers 404; any other
+        failure stops the reading.
+        """
+        try:
+            folder = await self._make_request("GET", f"/me/mailFolders/{name}", {"$select": "id"})
+        except ConnectorAPIError as refused:
+            if refused.upstream_status_code == 404:
+                return None
+            raise
+        folder_id = folder.get("id")
+        return str(folder_id) if folder_id else None
 
     async def _folder_id(self, name: str) -> str:
         """The Graph id of the folder of the person's own a query names.
@@ -333,9 +403,16 @@ class MicrosoftOutlookClient(
     def _search_page(
         self, response: dict[str, Any], query: str, translated: GraphMailQuery
     ) -> dict[str, Any]:
-        """Shape one page of a Graph listing — first page and continuations alike."""
+        """Shape one page of a Graph listing — first page and continuations alike.
+
+        A page of the Sent folder says each of its messages was sent (ADR-412): Graph
+        lists no such word, and the folder vouches for it without a request.
+        """
         kept, set_aside = translated.screen(response.get("value", []))
         messages = [normalize_graph_message(msg) for msg in kept]
+        if translated.reads_sent_folder:
+            for message in messages:
+                add_label(message, SENT_LABEL)
 
         logger.info(
             "outlook_search_emails",
@@ -363,74 +440,6 @@ class MicrosoftOutlookClient(
             page[FIELD_SET_ASIDE_ON_PAGE] = set_aside
         return page
 
-    async def get_message(
-        self,
-        message_id: str,
-        format: str = "full",
-        fields: list[str] | None = None,
-        use_cache: bool = True,
-        *,
-        mailbox_mark: bool = False,
-    ) -> dict[str, Any]:
-        """
-        Get a specific email message by ID.
-
-        Args:
-            message_id: Microsoft Graph message ID.
-            format: Message format (unused, kept for interface compatibility).
-            fields: Field projection (unused, kept for interface compatibility).
-            use_cache: Whether to use cache (unused, kept for interface compatibility).
-            mailbox_mark: Read with it what the mailbox says it did last with the
-                message — « answered », and when (ADR-379). Graph promises ONE
-                relationship expandable per request, so this read leaves the files
-                out: the message's text is the ordinary read's, its attachment list
-                is empty.
-
-        Returns:
-            Dict in Gmail API message format.
-        """
-        params: dict[str, Any] = (
-            {"$select": _MESSAGE_FIELDS, "$expand": GRAPH_ANSWERED_MARK_EXPAND}
-            if mailbox_mark
-            else {
-                "$select": _MESSAGE_SELECT_FIELDS,
-                "$expand": "attachments($select=id,name,contentType,size)",
-            }
-        )
-
-        response = await self._make_request("GET", f"/me/messages/{_segment(message_id)}", params)
-
-        logger.info(
-            "outlook_get_message",
-            user_id=str(self.user_id),
-            message_id=message_id,
-        )
-
-        return {
-            **normalize_graph_message(response),
-            "from_cache": False,
-            FIELD_CACHED_AT: None,
-        }
-
-    async def get_message_html(self, message_id: str) -> str | None:
-        """The message's HTML body, for display only (ADR-369, D3; ADR-287).
-
-        Only the body is read, asked for as HTML: Graph renders a body stored as
-        text into HTML, so an Outlook message nearly always has one. A body
-        still answered as text, or an empty one, has none to show.
-        """
-        response = await self._make_request(
-            "GET",
-            f"/me/messages/{_segment(message_id)}",
-            {"$select": "body"},
-            extra_headers=_PREFER_HTML_BODY,
-        )
-        body = response.get("body") or {}
-        content = body.get("content")
-        if str(body.get("contentType") or "").lower() != "html" or not isinstance(content, str):
-            return None
-        return content or None
-
     async def read_inline_images(
         self, message_id: str, cids: set[str], budget: InlineBudget
     ) -> None:
@@ -457,21 +466,6 @@ class MicrosoftOutlookClient(
                 budget.admit(
                     str(cid), str(item.get("contentType") or ""), base64.b64decode(encoded)
                 )
-
-    async def read_unsubscribe(self, message_id: str) -> Unsubscribe | None:
-        """The ways out a message names, from its internet headers."""
-        response = await self._make_request(
-            "GET",
-            f"/me/messages/{_segment(message_id)}",
-            {"$select": "internetMessageHeaders"},
-        )
-        headers = {
-            str(header.get("name") or "").lower(): str(header.get("value") or "")
-            for header in response.get("internetMessageHeaders") or []
-        }
-        return read_unsubscribe(
-            headers.get("list-unsubscribe"), headers.get("list-unsubscribe-post")
-        )
 
     async def download_attachment(
         self,
@@ -847,21 +841,12 @@ class MicrosoftOutlookClient(
             Their Graph ids.
         """
 
-        async def read(name: str) -> str | None:
-            try:
-                folder = await self._make_request(
-                    "GET", f"/me/mailFolders/{name}", {"$select": "id"}
-                )
-            except ConnectorAPIError as refused:
-                if refused.upstream_status_code == 404:
-                    return None
-                raise
-            folder_id = folder.get("id")
-            return str(folder_id) if folder_id else None
-
         try:
             async with asyncio.TaskGroup() as group:
-                reads = [group.create_task(read(name)) for name in GRAPH_SYSTEM_FOLDERS]
+                reads = [
+                    group.create_task(self._well_known_folder_id(name))
+                    for name in GRAPH_SYSTEM_FOLDERS
+                ]
         except* Exception as failures:
             # Raised as ITSELF, the failure stays classifiable by its type.
             raise failures.exceptions[0] from None

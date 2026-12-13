@@ -167,6 +167,15 @@ product_web_vital_ratio = Histogram(
     buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1.0],
 )
 
+# No label on purpose: a labelled series is born WITH its first event, which
+# `increase()` then never counts (ADR-119), and the first refusal of an endpoint is
+# the one that matters. Which endpoint and which issue are on the log line.
+product_answer_refusals_total = Counter(
+    "product_answer_refusals_total",
+    "Answers a signed-in page refused after a successful request: its own schema did "
+    "not accept what the server sent (endpoint and issue code: `web_answer_refused` log line)",
+)
+
 product_metrics_last_refresh_timestamp_seconds = Gauge(
     "product_metrics_last_refresh_timestamp_seconds",
     "Unix timestamp of the last successful product aggregate refresh "

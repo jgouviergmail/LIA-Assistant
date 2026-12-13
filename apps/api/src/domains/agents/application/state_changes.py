@@ -14,6 +14,7 @@ from src.domains.agents.application.assistant_schemas import AssistantPreference
 from src.domains.agents.application.bookmark_delete_schemas import BookmarkDeleteField
 from src.domains.agents.application.bookmark_keep_schemas import BookmarkKeepField
 from src.domains.agents.application.channel_schemas import ChannelField
+from src.domains.agents.application.composio_action_schemas import ComposioField
 from src.domains.agents.application.connection_schemas import (
     ConnectorConnectionField,
     ConnectorConnectionUnlinkPatch,
@@ -60,6 +61,9 @@ from src.domains.agents.application.meeting_template_schemas import (
 from src.domains.agents.application.meeting_transcript_schemas import TranscriptActionField
 from src.domains.agents.application.memory_import_schemas import MemoryImportField
 from src.domains.agents.application.memory_pin_schemas import MemoryField
+from src.domains.agents.application.notification_preference_schemas import (
+    NotificationPreferenceField,
+)
 from src.domains.agents.application.notification_schemas import NotificationDeviceField
 from src.domains.agents.application.open_loop_fields import OpenLoopField
 from src.domains.agents.application.peer_block_schemas import PeerBlockField, PeerBlockPatch
@@ -152,6 +156,7 @@ class ApplicationStateChange(BaseModel):
         | SharedMCPPreferenceField
         | ConnectorConnectionField
         | NotificationDeviceField
+        | NotificationPreferenceField
         | LivePreferenceField
         | LiveConnectorSettingField
         | PhonePreferenceField
@@ -210,6 +215,7 @@ class ApplicationStateChange(BaseModel):
         | LibraryImportField
         | SkillUpdateField
         | PersonalMCPStateField
+        | ComposioField
         | PersonalMCPSettingsField
         | PersonalMCPDeleteField
         | PersonalMCPDescriptionField
@@ -249,6 +255,7 @@ class ApplicationStateChange(BaseModel):
         + len(SharedMCPPreferenceField)
         + len(ConnectorConnectionField)
         + len(NotificationDeviceField)
+        + len(NotificationPreferenceField)
         + len(LivePreferenceField)
         + len(LiveConnectorSettingField)
         + len(PhonePreferenceField)
@@ -307,6 +314,7 @@ class ApplicationStateChange(BaseModel):
         + len(LibraryImportField)
         + len(SkillUpdateField)
         + len(PersonalMCPStateField)
+        + len(ComposioField)
         + len(PersonalMCPSettingsField)
         + len(PersonalMCPDeleteField)
         + len(PersonalMCPDescriptionField)
@@ -414,6 +422,7 @@ def publish_preference_change(
                 *SharedMCPPreferenceField,
                 *ConnectorConnectionField,
                 *NotificationDeviceField,
+                *NotificationPreferenceField,
                 *LivePreferenceField,
                 *LiveConnectorSettingField,
                 *PhonePreferenceField,
@@ -460,6 +469,7 @@ def publish_preference_change(
                 *LibraryImportField,
                 *SkillUpdateField,
                 *PersonalMCPStateField,
+                *ComposioField,
                 *PersonalMCPSettingsField,
                 *PersonalMCPDeleteField,
                 *PersonalMCPDescriptionField,

@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Page figée</title></head>
+<body>
+<main><h1>Page figée</h1><button type="button">Valider</button></main>
+<script>
+  // Freezes the renderer's main thread once the page has loaded.
+  setTimeout(() => { for (;;) {} }, 300);
+</script>
+</body>
+</html>

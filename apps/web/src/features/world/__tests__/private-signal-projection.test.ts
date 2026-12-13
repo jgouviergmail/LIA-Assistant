@@ -3,9 +3,17 @@ import { WORLD } from '../definition';
 import { DeviceInbox } from '../device-inbox';
 import {
   projectPrivateSignals,
-  readResourceSignal,
+  resourcePageSchema,
+  resourceSignalOf,
   signalPresentation,
 } from '../private-signal-projection';
+import { peekAnswer } from '@/lib/server-answer';
+
+/** The signal a first page gives, as the world's read composes it through the door. */
+function readResourceSignal(payload: unknown, collection: 'tickets' | 'items') {
+  const read = peekAnswer(resourcePageSchema, payload);
+  return resourceSignalOf(read.read ? read.data : null, collection);
+}
 
 const owner = 'ef910df4-a74c-4007-a41c-88dc9a43655d';
 const messageId = '51bb9a96-5f4f-431e-9887-a5922ac6fa8a';

@@ -24,9 +24,9 @@ LIA feels over time, the other how THIS sentence was said.
 
 from src.domains.agents.expressivity.annotation import (
     ToneAnnotation,
-    parse_tone_annotation,
     pop_tone_annotation,
     store_tone_annotation,
+    tone_from_attributes,
 )
 from src.domains.agents.expressivity.vocabulary import (
     TONE_ACCENTS,
@@ -43,7 +43,7 @@ __all__ = [
     "normalize_accent",
     "normalize_intensity",
     "normalize_register",
-    "parse_tone_annotation",
     "pop_tone_annotation",
     "store_tone_annotation",
+    "tone_from_attributes",
 ]

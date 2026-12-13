@@ -47,6 +47,12 @@
       "goal": "Seguir cada tema en su propio historial con las preferencias y el aprendizaje de la cuenta.",
       "src": "7291719e0f81"
     },
+    "f.external_access": {
+      "name": "Acceso externo (API)",
+      "role": "Tus propios dispositivos hablan con LIA en texto plano con una clave personal: Siri y Atajos en el iPhone, una app de Android, un ESP32, un servidor. Un mensaje enviado así es un turno de conversación como cualquier otro, y una confirmación se da siempre en LIA. Solo se guarda la huella de una clave; una clave se revoca con un gesto y el interruptor del operador cierra la puerta sin borrar nada.",
+      "goal": "Llegar a LIA desde cualquier dispositivo, sin instalar ninguna app.",
+      "src": "834552de733c"
+    },
     "f.routing": {
       "name": "Comprensión de la petición",
       "role": "Comprende la petición, sus ámbitos y su idioma, y ordena las herramientas por relevancia; en modo automático elige entre Pipeline y ReAct según la petición y los motores disponibles.",
@@ -97,9 +103,9 @@
     },
     "f.memory": {
       "name": "Memoria a largo plazo",
-      "role": "Hechos, preferencias e instrucciones de trabajo aprendidos de tus conversaciones, visibles y editables con su historial. Las nuevas instrucciones duraderas se fijan por defecto; el mantenimiento automático las deja intactas. LIA también los busca expresamente cuando surge un tema por el camino.",
+      "role": "Hechos, preferencias e instrucciones de trabajo aprendidos de tus conversaciones, visibles y editables con su historial. Fijar decide cuánto dura un recuerdo: fijado, perdura, mientras el mantenimiento automático lo corrige, fusiona los duplicados y retira lo que deja de ser cierto; sin fijar, es pasajero: se borra cuando nada lo ha recordado durante los días que tú eliges, y puede restaurarse durante un tiempo. Tus instrucciones se leen en cada intercambio. LIA también busca expresamente en tus recuerdos cuando surge un tema por el camino. Lo que se dice en tus conversaciones se conserva aparte, con su fecha y su autor, durante los días que tú eliges, incluso después de un restablecimiento.",
       "goal": "No tener que repetir lo que LIA ya sabe de ti.",
-      "src": "c36f79b09890"
+      "src": "b7108de6967c"
     },
     "f.journals": {
       "name": "Diarios y retrato",
@@ -376,6 +382,12 @@
       "role": "LIA lee su propia telemetría, diagnostica sus incidentes con pruebas y sortea un fallo conocido en lugar de sufrirlo.",
       "goal": "Una asistente que sabe cuándo no está bien.",
       "src": "76dbe3c7e424"
+    },
+    "f.operations": {
+      "name": "Operaciones en el host",
+      "role": "Desde el chat, un administrador pide a LIA que inspeccione el servidor o que actúe en él: la CLI de Claude se ejecuta en el host, lo que solo lee arranca enseguida, toda acción espera la confirmación de sus comandos exactos, y la respuesta vuelve incluso cuando la acción reinició LIA.",
+      "goal": "Manejar tu servidor desde una conversación, sin perder nunca una respuesta.",
+      "src": "847d9cb9b4c4"
     },
     "f.product": {
       "name": "Producto y demostrador",

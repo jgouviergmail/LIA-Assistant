@@ -8,7 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.repository import BaseRepository
 from src.domains.interests.models import InterestNotification, UserInterest
 from src.domains.interests.schemas import InterestNotificationHistoryItem
-from src.domains.shared.display_queries import display_name_key, read_display_page
+from src.domains.shared.display_queries import (
+    display_fields,
+    display_name_key,
+    read_display_page,
+)
 from src.domains.shared.display_query import DisplayQuery
 
 
@@ -71,7 +75,7 @@ class InterestHistoryRepository(BaseRepository[InterestNotification]):
         return await read_display_page(
             self.db,
             statement.order_by(direction, InterestNotification.id.asc()),
-            decode=lambda row: InterestNotificationHistoryItem.model_validate(row._mapping),
+            decode=lambda row: InterestNotificationHistoryItem.model_validate(display_fields(row)),
             query=criteria.q,
             text_of=lambda row: (row.topic, row.content),
             limit=limit,

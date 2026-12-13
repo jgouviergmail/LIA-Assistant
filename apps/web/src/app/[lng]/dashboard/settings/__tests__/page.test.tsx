@@ -83,7 +83,9 @@ vi.mock('@/hooks/useDebugPanelEnabled', () => ({
 /** What this deployment mounts: no journals, unless a case says so. */
 const MOUNTED = { open_loops_enabled: true, habits_enabled: true, peers_enabled: true };
 const configState = vi.hoisted(() => ({ features: {} as Record<string, boolean> }));
-vi.mock('@/hooks/useAppConfig', () => ({
+// The module's other exports (its seed context) stay real: sections read them.
+vi.mock('@/hooks/useAppConfig', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/useAppConfig')>()),
   useAppConfig: () => ({ config: { features: configState.features } }),
 }));
 
@@ -107,6 +109,8 @@ describe('Settings page — master-detail shell', () => {
       if (endpoint === '/auth/me/voice-mode-preference') {
         return { stt_remote_available: true };
       }
+      // The MCP pane a return lands on stays loading: only its toast is under test.
+      if (endpoint.startsWith('/mcp/')) return new Promise<never>(() => {});
       throw new Error(`Unexpected settings request: ${endpoint}`);
     });
     window.history.replaceState({}, '', '/en/dashboard/settings');
@@ -265,6 +269,63 @@ describe('Settings page — master-detail shell', () => {
     renderPage();
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('settings.mcp.oauth_changed'));
     expect(window.location.search).not.toContain('mcp_oauth');
+  });
+
+  it('announces a connector just added, cleans its parameters and opens the connectors', async () => {
+    navState.params = new URLSearchParams(
+      'connector_added=true&connector_type=google_gmail&connector_id=c1'
+    );
+    window.history.replaceState({}, '', `/en/dashboard/settings?${navState.params}`);
+    renderPage();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('settings.connectors.connected_success')
+    );
+    expect(window.location.search).toBe('?section=connectors');
+  });
+
+  it.each([
+    ['invalid_state', 'settings.connectors.oauth_errors.invalid_state'],
+    ['something_else', 'settings.connectors.oauth_errors.default'],
+  ])('says an authorization error %s and cleans it, staying where it is', async (error, key) => {
+    navState.params = new URLSearchParams(`error=${error}`);
+    window.history.replaceState({}, '', `/en/dashboard/settings?${navState.params}`);
+    renderPage();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(key));
+    expect(window.location.search).toBe('');
+  });
+
+  it('says how a Composio return went and keeps the MCP pane it landed on', async () => {
+    navState.params = new URLSearchParams('section=mcp-servers&composio=connected&toolkit=gmail');
+    window.history.replaceState({}, '', `/en/dashboard/settings?${navState.params}`);
+    renderPage();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('settings.mcp.composio.return.connected')
+    );
+    expect(window.location.search).toBe('?section=mcp-servers');
+  });
+
+  it('says a failed MCP authorization as the MCP one, never as a connector error', async () => {
+    toast.error.mockClear();
+    // What the API sends when a personal MCP server's authorization fails.
+    navState.params = new URLSearchParams('mcp_oauth=error&error=oauth_failed');
+    window.history.replaceState({}, '', `/en/dashboard/settings?${navState.params}`);
+    renderPage();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('settings.mcp.oauth_error'));
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toBe('');
+  });
+
+  it('announces one return only: the first it recognises', async () => {
+    toast.error.mockClear();
+    navState.params = new URLSearchParams('connector_error=account_mismatch&mcp_oauth=changed');
+    window.history.replaceState({}, '', `/en/dashboard/settings?${navState.params}`);
+    renderPage();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'settings.connectors.bulk_reconnect.account_mismatch'
+      )
+    );
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it('explains a known-account mismatch and keeps the connector pane selected', async () => {

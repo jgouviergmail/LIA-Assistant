@@ -38,6 +38,8 @@ _EMAIL_FIELDS = (
     # The unified vocabulary's name (ADR-287); ``replyTo`` matched no provider,
     # so a reply-to differing from the sender never reached the judgment.
     "reply_to",
+    # Whether the person wrote it (ADR-412): a note mailed to oneself awaits no reply.
+    "mail_authorship",
 )
 _EVENT_FIELDS = (
     "summary",

@@ -121,17 +121,24 @@ def test_phase_change_cannot_reuse_inherited_debt() -> None:
     assert any(error.startswith("new:") for error in compare_debt(changed, old))
 
 
-def test_role_entity_predicates_cannot_hide_unknown_types() -> None:
-    output = OutputFieldSchema(
-        "id",
-        "string",
-        "Id",
-        semantic_type="Text",
-        semantic_role=SemanticFieldRole(
-            "identity", entity_predicates=(("Unregistered", "address"),)
-        ),
+def test_a_consumer_role_cannot_hide_an_unknown_accepted_type() -> None:
+    from src.domains.agents.registry.catalogue import ParameterSchema
+
+    manifest = replace(
+        _manifest(),
+        parameters=[
+            ParameterSchema(
+                "location",
+                "string",
+                False,
+                "Location",
+                semantic_type="locality",
+                semantic_role=SemanticFieldRole("location", ("Unregistered",)),
+            )
+        ],
     )
-    assert unknown_annotations(manifest_fields([_manifest(output)]), {"Text"})
+    errors = unknown_annotations(manifest_fields([manifest]), {"locality"})
+    assert any("Unregistered" in error for error in errors)
 
 
 def test_projection_does_not_inherit_manifest_annotation_without_explicit_binding() -> None:
@@ -146,16 +153,22 @@ def test_projection_does_not_inherit_manifest_annotation_without_explicit_bindin
     assert not rows[0].field.classified
 
 
-@pytest.mark.parametrize("pairs", ["Thing:address", [["Thing"]], [[3, "address"]]])
-def test_malformed_entity_predicate_pairs_fail(pairs: object) -> None:
+@pytest.mark.parametrize(
+    "role",
+    [
+        {"accepted_types": ["Thing"]},
+        {"role": "", "accepted_types": ["Thing"]},
+        {"role": "location", "accepted_types": "Thing"},
+        {"role": "location", "accepted_types": [3]},
+    ],
+)
+def test_malformed_roles_fail(role: object) -> None:
     from src.domains.agents.registry.semantic_field_inventory import SemanticField
     from src.domains.agents.registry.semantic_schema_inventory import schema_fields
 
-    fields = schema_fields(
-        {"type": "string", "x-semantic-role": {"entity_predicates": pairs}}, path="id"
-    )
+    fields = schema_fields({"type": "string", "x-semantic-role": role}, path="id")
     with pytest.raises(ValueError):
-        unknown_annotations([SemanticField("tool", "output", "public", fields[0])], {"Thing"})
+        unknown_annotations([SemanticField("tool", "input", "request", fields[0])], {"Thing"})
 
 
 def test_explicit_prefix_binding_checks_annotation_inside_union_branch() -> None:

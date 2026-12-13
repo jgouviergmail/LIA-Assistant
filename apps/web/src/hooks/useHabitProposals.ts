@@ -98,7 +98,12 @@ function proposalOf<K extends string, F extends z.ZodType>(kind: K, facts: F) {
   });
 }
 
-const habitProposalSchema = z.discriminatedUnion('kind', [
+/**
+ * A proposal as an answer's archived metadata or its `done` chunk carries it (ADR-375): read
+ * through the door (`useChatProposal`), so a proposal whose facts do not match its kind is said,
+ * and a card never renders from a guess.
+ */
+export const habitProposalSchema = z.discriminatedUnion('kind', [
   proposalOf('automate_need', automateNeedFactsSchema),
   proposalOf('shift_routine', shiftRoutineFactsSchema),
   proposalOf('fix_routine', fixRoutineFactsSchema),
@@ -115,16 +120,6 @@ export type ReviewNotificationsFacts = z.infer<typeof reviewNotificationsFactsSc
 export type ConnectSourceFacts = z.infer<typeof connectSourceFactsSchema>;
 export type HabitProposal = z.infer<typeof habitProposalSchema>;
 export type ProposalKind = HabitProposal['kind'];
-
-/**
- * A proposal read from a value nothing typed — an answer's archived metadata
- * or its `done` chunk (ADR-375). Anything else, or a proposal whose facts do
- * not match its kind, reads as no proposal: a card never renders from a guess.
- */
-export function habitProposalOf(value: unknown): HabitProposal | null {
-  const parsed = habitProposalSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
 
 export interface HabitProposalsPage {
   proposals: HabitProposal[];

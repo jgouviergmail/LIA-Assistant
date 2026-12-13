@@ -1,0 +1,16 @@
+# How the response model places and lays out the pictures and videos of the turn's results
+# (owner rules 2026-12-11 and 2026-12-12: the media are integrated in the answer, and the model
+# lays them out with as much autonomy as it can; the page honours its words, responsive). One
+# `key|line` per line, read by display/answer_media.py into the response prompt's <AnswerMedia>
+# section, emitted only when the turn's results carry media. The host replaces each marker with
+# the block it draws; an unknown ID shows nothing, an unknown layout word is ignored.
+marker_html|To place media, write <div class="lia-media" data-media="ID" data-layout="WORDS"></div> where they belong: inside the item they show (a list entry, a row of a lia-rows list, a step, a column of lia-columns), under a heading, or between paragraphs. Several IDs, separated by spaces, form one group.
+marker_markdown|To place media, write ![](media:ID "WORDS") where they belong: on a line of its own between paragraphs or under a heading, or at the start of the line of the list entry that presents their item (write the items that have media as a list, one entry per item). Several markers on one line form one group.
+layout|WORDS lay the block out, in any order, each optional. A size, {sizes}: the block's share of the width it stands in; a group on its own row gives that share to each of its media, so a larger size puts fewer on a row. {sides}: the block stands beside words, on that side: in a list entry beside the entry's words, wherever you write it in the entry; elsewhere beside the words that follow it. On a narrow screen it stays beside them as a thumbnail. {fits}: whole shows each picture entire at its own proportions; crop cuts them to one frame so a row or a list stays even; one medium is whole by default, a group cropped. {bare}: no caption under the media, when your words beside them already name them. Without a size a block is {default}. Every size follows the reader's screen: on a phone a block on its own row takes a larger share of the narrower width.
+advice|Lay the answer out as a page: a medium that shows one item goes with that item, often beside its words; a medium the answer is about may stand on its own row, large or full; thumbnails beside the entries of a list read well small, cropped and bare; a chart, a map or a document must be whole.
+limit|At most {limit} media appear in one answer; a marker past that limit shows nothing more.
+entry|{id}: {kind} — {caption} (item {item})
+picture|picture
+video|video, opened on its site by a click
+untitled|no caption
+unlisted|{count} more media of this turn are not listed and cannot be placed.

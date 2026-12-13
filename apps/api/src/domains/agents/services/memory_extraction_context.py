@@ -15,8 +15,10 @@ from src.core.constants import (
 from src.domains.agents.prompts import load_prompt
 from src.domains.agents.sms.message_policy import is_sms_source_message
 from src.domains.health_metrics.prompt_context import opted_in_health_context
+from src.domains.memories.protection import is_directive
 from src.domains.shared.extraction_targets import is_synthetic_message
 from src.infrastructure.llm.message_view import present_label, written_prefix
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
 
 if TYPE_CHECKING:
     from src.domains.memories.models import Memory
@@ -30,6 +32,7 @@ def render_extraction_prompt(
     health_context: str,
     zone: tzinfo,
     now: datetime | None = None,
+    identity: OwnerIdentity | None = None,
 ) -> str:
     """Fill the extraction prompt, with the bounds the parser will hold the model to.
 
@@ -40,11 +43,14 @@ def render_extraction_prompt(
         health_context: The opted-in health context, empty otherwise.
         zone: The person's display zone: the present is written in it (ADR-381).
         now: The present; the current instant by default.
+        identity: Who the person is (ADR-412): their own name, address or number is
+            never a third party's; None states nothing.
 
     Returns:
         The prompt, ready for the model.
     """
     return str(load_prompt("memory_extraction_prompt")).format(
+        owner_identity=owner_identity_block(identity) if identity else "",
         conversation=conversation,
         existing_memories=existing_memories,
         current_datetime=present_label(zone, now),
@@ -104,12 +110,13 @@ def format_existing_memories_with_ids(
     """Format existing memories for the extraction prompt with IDs.
 
     Shows memories with their UUIDs so the LLM can reference them
-    for update/delete actions. Pinned memories are tagged [PINNED] so the LLM
-    avoids emitting update/delete on user-locked entries (these would be
-    rejected downstream anyway; tagging saves output tokens and log noise).
+    for update/delete actions. A pin is not shown: it protects a memory from
+    forgetting only, and locks nothing the extraction may do (ADR-405). A directive
+    is its text: it is listed with no weighting (ADR-415).
 
     Args:
-        memories: List of (Memory, score) tuples from search_by_relevance.
+        memories: List of (Memory, score) tuples: what the search found, and the
+            standing directives.
 
     Returns:
         Formatted string for prompt injection.
@@ -121,11 +128,10 @@ def format_existing_memories_with_ids(
     for memory, _score in memories:
         content = memory.content or ""
         category = memory.category or "personal"
-        importance = memory.importance or 0.7
-        pinned_tag = " [PINNED]" if memory.pinned else ""
-        lines.append(
-            f"- [id={memory.id} | {category} | importance={importance:.1f}]{pinned_tag} {content}"
+        weighting = (
+            "" if is_directive(category) else f" | importance={memory.importance or 0.7:.1f}"
         )
+        lines.append(f"- [id={memory.id} | {category}{weighting}] {content}")
 
     return "\n".join(lines)
 

@@ -1,14 +1,21 @@
 """Assistant intent selects a target, never private endpoint/authentication values."""
 
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic.json_schema import JsonDict
 
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
 from src.domains.agents.application.personal_mcp_state_schemas import personal_mcp_state_target
 from src.infrastructure.mcp.known_servers import KNOWN_MCP_SERVER_KEYS, find_known_server
 from src.infrastructure.mcp.personal_state_contract import PersonalMCPStateSnapshot
+
+_KNOWN_SERVER_DISPOSITION: JsonDict = {
+    "category": "control",
+    "reason": "Selects one of LIA's published known-server templates to prefill the private form",
+}
 
 
 class PersonalMCPConfigurationInput(BaseModel):
@@ -22,8 +29,18 @@ class PersonalMCPConfigurationInput(BaseModel):
             "Key of one of LIA's known servers to ADD (omit server_id): the private "
             "form opens prefilled with its public name, address and authentication type"
         ),
+        # A selector of LIA's own published catalogue, not an entity of the person's data: the
+        # key list grows with the catalogue, so the field is classified, never frozen as debt.
         json_schema_extra={
-            "anyOf": [{"type": "string", "enum": list(KNOWN_MCP_SERVER_KEYS)}, {"type": "null"}]
+            "x-semantic-disposition": _KNOWN_SERVER_DISPOSITION,
+            "anyOf": [
+                {
+                    "type": "string",
+                    "enum": list(KNOWN_MCP_SERVER_KEYS),
+                    "x-semantic-disposition": _KNOWN_SERVER_DISPOSITION,
+                },
+                {"type": "null"},
+            ],
         },
     )
 
@@ -74,17 +91,35 @@ def configuration_before(
     return personal_mcp_state_target(selected.expected) if selected.expected else None
 
 
-def configuration_after(selected: PersonalMCPConfigurationObservation) -> dict[str, JsonValue]:
-    after: dict[str, JsonValue] = {
-        "server_id": str(selected.request.server_id) if selected.request.server_id else None,
-        "creating": selected.expected is None,
-        "requires_private_browser_form": True,
-    }
+class PersonalMCPConfigurationAfter(BaseModel):
+    """What a configuration's confirmation shows the browser: which server, never its secrets.
+
+    The page reads it with a strict object (`lib/application-personal-mcp-configuration.ts`),
+    held to this model by `test_web_strict_objects_guard.py` (ADR-411).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    server_id: UUID | None = Field(description="The server to change; null for a new one.")
+    creating: bool = Field(description="Whether the form adds a server rather than changing one.")
+    requires_private_browser_form: Literal[True] = Field(
+        default=True, description="Secrets are typed in the browser's private form, never here."
+    )
     # Present only when chosen: a plain creation keeps the shape every browser bundle
     # parses strictly.
-    if selected.request.known_server is not None:
-        after["known_server"] = selected.request.known_server
-    return after
+    known_server: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="The known server the form opens prefilled with, when one was chosen.",
+    )
+
+
+def configuration_after(selected: PersonalMCPConfigurationObservation) -> dict[str, JsonValue]:
+    return PersonalMCPConfigurationAfter(
+        server_id=selected.request.server_id,
+        creating=selected.expected is None,
+        known_server=selected.request.known_server,
+    ).model_dump(mode="json")
 
 
 def canonical_personal_mcp_configuration(draft: ApplicationActionDraftContent) -> bool:

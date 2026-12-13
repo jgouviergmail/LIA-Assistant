@@ -13,6 +13,11 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from src.core.constants import LIVE_TURN_MESSAGE_TYPE
 from src.domains.agents.services.orchestration.service import OrchestrationService
+from src.infrastructure.llm.message_view import (
+    MODEL_VIEW_KEY,
+    MODEL_VIEW_VERSION,
+    content_for_model,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -80,3 +85,34 @@ async def test_a_discussion_is_a_stable_assistant_opening_and_keeps_reply_extrac
         [opening, HumanMessage(content="Do not bring it up again.")], zone=UTC
     )
     assert "fictional appointment" in formatted and "Do not bring it up again" in formatted
+
+
+async def test_a_row_archived_with_a_model_view_is_read_by_the_model_through_it() -> None:
+    """An operations run's late answer (ADR-408): the person read it whole, the model its account."""
+    row = _row("assistant", "The whole report, as the person read it.", "proactive_devops_run")
+    row.message_metadata[MODEL_VIEW_KEY] = {
+        "version": MODEL_VIEW_VERSION,
+        "content": "Operations run ended: succeeded. A bounded account.",
+    }
+
+    (message,) = await _inject([row])
+
+    assert message.content == "The whole report, as the person read it."
+    assert content_for_model(message) == "Operations run ended: succeeded. A bounded account."
+    assert message.additional_kwargs["proactive_notification"] is True
+
+
+async def test_a_row_with_no_model_view_is_read_as_it_was_written() -> None:
+    (message,) = await _inject([_row("assistant", "a reminder", "proactive_reminder")])
+
+    assert MODEL_VIEW_KEY not in message.additional_kwargs
+    assert content_for_model(message) == "a reminder"
+
+
+async def test_a_view_that_is_no_view_is_not_carried() -> None:
+    row = _row("assistant", "a reminder", "proactive_reminder")
+    row.message_metadata[MODEL_VIEW_KEY] = "not a view"
+
+    (message,) = await _inject([row])
+
+    assert MODEL_VIEW_KEY not in message.additional_kwargs

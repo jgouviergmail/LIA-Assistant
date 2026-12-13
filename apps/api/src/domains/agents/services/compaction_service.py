@@ -53,6 +53,7 @@ from src.core.llm_config_helper import (
     run_bound_seconds,
 )
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+from src.domains.agents.context.runtime_context import runtime_owner_identity
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.services.token_counter_service import (
     TokenCounterService,
@@ -81,6 +82,7 @@ from src.infrastructure.observability.metrics_compaction import (
     compaction_tokens_saved,
     compaction_total_duration_seconds,
 )
+from src.infrastructure.owner_identity import owner_identity_block
 
 if TYPE_CHECKING:
     from src.domains.agents.models import MessagesState
@@ -589,6 +591,9 @@ class CompactionService:
             Exception: whatever the call raised once no relaunch is allowed.
         """
         system_prompt = load_prompt("compaction_prompt")
+        # Who wrote what keeps its side in the summary (ADR-412).
+        if told := owner_identity_block(runtime_owner_identity()):
+            system_prompt = f"{system_prompt}\n\n{told}"
 
         messages = [
             SystemMessage(content=system_prompt),

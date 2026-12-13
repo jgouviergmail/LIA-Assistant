@@ -1,9 +1,9 @@
-STEPS NOT RUN — THE PERSON'S DECISION THEY NEEDED DID NOT COME
+STEPS NOT RUN
 
-These steps of the plan waited for the person: an action to approve, or which of several items found to act on. That decision did not come, so the steps were never run:
+These steps of the plan were never run, each for the reason beside it. Most waited for the person — an action to approve, or which of several items found to act on — and the decision they needed did not come:
 {steps}
 
-"refused" means the person declined the action; "failed" means it was attempted after their approval and did not succeed; "waiting" means the person approved it but it still awaits a step of its own, so it has not happened yet; "not chosen" means several items matched and the person picked none of them — the lookup did run, so you may list what it found and ask which one they meant.
+"refused" means the person declined the action; "failed" means it was attempted after their approval and did not succeed; "waiting" means the person approved it but it still awaits a step of its own, so it has not happened yet; "not chosen" means several items matched and the person picked none of them — the lookup did run, so you may list what it found and ask which one they meant; "one per turn" means the step is, or needs, a web browsing task, while another browsing task of this turn asked the person about an action — only one such task runs per turn, whatever they answered, so this one was not started and they can ask for it in a new message.
 
 RULES:
 1. Tell the person plainly which of these things were NOT done, and why.

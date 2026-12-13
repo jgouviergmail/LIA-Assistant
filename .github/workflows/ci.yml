@@ -401,6 +401,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
 
+      # The real-browser suites (integration-marked, under tests/unit) drive the
+      # Chromium build the pinned Playwright ships, with its system libraries.
+      - name: Install the test Chromium
+        run: task setup:backend:browser
+
       # Two collections: tests/integration/, then the integration-marked tests
       # that physically live under tests/unit or tests/agents (F006) — this
       # services-equipped job is their only home. The task also runs the AC-001
@@ -660,6 +665,14 @@ jobs:
       # failure) and the Pester driver suite. No Docker, no network.
       - name: Deploy path tests
         run: task test:deploy
+
+      # The operations kit a deployment keeps up to date on its host (ADR-408):
+      # its installer and its SSH gate, proven in a throwaway Debian container
+      # with a real sshd and a stand-in CLI — what LIA's key can and cannot do,
+      # what an update changes, and that a run outlives the connection that
+      # asked for it. Needs Docker, which the runner has; no network but apt's.
+      - name: Operations kit installer (hermetic)
+        run: task test:ops-kit:install
 
       # Documentation drift (F024), runtime import cycles (F009, shrink-only)
       # and backend cyclomatic complexity (F011/F015, shrink-only). Baselines

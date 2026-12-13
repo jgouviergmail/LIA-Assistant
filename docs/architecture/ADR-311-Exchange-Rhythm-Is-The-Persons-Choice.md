@@ -118,6 +118,25 @@ default. Accounts created before keep what they had — NULL still follows the
 default — so no deployment changes at upgrade. It is a constant, not a setting
 (owner decision): the operator's default keeps its single meaning.
 
+## Amendment 2026-12-07 — frequent exchanges need a model that takes every tool ([ADR-404](ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md))
+
+`effective_exchange_rhythm` now withdraws « frequent » while the ReAct slot's model can take
+neither deferred tools nor the whole catalogue within the eager ceiling a turn applies (the
+operator's cap lowered to the model's) and its window
+(`core.tool_capacity.frequent_exchanges_supported`): the effective rhythm is occasional, the
+stored choice stays and comes back with a model that can, the API refuses to write
+« frequent », the profile publishes `frequent_exchanges_available` and the usage settings
+disable the option with the reason.
+
+## Amendment 2026-12-12 — deferral no longer depends on the rhythm ([ADR-404](ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md))
+
+A model that defers tool loading now declares every tool on every turn (ADR-404 amendment
+2026-12-12). The rhythm decides the rest, unchanged: frequent exchanges keep every tool (or
+deferred), the context after the question, the history by blocks and, for a turn a person waits
+for, the hour; occasional ones keep the context at the head and the sliding window, and, for a
+model that does not defer, the relevance selection. The occasional option's description and the
+FAQ say so in the six languages.
+
 ## References
 
 - `apps/api/src/core/exchange_rhythm.py` — the vocabulary and the one resolution

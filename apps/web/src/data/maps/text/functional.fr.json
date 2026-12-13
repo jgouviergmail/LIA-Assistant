@@ -43,6 +43,11 @@
       "role": "Tu parles à LIA dans Principale ou dans une annexe nommée, par écrit ou à la voix. Chaque discussion garde son historique, ses pièces jointes et son compteur de session. Les réponses arrivent en streaming avec des cartes visuelles et le coût par message. Les fiches interactives et les widgets conservent leur état lors des mises à jour en arrière-plan tant que leur contenu reste identique.",
       "goal": "Suivre chaque sujet dans son propre historique en retrouvant les préférences et les apprentissages du compte."
     },
+    "f.external_access": {
+      "name": "Accès externe (API)",
+      "role": "Tes propres appareils parlent à LIA en texte brut avec une clé personnelle : Siri et Raccourcis sur iPhone, une application Android, un ESP32, un serveur. Un message ainsi envoyé est un tour de conversation comme un autre, et une confirmation se donne toujours dans LIA. Seul le condensé d'une clé est gardé ; une clé se révoque d'un geste, et l'interrupteur de l'opérateur ferme la porte sans rien effacer.",
+      "goal": "Joindre LIA depuis n'importe quel appareil, sans application à installer."
+    },
     "f.routing": {
       "name": "Compréhension de la demande",
       "role": "Comprend la demande, ses domaines et sa langue, puis classe les outils par pertinence ; en mode automatique, choisit entre Pipeline et ReAct selon la demande et les moteurs disponibles.",
@@ -85,7 +90,7 @@
     },
     "f.memory": {
       "name": "Mémoire long terme",
-      "role": "Faits, préférences et consignes de travail retenus de tes conversations, visibles et modifiables avec leur historique. Les nouvelles consignes durables sont épinglées par défaut ; l’entretien automatique les laisse intactes. LIA les cherche aussi exprès quand un sujet surgit en chemin.",
+      "role": "Faits, préférences et consignes de travail retenus de tes conversations, visibles et modifiables avec leur historique. L’épingle dit la durée de vie d’un souvenir : épinglé, il dure, et l’entretien automatique le corrige, fusionne les doublons et retire ce qui n’est plus vrai ; non épinglé, c’est un fait ponctuel, qui s’efface quand rien ne l’a rappelé pendant le nombre de jours que tu choisis, et reste restaurable un temps. Tes consignes sont lues à chaque échange. LIA cherche aussi tes souvenirs exprès quand un sujet surgit en chemin. Ce qui se dit dans tes discussions est gardé à part, daté et avec son auteur, pendant le nombre de jours que tu choisis, même après une remise à zéro.",
       "goal": "Ne pas avoir à répéter ce que LIA sait déjà de toi."
     },
     "f.journals": {
@@ -312,6 +317,11 @@
       "name": "Auto-diagnostic",
       "role": "LIA lit sa propre télémétrie, diagnostique ses incidents preuves à l'appui et contourne une panne connue au lieu de la subir.",
       "goal": "Une assistante qui sait quand elle va mal."
+    },
+    "f.operations": {
+      "name": "Opérations sur l'hôte",
+      "role": "Depuis le chat, un administrateur demande à LIA d'inspecter le serveur ou d'y agir : le CLI Claude s'exécute sur l'hôte, ce qui ne fait que lire part aussitôt, toute action attend la confirmation de ses commandes exactes, et la réponse revient même quand l'action a redémarré LIA.",
+      "goal": "Piloter son serveur depuis une conversation, sans jamais perdre une réponse."
     },
     "f.product": {
       "name": "Produit et démonstrateur",

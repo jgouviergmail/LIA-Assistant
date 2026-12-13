@@ -38,7 +38,7 @@ vi.mock(
   async importOriginal => await importOriginal<typeof import('react-i18next')>()
 );
 import { SmsSettings } from '../SmsSettings';
-const preferences = { ingestion_enabled: true, assistant_enabled: false, push_enabled: true };
+const preferences = { ingestion_enabled: true, assistant_enabled: false };
 const settings = {
   preferences,
   usage: {
@@ -126,11 +126,10 @@ it.each(['en', 'fr'] as const)('shows statistics and folds the setup in %s', asy
       screen.getByText(title, { selector: 'summary span' }).closest('details')
     ).not.toHaveAttribute('open');
   }
-  // Folded, the page's own switches stand at its head: the push, then sending right under
-  // it (owner, 2026-11-19).
+  // Folded, the page's own switch stands at its head: sending (owner, 2026-11-19); how a
+  // received SMS is announced is a row of the notification grid (ADR-406).
   await waitFor(() =>
     expect(screen.getAllByRole('switch')).toEqual([
-      screen.getByRole('switch', { name: copy.sms.push }),
       screen.getByRole('switch', { name: copy.sms.sending.switch }),
     ])
   );
@@ -143,7 +142,7 @@ it.each(['en', 'fr'] as const)('shows statistics and folds the setup in %s', asy
   expect(screen.getByRole('switch', { name: copy.sms.assistant })).toBeVisible();
 });
 
-it.each(['ingestion_enabled', 'assistant_enabled', 'push_enabled'] as const)(
+it.each(['ingestion_enabled', 'assistant_enabled'] as const)(
   'saves %s directly without an approval dialog or unrelated preference writes',
   async field => {
     await open('fr');
@@ -152,7 +151,6 @@ it.each(['ingestion_enabled', 'assistant_enabled', 'push_enabled'] as const)(
     const labels = {
       ingestion_enabled: fr.sms.ingestion,
       assistant_enabled: fr.sms.assistant,
-      push_enabled: fr.sms.push,
     };
     const toggle = screen.getByRole('switch', { name: labels[field] });
     toggle.focus();
@@ -173,23 +171,20 @@ it.each(['ingestion_enabled', 'assistant_enabled', 'push_enabled'] as const)(
 );
 
 it.each(['en', 'fr'] as const)(
-  'puts the immediate push switch at the head of the page, unfolded, in %s',
+  'leads to the notification grid at the head of the page, unfolded, in %s',
   async language => {
     const copy = language === 'fr' ? fr : en;
     await open(language);
-    const push = await screen.findByRole('switch', { name: copy.sms.push });
-    // Like « enable proactive notifications »: never inside a fold, and
-    // above every block of the page.
-    expect(push.closest('details')).toBeNull();
-    expect(push).toHaveAccessibleDescription(copy.sms.push_hint);
+    // How a received SMS is announced (push, toast, banner) is the grid's (ADR-406): the
+    // page says where, never inside a fold and above every block of the page.
+    const link = await screen.findByRole('link', { name: copy.sms.notifications_link });
+    expect(link).toHaveAttribute('href', `/${language}/dashboard/settings?section=notifications`);
+    expect(link.closest('details')).toBeNull();
     const firstFold = document.querySelector('details');
     if (!firstFold) throw new Error('the page has no fold');
-    expect(push.compareDocumentPosition(firstFold) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+    expect(link.compareDocumentPosition(firstFold) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     );
-    // The assistant fold no longer repeats it.
-    const assistant = unfold(copy.sms.assistant);
-    expect(within(assistant).queryByRole('switch', { name: copy.sms.push })).toBeNull();
   }
 );
 
@@ -274,9 +269,7 @@ it.each(['en', 'fr'] as const)(
   async language => {
     const copy = language === 'fr' ? fr : en;
     await open(language);
-    expect(
-      await screen.findByText(fill(copy.sms.usage_other, { count: 2 }))
-    ).toBeVisible();
+    expect(await screen.findByText(fill(copy.sms.usage_other, { count: 2 }))).toBeVisible();
     expect(screen.getByText(fill(copy.sms.sent_count_other, { count: 4 }))).toBeVisible();
     expect(
       screen.getByText(

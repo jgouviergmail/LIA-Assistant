@@ -1,7 +1,14 @@
-"""Parse bounded RSS, Atom and JSON Feed evidence without Radio's editorial losses."""
+"""Parse bounded RSS, Atom and JSON Feed evidence without Radio's editorial losses.
+
+A feed's body never proves the article is whole: on 31 public feeds measured on 2026-12-13,
+most bodies were a teaser, a beginning or a picture's caption. An item with words is an
+excerpt; only the publisher's page establishes the whole article (`translation/body.py`).
+"""
 
 import io
 import json
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -24,6 +31,95 @@ from src.infrastructure.web_content.html import ImageCandidate, plain_text
 from src.infrastructure.web_content.metadata import json_array as sequence
 from src.infrastructure.web_content.metadata import json_object as mapping
 
+_MEDIA_RSS = "http://search.yahoo.com/mrss/"
+_ITEM_TAGS = ("item", "{http://purl.org/rss/1.0/}item", "{http://www.w3.org/2005/Atom}entry")
+#: The elements feedparser reads as an item's body (its ``content``).
+_BODY_TAGS = frozenset(
+    {
+        "{http://purl.org/rss/1.0/modules/content/}encoded",
+        "{http://www.w3.org/2005/Atom}content",
+        "{http://www.w3.org/1999/xhtml}body",
+        "body",
+        "fullitem",
+    }
+)
+#: The local names it reads as an item's lead (its ``summary``), whatever their namespace.
+_LEAD_NAMES = frozenset({"description", "summary", "abstract"})
+
+
+@dataclass(frozen=True, slots=True)
+class _DeclaredWords:
+    """What one item's own markup declares, in comparable form (`plain_text`).
+
+    feedparser reads a Media RSS description, a picture's caption, as a second description:
+    the item's body when a lead came first, its lead when none did. These sets let the
+    parser undo exactly that, and nothing a publisher wrote twice.
+    """
+
+    captions: frozenset[str]
+    leads: frozenset[str] = frozenset()
+    bodies: frozenset[str] = frozenset()
+
+    def promoted(self, words: str, own: frozenset[str]) -> bool:
+        """Whether words came from a caption and from none of the item's own elements."""
+        if not self.captions or not words:
+            return False
+        comparable = plain_text(words)
+        return comparable in self.captions and comparable not in own
+
+
+def _words(node: etree._Element) -> str:
+    return plain_text("".join(node.itertext()))
+
+
+def _declared_words(item: etree._Element) -> _DeclaredWords:
+    """Read only what a caption could be confused with, and only when the item has a caption."""
+    named = [
+        (node, etree.QName(node)) for node in item.iterdescendants() if isinstance(node.tag, str)
+    ]
+    captions = frozenset(
+        _words(node)
+        for node, name in named
+        if name.namespace == _MEDIA_RSS and name.localname == "description"
+    )
+    if not captions:
+        return _DeclaredWords(captions)
+    own = [(node, name) for node, name in named if name.namespace != _MEDIA_RSS]
+    return _DeclaredWords(
+        captions,
+        leads=frozenset(_words(node) for node, name in own if name.localname in _LEAD_NAMES),
+        bodies=frozenset(_words(node) for node, _ in own if node.tag in _BODY_TAGS),
+    )
+
+
+#: What an entry the parser cannot pair declares: no caption, so feedparser's reading stands.
+_UNPAIRED = _DeclaredWords(frozenset())
+
+
+def _items_words(root: etree._Element, entries: Sequence[object]) -> list[_DeclaredWords]:
+    """Each entry's own markup, paired in document order; no caption when the pairing is unsure.
+
+    An entry the parser cannot pair keeps feedparser's reading unchanged: words are never
+    dropped on a guess.
+    """
+    declared = [_declared_words(item) for item in root.iter(*_ITEM_TAGS)]
+    if len(declared) != len(entries):
+        return [_UNPAIRED] * len(entries)
+    return declared
+
+
+def _item_words(entry: dict[str, object], declared: _DeclaredWords) -> tuple[str, str]:
+    """An item's lead and body, never a picture's caption feedparser promoted into either."""
+    contents = [mapping(part) for part in sequence(entry.get("content"))]
+    body = "\n".join(
+        plain_text(text_value(part.get("value")) or "", markup=part.get("type") != "text/plain")
+        for part in contents
+        if not declared.promoted(text_value(part.get("value")) or "", declared.bodies)
+    )
+    lead = text_value(entry.get("summary")) or ""
+    summary = "" if declared.promoted(lead, declared.leads) else _xml_words(entry, "summary")
+    return summary, body
+
 
 def build_item(
     *,
@@ -35,11 +131,17 @@ def build_item(
     language: str | None,
     published: str | None = None,
     modified: str | None = None,
-    full_content: bool = False,
+    declares_body: bool = False,
     authors: tuple[str, ...] = (),
     images: tuple[ImageCandidate, ...] = (),
 ) -> ParsedItem:
-    """One representation fingerprint, independent of fetch time and reader preferences."""
+    """One representation fingerprint, independent of fetch time and reader preferences.
+
+    Its ``coverage`` input says whether the item carries a body, as it did when News shipped,
+    so the completeness rule (every feed body is an excerpt) moves no fingerprint: a new one is
+    a new revision, judged and prepared again for every reader. Words read differently (a
+    caption no longer taken for the article) do make one, once per listed item.
+    """
     digest = content_digest(
         {
             "title": title,
@@ -49,7 +151,7 @@ def build_item(
             "language": language,
             "published": published,
             "modified": modified,
-            "coverage": "full" if full_content else "excerpt",
+            "coverage": "full" if declares_body else "excerpt",
             "authors": authors,
             "images": tuple(image.url for image in images),
         }
@@ -67,9 +169,7 @@ def build_item(
         published_raw=published,
         modified_raw=modified,
         content_kind=(
-            NewsContentKind.FULL
-            if full_content
-            else (NewsContentKind.EXCERPT if summary or content else NewsContentKind.UNAVAILABLE)
+            NewsContentKind.EXCERPT if summary or content else NewsContentKind.UNAVAILABLE
         ),
         authors=authors,
         images=images,
@@ -95,7 +195,7 @@ def _json_item(
         language=source_language(entry.get("language")) or language,
         published=text_value(entry.get("date_published")),
         modified=text_value(entry.get("date_modified")),
-        full_content=bool(content),
+        declares_body=bool(content),
         authors=_feed_authors(entry, authors),
         images=feed_images(entry, base),
     )
@@ -135,31 +235,40 @@ def _json_feed(content: bytes, source_url: str) -> ParsedFeed:
     )
 
 
-def _xml_kind(content: bytes) -> tuple[SourceKind | None, ParseRefusal | None]:
+def _xml_tree(
+    content: bytes,
+) -> tuple[SourceKind | None, ParseRefusal | None, etree._Element | None]:
+    """The feed's kind and its bounded, entity-free tree, or the reason it is refused."""
     parser = etree.XMLParser(
         resolve_entities=False, load_dtd=False, no_network=True, huge_tree=False
     )
     try:
         root = etree.fromstring(content, parser=parser)
     except etree.XMLSyntaxError, ValueError:
-        return None, "invalid_feed"
+        return None, "invalid_feed", None
     if root.getroottree().docinfo.doctype:
-        return None, "unsafe_xml"
+        return None, "unsafe_xml", None
     if sum(1 for _ in root.iter()) > NEWS_PARSE_MAX_NODES_DEFAULT:
-        return None, "too_complex"
+        return None, "too_complex", None
     if root.tag == "rss" and root.find("channel") is not None:
-        return SourceKind.RSS, None
+        return SourceKind.RSS, None, root
     if root.tag == "{http://www.w3.org/2005/Atom}feed":
-        return SourceKind.ATOM, None
+        return SourceKind.ATOM, None, root
     if root.tag == "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}RDF":
-        return SourceKind.RSS, None
-    return None, "invalid_feed"
+        return SourceKind.RSS, None, root
+    return None, "invalid_feed", None
 
 
 def _xml_words(entry: dict[str, object], key: str) -> str:
+    """Visible words of a field, read as markup unless its own detail says plain text.
+
+    feedparser files a later description's detail (a picture's caption) over the lead's: a
+    detail speaks for the field only when its value is the field's.
+    """
     text = text_value(entry.get(key)) or ""
     detail = mapping(entry.get(f"{key}_detail"))
-    return plain_text(text, markup=detail.get("type") != "text/plain")
+    plain = detail.get("type") == "text/plain" and text_value(detail.get("value")) == text
+    return plain_text(text, markup=not plain)
 
 
 def _feed_authors(entry: dict[str, object], inherited: tuple[str, ...] = ()) -> tuple[str, ...]:
@@ -172,13 +281,13 @@ def _feed_authors(entry: dict[str, object], inherited: tuple[str, ...] = ()) -> 
 
 
 def _xml_item(
-    entry: dict[str, object], source_url: str, language: str | None, authors: tuple[str, ...]
+    entry: dict[str, object],
+    source_url: str,
+    language: str | None,
+    authors: tuple[str, ...],
+    declared: _DeclaredWords,
 ) -> ParsedItem:
-    contents = [mapping(part) for part in sequence(entry.get("content"))]
-    body = "\n".join(
-        plain_text(text_value(part.get("value")) or "", markup=part.get("type") != "text/plain")
-        for part in contents
-    )
+    summary, body = _item_words(entry, declared)
     item_language = source_language(entry.get("language"))
     if item_language is None:
         item_language = source_language(mapping(entry.get("title_detail")).get("language"))
@@ -195,12 +304,12 @@ def _xml_item(
         identity=text_value(entry.get("id")) or text_value(entry.get("guid")),
         title=_xml_words(entry, "title") or None,
         url=canonical_url(link, source_url),
-        summary=_xml_words(entry, "summary"),
+        summary=summary,
         content=body,
         language=item_language or language,
         published=text_value(entry.get("published")),
         modified=text_value(entry.get("updated")),
-        full_content=bool(body),
+        declares_body=bool(body),
         authors=_feed_authors(entry, authors),
         images=feed_images(entry, source_url),
     )
@@ -229,16 +338,17 @@ def parse_public_feed(content: bytes, *, source_url: str, fetched_at: datetime) 
             return _json_feed(content, source_url)
         except UnicodeError:
             return ParsedFeed(False, reason="invalid_feed")
-    kind, reason = _xml_kind(content)
-    if kind is None:
+    kind, reason, root = _xml_tree(content)
+    if kind is None or root is None:
         return ParsedFeed(False, reason=reason)
     # A byte buffer, never feedparser's filename/URL input form.
     parsed = mapping(feedparser.parse(io.BytesIO(content)))
     feed = mapping(parsed.get("feed"))
     language = source_language(feed.get("language"))
     authors = _feed_authors(feed)
+    entries = sequence(parsed.get("entries"))
     items = tuple(
-        _xml_item(mapping(entry), source_url, language, authors)
-        for entry in sequence(parsed.get("entries"))
+        _xml_item(mapping(entry), source_url, language, authors, declared)
+        for entry, declared in zip(entries, _items_words(root, entries), strict=True)
     )
     return ParsedFeed(True, kind, _xml_words(feed, "title") or None, language, items)

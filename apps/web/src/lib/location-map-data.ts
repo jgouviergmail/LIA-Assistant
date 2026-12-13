@@ -1,7 +1,11 @@
 import { z } from '@/lib/zod';
 import type { PlacePositionData } from './place-position-data';
 
-const locationMap = z
+/**
+ * An archived point cannot supply executable URLs, credentials or extra fields: the card's
+ * `data-location-map` attribute, read through the door (`jsonText`, `useAnswerPart`).
+ */
+export const locationMapSchema = z
   .object({
     version: z.literal(1),
     label: z.string().min(1).max(200),
@@ -15,18 +19,10 @@ const locationMap = z
   })
   .strict();
 
-export type LocationMapData = z.infer<typeof locationMap>;
+export type LocationMapData = z.infer<typeof locationMapSchema>;
 
-/** An archived point cannot supply executable URLs, credentials or extra fields. */
-export function parseLocationMap(wire: unknown): LocationMapData | null {
-  if (typeof wire !== 'string' || wire.length > 16384) return null;
-  try {
-    const result = locationMap.safeParse(JSON.parse(wire));
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
-}
+/** The longest attribute a location card is read from. */
+export const LOCATION_MAP_MAX_CHARS = 16_384;
 
 /** Adapt one address to the shared map's presentation contract, not the registry. */
 export function locationMapPresentation(data: LocationMapData): PlacePositionData {

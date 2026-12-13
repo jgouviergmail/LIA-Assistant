@@ -22,7 +22,7 @@ from src.domains.connectors.clients.email_attachments import EmailAttachmentCont
 from src.domains.connectors.clients.event_bounds import BoundsChange, EventBounds
 from src.domains.connectors.clients.mail_conversation import Conversation
 from src.domains.connectors.clients.mail_inline_images import InlineBudget
-from src.domains.connectors.clients.mail_moves import MailPlace, UnreadCounts
+from src.domains.connectors.clients.mail_moves import MailPlace, UnreadCounts, UnreadScope
 from src.domains.connectors.clients.mail_refs import MessageRefsPage
 from src.domains.connectors.clients.mail_unsubscribe import Unsubscribe
 from src.domains.connectors.clients.normalizers.contact_values import TypedAddress, TypedValue
@@ -84,6 +84,9 @@ class EmailClientProtocol(OutgoingCeiling, Protocol):
         # (ADR-379): on Graph the one expansion of the request, so the files are left
         # out; already in every IMAP read; nothing on Gmail, which keeps no such mark.
         mailbox_mark: bool = False,
+        # One of the routes a screen asks at once (the message, its HTML, its ways out): the
+        # readers that meet share one provider read (ADR-414); IMAP reads in one session.
+        shared: bool = False,
     ) -> dict: ...
 
     async def send_email(
@@ -161,8 +164,14 @@ class EmailClientProtocol(OutgoingCeiling, Protocol):
         """The place a person's name for a folder is (Gmail keeps labels by id)."""
         ...
 
-    async def unread_counts(self, folders_max: int) -> UnreadCounts:
-        """What the inbox, the spam and the person's folders leave unread (ADR-369, lot 4)."""
+    async def unread_counts(
+        self, folders_max: int, only: UnreadScope | None = None
+    ) -> UnreadCounts:
+        """What the inbox, the spam and the person's folders leave unread (ADR-369, lot 4).
+
+        ``only`` names the figures a read after an act wants — what the act may have
+        changed —, and nothing else is read (ADR-369 amendment 2026-12-09).
+        """
         ...
 
     async def get_own_address(self) -> str | None:
@@ -182,8 +191,11 @@ class EmailClientProtocol(OutgoingCeiling, Protocol):
         max_bytes: int | None = None,
     ) -> EmailAttachmentContent: ...
 
-    async def get_conversation(self, message_id: str, max_messages: int) -> dict:
-        """The conversation a message belongs to, headers alone (``mail_conversation``)."""
+    async def get_conversation(
+        self, message_id: str, max_messages: int, *, thread_id: str | None = None
+    ) -> dict:
+        """The conversation a message belongs to, headers alone (``mail_conversation``);
+        ``thread_id``, when the caller knows it, spares the read of the message (ADR-414)."""
         ...
 
     async def conversations_of(

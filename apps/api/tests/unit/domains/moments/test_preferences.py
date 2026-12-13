@@ -96,4 +96,9 @@ class TestDependenciesArePublished:
         assert unmet_kind_dependencies(available=frozenset({"calendar"})) == {}
 
     def test_a_kind_with_no_calendar_says_what_it_waits_for(self) -> None:
-        assert unmet_kind_dependencies(available=frozenset()) == {FOLLOWUP: ("calendar",)}
+        """Every kind reads the calendar: with none, each says it waits for one."""
+        assert unmet_kind_dependencies(available=frozenset()) == {
+            FOLLOWUP: ("calendar",),
+            "invitation_pending": ("calendar",),
+            "absence_return": ("calendar",),
+        }

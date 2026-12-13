@@ -75,10 +75,11 @@ def test_updater_refuses_new_debt_without_modifying_file(
     assert baseline.read_bytes() == before
 
 
-@pytest.mark.parametrize("predicate", ["not_a_property", "birthday"])
-def test_audit_refuses_a_known_entity_with_an_absent_or_incompatible_property(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, predicate: str
+@pytest.mark.parametrize("accepted", ["devops_session_id", "not_a_type"])
+def test_audit_refuses_a_role_accepting_what_no_card_entity_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, accepted: str
 ) -> None:
+    """A known type no card entity reaches would refuse every chained source."""
     manifest = _manifest({"type": "string"})
     manifest.parameters[0] = ParameterSchema(
         "query",
@@ -86,18 +87,13 @@ def test_audit_refuses_a_known_entity_with_an_absent_or_incompatible_property(
         True,
         "Address",
         semantic_type="physical_address",
-        semantic_role=SemanticFieldRole(
-            "location",
-            entity_types=("Contact",),
-            predicates=(predicate,),
-            entity_predicates=(("Contact", predicate),),
-        ),
+        semantic_role=SemanticFieldRole("location", (accepted,)),
     )
     audit = _audit_module()
     monkeypatch.setattr(audit, "contract_inventory", lambda: (manifest_fields([manifest]), ()))
     baseline = tmp_path / "debt.json"
     baseline.write_text(json.dumps({"version": 1, "fields": {}}), encoding="utf-8")
-    assert audit.check_contracts(baseline)["errors"], "Known types do not prove a valid relation"
+    assert audit.check_contracts(baseline)["errors"], "Known types do not prove a held relation"
 
 
 @pytest.mark.parametrize("maximum", [3, 20])

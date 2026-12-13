@@ -375,6 +375,41 @@ réinjecté par une feuille de style, fait échouer les trois tests, le troisiè
 880 px (une ligne contre deux), le symptôme du constat. Preuve sous Chromium seulement ;
 Firefox n'implémente pas `text-wrap-style: pretty` et garde alors le mot seul.
 
+## Amendement 2026-12-13 — un élément aux pistes nommées écrit ses mots dans ses parties
+
+Production, routine de 06:30 : une liste `lia-rows` dont chaque rangée portait son titre, un
+`<br>`, puis son détail en texte nu et en liens. Mesuré avec la vraie feuille (1 069 règles,
+bulle de 760 et 340 px) : la piste du titre à 0 px, la rangée à 1 103 px, rognée par le bord
+de la liste. Même famille, mesurée aussi : deux `<strong>` ou deux `lia-rows__meta` superposés,
+un `<p>` de rangée réduit à 369 px au bureau et 0 px au téléphone, une frise sans `<time>` dont
+la colonne des heures prenait 496 px, une entrée écrite en ligne éclatée en morceaux. La règle
+« le contenu en ligne n'est jamais refusé » était fausse pour ces deux composants : leurs
+éléments sont des grilles qui placent leurs parties par nom, et une feuille ne cible pas un
+nœud texte, qui devient un élément de grille anonyme posé dans la première piste libre.
+
+Décision : la page honore le vocabulaire sans rien choisir à la place du modèle.
+
+- Le vocabulaire déclare, pour chaque composant aux pistes nommées, où un élément écrit une
+  suite de mots placée hors de ses parties (`ItemRuns`) : dans une rangée, sa ligne de texte
+  `lia-rows__text` (nouvelle partie, enseignée par la directive) tant qu'elle n'a pas de titre,
+  puis sa ligne de détail ; dans une frise, un `<p>`.
+- Le normaliseur, unique pour le flux et l'archive, y écrit chaque suite à son premier
+  caractère visible (la décision ne dépend pas du découpage des jetons), renomme en partie un
+  `<p>` de rangée (ses attributs gardés), retire un `<br>` posé directement dans l'élément (les
+  pistes séparent déjà ses parties) et referme la suite devant une partie, un bloc ou la fin de
+  l'élément. Une emphase dans la suite y reste. Aucune balise que le modèle écrit ne referme
+  une suite ouverte par le normaliseur.
+- La feuille dessine `lia-rows__text` sur la piste du titre et empile sous la première une
+  seconde ligne de même nature, au lieu de la poser dessus.
+
+Ce que l'amendement ne fait pas : les réponses déjà archivées ne sont pas réécrites ; le
+message de la routine du 13 décembre reste tel quel dans l'historique.
+
+Tests : `test_response_structure.py` (chaque forme mesurée, et les propriétés existantes :
+découpage, coût linéaire, mots inchangés, réparation idempotente),
+`test_html_directive_css_sync.py`, et `e2e/smoke/chat-html-page-craft.spec.ts` (aucune partie
+de largeur nulle, aucun chevauchement, aucun débordement à 1280, 390 et 320 px).
+
 ## Alternatives considérées
 
 - **Composants React interceptés** (tabs, accordéons animés — pattern

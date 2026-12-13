@@ -1,4 +1,13 @@
-/** Closed display-only data, bounded again when reading old/untrusted archives. */
+/**
+ * Closed display-only data, bounded again when reading old/untrusted archives.
+ *
+ * A route card's `data-route-map` attribute is the server's `RouteMapV1`
+ * (`domains/agents/display/components/route_map.py`), read through the door (`jsonText`,
+ * `useAnswerPart`) and held to that model by `test_web_strict_objects_guard.py` (ADR-411).
+ * The structure is refused whole and said; a measure the page cannot read is unknown.
+ */
+import { z } from '@/lib/zod';
+
 export interface MapPoint {
   lat: number;
   lng: number;
@@ -14,13 +23,19 @@ export interface RouteMapData {
   routes: MapRoute[];
   omitted_count: number;
 }
-function object(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-function measurement(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-function decode(value: unknown): MapPoint[] | null {
+
+/** The longest attribute a route card's map is read from. */
+export const ROUTE_MAP_MAX_CHARS = 810_000;
+/** The most points the routes of one map draw together. */
+export const MAX_ROUTE_POINTS = 25_000;
+
+/**
+ * A route's line, from the encoded polyline format, bounded on the earth.
+ *
+ * @param value - The encoded line.
+ * @returns At least two points, or null for a line the map cannot draw.
+ */
+export function decodePolyline(value: unknown): MapPoint[] | null {
   if (
     typeof value !== 'string' ||
     value.length > 100_000 ||
@@ -49,59 +64,59 @@ function decode(value: unknown): MapPoint[] | null {
       Math.abs(lat) > 9_000_000 ||
       Math.abs(lng) > 18_000_000 ||
       index > value.length ||
-      points.length >= 25_000
+      points.length >= MAX_ROUTE_POINTS
     )
       return null;
     points.push({ lat: lat / 100_000, lng: lng / 100_000 });
   }
   return points.length >= 2 ? points : null;
 }
-export function parseRouteMap(wire: unknown): RouteMapData | null {
-  if (typeof wire !== 'string' || wire.length > 810_000) return null;
-  let source: unknown;
-  try {
-    source = JSON.parse(wire);
-  } catch {
-    return null;
-  }
-  if (!object(source) || source.version !== 1 || !validFamily(source.routes)) return null;
-  const routes = parseRoutes(source.routes);
-  if (!routes) return null;
-  const omitted = measurement(source.omitted_count);
-  if (
-    typeof source.primary_id !== 'string' ||
-    !routes.some(route => route.id === source.primary_id) ||
-    omitted === null ||
-    omitted > 8
-  )
-    return null;
-  return { primary_id: source.primary_id, routes, omitted_count: omitted };
+
+/** A measure the provider gave: a safe non-negative integer, else unknown, never coerced. */
+function measureOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
-function validFamily(value: unknown): value is unknown[] {
-  return Array.isArray(value) && value.length >= 1 && value.length <= 8;
-}
-function parseRoute(route: unknown): MapRoute | null {
-  if (!object(route) || typeof route.id !== 'string' || !/^route-[0-7]$/.test(route.id))
-    return null;
-  const path = decode(route.polyline);
-  return path
-    ? {
+
+const routeSchema = z
+  .object({
+    id: z.string().regex(/^route-[0-7]$/),
+    polyline: z.string(),
+    // Secondary: a measure absent or unreadable is unknown, and the route is still drawn
+    // (`measureOf`, in the map's transform below).
+    distance_meters: z.unknown().optional(),
+    duration_seconds: z.unknown().optional(),
+  })
+  .strict();
+
+/** The `data-route-map` attribute, as the map draws it. */
+export const routeMapSchema = z
+  .object({
+    version: z.literal(1),
+    primary_id: z.string(),
+    routes: z.array(routeSchema).min(1).max(8),
+    omitted_count: z.number().int().nonnegative().max(8),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const ids = value.routes.map(route => route.id);
+    if (new Set(ids).size !== ids.length || !ids.includes(value.primary_id))
+      context.addIssue({ code: 'custom', message: 'Each route once, the first one drawn' });
+  })
+  .transform((value, context): RouteMapData => {
+    const routes: MapRoute[] = [];
+    let points = 0;
+    for (const route of value.routes) {
+      const path = decodePolyline(route.polyline);
+      if (!path || (points += path.length) > MAX_ROUTE_POINTS) {
+        context.addIssue({ code: 'custom', message: 'A line the map cannot draw' });
+        return z.NEVER;
+      }
+      routes.push({
         id: route.id,
         path,
-        distance_meters: measurement(route.distance_meters),
-        duration_seconds: measurement(route.duration_seconds),
-      }
-    : null;
-}
-function parseRoutes(source: unknown[]): MapRoute[] | null {
-  const routes: MapRoute[] = [],
-    ids = new Set<string>();
-  let points = 0;
-  for (const entry of source) {
-    const route = parseRoute(entry);
-    if (!route || ids.has(route.id) || (points += route.path.length) > 25_000) return null;
-    ids.add(route.id);
-    routes.push(route);
-  }
-  return routes;
-}
+        distance_meters: measureOf(route.distance_meters),
+        duration_seconds: measureOf(route.duration_seconds),
+      });
+    }
+    return { primary_id: value.primary_id, routes, omitted_count: value.omitted_count };
+  });

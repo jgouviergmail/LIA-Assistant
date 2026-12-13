@@ -44,8 +44,9 @@ def test_peer_consent_preview_and_editor_have_only_selected_fields(language):
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda v: v or "")
     )
-    assert labels["application_peer_preferences_note"] in preview
+    # ADR-410: the consent named by its own label, read old then new — never a dump.
     assert labels["application_field_email_visible"] in preview
+    assert "false" not in preview and "true" not in preview
     assert labels["application_field_discovery_enabled"] not in preview
     editor = build_application_edit_prompt(draft.model_dump(mode="json"), "Disable instead")
     assert json.loads(editor[1]["content"])["intent"] == {"email_visible": True}

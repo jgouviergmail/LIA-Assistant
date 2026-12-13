@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarCheck, CalendarClock } from '@/lib/icons';
+import { CalendarCheck, CalendarClock, CalendarPlus, House } from '@/lib/icons';
 import type { LucideIcon } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
@@ -36,6 +36,8 @@ export interface MomentKindSwitchesProps {
 /** Icon per kind. An unlisted kind still renders, with a neutral glyph. */
 const KIND_ICONS: Record<string, LucideIcon> = {
   event_followup: CalendarCheck,
+  invitation_pending: CalendarPlus,
+  absence_return: House,
 };
 
 export function MomentKindSwitches({
@@ -53,6 +55,8 @@ export function MomentKindSwitches({
       refused={disabledKinds}
       unmetRequirements={kindDependencies}
       labelFor={kind => t(`moments.kind_${kind}`)}
+      // Three kinds read three different instants: each says which, in a line.
+      hintFor={kind => t(`moments.kind_${kind}_help`)}
       // A requirement is a connector category, and the source vocabulary
       // already names those on this very screen — so the two lists say
       // "Calendar" with the same word.

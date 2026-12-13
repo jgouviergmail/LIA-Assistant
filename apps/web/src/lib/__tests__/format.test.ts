@@ -21,6 +21,14 @@ describe('formatNumber', () => {
     expect(formatNumber(1234567, 'en')).toBe('1,234,567');
     expect(formatNumber(150)).toBe('150');
   });
+
+  it('writes the decimals it is asked for, always, with the language separator', () => {
+    expect(formatNumber(41.9, 'fr', 1)).toBe('41,9');
+    expect(formatNumber(41.9, 'en', 1)).toBe('41.9');
+    expect(formatNumber(41.94, 'de', 1)).toBe('41,9');
+    expect(formatNumber(6, 'fr', 1)).toBe('6,0');
+    expect(formatNumber(1234.56, 'fr', 1)).toBe('1 234,6');
+  });
 });
 
 describe('formatPercent', () => {
@@ -28,6 +36,12 @@ describe('formatPercent', () => {
     expect(formatPercent(0.856, 'en')).toBe('86%');
     expect(formatPercent(0.856, 'fr')).toBe('86 %');
     expect(formatPercent(1, 'de')).toBe('100 %');
+  });
+
+  it('shows the decimals it is asked for, in the app language', () => {
+    expect(formatPercent(0.013, 'fr', 1)).toBe('1,3 %');
+    expect(formatPercent(0.013, 'en', 1)).toBe('1.3%');
+    expect(formatPercent(0.4, 'fr', 1)).toBe('40 %');
   });
 });
 

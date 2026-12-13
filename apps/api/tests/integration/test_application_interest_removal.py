@@ -107,7 +107,7 @@ async def test_source_ui_deletion_retains_delivered_history_and_invalidates_old_
     async_session: AsyncSession, test_user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from src.domains.interests.models import InterestNotification
-    from src.domains.interests.repository import InterestNotificationRepository
+    from src.domains.interests.notification_repository import InterestNotificationRepository
     from src.domains.interests.router import delete_interest
 
     monkeypatch.setattr(settings, "application_tools_enabled", False)

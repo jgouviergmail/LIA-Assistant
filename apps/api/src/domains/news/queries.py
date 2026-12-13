@@ -38,6 +38,7 @@ class _Counts(BaseModel):
     total: StrictInt = Field(ge=0, description="Exact filtered count")
     unread: StrictInt = Field(ge=0, description="Exact filtered unread count")
     unsearchable: StrictInt = Field(ge=0, description="Unprepared non-text candidates")
+    untranslatable: StrictInt = Field(ge=0, description="Unprepared ones only a person retries")
     unlabelled: StrictInt = Field(ge=0, description="Readable candidates not judged yet")
     set_aside: StrictInt = Field(ge=0, description="Advertising the curation set aside")
     by_source: dict[str, StrictInt] = Field(description="Filtered source counts")
@@ -50,6 +51,7 @@ class _Asides:
     """What the selection leaves out and says: each an exact count over the same cohort."""
 
     unprepared: ScalarSelect[int]
+    untranslatable: ScalarSelect[int]
     unlabelled: ScalarSelect[int]
     set_aside: ColumnElement[int]
 
@@ -114,6 +116,7 @@ def _statement(
             func.count().label("total"),
             func.count().filter(~filtered.c.is_read).label("unread"),
             asides.unprepared.label("unsearchable"),
+            asides.untranslatable.label("untranslatable"),
             asides.unlabelled.label("unlabelled"),
             asides.set_aside.label("set_aside"),
             _cohort_version(cohort, labels=labels).label("cohort_version"),
@@ -229,6 +232,8 @@ async def _read_news_page(
     )
     asides = _Asides(
         unprepared=_count(cohort, *structural, cohort.c.translation != "ready"),
+        # Of those, what nothing will prepare by itself: only the person's retry (retry_policy).
+        untranslatable=_count(cohort, *structural, cohort.c.translation == "unavailable"),
         # A readable article with no label yet: no category can match it, and the page says so.
         unlabelled=_count(
             cohort, *structural, cohort.c.translation == "ready", cohort.c.categories.is_(None)
@@ -278,6 +283,7 @@ async def _read_news_page(
         total=counts.total,
         unread=counts.unread,
         unsearchable=counts.unsearchable,
+        untranslatable=counts.untranslatable,
         unlabelled=counts.unlabelled,
         set_aside=counts.set_aside,
         by_source=counts.by_source,

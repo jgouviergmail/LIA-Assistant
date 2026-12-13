@@ -96,6 +96,7 @@ from src.core.field_names import (
     FIELD_TURN_ID,
 )
 from src.core.tool_outcome import error_code_of
+from src.domains.agents.browser.address_provenance import records_in_reach
 from src.domains.agents.constants import TOOL_LOCAL_QUERY_ENGINE
 from src.domains.agents.context.runtime_context import (
     runtime_context_if_running,
@@ -123,10 +124,13 @@ from src.domains.agents.orchestration.jinja_evaluator import (
 )
 from src.domains.agents.orchestration.plan_schemas import ExecutionPlan, ExecutionStep, StepType
 from src.domains.agents.orchestration.step_results import (
+    PendingDraftInfo,
     ToolExecutionResult,
     draft_ids,
+    pending_draft_infos,
     project_tool_result,
 )
+from src.domains.agents.orchestration.step_scopes import one_per_scope
 from src.domains.agents.orchestration.step_timeouts import compute_step_timeout
 
 # 2026-01: Text compaction for token optimization (post-Jinja evaluation)
@@ -163,6 +167,7 @@ from src.domains.agents.services.hitl.scope_detector import detect_for_each_scop
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.input_validation import validated_tool_input
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.agents.utils.rate_regulation import regulated_call
 
 if TYPE_CHECKING:
     from src.domains.agents.registry.catalogue import ToolManifest
@@ -173,37 +178,6 @@ logger = structlog.get_logger(__name__)
 # ============================================================================
 # Data Registry LOT 5.2: Execution Result with Registry
 # ============================================================================
-
-
-class PendingDraftInfo(BaseModel):
-    """
-    Information about a draft requiring user confirmation.
-
-    Data Registry LOT 4.3: Captures draft details for HITL draft_critique flow.
-
-    When a tool creates a draft (email, event, contact) with requires_confirmation=True,
-    this structure holds the information needed by draft_critique_node to:
-    1. Generate a contextual review question
-    2. Present options to user (confirm/edit/cancel)
-    3. Process user decision
-
-    Attributes:
-        draft_id: Unique draft identifier (e.g., "draft_abc123")
-        draft_type: Type of draft ("email", "event", "contact")
-        draft_content: Draft content dict (to, subject, body for email, etc.)
-        draft_summary: Pre-generated summary for LLM context
-        registry_ids: Data registry IDs associated with this draft
-        tool_name: Name of the tool that created the draft
-        step_id: ExecutionPlan step that created the draft
-    """
-
-    draft_id: str
-    draft_type: str
-    draft_content: dict[str, Any]
-    draft_summary: str
-    registry_ids: list[str]
-    tool_name: str | None = None
-    step_id: str | None = None
 
 
 class ParallelExecutionResult(BaseModel):
@@ -1189,7 +1163,7 @@ async def execute_plan_parallel(
     # ``settings.task_orchestrator_execution_timeout_seconds``.
     plan_start_time = time.time()
 
-    config = plan_proof_config(config)
+    config = plan_proof_config(config, step_tools=execution_plan.step_tools())
 
     # Build dependency graph and calculate waves
     dep_graph = DependencyGraph(execution_plan)
@@ -1333,6 +1307,8 @@ async def execute_plan_parallel(
         next_wave = dep_graph.get_next_wave(
             completed=set(completed_steps.keys()), excluded=excluded_steps | held.keys()
         )
+        # Steps sharing an exclusive scope (the browser session) wait for the next wave.
+        next_wave = one_per_scope(next_wave, steps_by_id)
 
         # Dashboard 15: wave filtered counter (skipped-branch exclusion)
         with suppress(Exception):
@@ -1469,22 +1445,10 @@ async def execute_plan_parallel(
         )
 
     # Data Registry LOT 4.3: Build pending drafts from accumulated draft info
+    pending_drafts = pending_draft_infos(accumulated_drafts)
     pending_draft: PendingDraftInfo | None = None
-    pending_drafts: list[PendingDraftInfo] = []
 
-    if accumulated_drafts:
-        for draft_dict in accumulated_drafts:
-            draft_info = PendingDraftInfo(
-                draft_id=draft_dict.get("draft_id", ""),
-                draft_type=draft_dict.get("draft_type", ""),
-                draft_content=draft_dict.get("draft_content", {}),
-                draft_summary=draft_dict.get("draft_summary", ""),
-                registry_ids=draft_dict.get("registry_ids", []),
-                tool_name=draft_dict.get("tool_name"),
-                step_id=draft_dict.get("step_id"),
-            )
-            pending_drafts.append(draft_info)
-
+    if pending_drafts:
         # Backwards compat: pending_draft = first draft (single-draft path)
         pending_draft = pending_drafts[0]
 
@@ -1593,19 +1557,25 @@ async def _execute_single_step_async(
 
         # Route to step type handler with timeout
         if step.step_type == StepType.TOOL:
-            result = await asyncio.wait_for(
-                _execute_tool_step(
-                    step=step,
-                    completed_steps=completed_steps,
-                    config=enriched_config,
-                    wave_id=wave_id,
-                    store=store,
-                    accumulated_registry=accumulated_registry,
-                    context=context,  # Phase 8.5: Pass context for context.X reference resolution
-                    turn_id=turn_id,  # BugFix 2025-12-19: For RegistryItem.meta injection
-                    data_share=data_share,
+            # A pure read its tool's own window refused is run again once a slot
+            # frees, each attempt under its own timeout (ADR-017 amendment 2026-12-13).
+            result = await regulated_call(
+                lambda: asyncio.wait_for(
+                    _execute_tool_step(
+                        step=step,
+                        completed_steps=completed_steps,
+                        config=enriched_config,
+                        wave_id=wave_id,
+                        store=store,
+                        accumulated_registry=accumulated_registry,
+                        context=context,  # Phase 8.5: Pass context for context.X reference resolution
+                        turn_id=turn_id,  # BugFix 2025-12-19: For RegistryItem.meta injection
+                        data_share=data_share,
+                    ),
+                    timeout=timeout_seconds,
                 ),
-                timeout=timeout_seconds,
+                tool_name=step.tool_name,
+                payload_of=lambda outcome: outcome.result,
             )
         elif step.step_type == StepType.CONDITIONAL:
             # CONDITIONAL steps are fast - use short timeout
@@ -2159,7 +2129,7 @@ async def _execute_tool_step(
     start_time = time.time()
 
     # Keep the selected identity before interpolation replaces reference expressions.
-    original_parameters = dict(step.parameters or {})
+    original_parameters = step.binding_parameters
 
     # 2. Get tool manifest from registry (Session 22 - Helper #7)
     manifest, error_result = _get_tool_manifest_for_step(
@@ -2296,17 +2266,18 @@ async def _execute_tool_step(
         context=context or {},
         registry=accumulated_registry or {},
     )
-    tool_execution_result = await _execute_tool(
-        tool_name=step.tool_name,
-        args=resolved_args,
-        config=config,
-        store=store,
-        accumulated_registry=accumulated_registry,
-        turn_id=turn_id,
-        step_id=step.step_id,
-        manifest=manifest,
-        data_share=data_share,
-    )
+    with records_in_reach(accumulated_registry):
+        tool_execution_result = await _execute_tool(
+            tool_name=step.tool_name,
+            args=resolved_args,
+            config=config,
+            store=store,
+            accumulated_registry=accumulated_registry,
+            turn_id=turn_id,
+            step_id=step.step_id,
+            manifest=manifest,
+            data_share=data_share,
+        )
 
     # Data Registry LOT 5.2: Extract result and registry_updates from ToolExecutionResult
     tool_result = tool_execution_result.result
@@ -3314,21 +3285,6 @@ async def _execute_for_each_wave(
     )
 
     return results, collected_errors
-
-
-def _detect_for_each_steps(
-    steps_by_id: dict[str, ExecutionStep],
-) -> dict[str, ExecutionStep]:
-    """
-    Detect steps that use for_each pattern.
-
-    Args:
-        steps_by_id: Lookup dict of all steps {step_id: ExecutionStep}
-
-    Returns:
-        Dict of for_each steps {step_id: ExecutionStep}
-    """
-    return {step_id: step for step_id, step in steps_by_id.items() if step.is_for_each_step}
 
 
 # NOTE: _get_for_each_provider_step_id and _is_for_each_ready_for_expansion

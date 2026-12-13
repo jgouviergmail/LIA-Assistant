@@ -599,6 +599,10 @@ def _import_tool_modules() -> None:
             "application_personal_mcp_tools",
         ),
         (
+            "src.domains.agents.tools.application_composio_tools",
+            "application_composio_tools",
+        ),
+        (
             "src.domains.agents.tools.application_skill_library_tools",
             "application_skill_library_tools",
         ),

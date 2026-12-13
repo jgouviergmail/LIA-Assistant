@@ -1,12 +1,15 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Clock3, MessageSquareOff, ThumbsUp, CircleHelp, Reply } from '@/lib/icons';
+import { Clock3, MessageSquareOff, ThumbsUp, CircleHelp } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
+import { useAnswerPart } from '@/hooks/useAnswerPart';
 import { useAuth } from '@/hooks/useAuth';
 import { useApiMutation } from '@/hooks/useApiMutation';
+import { CONVERSATION_MESSAGES } from '@/lib/answer-origins';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { publishApplicationResources } from '@/lib/application-resources';
+import { readAnswer } from '@/lib/server-answer';
 import { ActionChipButton } from '@/components/chat/ActionChipButton';
 import { z } from '@/lib/zod';
 import {
@@ -22,31 +25,39 @@ const choices = [
   { key: 'incorrect', icon: CircleHelp },
 ] as const;
 
-export function DiscussionActions({
-  metadata,
-  content,
-  onPrefillComposer,
-}: {
-  metadata: Record<string, unknown> | undefined;
-  content?: string;
-  onPrefillComposer?: (text: string) => void;
-}) {
+/** An opening LIA published names its discussion: without it, no answer can be filed. */
+const openingIdentity = z.object({ discussion_id: z.string().uuid() });
+/** The pause the opening's « not now » promises, written when it was published. */
+const pauseHoursSchema = z.number().int().positive();
+
+/**
+ * The answers an opening offers, its metadata read through the door. Each piece is read
+ * alone: a feedback or a pause the page cannot read is said, and the answers stay offered.
+ * Replying to it is the Reply every archived answer carries (ADR-381 amendment
+ * 2026-12-11), which follows these answers at the row's end.
+ */
+export function DiscussionActions({ metadata }: { metadata: Record<string, unknown> | undefined }) {
   const { user } = useAuth();
-  const identity = z.string().uuid().safeParse(metadata?.discussion_id);
-  if (metadata?.type !== 'proactive_discussion' || !identity.success) return null;
-  const feedback = discussionFeedbackSchema
-    .nullable()
-    .safeParse(metadata.discussion_feedback ?? null);
-  // The pause this opening's "not now" promises, written when it was published.
-  const pause = z.number().int().positive().safeParse(metadata.discussion_pause_hours);
+  const opening = metadata?.type === 'proactive_discussion' ? metadata : undefined;
+  const identity = useAnswerPart(openingIdentity, opening, {
+    ...CONVERSATION_MESSAGES,
+    part: 'discussion_opening',
+  });
+  const recorded = useAnswerPart(discussionFeedbackSchema, opening?.discussion_feedback, {
+    ...CONVERSATION_MESSAGES,
+    part: 'discussion_feedback',
+  });
+  const pauseHours = useAnswerPart(pauseHoursSchema, opening?.discussion_pause_hours, {
+    ...CONVERSATION_MESSAGES,
+    part: 'discussion_pause',
+  });
+  if (!identity) return null;
   return (
     <DiscussionFeedbackActions
-      key={`${user?.id ?? 'signed-out'}:${identity.data}:${feedback.success ? (feedback.data ?? 'none') : 'none'}`}
-      openingId={identity.data}
-      recorded={feedback.success ? feedback.data : null}
-      pauseHours={pause.success ? pause.data : null}
-      content={content}
-      onPrefillComposer={onPrefillComposer}
+      key={`${user?.id ?? 'signed-out'}:${identity.discussion_id}:${recorded ?? 'none'}`}
+      openingId={identity.discussion_id}
+      recorded={recorded}
+      pauseHours={pauseHours}
     />
   );
 }
@@ -59,14 +70,10 @@ function DiscussionFeedbackActions({
   openingId,
   recorded,
   pauseHours,
-  content,
-  onPrefillComposer,
 }: {
   openingId: string;
   recorded: DiscussionFeedback | null;
   pauseHours: number | null;
-  content?: string;
-  onPrefillComposer?: (text: string) => void;
 }) {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -88,11 +95,11 @@ function DiscussionFeedbackActions({
     setBusy(true);
     setFailed(false);
     try {
-      const result = discussionOpeningSchema.parse(
-        await mutate(`/proactive-discussions/openings/${openingId}/feedback`, {
-          feedback,
-          expected_feedback: receipt,
-        })
+      const endpoint = `/proactive-discussions/openings/${openingId}/feedback`;
+      const result = readAnswer(
+        discussionOpeningSchema,
+        await mutate(endpoint, { feedback, expected_feedback: receipt }),
+        { method: 'POST', endpoint }
       );
       if (result.id !== openingId || result.feedback !== feedback)
         throw new Error('Invalid discussion receipt');
@@ -114,15 +121,6 @@ function DiscussionFeedbackActions({
     // `ml-auto` takes the free space, so the answers share the actions' line
     // when there is room and wrap as one right-aligned block when there is not.
     <span className="ml-auto flex flex-wrap items-center justify-end gap-1" aria-busy={busy}>
-      {content && onPrefillComposer && (
-        <ActionChipButton
-          tone="deeper"
-          label={t('discussions.reply')}
-          onClick={() => onPrefillComposer(t('discussions.reply_prefill', { text: content }))}
-        >
-          <Reply className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-        </ActionChipButton>
-      )}
       {choices.map(({ key, icon: Icon }) => {
         const label =
           key !== 'not_now'

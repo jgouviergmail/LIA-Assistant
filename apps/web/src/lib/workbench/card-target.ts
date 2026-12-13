@@ -1,4 +1,5 @@
 /** The only browser address builder for a server-verified card item. */
+import { tryReadAnswer } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 import type { Language } from '@/i18n/settings';
 import { toolHref } from './search';
@@ -64,21 +65,27 @@ const QUERIES: Record<CardTargetKind, (target: CardToolTarget) => Record<string,
 };
 
 /** A scoped item without its container opens nothing, never a guessed default. */
-export function cardTargetHref(value: unknown, lng: Language, sourceToken: string): string | null {
-  const parsed = targetSchema.safeParse(value);
-  if (!parsed.success) return null;
-  const target = parsed.data;
+export function cardTargetHref(
+  target: CardToolTarget,
+  lng: Language,
+  sourceToken: string
+): string | null {
   const query = QUERIES[target.kind](target);
   if (!query || !sourceToken) return null;
   return `${cardToolHref(target.kind, lng)}?${new URLSearchParams({ ...query, [CARD_SOURCE_PARAM]: sourceToken })}`;
 }
 
-/** The wire verdict and its target form one decision; inconsistent or malformed data opens nothing. */
+/**
+ * The wire verdict and its target form one decision, read through the door: an answer the
+ * page cannot read is said and opens nothing; an inconsistent one opens nothing either.
+ */
 export function resolveCardTarget(response: unknown, lng: Language, sourceToken: string) {
-  const parsed = cardTargetResponseSchema.safeParse(response);
-  const value = parsed.success ? parsed.data : null;
+  const value = tryReadAnswer(cardTargetResponseSchema, response, {
+    method: 'POST',
+    endpoint: '/workbench/card-target',
+  });
   const href =
-    value?.available && value.reason === null
+    value?.available && value.reason === null && value.target
       ? cardTargetHref(value.target, lng, sourceToken)
       : null;
   return { href, reason: value?.reason ?? ('unavailable' as const) };

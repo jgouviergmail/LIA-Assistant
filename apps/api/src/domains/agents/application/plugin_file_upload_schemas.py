@@ -1,6 +1,7 @@
 """Only an exact optional plugin target enters the model-visible browser upload request."""
 
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, model_validator
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, model_v
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
 from src.domains.agents.application.plugin_package_models import PluginImportState
 from src.domains.agents.application.plugin_read_schemas import PluginReadItem
+from src.domains.plugins.schemas import PluginImportReport
 
 
 class PluginFileUploadInput(BaseModel):
@@ -44,6 +46,30 @@ class PluginFileUploadSelection(BaseModel):
             "allowed_extensions": [".zip"],
             "browser_file_confirmation_required": True,
         }
+
+
+class PluginFileUploadReceipt(BaseModel):
+    """What an accepted plugin file answers: the import's report and what runs after it.
+
+    `plugin_package_import.py` writes the report and the two pending flags; the acceptance
+    reads them through this model (`plugin_file_upload_execution.py`), so a receipt the page
+    could not read fails on the server. The page reads it with a strict object
+    (`lib/application-plugin-file-upload.ts`), held to this model by
+    `test_web_strict_objects_guard.py` (ADR-411).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plugin_file_upload: PluginImportReport = Field(description="The import's public report.")
+    file_cleanup_pending: bool = Field(
+        description="Whether the uploaded file's removal still has to run."
+    )
+    cache_refresh_pending: bool = Field(
+        description="Whether the plugin caches still have to be refreshed."
+    )
+    upload_accepted: Literal[True] = Field(
+        default=True, description="The import committed and its report was read."
+    )
 
 
 class PluginFileUploadPatch(BaseModel):

@@ -150,7 +150,10 @@ def _assert_effect_completeness(registry: Any) -> None:
       surface, and the surface has no other alarm;
     - every declared unattended stand-in can actually act where the draft it
       replaces is refused — a refusal naming a dead end sends the loop into a
-      second refusal.
+      second refusal;
+    - every tool the act authority lets a routine run to build a granted draft is
+      a registered draft tool, and the gate's seam holds the grants' own answer to a
+      routine's draft, which the gate cannot import (ADR-418).
 
     Args:
         registry: The loaded registry, read by the naming guard.
@@ -162,11 +165,16 @@ def _assert_effect_completeness(registry: Any) -> None:
         assert_decision_wording_completeness,
         assert_stop_reason_wording_completeness,
     )
+    from src.domains.agents.authority.acts import assert_act_builders_registered
     from src.domains.agents.effects.gate import assert_unattended_stand_ins
     from src.domains.agents.effects.labels import assert_effect_label_completeness
     from src.domains.agents.effects.runtime import assert_effect_gate_completeness
+    from src.domains.agents.effects.standing_unattended import stand_in_by_grants
     from src.domains.agents.effects.treatment_labels import (
         assert_treatment_domain_completeness,
+    )
+    from src.domains.agents.effects.unattended_stand_in import (
+        assert_unattended_stand_in_installed,
     )
     from src.domains.agents.services.draft_executor_registry import assert_draft_source_completeness
     from src.domains.tool_assists.catalogue import assert_assist_registry_completeness
@@ -190,6 +198,16 @@ def _assert_effect_completeness(registry: Any) -> None:
             lambda: assert_unattended_stand_ins(registry.list_tool_manifests()),
         ),
         (
+            "act_builders_unregistered",
+            "Act authority builders",
+            lambda: assert_act_builders_registered(registry.list_tool_manifests()),
+        ),
+        (
+            "unattended_stand_in_missing",
+            "Grants answering a routine's draft",
+            lambda: assert_unattended_stand_in_installed(stand_in_by_grants),
+        ),
+        (
             "treatment_domains_incomplete",
             "Treatment domains",
             lambda: assert_treatment_domain_completeness(registry),
@@ -206,6 +224,25 @@ def _assert_effect_completeness(registry: Any) -> None:
         ),
     )
     _run_boot_guards(guards)
+
+
+def _publish_react_catalogue(registry: AgentRegistry) -> None:
+    """Measure the instance's ReAct catalogue once, for the frequent-exchanges forecast.
+
+    ADR-404: whether the ReAct model can be offered every tool is read against what
+    this instance holds. A measurement that fails leaves the forecast on its
+    conservative side (a declared ceiling is read as refusing the catalogue); the
+    turn still checks its own count either way.
+    """
+    try:
+        from src.core.tool_capacity import publish_react_catalogue
+        from src.domains.agents.services.react_tool_selector import react_catalogue_size
+
+        tools, schema_tokens = react_catalogue_size(registry.list_tool_manifests())
+        publish_react_catalogue(tools, schema_tokens)
+        logger.info("react_catalogue_published", tools=tools, schema_tokens=schema_tokens)
+    except Exception as exc:  # noqa: BLE001 - a forecast never stops the boot
+        logger.warning("react_catalogue_unmeasured", error_type=type(exc).__name__, exc_info=True)
 
 
 async def init_agent_registry(
@@ -331,20 +368,18 @@ async def init_agent_registry(
                 logger.error("telephony_live_tools_incomplete", error=str(exc), exc_info=True)
                 raise StartupCompletenessError(f"Telephony live tools incomplete: {exc}") from exc
 
-        # Browser agent (F7 - lazy-initialized, Chromium only starts on first browser tool call)
-        # Pool.initialize() deferred to first acquire_session() to save ~1.5 GB RAM at boot.
-        # Cleanup job is registered on ALL workers (leader election requires it) but is
-        # a no-op until a worker actually initializes the pool on first browser request.
+        # Browser (F7 - lazy-initialized, Chromium only starts on first browser tool call).
+        # The browser runs its own loop inside browser_task_tool: no compiled agent is
+        # registered (ADR-371 amendment 2026-12-06). Pool.initialize() is deferred to the
+        # first acquire_session() to save ~1.5 GB RAM at boot. The cleanup job is registered
+        # on ALL workers (leader election requires it) but is a no-op until a worker
+        # actually initializes the pool on a first browser request.
         try:
             import importlib.util
 
             if importlib.util.find_spec("playwright") is not None:
-                from src.domains.agents.graphs.browser_agent_builder import (
-                    build_browser_agent,
-                )
                 from src.infrastructure.browser.pool import cleanup_browser_sessions
 
-                registry.register_agent("browser_agent", build_browser_agent)
                 scheduler.add_job(
                     cleanup_browser_sessions,
                     "interval",
@@ -352,11 +387,11 @@ async def init_agent_registry(
                     id=SCHEDULER_JOB_BROWSER_CLEANUP,
                     replace_existing=True,
                 )
-                logger.info("browser_agent_registered_lazy")
+                logger.info("browser_cleanup_scheduled")
             else:
-                logger.info("browser_agent_skipped_playwright_not_installed")
+                logger.info("browser_skipped_playwright_not_installed")
         except ImportError:
-            logger.info("browser_agent_skipped_playwright_not_installed")
+            logger.info("browser_skipped_playwright_not_installed")
 
         # Validate the administrable capability registry (ADR-085 pattern):
         # a capability that names a catalogue agent — or, for the two that own
@@ -364,7 +399,7 @@ async def init_agent_registry(
         # switch looks like it works. Checked here, after both the catalogue and
         # the agents are registered.
         try:
-            from src.domains.feature_switches.registry import (
+            from src.domains.feature_switches.registry_checks import (
                 assert_capability_agents_exist,
                 assert_capability_tools_exist,
             )
@@ -377,6 +412,7 @@ async def init_agent_registry(
 
         # Set as global registry
         set_global_registry(registry)
+        _publish_react_catalogue(registry)
 
         logger.info(
             "agent_registry_initialized",

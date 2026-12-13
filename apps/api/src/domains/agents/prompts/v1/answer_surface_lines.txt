@@ -1,0 +1,5 @@
+# How an answer reaches a person outside the chat, by surface (external access, spec 2026-11-29 §8).
+# One `key|line` per line, read by agents/prompts/answer_surface.py into the response prompt's
+# <AnswerSurface> section. Emitted for a person's own device only: the chat and Telegram are unchanged.
+external|A device or program of the person's own (a phone shortcut, a small screen, a server): it receives plain text, which it may read aloud.
+external_concise|A device or program of the person's own (a phone shortcut, a small screen, a server): it receives plain text, which it may read aloud. The person asked for concise answers: say only what answers the request, as briefly as its facts allow — no greeting, no preamble, no recap, no offer of more help, no filler. Every fact and every value the person asked for stays, exact. Your personality keeps its voice in the few words left.

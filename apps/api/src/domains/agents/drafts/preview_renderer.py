@@ -46,26 +46,35 @@ method: ADR-122 characterization-first decomposition)
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.i18n import resolve_language
-from src.core.i18n_drafts import get_draft_preview_labels, label_separator
-from src.core.text_clip import clip_data
+from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.draft_rendering import render_application_preview
+from src.domains.agents.drafts.card_head import card_head
 from src.domains.agents.drafts.card_html import CardSurface, to_html_card
 from src.domains.agents.drafts.card_spec import (
     CardSpec,
     PreviewLine,
+    card_heading,
     first_block_index,
     to_markdown_lines,
     without_title_row,
 )
 from src.domains.agents.drafts.dates import draft_datetime_formatter
 from src.domains.agents.drafts.models import DraftType
+from src.domains.agents.drafts.preview_browser import (
+    render_browser_commitment as _render_browser_commitment,
+)
+from src.domains.agents.drafts.preview_browser import (
+    render_browser_sign_in as _render_browser_sign_in,
+)
+from src.domains.agents.drafts.preview_browser import (
+    render_browser_takeover as _render_browser_takeover,
+)
 from src.domains.agents.drafts.preview_email import render_email_delete as _render_email_delete
 from src.domains.agents.drafts.preview_email import (
     render_email_forward as _render_email_forward,
@@ -78,6 +87,7 @@ from src.domains.agents.drafts.preview_event import render_event_delete as _rend
 from src.domains.agents.drafts.preview_event import render_event_update as _render_event_update
 from src.domains.agents.drafts.preview_file import render_file_share as _render_file_share
 from src.domains.agents.drafts.preview_rows import FormatDt as _FormatDt
+from src.domains.agents.drafts.preview_rows import argument_value as _argument_value
 from src.domains.agents.drafts.preview_rows import block as _block
 from src.domains.agents.drafts.preview_rows import first_item_value as _first_item_value
 from src.domains.agents.drafts.preview_rows import format_day
@@ -87,20 +97,17 @@ from src.domains.agents.drafts.preview_rows import updated_datetime_row as _upda
 from src.domains.agents.drafts.preview_rows import updated_row as _updated_row
 from src.domains.agents.drafts.preview_sms import render_sms as _render_sms
 from src.domains.connectors.clients.contact_details import birthday_text
-from src.domains.shared.markdown_literal import markdown_data_literal
 
 if TYPE_CHECKING:
     from src.domains.agents.drafts.models import Draft
 
 # One renderer per DraftType: (content, labels, format_dt) -> the card's lines,
 # DESCRIBED (ADR-289) — the Markdown and the HTML forms are drawn from them.
+
 _PreviewRenderer = Callable[[dict[str, Any], dict[str, str], _FormatDt], list[PreviewLine]]
 
 #: A confirmation card is a question, not a payload dump.
 _TOOL_CALL_MAX_ARGS = 6
-
-#: One argument can be an entire email body: cap the VALUE too, not only the count.
-_TOOL_CALL_MAX_VALUE_CHARS = 80
 
 
 _first_block_index = first_block_index
@@ -407,36 +414,6 @@ def _render_label_delete(
     return lines
 
 
-def _argument_value(value: Any) -> str:
-    """Render one value a program produced as data the user can read.
-
-    Two leaks this closes, both measured on a real MCP call: ``True``/``None``
-    and ``{'k': 'v'}`` are PYTHON spellings on a card read by a human in six
-    languages, and one argument can carry an entire email body — a card is a
-    question, not a payload dump.
-
-    Args:
-        value: A third-party tool's label, one of its call's argument names
-            or values, or the purpose the model stated for a sandbox run —
-            whose typography is folded too: it is read to decide, not to be
-            admired.
-
-    Returns:
-        A short, language-neutral rendering; strings pass through, everything
-        else takes its JSON spelling, and both are drawn by ``clip_data`` —
-        every space folded, what nobody sees spelled out, cut inside a token
-        so a URL keeps its host, the ellipsis stating the cut.
-    """
-    if isinstance(value, str):
-        text = value
-    else:
-        try:
-            text = json.dumps(value, ensure_ascii=False, default=str)
-        except TypeError, ValueError:
-            text = str(value)
-    return clip_data(text, _TOOL_CALL_MAX_VALUE_CHARS)
-
-
 def _render_tool_call(
     content: dict[str, Any], lbl: dict[str, str], format_dt: _FormatDt
 ) -> list[PreviewLine]:
@@ -533,28 +510,23 @@ def _render_phone_call(
 def _render_devops_task(
     content: dict[str, Any], lbl: dict[str, str], format_dt: _FormatDt
 ) -> list[PreviewLine]:
-    """Render a remote-server task preview (server, task, extra instructions).
+    """Render an operations action preview: the server, what is wanted, the exact commands.
 
-    Everything that reaches the remote CLI is shown, in full and untruncated:
-    a confirmation the user cannot read is not a confirmation.
+    Every command is shown whole and character for character, each as a
+    paragraph of its own — on every surface, where one stops and the next
+    begins is never left to how a line break is drawn. The host runs the
+    strings the person approves and no other (ADR-408), so a confirmation they
+    could not read in full would not be one.
 
-    ``context`` matters as much as ``task``. It is produced by the model and
-    lands in the CLI's ``--append-system-prompt``, so content the agent picked
-    up from an untrusted source (an email, a web page, an MCP result) can steer
-    the remote session through it. Hiding it would leave the one field an
-    injection would use invisible to the person approving.
-
-    No datetime — the task runs as soon as it is confirmed.
+    No datetime — the commands run as soon as they are confirmed.
     """
-    server = content.get("server") or "?"
+    lines: list[PreviewLine] = [_row(lbl, "server", content.get("server") or "?")]
     task = content.get("task", "")
-    extra = content.get("context", "")
-
-    lines: list[PreviewLine] = [_row(lbl, "server", server)]
     if task:
         lines.append(_row(lbl, "task", task))
-    if extra:
-        lines.append(_row(lbl, "context", extra))
+    commands = content.get("commands")
+    if isinstance(commands, list) and commands:
+        lines.append(_block(lbl, "commands", "\n\n".join(str(command) for command in commands)))
     return lines
 
 
@@ -752,6 +724,9 @@ _PREVIEW_RENDERERS: dict[DraftType, _PreviewRenderer] = {
     DraftType.EMAIL_DELETE: _render_email_delete,
     # A mailbox draft as it stands: the forward's card shows its files (ADR-344).
     DraftType.MAILBOX_DRAFT_SEND: _render_email_forward,
+    DraftType.BROWSER_COMMITMENT: _render_browser_commitment,
+    DraftType.BROWSER_TAKEOVER: _render_browser_takeover,
+    DraftType.BROWSER_SIGN_IN: _render_browser_sign_in,
     DraftType.EVENT: _render_event,
     DraftType.EVENT_UPDATE: _render_event_update,
     DraftType.EVENT_DELETE: _render_event_delete,
@@ -842,43 +817,11 @@ def build_card_spec(
         ``DraftType`` values, which the startup assert keeps complete).
     """
     user_language = resolve_language(user_language)
-    from src.domains.agents.drafts.display import get_draft_emoji, get_draft_icon
-
     format_dt = draft_datetime_formatter(user_timezone, user_language)
     lbl = get_draft_preview_labels(user_language)
     renderer = _PREVIEW_RENDERERS.get(draft.type)
     lines = renderer(draft.content, lbl, format_dt) if renderer else []
-    return CardSpec(
-        emoji=get_draft_emoji(draft.type.value),
-        title=card_title(draft, user_language),
-        separator=label_separator(user_language),
-        lines=tuple(lines),
-        icon=get_draft_icon(draft.type.value),
-    )
-
-
-def card_title(draft: Draft, user_language: str | None = None) -> str:
-    """What a confirmation card is headed with: the thing's own name.
-
-    Read from the display registry's ``item_label_fields`` — the same field a
-    batch row is labelled by, so the chat, the ticket and a FOR_EACH list name
-    a draft identically. A draft with nothing in that field is titled by its
-    summary (« Email à ? ») rather than by a lone question mark.
-
-    Args:
-        draft: The draft to name.
-        user_language: Language of the summary fallback.
-
-    Returns:
-        A one-line title, never empty.
-    """
-    from src.domains.agents.drafts.display import get_draft_display_config, item_label
-    from src.domains.agents.drafts.summary_renderer import render_summary
-
-    # Named as a batch row is (``item_label``): the same words, the same spaces.
-    label = item_label(get_draft_display_config(draft.type.value), draft.content)
-    # The summary draws each value it quotes on one line, spelled (``render_summary``).
-    return label or render_summary(draft, resolve_language(user_language))
+    return replace(card_head(draft, user_language), lines=tuple(lines))
 
 
 def render_confirmation_card(
@@ -911,13 +854,14 @@ def render_confirmation_card(
         For ``PLAIN``: ``{emoji} **{title}**``, a blank line, the detailed
         preview less the row only repeating the title — Markdown only,
         stripped at both ends; the title is a thing's name, drawn as itself
-        (``markdown_data_literal``). For ``CHAT``: one line of ``lia-card``
-        HTML, under the same title with the same rows.
+        (``markdown_data_literal``). For ``CONCISE``, the same: a card that
+        asks is read where it is confirmed, the app, whole — the device that
+        asked for concise answers hears its own line (external access). For
+        ``CHAT``: one line of ``lia-card`` HTML, under the same title with the
+        same rows.
     """
     user_language = resolve_language(user_language)
-    spec = build_card_spec(draft, user_language, user_timezone)
-    # Under its title, a card lists its rows less the one only repeating it.
-    spec = replace(spec, lines=without_title_row(spec.lines, spec.title))
+    spec = confirmation_card_spec(draft, user_language, user_timezone)
     if surface is CardSurface.CHAT:
         return to_html_card(spec)
     if _PREVIEW_RENDERERS.get(draft.type) is None:
@@ -925,8 +869,30 @@ def render_confirmation_card(
     else:
         # Stripped, as render_detailed_preview: a block carries its own blank lines.
         preview = "\n".join(to_markdown_lines(spec.lines, spec.separator)).strip()
-    header = f"{spec.emoji} **{markdown_data_literal(spec.title)}**".strip()
-    return f"{header}\n\n{preview}".strip()
+    return f"{card_heading(spec.emoji, spec.title)}\n\n{preview}".strip()
+
+
+def confirmation_card_spec(
+    draft: Draft,
+    user_language: str | None = None,
+    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
+) -> CardSpec:
+    """The card a person confirms, as every surface shows it.
+
+    ONE description for the confirmation card and for its result, which is the
+    same card closed by its outcome (owner rule 2026-12-08).
+
+    Args:
+        draft: The draft to show.
+        user_language: Language for the labels; the declared language when absent.
+        user_timezone: The person's IANA timezone for the dates.
+
+    Returns:
+        The card (:func:`build_card_spec`), its rows less the one only
+        repeating its title.
+    """
+    spec = build_card_spec(draft, user_language, user_timezone)
+    return replace(spec, lines=without_title_row(spec.lines, spec.title))
 
 
 def assert_preview_renderer_completeness() -> None:
@@ -953,7 +919,7 @@ def assert_preview_renderer_completeness() -> None:
 
 __all__ = [
     "assert_preview_renderer_completeness",
-    "card_title",
+    "confirmation_card_spec",
     "render_confirmation_card",
     "render_detailed_preview",
 ]

@@ -5,6 +5,13 @@
 **Technical Story**: Conversation creation, archiving, cleanup, and GDPR compliance
 **Related Documentation**: `docs/technical/CONVERSATIONS.md`
 
+> **Amendment 2026-12-10** ([ADR-416](ADR-416-What-Was-Said-Is-Kept-Beyond-Its-Discussion.md)).
+> The archive of a discussion is no longer the only place its words live. The door that
+> archives a message (`ConversationService.archive_message`) also keeps its words in the
+> account's exchange history, which a reset or a delete does not reach: it is erased by its
+> age (the person's own count of days), at the person's request, or with the account. The
+> nightly memory job gained that purge as its third step.
+
 ---
 
 ## Context and Problem Statement

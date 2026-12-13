@@ -27,7 +27,7 @@ durable claim in this repository obeys:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -127,7 +127,16 @@ class MomentRepository:
         self.db = db
 
     async def insert_candidates(self, candidates: list[MomentCandidate]) -> list[str]:
-        """File what a detector proposed, skipping identities already on file.
+        """File what a detector proposed: a new identity, or a cancelled one that moved.
+
+        An identity already on file keeps its row, with one exception. A
+        ``cancelled`` moment is one whose fact stopped holding when it was
+        re-read, often because it MOVED (a meeting pushed back, an invitation
+        rescheduled), and the detector proposing it again at ANOTHER instant
+        says the fact holds there: that row is armed again, claim and outcome
+        cleared. Proposed at the same instant it stays closed, so a detector and
+        a revalidation that disagree about one fact cannot loop; a served,
+        skipped or expired moment was decided, and is never filed again.
 
         Returns the KINDS really filed rather than a count, because the caller
         counts a metric per kind: with a count it would have to guess which
@@ -135,32 +144,51 @@ class MomentRepository:
         is anywhere but at the end of the list.
 
         Args:
-            candidates: What the detectors produced this pass.
+            candidates: What the detectors produced this pass. Two candidates
+                naming one identity (two occurrences of one series) are filed
+                once, the first standing: one statement cannot touch a row twice.
 
         Returns:
-            One entry per row really created — never one per row proposed.
+            One entry per row really created or armed again, never one per row
+            proposed.
         """
-        if not candidates:
+        rows: dict[tuple[UUID, str, str], MomentCandidate] = {}
+        for candidate in candidates:
+            rows.setdefault((candidate.user_id, candidate.kind, candidate.source_ref), candidate)
+        if not rows:
             return []
-        statement = (
-            pg_insert(ProactiveMoment)
-            .values(
-                [
-                    {
-                        "user_id": candidate.user_id,
-                        "kind": candidate.kind,
-                        "source_ref": candidate.source_ref,
-                        "due_at": candidate.due_at,
-                        "not_after": candidate.not_after,
-                        "payload": candidate.payload,
-                        "state": MomentState.PENDING.value,
-                    }
-                    for candidate in candidates
-                ]
-            )
-            .on_conflict_do_nothing(constraint="uq_proactive_moments_identity")
-            .returning(ProactiveMoment.kind)
+        proposal = pg_insert(ProactiveMoment).values(
+            [
+                {
+                    "user_id": candidate.user_id,
+                    "kind": candidate.kind,
+                    "source_ref": candidate.source_ref,
+                    "due_at": candidate.due_at,
+                    "not_after": candidate.not_after,
+                    "payload": candidate.payload,
+                    "state": MomentState.PENDING.value,
+                }
+                for candidate in rows.values()
+            ]
         )
+        proposed = proposal.excluded
+        statement = proposal.on_conflict_do_update(
+            constraint="uq_proactive_moments_identity",
+            set_={
+                "state": MomentState.PENDING.value,
+                "due_at": proposed.due_at,
+                "not_after": proposed.not_after,
+                "payload": proposed.payload,
+                "claim_owner": None,
+                "claimed_at": None,
+                "settled_at": None,
+                "skip_reason": None,
+                # An ON CONFLICT update runs no Python ``onupdate``: stated here.
+                "updated_at": datetime.now(UTC),
+            },
+            where=(ProactiveMoment.state == MomentState.CANCELLED.value)
+            & (ProactiveMoment.due_at != proposed.due_at),
+        ).returning(ProactiveMoment.kind)
         result = await self.db.execute(statement)
         return [str(kind) for kind in result.scalars().all()]
 
@@ -267,6 +295,50 @@ class MomentRepository:
                 reason="the claim had already moved on",
             )
         return settled
+
+    async def release(self, moment_id: UUID, *, owner: str) -> bool:
+        """Hand a claimed moment back to ``pending``, and only if this owner still holds it.
+
+        For a moment refused by a gate that passes by itself — a cooldown, a
+        meeting in progress: settling it consumed it for good, though its own
+        window still had hours to run. Handed back, it is asked again at the
+        next pass, and closes with its window like any pending row
+        (:meth:`expire_stale`).
+
+        The owner token is cleared with the claim, exactly as
+        :meth:`reclaim_stale` clears it: the next claimant writes its own.
+
+        Args:
+            moment_id: The row to hand back.
+            owner: The token this worker claimed it with.
+
+        Returns:
+            True when the row was really handed back; False when the claim had
+            already moved on — a worker whose lease was reclaimed must not take
+            the moment from the one now serving it.
+        """
+        statement = (
+            update(ProactiveMoment)
+            .where(
+                ProactiveMoment.id == moment_id,
+                ProactiveMoment.claim_owner == owner,
+                ProactiveMoment.state == MomentState.CLAIMED.value,
+            )
+            .values(
+                state=MomentState.PENDING.value,
+                claim_owner=None,
+                claimed_at=None,
+            )
+            .returning(ProactiveMoment.id)
+        )
+        released = (await self.db.execute(statement)).scalar_one_or_none() is not None
+        if not released:
+            logger.info(
+                "moment_release_ignored",
+                moment_id=str(moment_id),
+                reason="the claim had already moved on",
+            )
+        return released
 
     async def reclaim_stale(self, *, now: datetime, older_than: timedelta) -> int:
         """Give back the claims whose holder stopped answering.

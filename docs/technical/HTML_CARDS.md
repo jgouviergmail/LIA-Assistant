@@ -142,7 +142,7 @@ Cards inherit the account's palette and the application's light, dark or OLED ap
 
 **The answer's cards fold under one « Show details » disclosure** (closed by default). The response node appends the card block after the model's words, and the message is stored that way, so the fold is decided in the chat bubble and applies to a reloaded history too: [trailing-cards.ts](../../apps/web/src/lib/trailing-cards.ts) recognises a tail made only of the renderer's top-level roots (`lia-card-binding`, `lia-multi-domain`, `lia-correlated`, `lia-nested-list`, `lia-empty`, `lia-response-wrapper` and its separator, `lia-card-collection`), and [AssistantMessageBody.tsx](../../apps/web/src/components/chat/AssistantMessageBody.tsx) renders the words, then the cards inside the shared `Disclosure`. The split is conservative: an answer of cards alone, a HITL draft card (`lia-draft`, `lia-draft-result`), an interactive widget after the cards or any tail it cannot balance renders unchanged; widgets placed before the cards stay outside the fold, and a history-search match inside the cards opens it.
 
-The entire outer disclosure uses the application's standard `muted` background, including its header and the area behind the cards. Inner detail triggers use `muted` and the standard `accent` hover background. The weather header has no separate background behind its temperature and date: it shares the card's normal surface. On narrow weather cards, the date comes first with the location centered below it, then the temperature and condition, the readings, then the air. Weather readings use borderless icon/text groups with sentence-case labels; narrow cards lay them as tight label/value lines. These surfaces follow the selected palette and light, dark or OLED mode without a separate color mix.
+The entire outer disclosure uses the application's standard `muted` background, including its header and the area behind the cards. Inner detail triggers use `muted` and the standard `accent` hover background. On a wide weather card (36rem and more) the reading is a band: the date, the place and the sky now at its start, the air beside them behind a rule, on a soft wash of the condition's own colour (`--lia-weather-condition-color`, lighter on a dark paper), the three readings as tiles across the card under it (2026-12-06). On narrow weather cards, the date comes first with the location centered below it, then the temperature and condition, the readings, then the air. Since 2026-12-12 a narrow card wears the same wash at its top, and the condition's glyph stands on a disc of its colour (the material of each family, below). Weather readings use borderless icon/text groups with sentence-case labels; narrow cards lay them as tight label/value lines. These surfaces follow the selected palette and light, dark or OLED mode; the weather band's wash is the one colour mixed in, the condition's own.
 
 When adding a domain, register its aliases once, use the shared title/text/detail primitives and test the actual producer through registry JSON serialization. Do not add a generic dump of provider transport objects to a domain card. Rich optional fields belong in a cohesive details helper; the recurring canonical context remains intentional.
 
@@ -158,6 +158,7 @@ Enveloppes changes the reading composition by family while retaining the determi
 | [lia-cards-knowledge.css](../../apps/web/src/styles/lia-cards-knowledge.css) | File records beside their thumbnail, article reading spreads, searches under their provenance, web research with a source margin, MCP receipts, known-state lamp illustration, generated-document previews and the distinct proposal/result compositions |
 | [lia-cards-location.css](../../apps/web/src/styles/lia-cards-location.css) | Postal-style location identity, supplied map/Street View media and the optional interactive address map |
 | [lia-cards-media.css](../../apps/web/src/styles/lia-cards-media.css) | A broadcast of the TV guide beside the guide's still, and a film beside its TMDB poster, each naming its publisher (the Media section, 2026-11-27) |
+| [lia-cards-material.css](../../apps/web/src/styles/lia-cards-material.css) | The material of each family: the texture and the pictures it lays over the one paper, through the shell's doors, taken off whole for forced colours and more contrast (below) |
 | [lia-cards-motion.css](../../apps/web/src/styles/lia-cards-motion.css) | The cards' motion, declared once: an arrival, a vignette that settles, a fold that fades in (below) |
 
 The phone uses the same HTML and React components. Container queries recompose the content at the card's available width; there is no separate native presentation or mobile data model. Useful facts and actual supplied media stay available as the layout changes. Full received text and secondary fields may remain inside named native disclosures; a folder or illustration never substitutes for an available image, map module or format-specific document preview. The generated-document surface keeps its owner/expiry checks and existing open, download, share, retry and lightbox controls.
@@ -222,6 +223,58 @@ Enveloppes sheets is gone, and hierarchy is size, weight, case and space. The tw
 exceptions are named in `card-shell.guard.test.ts` (the person's font put back inside
 Google's map window; Google's attribution). The same rule holds a composed answer
 (`response-craft.guard.test.ts`).
+
+### The material of each family (2026-12-12)
+
+Every card keeps the one shell and its ONE paper, and lays over that paper the material of the thing
+it shows: a texture drawn in the theme's own ink and the pictures of its entity (owner request,
+ADR-332 amendment of 2026-12-12). Colours are the account's theme or a colour the card already
+carries; a fixed hue lives only inside a picture.
+
+| Family | It looks like | Texture | Pictures |
+|---|---|---|---|
+| Mail | a letter that came by post | laid lines, grain | a perforated stamp and its postmark on the envelope |
+| SMS | a message on a phone's screen | the screen's glow in the accent's tint | the bubble and its tail, in the account's colour |
+| Appointment | a planner's page | grain | a spiral binding through holes cut in the page; the leaf's weekday on the accent |
+| Calendar | a notebook's cloth cover | woven cloth over the cover's colour | an elastic down the right-hand block, a ribbon under it |
+| Contact | a rotary file's card | linen, grain | two notches cut at its foot; the face an identity photo (white edge, four photo corners) |
+| Task | a page of a squared notepad | squares in the accent | a micro-perforation cut along the top |
+| Reminder | a note on the paper | grain, its foot curling | a strip of amber tape |
+| Ticket | an index card | grain | a pin |
+| Weather | the reading's own colour | on a phone, a wash of the condition's colour at the top (the wide band keeps its own) | the condition's glyph on a disc of that colour |
+| Route | an unfolded road map | contour lines, two folds | — |
+| Place | a postcard | grain | a stamp holding a small landscape, a round postmark |
+| Address | an envelope | fibres, grain | the place's name in an envelope's window |
+| Lights | a corner of a room | a wall in the half-light | a cone of warm light, only for a lamp declared on |
+| File | a folder | fibres | the labels on the folder's tab, a paper clip |
+| Article, search | an encyclopedia's page, a research notebook | grain; dots | a drop cap on the reading's first paragraph |
+| News | a newspaper clipping | a print screen, coarse grain | the dateline in spaced capitals |
+| MCP receipt | a till receipt | — | a barcode at its foot |
+| Programme | a glossy guide's page | a soft sheen, grain | the still, whole, in a television's bezel on its stand |
+| Film | a cinema ticket | a guilloche, grain | — |
+| Confirmation | a form before its stamp | the sheet squared in the accent | a rubber stamp in the account's colour |
+
+How it is built, in [lia-cards-material.css](../../apps/web/src/styles/lia-cards-material.css) alone:
+
+- the shell reads three doors: `--lia-card-art` (layers over the paper), `--lia-card-cut` (holes,
+  behind `@supports (mask-image: none)`) and `--lia-card-room-top` (room for a picture at the top of
+  a padded card; a family that zeroes its padding makes room on its own band);
+- the whole sheet sits under `(forced-colors: none) and (prefers-contrast: no-preference)`: forced
+  colours and a request for more contrast give back the cards as they were;
+- a picture hangs on a pseudo-element the application leaves free (never on the card itself), stays
+  off every word and every other block, and a hole falls in the band a card keeps free of text;
+- every card reads one secondary ink, a quarter of the way to the main ink (`--lia-card-muted`),
+  so a texture never costs a small text its contrast; the accent's tints are mixed in oklab;
+- pictures are files under `apps/web/public/cards/v1/`, still and self-contained;
+- no `light-dark()`, no hue mixed in oklch, no typeface, no `&` nested in a pseudo-element.
+
+[card-material.guard.test.ts](../../apps/web/src/styles/__tests__/card-material.guard.test.ts) holds
+the sheet and its pictures, [card-shell.guard.test.ts](../../apps/web/src/styles/__tests__/card-shell.guard.test.ts)
+the doors, and [chat-card-material.spec.ts](../../apps/web/e2e/smoke/chat-card-material.spec.ts) the
+painted result: contrast, pictures off the words, cuts, the material taken off, every family the
+sheet dresses wearing it (read from the sheet, no list). Its measuring helpers live in
+[card-paint.ts](../../apps/web/e2e/fixtures/card-paint.ts), as `organ-paint.ts` holds the
+companion's.
 
 ### One title size, and a phone reads every card from its edge (2026-11-24)
 
@@ -329,9 +382,10 @@ line below it start on one edge; on a phone's card it stands on the card's conte
 edge with the title on its right, and every line below starts on that edge (2026-11-25).
 
 A current weather reading and its place stand side by side as one centered pair,
-each as wide as its words. On desktop, the icon sits beside the temperature and
-condition, with compact spacing before the secondary readings. No separate sky
-or header background repeats the condition the card writes. On phones, the card
+each as wide as its words, on a card of middle width; from 36rem they open into the
+band described above (2026-12-06), the icon beside the temperature and condition,
+the readings as tiles under it. No drawn sky repeats the condition the card writes:
+the band's wash is a tint of the condition's colour, never a scene. On phones, the card
 reads from top to bottom: the date, the centered place, the reading, its readings in
 tight lines, then the air (2026-11-24).
 For an implicit GPS location with no address, the weather tools reuse the shared
@@ -343,7 +397,9 @@ measures both on the renderer's own HTML (`place_weather_corpus.json`, pinned by
 `test_place_weather_corpus.py`).
 
 A weather card's « See more » readings are a grid of TILES, a description list
-(`dl`, each tile a name and its value) laid out two per row on a phone and as many
+(`dl`, each tile a name and its value) laid out two per row on a phone where two
+tiles keep the width the card already draws on the narrowest phone (one per row
+in an hour's slot opened on it, or with a large text: 2026-12-12), and as many
 as the card holds from 30rem
 ([weather_details.py](../../apps/api/src/domains/agents/display/components/weather_details.py)).
 A tile exists only for a value the provider supplied; the UV index states its band
@@ -560,6 +616,10 @@ The frontend stores draft text and its composition context together for the curr
 Grouped OAuth connections use their verified grant. Existing connections with per-service credentials — every OAuth type, mailboxes, calendars, address books and task lists alike — use [legacy_oauth_binding.py](../../apps/api/src/domains/connectors/legacy_oauth_binding.py): an opaque HMAC-derived UUID scoped to the user, provider, connector row and authenticated connection generation. The generation remains inside encrypted credentials across access/refresh token rotation. Every successful new consent creates a fresh generation, even when the provider reuses its refresh token. Reads of existing credentials require no reconnect or database migration, and card projections carry no token or generation seed. Sources without a refresh credential remain unavailable. Previously archived answers without action metadata cannot acquire a target from their HTML.
 
 The model sees the versioned [composition directive](../../apps/api/src/domains/agents/prompts/v1/card_composition_context.txt) with the verified target and provider, not an arbitrary instruction extracted from card HTML. Private transport metadata does not become user prose or persist as a future instruction.
+
+### A reply to any answer
+
+The same envelope carries a reply to one of LIA's archived messages (ADR-381 amendment 2026-12-11): the chat's **Reply**, the first icon of every archived answer's action row, sets `context.reply_to = {version: 1, message_id}` and shows the message in the composition's band above the composer. The composer holds one context at a time — choosing a reply drops a composition and a card action drops a reply — under the composition's own lock. [reply_context_service.py](../../apps/api/src/domains/agents/services/reply_context_service.py) reads that row (owner, discussion, visible answer) before the request is archived; the [person-message funnel](../../apps/api/src/domains/agents/services/orchestration/person_message.py) writes the quoted message after the person's words — a card's words, never its markup, wrapped as external content, since a card may show what a tool fetched (an HTML document, or Markdown carrying cards: `markup_detection.carries_lia_markup`); the person's archived row keeps their words and names what it answers in `reply_to`, which the sent bubble shows and links back to.
 
 ## Regression strategy and operational limits
 

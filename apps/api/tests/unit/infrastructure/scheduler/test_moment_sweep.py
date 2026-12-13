@@ -18,6 +18,7 @@ here is not the happy path but the refusals:
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from types import SimpleNamespace
@@ -30,13 +31,24 @@ import pytest
 from src.core.config import settings
 from src.domains.moments.models import MomentKind, MomentSkipReason, MomentState
 from src.domains.moments.schemas import MomentFacts
-from src.infrastructure.proactive.runner import RunnerStats
+from src.infrastructure.proactive.eligibility import EligibilityReason, EligibilityResult
+from src.infrastructure.proactive.runner_stats import RunnerStats
 from src.infrastructure.scheduler import moment_sweep
 
 pytestmark = pytest.mark.unit
 
 NOW = datetime(2026, 9, 11, 15, 0, tzinfo=UTC)
 _MODULE = "src.infrastructure.scheduler.moment_sweep"
+
+
+@pytest.fixture(autouse=True)
+def _every_pass_detects() -> Iterator[None]:
+    """Every pass detects unless a test says otherwise: the clock is ``cadence``'s own."""
+    with (
+        patch(f"{_MODULE}.detection_due", new=AsyncMock(return_value=True)),
+        patch(f"{_MODULE}.detection_done", new=AsyncMock()),
+    ):
+        yield
 
 
 def _user(**overrides: Any) -> Any:
@@ -140,8 +152,26 @@ class TestChoosingAccounts:
         assert is_within_hour_window(12, 22, 9) is False
 
 
+def _checker(reason: EligibilityReason | None) -> Any:
+    """The heartbeat's checker as the pre-gate asks it: open, or refusing for ``reason``."""
+    checker = MagicMock()
+    checker.check = AsyncMock(
+        return_value=(
+            EligibilityResult.success() if reason is None else EligibilityResult.failure(reason)
+        )
+    )
+    return checker
+
+
 class TestServingOne:
-    async def _run(self, *, claimed: Any, facts: MomentFacts, stats: Any) -> tuple[str, Any]:
+    async def _run(
+        self,
+        *,
+        claimed: Any,
+        facts: MomentFacts,
+        stats: Any,
+        gate: EligibilityReason | None = None,
+    ) -> tuple[str, Any]:
         settled: dict[str, Any] = {}
 
         repo = MagicMock()
@@ -153,8 +183,15 @@ class TestServingOne:
 
         repo.settle = AsyncMock(side_effect=_settle)
 
+        async def _release(moment_id, *, owner):
+            settled.update(released_by=owner, claimed_by=repo.claim_due.await_args.kwargs["owner"])
+            return True
+
+        repo.release = AsyncMock(side_effect=_release)
+
         spec = MagicMock()
         spec.headline = "A meeting on their calendar has just ended."
+        spec.guidance = "Ask ONE open question about it."
         spec.revalidator = AsyncMock(return_value=facts)
 
         with (
@@ -165,14 +202,22 @@ class TestServingOne:
                 {MomentKind.EVENT_FOLLOWUP: spec},
                 clear=True,
             ),
-            # Patched at its SOURCE: ``_serve`` imports it inside the function,
-            # so the name never exists on this module.
+            # Patched at their SOURCE: imported inside the functions, the names
+            # never exist on this module.
             patch(
                 "src.infrastructure.proactive.runner.execute_proactive_task",
                 new=AsyncMock(return_value=stats),
+            ) as served,
+            patch(
+                "src.infrastructure.scheduler.heartbeat_notification."
+                "_create_heartbeat_eligibility_checker",
+                return_value=_checker(gate),
             ),
         ):
             outcome = await moment_sweep._serve_one(_user(), NOW)
+        settled.update(reread=spec.revalidator.await_count, served=served.await_count)
+        if served.await_args is not None:
+            settled.update(moment=served.await_args.kwargs["task"].moment)
         return outcome, settled
 
     async def test_nothing_due_settles_nothing(self) -> None:
@@ -181,7 +226,7 @@ class TestServingOne:
         )
 
         assert outcome == "none"
-        assert settled == {}
+        assert "state" not in settled and "released_by" not in settled
 
     async def test_a_served_moment_is_settled_as_served(self) -> None:
         user_id = uuid4()
@@ -193,6 +238,17 @@ class TestServingOne:
 
         assert outcome == MomentState.SERVED.value
         assert settled["state"] is MomentState.SERVED
+
+    async def test_the_decision_reads_how_its_kind_is_treated(self) -> None:
+        """Each kind is treated its own way: the guidance travels with the moment."""
+        _, settled = await self._run(
+            claimed=_moment_row(uuid4()),
+            facts=MomentFacts(still_valid=True, lines=("Meeting: x",)),
+            stats=_stats(success=1),
+        )
+
+        assert settled["moment"].guidance == "Ask ONE open question about it."
+        assert settled["moment"].lines == ("Meeting: x",)
 
     async def test_a_cancelled_fact_is_never_said(self) -> None:
         """The event was cancelled or moved while the moment waited."""
@@ -227,6 +283,23 @@ class TestServingOne:
 
         assert settled["skip_reason"] is MomentSkipReason.LLM_SKIP
 
+    async def test_a_decision_that_failed_is_never_filed_as_a_chosen_silence(self) -> None:
+        """A model that could not answer chose nothing: « llm_skip » would say it did.
+
+        The task returned « no target » on any exception, so a provider outage at
+        the instant a moment fell due read, in the counter, as the model
+        declining it (measured 2026-12-08).
+        """
+        outcome, settled = await self._run(
+            claimed=_moment_row(uuid4()),
+            facts=MomentFacts(still_valid=True),
+            stats=_stats(failed=1, failure_reasons={"selection_failed": 1}),
+        )
+
+        assert settled["state"] is MomentState.SKIPPED
+        assert settled["skip_reason"] is MomentSkipReason.DECISION_FAILED
+        assert outcome == "skipped_decision_failed"
+
     async def test_an_ineligible_account_is_recorded_as_such(self) -> None:
         _, settled = await self._run(
             claimed=_moment_row(uuid4()),
@@ -235,6 +308,81 @@ class TestServingOne:
         )
 
         assert settled["skip_reason"] is MomentSkipReason.NOT_ELIGIBLE
+
+    @pytest.mark.parametrize(
+        "gate",
+        [
+            "global_cooldown",
+            "cross_type_cooldown",
+            "activity_cooldown",
+            "outside_time_window",
+            "task_eligibility_failed",
+        ],
+    )
+    async def test_a_gate_that_passes_hands_the_moment_back(self, gate: str) -> None:
+        """A cooldown runs out and a meeting ends: the moment is asked again.
+
+        Settled, it was lost for good — a debrief due at 14:15 under a cooldown
+        ending at 14:20 was filed « not eligible » and never asked (measured
+        2026-12-08). Handed back with the token that claimed it, it is tried at
+        the next pass, until its own window closes.
+        """
+        outcome, settled = await self._run(
+            claimed=_moment_row(uuid4()),
+            facts=MomentFacts(still_valid=True),
+            stats=_stats(skip_reasons={gate: 1}),
+        )
+
+        assert "state" not in settled, "a moment that waits is not settled"
+        assert settled["released_by"] == settled["claimed_by"]
+        assert outcome == f"deferred_{gate}"
+
+    @pytest.mark.parametrize(
+        "gate",
+        [
+            EligibilityReason.GLOBAL_COOLDOWN,
+            EligibilityReason.CROSS_TYPE_COOLDOWN,
+            EligibilityReason.ACTIVITY_COOLDOWN,
+            EligibilityReason.OUTSIDE_TIME_WINDOW,
+        ],
+    )
+    async def test_a_moment_held_by_a_gate_waits_without_re_reading_its_event(
+        self, gate: EligibilityReason
+    ) -> None:
+        """Every pass of a cooldown re-read the calendar, filed a consultation and
+        stood aside: the gates that cost nothing are asked first."""
+        outcome, settled = await self._run(
+            claimed=_moment_row(uuid4()),
+            facts=MomentFacts(still_valid=True),
+            stats=_stats(success=1),
+            gate=gate,
+        )
+
+        assert outcome == f"deferred_{gate.value}"
+        assert settled["released_by"] == settled["claimed_by"]
+        assert (settled["reread"], settled["served"]) == (0, 0)
+
+    async def test_a_refusal_that_does_not_pass_takes_the_whole_path(self) -> None:
+        """Only a gate that passes is answered early; the rest is settled from its result."""
+        outcome, settled = await self._run(
+            claimed=_moment_row(uuid4()),
+            facts=MomentFacts(still_valid=True),
+            stats=_stats(skip_reasons={"feature_disabled": 1}),
+            gate=EligibilityReason.FEATURE_DISABLED,
+        )
+
+        assert (settled["reread"], settled["served"]) == (1, 1)
+        assert settled["skip_reason"] is MomentSkipReason.NOT_ELIGIBLE
+        assert outcome == "skipped_not_eligible"
+
+    async def test_an_open_gate_re_reads_the_event_before_serving_it(self) -> None:
+        _, settled = await self._run(
+            claimed=_moment_row(uuid4()),
+            facts=MomentFacts(still_valid=True),
+            stats=_stats(success=1),
+        )
+
+        assert (settled["reread"], settled["served"]) == (1, 1)
 
     async def test_a_failed_revalidation_settles_rather_than_hanging(self) -> None:
         """A row left claimed forever is a row nothing will ever close."""
@@ -260,57 +408,239 @@ class TestServingOne:
                 {MomentKind.EVENT_FOLLOWUP: spec},
                 clear=True,
             ),
+            patch(
+                "src.infrastructure.scheduler.heartbeat_notification."
+                "_create_heartbeat_eligibility_checker",
+                return_value=_checker(None),
+            ),
         ):
             outcome = await moment_sweep._serve_one(_user(), NOW)
 
         assert settled["skip_reason"] is MomentSkipReason.REVALIDATION_FAILED
         assert outcome == "skipped_revalidation_failed"
 
+    async def test_a_pre_gate_that_cannot_answer_leaves_the_whole_path_to_decide(self) -> None:
+        """An optimisation never takes a pass down: the runner asks the same gates."""
+        checker = MagicMock()
+        checker.check = AsyncMock(side_effect=RuntimeError("database down"))
+        spec = MagicMock()
+        spec.headline = "x"
+        spec.revalidator = AsyncMock(return_value=MomentFacts(still_valid=True))
+        repo = MagicMock()
+        repo.claim_due = AsyncMock(return_value=_moment_row(uuid4()))
+        repo.settle = AsyncMock(return_value=True)
+
+        with (
+            patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
+            patch(f"{_MODULE}.MomentRepository", return_value=repo),
+            patch.dict(
+                f"{_MODULE}.MOMENT_KIND_SPECS",
+                {MomentKind.EVENT_FOLLOWUP: spec},
+                clear=True,
+            ),
+            patch(
+                "src.infrastructure.scheduler.heartbeat_notification."
+                "_create_heartbeat_eligibility_checker",
+                return_value=checker,
+            ),
+            patch(
+                "src.infrastructure.proactive.runner.execute_proactive_task",
+                new=AsyncMock(return_value=_stats(success=1)),
+            ),
+        ):
+            outcome = await moment_sweep._serve_one(_user(), NOW)
+
+        assert outcome == MomentState.SERVED.value
+        spec.revalidator.assert_awaited_once()
+
 
 class TestDetecting:
-    async def test_a_detector_that_blows_up_does_not_stop_the_others(self) -> None:
-        good = MagicMock()
-        good.detector = AsyncMock(return_value=[])
-        bad = MagicMock()
-        bad.detector = AsyncMock(side_effect=RuntimeError("calendar down"))
+    """What a pass reads is filed once, under a run of its own, and only what it read.
+
+    Until 2026-12-12 the sweep published no collector, and the register keeps only
+    what a published collector gathers: not one of its reads was ever filed. It also
+    filed each kind as its own read, though the kinds now share one.
+    """
+
+    @staticmethod
+    def _reading(found: list[Any] | None = None) -> MagicMock:
+        """A kind whose detector reads the pass's calendar, as the real ones do."""
+        spec = MagicMock()
+
+        async def _detect(detection: Any) -> list[Any]:
+            await detection.calendar()
+            return found or []
+
+        spec.detector = AsyncMock(side_effect=_detect)
+        return spec
+
+    async def _detect(
+        self, specs: dict[Any, Any], *, items: Any = None, opener: Any = None, user: Any = None
+    ) -> tuple[int, dict[str, Any] | None]:
+        from tests.helpers.moment_calendars import calendar_opener
 
         recorded: dict[str, Any] = {}
+        with (
+            patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
+            patch(
+                "src.domains.moments.detection.open_active_calendar",
+                new=opener or calendar_opener([] if items is None else items),
+            ),
+            patch.dict(f"{_MODULE}.MOMENT_KIND_SPECS", specs, clear=True),
+            patch(
+                f"{_MODULE}.record_surface_consultations",
+                side_effect=lambda **kw: recorded.update(kw),
+            ),
+        ):
+            filed = await moment_sweep._detect_for(user or _user(), NOW)
+        return filed, recorded or None
 
-        def _record(**kwargs: Any) -> None:
-            recorded.update(kwargs)
-
+    async def test_a_detector_that_blows_up_does_not_stop_the_others(self) -> None:
+        bad = MagicMock()
+        bad.detector = AsyncMock(side_effect=RuntimeError("a defect of its own"))
+        good = self._reading()
         # Keys are enum members by contract (the registry's completeness assert
         # refuses anything else), so the stand-in for a second kind is a real
         # enum member — hashable, and carrying a ``.value`` like the code reads.
         second_kind = Enum("SecondKind", {"OTHER": "second"}).OTHER
 
-        with (
-            patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
-            patch.dict(
-                f"{_MODULE}.MOMENT_KIND_SPECS",
-                {MomentKind.EVENT_FOLLOWUP: bad, second_kind: good},
-                clear=True,
-            ),
-            patch(f"{_MODULE}.record_surface_consultations", side_effect=_record),
-        ):
-            filed = await moment_sweep._detect_for(_user(), NOW)
+        filed, recorded = await self._detect({MomentKind.EVENT_FOLLOWUP: bad, second_kind: good})
 
         assert filed == 0
         good.detector.assert_awaited_once()
-        assert recorded["failed"] == [MomentKind.EVENT_FOLLOWUP.value]
+        # A detector's own fault is no failed read: the calendar answered.
+        assert recorded is not None
+        assert (recorded["opened"], recorded["failed"]) == (("calendar",), ())
 
-    async def test_what_was_read_is_recorded_as_a_consultation(self) -> None:
+    async def test_what_was_read_is_filed_once_whatever_the_kinds(self) -> None:
         """Nobody asked, and nobody was watching: the register is the trace."""
-        spec = MagicMock()
-        spec.detector = AsyncMock(return_value=[])
+        second_kind = Enum("SecondKind", {"OTHER": "second"}).OTHER
+
+        _, recorded = await self._detect(
+            {MomentKind.EVENT_FOLLOWUP: self._reading(), second_kind: self._reading()}
+        )
+
+        assert recorded is not None
+        assert recorded["surface"] == moment_sweep.CONSULTATION_SURFACE
+        assert (recorded["opened"], recorded["failed"]) == (("calendar",), ())
+
+    async def test_an_account_read_lately_is_served_without_a_read(self) -> None:
+        """Detection and service are two clocks (owner decision 2026-12-12)."""
+        spec = self._reading()
+
+        with patch(f"{_MODULE}.detection_due", new=AsyncMock(return_value=False)):
+            filed, recorded = await self._detect({MomentKind.EVENT_FOLLOWUP: spec})
+
+        assert filed == 0
+        spec.detector.assert_not_awaited()
+        # Nothing opened: nothing filed in the register.
+        assert recorded is None
+
+    async def test_a_read_holds_the_account_until_its_next_event_ends(self) -> None:
+        done = AsyncMock()
+        ends = NOW + timedelta(minutes=20)
+        meeting = {
+            "id": "e1",
+            "start": {"dateTime": (NOW - timedelta(minutes=10)).isoformat()},
+            "end": {"dateTime": ends.isoformat()},
+        }
+
+        with patch(f"{_MODULE}.detection_done", new=done):
+            await self._detect({MomentKind.EVENT_FOLLOWUP: self._reading()}, items=[meeting])
+
+        done.assert_awaited_once()
+        assert done.await_args is not None
+        assert done.await_args.kwargs == {"now": NOW, "next_end": ends}
+
+    async def test_a_failed_read_leaves_the_account_due_at_the_next_pass(self) -> None:
+        from tests.helpers.moment_calendars import calendar_opener
+
+        done = AsyncMock()
+        with patch(f"{_MODULE}.detection_done", new=done):
+            await self._detect(
+                {MomentKind.EVENT_FOLLOWUP: self._reading()},
+                opener=calendar_opener(RuntimeError("calendar down")),
+            )
+
+        done.assert_not_awaited()
+
+    async def test_a_calendar_that_failed_is_filed_as_failed(self) -> None:
+        """« Could not look » is said, never read as an empty calendar (ADR-263)."""
+        from tests.helpers.moment_calendars import calendar_opener
+
+        _, recorded = await self._detect(
+            {MomentKind.EVENT_FOLLOWUP: self._reading()},
+            opener=calendar_opener(RuntimeError("calendar down")),
+        )
+
+        assert recorded is not None
+        assert (recorded["opened"], recorded["failed"]) == (("calendar",), ("calendar",))
+
+    async def test_a_source_never_opened_files_nothing(self) -> None:
+        """No calendar connected: nothing was read, nothing failed."""
+        from tests.helpers.moment_calendars import unavailable_calendar
+
+        filed, recorded = await self._detect(
+            {MomentKind.EVENT_FOLLOWUP: self._reading()}, opener=unavailable_calendar()
+        )
+
+        assert (filed, recorded) == (0, None)
+
+    async def test_the_reads_are_filed_under_a_run_of_their_own(self) -> None:
+        """The register keeps only what a PUBLISHED collector gathers."""
+        from contextlib import asynccontextmanager
+
+        runs: list[str] = []
+
+        @asynccontextmanager
+        async def _collector(run_id: str) -> Any:
+            runs.append(run_id)
+            yield []
+
+        with (
+            patch(f"{_MODULE}.collector_is_active", return_value=False),
+            patch(f"{_MODULE}.consultation_collector", new=_collector),
+        ):
+            _, recorded = await self._detect({MomentKind.EVENT_FOLLOWUP: self._reading()})
+
+        assert len(runs) == 1 and runs[0].startswith("moment_")
+        assert recorded is not None
+
+    async def test_a_run_already_collecting_is_joined(self) -> None:
+        from contextlib import asynccontextmanager
+
+        opened: list[str] = []
+
+        @asynccontextmanager
+        async def _collector(run_id: str) -> Any:
+            opened.append(run_id)
+            yield []
+
+        with (
+            patch(f"{_MODULE}.collector_is_active", return_value=True),
+            patch(f"{_MODULE}.consultation_collector", new=_collector),
+        ):
+            await self._detect({MomentKind.EVENT_FOLLOWUP: self._reading()})
+
+        assert opened == []
+
+    async def test_every_kind_reads_one_window_of_the_calendar(self) -> None:
+        """Three kinds read the calendar: one read per pass (ADR-414)."""
+        from src.domains.moments.detectors import event_followup
+        from tests.helpers.moment_calendars import calendar_opener, owned_calendar_client
+
+        client = owned_calendar_client([])
+        nothing_local = event_followup._LocalContext(frozenset(), frozenset(), frozenset())
         recorded: dict[str, Any] = {}
 
         with (
             patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
-            patch.dict(
-                f"{_MODULE}.MOMENT_KIND_SPECS",
-                {MomentKind.EVENT_FOLLOWUP: spec},
-                clear=True,
+            patch(
+                "src.domains.moments.detection.open_active_calendar",
+                new=calendar_opener([], client=client),
+            ),
+            patch.object(
+                event_followup, "_local_context", new=AsyncMock(return_value=nothing_local)
             ),
             patch(
                 f"{_MODULE}.record_surface_consultations",
@@ -319,9 +649,8 @@ class TestDetecting:
         ):
             await moment_sweep._detect_for(_user(), NOW)
 
-        assert recorded["surface"] == moment_sweep.CONSULTATION_SURFACE
-        assert recorded["opened"] == [MomentKind.EVENT_FOLLOWUP.value]
-        assert recorded["failed"] == []
+        client.list_events_window.assert_awaited_once()
+        assert (recorded["opened"], recorded["failed"]) == (("calendar",), ())
 
 
 class TestTheRefusalIsObeyed:
@@ -375,8 +704,7 @@ class TestTheRefusalIsObeyed:
                 _user(moment_kinds_disabled=[MomentKind.EVENT_FOLLOWUP.value]), NOW
             )
 
-        assert recorded["opened"] == []
-        assert recorded["failed"] == []
+        assert recorded == {}
 
     async def test_a_moment_filed_before_the_refusal_is_closed_not_served(self) -> None:
         settled: dict[str, Any] = {}

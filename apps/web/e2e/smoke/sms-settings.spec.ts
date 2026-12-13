@@ -13,8 +13,8 @@ for (const width of [390, 1280]) {
   }, testInfo) => {
     await page.setViewportSize({ width, height: 950 });
     await authenticate({ language: 'fr' });
-    let preferences = { ingestion_enabled: true, assistant_enabled: false, push_enabled: true };
-    let failPush = true;
+    let preferences = { ingestion_enabled: true, assistant_enabled: false };
+    let failAssistant = true;
     const writes: unknown[] = [];
     const commands: string[] = [];
     const errors: string[] = [];
@@ -86,10 +86,9 @@ for (const width of [390, 1280]) {
             typeof change.value !== 'boolean'
           )
             throw new Error('Invalid toggle payload');
-          if (change.field !== 'assistant_enabled' && change.field !== 'push_enabled')
-            throw new Error('Unexpected field');
-          if (change.field === 'push_enabled' && failPush) {
-            failPush = false;
+          if (change.field !== 'assistant_enabled') throw new Error('Unexpected field');
+          if (failAssistant) {
+            failAssistant = false;
             await route.fulfill({ status: 503, json: { detail: 'Synthetic save failure' } });
             return;
           }
@@ -118,34 +117,34 @@ for (const width of [390, 1280]) {
       path: testInfo.outputPath('sms-settings-default.png'),
       fullPage: true,
     });
+    // How a received SMS is announced is a row of the notification grid (ADR-406): the page
+    // says so at its head and leads there, and keeps no push switch of its own.
+    const grid = section.getByRole('link', { name: 'réglages des notifications', exact: true });
+    await expect(grid).toBeVisible();
+    await expect(grid).toHaveAttribute('href', /section=notifications/);
+    await expect(section.getByRole('switch', { name: /push/i })).toHaveCount(0);
     await assistantHeading.focus();
     await page.keyboard.press('Enter');
     const assistant = section.getByRole('switch', { name: 'Accès de l’assistant', exact: true });
     await expect(assistant).toBeVisible();
+    await expect(assistant).toHaveAttribute('aria-disabled', 'false');
     await assistant.focus();
+    // A refused save is said, leaves the switch where it was and the keyboard on it.
+    await page.keyboard.press('Space');
+    await expect(section.getByRole('alert')).toBeVisible();
+    await expect(assistant).not.toBeChecked();
+    await expect(assistant).toBeFocused();
+    await expect(assistant).toHaveAttribute('aria-disabled', 'false');
+    // The retry lands, and the error goes with it.
     await page.keyboard.press('Space');
     await expect(assistant).toBeChecked();
     await expect(assistant).toBeFocused();
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    const push = section.getByRole('switch', {
-      name: 'Push immédiate à chaque nouveau SMS',
-      exact: true,
-    });
-    await expect(push).toHaveAttribute('aria-disabled', 'false');
-    await push.focus();
-    await page.keyboard.press('Space');
-    await expect(section.getByRole('alert')).toBeVisible();
-    await expect(push).toBeChecked();
-    await expect(push).toBeFocused();
-    await expect(push).toHaveAttribute('aria-disabled', 'false');
-    await page.keyboard.press('Space');
-    await expect(push).not.toBeChecked();
     await expect(section.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
     await expect(section.getByText('2 SMS reçus', { exact: true })).toBeVisible();
     expect(writes).toEqual([
       { field: 'assistant_enabled', value: true },
-      { field: 'push_enabled', value: false },
-      { field: 'push_enabled', value: false },
+      { field: 'assistant_enabled', value: true },
     ]);
     expect(commands).toEqual([]);
     await section.locator('summary').filter({ hasText: 'API d’ingestion' }).click();

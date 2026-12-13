@@ -7132,6 +7132,312 @@ img.lia-route__map-image {
 }
 
 /* =============================================================================
+   Answer media: the pictures and videos an answer places (owner rules 2026-12-11
+   and 2026-12-12) — where the response model put them (`display/answer_media.py`),
+   laid out by its words, never folded with the cards. The page decides nothing:
+   it honours each word on the width the block stands in, so it holds on a phone
+   as on a wide window.
+   - a size (`--small|medium|large|full`) is the block's share of that width,
+     between a floor and a cap; a group on its own row gives that share to each
+     of its media, so a larger size puts fewer on a row;
+   - a side (`--start|end`) stands the block beside the words that follow it, on
+     that side: a float in a flowing entry, a track of its own in a rows list; on
+     a narrow answer it stays beside them as a thumbnail, and a block on its own
+     row takes a larger share of the narrower width;
+   - `--whole` shows each picture entire at its own proportions, learnt when it
+     loads (never more than twice its pixels nor taller than its size allows), `--crop`
+     cuts them to one frame; unsaid, one medium is whole and a group cropped;
+   - `--bare` drops the captions.
+   `--single` (one medium) and `--video` are facts, read for those defaults only.
+   ============================================================================= */
+/* The answer is measured once it carries media: a side reads its width. */
+.markdown-content:has(.lia-media) {
+  container-type: inline-size;
+}
+.lia-media {
+  --lia-media-share: 0.36;
+  --lia-media-floor: 8rem;
+  --lia-media-cap: 30rem;
+  --lia-media-tile: 0.3;
+  --lia-media-tile-floor: 8rem;
+  --lia-media-tall: min(24rem, 60svh);
+  --lia-media-ratio: 4 / 3;
+  /* How far a picture shown whole may grow past its own pixels: a small source fills the
+     share the model gave it, never blown up beyond twice its size. */
+  --lia-media-upscale: 2;
+  /* What a picture shown whole allows (below): unbounded until it has loaded. */
+  --lia-media-whole-bound: 100cqi;
+  /* The block's width (beside words) or its one medium's (on its own row): its size's
+     share of where it stands, between its floor and its cap. */
+  --lia-media-width: min(
+    100%,
+    var(--lia-media-cap),
+    max(var(--lia-media-floor), calc(var(--lia-media-share) * 100%)),
+    var(--lia-media-whole-bound)
+  );
+  container-type: inline-size;
+  clear: both;
+  margin-block: var(--lia-space-md);
+}
+/* One picture shown whole: the block learns its proportions when it loads (the page sets
+   them on it), and is never more than twice its pixels nor taller than its size allows. */
+.lia-media--single:not(.lia-media--crop)[data-natural] {
+  --lia-media-whole-bound: min(
+    calc(var(--lia-media-natural-w) * var(--lia-media-upscale)),
+    calc(var(--lia-media-tall) * var(--lia-media-natural-ratio))
+  );
+}
+.lia-media--single:not(.lia-media--crop)[data-natural] .lia-media__frame {
+  aspect-ratio: var(--lia-media-natural-ratio);
+}
+.lia-media--small {
+  --lia-media-share: 0.22;
+  --lia-media-floor: 5rem;
+  --lia-media-cap: 16rem;
+  --lia-media-tile: 0.18;
+  --lia-media-tile-floor: 5.5rem;
+  --lia-media-tall: min(14rem, 40svh);
+}
+.lia-media--large {
+  --lia-media-share: 0.6;
+  --lia-media-floor: 12rem;
+  --lia-media-cap: 48rem;
+  --lia-media-tile: 0.45;
+  --lia-media-tile-floor: 11rem;
+  --lia-media-tall: min(34rem, 70svh);
+  --lia-media-ratio: 3 / 2;
+}
+.lia-media--full {
+  --lia-media-share: 1;
+  --lia-media-floor: 100%;
+  --lia-media-cap: 100%;
+  --lia-media-tile: 1;
+  --lia-media-tile-floor: 100%;
+  --lia-media-tall: min(40rem, 80svh);
+  --lia-media-ratio: 16 / 9;
+}
+.lia-media--single.lia-media--video {
+  --lia-media-ratio: 16 / 9;
+}
+/* In a list entry laid out on a grid, a block on its own row takes the entry's row. */
+li > .lia-media {
+  grid-column: 1 / -1;
+  margin-block: var(--lia-space-sm) 0;
+}
+.lia-media .lia-media__grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(var(--lia-media-tile-floor), calc(var(--lia-media-tile) * 100%))), 1fr)
+  );
+  align-items: start;
+  gap: var(--lia-space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* One medium on its own row: its size's share of the width, never stretched across. */
+.lia-media--single .lia-media__grid {
+  grid-template-columns: minmax(0, var(--lia-media-width));
+}
+/* Beside the words that follow: the block takes its share, its media fill it. */
+.lia-media--start,
+.lia-media--end {
+  clear: none;
+  inline-size: var(--lia-media-width);
+  margin-block: 0.2em 0.5em;
+}
+.lia-media--start {
+  float: inline-start;
+  margin-inline: 0 1em;
+}
+.lia-media--end {
+  float: inline-end;
+  margin-inline: 1em 0;
+}
+.lia-media--start.lia-media--single .lia-media__grid,
+.lia-media--end.lia-media--single .lia-media__grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* An entry holds what stands beside its words; a heading starts below them. */
+li:has(> .lia-media--start, > .lia-media--end) {
+  display: flow-root list-item;
+}
+:is(.lia-response, .markdown-content) :is(h1, h2, h3, h4, hr) {
+  clear: both;
+}
+/* A rows list stands a block beside its words in the edge track on that side, so the
+   media of every row stand on one edge; its share is of the answer's width. */
+.lia-response .lia-rows > li > :is(.lia-media--start, .lia-media--end) {
+  float: none;
+  grid-row: 1 / span 3;
+  align-self: start;
+  inline-size: min(
+    var(--lia-media-cap),
+    max(var(--lia-media-floor), calc(var(--lia-media-share) * 100cqi)),
+    var(--lia-media-whole-bound)
+  );
+  margin-block: 0;
+}
+.lia-response .lia-rows > li > .lia-media--end {
+  grid-column: edge-after;
+  margin-inline: 1em 0;
+}
+.lia-response .lia-rows > li > .lia-media--start {
+  grid-column: edge-before;
+  margin-inline: 0 1em;
+}
+/* A timeline has no side: a block set beside stands in the entry's text track. */
+.lia-response .lia-timeline > li > :is(.lia-media--start, .lia-media--end) {
+  float: none;
+  grid-column: -2 / -1;
+  inline-size: auto;
+  margin-inline: 0;
+}
+/* A narrow answer keeps every word's meaning on less width: a block on its own row takes a
+   larger share of it, and a block beside words stays beside them as a thumbnail, so the
+   words keep their width and the entry its number. */
+@container (max-width: 30rem) {
+  .lia-media--small {
+    --lia-media-share: 0.45;
+  }
+  .lia-media--medium {
+    --lia-media-share: 0.75;
+  }
+  .lia-media--large {
+    --lia-media-share: 1;
+  }
+  .lia-media--start,
+  .lia-media--end {
+    --lia-media-share: 0.3;
+    --lia-media-floor: 5rem;
+    --lia-media-cap: 9rem;
+  }
+}
+.lia-media .lia-media__grid > li {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+}
+.lia-media .lia-media__grid > li::before {
+  content: none;
+}
+.lia-media .lia-media__tile {
+  display: grid;
+  gap: var(--lia-space-xs);
+  min-inline-size: 0;
+  margin: 0;
+}
+/* A group shown whole: each picture at its own proportions within its tile, at most its
+   size's height and never more than twice its pixels; its caption under it, at its width. */
+.lia-media--whole:not(.lia-media--single) .lia-media__tile[data-natural] {
+  inline-size: min(
+    100%,
+    calc(var(--lia-media-natural-w) * var(--lia-media-upscale)),
+    calc(var(--lia-media-tall) * var(--lia-media-natural-ratio))
+  );
+}
+.lia-media--whole:not(.lia-media--single) .lia-media__tile[data-natural] .lia-media__frame {
+  aspect-ratio: var(--lia-media-natural-ratio);
+}
+.lia-media.lia-media--bare .lia-media__caption {
+  display: none;
+}
+/* One frame for every tile of a row, so its captions align; a picture is cropped to it
+   by the cover fit (a video thumbnail's bars with it). */
+.lia-media .lia-media__frame {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: var(--lia-media-ratio);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--lia-craft-line);
+  border-radius: var(--lia-radius-md);
+  background: var(--lia-craft-soft);
+  cursor: zoom-in;
+}
+.lia-media .lia-media__tile--video .lia-media__frame {
+  cursor: pointer;
+}
+.lia-media .lia-media__frame:focus-visible {
+  outline: 2px solid var(--lia-craft-accent);
+  outline-offset: 2px;
+}
+.lia-media .lia-media__picture,
+.lia-media .lia-media__blank {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  object-fit: cover;
+}
+/* Sized from the tile it sits on: a phone's small thumbnail keeps most of its picture. */
+.lia-media .lia-media__play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  inline-size: min(2.75rem, 30%);
+  aspect-ratio: 1;
+  border-radius: 999px;
+  color: var(--color-primary-foreground);
+  background: var(--color-primary);
+  box-shadow: 0 1px 6px oklch(0% 0 0 / 0.35);
+  transform: translate(-50%, -50%);
+}
+.lia-media .lia-media__play svg {
+  inline-size: 45%;
+  block-size: 45%;
+  fill: currentColor;
+}
+.lia-media .lia-media__caption {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--lia-craft-ink);
+  font-size: var(--lia-text-sm);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.lia-media--small .lia-media__caption {
+  font-size: var(--lia-text-xs);
+}
+.lia-media .lia-media__caption a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lia-media .lia-media__notes {
+  margin-block-start: var(--lia-space-sm);
+  color: var(--lia-craft-muted);
+  font-size: var(--lia-text-sm);
+}
+.lia-media .lia-media__notes:empty {
+  display: none;
+}
+.lia-media .lia-media__notes > p {
+  margin: 0;
+}
+/* The server's static fallback, read before (or without) the page's tiles. */
+.lia-media .lia-media__fallback {
+  display: grid;
+  gap: var(--lia-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lia-media .lia-media__fallback img {
+  display: block;
+  max-inline-size: min(100%, 20rem);
+  max-block-size: 15rem;
+  border-radius: var(--lia-radius-md);
+}
+
+/* =============================================================================
    Skill App Widget (rich skill outputs: frames + images)
    ============================================================================= */
 
@@ -8077,11 +8383,19 @@ img.lia-route__map-image {
 
 /* Rows: a set of things of one kind, one line each, a qualifier at the end.
    The rows share their tracks (subgrid), so every title starts on one edge
-   whatever the length of the times; each part names its own track, and a track
-   no row fills takes no room. */
+   whatever the length of the times; each part is placed by its track's name, and
+   a track no row fills takes no room. The two edge tracks hold what stands beside
+   a row's words (an answer's media set to a side), so every row's stands on one
+   edge. */
 .lia-response ul.lia-rows {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-template-columns:
+    [edge-before-start] auto
+    [edge-before-end time-start] max-content
+    [time-end text-start] minmax(0, 1fr)
+    [text-end qualifier-start] max-content
+    [qualifier-end edge-after-start] auto
+    [edge-after-end];
   list-style: none;
   margin: 0.9em 0;
   padding: 0;
@@ -8103,7 +8417,7 @@ img.lia-route__map-image {
   border-bottom: 0;
 }
 .lia-response .lia-rows > li > time {
-  grid-column: 1;
+  grid-column: time;
   grid-row: 1 / span 2;
   padding-right: 1em;
   font-size: 0.85em;
@@ -8111,21 +8425,34 @@ img.lia-route__map-image {
   color: var(--lia-text-secondary);
 }
 .lia-response .lia-rows > li > strong {
-  grid-column: 2;
+  grid-column: text;
   grid-row: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .lia-response .lia-rows > li > .lia-rows__meta {
-  grid-column: 2;
+  grid-column: text;
   grid-row: 2;
   min-width: 0;
   font-size: 0.9em;
   color: var(--lia-text-secondary);
   overflow-wrap: anywhere;
 }
+/* A row's line when it has no title: the host writes there the words a row holds
+   outside its parts (ADR-177 amendment 2026-12-13). */
+.lia-response .lia-rows > li > .lia-rows__text {
+  grid-column: text;
+  grid-row: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A second line of a kind stacks under the first, never on it. */
+.lia-response .lia-rows > li > :is(strong, .lia-rows__text) ~ :is(strong, .lia-rows__text),
+.lia-response .lia-rows > li > .lia-rows__meta ~ .lia-rows__meta {
+  grid-row: auto;
+}
 .lia-response .lia-rows > li > .lia-chip {
-  grid-column: 3;
+  grid-column: qualifier;
   grid-row: 1 / span 2;
   align-self: center;
   margin-left: 0.9em;
@@ -8153,7 +8480,7 @@ img.lia-route__map-image {
   }
   /* The qualifier comes under the line it qualifies. */
   .lia-response .lia-rows > li > .lia-chip {
-    grid-column: 2;
+    grid-column: text;
     grid-row: 3;
     justify-self: start;
     margin: 0.35em 0 0;

@@ -196,3 +196,22 @@ an absent response cannot become a synthetic HTTP refusal and close a call
 whose outcome may be uncertain. These are simulated transport proofs, with no
 paid provider request. The excerpt guard still does not detect whole-body
 interpolation; it is one instrument alongside behavioral tests and source review.
+
+## Amendment — 2026-12-09: a metric label keeps route words, by their shape
+
+The `operation` label of `connector_api_requests_total` and `connector_api_duration_seconds`
+(`connectors/clients/operation_label.py`) masked a resource only when it looked like one (an
+address, a UUID, digits, hex, a long token). Prometheus showed what passed, read-only in
+production on 2026-12-09: `GET /users/me/labels/Label_102` and fifteen siblings (one series per
+Gmail label and per account) and `GET /files/0APwavCP9TCjVUk9PVA` (a 19-character Drive id). The
+code also left the forms that glue a resource to its route: `c123:updateContact` (People), a
+sheet's range (`values/Budget:append`), OneDrive's `search(q='…')` (the person's words) and its
+path addressing `:/a/b:` (file names).
+
+A segment is now kept only when it is a route word — letters alone, as an API names a
+collection, an action or a well-known resource (`labels`, `batchModify`, `INBOX`, `$value`), and
+the literal `@me` —, everything else being a resource (`{id}` beside the existing placeholders).
+A resource glued to an action keeps the action, a call keeps its name (`search({args})`), path
+addressing becomes `:/{path}:`, and the segment after `values` is always a name. No dashboard
+or rule read the leaked values. Evidence: `test_operation_label.py` (each prod case and each
+glued form; route words unchanged).

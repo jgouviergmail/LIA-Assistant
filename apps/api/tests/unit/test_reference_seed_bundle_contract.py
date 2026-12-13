@@ -71,8 +71,8 @@ def test_verify_sql_blocks_and_marks_in_one_transaction() -> None:
     body = VERIFY_SQL.read_text(encoding="utf-8")
     assert body.count("RAISE EXCEPTION") >= 6
     for table, bound in [
-        ("personalities", "14"),
-        ("personality_translations", "84"),
+        ("personalities", "15"),
+        ("personality_translations", "90"),
         ("google_api_pricing", "9"),
         ("image_generation_pricing", "27"),
         # Floors re-audited 2026-08-15 (seed regenerated from production:

@@ -308,49 +308,7 @@ INTEREST_DEDUP_TESTS = [
 
 
 # =============================================================================
-# 4. INTEREST CONTENT DEDUP — 15 recent + 15 new articles
-# =============================================================================
-CONTENT_RECENT = [
-    "OpenAI devoile GPT-5 avec une fenetre de contexte de 2 millions de tokens et des capacites de raisonnement ameliorees.",
-    "Tesla annonce le Robotaxi pour 2027 avec conduite 100% autonome sans volant ni pedales.",
-    "Python 3.13 sort avec le JIT compiler experimental et le mode sans GIL pour le multi-threading.",
-    "Le PSG se qualifie pour les demi-finales de la Ligue des Champions apres une victoire 3-1 contre le Bayern.",
-    "Apple lance le Vision Pro 2 plus leger et moins cher, compatible avec les apps iPad.",
-    "Le guide Michelin 2026 decerne 3 etoiles a un restaurant lyonnais pour la premiere fois en 10 ans.",
-    "Anthropic publie Claude 4.5 Sonnet avec des performances record sur les benchmarks de code.",
-    "Record de chaleur en France: 42 degres en avril, du jamais vu selon Meteo France.",
-    "Le Salon de l'Agriculture 2026 met l'accent sur l'agriculture regenerative et les circuits courts.",
-    "Netflix perd 2 millions d'abonnes en Europe suite a la hausse des prix de 20%.",
-    "SpaceX reussit le premier vol habite vers Mars avec un equipage de 4 astronautes.",
-    "La BCE baisse ses taux directeurs a 2% pour stimuler la croissance en zone euro.",
-    "Lyon inaugure sa 5eme ligne de metro reliant Part-Dieu a l'aeroport Saint-Exupery.",
-    "Google DeepMind annonce Gemini 3.0 Ultra avec un score parfait sur le benchmark MATH.",
-    "La France adopte une loi imposant la reparabilite de tous les appareils electroniques.",
-]
-
-CONTENT_NEW = [
-    # Should be flagged as DUPLICATE (same news rephrased)
-    ("GPT-5 d'OpenAI: raisonnement avance et contexte de 2M tokens, une revolution pour les agents.", True, "GPT-5"),
-    ("Le Robotaxi Tesla sans volant prevu pour 2027, Elon Musk promet une conduite entierement autonome.", True, "Tesla Robotaxi"),
-    ("Python 3.13: le compilateur JIT et le no-GIL mode ouvrent la voie au vrai parallelisme.", True, "Python 3.13"),
-    ("Claude 4.5 Sonnet d'Anthropic pulverise les records sur les benchmarks de programmation.", True, "Claude 4.5"),
-    ("La 5eme ligne de metro de Lyon connecte enfin la Part-Dieu a Saint-Exupery.", True, "Metro Lyon"),
-    ("Gemini 3.0 Ultra de Google obtient un score parfait sur les tests mathematiques.", True, "Gemini 3.0"),
-    # Should NOT be flagged (different news, same general topic)
-    ("Meta lance Llama 4 en open source avec 400 milliards de parametres.", False, "Llama 4"),
-    ("Google annonce Android 16 avec un redesign complet de l'interface Material You 3.", False, "Android 16"),
-    ("Un nouveau record du monde au marathon par un Kenyan en 1h57min.", False, "Marathon record"),
-    ("La Banque de France prevoit une croissance de 1.5% pour 2027.", False, "Croissance FR"),
-    ("Microsoft rachete Discord pour 30 milliards de dollars.", False, "Microsoft Discord"),
-    ("Le James Webb Telescope decouvre une exoplanete potentiellement habitable a 40 annees-lumiere.", False, "JWST"),
-    ("La Chine lance sa propre station spatiale avec un module scientifique europeen.", False, "Station spatiale"),
-    ("Nvidia annonce la RTX 6090 avec 48 Go de VRAM pour les charges IA.", False, "RTX 6090"),
-    ("Le Tour de France 2026 partira de Barcelone pour la premiere fois.", False, "Tour de France"),
-]
-
-
-# =============================================================================
-# 5. RAG CHUNKS — 25 doc chunks + 15 queries
+# 4. RAG CHUNKS — 25 doc chunks + 15 queries
 # =============================================================================
 RAG_BANK = [
     "Pour configurer le rate limiting, editez src/infrastructure/rate_limit.py. Le middleware utilise Redis comme backend avec un TTL configurable par route. Les limites par defaut: 100 req/min pour les endpoints publics, 500 pour les authentifies.",
@@ -400,7 +358,7 @@ RAG_QUERIES = [
 
 
 # =============================================================================
-# 6. JOURNAL DEDUP — pairs of entries to test merge/no-merge
+# 5. JOURNAL DEDUP — pairs of entries to test merge/no-merge
 # =============================================================================
 JOURNAL_DEDUP_PAIRS = [
     # Should MERGE
@@ -672,60 +630,6 @@ def run_interest_dedup(client: GoogleGenerativeAIEmbeddings) -> dict:
     return {"merge": merge_scores, "no_merge": no_merge_scores}
 
 
-def run_content_dedup(client: GoogleGenerativeAIEmbeddings) -> dict:
-    """Test interest content dedup."""
-    print(f"\n{'='*90}")
-    print(f"  INTEREST_CONTENT_SIMILARITY_THRESHOLD")
-    print(f"  Recent: {len(CONTENT_RECENT)} | New: {len(CONTENT_NEW)} | SYMMETRIC")
-    print(f"{'='*90}")
-
-    all_texts = CONTENT_RECENT + [t for t, _, _ in CONTENT_NEW]
-    print(f"  Embedding {len(all_texts)} texts...")
-    all_embs = batch_embed(client, all_texts, "RETRIEVAL_DOCUMENT")
-
-    recent_embs = all_embs[:len(CONTENT_RECENT)]
-    new_embs = all_embs[len(CONTENT_RECENT):]
-
-    dup_scores: list[float] = []
-    new_scores: list[float] = []
-
-    for (new_text, is_dup, label), new_emb in zip(CONTENT_NEW, new_embs):
-        best_sim = max(cos_sim(new_emb, r_emb) for r_emb in recent_embs)
-
-        if is_dup:
-            dup_scores.append(best_sim)
-            mark = "DUP "
-        else:
-            new_scores.append(best_sim)
-            mark = "NEW "
-
-        print(f"  [{mark}] {best_sim:.4f} | {label:20s} | {new_text[:60]}")
-
-    print(f"\n  {'─'*86}")
-    for label, vals in [("DUP", dup_scores), ("NEW", new_scores)]:
-        if vals:
-            arr = np.array(vals)
-            print(f"  {label:5s} (n={len(vals):2d}): "
-                  f"min={arr.min():.4f} p25={np.percentile(arr,25):.4f} "
-                  f"med={np.median(arr):.4f} p75={np.percentile(arr,75):.4f} "
-                  f"max={arr.max():.4f}")
-
-    thresholds = [0.80, 0.85, 0.87, 0.89, 0.90, 0.91, 0.92, 0.93, 0.95]
-    print(f"\n  THRESHOLD ANALYSIS:")
-    for t in thresholds:
-        tp = sum(1 for s in dup_scores if s >= t)
-        fn = sum(1 for s in dup_scores if s < t)
-        fp = sum(1 for s in new_scores if s >= t)
-        tn = sum(1 for s in new_scores if s < t)
-        precision = tp / (tp + fp) if (tp + fp) > 0 else 0
-        recall = tp / (tp + fn) if (tp + fn) > 0 else 0
-        f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0
-        print(f"    {t:.2f}: P={precision:.3f} R={recall:.3f} F1={f1:.3f}"
-              f"  (TP={tp} FP={fp} FN={fn})")
-
-    return {"dup": dup_scores, "new": new_scores}
-
-
 def main() -> None:
     if not API_KEY:
         print("ERROR: Set GOOGLE_GEMINI_API_KEY or GOOGLE_API_KEY")
@@ -755,9 +659,6 @@ def main() -> None:
 
     # 5. Interest dedup
     idedup_result = run_interest_dedup(client)
-
-    # 6. Content dedup
-    cdedup_result = run_content_dedup(client)
 
     # =================================================================
     # FINAL SUMMARY

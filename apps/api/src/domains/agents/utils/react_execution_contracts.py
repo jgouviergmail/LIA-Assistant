@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 
 class CachedRead(TypedDict):
@@ -14,17 +14,25 @@ class CachedRead(TypedDict):
 
 
 class ReadObservation(TypedDict):
-    """Evidence about a read actually attempted, never an inferred user promise."""
+    """Evidence about a read actually attempted, never an inferred user promise.
+
+    ``error_code`` is the failure's structural code (``ToolErrorCode``, or a third
+    party's own); ``message_id`` the model message whose call made the read. Both are
+    absent from an observation a checkpoint kept before they existed.
+    """
 
     tool_name: str
     signature: str
     outcome: Literal["obtained", "failed", "empty", "partial"]
+    error_code: NotRequired[str | None]
+    message_id: NotRequired[str | None]
 
 
 class ReadEvidence(TypedDict):
     """Only observed outcome markers; no interpretation of free text."""
 
     outcome: Literal["obtained", "failed", "empty", "partial"]
+    error_code: NotRequired[str | None]
 
 
 class ReactExecutionUpdate(TypedDict, total=False):

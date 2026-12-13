@@ -111,21 +111,18 @@ def test_confirmation_shows_identity_and_choice_without_internal_digest() -> Non
         ),
         {"shared_mcp_server": before.model_dump(mode="json")},
     )
+    from src.core.i18n_drafts import get_draft_preview_labels
+    from tests.unit.domains.agents.application.cards.reading import said
+
     lines = render_application_preview(
         content.model_dump(mode="json"),
-        {
-            "application_field_shared_mcp_server": "Shared server",
-            "application_before": "Before",
-            "application_after": "After",
-            "application_expiry": "Expires",
-            "application_unavailable": "Unavailable",
-        },
+        get_draft_preview_labels("en"),
         lambda value: value or "",
     )
-    visible = str(lines)
-    assert "Shared service" in visible and "shared" in visible
-    assert "true" in visible and "false" in visible
-    assert "a" * 64 not in visible
+    visible = said(lines)
+    assert "Shared service" in visible
+    assert "Enabled → Disabled" in visible
+    assert "a" * 64 not in visible and "catalogue_digest" not in visible
 
 
 @pytest.mark.parametrize(

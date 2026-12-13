@@ -138,14 +138,16 @@ def clamp_parameters_to_manifest(
     Args:
         tool_name: Normalized tool name of the step being built.
         parameters: Raw parameters emitted by the planner LLM.
-        registry: Manifest source (the agent registry, or any object exposing
-            ``get_tool_manifest``).
+        registry: Manifest source — the planner hands the turn's manifests
+            (``manifest_resolution.TURN_MANIFESTS``), so a personal MCP tool's
+            published bound is repaired like any other; any object exposing
+            ``get_tool_manifest`` serves.
 
     Returns:
         A new mapping — the caller keeps the raw LLM output untouched. Values
-        are returned unchanged whenever the tool has no catalogue manifest
-        (MCP tools), the parameter is undeclared, or the value is not a
-        repairable number.
+        are returned unchanged whenever the source knows no manifest for the
+        tool, the parameter is undeclared, or the value is not a repairable
+        number.
     """
     clamped = dict(parameters)
     if not clamped:
@@ -155,9 +157,9 @@ def clamp_parameters_to_manifest(
         manifest = registry.get_tool_manifest(tool_name)
         schemas: dict[str, ParameterSchema] = {p.name: p for p in manifest.parameters}
     except Exception as exc:
-        # An unknown tool is the nominal MCP case, and no registry failure is
-        # worth losing a turn over: the plan simply goes to the validator as
-        # the model wrote it.
+        # A tool the source does not know (one the turn never offered), or a
+        # registry failure, is not worth losing a turn over: the plan simply
+        # goes to the validator as the model wrote it.
         logger.debug(
             "planner_parameter_bounds_skipped",
             tool_name=tool_name,

@@ -63,6 +63,8 @@ from src.infrastructure.llm.usage_metadata import (
     model_name_of,
 )
 from src.infrastructure.observability.metrics_registry import peers_messages_total
+from src.infrastructure.owner_identity import owner_identity_block
+from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.scheduler.peer_delivery_runner import run_delivery
 
 logger = structlog.get_logger(__name__)
@@ -142,7 +144,9 @@ async def _delivery_prompt(
         directive=directive,
         relay_count_today=relay_count_today,
     )
-    for block in (memory_block, portrait_block):
+    # Who the recipient is (ADR-412): a relayed message naming them is told as to them.
+    identity_block = owner_identity_block(await load_owner_identity(recipient.id))
+    for block in (identity_block, memory_block, portrait_block):
         if block:
             system_prompt += "\n\n" + block
     return system_prompt

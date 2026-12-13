@@ -1,0 +1,22 @@
+# One-line scaffolds for a call the person's answer does NOT resume, rendered by
+# domains/agents/tools/call_resume.py (ADR-059 amendment (k)). A call that asked an act as
+# one step of a journey goes on only when that act ran; otherwise the engine invokes
+# nothing and the call's result becomes this notice — no tool runs for an act that did not.
+# What the call reported quotes its sources: it is placed inside an external-content block.
+# What the person DECIDED is stated after that block, never before it: measured on a real
+# turn (2026-12-10), a refusal stated before a report saying its act « awaits confirmation »
+# was answered « still awaiting your confirmation ».
+# earlier: heads the block of what the call had reported.
+# performed: in the block, after the report of an earlier part whose act ran: it stands.
+# refused / failed: the verdict, after the block, when the call last asked one act.
+# mixed: the same when it asked several ({asked}): {done}, {refused} and {failed} are exact.
+# handed_back / not_taken: the same two places when what the call asked was not an act of
+#   LIA's but something the person does THEMSELF (they take a browser page, ADR-403):
+#   in the block after an earlier part they gave back; the verdict when it was not done.
+earlier|Reported by the call before the person answered (what it calls pending has since been decided):
+refused|The person has now answered: they REFUSED the act this call asked them to confirm. It was not performed, nothing was sent, and nothing is pending any more. The call stopped there. Tell the person the act was not done because they declined it; never present it as still awaiting their confirmation, and do not attempt it again in this turn.
+failed|The person confirmed the act this call asked, but it could NOT be performed as they were shown it: nothing is known to have been done in their name, and nothing is pending any more. The call stopped there. Tell the person the act was not done and has to be asked again; do not attempt it again in this turn.
+performed|Then the person confirmed an act this call asked, and it was performed: it stands.
+mixed|The person has now answered the {asked} acts this call asked them to confirm: {done} performed, {refused} refused, {failed} that could not be performed. Nothing is pending any more and the call stopped there. Tell the person which were done in their name and which were not; never present one as still awaiting their confirmation, and do not attempt any of them again in this turn.
+handed_back|Then the person did themself what this call asked of them, and gave the page back: it stands.
+not_taken|The person has now answered: what this call asked them to do THEMSELF was not done — they declined it, or the page stopped waiting for them. Nothing was done in their name, and nothing is pending any more. The call stopped there. Tell the person this part was not done because it needs an action of their own on the page; never present it as still awaiting them, and do not ask for it again in this turn.

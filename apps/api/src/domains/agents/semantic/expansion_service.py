@@ -19,12 +19,17 @@ Domain vocabulary is SINGULAR throughout (contact, place, event, route),
 matching DOMAIN_REGISTRY and the ontology's source_domains.
 """
 
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import structlog
 
 from src.domains.agents.registry.semantic_schema_inventory import property_path
+from src.domains.agents.registry.value_contracts import accepted_value_types
+from src.domains.agents.semantic.card_entities import (
+    assert_card_entities_complete,
+    evidence_entity_by_domain,
+)
 from src.domains.agents.semantic.core_types import load_core_types
 from src.domains.agents.semantic.manifest_semantics import (
     available_manifests,
@@ -33,7 +38,12 @@ from src.domains.agents.semantic.manifest_semantics import (
     parameter_semantic_leaves,
     parameter_semantic_types,
 )
+from src.domains.agents.semantic.ontology_links import reachable_value_types
 from src.domains.agents.semantic.semantic_type import is_semantic_pivot
+from src.domains.agents.semantic.source_grounding import (
+    chained_output_admitted,
+    judged_role_parameters,
+)
 from src.domains.agents.semantic.type_registry import TypeRegistry, get_registry
 
 logger = structlog.get_logger(__name__)
@@ -400,7 +410,8 @@ class SemanticExpansionService:
                 )
                 continue
 
-            provided_types = set(type_def.properties.values())
+            # Through nested classes: a contact provides the locality of its postal address.
+            provided_types = reachable_value_types(self.registry, entity_type)
             matched_types = sorted(required_semantic_types & provided_types)
             if not matched_types:
                 continue
@@ -453,16 +464,11 @@ class SemanticExpansionService:
 # =============================================================================
 
 # Evidence domain (singular vocabulary, matching ContextReferenceOutput.
-# reference_domain and DOMAIN_REGISTRY) → ontology entity type whose
-# `properties` drive evidence-driven expansion. Extend HERE when a new
-# referenceable entity kind becomes expansion evidence; completeness of the
-# ontology side is asserted at boot (assert_evidence_entity_types_complete).
-EVIDENCE_ENTITY_TYPE_BY_DOMAIN: dict[str, str] = {
-    "contact": "Contact",
-    "event": "CalendarEvent",
-    "place": "Place",
-    "email": "EmailMessage",
-}
+# reference_domain and DOMAIN_REGISTRY) → ontology entity type whose relations
+# drive evidence-driven expansion. DERIVED from the one card → entity table
+# (`card_entities.CARD_ENTITIES`, ADR-335 amendment 2026-12-06): declare a new
+# evidence kind there; completeness is asserted at boot.
+EVIDENCE_ENTITY_TYPE_BY_DOMAIN: dict[str, str] = evidence_entity_by_domain()
 
 # Entity type for person-reference evidence (memory resolver / analyzer LLM).
 PERSON_EVIDENCE_ENTITY = "Contact"
@@ -471,31 +477,21 @@ PERSON_EVIDENCE_ENTITY = "Contact"
 def assert_evidence_entity_types_complete() -> None:
     """Boot-time completeness assert for evidence-driven expansion (ADR-085).
 
-    Every entity type referenced by EVIDENCE_ENTITY_TYPE_BY_DOMAIN must exist
-    in the ontology with non-empty ``properties`` (what the entity provides)
-    and ``source_domains`` (which domain materializes it). A silently missing
-    entry would disable expansion for that evidence kind invisibly — the app
-    refuses to boot instead.
+    The card → entity table must declare every card kind, each entity must exist
+    in the ontology with ``properties`` (what it provides) and each evidence entity
+    ``source_domains`` (which domain materializes it); the person evidence entity
+    must be one of them. A silently missing entry would disable expansion for that
+    evidence kind invisibly — the app refuses to boot instead.
 
     Raises:
         RuntimeError: With the full list of inconsistencies found.
     """
-    registry = get_expansion_service().registry
-    problems: list[str] = []
-    for domain, type_name in EVIDENCE_ENTITY_TYPE_BY_DOMAIN.items():
-        type_def = registry.get(type_name)
-        if type_def is None:
-            problems.append(f"evidence domain '{domain}': type '{type_name}' not in ontology")
-        elif not type_def.properties:
-            problems.append(f"evidence domain '{domain}': '{type_name}' has no properties")
-        elif not type_def.source_domains:
-            problems.append(f"evidence domain '{domain}': '{type_name}' has no source_domains")
+    assert_card_entities_complete(get_expansion_service().registry)
     if PERSON_EVIDENCE_ENTITY not in EVIDENCE_ENTITY_TYPE_BY_DOMAIN.values():
-        problems.append(
+        raise RuntimeError(
+            "Evidence entity registry incomplete: "
             f"PERSON_EVIDENCE_ENTITY '{PERSON_EVIDENCE_ENTITY}' missing from evidence mapping"
         )
-    if problems:
-        raise RuntimeError("Evidence entity registry incomplete: " + "; ".join(problems))
 
 
 # Singleton global service
@@ -540,17 +536,22 @@ def _get_output_paths_by_semantic_type(
     domains: list[str],
     max_paths: int = 2,
     manifests: list[ToolManifest] | None = None,
+    *,
+    consumers: Sequence[ParameterSchema] = (),
 ) -> list[tuple[str, str]]:
     """
     Find output paths in catalogue manifests that provide a given semantic_type.
 
     This helper scans tool manifests for outputs matching the semantic_type,
-    returning actionable Jinja2-compatible paths.
+    returning actionable Jinja2-compatible paths. A path the guard would refuse
+    for one of ``consumers`` is never an example (ADR-335, 2026-12-06).
 
     Args:
         semantic_type: The semantic type to search for (e.g., "email_address")
         domains: List of domains to search in
         max_paths: Maximum paths to return per type
+        manifests: The offered catalogue; the request's when None.
+        consumers: Role-bearing parameters every example must be admitted for.
 
     Returns:
         List of tuples (tool_name, output_path) for matching outputs.
@@ -576,7 +577,9 @@ def _get_output_paths_by_semantic_type(
 
             # Search outputs for matching semantic_type
             for output in manifest.outputs:
-                if output.semantic_type == semantic_type:
+                if output.semantic_type == semantic_type and all(
+                    chained_output_admitted(consumer, output, manifest) for consumer in consumers
+                ):
                     # Convert array notation: contacts[] → contacts[0]
                     output_path = output_reference_path(output)
                     if output_path is None:
@@ -659,6 +662,29 @@ def _semantic_contract_scope(
     scoped = manifests is not None or request_tool_manifests_ctx.get() is not None
     contracts = get_request_tool_manifests() if manifests is None else manifests
     return contracts, {manifest.name for manifest in contracts} if scoped else None
+
+
+def _role_consumers(
+    manifests: Sequence[ToolManifest], consumer_names: Collection[str], type_name: str
+) -> tuple[ParameterSchema, ...]:
+    """The cited consumers' role-bearing parameters accepting ``type_name``.
+
+    An example a line gives must be one the guard admits for each of them.
+
+    Args:
+        manifests: The offered catalogue.
+        consumer_names: The tools the dependency line cites as consumers.
+        type_name: The semantic type the line describes.
+
+    Returns:
+        The parameters, in catalogue order; empty when no cited consumer judges it.
+    """
+    return tuple(
+        parameter
+        for manifest, parameter, role in judged_role_parameters(manifests)
+        if manifest.name in consumer_names
+        and type_name in accepted_value_types(role, parameter.semantic_type)
+    )
 
 
 def generate_semantic_dependencies_for_prompt(
@@ -801,6 +827,7 @@ def generate_semantic_dependencies_for_prompt(
                     providers,  # Search in provider domains
                     max_paths=1,
                     manifests=request_manifests,
+                    consumers=_role_consumers(request_manifests, consumer_names, type_name),
                 )
                 if output_paths:
                     tool_name, path = output_paths[0]
@@ -944,7 +971,20 @@ def _matching_references(
     manifests: Mapping[str, ToolManifest],
     step_tool_mapping: Mapping[str, str],
 ) -> Iterator[str]:
-    """Read exact offered source fields in plan and manifest order."""
+    """Read exact offered source fields in plan and manifest order.
+
+    A field the guard would refuse for this parameter is never offered: the hint
+    and the guard read the same rule (``chained_output_admitted``, ADR-335).
+
+    Args:
+        parameter: The consumer leaf a value is sought for.
+        step_ids: The steps that may provide it, in plan order.
+        manifests: The offered manifests, by name.
+        step_tool_mapping: Each step's tool.
+
+    Yields:
+        The references the consumer may chain.
+    """
     types = {kind for kind in parameter_semantic_types(parameter) if is_semantic_pivot(kind)}
     if not types:
         return
@@ -953,7 +993,9 @@ def _matching_references(
         if source is None:
             continue
         for output in source.outputs:
-            if output.semantic_type not in types:
+            if output.semantic_type not in types or not chained_output_admitted(
+                parameter, output, source
+            ):
                 continue
             reference = parameter_reference(step_id, output, parameter)
             if reference is not None:

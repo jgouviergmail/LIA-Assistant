@@ -56,14 +56,49 @@ export const HEAD_ALONE =
   '.lia-eyes-widget .lia-head-shadow,.lia-eyes-widget .lia-emote{visibility:hidden!important}' +
   '.lia-eyes-widget .lia-eyes{filter:brightness(0) invert(1)!important}';
 
-const CROWN = '.lia-eyes-widget .lia-ambient-weather--freezing:not(.lia-ambient-breath)';
+/** The head's own picture, the plane the frost crown goes around (its body bake). */
+const BAKE = '.lia-eyes-widget .lia-head::before';
+const crownHalf = (side: 'back' | 'front') => `.lia-eyes-widget .lia-crown-wrap--${side}`;
+/** One half of the frost crown, white, wherever it paints. */
+const halfWhite = (side: 'back' | 'front') =>
+  `${crownHalf(side)},${crownHalf(side)} *,${crownHalf(side)} *::before{visibility:visible!important}` +
+  `${crownHalf(side)}{filter:brightness(0) invert(1)!important}`;
 
-/** The frost crown alone, without the drop shadow its artwork casts. */
-export const CROWN_ALONE =
-  ALONE +
-  `${CROWN},${CROWN} *{visibility:visible!important}` +
-  `${CROWN}{filter:brightness(0) invert(1)!important}` +
-  `${CROWN} .lia-ambient-prop{filter:none!important}`;
+/** The head's picture alone, white: what the crown goes around. */
+export const BAKE_ALONE =
+  ALONE + `${BAKE}{visibility:visible!important;filter:brightness(0) invert(1)!important}`;
+
+/** Each half of the frost crown alone, white, with nothing in front of it. */
+export const CROWN_BACK_ALONE = ALONE + halfWhite('back');
+export const CROWN_FRONT_ALONE = ALONE + halfWhite('front');
+
+/**
+ * One half of the crown, white, with the head's picture in BLACK where it paints:
+ * the head hides what is behind it and nothing else, so what is left white is what
+ * of that half a viewer sees with the head in its place.
+ */
+export const CROWN_BACK_WITH_HEAD =
+  CROWN_BACK_ALONE + `${BAKE}{visibility:visible!important;filter:brightness(0)!important}`;
+export const CROWN_FRONT_WITH_HEAD =
+  CROWN_FRONT_ALONE + `${BAKE}{visibility:visible!important;filter:brightness(0)!important}`;
+
+/** The night's moon, the sky's box behind the whole companion. */
+const MOON = '.lia-eyes-widget .lia-ambient-weather--night';
+/** The night's moon alone, white, wherever it paints. */
+export const MOON_ALONE =
+  ALONE + `${MOON}{visibility:visible!important;filter:brightness(0) invert(1)!important}`;
+/**
+ * The moon, white, with the whole companion in BLACK where it paints — its body, its
+ * face and every organ, in their own order on the page: what is left white is what of
+ * the moon a viewer sees. Drawn behind, the companion hides part of it; drawn in front,
+ * it would hide none.
+ */
+export const MOON_WITH_COMPANION =
+  MOON_ALONE +
+  '.lia-eyes-widget .lia-head,.lia-eyes-widget .lia-head *,.lia-eyes-widget .lia-head::before,' +
+  '.lia-eyes-widget .lia-head *::before,.lia-eyes-widget .lia-head *::after' +
+  '{visibility:visible!important}' +
+  '.lia-eyes-widget .lia-head{filter:brightness(0)!important}';
 
 export interface Clip {
   x: number;

@@ -9,6 +9,9 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from src.core.i18n_drafts import get_draft_preview_labels
+from src.domains.agents.application.setting_choices import setting_choices
 from src.domains.live.preference_gateway import SavedLivePreferences
 from src.domains.users.models import User
 from src.domains.users.preference_cas import PreferenceWriteReceipt
@@ -148,18 +151,13 @@ async def test_live_preview_and_editor_show_reflexes_without_the_private_digest_
     preview = str(
         render_application_preview(
             content.model_dump(mode="json"),
-            {
-                "application_field_live_reflexes": "Live preferences",
-                "application_live_preferences": "Applies to the next session",
-                "application_before": "Before",
-                "application_after": "After",
-                "application_expiry": "Expires",
-                "application_unavailable": "Unavailable",
-            },
+            get_draft_preview_labels("en"),
             lambda value: value or "",
         )
     )
-    assert "calm" in preview and "normal" in preview and "next session" in preview
+    ends = setting_choices()["live.end_of_speech"]["en"]
+    assert ends["calm"] in preview and ends["normal"] in preview
+    assert APPLICATION_CARD_WORDS["en"]["card.note.next_live_sessions"] in preview
     assert digest not in preview and "gemini" not in preview
     prompt = str(build_application_edit_prompt(content.model_dump(mode="json"), "Choisis normal"))
     assert "interruptions" in prompt and "calm" in prompt

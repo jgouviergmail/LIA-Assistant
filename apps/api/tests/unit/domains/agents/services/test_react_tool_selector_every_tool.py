@@ -21,12 +21,11 @@ default of an account that never chose, upstream (``users.exchange_rhythm``).
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
 import pytest
 from prometheus_client import REGISTRY
 
 from src.core.config import settings
+from src.core.tool_capacity import ToolCapacity
 from src.domains.agents.services import react_tool_selector as selector_module
 from tests.unit.domains.agents.services.test_react_tool_selector_relevance import (
     _DOOR,
@@ -128,32 +127,57 @@ class TestFallback:
         assert bound == EVERY_TOOL
 
 
-class TestTokenBudget:
-    @pytest.fixture(autouse=True)
-    def _fraction(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-        monkeypatch.setattr(settings, "react_cross_turn_cache_max_window_fraction", 0.5)
-        yield
+class TestTheModelsCeiling:
+    """ADR-404: a model measured to refuse the whole catalogue takes its ceiling, no more."""
 
-    def test_the_budget_is_the_slot_window_times_the_fraction(
-        self, monkeypatch: pytest.MonkeyPatch
+    def _ceiling(self, monkeypatch: pytest.MonkeyPatch, ceiling: int) -> None:
+        monkeypatch.setattr(
+            selector_module,
+            "slot_tool_capacity",
+            lambda: ToolCapacity(defers=False, max_tools=ceiling),
+        )
+        monkeypatch.setattr(selector_module, "eager_tool_ceiling", lambda: ceiling)
+
+    def test_above_it_the_turn_keeps_the_relevance_selection_and_says_why(
+        self, harness: _Harness, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(
-            "src.core.llm_config_helper.get_effective_context_window_for_slot",
-            lambda slot: 128_000 if slot == "react_agent" else 0,
-        )
-        assert selector_module.every_tool_token_budget() == 64_000
+        self._ceiling(monkeypatch, len(EVERY_TOOL) - 1)
+        expected, _ = harness.select(domains=["event"], ranking=RANKING, every_tool=False)
+        before = _fallbacks("model")
 
-    def test_an_unknown_window_sets_no_budget(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(
-            "src.core.llm_config_helper.get_effective_context_window_for_slot", lambda _slot: 0
-        )
-        assert selector_module.every_tool_token_budget() is None
+        bound, _ = harness.select(domains=["event"], ranking=RANKING, every_tool=True)
 
-    def test_an_unreadable_window_sets_no_budget(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        def boom(_slot: str) -> int:
-            raise RuntimeError("catalogue unavailable")
+        assert bound == expected
+        assert _fallbacks("model") == before + 1
 
-        monkeypatch.setattr(
-            "src.core.llm_config_helper.get_effective_context_window_for_slot", boom
+    def test_it_trims_the_relevance_selection_too(
+        self, harness: _Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._ceiling(monkeypatch, 3)
+
+        bound, hitl_map = harness.select(domains=["event"], ranking=RANKING)
+
+        assert len(bound) <= 3
+        assert set(hitl_map) == set(bound)
+
+
+class TestDeferred:
+    """ADR-404: declared deferred, every tool is offered and none weighs on the request."""
+
+    # Whatever the rhythm (ADR-404 amendment 2026-12-12): an occasional turn declares them all too.
+    @pytest.mark.parametrize("every_tool", [True, False])
+    def test_every_tool_is_offered_above_every_count_and_any_window(
+        self, every_tool: bool, harness: _Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "react_agent_max_tools", 1)
+        monkeypatch.setattr(selector_module, "every_tool_token_budget", lambda: 1)
+        monkeypatch.setattr(selector_module, "eager_tool_ceiling", lambda: 1)
+        before = {reason: _fallbacks(reason) for reason in ("model", "cap", "window")}
+
+        bound, hitl_map = harness.select(
+            domains=["event"], ranking=RANKING, every_tool=every_tool, deferred=True
         )
-        assert selector_module.every_tool_token_budget() is None
+
+        assert bound == EVERY_TOOL
+        assert set(hitl_map) == set(bound)
+        assert {reason: _fallbacks(reason) for reason in before} == before

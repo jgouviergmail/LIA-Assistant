@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -54,7 +55,9 @@ def test_literal_image_comment_and_private_editor(language):
     lines = render_application_preview(draft.model_dump(mode="json"), labels, lambda v: v or "")
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
     assert "<script>" not in html and "&lt;script&gt;" in html
-    assert labels["application_peer_image_note"] in str(lines)
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.label.image"] in str(lines)
+    assert words["card.note.image_copied_to_gallery"] in str(lines)
     assert "file_digest" not in str(lines) and "f" * 64 not in str(lines)
     editor = build_application_edit_prompt(draft.model_dump(mode="json"), "Change the comment")
     assert json.loads(editor[1]["content"])["intent"] == payload.model_dump(mode="json")

@@ -22,7 +22,11 @@ from fastapi.responses import JSONResponse
 from httpx import ASGITransport, AsyncClient
 
 from src.core.config import settings
-from src.core.constants import MAIL_SIGNATURE_MAX_CHARS, WORKBENCH_MAIL_QUERY_MAX_CHARS
+from src.core.constants import (
+    MAIL_SIGNATURE_MAX_CHARS,
+    WORKBENCH_MAIL_COUNTS_FOLDERS_MAX,
+    WORKBENCH_MAIL_QUERY_MAX_CHARS,
+)
 from src.core.exceptions import BaseAPIException
 from src.core.session_dependencies import get_current_active_session_for_stream
 from src.domains.attachments.preview import DocumentPreview
@@ -524,12 +528,47 @@ async def test_a_conversation_is_asked_of_the_message_named(http: Any) -> None:
     client, seams = http
 
     response = await client.get("/workbench/mail/conversation", params={"id": "m1"})
+    by_thread = await client.get(
+        "/workbench/mail/conversation", params={"id": "m1", "thread_id": "t1"}
+    )
     refused = await client.get("/workbench/mail/conversation", params={"id": "a b"})
 
-    assert response.status_code == 200
+    assert (response.status_code, by_thread.status_code) == (200, 200)
     assert response.json() == {"items": [], "truncated": False}
-    seams.read_conversation.assert_awaited_once_with(seams.user.id, "m1")
+    # The page names the thread its row knows: no read of the message to learn it (ADR-414).
+    assert [
+        call.args + (call.kwargs.get("thread_id"),)
+        for call in seams.read_conversation.await_args_list
+    ] == [
+        (seams.user.id, "m1", None),
+        (seams.user.id, "m1", "t1"),
+    ]
     assert refused.status_code == 422
+
+
+async def test_the_figures_an_act_touched_are_asked_by_their_pane_ids(http: Any) -> None:
+    client, seams = http
+
+    every = await client.get("/workbench/mail/counts")
+    touched = await client.get(
+        "/workbench/mail/counts", params=[("folder", "system:inbox"), ("folder", "Label_7")]
+    )
+
+    assert (every.status_code, touched.status_code) == (200, 200)
+    assert [call.args for call in seams.read_counts.await_args_list] == [
+        (seams.user.id, []),
+        (seams.user.id, ["system:inbox", "Label_7"]),
+    ]
+
+
+async def test_more_figures_than_the_pane_draws_asks_nothing(http: Any) -> None:
+    client, seams = http
+    asked = [("folder", f"Label_{index}") for index in range(WORKBENCH_MAIL_COUNTS_FOLDERS_MAX + 1)]
+
+    response = await client.get("/workbench/mail/counts", params=asked)
+
+    assert response.status_code == 422
+    seams.read_counts.assert_not_awaited()
 
 
 async def test_who_a_reply_reaches_is_asked_of_the_message_named(http: Any) -> None:

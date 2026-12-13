@@ -1,10 +1,20 @@
-# Maintainer-only overlay for the reference production host (ADR-215).
+# Operations overlay: lets the API reach the operations kit of ITS OWN host
+# (ADR-408, docs/guides/GUIDE_DEVOPS_CLAUDE_CLI.md).
 #
-# NOT part of a standard self-hosted install: it wires the in-container
-# DevOps Claude CLI (infrastructure/claude-cli/). Deployed by the driver via
-# the colon-separated COMPOSE_FILE chain (deploy_readiness_gate.sh).
+# NOT part of a standard self-hosted install. It applies to a host on which the
+# kit's installer ran (infrastructure/claude-cli/host/install.sh): the Claude
+# CLI runs there, under a dedicated account, and the API holds neither the CLI
+# nor its state. Deployed by the driver via the colon-separated COMPOSE_FILE
+# chain (deploy_readiness_gate.sh).
+#
+# Two things, and nothing else:
+# - a name for the host, so DEVOPS_SERVERS can say `host.docker.internal`;
+# - the directory the installer wrote for LIA, read-only: its private key and
+#   the host key it pins. The installer was given this directory
+#   (`--client-dir "$HOME/.config/lia-ops"`) and the account the API runs as.
 services:
   api:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      - ~/.claude:/home/appuser/.claude
-      - ./infrastructure/claude-cli/CLAUDE.server.md:/opt/claude-workspace/CLAUDE.md:ro
+      - ~/.config/lia-ops:/run/lia-ops:ro

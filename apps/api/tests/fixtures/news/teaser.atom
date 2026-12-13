@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+  <title>Technology desk</title>
+  <id>urn:technology:desk</id>
+  <updated>2026-12-13T12:15:00+01:00</updated>
+  <entry>
+    <title><![CDATA[Researchers slow automated attacks with an unexpected decoy]]></title>
+    <link href="https://example.org/technology/decoy-n42.html" />
+    <id>tag:example.org,2004:2/42</id>
+    <updated>2026-12-13T12:15:00+01:00</updated>
+    <summary><![CDATA[Researchers found that a simple decoy keeps autonomous agents busy for hours.]]></summary>
+    <author><name>Desk writer</name></author>
+    <content type="html" xml:lang="en"><![CDATA[The researchers asked seven models to break into a deliberately weak system. They gave the agents two hours to re...<br><img src="https://example.org/pictures/decoy.jpg" />]]></content>
+    <media:content url="https://example.org/pictures/decoy-800.jpg" type="image/jpeg" width="800" height="800" />
+  </entry>
+</feed>

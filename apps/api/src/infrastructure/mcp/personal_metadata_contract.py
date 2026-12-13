@@ -3,7 +3,7 @@
 from typing import Literal, Protocol
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.mcp.confirmation import ToolChoice
@@ -18,6 +18,17 @@ class PersonalMCPToolItem(BaseModel):
     # declaration — what the assistant describes (spec 2026-10-30 D6, D7).
     choice: ToolChoice | None
     choice_suspended: bool
+    # False: switched off by the person, offered to no run. Defaulted: a payload stored
+    # before per-tool states existed (a draft, a checkpoint) still reads.
+    enabled: bool = Field(
+        default=True,
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": "description",
+                "reason": "Whether the person left this tool on for LIA",
+            }
+        },
+    )
 
 
 class PersonalMCPRedirectionItem(BaseModel):
@@ -33,7 +44,14 @@ class PersonalMCPReadItem(BaseModel):
     id: UUID
     name: str
     endpoint_host: str | None
-    auth_type: Literal["none", "api_key", "bearer", "oauth2"]
+    auth_type: Literal["none", "api_key", "bearer", "oauth2", "managed"] = Field(
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": "description",
+                "reason": "How LIA authenticates to the server (managed: through a platform)",
+            }
+        }
+    )
     status: Literal["active", "inactive", "auth_required", "error"]
     is_enabled: bool
     plugin_id: UUID | None
@@ -50,6 +68,45 @@ class PersonalMCPReadItem(BaseModel):
     # What the settings card states too: the authorization server answered elsewhere.
     oauth_redirections: tuple[PersonalMCPRedirectionItem, ...]
     tool_count: int
+    # Defaulted for the same reason: a stored payload without it reads as « none off ».
+    disabled_tool_count: int = Field(
+        default=0,
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": "description",
+                "reason": "How many tools of the last catalogue the person switched off",
+            }
+        },
+    )
+    # A platform's server (ADR-413); defaulted, a stored payload without them is the
+    # person's own server.
+    managed_by: str | None = Field(
+        default=None,
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": "description",
+                "reason": "The platform managing the server (composio), if any",
+            }
+        },
+    )
+    managed_item: str | None = Field(
+        default=None,
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": "description",
+                "reason": "The platform's key for the server (a toolkit slug)",
+            }
+        },
+    )
+    platform_available: bool | None = Field(
+        default=None,
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": "description",
+                "reason": "Whether its platform is usable now (its switch and connector on)",
+            }
+        },
+    )
     tools: tuple[PersonalMCPToolItem, ...]
     next_tool_offset: int | None
     last_connected_at: AwareDatetime | None

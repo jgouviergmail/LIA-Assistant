@@ -223,6 +223,35 @@ référents de 3 722 vecteurs parcourus un à un — a fait mourir un worker de
 production (relancé par le superviseur en six secondes) ; seul le recensement
 par types et tailles, sans parcours des référents, est tenu pour sûr.
 
+## Amendement 2026-12-13 — la colonne des vecteurs est différée par le modèle
+
+Mesuré sur la production, sept jours : la liste des serveurs MCP des Réglages
+(`GET /mcp/servers`) prenait 4,15 s en moyenne et 8,86 s au p95 (286 appels ;
+0,05 s pour la liste voisine `/servers/known`). Seule la liste du tour différait
+la colonne : toute autre lecture de ligne — Réglages, page, par nom, par
+identifiant, ré-authentification, revalidation, témoins des imports de plugins
+et de l'état MCP personnel — chargeait l'enveloppe, 187 Mo de JSON pour un
+compte de 40 serveurs (21 Mo pour le plus gros), décodée par `json.loads` sur la
+boucle d'événements : 2,46 s de CPU pour 157 Mo sur un poste de développement,
+pendant lesquelles le worker ne sert personne (17 des 35 `http_scan_check_failed`
+de la semaine tombaient sur les écrans MCP).
+
+Décision : `deferred=True, deferred_raiseload=True` sur la colonne, déclaré une
+seule fois par le modèle. Toute lecture de ligne la laisse en base ; la toucher
+sans l'avoir chargée lève au lieu de déclencher un chargement implicite, interdit
+en asynchrone et qui bloquerait la boucle. La lecture reste
+`get_tool_embeddings_cache` ; l'écriture (affectation, `BaseRepository.update`)
+ne la charge pas. Le témoin d'une ligne a désormais UNE porte,
+`effects/digest.row_state_digest`, que les imports de plugins et l'état MCP
+personnel dupliquaient : il couvre chaque colonne que le modèle charge et laisse
+une colonne différée, car un cache dérivé n'est pas un état qu'une personne a
+prévisualisé. Une confirmation prévisualisée avant le déploiement répond une
+fois `STALE_STATE`.
+
+Ce que l'amendement ne fait pas : le premier tour d'un compte sur un worker
+relit encore chaque enveloppe, son cache étant froid. Un stockage binaire
+`float32` supprimerait ce coût ; il demande une migration et reste une décision.
+
 ## Références
 
 - Runbook : `docs/runbooks/alerts/ApiWorkerMemoryHigh.md`
@@ -232,7 +261,8 @@ par types et tailles, sans parcours des référents, est tenu pour sûr.
   (`TestTheVectorsAreStoredCompact`),
   `tests/unit/infrastructure/mcp/test_user_context_vectors.py`,
   `tests/integration/domains/user_mcp/test_repository_envelope.py` (PostgreSQL
-  réel : la colonne différée, la lecture seule),
+  réel : la colonne différée par chaque lecture de ligne et refusée quand on la
+  touche, la lecture seule, l'écriture sur une ligne listée, le témoin),
   `tests/unit/infrastructure/store/test_bm25_index_manager.py`,
   `tests/unit/infrastructure/startup/test_process_heap.py`,
   `tests/unit/infrastructure/mcp/test_tool_adapter.py`

@@ -120,11 +120,15 @@ votre_eligibility_config = EligibilityCheckerConfig(
 )
 ```
 
+### 2.1 bis Evenement de la grille des notifications (ADR-406)
+
+- [ ] **Declarer le `task_type`** dans `TASK_TYPE_EVENTS` (`domains/shared/notification_events.py`) : l'evenement de la grille qui porte ses canaux (push, toast, bandeau). Un type non declare leve hors production. Un nouvel evenement que la personne doit regler a part s'ajoute au registre, a `apps/web/src/lib/notifications/events.ts` (test de synchronisation) et aux traductions des six langues.
+
 ### 2.2 Champs utilisateur
 
 - [ ] **Ajouter les champs utilisateur** (si necessaire) :
   - Migration Alembic pour ajouter les colonnes au modele User :
-    - `votre_push_enabled: bool = False`
+    - (pas de colonne `votre_push_enabled` : les canaux se reglent dans la grille par evenement, ADR-406)
     - `votre_notify_start_hour: int = 8`
     - `votre_notify_end_hour: int = 22`
     - `votre_max_per_day: int = 3`

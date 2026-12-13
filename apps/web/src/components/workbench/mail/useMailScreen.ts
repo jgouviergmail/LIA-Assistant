@@ -41,6 +41,7 @@ import {
   mailLines,
   readMailGrouping,
   subscribeMailGrouping,
+  type ConversationAnchor,
   type MailGrouping,
   type MailLine,
 } from '@/lib/workbench/mail';
@@ -95,12 +96,13 @@ export function useConversation(
   reading: boolean,
   message: MailMessage | undefined
 ): ConversationState {
-  const [anchor, setAnchor] = useState<string | null>(null);
+  const [anchor, setAnchor] = useState<ConversationAnchor | null>(null);
   const [expanded, setExpanded] = useState(false);
   const read = useWorkbenchItem<MailConversation>(anchor ? CONVERSATION_PATH : null, {
-    id: anchor ?? undefined,
+    id: anchor?.id,
+    thread_id: anchor?.thread,
   });
-  const next = conversationAnchor(anchor, read.item?.items, reading, message?.id);
+  const next = conversationAnchor(anchor, read.item?.items, reading, message);
   if (next !== anchor) {
     setAnchor(next);
     setExpanded(false);

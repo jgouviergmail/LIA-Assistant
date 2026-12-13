@@ -21,12 +21,27 @@ from src.domains.agents.expressivity import (
     normalize_accent,
     normalize_intensity,
     normalize_register,
-    parse_tone_annotation,
     pop_tone_annotation,
     store_tone_annotation,
 )
-from src.domains.agents.expressivity.annotation import TONE_TAG_MARKER
+from src.domains.agents.expressivity.annotation import (
+    TONE_TAG_MARKER,
+    TONE_TAG_NAME,
+    tone_from_attributes,
+)
+from src.domains.agents.services.answer_declarations import (
+    declared_attributes,
+    split_declarations,
+)
 from src.domains.agents.services.streaming.machine_tags import MachineTagFilter
+
+
+def _read_tone(content: str) -> tuple[ToneAnnotation | None, str]:
+    """The tone an answer declared, and the answer without its declarations —
+    read the way the response node reads it (ADR-253 amendment 2026-12-13)."""
+    cleaned, readings = split_declarations(content)
+    return tone_from_attributes(declared_attributes(readings, TONE_TAG_NAME)), cleaned
+
 
 pytestmark = pytest.mark.unit
 
@@ -92,39 +107,39 @@ class TestParsing:
     """Whatever happens, the tag never reaches the reader."""
 
     def test_a_well_formed_tag_is_read_and_removed(self) -> None:
-        annotation, cleaned = parse_tone_annotation(
+        annotation, cleaned = _read_tone(
             'Voici la reponse.\n<lia_tone register="warm" intensity="0.62" accent="nod"/>'
         )
         assert annotation == ToneAnnotation(register="warm", intensity=0.62, accent="nod")
         assert cleaned == "Voici la reponse."
 
     def test_content_without_a_tag_is_returned_untouched(self) -> None:
-        annotation, cleaned = parse_tone_annotation("Rien ici.")
+        annotation, cleaned = _read_tone("Rien ici.")
         assert annotation is None
         assert cleaned == "Rien ici."
 
     def test_an_unknown_register_loses_the_annotation_but_STILL_strips(self) -> None:
         """The worse failure is markup in front of the user, not a missing face."""
-        annotation, cleaned = parse_tone_annotation('Bla <lia_tone register="smug"/>')
+        annotation, cleaned = _read_tone('Bla <lia_tone register="smug"/>')
         assert annotation is None
         assert "lia_tone" not in cleaned
 
     def test_a_TRUNCATED_tag_is_swept_too(self) -> None:
         """A model that starts the tag and stops mid-way still owes the reader
         a clean answer."""
-        annotation, cleaned = parse_tone_annotation('Bla <lia_tone register="warm"')
+        annotation, cleaned = _read_tone('Bla <lia_tone register="warm"')
         assert annotation is None
         assert "lia_tone" not in cleaned
         assert cleaned.startswith("Bla")
 
     def test_a_missing_intensity_still_earns_a_played_face(self) -> None:
-        annotation, _ = parse_tone_annotation('Ok <lia_tone register="assured"/>')
+        annotation, _ = _read_tone('Ok <lia_tone register="assured"/>')
         assert annotation is not None
         assert annotation.intensity == 0.5
         assert annotation.accent == "none"
 
     def test_the_marker_test_is_case_insensitive(self) -> None:
-        annotation, cleaned = parse_tone_annotation('Ok <LIA_TONE register="weary"/>')
+        annotation, cleaned = _read_tone('Ok <LIA_TONE register="weary"/>')
         assert annotation is not None
         assert annotation.register == "weary"
         assert "LIA_TONE" not in cleaned
@@ -145,7 +160,7 @@ class TestParsing:
         keeps exactly what the persisted answer keeps."""
         tags = MachineTagFilter()
         streamed = "".join(tags.feed(character) for character in text) + tags.flush()
-        _, cleaned = parse_tone_annotation(text)
+        _, cleaned = _read_tone(text)
         assert " ".join(streamed.split()) == " ".join(cleaned.split())
 
     def test_the_marker_opens_a_real_tag(self) -> None:
@@ -156,6 +171,31 @@ class TestParsing:
     def test_the_wire_shape_is_the_frontend_contract(self) -> None:
         wire = ToneAnnotation(register="playful", intensity=0.8, accent="wink").to_wire()
         assert wire == {"register": "playful", "intensity": 0.8, "accent": "wink"}
+
+
+class TestToneFromAttributes:
+    """The tag's attributes become an annotation, whatever envelope carried them.
+
+    Finding and removing the declaration is the answer's job
+    (``agents/services/answer_declarations.py``, ADR-253 amendment 2026-12-13).
+    """
+
+    def test_a_declared_register_is_played(self) -> None:
+        annotation = tone_from_attributes(
+            {"register": "warm", "intensity": "0.62", "accent": "nod"}
+        )
+        assert annotation == ToneAnnotation(register="warm", intensity=0.62, accent="nod")
+
+    @pytest.mark.parametrize("attributes", [None, {}, {"intensity": "0.4"}])
+    def test_no_register_is_no_annotation(self, attributes: dict[str, str] | None) -> None:
+        assert tone_from_attributes(attributes) is None
+
+    def test_an_invented_register_is_no_annotation_not_a_default(self) -> None:
+        assert tone_from_attributes({"register": "smug", "intensity": "0.4"}) is None
+
+    def test_a_missing_intensity_still_earns_a_played_face(self) -> None:
+        annotation = tone_from_attributes({"register": "ASSURED", "accent": "shrug"})
+        assert annotation == ToneAnnotation(register="assured", intensity=0.5, accent="none")
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +290,7 @@ class TestPromptPublishesTheVocabulary:
         """A worked example the parser would reject teaches the wrong shape."""
         prompt = self._prompt_text()
         assert TONE_TAG_MARKER in prompt
-        annotation, cleaned = parse_tone_annotation(
+        annotation, cleaned = _read_tone(
             'Answer.\n<lia_tone register="assured" intensity="0.4" accent="nod"/>'
         )
         assert annotation is not None and cleaned == "Answer."
@@ -283,7 +323,7 @@ class TestTheTagIsReadWHERETheInstructionPutsIt:
             "Voila.\n"
             '<lia_tone register="factual" intensity="0.3"/>'
         )
-        annotation, cleaned = parse_tone_annotation(content)
+        annotation, cleaned = _read_tone(content)
         assert annotation is not None
         assert annotation.register == "factual"
         assert annotation.intensity == 0.3
@@ -291,7 +331,7 @@ class TestTheTagIsReadWHERETheInstructionPutsIt:
 
     def test_every_occurrence_is_stripped_not_only_the_declaration(self) -> None:
         content = '<lia_tone register="warm"/> milieu <lia_tone register="weary"/>'
-        _, cleaned = parse_tone_annotation(content)
+        _, cleaned = _read_tone(content)
         assert "lia_tone" not in cleaned
         assert "milieu" in cleaned
 
@@ -299,5 +339,5 @@ class TestTheTagIsReadWHERETheInstructionPutsIt:
         """Not a defect: with one tag there is nothing to disambiguate, and the
         alternative — refusing a tag that is not strictly final — would drop
         the annotation whenever the model adds a closing line."""
-        annotation, _ = parse_tone_annotation('<lia_tone register="warm"/> puis du texte.')
+        annotation, _ = _read_tone('<lia_tone register="warm"/> puis du texte.')
         assert annotation is not None and annotation.register == "warm"

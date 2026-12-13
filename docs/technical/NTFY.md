@@ -19,6 +19,13 @@ Every road a push takes reaches one door, `push_to_ntfy` / `deliver`
 | Ingested message (SMS) | Durable outbox, destination `ntfy` (`ingestion_transport`) | The generic notice; opens the message | `NtfyBatch.retryable` decides; unreadable subscriptions → `RETRYABLE` |
 | Administrator broadcast | `BroadcastService` | The translated words, by language group | Counted in `broadcast_ntfy_sent` |
 
+For an event of the grid (a reminder, a routine, an initiative, a proactive discussion, a
+received SMS…), whether these roads run at all is the person's **push** switch for that event,
+in Settings › Notifications › By event ([ADR-406](../architecture/ADR-406-Each-Event-Has-Its-Channels-And-A-Banner-Keeps-The-Unread.md)):
+one switch decides the devices, ntfy and Telegram together, asked of
+`notifications/channel_policy.channels_for`. A notification outside the grid (a sign-in alert,
+a broken connector, an export, a broadcast) keeps its channels.
+
 ## Two roads
 
 | | Instance server | A person's server |

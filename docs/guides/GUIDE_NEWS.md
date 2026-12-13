@@ -1,6 +1,6 @@
 # Reading News
 
-News gathers articles from sources you choose. Its reader displays content in your account language and preserves original wording when it is already in that language. A publisher's excerpt is shown as the publisher gave it, with the link to the whole article; an article whose text could not be read says so.
+News gathers articles from sources you choose. Its reader displays content in your account language and preserves original wording when it is already in that language. When you open an article, LIA reads its whole text on the publisher's page; when that page cannot be read, the words the feed gave are shown, with the link to the whole article, and an article whose text could not be read says so. Above the list, the page counts apart the titles still waiting for a translation and those LIA could not translate, which you retry from the article.
 
 ## Set up the feed
 

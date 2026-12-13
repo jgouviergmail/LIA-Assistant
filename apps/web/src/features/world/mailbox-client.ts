@@ -1,6 +1,7 @@
 import { PUBLIC_THREAD, preparePublicMessage } from './public-message-protocol';
 /** One owned private HTTP lifetime. Recovery reads status; it never retries a send. */
 import { ApiError } from '@/lib/api-client';
+import { tryReadAnswer } from '@/lib/server-answer';
 import {
   messageAck,
   prepareMessage,
@@ -293,9 +294,12 @@ export class WorldMailboxClient {
     try {
       const value = await this.options.request(writeEndpoint(intent), intent.body, abort.signal);
       if (!this.ownsIntent(generation, intent)) return 'unavailable';
-      const ack = messageAck.safeParse(value);
-      if (!ack.success || ack.data.id !== intent.body.id) throw new Error('world_message_ack');
-      if (ack.data.status === 'uncertain') {
+      const ack = tryReadAnswer(messageAck, value, {
+        method: 'POST',
+        endpoint: writeEndpoint(intent),
+      });
+      if (!ack || ack.id !== intent.body.id) throw new Error('world_message_ack');
+      if (ack.status === 'uncertain') {
         this.emit({ sending: 'uncertain' });
         return 'uncertain';
       }
@@ -327,9 +331,11 @@ export class WorldMailboxClient {
         abort.signal
       );
       if (!this.owned(generation, scope) || this.intent !== intent) return false;
-      const ack = messageAck.safeParse(value);
-      if (!ack.success || ack.data.id !== intent.body.id || ack.data.status === 'uncertain')
-        return false;
+      const ack = tryReadAnswer(messageAck, value, {
+        method: 'POST',
+        endpoint: '/world/messages/status',
+      });
+      if (!ack || ack.id !== intent.body.id || ack.status === 'uncertain') return false;
       this.acceptIntent(intent);
       return true;
     } catch {

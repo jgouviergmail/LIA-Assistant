@@ -1463,18 +1463,18 @@ curl -f -X POST "$API_URL/api/v1/agents/chat" \
 echo "✅ All smoke tests passed!"
 ```
 
-### DevOps Claude CLI (v1.13.0)
+### Operations — the Claude CLI on the host (ADR-408)
 
-Administrators can diagnose server issues directly from the LIA chat using natural language. Claude Code CLI is installed in the API Docker image and runs locally inside the container.
+Administrators inspect the host and act on it from the LIA chat: what only reads runs at once, anything else waits for a confirmation that lists the exact commands, and a run's answer comes back even when the action restarted LIA. Claude Code CLI runs **on the host**, under an operations kit LIA ships; it is no longer part of the production image.
 
-**First-time setup** (one-time per environment):
-1. Install Claude CLI on the host machine (for OAuth only): `npm install -g @anthropic-ai/claude-code`
-2. Authenticate: `claude auth login`
-3. Credentials are mounted into the container automatically via `docker-compose`
+**First-time setup** (once per host, an operator's deliberate act):
+1. On the host, run the kit's installer as root: `sudo sh infrastructure/claude-cli/host/install.sh --client-dir "$HOME/.config/lia-ops"`. It creates a dedicated account limited to one forced SSH command, installs the kit root-owned, and writes LIA's key pair and the pinned host key to that directory. No secret is printed or stored anywhere else.
+2. Add `docker-compose.devops.yml` to the compose chain and declare the host in `DEVOPS_SERVERS`.
+3. Set the CLI's credential (`claude setup-token`) in **Administration › Operations**, and run the host's self-test from the same screen.
 
-**Configuration**: Set `DEVOPS_ENABLED=true` and configure `DEVOPS_SERVERS` in `.env`.
+**Every later deployment** runs `infrastructure/claude-cli/host/update.sh` on the host: it does nothing when the installed kit is the shipped one, and otherwise re-runs the installer with the settings of its first run. It never installs a kit by itself and is never fatal to the deployment.
 
-See [GUIDE_DEVOPS_CLAUDE_CLI.md](./GUIDE_DEVOPS_CLAUDE_CLI.md) for full setup instructions.
+See [GUIDE_DEVOPS_CLAUDE_CLI.md](./GUIDE_DEVOPS_CLAUDE_CLI.md) for the procedure, the policy and the troubleshooting.
 
 ---
 

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 from src.infrastructure.llm.output_truncation import (
     is_failed_parse_truncated,
     is_output_truncated,
+    is_turn_paused,
 )
 from src.infrastructure.llm.structured_output import (
     StructuredOutputError,
@@ -454,3 +455,33 @@ class TestTheRetryWrapperNeverRetriesIt:
                     max_retries=3,
                 )
         assert door.await_count == 3
+
+
+class TestAPausedTurnIsNotAnAnswer:
+    """A provider that runs a tool itself may pause a long turn (ADR-404 amendment).
+
+    Anthropic stops such a reply with ``stop_reason: "pause_turn"``: it is unfinished,
+    and the turn continues when the reply is sent back as is. Only that explicit verdict
+    counts; doubt never invents a pause.
+    """
+
+    def test_the_provider_s_pause_is_read(self) -> None:
+        assert is_turn_paused(AIMessage("", response_metadata={"stop_reason": "pause_turn"}))
+
+    @pytest.mark.parametrize(
+        "metadata",
+        [
+            {"stop_reason": "end_turn"},
+            {"stop_reason": "tool_use"},
+            {"stop_reason": "max_tokens"},
+            {"finish_reason": "stop"},
+            {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}},
+            {},
+        ],
+    )
+    def test_any_other_stop_is_not_a_pause(self, metadata: dict[str, Any]) -> None:
+        assert not is_turn_paused(AIMessage("", response_metadata=metadata))
+
+    @pytest.mark.parametrize("message", [None, "text", object()])
+    def test_anything_without_metadata_is_not_a_pause(self, message: object) -> None:
+        assert not is_turn_paused(message)

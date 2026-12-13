@@ -37,7 +37,11 @@ Six shapes, each a complete answer a door threw away:
   bare conversation). What is mechanically repairable is repaired before
   validation (ADR-184): a bare token in VALUE position, outside any string, is
   quoted; nothing else moves. A truncated answer is never rescued here — the
-  door consults ADR-275's verdict before it reaches this module.
+  door consults ADR-275's verdict before it reaches this module. A whole
+  SENTENCE goes the same way (Initiative bench 2026-12-07, ``deepseek-flash``,
+  ``"suggestion": Veux-tu que je bloque …,`` on 3 of 16 calls): in an object
+  value it runs to the next key or to the brace closing the object, a comma
+  inside it being text; one holding a quote or a bracket is left alone.
 - **A bracket that closes nothing** (bench 2026-11-13, a fast model without
   reasoning, a long report: three of ten calls refused, « Extra data »). The
   arguments held a whole value, valid against the schema, then one ``}``. Only
@@ -63,6 +67,7 @@ Six shapes, each a complete answer a door threw away:
 from __future__ import annotations
 
 import json
+import re
 import types
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -95,6 +100,12 @@ _JSON_LITERALS = frozenset({"true", "false", "null", "NaN", "Infinity"})
 
 #: Characters a bare token may carry (``mcp_excalidraw``, ``gemini-3.6``, ``v1.2``).
 _BARE_TOKEN_CHARS = frozenset("_-.")
+
+#: What ends a bare sentence in an object value: the next key (``, "name":``).
+_NEXT_KEY = re.compile(r'\s*,\s*"(?:[^"\\]|\\.)*"\s*:')
+
+#: Characters that make a bare sentence's end impossible to tell: it is left alone.
+_PHRASE_STOPS = frozenset('"[]{')
 
 #: The parser's own words, kept out of a log line that would otherwise carry the payload.
 _REASON_DETAIL_MAX = 120
@@ -578,6 +589,23 @@ def _bare_token(text: str, start: int) -> tuple[str, int, bool]:
     return word, j, word not in _JSON_LITERALS and closes
 
 
+def _bare_phrase(text: str, start: int) -> tuple[str, int] | None:
+    """The bare sentence at ``start`` in an object value, and where it ends, or None.
+
+    It runs up to the next key (``, "name":``) or the brace closing its object: a comma
+    inside it is text. A sentence holding a quote, a bracket or an opening brace is
+    left alone — where it ends could not be told — and so is one the text cuts short.
+    """
+    for j in range(start, len(text)):
+        char = text[j]
+        if char in _PHRASE_STOPS:
+            return None
+        if char == "}" or (char == "," and _NEXT_KEY.match(text, j)):
+            phrase = text[start:j].rstrip()
+            return (phrase, start + len(phrase)) if phrase else None
+    return None
+
+
 def _opens_value(char: str, stack: list[str]) -> bool | None:
     """Whether ``char`` opens a value position, or None when it says nothing about it.
 
@@ -628,8 +656,17 @@ def quote_bare_values(text: str) -> tuple[str, int]:
             continue
         if expect_value and (ch.isalpha() or ch == "_"):
             word, end, quote = _bare_token(text, i)
-            out.append(f'"{word}"' if quote else word)
-            quoted += int(quote)
+            # In an object, the next key says where a value ends — a lone word included.
+            in_object = word not in _JSON_LITERALS and stack[-1:] == ["{"]
+            phrase = _bare_phrase(text, i) if in_object else None
+            if phrase is not None:
+                # A whole sentence written without its quotes: one JSON string.
+                sentence, end = phrase
+                out.append(json.dumps(sentence, ensure_ascii=False))
+                quoted += 1
+            else:
+                out.append(f'"{word}"' if quote else word)
+                quoted += int(quote)
             i, expect_value = end, False
             continue
         opens = _opens_value(ch, stack)

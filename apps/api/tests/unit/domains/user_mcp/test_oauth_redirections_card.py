@@ -33,6 +33,8 @@ def _row(oauth_metadata: dict[str, Any] | None) -> Any:
         name="Vendor",
         url="https://www.vendor.example/api/mcp",
         auth_type="oauth2",
+        managed_by=None,
+        managed_item=None,
         status="active",
         is_enabled=True,
         plugin_id=None,

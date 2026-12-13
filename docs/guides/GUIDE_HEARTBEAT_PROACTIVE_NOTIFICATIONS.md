@@ -485,28 +485,29 @@ Le `NotificationDispatcher` (`infrastructure/proactive/notification.py`) gere l'
 
 ### Canaux de livraison
 
-| Canal | Condition | Quand `push_enabled=False` |
-|-------|-----------|---------------------------|
+| Canal | Condition | Grille par evenement (ADR-406) |
+|-------|-----------|-------------------------------|
 | **Archive DB** | Toujours | Toujours envoye |
-| **SSE** (Redis Pub/Sub) | Toujours | Toujours envoye |
-| **FCM Push** | Si tokens enregistres | **Skip** |
-| **Telegram** | Si binding actif + `CHANNELS_ENABLED` | **Skip** |
+| **SSE** (Redis Pub/Sub) | Toujours | Toujours envoye ; porte `toast` (le toast de l'app ouverte) |
+| **Bandeau** | `NOTIFICATION_BANNER_ENABLED` | Avis mis en file dans la transaction de l'archive si le bandeau de l'evenement est actif |
+| **FCM Push** | Si tokens enregistres | Seulement si le push de l'evenement est actif |
+| **Telegram, ntfy** | Si binding / abonnement actif | Seulement si le push de l'evenement est actif |
 
 ### Ordre d'operations (race condition prevention)
 
 ```
-1. Archive message en conversation (DB)
+1. Archive message en conversation (DB), et l'avis du bandeau dans la meme transaction (si bandeau)
 2. COMMIT la transaction  <-- CRITIQUE : message visible en DB AVANT notification push
-3. FCM Push (si push_enabled)
-4. SSE via Redis Pub/Sub
-5. Channels externes : Telegram (si push_enabled)
+3. FCM Push (si le push de l'evenement est actif)
+4. SSE via Redis Pub/Sub (avec `toast`)
+5. Channels externes : Telegram (si le push de l'evenement est actif)
 ```
 
 **Pourquoi le commit avant le push ?** Si l'utilisateur recoit la notification FCM et ouvre l'app avant que le message soit commite, il ne verrait pas le message dans l'historique.
 
-### Parametre `push_enabled`
+### Canaux par evenement (ADR-406)
 
-Le runner passe toujours `push_enabled=True` : le push suit l'opt-in global (tokens FCM enregistres, canaux actifs), plus aucun interrupteur par type de tache — la colonne `heartbeat_push_enabled`, qu'aucun code ne lisait plus, a ete supprimee (ADR-328). Archive + SSE restent systematiques ; `push_enabled=False` reste ouvert aux appelants qui ne doivent rien pousser (la cloture d'une session vocale).
+Le dispatcher demande a UNE porte (`channels_for`, via `infrastructure/proactive/channel_decisions.decide_channels`) les trois canaux que la personne a choisis pour l'evenement de la tache (`TASK_TYPE_EVENTS`, `domains/shared/notification_events.py`) : push, toast, bandeau, tous actifs par defaut. Le parametre `push_enabled` de l'appelant reste un plafond (la cloture d'une session vocale ne pousse rien) : le push part si l'appelant ET la grille l'autorisent. Le choix du toast est estampille dans l'evenement SSE et la donnee FCM (`toast`). Une lecture impossible des reglages vaut les valeurs par defaut : une notification n'est jamais perdue. Archive + SSE restent systematiques.
 
 ### Titres localises
 
@@ -538,7 +539,7 @@ L'`EligibilityChecker` (`infrastructure/proactive/eligibility.py`) effectue des 
 3. **Quota journalier** : `COUNT(notifications WHERE created_at >= today_start)`
 4. **Global cooldown** : temps depuis la derniere notification du **meme type**
 5. **Cross-type cooldown** : temps depuis la derniere notification d'un **type different** (heartbeat <-> interests)
-6. **Activity cooldown** : ne pas interrompre un utilisateur actif — applique via un **port injecte** (`ActivityProbe`, ADR-232) : le checker generique n'importe aucun modele de domaine, chaque scheduler cable la sonde vers `conversations/activity_probe.fetch_last_user_activity_at` (dernier message humain, lignes automatisees exclues, borne a l'horizon du cooldown). Sans sonde, le garde est explicitement desactive ; un echec de sonde SE PROPAGE au comptage d'echecs du runner (jamais un `success()` silencieux — l'implementation historique lisait un attribut inexistant et avalait l'ImportError, le garde n'a jamais tire avant la v1.30.13).
+6. **Activity cooldown** : ne pas interrompre un utilisateur actif — applique via un **port injecte** (`ActivityProbe`, ADR-232) : le checker generique n'importe aucun modele de domaine, chaque scheduler cable la sonde vers `conversations/activity_probe.fetch_last_user_activity_at` (dernier message humain, lignes automatisees exclues, borne a l'horizon du cooldown). Sans sonde, le garde est explicitement desactive ; un echec de sonde SE PROPAGE au comptage d'echecs du runner (jamais un `success()` silencieux — l'implementation historique lisait un attribut inexistant et avalait l'ImportError, le garde n'a jamais tire avant la v1.30.13). C'est la DERNIERE porte du checker (verrouille par test) : une seule exemption, declaree par la tache (`proactive/admission.py`, `ExemptsActivityCooldown`), laisse passer un conseil de depart du pendant qu'on ecrit, et lui seul (voir `docs/technical/HEARTBEAT_AUTONOME.md`, conseil de depart).
 
 ### Selection des candidats (v1.30.13)
 
@@ -837,7 +838,7 @@ def mock_settings(monkeypatch):
 2. L'utilisateur a `heartbeat_enabled=true` dans la DB ?
 3. L'heure courante est dans la fenetre `[heartbeat_notify_start_hour, heartbeat_notify_end_hour]` (timezone de l'utilisateur) ?
 4. Le cooldown global n'est pas actif ? (`heartbeat_global_cooldown_hours`)
-5. L'utilisateur n'est pas actif ? (`heartbeat_activity_cooldown_minutes`)
+5. L'utilisateur n'est pas actif ? (`heartbeat_activity_cooldown_minutes`) — sauf un conseil de depart du, qui passe seul (issue `withheld_while_writing` si la decision voulait dire autre chose)
 6. Le cross-type cooldown n'est pas actif ? (verifier les notifications d'interets recentes)
 
 **Logs a chercher** :

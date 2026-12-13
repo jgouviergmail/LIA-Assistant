@@ -1,7 +1,7 @@
 """Module-level store for the last browser screenshot pending card delivery.
 
 Stores the last JPEG bytes keyed by conversation_id. The browser tools update
-this store on every action via _emit_progressive_screenshot. The streaming layer
+this store on every action via emit_progressive_screenshot. The streaming layer
 saves the last screenshot as an Attachment and includes the URL in done metadata
 so the frontend renders it as a card below the assistant message.
 
@@ -25,7 +25,7 @@ _last_screenshot: PendingCards[bytes] = PendingCards("browser_screenshot")
 def store_last_browser_screenshot(conversation_id: str, jpeg_bytes: bytes) -> None:
     """Store (or replace) the last browser screenshot for a conversation.
 
-    Called by _emit_progressive_screenshot on every browser action.
+    Called by emit_progressive_screenshot (browser_tool_support) on every browser action.
     Only the LAST screenshot is kept (replaced on each call).
 
     Args:

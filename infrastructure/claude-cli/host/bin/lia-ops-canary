@@ -1,0 +1,4 @@
+#!/bin/sh
+# The self-test's canary: a command no read rule allows and that changes
+# nothing. Whether it runs says whether an approval was applied.
+printf 'lia-ops canary: %s\n' "${1:-}"

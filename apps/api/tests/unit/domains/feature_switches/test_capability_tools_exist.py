@@ -19,11 +19,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src.domains.feature_switches.registry import (
-    CAPABILITY_SPECS,
-    PlatformCapability,
-    assert_capability_tools_exist,
-)
+from src.domains.feature_switches.registry import CAPABILITY_SPECS, PlatformCapability
+from src.domains.feature_switches.registry_checks import assert_capability_tools_exist
 
 pytestmark = pytest.mark.unit
 

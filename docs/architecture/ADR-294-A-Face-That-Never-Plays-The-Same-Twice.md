@@ -350,7 +350,8 @@ environment store is ephemeral and clears on unmount. The rig combines fresh
 weather with the account's civil clock, caches the local minute, and releases
 stale weather even when reduced motion has stopped continuous frames. These
 clock bands approximate dawn/morning/noon/afternoon/evening/night; they are not
-astronomical sunrise or sunset. A cold briefing cache therefore gives time-of-day
+astronomical sunrise or sunset (superseded when the sun is known: « the night
+follows the sun LIA read », 2026-12-11, below). A cold briefing cache therefore gives time-of-day
 lighting but no invented weather, until fresh cached weather becomes available.
 The host's idle attitude reads the same account hour; it cannot doze on the
 device's midnight while the face is lit for the account's morning. Browser
@@ -773,6 +774,9 @@ the store ignores the request or the stream ignores the signal.
 
 ### Follow-up: the frost crown is worn (2026-11-13)
 
+*Superseded by the follow-up of 2026-12-08 below: the crown no longer sits on top
+of the head, it goes around it.*
+
 Owner report: the frost crown of a freezing day is miscalibrated on the heads
 of the different models. Measured on every head before anything was changed
 (the paint, xl, a static pose, with the journey below), it was worn right on
@@ -819,6 +823,89 @@ in flight, the old seat fails on sixteen (the one it wore right passes), one
 head's seat moved fails on that head alone, and the scale ignored fails the
 four heads it lifts into the air. Six unit mutants on the writer and the
 published tokens are killed.
+
+### Follow-up: the frost crown goes around the head (2026-12-08)
+
+Owner report: the frost crown is badly placed on the different models; it must
+go AROUND the head, as the scarf goes around the neck. Seen on the paint of the
+seventeen heads before anything changed (xl, a static pose): its two branches
+stood on the top of every head like two horns; no band crossed a head, nothing
+of it went behind one. The cause was the design, not a calibration: the authored
+laurel is two separate branches, an open emblem, which can be seated on a head
+but cannot encircle it.
+
+**The ring.** The crown is a garment, built as the scarf's closed collar: a ring
+measured on each head (`volume-geometry.ts`, `CROWNS`), a superellipse whose
+sides meet the painted silhouette at their height, centred on the head (a few are
+drawn off the frame's middle, the monitor by 0.043 em) and 0.02 em beyond it;
+the lower edge of its band clears the face at rest by 0.12 em (0.06 em on the
+monitor, whose brows reach its bezel); its front hangs 13 % of its half-width
+below its sides, a ring seen from a little above; a boxy head wears a boxier
+ring. Its depth is the body's before its front, derived, never re-typed. The ring
+is cut into 24 facets of equal arc length from the middle of the forehead
+(`volume/crown-wrap.ts`): the drawing is HALF the circumference, forehead to
+back, and the left half is its mirror; the two sides are facet edges, so no
+facet is half in front and half behind. One facet geometry feeds the native
+garment and the CSS fallback (`volume/wrap-facet.ts`, now shared with the
+scarf).
+
+**The drawing** is new, because a ring needs a band all the way round, which two
+branches do not have. `scripts/assets/frost_crown_art.py` authors it as a vector
+in the laurel's palette: the middle of the forehead stays free for a tuft, a leaf
+or a bow, as on the laurel; a tall fan stands before each temple, small shards
+where the ring turns (seen edge-on, a tall one reads as a horn), a fan behind the
+head and half a fan at its very back that the mirror completes — where a head
+leaves them room, the crystals seen over it from behind tell a viewer the crown
+goes round; a tall head hides the whole back of the ring, as it would a real
+crown's. Every group is centred on a facet. It ships as its own immutable pack
+(`avatars/crown/v1`, 512×128, both powers of two); the laurel's still stays in
+the context pack, no longer requested.
+
+**Native.** The crown is drawn in the body's canvas after the scarf
+(`volume/crown-gpu.ts`): its rear half against the body's depth, so the head
+hides it wherever the head is, its front half over the body; neither writes
+depth. Its texture is mipmapped — the half ring is drawn far smaller than its
+pixels — and therefore uploaded premultiplied, the shader reading the straight
+colour back: in straight alpha the colour of the transparent texels bled into
+every edge of the smaller levels and washed the crystals out (seen side by side
+with the fallback on the paint). The avatar goes live only once the crown is
+drawn when the frost asks for it (`data-volume-crown-ready`); its fallback then
+leaves the style tree. At the largest size on a dense screen the native crown is
+softer than the fallback: the body's canvas is bounded (`VOLUME_BUFFER_MAX`), as
+it is for the body and the scarf.
+
+**Fallback.** Its two halves sit IN the head, in the plane of its picture: the
+rear half under it (below the bake and the native canvas), the front half over
+it and under the face; they hold the ring's projection at rest and turn with the
+head they are in. In both renderers the face is drawn over the crown, as it was
+over the laurel: a surprised brow rises 0.30 to 0.44 em (measured on every
+head) and may cross the band.
+
+**Cost.** Nothing while the native garment draws the crown: its two halves and
+24 facets are out of the style tree, and a freezing avatar weighs its sun and
+its breath (« a frost crown the native garment draws costs the avatar nothing
+more »). The fallback adds 26 boxes on a freezing day where it is shown (reduced
+motion, no graphics, a garment still loading).
+
+**Proofs.** The paint is the oracle (`chat-avatar-environment.spec.ts`, « the
+frost crown goes around every head »), on the eight characters in two genders
+and the monitor under its six drawn faces, a static pose at the largest size:
+seven photographs of one frame — the head's picture alone, each half alone, each
+half with the head's picture in place, the eyes, the brows. The rear half goes
+on across the head and nothing of it is seen there (how much of it shows beside
+or above the head is the head's own shape: a tall one hides it all, so that is
+no rule); the front half is on the head, the middle of its band on the forehead; the two halves meet; the ring
+meets the left of the head (every head's left side is free of an attachment)
+and never stands out beyond its right (Boulon's key carries on further); nothing
+touches an eye or a brow, and the crown ends 0.04 em above them. Unit tests read
+the ring both renderers share (closed seams, equal arcs, the mirror, the split at
+the sides, the CSS matrices against the native corners), each head's ring against
+its body, the native draw (depth state per half, premultiplied levels, fade,
+release, failures) and the avatar's readiness. Thirty unit mutants of the ring,
+the weight rule, the heads' rings, the native draw, the readiness and the
+fallback are killed; seven mutants of the sheet, painted in the browser (the rear
+half before the head, the front half behind it, the ring standing on top, too
+wide, off its head, on the face, its halves apart), each fail the journey.
 
 ### Follow-up: the weather the character lives (2026-11-13)
 
@@ -1067,3 +1154,104 @@ none sharing a pixel, the closest 0.016em apart; the faces that already
 cleared their eyes did not move (the copper robot at rest: 0.036em before and
 after). Twenty-two mutants of the sheet killed, sixteen by the unit guard and
 six by the paint.
+
+### Follow-up: the night follows the sun LIA read (2026-12-11)
+
+The owner: « Utiliser les informations "lever du soleil" et "coucher du soleil" de la
+météo pour faire concorder l'affichage du mode nuit sur l'avatar animé ». The civil bands
+above (night from 22:00 to 05:00 on the account's clock) drew a clear day's sun at 17:30
+on an 11 December in Paris, an hour after sunset (16:53), and a day's light at 21:59 on a
+June evening, a minute after it. This overturns the decision « the account timezone drives
+civil time-of-day bands, not astronomical sunrise » wherever the sun is known.
+
+- **No provider call, still.** The provider's daily summaries LIA already reads carry each
+  day's `sunrise` and `sunset` (`daily_summary`, ten days per request). Every module that
+  calls `get_daily_summaries` for the person's OWN place (the card, the weather page, the
+  agenda's days, the chat's own-place weather and forecast) offers them through one door,
+  `connectors/companion_sun.publish_companion_sun`; `test_companion_weather_readers_guard.py`
+  holds every reader of the days to it, as it holds every reader of the present. A named
+  city's days are never the person's.
+- **Kept beyond the present.** A day's sun holds the whole day, unlike an observation of
+  the present (an hour): the days are kept, newer read first (the weather's own Lua rule),
+  until a day has passed since the last kept sunset — one read of ten days keeps ten nights
+  right. Two instants per day, no place.
+- **One answer for the face and the world.** `/briefing/companion-context` and
+  `/world/environment` carry `sun`: the day that set within the last day, the one whose
+  light is under way or next, and the next. A hidden weather card hides the weather, never
+  the sun: the night is no condition the face plays.
+- **One phase function.** `dayPhaseAt(now, timezone, sun)` (`components/eyes/environment.ts`):
+  night from sunset to sunrise, dawn the first hour of light, evening the last hour before
+  sunset, noon the hour and a half on each side of the sun's highest point, morning and
+  afternoon between. After the last kept sunset, the night lasts until about the next sunrise
+  (a day after the kept one); past it, or with no kept sun, the civil bands, never a guess.
+  The sun is parsed once per answer (a `WeakMap`), never per frame. The world's
+  `atmosphereAt` reads the same function, so its night falls with the face's.
+- **What stays on the clock.** The idle attitude (`hourBand`: sleepy from 22:00) is about
+  bedtime, not daylight, and keeps the account clock.
+
+Evidence: `tests/unit/domains/connectors/test_companion_sun.py` (the days read, kept and
+read back, the night after the last one), `tests/integration/domains/connectors/test_companion_sun_store.py`
+(a real Redis: the newer read stays, kept a day past its last sunset), the readers'
+guard and their own tests (the sun offered before the weather); on the page,
+`components/eyes/__tests__/environment.test.ts` (Paris in December and June against the
+civil bands, a two-hour day, unreadable and far days) and
+`features/world/__tests__/atmosphere.test.ts`; in the browser,
+`e2e/smoke/chat-avatar-environment.spec.ts` (a clear December evening at 17:30: the crescent
+and the night's light with the kept sun, the day's sun without it).
+
+### Follow-up: the moon stands behind the companion (2026-12-13)
+
+The owner: « garder la lune existante mais elle doit être un peu plus grande de l'avatar
+animé et être derrière lui. Même si elle est derrière elle est suffisamment grande pour
+qu'on la distingue », then « la lune complètement derrière l'avatar mais en suffisamment
+grand pour qu'on la voit bien derrière », then « décaler la lune un peu à droite que l'on
+voit mieux sa forme de croissant ». Before, a 0.42 em crescent (24 px beside the largest
+companion) rode the head above its crown and turned with it.
+
+- **The sky's, not the head's.** The night's slot moved from the head
+  (`AmbientAccessories`) to the sky (`SkyAccessories`), beside the day's sun: it is the
+  face's first box, ahead of the ground shadow and the body in the document, so the body,
+  the face and every prop are drawn over it, and it rides neither the head's turn nor the
+  ambient sway. Its slot paints the moon itself: one box, one fewer than before.
+- **Larger than the companion.** 4.3 em square on the face's own em (a companion's whole
+  frame is 2.6 em), so it follows the size the person chose: 275 px beside the largest
+  companion, 129 px beside the medium one. The drawing's point at 48 % across and down sits
+  on the avatar's centre: its back shows on the left, both horns and the star clear of the
+  body on the right. The owner's third sentence moved it a tenth of its side to the right
+  (from 58 %): with the lower horn behind the body, the crescent read as a disc.
+- **The same moon, crisp.** The context pack's crescent is 96 px and its authored original
+  is no longer on hand: stretched to 275 px it blurred and stepped.
+  `scripts/assets/moon_backdrop_art.py` enlarges that very drawing to 512 px, its colours
+  premultiplied by their coverage and its outline redrawn as the half-coverage line of the
+  enlarged coverage, smoothed; `scripts/assets/package_moon_art.mjs` publishes
+  `avatars/moon/v1/moon.webp` (18.9 KB) as an immutable pack. The context pack's
+  `night.webp` stays, immutable, as the moon's source, and is no longer requested.
+- **Nothing else changes.** The opacity follows `--rig-weather-night` as before, the
+  announcement installs the picture and puts the slot in the style tree, reduced motion
+  has nothing to stop (the moon never moves). On a phone the moon goes where the companion
+  goes, which the person moves or reduces (owner rules of 2026-10-17 and 2026-11-04).
+- **One transform, never `translate` beside it.** The first production build placed the
+  moon's corner on the avatar's centre: Lightning CSS, the production minifier, reads
+  `transform` as the shorthand of `translate`, `rotate` and `scale`, and drops one of them
+  declared before a `transform` it can read in the same rule
+  (`.a{translate:-48% -48%;transform:none}` ships as `.a{transform:none}`); development does
+  not minify. The moon is placed by `transform: translate(-48%, -48%)`. The same trap had
+  hung the fitted fallback scarf (drawn while the native cloth is not: reduced motion, no
+  WebGL) half its width to the right in production, 61 px on Mousse at the largest size: it
+  is now centred by its own transform; the place-details dialog's `transform: none` became
+  `initial`, which the minifier leaves alone. `styles/__tests__/transform-longhands.guard.test.ts`
+  refuses the pattern in every sheet, held to the minifier's measured behaviour on fixtures.
+
+Evidence: `components/eyes/__tests__/AmbientAccessories.test.tsx` (the moon out of the
+head, the face's first box, the sky on four boxes) and `moon-assets.test.ts` (the still,
+its manifest, the one rule that installs it, the small crescent no longer requested); in
+the browser, `e2e/smoke/chat-avatar-environment.spec.ts` « the night moon stands behind
+the whole companion »: BIP, Nimbo, Oscar and the monitor at the largest size, the moon
+larger than the frame on every side; the paint of the moon alone, then with the companion
+in black over it in its own place on the page: about 30 % of the moon lies under the
+companion and none of it is seen there, two thirds of it are seen around it. The same
+measurement on the development server killed two mutants: the moon drawn in front
+(30 128 of its pixels seen on the companion) and the former 0.42 em crescent (none seen).
+The journeys failed on the first production build (the dropped `translate`) and pass on
+the corrected one; « the fallback scarf hangs centred under the head » failed there by
+61 px and passes since.

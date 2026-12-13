@@ -42,11 +42,11 @@ export const smsCompletionSchema = z.object({
   }),
   secret: z.object({ token: z.string().startsWith('pi_') }).nullable(),
 });
+/** Two switches: the SMS's notifications are channels of the notification grid (ADR-406). */
 export const smsPreferencesSchema = z
   .object({
     ingestion_enabled: z.boolean(),
     assistant_enabled: z.boolean(),
-    push_enabled: z.boolean(),
   })
   .strict();
 export type SmsPreferences = z.infer<typeof smsPreferencesSchema>;

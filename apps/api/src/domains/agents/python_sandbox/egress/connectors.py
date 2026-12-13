@@ -14,13 +14,16 @@ asked for a host their own connector already permits.
 
 from __future__ import annotations
 
-from typing import Protocol
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Final, Protocol
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from src.domains.agents.python_sandbox.egress.hosts import ConnectorHost
 from src.domains.connectors.clients.base_api_key_client import BaseAPIKeyClient
 from src.domains.connectors.clients.brave_search_client import BraveSearchClient
+from src.domains.connectors.clients.composio_client import ComposioClient
 from src.domains.connectors.clients.perplexity_client import PerplexityClient
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.schemas import APIKeyCredentials
@@ -30,6 +33,18 @@ from src.domains.connectors.schemas import APIKeyCredentials
 API_KEY_CLIENTS: tuple[type[BaseAPIKeyClient], ...] = (
     BraveSearchClient,
     PerplexityClient,
+)
+
+#: The API-key clients whose key never travels for a run, each with its reason: their
+#: host is whatever the other statuses make it (one the person may grant, keyless).
+EXCLUDED_API_KEY_CLIENTS: Final[Mapping[type[BaseAPIKeyClient], str]] = MappingProxyType(
+    {
+        ComposioClient: (
+            "Composio's key acts on every application the person linked there: LIA "
+            "reaches its tools through MCP alone, where the person's switches and "
+            "confirmations apply (ADR-413) — a run calling its API would bypass both."
+        ),
+    }
 )
 
 

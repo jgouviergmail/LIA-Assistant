@@ -13,6 +13,7 @@
  * - Immutable state updates
  */
 
+import type { BrowserTakeoverCard } from '@/lib/browser-takeover';
 import {
   Message,
   RegistryItem,
@@ -245,6 +246,8 @@ export type ChatAction =
           skill_proposals?: SkillProposalCard[];
           application_interactions?: unknown;
           browser_screenshot?: { url: string; alt: string };
+          /** Pages the agent handed to the person (ADR-403). */
+          browser_takeovers?: BrowserTakeoverCard[];
           /** Expressivity (ADR-253): the register the answering model declared
            * for THIS answer, for the avatar to overplay. Live-only — it is not
            * persisted, because a reloaded history must not re-perform. */

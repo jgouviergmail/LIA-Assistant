@@ -1,5 +1,6 @@
 /** Transport claim precedes the local effect; uncertain transport never grants replay. */
 import apiClient from '@/lib/api-client';
+import { readAnswer } from '@/lib/server-answer';
 import {
   executeRecordingDeviceCommand,
   recordingDeviceClaimSchema,
@@ -24,7 +25,10 @@ export async function continueRecordingDeviceCommand(
   const endpoint = `/application-commands/${encodeURIComponent(commandId)}/device`;
   const raw = await apiClient.post<unknown>(`${endpoint}/claim`);
   if (!isCurrent() || raw === null) return null;
-  const claim = recordingDeviceClaimSchema.parse(raw);
+  const claim = readAnswer(recordingDeviceClaimSchema, raw, {
+    method: 'POST',
+    endpoint: `${endpoint}/claim`,
+  });
   if (claim.command_id !== commandId) throw new Error('Invalid command identity');
   const ack = await executeRecordingDeviceCommand(actorId, claim);
   if (!isCurrent()) return null;

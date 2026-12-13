@@ -56,8 +56,11 @@ def test_reset_preview_and_editor_exclude_private_scope(language: str) -> None:
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_psyche_reset_note"] in preview and "203" in preview
+    # The level, and what that level resets — never the numeric state, nor the digest.
+    assert labels["card.choice.psyche_reset.full"] in preview
+    assert labels["card.note.psyche_full"] in preview
     assert scope.digest not in preview and "digest" not in preview
+    assert "drive_curiosity" not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Use soft reset instead")
     assert json.loads(prompt[1]["content"])["intent"] == {"level": "full"}
     assert scope.digest not in str(prompt)

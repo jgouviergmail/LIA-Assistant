@@ -67,10 +67,11 @@ from src.domains.agents.services.memory_observation import (
     existing_memory_facts,
     observe_memory_result,
 )
+from src.domains.agents.services.memory_pin_judgement import judge_births
 from src.domains.agents.utils.extraction_guards import enforce_delete_cap
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
 from src.domains.llm_config.jev_registry import JevUsage
-from src.domains.memories.protection import automated_edit_refusal
+from src.domains.memories.directives import with_standing_directives
 from src.domains.proactive_discussions.reply_receipts import (
     acknowledge_completed_reply,
     acknowledge_empty_reply,
@@ -89,6 +90,7 @@ from src.infrastructure.llm.usage_metadata import (
 )
 from src.infrastructure.observability.debug_model import ObservedModel
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 logger = get_logger(__name__)
 
@@ -156,6 +158,8 @@ async def _persist_memory_tokens(
         ) as tracker:
             await tracker.record_node_tokens(
                 node_name="memory_extraction",
+                # The slot the statistics group by: without it the spend reads « no slot ».
+                llm_type="memory_extraction",
                 observed_model=observed_model,
                 model_name=model_name,
                 prompt_tokens=input_tokens,
@@ -329,6 +333,9 @@ async def extract_memories_background(
                 )
                 known_relationships = [m.content for m, _ in relationship_results if m.content]
 
+            # A rule that is always read is always within reach of its correction
+            # (ADR-415): every standing directive is offered, found by the search or not.
+            existing_results = await with_standing_directives(db, UUID(user_id), existing_results)
             # Extract all needed data INSIDE the session (ORM objects are attached)
             existing_memories_text = _format_existing_memories_with_ids(existing_results)
             known_ids = {str(m.id) for m, _ in existing_results}
@@ -351,6 +358,7 @@ async def extract_memories_background(
             known_relationships=known_relationships,
             health_context=health_context,
             zone=zone,
+            identity=await load_owner_identity(UUID(user_id)),
         )
 
         if personality_instruction:
@@ -462,6 +470,11 @@ async def extract_memories_background(
                 _generate_dual_embeddings,
                 extraction_revision=extraction_revision,
             )
+            # Lasting or passing (ADR-415): judged here, with no session open, so the
+            # write below only reads what was decided.
+            births = await judge_births(
+                UUID(user_id), parent_run_id, actions, extraction_revision=extraction_revision
+            )
             async with get_db_context() as db:
                 from src.domains.memories.service import MemoryService
 
@@ -490,6 +503,7 @@ async def extract_memories_background(
                                 usage_nuance=action.usage_nuance or "",
                                 importance=action.importance or 0.7,
                                 context_biometric=action.context_biometric,
+                                pinned=births.pin_of(action.content, action.category),
                             )
                             # Where this memory came from, as a BOUNDED pointer
                             # (never a copy of the turn). A memory carried NO
@@ -536,22 +550,11 @@ async def extract_memories_background(
                             repo = _Repo(db)
                             memory = await repo.get_by_id(UUID(action.memory_id))
                             if memory and str(memory.user_id) == user_id:
-                                # A directive may be CORRECTED — that is the
-                                # whole point — so only a pinned row stops an
-                                # update. The shared predicate keeps the two
-                                # branches from drifting.
-                                if memory.pinned:
-                                    logger.info(
-                                        "memory_extraction_skipped",
-                                        user_id=user_id,
-                                        action="update",
-                                        memory_id=action.memory_id,
-                                        reason="pinned",
-                                    )
-                                    continue
                                 # Lot 2-B1: an automated correction supersedes —
                                 # the old fact leaves the active set pointing at
                                 # its successor, history preserved (ADR-235).
+                                # A pinned fact or a directive is corrected like
+                                # any other; its successor keeps the pin (ADR-405).
                                 await service.supersede_with_update(
                                     memory=memory,
                                     content=action.content,
@@ -626,21 +629,12 @@ async def extract_memories_background(
                             repo = _Repo(db)
                             memory = await repo.get_by_id(UUID(action.memory_id))
                             if memory and str(memory.user_id) == user_id:
-                                # A dictated directive is corrected, never
-                                # deleted; a pinned row is user-locked.
-                                refusal = automated_edit_refusal(memory)
-                                if refusal:
-                                    logger.info(
-                                        "memory_extraction_skipped",
-                                        user_id=user_id,
-                                        action="delete",
-                                        memory_id=action.memory_id,
-                                        reason=refusal,
-                                    )
-                                    continue
                                 # Lot 2-B1: automated deletion is an invalidation
                                 # (soft, no successor) — manual API deletion keeps
-                                # its hard-delete semantics (ADR-235).
+                                # its hard-delete semantics (ADR-235). A pinned
+                                # fact or a directive the person revoked is
+                                # retired like any other: the pin protects from
+                                # forgetting only (ADR-405).
                                 await service.invalidate_memory(memory)
                                 applied_count += 1
                                 logger.info(

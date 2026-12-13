@@ -1,7 +1,7 @@
 {
-  "version": "6.2.1",
-  "releaseDate": "2026-12-06",
-  "releases": 302,
+  "version": "7.0.0",
+  "releaseDate": "2026-12-13",
+  "releases": 303,
   "milestones": [
     {
       "version": "1.0.0",
@@ -304,12 +304,12 @@
       "date": "2026-12-05"
     },
     {
-      "version": "6.2.1",
-      "date": "2026-12-06"
+      "version": "7.0.0",
+      "date": "2026-12-13"
     }
   ],
-  "domains": 72,
-  "infra": 59,
+  "domains": 75,
+  "infra": 62,
   "adrFiles": {
     "1": "ADR-001-LangGraph-Orchestration.md",
     "2": "ADR-002-BFF-Pattern-Authentication.md",
@@ -710,6 +710,24 @@
     "399": "ADR-399-The-Inbox-Analysis-Judges-Each-Mail-Once.md",
     "400": "ADR-400-One-Door-Reads-A-Document-By-OCR-Where-Its-Words-Are-Pictures.md",
     "401": "ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md",
-    "402": "ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md"
+    "402": "ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md",
+    "403": "ADR-403-The-Person-Takes-The-Wheel-Of-The-Browser.md",
+    "404": "ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md",
+    "405": "ADR-405-A-Memory-Pin-Protects-Only-From-Forgetting.md",
+    "406": "ADR-406-Each-Event-Has-Its-Channels-And-A-Banner-Keeps-The-Unread.md",
+    "407": "ADR-407-An-Interest-Notification-Tells-A-Story-And-A-Score-Follows-Reactions.md",
+    "408": "ADR-408-The-Claude-CLI-Works-On-The-Host-And-A-Run-Never-Loses-Its-Answer.md",
+    "410": "ADR-410-Every-Application-Operation-Declares-Its-Card.md",
+    "411": "ADR-411-What-A-Page-Refuses-Is-Held-Said-And-Survivable.md",
+    "412": "ADR-412-Who-The-Person-Is-And-Which-Side-They-Are-On.md",
+    "413": "ADR-413-A-Personal-MCP-Server-May-Be-Managed-By-A-Platform.md",
+    "414": "ADR-414-A-Provider-Call-Is-Spent-On-What-Changed.md",
+    "415": "ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md",
+    "416": "ADR-416-What-Was-Said-Is-Kept-Beyond-Its-Discussion.md",
+    "417": "ADR-417-What-Was-Said-Is-Found-Again-And-A-Turn-Recalls-It.md",
+    "418": "ADR-418-The-Person-Dispenses-LIA-From-Asking-Act-By-Act-And-Target-By-Target.md",
+    "419": "ADR-419-The-Persons-Vault.md",
+    "420": "ADR-420-External-Access-Speaks-As-The-Person-In-Plain-Text.md",
+    "421": "ADR-421-The-Answer-Places-Its-Media-And-The-Response-Model-Sizes-Them.md"
   }
 }

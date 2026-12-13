@@ -66,9 +66,12 @@ def test_routine_preview_and_editor_hide_the_configuration_digest(language: str)
         DRAFT_PREVIEW_LABELS[language],
         lambda value: value or datetime.now(UTC).isoformat(),
     )
-    assert len(lines) == 4
-    assert str(expected.id) in str(lines)
-    assert "a" * 64 not in str(lines)
+    # The routine by its name, its state old then new, what a pause lets finish, the foot.
+    labels = DRAFT_PREVIEW_LABELS[language]
+    paused = f"{labels['card.choice.activity.true']} → {labels['card.choice.activity.false']}"
+    assert len(lines) == 4 and "Routine" in str(lines) and paused in str(lines)
+    assert labels["card.note.routine_paused"] in str(lines)
+    assert str(expected.id) not in str(lines) and "a" * 64 not in str(lines)
     prompt = build_application_edit_prompt(content, "Enable it")
     assert "a" * 64 not in str(prompt)
     assert "configuration_digest" not in str(prompt)

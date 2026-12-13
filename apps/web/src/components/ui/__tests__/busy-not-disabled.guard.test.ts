@@ -132,6 +132,11 @@ const DECLARED: Readonly<Record<string, { readonly times: number; readonly reaso
     times: 1,
     reason: 'the deployment forbids the capability: nothing the administrator can switch',
   },
+  'components/settings/AdminLLMToolCapacityFields.tsx | <Switch> | !deferrable': {
+    times: 1,
+    reason:
+      'the model calls no tool or its provider has no deferral mechanism: there is nothing to switch on (ADR-404)',
+  },
   'components/settings/AdminPublicDemoLinkSection.tsx | <Switch> | !deployed': {
     times: 1,
     reason: 'no demonstrator is deployed: there is no link to publish',

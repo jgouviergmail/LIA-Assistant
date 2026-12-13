@@ -11,10 +11,18 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
+from langchain_core.messages import HumanMessage
 
+from src.domains.agents.analysis.resolved_references import (
+    ReferenceSource,
+    ReferenceValueKind,
+    ResolvedReferenceEntry,
+)
 from src.domains.agents.services import response_context as rc
+from src.domains.memories.emotional_state import EmotionalState
 from tests.helpers.runtime_context import installed_runtime_context
 
 
@@ -28,6 +36,59 @@ def _isolated_registry() -> Any:
 
 def _make_bundle(**overrides: Any) -> rc.ResponseContextBundle:
     return rc.ResponseContextBundle(**overrides)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+class TestWhatTheTurnRecalls:
+    """The exchanges a turn recalls join its bundle, after the injections (ADR-417)."""
+
+    async def test_the_recall_is_asked_with_the_vector_the_injections_computed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked: dict[str, Any] = {}
+
+        async def _injections(
+            state: Any, config: Any, run_id: str, **kwargs: Any
+        ) -> rc.ResponseContextBundle:
+            asked["injections"] = kwargs
+            return _make_bundle(user_message_embedding=[0.1, 0.2], rag_context="DOCS")
+
+        async def _recall(**kwargs: Any) -> str:
+            asked.update(kwargs)
+            return "SAID"
+
+        monkeypatch.setattr(rc, "_fetch_injections", _injections)
+        monkeypatch.setattr(rc, "past_exchanges_for_turn", _recall)
+        owner, discussion = uuid4(), uuid4()
+
+        with installed_runtime_context(
+            user_id=owner, conversation_id=str(discussion), runtime_id=uuid4()
+        ):
+            bundle = await rc.fetch_response_context(
+                {"user_timezone": "America/New_York"},
+                {"configurable": {}},
+                "run-9",
+                include_system_rag=False,
+                profile_subjects=("my brother",),
+            )
+
+        assert (bundle.past_exchanges, bundle.rag_context) == ("SAID", "DOCS")
+        assert asked["injections"] == {
+            "include_system_rag": False,
+            "profile_subjects": ("my brother",),
+        }
+        assert (asked["user_id"], asked["run_id"]) == (str(owner), "run-9")
+        assert asked["vector"] == [0.1, 0.2]
+        assert asked["discussion"] == str(discussion)
+        # Every line is dated on the person's clock, the one the state carries.
+        assert str(asked["zone"]) == "America/New_York"
+
+    async def test_a_turn_with_no_vector_still_asks_and_is_answered_nothing(self) -> None:
+        """No owner, no vector: the builder itself answers the empty block."""
+        bundle = await rc.fetch_response_context({}, {"configurable": {}}, "run-x")
+
+        assert bundle.past_exchanges == ""
 
 
 @pytest.mark.unit
@@ -433,3 +494,137 @@ class TestExtractLastUserMessageIsAPlainStr:
 
         assert type(result) is str
         assert result == "ab"
+
+
+_BROTHER = ResolvedReferenceEntry(
+    "my brother", "Jean", ReferenceValueKind.PERSON_NAME, ReferenceSource.MEMORY
+)
+
+
+def _turn(*entries: ResolvedReferenceEntry) -> dict[str, Any]:
+    return {
+        "messages": [HumanMessage(content="Plan a dinner with my brother on Friday")],
+        "query_intelligence": {"resolved_references": [entry.to_dict() for entry in entries]},
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+class TestTheTurnsDesignatedPeople:
+    """The response's profile looks up the people the turn designates (2026-12-07).
+
+    The router-entry prefetch builds the profile before the turn's references are
+    resolved. When the turn designates someone that profile did not look up, the
+    response completes it through the one builder.
+    """
+
+    async def test_a_prefetched_profile_is_completed_with_them(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[tuple[str, list[float] | None, tuple[str, ...]]] = []
+
+        async def _fetch(
+            config: Any,
+            run_id: str,
+            *,
+            last_user_message: str,
+            user_message_embedding: list[float] | None,
+            subjects: Any = (),
+        ) -> str:
+            calls.append((last_user_message, user_message_embedding, tuple(subjects)))
+            return "WITH JEAN"
+
+        monkeypatch.setattr(rc, "fetch_memory_profile", _fetch)
+        bundle = _make_bundle(psychological_profile="PREFETCHED", user_message_embedding=[0.2])
+
+        profile = await rc.profile_for_turn(_turn(_BROTHER), {}, "run-1", bundle)
+
+        assert profile == "WITH JEAN"
+        assert calls == [("Plan a dinner with my brother on Friday", [0.2], ("my brother", "Jean"))]
+
+    async def test_a_profile_that_looked_them_up_is_used_as_is(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(rc, "fetch_memory_profile", AsyncMock(side_effect=AssertionError))
+        bundle = _make_bundle(
+            psychological_profile="INLINE", profile_subjects=("my brother", "Jean")
+        )
+
+        assert await rc.profile_for_turn(_turn(_BROTHER), {}, "run-1", bundle) == "INLINE"
+
+    async def test_a_turn_designating_nobody_keeps_the_prefetched_profile(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(rc, "fetch_memory_profile", AsyncMock(side_effect=AssertionError))
+        bundle = _make_bundle(psychological_profile="PREFETCHED")
+
+        assert await rc.profile_for_turn(_turn(), {}, "run-1", bundle) == "PREFETCHED"
+
+    async def test_a_rebuild_that_yields_nothing_keeps_the_prefetched_profile(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(rc, "fetch_memory_profile", AsyncMock(return_value=None))
+        bundle = _make_bundle(psychological_profile="PREFETCHED")
+
+        assert await rc.profile_for_turn(_turn(_BROTHER), {}, "run-1", bundle) == "PREFETCHED"
+
+    async def test_the_inline_fetch_looks_them_up_at_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen: dict[str, Any] = {}
+
+        async def _fetch(config: Any, run_id: str, **kwargs: Any) -> str:
+            seen.update(kwargs)
+            return "PROFILE"
+
+        monkeypatch.setattr(rc, "fetch_memory_profile", _fetch)
+
+        bundle = await rc.fetch_response_context(
+            {}, {"configurable": {}}, "run-x", profile_subjects=("my brother", "Jean")
+        )
+
+        assert seen["subjects"] == ("my brother", "Jean")
+        assert bundle.psychological_profile == "PROFILE"
+        assert bundle.profile_subjects == ("my brother", "Jean")
+
+    async def test_the_memory_profile_hands_the_subjects_to_the_one_builder(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen: dict[str, Any] = {}
+
+        async def _build(**kwargs: Any) -> tuple[str, EmotionalState, None]:
+            seen.update(kwargs)
+            return "PROFILE", EmotionalState.NEUTRAL, None
+
+        monkeypatch.setattr(rc, "build_psychological_profile", _build)
+
+        with installed_runtime_context(user_id=uuid4(), memory_enabled=True):
+            profile = await rc.fetch_memory_profile(
+                {"configurable": {"thread_id": "thread-1"}},
+                "run-1",
+                last_user_message="Plan a dinner with my brother on Friday",
+                user_message_embedding=[0.1],
+                subjects=("my brother",),
+            )
+
+        assert profile == "PROFILE"
+        assert seen["subjects"] == ("my brother",)
+        assert seen["query_embedding"] == [0.1]
+
+    async def test_memory_switched_off_builds_nothing(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            rc, "build_psychological_profile", AsyncMock(side_effect=AssertionError)
+        )
+
+        with installed_runtime_context(user_id=uuid4(), memory_enabled=False):
+            profile = await rc.fetch_memory_profile(
+                {"configurable": {}},
+                "run-1",
+                last_user_message="Plan a dinner with my brother on Friday",
+                user_message_embedding=[0.1],
+                subjects=("my brother",),
+            )
+
+        assert profile is None

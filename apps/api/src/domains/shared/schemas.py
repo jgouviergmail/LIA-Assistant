@@ -50,7 +50,11 @@ from src.core.document_preferences import (
     animations_of,
     illustrations_of,
 )
-from src.core.exchange_rhythm import ExchangeRhythm, effective_exchange_rhythm
+from src.core.exchange_rhythm import (
+    ExchangeRhythm,
+    effective_exchange_rhythm,
+    frequent_exchanges_supported,
+)
 from src.core.security import validate_password_strict
 from src.core.validators import validate_timezone
 from src.domains.shared.settings_shortcuts import sanitize_settings_shortcuts
@@ -315,7 +319,16 @@ class UserBase(BaseModel, TimezoneValidatorMixin, ThemeValidatorMixin, FontFamil
         description=(
             "Effective exchange rhythm (ADR-311): the person's choice, else the instance "
             "default — 'frequent' (every tool bound, the prompt shaped for the next "
-            "turn's cache) or 'occasional' (tools chosen by relevance)."
+            "turn's cache) or 'occasional' (tools chosen by relevance). Occasional while "
+            "the ReAct model cannot take every tool (ADR-404)."
+        ),
+    )
+    frequent_exchanges_available: bool = Field(
+        default_factory=lambda: frequent_exchanges_supported(),
+        description=(
+            "Whether frequent exchanges can be chosen (ADR-404): the ReAct model defers "
+            "tool loading or takes the whole catalogue within the eager ceiling. False: the "
+            "effective rhythm is occasional and the API refuses 'frequent'."
         ),
     )
     voice_enabled: bool = Field(default=False, description="Voice comments (TTS) enabled")

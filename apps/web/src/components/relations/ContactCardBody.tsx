@@ -42,6 +42,7 @@ import { cn } from '@/lib/utils';
 import { partialDateLabel } from '@/lib/briefing-utils';
 import type { ContactCard, ContactValue } from '@/hooks/useRelations';
 import { localizeContactLabel } from '@/lib/relations/contact-label';
+import { contactJobLine } from '@/lib/relations/job-line';
 
 /** Only these two schemes are turned into a web link — `javascript:` never is. */
 const SAFE_LINK = /^https?:\/\//i;
@@ -202,7 +203,8 @@ function isBlankCard(card: ContactCard): boolean {
 /** Nickname and job line — what identifies the person before their contacts. */
 function CardIdentity({ card }: { card: ContactCard }) {
   const { t } = useTranslation();
-  const identity = [card.occupation, card.organization].filter(Boolean).join(' · ');
+  // The CRM's one spelling of it, the same as under the name (owner request 2026-12-11).
+  const identity = contactJobLine(card.organization, card.occupation);
   if (!card.nickname && !identity) return null;
   return (
     // The job line leads: it is what a reader recognises a person by once the

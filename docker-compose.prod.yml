@@ -246,6 +246,10 @@ services:
         GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
         BUILD_DATE: ${BUILD_DATE:-unknown}
     container_name: lia-api-prod
+    # An init is PID 1 (ADR-059 amendment 2026-12-06 (e)): the API process never waits
+    # on the processes Chromium leaves when a browser closes, and without an init each
+    # closing left zombies (measured: two per closing).
+    init: true
     restart: unless-stopped
     # ADR-117: the lifespan shutdown drains the executions this worker holds,
     # then stops and joins what still runs, then waits for the generic
@@ -283,6 +287,8 @@ services:
       # Declared here rather than left to `env_file`, so the default is visible
       # and a stale value in .env cannot silently arm a destructive operation.
       - APPLY_SEEDS=${APPLY_SEEDS:-false}
+      # ADR-059 (h): the workers drive the browser service's one Chromium.
+      - BROWSER_SERVER_ENDPOINT_FILE=/run/lia-browser/endpoint
     # tmpfs mount for tiktoken and other libs that need writable temp directory
     # Increased to 500M to handle model operations
     tmpfs:
@@ -294,6 +300,8 @@ services:
       - attachments_data:/app/data/attachments
       # Meeting recordings (segments while recording, normalized audio; ADR-258)
       - meetings_data:/app/data/meetings
+      # ADR-059 (h): where the browser service publishes its address (read-only).
+      - lia-browser-endpoint:/run/lia-browser:ro
       # System knowledge files for FAQ RAG indexation (read-only)
       - ./docs/knowledge:/app/docs/knowledge:ro
       # Per-alert runbooks grounding the self-diagnostics LLM step (read-only,
@@ -354,6 +362,8 @@ services:
       start_period: 180s
     networks:
       - lia-network
+      # ADR-059 (h): it reaches the browser service there, never the Internet.
+      - lia-browser
     deploy:
       resources:
         limits:
@@ -362,6 +372,83 @@ services:
         reservations:
           cpus: '0.5'
           memory: 2G
+
+  # ---------------------------------------------------------------------------
+  # Browser service (ADR-059 amendment 2026-12-06 (h)).
+  #
+  # ONE Chromium for every API worker, inside its own sandbox: Playwright's
+  # seccomp profile (infrastructure/browser/seccomp_profile.json, v1.63.0
+  # verbatim, sha256 cc3e61ca…) lets it build its user namespaces, the process
+  # runs as the image's unprivileged user, and its only way out is
+  # `browser-egress`. It runs the API's image, so the Playwright the workers
+  # connect with is the same version by construction, but it is given NONE of
+  # the API's environment: a renderer
+  # that escaped finds no secret. It publishes its address — a random token,
+  # the capability to drive it — into a tmpfs volume only the API mounts.
+  # Measured in development: 247 MiB after a navigation, permanent.
+  # ---------------------------------------------------------------------------
+  browser:
+    image: ${LIA_API_IMAGE:-lia-api:local}
+    container_name: lia-browser-prod
+    restart: unless-stopped
+    init: true
+    # The image's own unprivileged user (appuser), who owns /run/lia-browser.
+    # The API image's entrypoint migrates the database: not this service's.
+    entrypoint: ["python", "-m", "src.infrastructure.browser.server"]
+    working_dir: /app
+    environment:
+      - BROWSER_SERVER_ENDPOINT_FILE=/run/lia-browser/endpoint
+      - BROWSER_SERVER_HOST=browser
+      - BROWSER_SERVER_PORT=3000
+      # false only on a host without user namespaces (Chromium then runs unsandboxed).
+      - BROWSER_CHROMIUM_SANDBOX=${BROWSER_CHROMIUM_SANDBOX:-true}
+      - BROWSER_EGRESS_PROXY=http://browser-egress:3128
+      - BROWSER_CHROMIUM_EXECUTABLE=/usr/bin/chromium
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - lia-browser-endpoint:/run/lia-browser
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    networks:
+      - lia-browser
+    # SYS_CHROOT only: Chromium uses it inside its OWN user namespace, to shut
+    # each renderer in an empty directory; the unprivileged process never holds
+    # it here. Measured 2026-12-06: without it the sandbox's zygote dies.
+    cap_drop: [ALL]
+    cap_add: [SYS_CHROOT]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./infrastructure/browser/seccomp_profile.json
+    mem_limit: 1536m
+    pids_limit: 512
+    healthcheck:
+      test: ["CMD", "test", "-s", "/run/lia-browser/endpoint"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # The browser service's way out (ADR-059 amendment 2026-12-06 (h)): public
+  # destinations only, judged AFTER resolution, TLS tunnelled and never opened,
+  # nothing cached or logged (infrastructure/browser-egress/squid.conf).
+  browser-egress:
+    image: ubuntu/squid:6.6-24.04_edge@sha256:8a3baed477e2c282ab8aa5edad442f69873246964f225c5c2ae8364b6610963c
+    container_name: lia-browser-egress-prod
+    restart: unless-stopped
+    volumes:
+      - ./infrastructure/browser-egress/squid.conf:/etc/squid/squid.conf:ro
+    networks:
+      - lia-browser
+      - lia-browser-outbound
+    # SETGID/SETUID let squid DROP to its unprivileged user (measured on the
+    # demonstrator's proxy: cap_drop ALL alone made the drop itself fail).
+    cap_drop: [ALL]
+    cap_add: [SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    # Measured 16 MiB at rest with bounded descriptors (160 MiB without).
+    mem_limit: 128m
+    pids_limit: 128
 
   # Frontend Web
   web:
@@ -927,7 +1014,22 @@ volumes:
   exports_data:  # Account export archives, for their download window (ADR-395)
   portainer_data:
   ntfy_data:  # The instance's ntfy server (ADR-391): its account file and message cache
+  # ADR-059 (h): the browser service's address, its token the capability to
+  # drive it. tmpfs: it never touches a disk; written by the service's uid.
+  lia-browser-endpoint:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=1000,gid=1000,mode=0755,size=64k"
 
 networks:
   lia-network:
+    driver: bridge
+  # ADR-059 (h) — the browser service's network. Internal: its only way
+  # out is `browser-egress`, its only other members the API and the proxy.
+  lia-browser:
+    internal: true
+  # The egress proxy's own way out: no other container is on it.
+  lia-browser-outbound:
     driver: bridge

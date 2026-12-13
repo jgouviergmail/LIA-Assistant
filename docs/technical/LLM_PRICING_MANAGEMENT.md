@@ -287,6 +287,9 @@ CREATE TABLE llm_models (
     supports_strict_mode BOOLEAN NOT NULL DEFAULT FALSE,
     supports_streaming BOOLEAN NOT NULL DEFAULT TRUE,
     supports_vision BOOLEAN NOT NULL DEFAULT FALSE,
+    -- ADR-404 — how many tools the model takes, declared, never imported
+    supports_deferred_tools BOOLEAN NOT NULL DEFAULT FALSE,
+    max_tools INTEGER CHECK (max_tools IS NULL OR max_tools > 0),  -- NULL = no known ceiling
     is_reasoning_model BOOLEAN NOT NULL DEFAULT FALSE,
     -- v1.20.1+ — model classification; the reasoning columns are what
     -- SURVIVED ADR-245 (v1.32.0): the widget and the budget range are dropped,
@@ -350,6 +353,14 @@ normalisé, puis `effective_from DESC, id DESC` — via `resolve_priced_name`
 service asynchrone.
 
 **Pre-v1.19.0** : la table `llm_model_pricing` portait directement une colonne `model_name` (libre, sans FK). La migration `2026_05_05_0001/2/3` introduit la FK et supprime `model_name` après backfill.
+
+**Combien d'outils un modèle reçoit (ADR-404, 2026-12-07)** : `supports_deferred_tools` et
+`max_tools` sont déclarés, jamais importés d'un registre. Un nouveau modèle se mesure avant
+d'être déclaré, sur le compte de preuve et dans un budget annoncé :
+`python -m scripts.llm.tool_capacity_proof --models <fournisseur>:<modèle> --budget-eur <€> [--dry-run]`
+(depuis `apps/api`). Le script n'écrit rien : il demande le catalogue entier, puis un outil et
+`DEFERRED_TOOLS_PROBE_CEILING` outils sur un refus, et deux requêtes différées là où un
+mécanisme existe ; l'administrateur reporte le verdict dans l'écran du modèle ou le classeur.
 
 ### Seed Data
 

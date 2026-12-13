@@ -144,6 +144,30 @@ class ConversationCatalogueRepository(BaseRepository[Conversation]):
         rows = (await self.db.execute(query)).all()
         return [row[0] for row in rows if row[0] is not None], int(rows[0][1])
 
+    async def list_titled_secondaries(self, owner_id: UUID) -> list[Conversation]:
+        """Every active annex of an account that carries a title, oldest first.
+
+        An annex still waiting for its first message's title shows a placeholder, never a
+        name: it is reachable by its id alone.
+
+        Args:
+            owner_id: Authenticated account.
+
+        Returns:
+            The titled annexes, ordered by creation then id.
+        """
+        rows = await self.db.scalars(
+            select(Conversation)
+            .where(
+                Conversation.user_id == owner_id,
+                Conversation.kind == ConversationKind.SECONDARY,
+                Conversation.title_auto.is_(False),
+                Conversation.deleted_at.is_(None),
+            )
+            .order_by(Conversation.created_at, Conversation.id)
+        )
+        return list(rows)
+
     async def claim_waiting_title(self, conversation_id: UUID, title: str) -> UUID | None:
         """Give an annex still waiting for its title the one its first message suggests.
 

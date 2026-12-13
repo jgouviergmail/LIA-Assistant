@@ -41,3 +41,22 @@ Re-ground the response prompt from state when, and only when, the turn produced 
 - **Scoping by the current query's domains** (implemented first, then abandoned) — measurably wrong: `RoutingDecider` routes to the response node *precisely* when no domain is detected ("no domains → response" fallback), and a follow-up routinely references an entity from a domain the current query does not name (asking about the weather while referring to an appointment). Domain scoping made the grounding inert exactly where it was needed.
 - **Reading the Tool Context Manager store** — viable (the TCM does retain the entities), but it adds a store round-trip on the hot path, a domain-enumeration problem, and a `get_result_key` mapping, for data the graph state already holds.
 - **Reusing `{data_for_filtering}`** — cheaper to wire, but that placeholder is labelled *"available data for filtering"* and feeds the `<relevant_ids>` mechanism; presenting older entities there would blur the current-turn authority contract.
+
+## Amendment 2026-12-07 — every source a value may come from; an earlier answer is not disowned
+
+**Context.** The enumeration named the current turn data, `<RecentEntities>` and earlier
+messages, while the next sentence demanded a TOOL RESULT for every claim. On a
+conversational turn (no tool), the model read that sentence against its own previous
+answer: a date it had given with its source one turn earlier, whose source the new turn no
+longer retrieved, was declared invented, and every following turn built on the retraction
+(production, 2026-12-07).
+
+**Decision.** `<DataAuthority>` enumerates every source a value may come from: the current
+turn data, the person's memories (`<PsychologicalProfile>`) and documents
+(`<UserDocuments>`) when present, `<RecentEntities>` when present, and an earlier message of
+the conversation, the person's or the assistant's own. A value an earlier message stated is
+not disproved because the turn no longer shows its source: the model keeps it, names its
+source again when that message named one, corrects it only when current data contradicts
+it, and, asked for a source it no longer sees, says so and offers to check — never
+declaring the value invented without contradicting data. Pinned by
+`tests/unit/domains/agents/prompts/test_response_grounding_doctrine.py`.

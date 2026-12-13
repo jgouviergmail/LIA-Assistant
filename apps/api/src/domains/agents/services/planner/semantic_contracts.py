@@ -1,19 +1,15 @@
-"""Compact published field roles and presence constraints for planning."""
+"""Compact published field presence constraints for planning.
+
+A field's meaning is not published here: what a field may feed is said by the
+dependency section and the linking hints, which read the ontology through
+``semantic/source_grounding.py`` (ADR-335 amendment 2026-12-06).
+"""
 
 from collections.abc import Sequence
 
 from src.domains.agents.registry.catalogue import OutputFieldSchema
-from src.domains.agents.registry.value_contracts import semantic_role_dict as semantic_role_dict
 
 
 def output_contracts(outputs: Sequence[OutputFieldSchema]) -> list[dict[str, object]]:
-    contracts: list[dict[str, object]] = []
-    for output in outputs:
-        contract: dict[str, object] = {"path": output.path}
-        if output.nullable:
-            contract["nullable"] = True
-        if output.semantic_role is not None:
-            contract["semantic_role"] = semantic_role_dict(output.semantic_role)
-        if len(contract) > 1:
-            contracts.append(contract)
-    return contracts
+    """The nullable outputs, the one presence fact the planner cannot read from the paths."""
+    return [{"path": output.path, "nullable": True} for output in outputs if output.nullable]

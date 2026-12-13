@@ -1824,6 +1824,49 @@ function SkillsUsageScene({ active, labels }: SceneProps) {
   );
 }
 
+type FreshPhase = 'open' | 'notice' | 'pointed';
+const FRESH_STEPS: readonly TimelineStep<FreshPhase>[] = [
+  { at: 0, state: 'open' },
+  { at: 1400, state: 'notice' },
+  { at: 2800, state: 'pointed' },
+];
+
+/**
+ * A page opened before an update says so (ADR-411): when the tab comes back, a notice offers
+ * the reload; nothing reloads by itself. Resting frame: the notice, its button pointed.
+ */
+function PageFreshnessScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(FRESH_STEPS, { active });
+  const notice = phase !== 'open';
+  return (
+    <div className={STAGE}>
+      <div className="relative flex h-24 w-full max-w-[15rem] flex-col gap-1.5 rounded-md border border-border bg-background p-2">
+        <span className="h-2 w-2/3 rounded-full bg-muted-foreground/15" />
+        <span className="h-2 w-1/2 rounded-full bg-muted-foreground/15" />
+        <span className="h-2 w-3/4 rounded-full bg-muted-foreground/15" />
+        <div
+          className={cn(
+            'absolute inset-x-2 bottom-2 flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 shadow-sm transition-all duration-500 motion-reduce:transition-none',
+            notice ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
+          )}
+        >
+          <RefreshCw className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-px-9">{labels.title}</span>
+          <span
+            className={cn(
+              'rounded-md bg-primary px-1.5 py-0.5 text-px-9 font-semibold text-primary-foreground transition-shadow duration-300',
+              phase === 'pointed' && 'ring-2 ring-ring'
+            )}
+          >
+            {labels.reload}
+          </span>
+        </div>
+      </div>
+      <Cursor className={cn(phase === 'pointed' ? 'left-[71%] top-[66%]' : 'left-[86%] top-[96%] opacity-0')} />
+    </div>
+  );
+}
+
 export const UNSEEN_SCENES: Readonly<Record<string, SceneComponent>> = {
   skills_usage: SkillsUsageScene,
   one_line: OneLineScene,
@@ -1857,4 +1900,5 @@ export const UNSEEN_SCENES: Readonly<Record<string, SceneComponent>> = {
   shared_with: SharedWithScene,
   reading_width: ReadingWidthScene,
   value_with_source: ValueWithSourceScene,
+  page_freshness: PageFreshnessScene,
 };

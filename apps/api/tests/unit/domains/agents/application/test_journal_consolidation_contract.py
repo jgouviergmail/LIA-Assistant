@@ -17,6 +17,7 @@ from src.domains.agents.application.journal_consolidation_schemas import (
 from src.domains.agents.application.journal_consolidation_spec import JOURNAL_CONSOLIDATE_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.journals.removal_snapshot import JournalRemovalSnapshot
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -47,10 +48,13 @@ def test_paid_confirmation_discloses_source_scope_and_editor_hides_comparison(
         {"journal_consolidation": {**public, "requested": True}},
     )
     labels = get_draft_preview_labels(language)
-    preview = str(
+    preview = said(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_journal_consolidation_note"] in preview and "203" in preview
+    # What it works on, what a model may do to it, and that it is paid for.
+    assert "203" in preview
+    assert labels["card.note.consolidation_rewrites"] in preview
+    assert labels["card.note.counts_in_usage"] in preview
     assert scope.corpus.digest not in preview and scope.source_digest not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Refresh this proposal")
     assert json.loads(prompt[1]["content"])["intent"] == {"scope": "current_account"}

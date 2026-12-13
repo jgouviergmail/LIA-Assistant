@@ -47,6 +47,12 @@
       "goal": "Jedes Thema in seinem eigenen Verlauf fortsetzen und dabei Einstellungen und Gelerntes des Kontos nutzen.",
       "src": "7291719e0f81"
     },
+    "f.external_access": {
+      "name": "Externer Zugriff (API)",
+      "role": "Deine eigenen Geräte sprechen mit LIA im Klartext über einen persönlichen Schlüssel: Siri und Kurzbefehle auf dem iPhone, eine Android-App, ein ESP32, ein Server. Eine so gesendete Nachricht ist ein Gesprächszug wie jeder andere, und eine Bestätigung wird immer in LIA gegeben. Nur der Hashwert eines Schlüssels wird gespeichert; ein Schlüssel wird mit einem Griff widerrufen, und der Schalter des Betreibers schließt die Tür, ohne etwas zu löschen.",
+      "goal": "LIA von jedem Gerät aus erreichen, ohne eine App zu installieren.",
+      "src": "834552de733c"
+    },
     "f.routing": {
       "name": "Verständnis der Anfrage",
       "role": "Versteht die Anfrage, ihre Bereiche und Sprache und ordnet die Werkzeuge nach Relevanz; im automatischen Modus wählt sie je nach Anfrage und verfügbaren Abläufen zwischen Pipeline und ReAct.",
@@ -97,9 +103,9 @@
     },
     "f.memory": {
       "name": "Langzeitgedächtnis",
-      "role": "Fakten, Vorlieben und Arbeitsanweisungen aus deinen Gesprächen, sichtbar und bearbeitbar samt Verlauf. Neue dauerhafte Anweisungen sind standardmäßig angeheftet; die automatische Pflege lässt sie unverändert. LIA sucht auch gezielt darin, wenn unterwegs ein Thema auftaucht.",
+      "role": "Fakten, Vorlieben und Arbeitsanweisungen aus deinen Gesprächen, sichtbar und bearbeitbar samt Verlauf. Die Anheftung sagt, wie lange eine Erinnerung lebt: Angeheftet bleibt sie, während die automatische Pflege sie korrigiert, Doppelte zusammenführt und zurücknimmt, was nicht mehr stimmt; nicht angeheftet ist sie vorübergehend, verblasst, sobald so viele Tage lang nichts an sie erinnert hat, wie du festlegst, und lässt sich eine Zeit lang wiederherstellen. Deine Anweisungen werden bei jedem Austausch gelesen. LIA sucht auch gezielt in deinen Erinnerungen, wenn unterwegs ein Thema auftaucht. Was in deinen Unterhaltungen gesagt wird, bleibt getrennt davon erhalten, mit Datum und Urheber, so viele Tage, wie du festlegst, auch nach einem Zurücksetzen.",
       "goal": "Nicht wiederholen müssen, was LIA schon über dich weiß.",
-      "src": "c36f79b09890"
+      "src": "b7108de6967c"
     },
     "f.journals": {
       "name": "Tagebücher und Porträt",
@@ -376,6 +382,12 @@
       "role": "LIA liest ihre eigene Telemetrie, diagnostiziert ihre Vorfälle anhand von Belegen und umgeht eine bekannte Störung, statt sie hinzunehmen.",
       "goal": "Eine Assistentin, die weiß, wann es ihr schlecht geht.",
       "src": "76dbe3c7e424"
+    },
+    "f.operations": {
+      "name": "Betrieb auf dem Host",
+      "role": "Im Chat bittet ein Administrator LIA, den Server zu prüfen oder dort zu handeln: Die Claude-CLI läuft auf dem Host, was nur liest, startet sofort, jede Aktion wartet auf die Bestätigung ihrer genauen Befehle, und die Antwort kommt zurück, selbst wenn die Aktion LIA neu gestartet hat.",
+      "goal": "Den eigenen Server aus einem Gespräch heraus steuern, ohne je eine Antwort zu verlieren.",
+      "src": "847d9cb9b4c4"
     },
     "f.product": {
       "name": "Produkt und Demo",

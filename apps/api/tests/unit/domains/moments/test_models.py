@@ -56,6 +56,7 @@ class TestTheVocabulary:
             "cancelled",
             "revalidation_failed",
             "dispatch_failed",
+            "decision_failed",
         }
 
 

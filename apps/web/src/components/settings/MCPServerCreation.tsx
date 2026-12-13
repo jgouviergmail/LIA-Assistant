@@ -1,25 +1,34 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useContext, useMemo, useRef } from 'react';
 import type { TFunction } from 'i18next';
 
 import { Button } from '@/components/ui/button';
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
+import { AppConfigSeedContext } from '@/hooks/useAppConfig';
 import { useKnownMCPServers } from '@/hooks/useKnownMCPServers';
-import type { UserMCPServer } from '@/hooks/useUserMCPServers';
+import type { MCPPlatform, UserMCPServer } from '@/hooks/useUserMCPServers';
+import type { Language } from '@/i18n/settings';
+import { capabilityAvailable } from '@/lib/capability-availability';
 import { Plus } from '@/lib/icons';
 import type { UserMCPDefaults } from '@/lib/mcp-behavior';
 import { installedKnownKeys, type KnownMCPServer } from '@/lib/mcp-known-servers';
 
+import { ComposioCatalogueDialog } from './ComposioCatalogueDialog';
 import { MCPKnownServersDialog } from './MCPKnownServersDialog';
 import { MCPServerFormDialog, type MCPServerFormActions } from './MCPServerFormDialog';
 
 interface Props {
   ownerId: string | undefined;
+  lng: Language;
   /** The person's servers: a known server among them is shown installed. */
   servers: readonly UserMCPServer[];
+  /** The managed platforms and whether each is usable now (ADR-413). */
+  platforms: readonly MCPPlatform[];
   defaults: UserMCPDefaults | undefined;
   actions: MCPServerFormActions;
+  /** A platform changed the person's servers: the list is read again. */
+  onPlatformChanged: () => void;
   t: TFunction;
 }
 
@@ -31,8 +40,20 @@ interface Props {
  * The gallery closes when its tile opens the form, so the form's opener is
  * gone: once the form closes, the focus returns to « Known MCPs ». Without a
  * catalogue (closed by the operator, unreadable), only « Add server » is drawn.
+ *
+ * « MCP Composio », first, opens the person's Composio catalogue (ADR-413) — only
+ * while their Composio platform is usable (its switch on, their connector active).
  */
-export function MCPServerCreation({ ownerId, servers, defaults, actions, t }: Props) {
+export function MCPServerCreation({
+  ownerId,
+  lng,
+  servers,
+  platforms,
+  defaults,
+  actions,
+  onPlatformChanged,
+  t,
+}: Props) {
   const known = useKnownMCPServers();
   const installed = useMemo(
     () => installedKnownKeys(known.servers, servers),
@@ -46,19 +67,42 @@ export function MCPServerCreation({ ownerId, servers, defaults, actions, t }: Pr
     undefined
   );
   const offered = known.loading || known.servers.length > 0;
+  // The operator's switch first (the door every caller of a closed route reads), then the
+  // person's own platform: their connector active.
+  const composio =
+    capabilityAvailable(useContext(AppConfigSeedContext), 'composio') &&
+    platforms.some(entry => entry.platform === 'composio' && entry.available);
+  const [composioOpen, setComposioOpen] = useApplicationAccountState(ownerId, false);
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {composio && (
+        <Button size="sm" onClick={() => setComposioOpen(true)}>
+          <Plus className="h-4 w-4 mr-1" />
+          {t('settings.mcp.composio.button')}
+        </Button>
+      )}
       {offered && (
         <Button ref={knownButton} size="sm" onClick={() => setGalleryOpen(true)}>
           <Plus className="h-4 w-4 mr-1" />
           {t('settings.mcp.known.button')}
         </Button>
       )}
-      <Button size="sm" onClick={() => setCreating(null)}>
+      {/* « + MCP » on screen (owner request 2026-12-09); named whole for a screen reader,
+          its words contained in the name. */}
+      <Button size="sm" aria-label={t('settings.mcp.add_title')} onClick={() => setCreating(null)}>
         <Plus className="h-4 w-4 mr-1" />
         {t('settings.mcp.add_server')}
       </Button>
+      {composio && composioOpen && (
+        <ComposioCatalogueDialog
+          ownerId={ownerId}
+          lng={lng}
+          onChanged={onPlatformChanged}
+          onClose={() => setComposioOpen(false)}
+          t={t}
+        />
+      )}
       {galleryOpen && (
         <MCPKnownServersDialog
           servers={known.servers}

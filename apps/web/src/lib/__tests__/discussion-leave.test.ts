@@ -49,6 +49,7 @@ function result(overrides: Partial<DiscussionSearchResult> = {}): DiscussionSear
     conversation_kind: 'secondary',
     conversation_title: 'Travaux',
     conversation_revision: 2,
+    in_discussion: true,
     ...overrides,
   };
 }
@@ -84,35 +85,11 @@ describe('discussionReach', () => {
     expect(discussionReach({ switcher, current: null, typing: false, open }).currentId).toBeNull();
   });
 
-  it('counts the other discussions without the one on screen', () => {
-    const one = { rules: rules(true), page: page(1) };
-    expect(
-      discussionReach({ switcher: one, current: summary(), typing: false, open })
-        .hasOtherDiscussions
-    ).toBe(false);
-    // Main not created yet: the one listed discussion is another one.
-    expect(
-      discussionReach({ switcher: one, current: null, typing: false, open }).hasOtherDiscussions
-    ).toBe(true);
-    const two = { rules: rules(true), page: page(2) };
-    expect(
-      discussionReach({ switcher: two, current: summary(), typing: false, open })
-        .hasOtherDiscussions
-    ).toBe(true);
-  });
-
-  it('counts an unread catalogue as other discussions: the search is a read', () => {
-    const unread = { rules: rules(true) };
-    expect(
-      discussionReach({ switcher: unread, current: summary(), typing: false, open })
-        .hasOtherDiscussions
-    ).toBe(true);
-  });
-
-  it('reaches no other discussion on an API that publishes no catalogue', () => {
+  it('opens no other discussion on an API that publishes no catalogue', () => {
     const reach = discussionReach({ switcher: undefined, current: summary(), typing: false, open });
-    expect(reach.hasOtherDiscussions).toBe(false);
+    expect(reach.currentId).toBe('main-1');
     expect(reach.openResult).toBeUndefined();
+    expect(reach.openById).toBeUndefined();
   });
 
   it('opens an annex by its identity, and Main as Main', () => {

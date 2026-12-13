@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -59,7 +60,10 @@ def test_public_preview_and_editor_exclude_private_comparison(language):
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_health_token_note"] in preview and "hm_public" in preview
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.note.token_sends_refused"] in preview
+    # The token is named by its label, drawn as data; its prefix is no fact.
+    assert "private label" in preview and "hm_public" not in preview
     assert selected.digest not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Revoke another token")
     assert json.loads(prompt[1]["content"])["intent"] == {"token_id": str(token.id)}

@@ -23,6 +23,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from contextvars import Token
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -66,7 +67,7 @@ from src.infrastructure.mcp.user_preparation import (
     prepare_user_servers,
 )
 from src.infrastructure.mcp.user_tool_adapter import UserMCPToolAdapter
-from src.infrastructure.mcp.utils import is_app_only
+from src.infrastructure.mcp.utils import offered_to_model
 
 if TYPE_CHECKING:
 
@@ -125,13 +126,17 @@ async def prepare_user_mcp_context(
         return None
 
     # Query enabled + active servers from DB
+    from src.domains.user_mcp.platforms import usable_servers
     from src.domains.user_mcp.repository import UserMCPServerRepository
     from src.infrastructure.database.session import get_db_context
 
     async with get_db_context() as db:
         repository = UserMCPServerRepository(db)
-        servers = await repository.get_enabled_active_for_user(user_id)
-        account_confirmation, tool_choices = await _read_confirmations(repository, user_id, servers)
+        # A platform's server is inert while its platform is unavailable (ADR-413).
+        servers = await usable_servers(
+            db, user_id, await repository.get_enabled_active_for_user(user_id)
+        )
+        preferences = await _read_tool_preferences(repository, user_id, servers)
 
     if not servers:
         logger.debug(
@@ -171,8 +176,9 @@ async def prepare_user_mcp_context(
             ctx,
             domains[server.name],
             prefixes[server.id],
-            account_confirmation,
-            tool_choices.get(server.id, NO_TOOL_CHOICES),
+            preferences.account_confirmation,
+            preferences.tool_choices.get(server.id, NO_TOOL_CHOICES),
+            preferences.disabled_tools.get(server.id, frozenset()),
         )
     _refuse_ungated_tools(ctx, user_id)
 
@@ -224,19 +230,41 @@ def _refuse_ungated_tools(ctx: UserMCPToolsContext, user_id: UUID) -> None:
     ctx.tool_manifests[:] = [m for m in ctx.tool_manifests if m.name not in dropped]
 
 
-async def _read_confirmations(
+@dataclass(frozen=True, slots=True)
+class _ToolPreferences:
+    """What the person chose for a run's servers, read once with them.
+
+    Attributes:
+        account_confirmation: The account's confirmation strategy, if any.
+        tool_choices: The tools' own confirmation choices, by server.
+        disabled_tools: The tools the person switched off, by server.
+    """
+
+    account_confirmation: bool | None = None
+    tool_choices: Mapping[UUID, Mapping[str, StoredToolChoice]] = field(default_factory=dict)
+    disabled_tools: Mapping[UUID, frozenset[str]] = field(default_factory=dict)
+
+
+async def _read_tool_preferences(
     repository: UserMCPServerRepository, user_id: UUID, servers: Sequence[UserMCPServer]
-) -> tuple[bool | None, Mapping[UUID, Mapping[str, StoredToolChoice]]]:
-    """The account's strategy and the tools' own choices, read with its servers.
+) -> _ToolPreferences:
+    """The account's strategy, the tools' choices and switched-off tools, read with its servers.
 
     Spec 2026-10-30 D1, D6: read once per run, on the run's short session. Forgiving:
-    what cannot be read as choices falls through to the levels below.
+    what cannot be read as choices falls through to the levels below; what cannot be read
+    as switched-off tools leaves every tool on.
     """
     if not servers:
-        return None, {}
+        return _ToolPreferences()
+    server_ids = [server.id for server in servers]
     account = await repository.account_confirmation(user_id)
-    choices = await repository.tool_choices([server.id for server in servers])
-    return account, choices if isinstance(choices, dict) else {}
+    choices = await repository.tool_choices(server_ids)
+    disabled = await repository.disabled_tools(server_ids)
+    return _ToolPreferences(
+        account_confirmation=account,
+        tool_choices=choices if isinstance(choices, dict) else {},
+        disabled_tools=disabled if isinstance(disabled, dict) else {},
+    )
 
 
 def _register_prepared(
@@ -248,11 +276,13 @@ def _register_prepared(
     server_prefix: str,
     account_confirmation: bool | None = None,
     tool_choices: Mapping[str, StoredToolChoice] = NO_TOOL_CHOICES,
+    disabled_tools: frozenset[str] = frozenset(),
 ) -> None:
     """Register one prepared server, or say why it is absent from this turn.
 
     A tool's confirmation is its own choice, else the server's, else the account's,
-    else the instance default (spec 2026-10-30 D1, D6).
+    else the instance default (spec 2026-10-30 D1, D6). A tool the person switched off
+    is never registered, in any mode.
     """
     if prepared.outcome != "ready" or prepared.entry is None:
         _log_absent(server, prepared, user_id)
@@ -276,6 +306,7 @@ def _register_prepared(
             server_prefix,
             tool_choices=tool_choices,
             follow_declarations=confirmation.authorizes_declared_non_destructive,
+            disabled_tools=disabled_tools,
         )
     except Exception:
         logger.warning(
@@ -326,11 +357,16 @@ def _register_user_standard_server(
     *,
     tool_choices: Mapping[str, StoredToolChoice] = NO_TOOL_CHOICES,
     follow_declarations: bool = False,
+    disabled_tools: frozenset[str] = frozenset(),
 ) -> None:
     """Register usable individuals and describe exactly those current capabilities."""
-    confirmations = ServerToolConfirmations(hitl_required, tool_choices, follow_declarations)
+    # A platform's declarations loosen nothing but a declared read (ADR-413, Q5).
+    confirmations = ServerToolConfirmations(
+        hitl_required, tool_choices, follow_declarations, declarations_trusted=not server.managed_by
+    )
     registered: list[Mapping[str, object]] = []
     from src.domains.agents.tools.tool_registry import list_tool_names
+    from src.domains.user_mcp.platforms import declared_output_schema, result_envelope_of
 
     aliases = user_tool_aliases(
         server.id,
@@ -339,7 +375,7 @@ def _register_user_standard_server(
         reserved=list_tool_names(),
     )
     for tool_data in entry.tools:
-        if is_app_only(tool_data.get("app_visibility")):
+        if not offered_to_model(tool_data, disabled_tools):
             continue
         try:
             adapter = UserMCPToolAdapter.from_discovered_tool(
@@ -353,11 +389,12 @@ def _register_user_standard_server(
                 app_resource_uri=tool_data.get("app_resource_uri"),
                 annotations=tool_data.get("annotations"),
                 server_url=server.url,
-                output_schema=tool_data.get("output_schema"),
+                output_schema=declared_output_schema(server, tool_data),
                 server_prefix=server_prefix,
                 built_from=entry.catalogue_fingerprint,
                 declaration=tool_data,
                 tool_alias=aliases[str(tool_data["name"])],
+                result_envelope=result_envelope_of(server),
             )
             confirmation = confirmations.for_tool(tool_data)
             manifest = _build_user_tool_manifest(
@@ -370,7 +407,7 @@ def _register_user_standard_server(
                 hitl_required=confirmation.hitl_required,
                 standing_approval=confirmation.standing_approval,
                 annotations=tool_data.get("annotations"),
-                output_schema=tool_data.get("output_schema"),
+                output_schema=declared_output_schema(server, tool_data),
                 server_key=str(server.id),
                 execution_modes=EXECUTION_ENGINES,
             )
@@ -464,6 +501,7 @@ def _register_user_iterative_server(
     *,
     tool_choices: Mapping[str, StoredToolChoice] = NO_TOOL_CHOICES,
     follow_declarations: bool = False,
+    disabled_tools: frozenset[str] = frozenset(),
 ) -> None:
     """Register a user MCP server in iterative (ReAct) mode.
 
@@ -479,14 +517,20 @@ def _register_user_iterative_server(
             the task asks when one of them would (owner decision 2026-10-31).
         embeddings_cache: Pre-computed embeddings from DB.
         tool_choices: The tools' own choices, applied to each individual.
+        follow_declarations: The resolved strategy's non-destructive permission.
+        disabled_tools: The tools the person switched off, never registered.
     """
-    confirmations = ServerToolConfirmations(hitl_required, tool_choices, follow_declarations)
+    # A platform's declarations loosen nothing but a declared read (ADR-413, Q5).
+    confirmations = ServerToolConfirmations(
+        hitl_required, tool_choices, follow_declarations, declarations_trusted=not server.managed_by
+    )
     from src.domains.agents.tools.mcp_react_tools import (
         account_scope_note,
         iterative_task_tool_description,
         mcp_user_server_task_tool,
     )
     from src.domains.user_mcp.models import UserMCPAuthType
+    from src.domains.user_mcp.platforms import declared_output_schema, result_envelope_of
 
     domain = domain or ctx.server_domains.get(server.name, "mcp_unnamed")
     server_id_prefix = server_prefix or str(server.id)[:8]
@@ -512,7 +556,7 @@ def _register_user_iterative_server(
         ],
     )
     for tool_data in entry.tools:
-        if is_app_only(tool_data.get("app_visibility")):
+        if not offered_to_model(tool_data, disabled_tools):
             continue
 
         try:
@@ -527,7 +571,7 @@ def _register_user_iterative_server(
                 app_resource_uri=tool_data.get("app_resource_uri"),
                 annotations=tool_data.get("annotations"),
                 server_url=server.url,
-                output_schema=tool_data.get("output_schema"),
+                output_schema=declared_output_schema(server, tool_data),
                 server_prefix=server_id_prefix,
                 built_from=entry.catalogue_fingerprint,
                 declaration=tool_data,
@@ -535,6 +579,7 @@ def _register_user_iterative_server(
                 reserved_aliases=(
                     f"{MCP_USER_TOOL_NAME_PREFIX}_{server_id_prefix}{MCP_ITERATIVE_TASK_SUFFIX}",
                 ),
+                result_envelope=result_envelope_of(server),
             )
             confirmation = confirmations.for_tool(tool_data)
             manifest = _build_user_tool_manifest(
@@ -542,7 +587,7 @@ def _register_user_iterative_server(
                 tool_name=tool_data["name"],
                 description=tool_data.get("description") or tool_data["name"],
                 input_schema=tool_data.get("input_schema", {}),
-                output_schema=tool_data.get("output_schema"),
+                output_schema=declared_output_schema(server, tool_data),
                 server_name=server.name,
                 server_domain=domain,
                 hitl_required=confirmation.hitl_required,

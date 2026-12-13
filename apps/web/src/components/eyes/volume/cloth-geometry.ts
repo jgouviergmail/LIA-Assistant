@@ -6,7 +6,8 @@ import {
   type VolumeProfile,
 } from './volume-geometry';
 import { mapScarfUv, SCARF_ART } from './scarf-fit';
-import { scarfWrapFacets, scarfKnotFacets, type ScarfFacet } from './scarf-wrap';
+import { scarfWrapFacets, scarfKnotFacets } from './scarf-wrap';
+import { wrapFacetMesh } from './wrap-facet';
 
 function scarfDepth(profile: CollarProfile, surface?: VolumeProfile) {
   const depth = (x: number, y: number) => {
@@ -26,7 +27,7 @@ function scarfDepth(profile: CollarProfile, surface?: VolumeProfile) {
 }
 
 export function clothMesh(profile: CollarProfile, surface?: VolumeProfile): VolumeMesh {
-  if (profile.wrap) return scarfFacetMesh(scarfWrapFacets(profile));
+  if (profile.wrap) return wrapFacetMesh(scarfWrapFacets(profile));
   const columns = 20,
     // A row exactly at the fit seam prevents a triangle from interpolating
     // across two different vertical texture scales.
@@ -60,33 +61,5 @@ export function clothMesh(profile: CollarProfile, surface?: VolumeProfile): Volu
 }
 
 export function scarfKnotMesh(profile: CollarProfile): VolumeMesh {
-  return scarfFacetMesh(scarfKnotFacets(profile));
-}
-
-function scarfFacetMesh(facets: readonly ScarfFacet[]): VolumeMesh {
-  const vertices: number[] = [],
-    indices: number[] = [];
-  for (const { origin: p, horizontal: h, height, uv } of facets) {
-    const a = vertices.length / 8;
-    const length = Math.hypot(h.x, h.z);
-    for (const [s, t] of [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ]) {
-      vertices.push(
-        p.x + h.x * s,
-        p.y + h.y * s + height * t,
-        p.z + h.z * s,
-        -h.z / length,
-        0,
-        h.x / length,
-        uv.left + (uv.right - uv.left) * s,
-        uv.top + (uv.bottom - uv.top) * t
-      );
-    }
-    indices.push(a, a + 1, a + 2, a, a + 2, a + 3);
-  }
-  return { vertices: new Float32Array(vertices), indices: new Uint16Array(indices) };
+  return wrapFacetMesh(scarfKnotFacets(profile));
 }

@@ -328,7 +328,9 @@
   .lia-contact > .lia-card-top > .lia-illus {
     width: 6rem;
     height: 6.5rem;
-    border-radius: 50% 50% 0.3rem 0.3rem;
+    /* A face is a rounded square, as in Relations and the Tools (owner
+       2026-12-05): the arch it wore here read as a tombstone (2026-12-12). */
+    border-radius: 0.5rem;
     background: var(--lia-craft-tint);
     color: var(--lia-craft-ink);
   }
@@ -414,7 +416,9 @@
     align-items: center;
     justify-content: center;
     align-self: stretch;
-    padding: 0.875rem 0.5rem;
+    /* Its side margin, read again by whatever spans the leaf's width. */
+    --lia-event-leaf-inline: 0.5rem;
+    padding: 0.875rem var(--lia-event-leaf-inline);
     border-radius: 0.5rem 0.5rem 0 0;
     background: var(--lia-craft-tint);
     color: var(--lia-craft-ink);
@@ -915,7 +919,8 @@
     }
 
     .lia-event__date-sheet {
-      padding: 0.625rem 0.25rem;
+      --lia-event-leaf-inline: 0.25rem;
+      padding: 0.625rem var(--lia-event-leaf-inline);
     }
 
     .lia-event__date-sheet strong {

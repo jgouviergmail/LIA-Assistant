@@ -159,10 +159,11 @@ async def test_no_transaction_is_held_while_the_vectors_are_computed(
         select(Memory).where(Memory.id == response.json()["id"], Memory.user_id == test_user.id)
     )
     assert created is not None and created.content == "A created fact"
+    assert created.pinned is True
 
 
 @pytest.mark.parametrize("category", ["personal", "procedural"])
-async def test_shared_creation_retains_command_identity_and_source_initial_pin(
+async def test_shared_creation_retains_command_identity_and_the_creation_pin(
     async_session: AsyncSession, test_user: User, category: str
 ) -> None:
     target = uuid4()
@@ -181,6 +182,7 @@ async def test_shared_creation_retains_command_identity_and_source_initial_pin(
     await async_session.commit()
     current = await async_session.scalar(select(Memory).where(Memory.id == target))
     assert current is row and row.user_id == test_user.id and row.importance == 0.0
-    assert row.pinned is (category == "procedural") and row.char_count == len(data.content)
+    # ADR-405: every memory is pinned at creation, whatever its category.
+    assert row.pinned is True and row.char_count == len(data.content)
     assert row.embedding is None and row.context_biometric is None and row.usage_count == 0
     provider.assert_awaited_once_with(data.content, data.trigger_topic)

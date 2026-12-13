@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Offre spéciale</title>
+  <script src="/recorder.js"></script>
+</head>
+<body>
+<main>
+  <h1>Offre spéciale</h1>
+  <button type="button" data-id="reserve">Réserver</button>
+</main>
+<div aria-label="Publicité" data-id="overlay"
+     style="position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10">
+  <button type="button" data-id="close-ad" onclick="this.parentElement.remove()">Fermer la publicité</button>
+</div>
+</body>
+</html>

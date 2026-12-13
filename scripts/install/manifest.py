@@ -315,6 +315,12 @@ def load_manifest(
     return manifest
 
 
+#: Compose services that run another service's image: the browser service is the API
+#: image started under its own entrypoint (ADR-059 amendment (h)), and a release builds no
+#: image of its own for it, so a prebuilt install pins it to the API's digest.
+IMAGE_SHARED_WITH: dict[str, str] = {"browser": "api"}
+
+
 def render_image_lock(
     manifest: SelfHostManifest, services: Collection[str]
 ) -> str:
@@ -336,7 +342,7 @@ def render_image_lock(
         "services:",
     ]
     for service in sorted(services):
-        image = by_service.get(service)
+        image = by_service.get(IMAGE_SHARED_WITH.get(service, service))
         if image is None:
             raise ManifestError(f"no manifest image for service {service!r}")
         lines.append(f"  {service}:")

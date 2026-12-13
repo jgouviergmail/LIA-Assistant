@@ -169,13 +169,13 @@ async def test_actual_connector_read_account_survives_until_consumer(
         transport.assert_awaited_once()
         item_id, item = next(iter(output.registry_updates.items()))
         assert item.payload["calendar_id"] == "calendar-a"
-        args = {"location": item.payload["location_address"]}
+        args = {"location": item.payload["where"]}
         bound = config_with_registry_bindings(
             config,
             output.registry_updates,
             "get_current_weather_tool",
             args,
-            selected_sources={"location": f"$registry.{item_id}.location_address"},
+            selected_sources={"location": f"$registry.{item_id}.where"},
         )
         serialized = json.dumps(bound)
         assert "token-a" not in serialized and "token-b" not in serialized

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.domains.agents.registry.catalogue import OutputFieldSchema
+from src.domains.agents.registry.catalogue import OutputFieldSchema, ToolManifest
 from src.domains.agents.registry.semantic_field_inventory import manifest_fields
 from src.domains.agents.registry.value_contracts import SemanticFieldRole
 from src.domains.agents.semantic import registry_integrity
@@ -53,54 +53,54 @@ def test_structural_type_without_a_direct_tool_use_is_valid() -> None:
     assert not registry_reference_errors(registry, set(), set())
 
 
-def test_logical_property_is_independent_from_payload_path(ontology: TypeRegistry) -> None:
-    role = SemanticFieldRole("location", entity_types=("CalendarEvent",), predicates=("location",))
+def _weather_with_role(role: SemanticFieldRole) -> ToolManifest:
+    """The real weather consumer, its location parameter given another role."""
+    manifest = get_current_weather_catalogue_manifest
+    return replace(
+        manifest,
+        parameters=[replace(manifest.parameters[0], semantic_role=role), *manifest.parameters[1:]],
+    )
+
+
+def test_the_shipped_consumer_role_accepts_types_card_entities_hold(
+    ontology: TypeRegistry,
+) -> None:
+    assert not role_relation_errors(
+        ontology, manifest_fields([get_current_weather_catalogue_manifest])
+    )
+
+
+@pytest.mark.parametrize(
+    ("role", "expected"),
+    [
+        # Known to the ontology, yet no card entity holds one: every chain would be refused.
+        (
+            SemanticFieldRole("location", ("devops_session_id",)),
+            "no card entity holds a 'devops_session_id'",
+        ),
+        # Unknown to the ontology altogether.
+        (SemanticFieldRole("location", ("not_a_type",)), "not_a_type"),
+    ],
+)
+def test_a_role_accepting_what_no_card_holds_is_rejected(
+    ontology: TypeRegistry, role: SemanticFieldRole, expected: str
+) -> None:
+    errors = role_relation_errors(ontology, manifest_fields([_weather_with_role(role)]))
+    assert any(expected in error for error in errors), errors
+
+
+def test_a_producer_field_needs_no_declaration(ontology: TypeRegistry) -> None:
+    """A field's meaning is derived from the ontology; nothing is declared on it."""
     manifest = replace(
         get_current_weather_catalogue_manifest,
         parameters=[],
         outputs=[
             OutputFieldSchema(
-                "events[].location_address",
-                "string",
-                "Qualified address",
-                True,
-                "physical_address",
-                role,
+                "events[].location_address", "string", "Qualified address", True, "physical_address"
             )
         ],
     )
     assert not role_relation_errors(ontology, manifest_fields([manifest]))
-
-
-@pytest.mark.parametrize(
-    "role",
-    [
-        SemanticFieldRole("location", ("Contact",), predicates=("missing",)),
-        SemanticFieldRole("location", ("Contact",), predicates=("birthday",)),
-        SemanticFieldRole("location", ("Contact",), entity_predicates=(("Place", "address"),)),
-        SemanticFieldRole(
-            "location",
-            ("Contact",),
-            predicates=("address",),
-            entity_predicates=(("Contact", "birthday"),),
-        ),
-    ],
-)
-def test_unknown_incompatible_or_contradictory_relations_are_rejected(
-    ontology: TypeRegistry, role: SemanticFieldRole
-) -> None:
-    manifest = replace(
-        get_current_weather_catalogue_manifest,
-        parameters=[],
-        outputs=[OutputFieldSchema("value", "string", "Address", False, "physical_address", role)],
-    )
-    assert role_relation_errors(ontology, manifest_fields([manifest]))
-
-
-def test_exact_pairs_allow_the_declared_narrowing(ontology: TypeRegistry) -> None:
-    assert not role_relation_errors(
-        ontology, manifest_fields([get_current_weather_catalogue_manifest])
-    )
 
 
 @pytest.mark.parametrize("malformed", [False, True])
@@ -109,11 +109,6 @@ def test_loaded_completeness_raises_the_boot_guard_contract(
 ) -> None:
     service = SemanticExpansionService(ontology)
     monkeypatch.setattr(registry_integrity, "get_expansion_service", lambda: service)
-    role = SemanticFieldRole("" if malformed else "location", ("Contact",), predicates=("missing",))
-    manifest = replace(
-        get_current_weather_catalogue_manifest,
-        parameters=[],
-        outputs=[OutputFieldSchema("value", "string", "Address", False, "physical_address", role)],
-    )
+    role = SemanticFieldRole("" if malformed else "location", ("devops_session_id",))
     with pytest.raises(AssertionError):
-        assert_loaded_semantic_contracts([manifest])
+        assert_loaded_semantic_contracts([_weather_with_role(role)])

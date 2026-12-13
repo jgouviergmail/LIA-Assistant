@@ -50,18 +50,29 @@ from src.core.mail_reply_state import REPLY_STATE_KEY, reply_state_text
 from src.core.prompt_layout import single_call_messages
 from src.core.run_config import run_id_of
 from src.core.time_utils import get_prompt_datetime_formatted
+from src.core.tool_outcome import step_words_key
 from src.domains.agents.constants import (
     STATE_KEY_AGENT_RESULTS,
     STATE_KEY_CURRENT_TURN_ID,
     STATE_KEY_EXECUTION_PLAN,
     AgentResultStatus,
 )
-from src.domains.agents.context.runtime_context import runtime_user_id_str
+from src.domains.agents.context.runtime_context import (
+    runtime_owner_identity,
+    runtime_user_id_str,
+)
 from src.domains.agents.data_registry.merge import merge_registry_items
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.initiative_plan import (
     _build_initiative_plan,
     _validate_read_only,
+)
+from src.domains.agents.nodes.initiative_prompt_parts import (
+    card_fields_by_meaning,
+    is_technical_field,
+    list_preview,
+    step_summary,
+    truncate_text,
 )
 from src.domains.agents.nodes.initiative_prompt_parts import (
     format_interests as _format_interests,
@@ -71,12 +82,6 @@ from src.domains.agents.nodes.initiative_prompt_parts import (
 )
 from src.domains.agents.nodes.initiative_prompt_parts import (
     format_tools_for_prompt as _format_tools_for_prompt,
-)
-from src.domains.agents.nodes.initiative_prompt_parts import (
-    is_technical_field,
-    list_preview,
-    step_summary,
-    truncate_text,
 )
 
 # InitiativeAction is re-exported on purpose: initiative_plan and the test
@@ -90,6 +95,7 @@ from src.domains.agents.nodes.initiative_schemas import (
 )
 from src.domains.agents.nodes.initiative_semantic_bridges import build_semantic_candidate_lines
 from src.domains.agents.prompts.prompt_loader import load_prompt
+from src.domains.agents.semantic.manifest_semantics import available_manifest
 from src.domains.agents.services.streaming.followup_metadata import (
     push_followups,
     push_motivation,
@@ -106,6 +112,7 @@ from src.infrastructure.observability.metrics_agents import (
     agent_node_executions_total,
 )
 from src.infrastructure.observability.tracing import trace_node
+from src.infrastructure.owner_identity import owner_identity_block
 
 logger = structlog.get_logger(__name__)
 
@@ -358,6 +365,48 @@ async def _load_user_interests(user_id: str) -> dict[str, Any]:
         return {"interests": [], "enabled": False}
 
 
+def _meta_value(meta: object, key: str) -> str | None:
+    """A registry item's meta field, whether the meta is a dict or a ``RegistryItemMeta``."""
+    value = meta.get(key) if isinstance(meta, dict) else getattr(meta, key, None)
+    return value if isinstance(value, str) and value else None
+
+
+def _card_summary(payload: dict[str, Any], tool_name: str | None) -> str:
+    """One card for the evaluator: by the meaning its producer declares, else its raw fields.
+
+    Where an e-mail stands in its conversation is said FIRST (ADR-379). A card is read by
+    the fields its producer declares (ADR-062 amendment 2026-12-07) when they say what the
+    card is (a title, a body, a name) or say at least as much as its raw fields; otherwise
+    — a producer declaring only an id, a dynamic MCP card — it keeps its first readable
+    payload fields, so the meaning never says less than before.
+    """
+    parts: list[str] = []
+    if reply_line := reply_state_text(payload.get(REPLY_STATE_KEY)):
+        parts.append(reply_line)
+    raw = _raw_fields(payload)[: max(0, INITIATIVE_SUMMARY_MAX_FIELDS - len(parts))]
+    producer = available_manifest(tool_name) if tool_name else None
+    declared = card_fields_by_meaning(payload, producer)
+    if declared.parts and (declared.readable or len(declared.parts) >= len(raw)):
+        return "; ".join([*parts, *declared.parts])
+    return "; ".join([*parts, *raw])
+
+
+def _raw_fields(payload: dict[str, Any]) -> list[str]:
+    """A card's readable payload fields, technical ones excluded, nested objects skipped."""
+    parts: list[str] = []
+    for key, val in payload.items():
+        if is_technical_field(key, _EXCLUDE_FIELDS) or val is None:
+            continue
+        if isinstance(val, str):
+            parts.append(f"{key}: {truncate_text(val)}")
+        elif isinstance(val, (int, float, bool)):
+            parts.append(f"{key}: {val}")
+        elif isinstance(val, list) and val:
+            # Compact list preview (e.g., attendees, names); dicts are skipped.
+            parts.append(f"{key}: {list_preview(val)}")
+    return parts
+
+
 def _format_execution_summary(
     agent_results: dict[str, Any],
     registry: dict[str, Any] | None = None,
@@ -394,37 +443,15 @@ def _format_execution_summary(
             # react_tool_wrapper and generate_data_for_filtering. Without this, ReAct
             # items were skipped and the summary collapsed to "No execution results.",
             # blinding the initiative LLM to the data the loop had just fetched.
-            if isinstance(item, dict):
-                payload = item.get("payload") or {}
-                meta = item.get("meta") or {}
-                domain = (meta.get("domain") if isinstance(meta, dict) else None) or "unknown"
-            else:
-                payload = getattr(item, "payload", None) or {}
-                domain = getattr(getattr(item, "meta", None), "domain", None) or "unknown"
+            meta = item.get("meta") if isinstance(item, dict) else getattr(item, "meta", None)
+            payload = (item.get("payload") if isinstance(item, dict) else None) or (
+                getattr(item, "payload", None) or {}
+            )
+            domain = _meta_value(meta, "domain") or "unknown"
             if not isinstance(payload, dict):
                 continue
-
-            # Generic extraction: iterate all payload fields, exclude technical ones
-            summary_parts: list[str] = []
-            # An annotation is a dict, and dicts are skipped below: where an e-mail stands
-            # in its conversation is said FIRST, so the field bound never cuts it (ADR-379).
-            if reply_line := reply_state_text(payload.get(REPLY_STATE_KEY)):
-                summary_parts.append(reply_line)
-            for key, val in payload.items():
-                if is_technical_field(key, _EXCLUDE_FIELDS) or val is None:
-                    continue
-                if isinstance(val, str):
-                    summary_parts.append(f"{key}: {truncate_text(val)}")
-                elif isinstance(val, (int, float, bool)):
-                    summary_parts.append(f"{key}: {val}")
-                elif isinstance(val, list) and val:
-                    # Compact list preview (e.g., attendees, names)
-                    summary_parts.append(f"{key}: {list_preview(val)}")
-                # Dicts and other complex types are skipped to keep the summary concise.
-
-            if summary_parts:
-                kept = summary_parts[:INITIATIVE_SUMMARY_MAX_FIELDS]
-                sections.append(f"[{domain}] {'; '.join(kept)}")
+            if line := _card_summary(payload, _meta_value(meta, "tool_name")):
+                sections.append(f"[{domain}] {line}")
 
     # 2. Fallback: extract from agent_results step_results if registry is empty
     # FIX 2026-04-08: Filter by current_turn_id to prevent stale data from
@@ -454,7 +481,8 @@ def _format_execution_summary(
                     for sr in steps:
                         if not isinstance(sr, dict):
                             continue
-                        summary = step_summary(sr.get("result", {}))
+                        # The step's words, never a result of its tool's own (ADR-074).
+                        summary = step_summary(sr.get(step_words_key(sr), {}))
                         if summary:
                             sections.append(f"[{sr.get('tool_name', 'tool')}] {summary}")
             elif status == AgentResultStatus.ERROR.value:
@@ -610,6 +638,7 @@ async def initiative_node(
         "original_query": original_query,
         "current_datetime": get_prompt_datetime_formatted(),
         "max_actions": settings.initiative_max_actions,
+        "owner_identity": owner_identity_block(runtime_owner_identity()),
     }
     prompt = load_prompt("initiative_prompt", version="v1").format(**prompt_arguments)
 

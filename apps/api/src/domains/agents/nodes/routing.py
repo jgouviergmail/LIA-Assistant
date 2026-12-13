@@ -31,13 +31,54 @@ from src.domains.agents.constants import (
 from src.domains.agents.effects.decisions import note_plan, note_stop_reason
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.plan_resume import resume_due
+from src.domains.agents.nodes.react_call_resume import answer_resumes_loop
+from src.domains.agents.orchestration.plan_link_check import unadmitted_links
 from src.domains.agents.orchestration.plan_predicates import approval_is_refused
+from src.domains.agents.orchestration.plan_schemas import ExecutionPlan
 from src.infrastructure.observability.metrics_langgraph import (
     langgraph_conditional_edges_total,
     langgraph_node_transitions_total,
 )
 
 logger = structlog.get_logger(__name__)
+
+
+def _validation_reason(
+    execution_plan: ExecutionPlan | None,
+    *,
+    requires_hitl: bool,
+    is_multi_domain: bool,
+    planner_iteration: int,
+    is_mutation_intent: bool,
+) -> str | None:
+    """Why a plan must pass the semantic validator before it runs, or None.
+
+    Args:
+        execution_plan: The planner's plan.
+        requires_hitl: A step's manifest asks for approval (a mutation).
+        is_multi_domain: The request spans several domains.
+        planner_iteration: How many times the plan was re-planned this turn.
+        is_mutation_intent: The analyzer read the request as a mutation.
+
+    Returns:
+        The first reason that applies, in this order — a destructive action; the
+        complexity of several domains; a replan, validated again (FIX 2026-01-11);
+        a mutation intent with no approval-bearing step, likely an incomplete plan
+        (FIX 2026-01-11); a chained value the runtime guard would refuse for its
+        meaning, re-planned with the fields that pass before it is lost at execution
+        (ADR-335, ADR-346) — or None, and the plan runs at no validation cost.
+    """
+    if requires_hitl:
+        return "requires_hitl"
+    if is_multi_domain:
+        return "multi_domain"
+    if planner_iteration > 0:
+        return "replanned_iteration"
+    if is_mutation_intent:
+        return "mutation_intent_no_hitl_tool"
+    if execution_plan is not None and unadmitted_links(execution_plan):
+        return "unadmitted_link"
+    return None
 
 
 def route_from_planner(
@@ -60,12 +101,16 @@ def route_from_planner(
        validated again
     4. the request is a mutation but the plan holds no HITL tool — likely an
        incomplete plan
+    5. the plan chains a value the runtime guard would refuse for its meaning
+       (``plan_link_check.unadmitted_links``, ADR-335) — rejected and re-planned
+       before execution instead of lost at it
 
     The semantic_validator checks the semantic coherence of complex plans:
     - CARDINALITY_MISMATCH: "all my contacts" → a plan that handles only one
     - SCOPE_OVERFLOW/UNDERFLOW: a plan doing more or less than asked
     - DANGEROUS_AMBIGUITY: a risky action on vague input
     - GHOST_DEPENDENCY: a reference to a step that does not exist
+    - WRONG_PARAMETERS: a chained field whose meaning the parameter does not accept
 
     Note: the simple multi-step case (search→details within 1 domain) is NOT
     included: the pattern is very common and needs no LLM validation.
@@ -158,36 +203,20 @@ def route_from_planner(
     # If original intent was mutation but plan has no mutation tool → bad replan
     is_mutation_intent = get_qi_attr(state, "is_mutation_intent", default=False)
 
-    # Route to semantic_validator if:
-    # 1. requires_hitl (mutations) - safety for destructive actions
-    # 2. multi-domain - complexity requiring semantic validation
-    # 3. FIX 2026-01-11: replanned plan (planner_iteration > 0) - must re-validate
-    # 4. FIX 2026-01-11: mutation intent but no mutation in plan - likely incomplete
-    requires_validation = False
-    validation_reason = None
+    requires_hitl = bool(validation_result and validation_result.requires_hitl)
+    validation_reason = _validation_reason(
+        execution_plan,
+        requires_hitl=requires_hitl,
+        is_multi_domain=is_multi_domain,
+        planner_iteration=planner_iteration,
+        is_mutation_intent=is_mutation_intent,
+    )
 
-    if validation_result and validation_result.requires_hitl:
-        requires_validation = True
-        validation_reason = "requires_hitl"
-    elif is_multi_domain:
-        requires_validation = True
-        validation_reason = "multi_domain"
-    elif planner_iteration > 0:
-        # FIX 2026-01-11: Replanned plans must be re-validated
-        # This prevents bad replans from bypassing semantic validation
-        requires_validation = True
-        validation_reason = "replanned_iteration"
-    elif is_mutation_intent and not (validation_result and validation_result.requires_hitl):
-        # FIX 2026-01-11: Mutation intent detected but no mutation tool in plan
-        # This indicates an incomplete plan that needs validation
-        requires_validation = True
-        validation_reason = "mutation_intent_no_hitl_tool"
-
-    if requires_validation:
+    if validation_reason is not None:
         logger.info(
             "route_from_planner_to_approval_gate",
             plan_id=plan_id,
-            requires_hitl=validation_result.requires_hitl if validation_result else False,
+            requires_hitl=requires_hitl,
             is_multi_domain=is_multi_domain,
             step_count=step_count,
             validation_reason=validation_reason,
@@ -696,7 +725,7 @@ def route_from_semantic_validator(
 
 def route_from_hitl_dispatch(
     state: MessagesState,
-) -> Literal["hitl_dispatch", "task_orchestrator", "initiative"]:
+) -> Literal["hitl_dispatch", "react_execute_tools", "task_orchestrator", "initiative"]:
     """Route after the HITL dispatch node (NODE_DRAFT_CRITIQUE = "hitl_dispatch").
 
     Self-loop while a draft critique is still pending: non-terminal decisions
@@ -725,31 +754,32 @@ def route_from_hitl_dispatch(
     Args:
         state: Current graph state.
 
+    ADR-059 amendment (k): an act a ReAct call asked as one step of a journey is
+    answered back to the tools node, which executes the decision and lets that
+    call run its next part (``react_call_resume.answer_due``) — the loop it
+    belongs to is not over. So are the drafts of a ReAct message that carried
+    other calls, or whose turn has more to tell than its cards (ADR-288
+    amendment 2026-12-12): the tools node executes the decisions, then the calls
+    that waited for them run (``react_call_resume.answer_resumes_loop``, the one
+    door read here).
+
     Returns:
-        "draft_critique" (self-loop) while a draft is pending, else
-        "initiative".
+        "draft_critique" (self-loop) while a draft is pending; the tools node or
+        the orchestrator when the answer resumes what asked; else "initiative".
     """
-    from src.domains.agents.constants import NODE_DRAFT_CRITIQUE
-
+    decision: Literal["hitl_dispatch", "react_execute_tools", "task_orchestrator", "initiative"]
     if state.get("pending_draft_critique"):
-        langgraph_conditional_edges_total.labels(
-            edge_name="route_from_hitl_dispatch",
-            decision=NODE_DRAFT_CRITIQUE,
-        ).inc()
-        return NODE_DRAFT_CRITIQUE
-
-    if resume_due(state):
-        langgraph_conditional_edges_total.labels(
-            edge_name="route_from_hitl_dispatch",
-            decision=NODE_TASK_ORCHESTRATOR,
-        ).inc()
-        return NODE_TASK_ORCHESTRATOR
-
+        decision = "hitl_dispatch"
+    elif answer_resumes_loop(state):
+        decision = "react_execute_tools"
+    elif resume_due(state):
+        decision = "task_orchestrator"
+    else:
+        decision = "initiative"
     langgraph_conditional_edges_total.labels(
-        edge_name="route_from_hitl_dispatch",
-        decision="initiative",
+        edge_name="route_from_hitl_dispatch", decision=decision
     ).inc()
-    return "initiative"
+    return decision
 
 
 def route_from_for_each_confirm(
@@ -852,7 +882,7 @@ def route_from_initiative(state: MessagesState) -> Literal["initiative", "respon
 
 def route_from_react_call_model(
     state: MessagesState,
-) -> Literal["react_execute_tools", "react_finalize", "react_recovery"]:
+) -> Literal["react_call_model", "react_execute_tools", "react_finalize", "react_recovery"]:
     """Route after ReAct LLM call: continue loop if tool_calls, else finalize.
 
     Finalizes on every stop condition of the one predicate (``react_exit_reason``):
@@ -860,6 +890,9 @@ def route_from_react_call_model(
     2. The compute and tool budgets — prevent slow calls from accumulating
     3. A model output the provider cut at its budget — never an answer nor a
        plan, and never written to the thread (ADR-275, amended)
+
+    Otherwise a reply the provider PAUSED goes back to the model as is: the turn
+    is unfinished, and sending it back continues it (ADR-404 amendment).
 
     The budget counts the loop's own COMPUTE time, not wall clock (ADR-170).
     Wall clock was wrong for a graph that can be interrupted: ``interrupt()``
@@ -883,6 +916,7 @@ def route_from_react_call_model(
 
     from src.core.config import settings
     from src.domains.agents.constants import (
+        NODE_REACT_CALL_MODEL,
         NODE_REACT_EXECUTE_TOOLS,
         NODE_REACT_FINALIZE,
         NODE_REACT_RECOVERY,
@@ -984,6 +1018,19 @@ def route_from_react_call_model(
         ).inc()
         return NODE_REACT_EXECUTE_TOOLS
 
+    # ADR-404 amendment: a turn the provider paused (a long server-side tool run)
+    # is unfinished; sent back as is, it goes on. The budgets above still bound it,
+    # and calls it carries run first: their results must follow them.
+    from src.infrastructure.llm.output_truncation import is_turn_paused
+
+    if is_turn_paused(last_message):
+        logger.info("react_turn_paused_continued", iteration=iteration)
+        langgraph_conditional_edges_total.labels(
+            edge_name="route_from_react_call_model",
+            decision=NODE_REACT_CALL_MODEL,
+        ).inc()
+        return NODE_REACT_CALL_MODEL
+
     # ADR-310: a final answer that declares facts it could not obtain buys a
     # bounded recovery pass instead of ending the turn — ONE predicate decides.
     from src.domains.agents.nodes.react_recovery import should_recover
@@ -1013,7 +1060,11 @@ def route_from_react_execute_tools(
     dispatch node (the same one the pipeline uses) so the user can
     confirm/edit/cancel before the action is actually executed — instead of
     looping back to the LLM, which would otherwise report the action as done
-    without it ever being performed. Otherwise, continue the normal ReAct loop.
+    without it ever being performed. A message whose drafts await first runs
+    what may run beside them (ADR-288 amendment 2026-12-12: ``message_goes_on``,
+    the predicate the tools node decided its hand-off on). A resumed message
+    that ran out of calls ends the loop without asking its model again
+    (``message_concluded``). Otherwise, continue the normal ReAct loop.
 
     Args:
         state: Current graph state, possibly carrying ``pending_draft_critique``.
@@ -1023,8 +1074,14 @@ def route_from_react_execute_tools(
         ``"react_call_model"``.
     """
     from src.domains.agents.constants import NODE_DRAFT_CRITIQUE, NODE_REACT_CALL_MODEL
+    from src.domains.agents.nodes.react_execution import message_goes_on
+    from src.domains.agents.nodes.react_message_handoff import (
+        message_concluded,
+        waits_for_answers,
+    )
 
-    if state.get("pending_draft_critique"):
+    goes_on = waits_for_answers(state) and message_goes_on(state)
+    if state.get("pending_draft_critique") and not goes_on:
         langgraph_conditional_edges_total.labels(
             edge_name="route_from_react_execute_tools",
             decision=NODE_DRAFT_CRITIQUE,
@@ -1041,6 +1098,8 @@ def route_from_react_execute_tools(
 
     if pending_calls(state)[1]:
         return "react_execute_tools"
+    if message_concluded(state):
+        return "react_finalize"
 
     langgraph_conditional_edges_total.labels(
         edge_name="route_from_react_execute_tools",

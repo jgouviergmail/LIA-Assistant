@@ -45,8 +45,10 @@ def _install(monkeypatch: pytest.MonkeyPatch, archived: _Archived) -> None:
             content: str,
             metadata: dict[str, object],
             db: AsyncSession,
+            *,
+            administration_notice: bool = False,
         ) -> SimpleNamespace:
-            del conversation_id, role, content, metadata, db
+            del conversation_id, role, content, metadata, db, administration_notice
             return SimpleNamespace(id=uuid4(), conversation_id=archived.discussion)
 
     async def _attach(
@@ -100,7 +102,7 @@ async def test_a_message_with_no_run_names_no_bill(monkeypatch: pytest.MonkeyPat
     result = await _archive_only().dispatch(
         user=SimpleNamespace(id=uuid4(), language="fr"),
         content="A reminder.",
-        task_type="reminder",
+        task_type="meeting",
         target_id=str(uuid4()),
         metadata={},
         db=AsyncSession(),

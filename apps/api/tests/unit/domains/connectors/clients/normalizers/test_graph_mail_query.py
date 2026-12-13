@@ -15,7 +15,10 @@ from typing import Any
 
 import pytest
 
-from src.domains.connectors.clients.normalizers.graph_mail_query import graph_mail_query
+from src.domains.connectors.clients.normalizers.graph_mail_query import (
+    graph_mail_query,
+    well_known_folder,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -356,3 +359,54 @@ class TestANegation:
 
     def test_a_hyphenated_word_is_never_a_negation(self) -> None:
         assert graph_mail_query("reply-to:bob").params == {"$search": '"reply-to:bob"'}
+
+
+class TestAnywhere:
+    """« in:anywhere » reads every folder of the mailbox, never a folder named so.
+
+    Measured 2026-12-06 on a real replay: the planner, taught to add it when it seeks
+    one message an archive may hold, sent it to Outlook, which looked for a folder of
+    the person's own named « anywhere » and answered NOT_FOUND.
+    """
+
+    @pytest.mark.parametrize(
+        "text", ["in:anywhere", "from:paul in:anywhere", "label:anywhere", "in:Anywhere"]
+    )
+    def test_reads_the_whole_mailbox(self, text: str) -> None:
+        query = graph_mail_query(text)
+
+        assert query.reads_whole_mailbox is True
+        assert (query.folder, query.folder_name) == (None, None)
+
+    def test_a_folder_named_reads_that_folder_alone(self) -> None:
+        assert graph_mail_query("in:sent").reads_whole_mailbox is False
+        assert graph_mail_query("report").reads_whole_mailbox is False
+
+    def test_the_folders_it_excludes_are_named_for_the_client(self) -> None:
+        query = graph_mail_query("from:paul in:anywhere -in:trash -label:Newsletters")
+
+        assert query.excluded_folders == ("trash", "Newsletters")
+        assert query.excludes_its_folder is False
+
+    def test_excluding_the_inbox_from_every_folder_is_a_question_it_serves(self) -> None:
+        assert graph_mail_query("in:anywhere -in:inbox").excludes_its_folder is False
+
+    def test_a_folder_set_aside_is_checked_on_each_page(self) -> None:
+        query = graph_mail_query("from:paul in:anywhere -in:trash").outside({"trash-id"})
+        kept = _message(parentFolderId="archive-id")
+
+        assert query.screen([kept, _message(parentFolderId="trash-id")]) == ([kept], 1)
+
+    def test_nothing_to_set_aside_leaves_the_page_whole(self) -> None:
+        query = graph_mail_query("in:anywhere -in:trash")
+
+        assert query.outside(frozenset()) == query
+
+    @pytest.mark.parametrize(
+        ("value", "folder"), [("trash", "deleteditems"), ("Spam", "junkemail")]
+    )
+    def test_a_well_known_folder_is_named_by_its_role(self, value: str, folder: str) -> None:
+        assert well_known_folder(value) == folder
+
+    def test_a_folder_of_the_person_s_own_has_no_role(self) -> None:
+        assert well_known_folder("Newsletters") is None

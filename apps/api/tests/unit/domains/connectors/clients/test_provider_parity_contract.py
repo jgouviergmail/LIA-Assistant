@@ -272,12 +272,20 @@ class TestFreshnessContract:
 
         The two fields are what ``calculate_cache_age_seconds`` consumes; a
         provider that never sets them silently reports "unknown freshness" for
-        every payload it returns.
+        every payload it returns. The client's own source is its module AND the
+        modules of its own mixins (Gmail's message read lives in one, ADR-414),
+        never the shared bases, which would answer for every provider.
         """
         client_class = ClientRegistry.get_client_class(connector_type)
         assert client_class is not None
 
-        source = inspect.getsource(inspect.getmodule(client_class))
+        own = {
+            inspect.getmodule(klass)
+            for klass in client_class.__mro__
+            if klass.__module__.startswith("src.domains.connectors.clients.")
+            and not klass.__module__.rsplit(".", 1)[-1].startswith("base_")
+        }
+        source = "\n".join(inspect.getsource(module) for module in own if module is not None)
         declares_from_cache = "from_cache" in source
         declares_cached_at = FIELD_CACHED_AT in source or "FIELD_CACHED_AT" in source
 

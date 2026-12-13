@@ -12,8 +12,11 @@ synthetic ones.
 
 import pytest
 
-from src.domains.agents.display.plain_text import looks_like_html, strip_html_if_markup
-from src.infrastructure.proactive.notification import plain_text_for_notification
+from src.domains.agents.display.plain_text import (
+    looks_like_html,
+    plain_text_for_notification,
+    strip_html_if_markup,
+)
 
 
 @pytest.mark.unit

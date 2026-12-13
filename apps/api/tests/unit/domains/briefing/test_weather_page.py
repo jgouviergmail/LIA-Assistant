@@ -295,6 +295,10 @@ class TestTheFetch:
         client.close = AsyncMock()
         client.user_id = uuid4()
         location = SimpleNamespace(lat=48.81, lon=2.47, source="last_known")
+        user = SimpleNamespace(id=uuid4())
+        order = MagicMock()
+        order.weather = AsyncMock()
+        order.sun = AsyncMock()
         with (
             patch.object(
                 weather_fetchers,
@@ -302,10 +306,11 @@ class TestTheFetch:
                 AsyncMock(return_value=(client, location, False)),
             ),
             patch.object(weather_fetchers, "resolve_city_name", AsyncMock(return_value="Paris")),
-            patch.object(weather_fetchers, "publish_companion_weather", AsyncMock()),
+            patch.object(weather_fetchers, "publish_companion_weather", order.weather),
+            patch.object(weather_fetchers, "publish_companion_sun", order.sun),
         ):
             page = await weather_fetchers.fetch_weather_page(
-                user=SimpleNamespace(id=uuid4()), user_tz=PARIS, language="fr"
+                user=user, user_tz=PARIS, language="fr"
             )
 
         assert page.official_alerts.state is OfficialAlertsState.UNAVAILABLE
@@ -313,3 +318,8 @@ class TestTheFetch:
         assert client.get_hourly_forecast.await_args.kwargs["hours"] == 24
         assert client.get_daily_summaries.await_args.kwargs["days"] == 10
         client.close.assert_awaited_once()
+        # The person's place feeds the companion: its sun first (ADR-294, 2026-12-11), so the
+        # weather's signal brings the open page both.
+        order.sun.assert_awaited_once_with(user.id, client.get_daily_summaries.return_value)
+        order.weather.assert_awaited_once_with(user.id, CURRENT)
+        assert [call[0] for call in order.mock_calls] == ["sun", "weather"]

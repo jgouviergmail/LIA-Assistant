@@ -28,6 +28,7 @@ import {
   Lightbulb,
   LogIn,
   MapPin,
+  MessagesSquare,
   Mic,
   NotebookPen,
   PhoneCall,
@@ -50,6 +51,7 @@ import {
  */
 export const ADMIN_USER_SWITCHES = [
   'memory_enabled',
+  'exchange_history_enabled',
   'psyche_enabled',
   'psyche_display_avatar',
   'habits_enabled',
@@ -80,6 +82,7 @@ export type AdminUserSwitch = (typeof ADMIN_USER_SWITCHES)[number];
 /** One glyph per switch — a `Record`, so a switch without one does not compile. */
 export const ADMIN_USER_SWITCH_ICONS: Record<AdminUserSwitch, LucideIcon> = {
   memory_enabled: Brain,
+  exchange_history_enabled: MessagesSquare,
   psyche_enabled: Smile,
   psyche_display_avatar: SmilePlus,
   habits_enabled: Repeat,

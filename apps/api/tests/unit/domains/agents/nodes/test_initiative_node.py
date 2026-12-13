@@ -403,6 +403,7 @@ class TestInitiativePromptPlaceholders:
             original_query="query",
             current_datetime="2026-07-02",
             max_actions=2,
+            owner_identity="",
         )
 
         assert "<SemanticBridges>" in prompt

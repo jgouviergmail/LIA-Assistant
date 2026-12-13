@@ -55,10 +55,8 @@ class TestUserIsSuperuser:
         monkeypatch.setattr(admin_gate, "get_db_context", _db_returning(None))
         assert await admin_gate.user_is_superuser("not-a-uuid") is False
 
-    def test_devops_tools_delegate_to_the_shared_gate(self) -> None:
-        """Factorisation proof: devops' patchable seam wraps the shared impl."""
-        import inspect
-
+    def test_devops_tools_use_the_shared_gate_itself(self) -> None:
+        """Factorisation proof: the operations tools check with the one shared gate."""
         from src.domains.agents.tools import devops_tools
 
-        assert "user_is_superuser" in inspect.getsource(devops_tools._check_user_is_admin)
+        assert devops_tools.user_is_superuser is admin_gate.user_is_superuser

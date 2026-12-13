@@ -9,6 +9,7 @@ from src.core.constants import NEWS_LABEL_POLICY
 from src.core.security.utils import decrypt_data
 from src.domains.news.article_states import NewsStateRepository
 from src.domains.news.categories import NewsCategory, stored_categories
+from src.domains.news.contracts import feed_evidence
 from src.domains.news.errors import NewsError, refuse
 from src.domains.news.labels.models import NewsLabel
 from src.domains.news.library import NewsSavedRepository
@@ -130,7 +131,12 @@ async def read_news_article(
         source_language=source.source_language,
         published_at=source.published_at,
         modified_at=source.modified_at,
-        content_kind=(views[TranslationPart.BODY] or source).content_kind,
+        # Unopened, the record holds what its feed gave, never the whole article.
+        content_kind=(
+            body.content_kind
+            if (body := views[TranslationPart.BODY]) is not None
+            else feed_evidence(source.content_kind)
+        ),
         state_version=state.version if state else 0,
         is_read=state is not None and state.read_revision_id is not None,
         updated_since_read=state is not None

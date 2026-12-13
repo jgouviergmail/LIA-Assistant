@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { clothMesh, scarfKnotMesh } from '../cloth-geometry';
 import { volumeProfile, VOLUME_SOURCE_EM, type VolumeProfile } from '../volume-geometry';
-import { scarfFacetStyle, scarfWrapFacets, scarfKnotFacet, scarfKnotFacets } from '../scarf-wrap';
+import { scarfWrapFacets, scarfKnotFacet, scarfKnotFacets } from '../scarf-wrap';
+import { wrapFacetStyle } from '../wrap-facet';
 
 /** Read the emitted front-center section, not the collar's construction formula. */
 function frontBand(profile: VolumeProfile) {
@@ -151,14 +152,14 @@ describe('a worn scarf continues around the actual body', () => {
     const facets = [...scarfWrapFacets(fit), ...scarfKnotFacets(fit)];
     const vertices = new Float32Array([...clothMesh(fit).vertices, ...scarfKnotMesh(fit).vertices]);
     for (const [index, facet] of facets.entries()) {
-      const style = scarfFacetStyle(facet);
-      const match = style['--scarf-facet-transform'].match(
+      const style = wrapFacetStyle(facet);
+      const match = style['--wrap-facet-transform'].match(
         /translate3d\(([^)]+)\) matrix3d\(([^)]+)\)/
       )!;
       const origin = match[1].split(',').map(parseFloat);
       const matrix = match[2].split(',').map(Number);
-      const width = parseFloat(style['--scarf-facet-width']),
-        height = parseFloat(style['--scarf-facet-height']);
+      const width = parseFloat(style['--wrap-facet-width']),
+        height = parseFloat(style['--wrap-facet-height']);
       for (const [corner, [u, v]] of [
         [0, 0],
         [1, 0],
@@ -176,12 +177,12 @@ describe('a worn scarf continues around the actual body', () => {
   });
   it('the CSS texture mirror meets the same GPU texels on both sides of every seam', () => {
     for (const facet of scarfWrapFacets(volumeProfile('nimbo', 'male').collar)) {
-      const style = scarfFacetStyle(facet);
-      const width = parseFloat(style['--scarf-facet-width']);
+      const style = wrapFacetStyle(facet);
+      const width = parseFloat(style['--wrap-facet-width']);
       const imageWidth = (parseFloat(style.backgroundSize) / 100) * width;
       const left = (width - imageWidth) * (parseFloat(style.backgroundPosition) / 100);
       const uAt = (position: number) => {
-        const x = style['--scarf-u-direction'] === -1 ? width - position : position;
+        const x = style['--wrap-u-direction'] === -1 ? width - position : position;
         return (x - left) / imageWidth;
       };
       expect(uAt(0)).toBeCloseTo(facet.uv.left, 12);

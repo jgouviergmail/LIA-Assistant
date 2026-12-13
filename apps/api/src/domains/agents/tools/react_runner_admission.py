@@ -1,11 +1,19 @@
-"""Admit native arguments before the SDK can erase their original JSON kinds."""
+"""Admit native arguments before the SDK can erase their original JSON kinds; mark failures.
+
+A sub-agent's tools return ``UnifiedToolOutput`` and LangChain hands the model only its text:
+a declared failure read « success ». The middleware records what each call declared
+(``sub_loop_outcomes``) and marks its message ``status="error"`` on a declared failure,
+through the one predicate every reader shares (``explicit_success``, ADR-303), never its words.
+"""
 
 from collections.abc import Awaitable, Callable
 from functools import cache
+from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
+from langchain_core.tools import StructuredTool
 from langgraph.types import Command
 from pydantic import BaseModel, create_model
 
@@ -13,6 +21,7 @@ from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.tools.input_validation import validated_schema_input
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.react_runner_closing import ClosingState
+from src.domains.agents.tools.sub_loop_outcomes import record_outcome, recording_outcomes
 
 
 @cache
@@ -89,4 +98,28 @@ class NativeInputMiddleware(AgentMiddleware[ClosingState, LiaRuntimeContext]):
                     )
                 )
         # Keep aliases and raw inputs intact for the complete model's validators.
-        return await handler(request)
+        with recording_outcomes() as outcomes:
+            result = await handler(_recorded(request))
+        if isinstance(result, ToolMessage) and not all(outcomes):
+            return result.model_copy(update={"status": "error"})
+        return result
+
+
+def _recorded(request: ToolCallRequest) -> ToolCallRequest:
+    """The request, a plain tool's own result recorded for this call alone.
+
+    Only the call's copy of the tool is wrapped: LangChain still validates, injects and
+    traces it, and shared tool instances stay intact. A wrapper rendering its own text
+    (``ReactToolWrapper``, the MCP wrapper) records its inner result itself.
+    """
+    tool = request.tool
+    if not isinstance(tool, StructuredTool) or tool.coroutine is None:
+        return request
+    coroutine = tool.coroutine
+
+    async def recorded(*args: Any, **kwargs: Any) -> Any:
+        result = await coroutine(*args, **kwargs)
+        record_outcome(result)
+        return result
+
+    return request.override(tool=tool.model_copy(update={"coroutine": recorded}))

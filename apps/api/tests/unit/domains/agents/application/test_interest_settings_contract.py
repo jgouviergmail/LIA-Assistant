@@ -3,11 +3,13 @@
 import pytest
 from pydantic import ValidationError
 
-from src.core.i18n_drafts import get_draft_preview_labels
+from src.domains.agents.application.cards.registry import OPERATION_VIEWS
+from src.domains.agents.application.confirmation_policy import never_requires_confirmation
 from src.domains.agents.application.interest_settings_schemas import (
     InterestSettingField,
     InterestSettingsPatch,
 )
+from src.domains.agents.application.interest_spec import INTEREST_SETTINGS_OPERATION
 from src.domains.agents.tools.application_interest_tools import update_lia_interest_settings_tool
 from src.domains.interests.schemas import InterestSettingsResponse, InterestSettingsUpdate
 
@@ -53,8 +55,8 @@ def test_source_settings_additions_cannot_silently_miss_the_native_protocol() ->
         assert "anyOf" not in value and "default" not in value
 
 
-@pytest.mark.parametrize("language", ["en", "fr", "de", "es", "it", "zh-CN"])
-def test_confirmation_labels_cover_every_source_setting(language: str) -> None:
-    labels = get_draft_preview_labels(language)
-    for field in InterestSettingsUpdate.model_fields:
-        assert labels[f"application_field_{field}"]
+def test_interest_settings_apply_without_a_confirmation_card() -> None:
+    """Every interest setting is reversible: no request asks, so none draws a card (ADR-410)."""
+    operation = INTEREST_SETTINGS_OPERATION.operation_id
+    assert never_requires_confirmation(operation, InterestSettingsPatch.model_fields)
+    assert operation not in OPERATION_VIEWS

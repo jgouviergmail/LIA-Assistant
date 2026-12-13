@@ -1,70 +1,47 @@
-"""
-Content Sources for Interest Notifications.
+"""Where an interest's stories come from (ADR-407).
 
-This module provides multiple content sources for generating proactive
-interest notifications. Uses the Strategy pattern for extensibility.
+A source searches the recent web for one interest and answers dated articles; the
+finder asks the sources that serve a person until one has a story left to tell.
+What LIA says about a story is written elsewhere (``interests/writer.py``): a
+source never writes.
 
-Available Sources:
-- BraveSearchContentSource: Web search with recent news and citations (primary)
-- PerplexityContentSource: AI-synthesized web search with citations (primary)
-- LLMReflectionContentSource: AI-generated insights (fallback)
-
-Main Components:
-- ContentSourceStrategy: Protocol defining the source interface
-- ContentResult: Result dataclass from content generation
-- ContentGenerationContext: Context for generation requests
-- InterestContentGenerator: Orchestrator coordinating all sources
-
-Usage:
-    >>> from src.domains.interests.services.content_sources import (
-    ...     InterestContentGenerator,
-    ...     ContentGenerationContext,
-    ... )
-    >>> generator = InterestContentGenerator()
-    >>> context = ContentGenerationContext(
-    ...     interest_id="uuid",
-    ...     topic="machine learning",
-    ...     category="technology",
-    ...     user_id="user-uuid",
-    ...     user_language="fr",
-    ... )
-    >>> result = await generator.generate(context)
-    >>> if result.success:
-    ...     print(result.content_result.content)
-
-References:
-    - Pattern: Strategy Pattern (GoF)
+- :class:`StorySource` — the contract every source keeps;
+- :class:`BraveSearchContentSource`, :class:`PerplexityContentSource` — the person's
+  own keys; :class:`SearXNGContentSource` — the instance's search;
+- :class:`InterestStoryFinder` — the search over a person's sources, which files
+  every consultation and says why it holds nothing.
 """
 
 from src.domains.interests.services.content_sources.base import (
-    ContentGenerationContext,
-    ContentResult,
-    ContentSourceStrategy,
+    SearchRecency,
+    StoryRequest,
+    StorySource,
+    recency_covering,
 )
 from src.domains.interests.services.content_sources.brave_source import (
     BraveSearchContentSource,
 )
-from src.domains.interests.services.content_sources.content_generator import (
-    GenerationResult,
-    InterestContentGenerator,
-)
-from src.domains.interests.services.content_sources.llm_reflection_source import (
-    LLMReflectionContentSource,
-)
 from src.domains.interests.services.content_sources.perplexity_source import (
     PerplexityContentSource,
 )
+from src.domains.interests.services.content_sources.searxng_source import (
+    SearXNGContentSource,
+)
+from src.domains.interests.services.content_sources.story_finder import (
+    InterestStoryFinder,
+    SearchOutcome,
+    StorySearch,
+)
 
 __all__ = [
-    # Protocol and base classes
-    "ContentSourceStrategy",
-    "ContentResult",
-    "ContentGenerationContext",
-    # Orchestrator
-    "InterestContentGenerator",
-    "GenerationResult",
-    # Individual sources
     "BraveSearchContentSource",
+    "InterestStoryFinder",
     "PerplexityContentSource",
-    "LLMReflectionContentSource",
+    "SearXNGContentSource",
+    "SearchOutcome",
+    "SearchRecency",
+    "StoryRequest",
+    "StorySearch",
+    "StorySource",
+    "recency_covering",
 ]

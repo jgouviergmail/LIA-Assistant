@@ -237,10 +237,26 @@ def test_locked_services_match_the_dependency_catalogue_and_base_file() -> None:
             ntfy_server=True,
         )
     )
-    assert set(full) == catalogue | {"api", "web"}
+    # The browser service runs the API image (ADR-059 amendment (h)): locked, never catalogued.
+    assert set(full) == catalogue | {"api", "web", "browser"}
     lan = locked_services(_public(Exposure.LAN, mode=InstallMode.PREBUILT))
     assert "caddy" not in lan
     assert not any(s in lan for s in ("grafana", "prometheus", "searxng", "ntfy"))
+
+
+def test_a_prebuilt_install_pins_the_browser_service_to_the_api_digest() -> None:
+    """A release builds no browser image: the lock gives the service the API's own digest."""
+    from scripts.install.manifest import render_image_lock
+    from scripts.install.tests.render_compose_matrix import _fixture_manifest
+
+    public = _public(Exposure.LAN, mode=InstallMode.PREBUILT)
+    services = locked_services(public)
+    assert {"browser", "browser-egress"} <= set(services)
+    manifest = _fixture_manifest(tuple(s for s in services if s != "browser"))
+    lock = render_image_lock(manifest, services)
+    api_reference = next(i.reference for i in manifest.images if i.service == "api")
+    assert f"  browser:\n    image: {api_reference}\n" in lock
+    assert "  browser-egress:\n    image: " in lock
 
 
 def test_the_instance_ntfy_server_starts_its_profile_on_a_pinned_image() -> None:

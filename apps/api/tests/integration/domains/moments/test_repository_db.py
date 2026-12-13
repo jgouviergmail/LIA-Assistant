@@ -17,6 +17,9 @@ statement-shape test cannot see:
   moment: a row that missed its window is closed, never served late.
 - **the purge deletes settled rows and only those.** A predicate that took the
   pending ones with them would silence the feature without a sound.
+- **a fact that moved is filed again, a decided one never.** A moment cancelled
+  because its event moved is armed again at the new instant the detector
+  proposes; a served, skipped or expired one keeps its identity closed.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.domains.moments.models import (
@@ -152,6 +155,147 @@ class TestFilingWhatWasDetected:
 
         async with maker() as session:
             assert await MomentRepository(session).insert_candidates([]) == []
+
+
+async def _close(maker: Any, user_id: UUID, *, state: MomentState) -> None:
+    """Settle the account's one moment as the sweep would have, claim included."""
+    async with maker() as session:
+        await session.execute(
+            update(ProactiveMoment)
+            .where(ProactiveMoment.user_id == user_id)
+            .values(
+                state=state.value,
+                claim_owner="worker-1",
+                claimed_at=NOW,
+                settled_at=NOW,
+                skip_reason=(
+                    MomentSkipReason.LLM_SKIP.value if state is MomentState.SKIPPED else None
+                ),
+            )
+        )
+        await session.commit()
+
+
+async def _only_row(maker: Any, user_id: UUID) -> ProactiveMoment:
+    """The account's one moment, read back through a fresh session."""
+    async with maker() as session:
+        rows = (
+            (
+                await session.execute(
+                    select(ProactiveMoment).where(ProactiveMoment.user_id == user_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(rows) == 1
+    return rows[0]
+
+
+class TestFilingAgainWhatMoved:
+    """A cancelled moment is one whose fact stopped holding, often because it MOVED.
+
+    Its identity used to stay closed for the whole retention: a meeting moved
+    after it ended, or an invitation whose start was pushed back, was never
+    asked about again, although the detector proposed it at its new instant.
+    """
+
+    async def test_a_cancelled_moment_proposed_at_a_new_instant_is_armed_again(
+        self, committed: Any
+    ) -> None:
+        maker, marker = committed
+        user_id = await _seed_account(maker, marker)
+        async with maker() as session:
+            await MomentRepository(session).insert_candidates([_candidate(user_id)])
+            await session.commit()
+        await _close(maker, user_id, state=MomentState.CANCELLED)
+
+        later = NOW + timedelta(days=1)
+        async with maker() as session:
+            again = await MomentRepository(session).insert_candidates(
+                [
+                    _candidate(
+                        user_id,
+                        due_at=later,
+                        not_after=later + timedelta(hours=2),
+                        payload={"title": "Budget, moved", "score": 3},
+                    )
+                ]
+            )
+            await session.commit()
+
+        assert again == [MomentKind.EVENT_FOLLOWUP.value]
+        row = await _only_row(maker, user_id)
+        assert row.state == MomentState.PENDING.value
+        assert (row.due_at, row.not_after) == (later, later + timedelta(hours=2))
+        assert row.payload == {"title": "Budget, moved", "score": 3}
+        # Nothing of the closed attempt survives to be read as this one's.
+        assert (row.claim_owner, row.claimed_at, row.settled_at, row.skip_reason) == (
+            None,
+            None,
+            None,
+            None,
+        )
+
+    async def test_a_cancelled_moment_proposed_at_the_same_instant_stays_closed(
+        self, committed: Any
+    ) -> None:
+        """A detector and a revalidation that disagree on one fact must not loop."""
+        maker, marker = committed
+        user_id = await _seed_account(maker, marker)
+        async with maker() as session:
+            await MomentRepository(session).insert_candidates([_candidate(user_id)])
+            await session.commit()
+        await _close(maker, user_id, state=MomentState.CANCELLED)
+
+        async with maker() as session:
+            again = await MomentRepository(session).insert_candidates([_candidate(user_id)])
+            await session.commit()
+
+        assert again == []
+        assert (await _only_row(maker, user_id)).state == MomentState.CANCELLED.value
+
+    @pytest.mark.parametrize(
+        "state", [MomentState.SERVED, MomentState.SKIPPED, MomentState.EXPIRED]
+    )
+    async def test_a_decided_moment_is_never_filed_again(
+        self, committed: Any, state: MomentState
+    ) -> None:
+        maker, marker = committed
+        user_id = await _seed_account(maker, marker)
+        async with maker() as session:
+            await MomentRepository(session).insert_candidates([_candidate(user_id)])
+            await session.commit()
+        await _close(maker, user_id, state=state)
+
+        async with maker() as session:
+            again = await MomentRepository(session).insert_candidates(
+                [_candidate(user_id, due_at=NOW + timedelta(days=1))]
+            )
+            await session.commit()
+
+        assert again == []
+        row = await _only_row(maker, user_id)
+        assert (row.state, row.due_at) == (state.value, NOW)
+
+    async def test_one_identity_proposed_twice_in_a_pass_is_filed_once(
+        self, committed: Any
+    ) -> None:
+        """Two occurrences of one series share their identity: the first one stands."""
+        maker, marker = committed
+        user_id = await _seed_account(maker, marker)
+
+        async with maker() as session:
+            filed = await MomentRepository(session).insert_candidates(
+                [
+                    _candidate(user_id, ref="series:abc"),
+                    _candidate(user_id, ref="series:abc", due_at=NOW + timedelta(hours=8)),
+                ]
+            )
+            await session.commit()
+
+        assert filed == [MomentKind.EVENT_FOLLOWUP.value]
+        assert (await _only_row(maker, user_id)).due_at == NOW
 
 
 class TestClaimingWhatIsDue:

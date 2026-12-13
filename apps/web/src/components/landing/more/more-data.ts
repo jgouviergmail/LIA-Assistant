@@ -1,10 +1,10 @@
 /**
- * Single source of truth for the "/more" small-attentions page: 143 cards in
+ * Single source of truth for the "/more" small-attentions page: 147 cards in
  * 6 moment sections, each card carrying one lucide icon and the list of
  * translated micro-labels its animated scene needs.
  *
  * ANTI-REGRESSION CONTRACT: the guard test
- * `__tests__/more-content-coverage.test.ts` asserts the structure (143 unique
+ * `__tests__/more-content-coverage.test.ts` asserts the structure (147 unique
  * cards, icon/scene-label completeness), the level contract (keys disjoint
  * from the editorial landing's REQUIRED_FEATURE_KEYS — this page presents
  * craft, one level below capabilities), and the i18n content (every
@@ -169,6 +169,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'bring_back',
       'send_undo',
       'reply_as_draft',
+      'reply_banner',
     ],
   },
   {
@@ -276,6 +277,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'drag_with_guests',
       'card_actions',
       'alerts_hub',
+      'unread_banner',
       'sender_notice',
       'week_grid',
       'day_timeline',
@@ -290,6 +292,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'pwa',
       'phone_channel',
       'wake_phrase',
+      'mic_tap_hold',
       'voices_in_language',
       'voice_sample',
       'quiet_first_look',
@@ -343,6 +346,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'shared_with',
       'reading_width',
       'value_with_source',
+      'page_freshness',
     ],
   },
 ] as const;
@@ -431,6 +435,7 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   pwa: MonitorSmartphone,
   phone_channel: PhoneIncoming,
   wake_phrase: Mic,
+  mic_tap_hold: Mic,
   live_band: AudioLines,
   live_standby: Moon,
   camera_witness: Camera,
@@ -459,6 +464,7 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   frosted_glass: PanelTop,
   voice_follows_answer: AudioLines,
   alerts_hub: BellRing,
+  unread_banner: PanelTop,
   week_grid: CalendarRange,
   capability_map: Orbit,
   capability_honesty: ToggleLeft,
@@ -487,11 +493,13 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   reading_width: StretchHorizontal,
   grouped_actions: Contact,
   reply_as_draft: MailCheck,
+  reply_banner: Reply,
   assist_stars: AssistStars,
   priced_answer: BadgeEuro,
   quiet_first_look: MailOpen,
   health_dials: Activity,
   value_with_source: BadgeCheck,
+  page_freshness: RefreshCw,
   bubble_origin: MessageCircleHeart,
   mail_made_marks: MailOpen,
   tick_in_place: ListChecks,
@@ -583,6 +591,7 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   pwa: [],
   phone_channel: ['calling', 'spoken', 'answer'],
   wake_phrase: ['listening', 'beta', 'heard', 'stop'],
+  mic_tap_hold: ['listening', 'sent', 'wake_on'],
   live_band: ['status', 'you', 'working', 'lia', 'meter'],
   live_standby: ['live', 'asleep', 'wake'],
   camera_witness: ['show', 'sees', 'asleep'],
@@ -611,6 +620,7 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   frosted_glass: [],
   voice_follows_answer: ['first', 'spoken'],
   alerts_hub: [],
+  unread_banner: ['sms', 'reminder', 'interest', 'all_read'],
   capability_map: [],
   capability_honesty: ['capability', 'reason'],
   demo_offer: ['on', 'off', 'source'],
@@ -638,11 +648,13 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   reading_width: [],
   grouped_actions: ['home', 'work'],
   reply_as_draft: ['draft'],
+  reply_banner: ['answer', 'in_reply', 'question'],
   assist_stars: ['sum_up', 'translate', 'read_aloud'],
   priced_answer: ['summary', 'cost'],
   quiet_first_look: ['unread'],
   health_dials: ['steps', 'pulse'],
   value_with_source: ['value', 'source', 'quote'],
+  page_freshness: ['title', 'reload'],
   bubble_origin: ['interest', 'reminder'],
   mail_made_marks: ['sender', 'event'],
   tick_in_place: ['task', 'done'],

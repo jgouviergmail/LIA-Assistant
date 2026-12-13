@@ -17,9 +17,10 @@ import pytest
 
 from src.core.constants import RESPONSE_DISPLAY_MODE_MARKDOWN
 from src.domains.agents.api.run_origin import (
+    AnswerSurface,
     RunOrigin,
+    answer_surface_ctx,
     out_of_turn_origin_ctx,
-    plain_surface_ctx,
 )
 from src.domains.agents.display.icons import Icons
 from src.domains.agents.display.plain_text import markdown_to_plain_text
@@ -221,11 +222,11 @@ class TestTheSurface:
     def test_a_channel_run_gets_the_markdown(self) -> None:
         """Telegram strips every card from the first ``<div`` (channels formatter):
         a card there would truncate the question and empty the result."""
-        token = plain_surface_ctx.set(True)
+        token = answer_surface_ctx.set(AnswerSurface.TELEGRAM)
         try:
             assert card_surface() is CardSurface.PLAIN
         finally:
-            plain_surface_ctx.reset(token)
+            answer_surface_ctx.reset(token)
         assert card_surface() is CardSurface.CHAT
 
     def test_a_markdown_display_mode_gets_the_markdown(self) -> None:

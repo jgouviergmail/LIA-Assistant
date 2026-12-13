@@ -8,7 +8,8 @@ import { navigateToAuthorizationUrl } from '@/lib/safe-navigation';
 /**
  * Auth type for a user MCP server.
  */
-export type UserMCPAuthType = 'none' | 'api_key' | 'bearer' | 'oauth2';
+/** `managed`: through a platform (Composio), whose key its connector holds (ADR-413). */
+export type UserMCPAuthType = 'none' | 'api_key' | 'bearer' | 'oauth2' | 'managed';
 
 /**
  * Server status.
@@ -28,6 +29,8 @@ export interface MCPDiscoveredTool {
    * first two and a null here means "fall back to tool_name".
    */
   title?: string | null;
+  /** False: switched off by the person, offered to no run (absent from an older API: on). */
+  enabled?: boolean;
 }
 
 /**
@@ -62,6 +65,22 @@ export interface UserMCPServer {
   react_expand_iterative: boolean | null;
   /** Tools whose « never ask » the server's new declaration suspended (spec D6). */
   suspended_tool_choices: number;
+  /** Tools of the last catalogue the person switched off; optional like additive fields. */
+  disabled_tool_count?: number;
+  /** The product icon found for the current address (a WebP data URI the server re-encoded). */
+  icon?: string | null;
+  /** A known server's icon file, shipped with this application (`public/mcp-icons/`). */
+  known_icon?: string | null;
+  /** Whether this page should ask for the server's icon lookup (once). */
+  icon_due?: boolean;
+  /** The platform managing this server (`composio`); absent or null on the person's own. */
+  managed_by?: string | null;
+  /** The platform's key for the server (a Composio toolkit slug). */
+  managed_item?: string | null;
+  /** Whether its platform is usable now (its switch on, its connector active). */
+  platform_available?: boolean | null;
+  /** A platform's server: its item's logo at the platform (drawn as an image), else null. */
+  platform_logo?: string | null;
   header_name: string | null;
   has_credentials: boolean;
   has_oauth_credentials: boolean;
@@ -143,6 +162,11 @@ export interface GenerateDescriptionResponse {
   tool_count: number;
 }
 
+/** What one icon lookup found (`POST /mcp/servers/{id}/icon`): null when nothing, or not due. */
+export interface UserMCPServerIconResponse {
+  icon: string | null;
+}
+
 /**
  * OAuth initiation response.
  */
@@ -153,14 +177,25 @@ export interface OAuthInitiateResponse {
 /**
  * API list response shape.
  */
+/** One managed platform of personal MCP servers, as the listing tells it (ADR-413). */
+export interface MCPPlatform {
+  platform: string;
+  label: string;
+  /** Its switch on and the person's connector active: its servers are usable. */
+  available: boolean;
+}
+
 export interface UserMCPServerListResponse {
   servers: UserMCPServer[];
   total: number;
   /** What a choice left open inherits (spec 2026-10-30 D2). */
   defaults: UserMCPDefaults;
+  /** Every managed platform; optional like the additive fields (a page newer than its API). */
+  platforms?: MCPPlatform[];
 }
 
 const ENDPOINT = '/mcp/servers';
+const NO_PLATFORMS: MCPPlatform[] = [];
 
 /**
  * Hook for user MCP servers CRUD operations.
@@ -194,6 +229,7 @@ export function useUserMCPServers(enabled = true) {
 
   const servers = listData?.servers ?? [];
   const total = listData?.total ?? 0;
+  const platforms = listData?.platforms ?? NO_PLATFORMS;
 
   // Mutations
   const createMutation = useApiMutation<UserMCPServerCreate, UserMCPServer>({
@@ -234,6 +270,12 @@ export function useUserMCPServers(enabled = true) {
   const generateDescriptionMutation = useApiMutation<void, GenerateDescriptionResponse>({
     method: 'POST',
     componentName: 'UserMCPServers',
+  });
+
+  const iconMutation = useApiMutation<void, UserMCPServerIconResponse>({
+    method: 'POST',
+    componentName: 'UserMCPServers',
+    retainResponse: false,
   });
 
   // Handlers
@@ -298,10 +340,13 @@ export function useUserMCPServers(enabled = true) {
             servers: prev.servers.map(s => (s.id === serverId ? result : s)),
           };
         });
+        // A platform's server switched off leaves this list for its platform's catalogue:
+        // the server decides what the list holds, so it is read again (ADR-413).
+        if (result.managed_by) refetch();
       }
       return result;
     },
-    [inAccount, toggleMutation, setData]
+    [inAccount, toggleMutation, setData, refetch]
   );
 
   const testConnection = useCallback(
@@ -372,12 +417,33 @@ export function useUserMCPServers(enabled = true) {
     [inAccount, generateDescriptionMutation, setData]
   );
 
+  /** One icon lookup: what it found is drawn at once, and the server is no longer due. */
+  const lookUpIcon = useCallback(
+    async (serverId: string) => {
+      const result = await inAccount(() => iconMutation.mutate(`${ENDPOINT}/${serverId}/icon`));
+      if (result) {
+        setData(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            servers: prev.servers.map(s =>
+              s.id === serverId ? { ...s, icon: result.icon ?? s.icon, icon_due: false } : s
+            ),
+          };
+        });
+      }
+      return result;
+    },
+    [inAccount, iconMutation, setData]
+  );
+
   return {
     ownerId,
     // Data
     servers,
     total,
     defaults: listData?.defaults,
+    platforms,
     loading,
     error,
     refetch,
@@ -391,6 +457,7 @@ export function useUserMCPServers(enabled = true) {
     initiateOAuth,
     disconnectOAuth,
     generateDescription,
+    lookUpIcon,
 
     // Mutation states
     creating: createMutation.loading,

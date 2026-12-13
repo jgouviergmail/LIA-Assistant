@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { z } from '@/lib/zod';
 import { useWorldHome } from '../useWorldHome';
 import type { HomeView } from '../home-protocol';
 
@@ -9,15 +10,17 @@ const port = vi.hoisted(() => ({
   refetch: vi.fn(),
   mutate: vi.fn(),
 }));
-vi.mock('@/hooks/useApiQuery', () => ({
-  useApiQuery: () => ({
-    data: port.data,
-    acceptData: port.acceptData,
-    refetch: port.refetch,
-    loading: false,
-    error: null,
-  }),
-}));
+vi.mock('@/hooks/useApiQuery', async () => {
+  const { useDecodedQuery } = await import('@/__tests__/decoded-query');
+  return {
+    useApiQuery: (endpoint: string, options: { decode?: z.ZodType<unknown> }) => ({
+      ...useDecodedQuery(endpoint, port.data, options.decode),
+      acceptData: port.acceptData,
+      refetch: port.refetch,
+      loading: false,
+    }),
+  };
+});
 vi.mock('@/hooks/useApiMutation', () => ({
   useApiMutation: () => ({ mutate: port.mutate, loading: false }),
 }));

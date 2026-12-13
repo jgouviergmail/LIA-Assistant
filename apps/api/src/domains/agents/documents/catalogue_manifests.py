@@ -24,7 +24,6 @@ from src.domains.agents.registry.value_dispositions import (
     EXACT_COUNT,
     FREE_QUERY,
     RESULT_BOUND,
-    RESULT_COLLECTION,
 )
 
 #: One identity for a space document: found by a search excerpt, read whole by its reader.
@@ -103,7 +102,7 @@ search_user_documents_catalogue_manifest = ToolManifest(
             path="documents",
             type="array",
             description="Excerpts: content, space, filename, score",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="KnowledgeDocument",
         ),
         OutputFieldSchema(
             path="documents[].content",

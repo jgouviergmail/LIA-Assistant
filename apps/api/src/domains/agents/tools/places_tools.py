@@ -800,7 +800,7 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
             # Build batch summary
             summary_lines = [f"Place details retrieved: {len(places)} place(s)"]
             for i, p in enumerate(places[:5], 1):
-                name = p.get("name", "Unknown")
+                name = p.get("name") or "?"
                 address = p.get("address", "")[:30]
                 summary_lines.append(f'{i}. "{name}" - {address}')
             if len(places) > 5:

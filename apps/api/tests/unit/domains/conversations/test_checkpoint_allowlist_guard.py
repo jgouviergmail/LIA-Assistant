@@ -195,6 +195,25 @@ class TestNestingBehaviourDependsOnTheContainerKind:
             "entry and the allowlist can shrink — verify before removing any."
         )
 
+    def test_an_enum_nested_in_a_plain_mapping_needs_its_own_entry(
+        self, serde: JsonPlusSerializer
+    ) -> None:
+        """A plain ``dict`` at a channel's root re-validates nothing, as a dataclass.
+
+        Production, seven days to 2026-12-13: drafts are stored as dicts dumped in
+        Python mode, and a draft's source keeps its ``ConnectorType``; each reload
+        blocked it (``current_turn_registry``, ``pending_draft_critique``,
+        ``registry``, ``draft_action_result``: 8 warnings), the member coming back
+        as its bare value.
+        """
+        from src.domains.connectors.models import ConnectorType
+
+        draft = {"source": {"provider": ConnectorType.GOOGLE_GMAIL, "record": {}}}
+
+        restored = _round_trip(serde, draft)
+
+        assert restored["source"]["provider"] is ConnectorType.GOOGLE_GMAIL
+
     def test_a_valid_basemodel_member_survives_without_an_entry(
         self, serde: JsonPlusSerializer
     ) -> None:

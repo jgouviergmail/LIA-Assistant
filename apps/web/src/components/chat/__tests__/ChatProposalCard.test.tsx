@@ -10,8 +10,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders, screen } from '@/__tests__/test-utils';
-import { visibleProposal } from '@/hooks/useChatProposal';
-import type { HabitProposal, ProposalDecisions } from '@/hooks/useHabitProposals';
+import { carriedProposal, visibleProposal } from '@/hooks/useChatProposal';
+import {
+  habitProposalSchema,
+  type HabitProposal,
+  type ProposalDecisions,
+} from '@/hooks/useHabitProposals';
+import { peekAnswer } from '@/lib/server-answer';
 import type { Message } from '@/types/chat';
 
 import { ChatProposalCard } from '../ChatProposalCard';
@@ -54,39 +59,45 @@ function question(id: string): Message {
 
 const NONE_DECIDED: ReadonlySet<string> = new Set();
 
+/** What the chat shows under its latest answer, as `useChatProposal` composes it. */
+function shown(messages: Message[], blocked: boolean, decided: ReadonlySet<string>) {
+  const read = peekAnswer(habitProposalSchema, carriedProposal(messages));
+  return visibleProposal(read.read ? read.data : null, blocked, decided);
+}
+
 describe('visibleProposal — the latest answer only', () => {
   it('shows the proposal the latest answer carries', () => {
     const messages = [question('q'), answer('a', { habit_proposal: AUTOMATE })];
-    expect(visibleProposal(messages, false, NONE_DECIDED)).toEqual(AUTOMATE);
+    expect(shown(messages, false, NONE_DECIDED)).toEqual(AUTOMATE);
   });
 
   it('reads every kind through the same parser', () => {
     const messages = [answer('a', { habit_proposal: FIX })];
-    expect(visibleProposal(messages, false, NONE_DECIDED)).toEqual(FIX);
+    expect(shown(messages, false, NONE_DECIDED)).toEqual(FIX);
   });
 
   it('never shows an earlier answer’s proposal under a newer answer', () => {
     const messages = [answer('a1', { habit_proposal: AUTOMATE }), question('q'), answer('a2')];
-    expect(visibleProposal(messages, false, NONE_DECIDED)).toBeNull();
+    expect(shown(messages, false, NONE_DECIDED)).toBeNull();
   });
 
   it('disappears once the person writes again', () => {
     const messages = [answer('a', { habit_proposal: AUTOMATE }), question('q')];
-    expect(visibleProposal(messages, false, NONE_DECIDED)).toBeNull();
+    expect(shown(messages, false, NONE_DECIDED)).toBeNull();
   });
 
   it('waits while the surface is busy (streaming, history view)', () => {
     const messages = [answer('a', { habit_proposal: AUTOMATE })];
-    expect(visibleProposal(messages, true, NONE_DECIDED)).toBeNull();
+    expect(shown(messages, true, NONE_DECIDED)).toBeNull();
   });
 
   it('leaves at once when decided here', () => {
     const messages = [answer('a', { habit_proposal: AUTOMATE })];
-    expect(visibleProposal(messages, false, new Set([AUTOMATE.id]))).toBeNull();
+    expect(shown(messages, false, new Set([AUTOMATE.id]))).toBeNull();
   });
 
   it('shows nothing in an empty conversation', () => {
-    expect(visibleProposal([], false, NONE_DECIDED)).toBeNull();
+    expect(shown([], false, NONE_DECIDED)).toBeNull();
   });
 });
 
@@ -99,7 +110,7 @@ describe('visibleProposal — only a proposal is a proposal', () => {
     ['no id', { ...AUTOMATE, id: undefined }],
   ])('ignores %s', (_label, value) => {
     const messages = [answer('a', { habit_proposal: value })];
-    expect(visibleProposal(messages, false, NONE_DECIDED)).toBeNull();
+    expect(shown(messages, false, NONE_DECIDED)).toBeNull();
   });
 });
 

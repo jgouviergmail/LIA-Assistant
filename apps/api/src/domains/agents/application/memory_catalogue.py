@@ -151,7 +151,7 @@ MEMORY_UPDATE_MANIFEST = ToolManifest(
 MEMORY_CREATE_MANIFEST = ToolManifest(
     name="create_lia_memory_tool",
     agent="setting_agent",
-    description="Prepare exact human confirmation to explicitly create one owned saved memory using the management screen's complete content/category and optional metadata. Only for the user's explicit request; does not enable automatic recall. No database write or paid embedding before approval. Procedural instructions are initially pinned by source policy. After approval, current authority and both spend ceilings gate source embedding preparation outside write locks; existing provider rate shaping/retries and cost accounting apply. Storage may succeed without vectors when embedding is unavailable; never claim verified semantic indexing. Observe the deterministic id after unknown completion; never automatically replay.",
+    description="Prepare exact human confirmation to explicitly create one owned saved memory using the management screen's complete content/category and optional metadata. Only for the user's explicit request; does not enable automatic recall. No database write or paid embedding before approval. Every created memory is pinned: protected from automatic forgetting only, maintenance still corrects and merges it. After approval, current authority and both spend ceilings gate source embedding preparation outside write locks; existing provider rate shaping/retries and cost accounting apply. Storage may succeed without vectors when embedding is unavailable; never claim verified semantic indexing. Observe the deterministic id after unknown completion; never automatically replay.",
     parameters=[
         ParameterSchema(
             name="configuration",
@@ -184,7 +184,7 @@ MEMORY_CREATE_MANIFEST = ToolManifest(
 MEMORY_PIN_MANIFEST = ToolManifest(
     name="set_lia_memory_pin_tool",
     agent="setting_agent",
-    description="Prepare exact human confirmation to pin or unpin one active owned memory. First read and identify the requested saved fact; pass only its id and explicit desired boolean, never a guessed content match. Pinning protects against automatic purge and consolidation. Unpinning restores source retention rules; procedural memories retain category protection. The exact displayed fact and source revision must remain current through confirmation. No change before approval, no automatic recall activation, no usage increment, embedding or model call. A changed, superseded or removed fact requires a fresh proposal. An unknown completion must be checked, never automatically retried.",
+    description="Prepare exact human confirmation to pin or unpin one active owned memory. First read and identify the requested saved fact; pass only its id and explicit desired boolean, never a guessed content match. Pinning protects only against automatic forgetting (the retention purge); corrections and deduplication apply either way. Unpinning lets the memory fade with time according to its use. The exact displayed fact and source revision must remain current through confirmation. No change before approval, no automatic recall activation, no usage increment, embedding or model call. A changed, superseded or removed fact requires a fresh proposal. An unknown completion must be checked, never automatically retried.",
     parameters=[
         ParameterSchema(
             name="selection",

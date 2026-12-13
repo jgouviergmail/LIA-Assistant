@@ -101,6 +101,7 @@ from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_journals import (
     journal_extraction_duration_seconds,
 )
+from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.proactive.tracking import settle_known_billing
 
 logger = get_logger(__name__)
@@ -446,6 +447,7 @@ async def extract_journal_entry_background(
             inner_state_section=inner_state_section,
             previous_turn_directives_section=previous_turn_directives_section,
             personality_code=personality_code,
+            identity=await load_owner_identity(UUID(user_id)),
         )
 
         # Call LLM

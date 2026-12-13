@@ -27,7 +27,7 @@ reading left out draws nothing, its cut stated.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Final
 from uuid import UUID
@@ -39,12 +39,14 @@ from src.core.exceptions import ConnectorAPIError
 from src.domains.connectors.active_client import ActiveClient
 from src.domains.connectors.clients.apple_imap import ROLE_FOLDER_NAMES
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
+from src.domains.connectors.clients.mail_moves import COUNTED_ROLES, UnreadScope
 from src.domains.connectors.clients.microsoft_outlook_client import MicrosoftOutlookClient
 from src.domains.connectors.clients.protocols import (
     EmailClientProtocol,
     MailFolderClientProtocol,
 )
 from src.domains.connectors.models import ConnectorType
+from src.domains.shared.inbox_moves import labelled_with, note_inbox_moves, relabelled
 from src.domains.workbench.calls import provider_call
 from src.domains.workbench.clients import open_tool_client
 from src.domains.workbench.errors import (
@@ -73,33 +75,89 @@ from src.domains.workbench.schemas.mail import (
 _TOOL = WorkbenchTool.MAIL
 
 
+async def own_folders(opened: ActiveClient) -> tuple[list[MailFolder], bool]:
+    """The person's own folders of an opened mailbox — Gmail's labels —, by name.
+
+    The system places are left out. Read by the folder pane, after its system places, and by
+    the inbox analysis, which proposes the one a mail belongs under (owner request
+    2026-12-12).
+
+    Args:
+        opened: The person's open mailbox.
+
+    Returns:
+        The folders by name, and whether all of them were read.
+    """
+    own, complete = await _OWN_FOLDERS[opened.connector_type](opened)
+    return sorted(own, key=lambda f: (f.name or "").casefold()), complete
+
+
 async def read_folders(user_id: UUID) -> MailFolders:
     """The folder pane: the system places, then the person's own folders by name."""
     async with open_tool_client(_TOOL, user_id) as opened:
         async with provider_call(_TOOL, "folders", act=False):
-            own, complete = await _OWN_FOLDERS[opened.connector_type](opened)
+            named, complete = await own_folders(opened)
         places = SYSTEM_PLACES[opened.connector_type]
     system = [
         MailFolder(id=f"{SYSTEM_FOLDER_PREFIX}{role}", kind="system", role=role, name=None)
         for role in places
     ]
-    named = sorted(own, key=lambda f: (f.name or "").casefold())
     return MailFolders(folders=[*system, *named], truncated=not complete)
 
 
-async def read_counts(user_id: UUID) -> MailCounts:
-    """What the mailbox leaves unread, each figure keyed as the pane names its folder."""
+async def read_counts(user_id: UUID, folders: Collection[str] = ()) -> MailCounts:
+    """What the mailbox leaves unread, each figure keyed as the pane names its folder.
+
+    Args:
+        user_id: Whose mailbox.
+        folders: The pane ids of the figures wanted — what an act may have changed —;
+            none reads every figure. A place with no figure (the trash, the archive) is
+            never asked, and a read naming none of them opens no mailbox.
+
+    Returns:
+        The figures read, keyed as the pane names them.
+    """
+    scope = _scope_of(folders) if folders else None
+    if scope is not None and not (scope.roles or scope.folders):
+        return MailCounts(counts={}, truncated=False)
     async with open_tool_client(_TOOL, user_id) as opened:
         client: EmailClientProtocol = opened.client
         async with provider_call(_TOOL, "counts", act=False):
-            raw = await client.unread_counts(WORKBENCH_MAIL_COUNTS_FOLDERS_MAX)
+            raw = await (
+                client.unread_counts(WORKBENCH_MAIL_COUNTS_FOLDERS_MAX)
+                if scope is None
+                else client.unread_counts(WORKBENCH_MAIL_COUNTS_FOLDERS_MAX, only=scope)
+            )
     places = {f"{SYSTEM_FOLDER_PREFIX}{role}": count for role, count in raw.roles.items()}
     return MailCounts(counts={**places, **raw.folders}, truncated=not raw.complete)
 
 
+def _scope_of(folders: Collection[str]) -> UnreadScope:
+    """The figures pane ids name: a counted role (``system:<role>``), or a folder of the
+    person's own — whatever its name, a folder called « spam » being that folder."""
+    system = {folder for folder in folders if folder.startswith(SYSTEM_FOLDER_PREFIX)}
+    roles = {folder.removeprefix(SYSTEM_FOLDER_PREFIX) for folder in system}
+    return UnreadScope(
+        roles=frozenset(roles & set(COUNTED_ROLES)),
+        folders=frozenset(set(folders) - system),
+    )
+
+
+@asynccontextmanager
+async def _relabelling(user_id: UUID) -> AsyncIterator[ActiveClient]:
+    """The person's mailbox, open for an act on their own labels or folders.
+
+    Once the act succeeded it is told to the inbox analysis (``shared.inbox_moves``), which
+    forgets the listing of them it keeps (2026-12-12); an act that failed tells nothing.
+    """
+    async with open_tool_client(_TOOL, user_id) as opened:
+        yield opened
+        await note_inbox_moves(relabelled(user_id, opened.client))
+
+
 async def create_label(user_id: UUID, request: NewLabel) -> MailFolder:
     """Create a Gmail label or a folder (« / » nests it); a system label's name is refused."""
-    async with open_tool_client(_TOOL, user_id) as opened:
+    async with _relabelling(user_id) as opened:
         if _has_folders(opened):
             folders: MailFolderClientProtocol = opened.client
             async with provider_call(_TOOL, "create_folder", act=True):
@@ -116,7 +174,7 @@ async def create_label(user_id: UUID, request: NewLabel) -> MailFolder:
 async def rename_label(user_id: UUID, request: LabelChange) -> MailFolder:
     """Rename one of the person's labels (its sublabels keep their names, as the tools)
     or folders (a new own name, never a new place)."""
-    async with open_tool_client(_TOOL, user_id) as opened:
+    async with _relabelling(user_id) as opened:
         if _has_folders(opened):
             if "/" in request.name:
                 refuse(INVALID_REQUEST)
@@ -136,7 +194,7 @@ async def rename_label(user_id: UUID, request: LabelChange) -> MailFolder:
 async def delete_label(user_id: UUID, label_id: str) -> None:
     """Delete one of the person's labels, whose messages stay where they are, or an empty
     folder of theirs: a folder holding anything is refused, never emptied in passing."""
-    async with open_tool_client(_TOOL, user_id) as opened:
+    async with _relabelling(user_id) as opened:
         if _has_folders(opened):
             folders: MailFolderClientProtocol = opened.client
             async with provider_call(_TOOL, "delete_folder", act=True):
@@ -149,7 +207,11 @@ async def delete_label(user_id: UUID, label_id: str) -> None:
 
 
 async def apply_labels(user_id: UUID, request: LabelApplication) -> None:
-    """Add and remove the person's labels on a selection, in one act."""
+    """Add and remove the person's labels on a selection, in one act.
+
+    Mails given a label are told to the inbox analysis (``shared.inbox_moves``): its proposal
+    of a label for them is settled, they are filed (owner request 2026-12-12).
+    """
     async with _labels_client(user_id) as client:
         for label_id in (*request.add, *request.remove):
             _refuse_system(client, label_id)
@@ -157,6 +219,8 @@ async def apply_labels(user_id: UUID, request: LabelApplication) -> None:
             await client.batch_modify_labels(
                 request.message_ids, add_label_ids=request.add, remove_label_ids=request.remove
             )
+        if request.add:
+            await note_inbox_moves(labelled_with(user_id, client, request.message_ids))
 
 
 async def _gmail_labels(opened: ActiveClient) -> tuple[list[MailFolder], bool]:

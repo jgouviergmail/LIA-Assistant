@@ -105,6 +105,7 @@ async def test_successful_news_read_does_not_create_an_unfenced_last_good_copy(
                 total=0,
                 unread=0,
                 unsearchable=0,
+                untranslatable=0,
                 unlabelled=0,
                 set_aside=0,
                 snapshot_at=NOW,

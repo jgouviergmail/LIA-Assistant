@@ -122,6 +122,10 @@ services:
         GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
         BUILD_DATE: ${BUILD_DATE:-unknown}
     restart: unless-stopped
+    # An init is PID 1 (ADR-059 amendment 2026-12-06 (e)): the API process never waits
+    # on the processes Chromium leaves when a browser closes, and without an init each
+    # closing left zombies (measured: two per closing).
+    init: true
     # The production image stops like production: uvicorn's bounded
     # connection wait, then the ADR-117 drains, in sequence. Docker's 10 s
     # default would SIGKILL the drain midway;

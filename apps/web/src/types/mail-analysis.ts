@@ -79,6 +79,19 @@ export interface MailBill {
   payment: 'by_hand' | 'automatic' | 'paid' | null;
 }
 
+/**
+ * The person's own label a mail belongs under, as the analysis proposes it (owner request
+ * 2026-12-12): Gmail puts a label on the mail; the others move it into a folder. Applied only
+ * by the person's gesture, through the Tools' door.
+ */
+export interface MailLabel {
+  kind: 'label' | 'folder';
+  /** What the Tools' door takes: a Gmail label's id, a folder's path. */
+  ref: string;
+  /** The person's own spelling. */
+  name: string;
+}
+
 export interface MailAnalysisRow {
   id: string;
   message_id: string;
@@ -110,6 +123,8 @@ export interface MailAnalysisRow {
   sender_contact_name: string;
   answered_at: string | null;
   error_code: string | null;
+  /** The person's own label it belongs under, the panel's gesture; none. */
+  label: MailLabel | null;
 }
 
 /**

@@ -6,7 +6,7 @@
     "heading": "### Concurrency & async"
   },
   "headroom_bytes": 4096,
-  "max_bytes": 147271,
+  "max_bytes": 156277,
   "raises": [
     {
       "date": "2026-11-12",
@@ -25,6 +25,18 @@
       "from": 142905,
       "to": 147469,
       "reason": "ADR-400: every reader of a document takes one door (OCR page by page, stated windows); a new reader must find it before writing a second one"
+    },
+    {
+      "date": "2026-12-08",
+      "from": 147271,
+      "to": 151778,
+      "reason": "ADR-408 had no line: the host kit is the one producer of a run's verdict and the API its one reader, a run is closed from it and told once, an operator's close has one door, and the CLI's credential never rests on the host; a session touching operations must find them before writing a second path"
+    },
+    {
+      "date": "2026-12-10",
+      "from": 151778,
+      "to": 156277,
+      "reason": "ADR-416 had no line: the exchange history is a copy written by the one door that archives a message, and no reset or delete may ever be made to reach it."
     }
   ],
   "long_blocks": []

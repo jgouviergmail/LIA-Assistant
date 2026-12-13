@@ -120,6 +120,37 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('ChatMessageList — a reply leads back to what it answered (ADR-381 amendment)', () => {
+  it('brings the original into view and gives it the keyboard from the sent quote', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const ORIGINAL = '00000000-0000-4000-8000-0000000000a1';
+    const answered = makeMessage({
+      id: 'client-lia',
+      role: 'assistant',
+      content: 'Tu as prévu de lui écrire ?',
+      metadata: { message_db_id: ORIGINAL },
+    });
+    const sent = makeMessage({
+      id: 'client-me',
+      role: 'user',
+      content: 'oui, ce soir',
+      metadata: {
+        reply_to: { version: 1, message_id: ORIGINAL, excerpt: 'Tu as prévu de lui écrire ?' },
+      },
+    });
+    const { user: person } = await render({
+      messages: [answered, sent],
+      onReply: vi.fn(),
+      replyAvailable: true,
+    });
+    await person.click(screen.getByRole('button', { name: /chat\.reply\.quote_label/ }));
+    const original = document.querySelector<HTMLElement>('[data-message-id="client-lia"]')!;
+    expect(original.scrollIntoView).toHaveBeenCalled();
+    expect(original).toHaveFocus();
+    expect(original).toHaveAttribute('data-reply-target', 'true');
+  });
+});
+
 describe('ChatMessageList — malformed input', () => {
   it('shows an error card instead of crashing the conversation', async () => {
     // The prop is typed, but the value crosses an API/state boundary at runtime.

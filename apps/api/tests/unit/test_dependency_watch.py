@@ -1227,6 +1227,159 @@ def test_an_ignore_is_judged_on_the_lockfile_pnpm_audit_reads_alone() -> None:
     ]
 
 
+_OSV = "https://api.osv.dev/v1/vulns/"
+# Two records of OSV as read on 2026-12-13, trimmed: the first lists the versions it
+# names, the second gives a range alone.
+OSV_LISTED = {
+    "id": "PYSEC-2026-4404",
+    "details": "orjson.dumps() can write past its buffer.",
+    "affected": [
+        {"package": {"ecosystem": "PyPI", "name": "orjson"}, "versions": ["3.12.0", "3.13.0"]}
+    ],
+}
+OSV_RANGED = {
+    "id": "PYSEC-2026-4403",
+    "details": "orjson.loads() reuses a cached key without comparing it.",
+    "affected": [
+        {
+            "package": {"ecosystem": "PyPI", "name": "orjson"},
+            "ranges": [
+                {
+                    "type": "ECOSYSTEM",
+                    "events": [{"introduced": "2.0.10"}, {"last_affected": "3.13.0"}],
+                }
+            ],
+        }
+    ],
+}
+
+
+def _audit_ignores(*ids: str, audited: Mapping[str, set[str]]) -> Any:
+    return watch.Declared((), {}, {}, audit_ignored=ids, audit_locked=audited)
+
+
+def test_the_pip_audit_task_says_what_it_skips_and_what_it_reads(tmp_path: Any) -> None:
+    api = tmp_path / "apps" / "api"
+    api.mkdir(parents=True)
+    (api / "requirements.lock.txt").write_text(
+        "orjson==3.12.0 \\\n    --hash=sha256:00\n", encoding="utf-8"
+    )
+    (api / "requirements-dev.lock.txt").write_text("pytest==9.0.3\n", encoding="utf-8")
+    command = (
+        "pip-audit --desc -r requirements.lock.txt -r requirements-dev.lock.txt "
+        "--ignore-vuln PYSEC-2026-4404 --ignore-vuln=PYSEC-2026-4403"
+    )
+    task = {
+        "vars": {"API_DIR": "./apps/api"},
+        "tasks": {"security:scan:backend": {"dir": "{{.API_DIR}}", "cmds": [command]}},
+    }
+
+    ignored, audited = watch.pip_audit_scope(task, tmp_path)
+
+    assert ignored == ("PYSEC-2026-4403", "PYSEC-2026-4404")
+    assert audited == {"orjson": {"3.12.0"}, "pytest": {"9.0.3"}}
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        {"tasks": {}},
+        {"tasks": {"security:scan:backend": {"cmds": ["pip-audit --desc"]}}},
+    ],
+)
+def test_a_pip_audit_task_that_is_gone_or_reads_nothing_is_refused(task: Any) -> None:
+    with pytest.raises(LookupError):
+        watch.pip_audit_scope(task, watch.ROOT)
+
+
+def test_an_osv_record_names_the_locked_versions_it_lists_or_ranges() -> None:
+    python = {"orjson": {"3.12.0", "3.13.1"}}
+
+    assert _keys(watch.osv_advisory_findings(OSV_LISTED, python)) == [
+        ("advisory", "pip:orjson@3.12.0", "PYSEC-2026-4404")
+    ]
+    assert _keys(watch.osv_advisory_findings(OSV_RANGED, python)) == [
+        ("advisory", "pip:orjson@3.12.0", "PYSEC-2026-4403")
+    ]
+    assert watch.osv_advisory_findings({**OSV_RANGED, "withdrawn": "2026-12-20"}, python) == []
+
+
+def test_what_pip_audit_is_told_to_skip_is_read_at_osv() -> None:
+    unknown = "PYSEC-2099-1"
+    web = FakeWeb(
+        {
+            _OSV + "PYSEC-2026-4403": OSV_RANGED,
+            _OSV + "PYSEC-2026-4404": OSV_LISTED,
+            _OSV + unknown: watch.Answer(404, b"{}", {}),
+        }
+    )
+    inventory = _inventory(
+        python={"orjson": {"3.12.0"}},
+        declared=_audit_ignores(
+            "PYSEC-2026-4403", "PYSEC-2026-4404", unknown, audited={"orjson": {"3.12.0"}}
+        ),
+    )
+
+    findings, cover = watch.declared_findings(inventory, [], [], web, None)
+
+    assert _keys(findings) == [
+        ("advisory", "pip:orjson@3.12.0", "PYSEC-2026-4403"),
+        ("advisory", "pip:orjson@3.12.0", "PYSEC-2026-4404"),
+        (watch.UNUSED, watch._AUDIT_IGNORED, unknown),
+    ]
+    assert (cover.total, cover.read) == (3, 3)
+
+
+def test_a_pip_audit_ignore_is_judged_on_the_lockfiles_pip_audit_reads() -> None:
+    """A copy only another lockfile holds is a finding of its own: it keeps no ignore alive."""
+    web = FakeWeb({_OSV + "PYSEC-2026-4404": OSV_LISTED})
+    inventory = _inventory(
+        python={"orjson": {"3.12.0", "3.14.0"}},
+        declared=_audit_ignores("PYSEC-2026-4404", audited={"orjson": {"3.14.0"}}),
+    )
+
+    findings, _ = watch.declared_findings(inventory, [], [], web, None)
+
+    assert _keys(findings) == [
+        ("advisory", "pip:orjson@3.12.0", "PYSEC-2026-4404"),
+        (watch.UNUSED, watch._AUDIT_IGNORED, "PYSEC-2026-4404"),
+    ]
+
+
+def test_a_pip_audit_ignore_is_dated_only_by_an_acceptance_the_audited_lockfiles_hold() -> None:
+    """The offline half: an ``--ignore-vuln`` is added with its dated acceptance, or refused."""
+    declared = _audit_ignores("PYSEC-2026-4404", audited={"orjson": {"3.12.0"}})
+    undated = [
+        f"{watch._AUDIT_IGNORED} PYSEC-2026-4404: "
+        "no dated acceptance names a version the audited lockfiles hold"
+    ]
+    written_for_nothing = [
+        _acceptance("advisory", "pip:orjson@3.11.0", "PYSEC-2026-4404"),  # a version it left
+        _acceptance("advisory", "npm:orjson@3.12.0", "PYSEC-2026-4404"),  # not pip's
+        _acceptance("peer-rule", "pip:orjson@3.12.0", "PYSEC-2026-4404"),  # not an advisory
+    ]
+
+    assert watch.undated(declared, []) == undated
+    assert watch.undated(declared, written_for_nothing) == undated
+    assert (
+        watch.undated(declared, [_acceptance("advisory", "pip:ORJSON@3.12.0", "PYSEC-2026-4404")])
+        == []
+    )
+
+
+def test_an_unread_osv_record_is_named_never_taken_for_a_mute_of_nothing() -> None:
+    web = FakeWeb({_OSV + "PYSEC-2026-4404": watch.Answer(503, b"", {})})
+    inventory = _inventory(
+        declared=_audit_ignores("PYSEC-2026-4404", audited={"orjson": {"3.12.0"}})
+    )
+
+    findings, cover = watch.declared_findings(inventory, [], [], web, None)
+
+    assert findings == []
+    assert (cover.total, cover.read) == (1, 0)
+    assert cover.unread == ["PYSEC-2026-4404: LookupError: HTTP 503"]
+
+
 def test_what_the_repository_mutes_is_read_at_the_global_database() -> None:
     unknown = "GHSA-0000-0000-0000"
     web = FakeWeb(

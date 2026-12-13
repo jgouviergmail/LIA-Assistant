@@ -166,6 +166,20 @@ export function withoutRow(panel: MailAnalysisPanel, rowId: string): MailAnalysi
   };
 }
 
+/**
+ * The panel once a mail was filed: into a folder it left the inbox, its row leaves; under a
+ * label it stays, its proposal settled (the server's own reading says the same).
+ */
+export function filed(panel: MailAnalysisPanel, rowId: string): MailAnalysisPanel {
+  const row = panel.rows.find(item => item.id === rowId);
+  if (!row?.label) return panel;
+  if (row.label.kind === 'folder') return withoutRow(panel, rowId);
+  return {
+    ...panel,
+    rows: panel.rows.map(item => (item.id === rowId ? { ...item, label: null } : item)),
+  };
+}
+
 /** The panel once a failed row was asked again: it is being analysed. */
 export function retried(panel: MailAnalysisPanel, rowId: string): MailAnalysisPanel {
   const row = panel.rows.find(item => item.id === rowId);

@@ -42,6 +42,7 @@ from .briefing import BriefingSettings
 from .browser import BrowserSettings
 from .calculation import CalculationSettings
 from .channels import ChannelsSettings
+from .composio import ComposioSettings
 from .connectors import ConnectorsSettings
 from .conversations import ConversationsSettings
 from .database import DatabaseSettings
@@ -52,6 +53,7 @@ from .diagnostics import DiagnosticsSettings
 from .document_generation import DocumentGenerationSettings
 from .document_ocr import DocumentOcrSettings
 from .email_share import EmailShareSettings
+from .external_access import ExternalAccessSettings
 from .focus import FocusSettings
 from .habits import HabitsSettings
 from .health_metrics import HealthMetricsSettings
@@ -157,6 +159,7 @@ class Settings(
     DiagnosticsSettings,
     HealthMetricsSettings,
     IngestionSettings,
+    ExternalAccessSettings,
     AutomationSettings,
     HabitsSettings,
     OpenLoopsSettings,
@@ -176,6 +179,7 @@ class Settings(
     SkillLibrarySettings,
     WeatherAlertsSettings,
     WorkbenchSettings,
+    ComposioSettings,
     MailAnalysisSettings,
     NewsSettings,
     MediaSettings,
@@ -232,6 +236,7 @@ class Settings(
         24e. RadioSettings (the personal radio: newsroom and antennas, ADR-324)
         24f. SkillLibrarySettings (skills installed from a portal, ADR-327)
         24g. WorkbenchSettings (the « Tools » section, the person's own door, ADR-369)
+        24g'. ComposioSettings (the managed platform of personal MCP servers, ADR-413)
         24h. MailAnalysisSettings (the inbox analysis of « Tools › Mail »)
         25. BaseSettings (Pydantic base class)
 
@@ -556,6 +561,7 @@ __all__ = [
     "VoiceSettings",
     "LiveSettings",
     "AvatarSettings",
+    "ComposioSettings",
     "NotificationSettings",
     "MCPSettings",
     "ChannelsSettings",

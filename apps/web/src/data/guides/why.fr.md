@@ -4,7 +4,7 @@
 
 **Version** : 7.0
 **Date** : 2026-11-14
-**Application** : LIA v6.2.1
+**Application** : LIA v7.0.0
 **Licence** : AGPL-3.0 (Open Source)
 
 ---
@@ -139,7 +139,7 @@ L'exploitant peut confier quelques décisions précises à un moteur dédié, co
 
 LIA travaille avec OpenAI, Anthropic, Google, DeepSeek, Perplexity, Qwen et, pour les modèles locaux, Ollama. Tu les mélanges rôle par rôle, et si l'un change ses prix ou se dégrade, tu bascules aussitôt ([les modèles](/how#llm)).
 
-Elle parle des standards ouverts et publics (MCP, iCalendar, CalDAV, CardDAV, IMAP, vCard) plutôt qu'un protocole maison, et son architecture est faite pour accueillir d'autres connecteurs, canaux et fournisseurs. Par **MCP**, tu branches des outils externes sans écrire de code. Un plugin au format Agent Plugins s'installe et se désinstalle proprement. Les **skills** au format agentskills.io ajoutent des savoir-faire écrits en langage naturel ; un générateur t'aide à en créer, une skill s'installe depuis une adresse https ou la bibliothèque skills.sh et peut afficher une petite application dans le chat ou te rendre des fichiers. Une skill venue d'ailleurs travaille à part, sans toucher à tes connecteurs, et ce que tu construis dans cet écosystème te suit. Une connexion de confiance peut te transmettre une skill ou un plugin : tu en reçois une copie désactivée, sans ses identifiants, et l'activer t'engage comme si tu l'avais créée.
+Elle parle des standards ouverts et publics (MCP, iCalendar, CalDAV, CardDAV, IMAP, vCard) plutôt qu'un protocole maison, et son architecture est faite pour accueillir d'autres connecteurs, canaux et fournisseurs. Par **MCP** et Composio, tu branches des outils externes sans code. Un plugin au format Agent Plugins s'installe et se désinstalle proprement. Les **skills** au format agentskills.io ajoutent des savoir-faire écrits en langage naturel ; un générateur t'aide à en créer, une skill s'installe depuis une adresse https ou la bibliothèque skills.sh et peut afficher une petite application dans le chat ou te rendre des fichiers. Une skill venue d'ailleurs travaille à part, sans toucher à tes connecteurs, et ce que tu construis dans cet écosystème te suit. Une connexion de confiance peut te transmettre une skill ou un plugin : tu en reçois une copie désactivée, sans ses identifiants, et l'activer t'engage comme si tu l'avais créée.
 
 Tes comptes se connectent par OAuth 2.1 sans que LIA connaisse leur mot de passe, et une clé d'accès te connecte sans mot de passe du tout. Chaque version publie l'inventaire exact de ce qu'elle contient et s'installe sur des machines vierges avant d'être publiée ([sécurité](/faq#faq-privacy)). Chaque décision d'architecture est écrite et rangée sur [les cartes](/maps). Le code est sous AGPL-3.0 : tu peux l'auditer, le modifier, et il doit rester ouvert.
 

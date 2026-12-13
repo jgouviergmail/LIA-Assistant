@@ -31,7 +31,7 @@ Created: 2025-11-27
 
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Final
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -74,7 +74,7 @@ class DraftType(str, Enum):
     REMINDER_DELETE = "reminder_delete"  # Reminder delete draft (cancel_reminder)
     PHONE_CALL = "phone_call"  # Outbound agentic phone-call draft (place_phone_call)
     SCHEDULED_ACTION = "scheduled_action"  # Recurring automation draft (ADR-140)
-    DEVOPS_TASK = "devops_task"  # Remote server task via Claude CLI (FN-1)
+    DEVOPS_TASK = "devops_task"  # Exact commands on a host, through Claude CLI (ADR-408)
     PEER_MESSAGE = "peer_message"  # Relayed message to a connected user (peers, A3)
     VACATION_RESPONDER = "vacation_responder"  # Gmail auto-reply settings (lot I)
     EMAIL_FILTER = "email_filter"  # Gmail filter creation (lot I)
@@ -87,7 +87,26 @@ class DraftType(str, Enum):
     TICKET_DELETE = "ticket_delete"  # Workboard ticket delete draft (ADR-276)
     APPLICATION_ACTION = "application_action"  # Confirmed application command
     MAILBOX_DRAFT_SEND = "mailbox_draft_send"  # A draft of the person's mailbox, sent (ADR-344)
+    BROWSER_COMMITMENT = "browser_commitment"  # A form the browser sends once confirmed (ADR-059)
+    BROWSER_TAKEOVER = "browser_takeover"  # A page handed to the person, then given back (ADR-403)
+    BROWSER_SIGN_IN = "browser_sign_in"  # LIA signs in with a login the person kept (ADR-419)
     SMS = "sms"  # An SMS handed to the person's iPhone (send_sms / reply_sms, spec 2026-11-18)
+
+
+#: Drafts whose answer performs no act of LIA's: the person does something THEMSELF — they
+#: take a browser page and give it back — and their answer says they are done. Nothing is
+#: claimed for them in the effect register (it holds LIA's acts, ADR-263), no executor of
+#: theirs passes the effect gate, and what is told of them says who acted (ADR-403).
+PERSONS_OWN_ACTS: Final[frozenset[DraftType]] = frozenset({DraftType.BROWSER_TAKEOVER})
+
+
+def is_persons_own_act(draft_type: object) -> bool:
+    """Whether a draft of this type is something the person does themself.
+
+    Args:
+        draft_type: A draft type or its value, as a record names it (anything else is not).
+    """
+    return any(draft_type in (kind, kind.value) for kind in PERSONS_OWN_ACTS)
 
 
 class DraftStatus(str, Enum):

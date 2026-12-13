@@ -5,11 +5,30 @@ Covers the Phase 3 last-known location cascade:
   heartbeat weather notification.
 - Counter: PUT /me/last-location outcomes (accepted / throttled / forbidden).
 - Counter: reverse-geocoding cache/API outcomes.
+
+And what became of each decision: one counter whose outcomes are every way out
+of ``HeartbeatProactiveTask.select_target``.
 """
 
 from __future__ import annotations
 
 from prometheus_client import Counter
+
+heartbeat_decisions_total = Counter(
+    "heartbeat_decisions_total",
+    "Heartbeat decisions, by what woke them and what became of them. Every way "
+    "out of a decision is one outcome, so the share that notified is a ratio of "
+    "this one series — and a prompt or a slot's model that turns LIA silent shows "
+    "as a ground that grows (the share went from 25 % to 6 % in two months on one "
+    "instance with nothing to say why, 2026-12-08).",
+    ["trigger", "outcome"],
+    # trigger: tick | push | moment (heartbeat.models.HeartbeatTrigger)
+    # outcome: heartbeat.schemas.HeartbeatOutcome — notify, the four grounds the
+    #          model names (nothing_notable | low_value | already_covered |
+    #          bad_timing), unspecified, and what the code decides
+    #          (low_priority_withheld | source_withdrawn | no_context | inactive |
+    #          failed)
+)
 
 heartbeat_weather_location_source_total = Counter(
     "heartbeat_weather_location_source_total",

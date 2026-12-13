@@ -466,11 +466,13 @@ async def test_the_learning_card_reads_in_every_language(
         )
     )
 
-    assert labels["application_writing_style_learn_note"] in first
-    assert labels["application_writing_style_nothing_learned"] in first
+    # How many sent e-mails it reads, that only the voice is learned, that it is paid for;
+    # and, the second time, which learning it replaces (read through the reader's formatter).
+    assert labels["card.note.style_not_facts"] in first
+    assert labels["card.note.counts_in_usage"] in first
     assert str(settings.writing_style_sent_mails) in first
-    assert labels["application_writing_style_replaces"] in again
-    assert LEARNED_AT.isoformat() in again and "12" in again
+    assert labels["card.label.replaces_style_of"] not in first
+    assert labels["card.label.replaces_style_of"] in again and LEARNED_AT.isoformat() in again
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -482,9 +484,8 @@ async def test_the_forgetting_card_reads_in_every_language(
 
     preview = str(render_application_preview(card.model_dump(mode="json"), labels, str))
 
-    assert labels["application_writing_style_forget_note"] in preview
-    assert labels["application_writing_style_learned_on"] in preview
-    assert LEARNED_AT.isoformat() in preview
+    assert labels["card.label.learned_on"] in preview
+    assert LEARNED_AT.isoformat() in preview and "12" in preview
 
 
 async def test_an_edited_card_is_asked_again_for_the_account_only(

@@ -20,13 +20,14 @@ pytestmark = pytest.mark.unit
 
 _SRC = Path(__file__).resolve().parents[3] / "src"
 
-#: Every single call of a turn that renders a marker-bearing prompt as ONE string.
-#: (The HITL classifier is not one: it already sends its whole prompt as a system
-#: message, where the shapers find the marker.)
+#: Every single call of a turn that renders a marker-bearing prompt as ONE string. The
+#: HITL classifier sent its whole prompt as a system message: a provider requiring a user
+#: message refused it (HTTP 400, every typed answer to a question failed, 2026-12-06).
 SINGLE_CALL_SITES: tuple[str, ...] = (
     "domains/agents/emails/reply_drafting.py",
     "domains/agents/image_generation/prompt_enhancement.py",
     "domains/agents/nodes/initiative_node.py",
+    "domains/agents/services/hitl_classifier.py",
     "domains/agents/services/memory_extractor.py",
     "domains/agents/services/query_analyzer_service.py",
     "domains/interests/services/extraction_service.py",

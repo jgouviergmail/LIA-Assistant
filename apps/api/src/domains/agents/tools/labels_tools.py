@@ -52,6 +52,7 @@ from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.models import ConnectorType
+from src.domains.shared.inbox_moves import labelled_with, note_inbox_moves, relabelled
 
 logger = structlog.get_logger(__name__)
 
@@ -264,6 +265,8 @@ class CreateLabelTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
 
         # Create the label
         created_label = await client.create_label(name)
+        # The inbox analysis forgets the listing of the person's labels it keeps (2026-12-12).
+        await note_inbox_moves(relabelled(user_id, client))
 
         logger.info(
             "label_created",
@@ -384,6 +387,8 @@ class UpdateLabelTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
 
         # Update the label
         updated_label = await client.update_label(label_id, new_name)
+        # The inbox analysis forgets the listing of the person's labels it keeps (2026-12-12).
+        await note_inbox_moves(relabelled(user_id, client))
 
         logger.info(
             "label_updated",
@@ -649,6 +654,7 @@ class ApplyLabelsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             elif auto_create:
                 # Create the label
                 new_label = await client.create_label(label_name)
+                await note_inbox_moves(relabelled(user_id, client))
                 resolved_label_ids.append(new_label["id"])
                 logger.info("label_auto_created", user_id=str(user_id), label_id=new_label["id"])
             else:
@@ -668,6 +674,8 @@ class ApplyLabelsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
                 message_ids,
                 add_label_ids=resolved_label_ids,
             )
+        # Filed: the inbox analysis' proposal of a label for these mails is settled.
+        await note_inbox_moves(labelled_with(user_id, client, message_ids))
 
         logger.info(
             "labels_applied",

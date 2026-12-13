@@ -2,7 +2,8 @@
 
 **Status**: Accepted, 2026-11-13.
 **Amended**: 2026-11-13 — the four background extractions read the person's time (see the
-amendment at the end).
+amendment at the end); 2026-12-11 — the person's message also carries the message of LIA's
+it answers (second amendment).
 **Date**: 2026-11-13
 
 **Relates to**:
@@ -135,3 +136,58 @@ model: « d'ici mardi 18 h », said in Paris on Friday 13 November, was stored a
 November 18:00 in Paris (17:00 UTC). Not measured as a rate: the change removes a contradiction
 between two clocks rather than tuning an instruction, and the stamps are the ones the lot 17
 measurement adopted.
+
+## Amendment 2026-12-11 — the person's message carries the message it answers
+
+The owner asked to answer any of LIA's messages in context: the chat's **Reply**, on every
+archived answer, where a proactive opening's own button used to paste « À propos de ton
+message « … » : » and the whole message into the composer, so the quote stayed in the
+person's archived words.
+
+1. **The browser names a message; the server reads it.** A send carries
+   `context.reply_to = {version: 1, message_id}` (`ReplyToRequest`, strict). Before the
+   request is archived, `turn_reply` reads that row — one visible answer of LIA's, in the
+   discussion the request is written in, of the account sending it — or refuses the send
+   (`ReplyUnavailable`, said in six languages). A request answering a question LIA asked
+   quotes nothing.
+2. **The funnel writes it after the words.** `person_message(text, reply)` appends one
+   technical-English frame from `prompts/v1/person_message_lines.txt`:
+   `[In reply to LIA's message of Fri 11 Dec 2026, 09:02: «…»]`, the instant in the person's
+   zone in a stamp's words (`message_view.written_label`). After, never before: the person's
+   message vector embeds only its first `USER_MESSAGE_EMBEDDING_TRUNCATION_LENGTH`
+   characters, and a quote placed first would push their own words out of every lookup.
+   Every reader of the turn reads `.content`, so the router, the analyzer, the planner,
+   ReAct, the response and the post-turn extractions read the frame with no change of their
+   own; its bytes never change, so a cache reading the turn back holds (ADR-309).
+3. **What a model reads of it is what a model read of it.** The row's archived model view when
+   it has one, else LIA's words as the exchange history takes them (`words_of`), whole up to
+   `CHAT_REPLY_QUOTE_MAX_TOKENS` and its beginning past it, the cut said in the frame. The
+   default, 2 000 tokens, was measured on the development archive's 3 412 visible answers:
+   p99 367 tokens, p99.9 714, two above 2 000. The words of an answer holding what LIA
+   drew — an HTML document, or Markdown carrying its cards or an app
+   (`markup_detection.carries_lia_markup`, the test the model's history of an answer reads
+   too) — may show what a tool fetched. They are quoted as words, what was drawn converted
+   as a document is (`html_to_markdown`, the prose before it kept as written): markup would
+   spend the bound on tags and is markup a model may write back as a card no renderer drew.
+   And they are wrapped as external content (`wrap_external_content`): quoted into the
+   person's own turn they stay data, as the model's view of a card marks them
+   (`display/model_history.py`), never the person's instruction (fails closed). Measured on
+   the development archive, 2026-12-12: 37 documents, 3 Markdown answers carrying an app's
+   placeholder, 6 carrying a line break alone (LIA's words, not wrapped).
+4. **The person's words stay theirs.** The archived row keeps what they typed; its metadata
+   names what it answers (`reply_to`: id, instant, display excerpt), stamped by
+   `with_reply_stamp`. Nothing of the quote reaches the exchange history or a search over what
+   the person wrote.
+5. **One context at a time, under the composition's lock.** The composer holds a card
+   composition or a reply, never both, offered when a card composition could be — not while
+   LIA works, nor while a question waits — so a reply is never queued as a waiting message
+   (ADR-384).
+
+Not changed: a proactive discussion still binds its reply by time (ADR-358), and the
+heartbeat still reads the row a new message follows by position (ADR-375 amendment
+2026-12-08).
+
+- `apps/api/src/core/reply_context.py`
+- `apps/api/src/domains/agents/services/reply_context_service.py`
+- `apps/api/src/domains/agents/services/orchestration/person_message.py`
+- `apps/web/src/lib/reply-context.ts`, `apps/web/src/components/chat/reply-thread.tsx`

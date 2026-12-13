@@ -23,6 +23,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import BaseAPIException, ResourceNotFoundError
@@ -104,7 +105,7 @@ def _service(*, peers_enabled: bool = True, connected: bool = True) -> Workboard
     Returns:
         The service under test.
     """
-    service = WorkboardService(db=AsyncMock())
+    service = WorkboardService(db=AsyncMock(spec=AsyncSession))
     service.repo = AsyncMock()
 
     async def get_row(

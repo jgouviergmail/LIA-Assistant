@@ -159,7 +159,7 @@ async def _proactive(user_id: UUID) -> int:
 
 async def _interests(user_id: UUID) -> int:
     async with get_db_context() as db:
-        from src.domains.interests.repository import InterestNotificationRepository
+        from src.domains.interests.notification_repository import InterestNotificationRepository
 
         return await InterestNotificationRepository(db).count_history_for_user(user_id)
 

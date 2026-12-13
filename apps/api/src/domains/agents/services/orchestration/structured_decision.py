@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Final
 
-from src.core.field_names import FIELD_DECISION, FIELD_DRAFT_ID
+from src.core.field_names import FIELD_DECISION, FIELD_DRAFT_ID, FIELD_STANDING_GRANT
 from src.domains.agents.constants import ACTION_TYPE_DRAFT_CRITIQUE
 from src.domains.agents.context.choice_answer import (
     CHOICE_CANCEL,
@@ -41,6 +41,9 @@ _STRUCTURED_ACTION_ALIASES: dict[str, str] = {
     # the run. Canonised so every reader sees a confirmation; the narrowing
     # travels as its own field (_ACTION_FIELDS).
     "confirm_without_data": "confirm",
+    # ADR-418: the draft card's « Confirm and stop asking » — a confirmation that also
+    # grants its act toward its targets. Only this click carries the grant, never words.
+    "confirm_always": "confirm",
     "cancel": "cancel",
     "reject": "cancel",
     # The Telegram FOR_EACH keyboard's pair (hitl_keyboard._HITL_TYPE_BUTTONS):
@@ -50,7 +53,10 @@ _STRUCTURED_ACTION_ALIASES: dict[str, str] = {
 }
 
 #: Wire actions that carry a decision FIELD beside the canonical action.
-_ACTION_FIELDS: dict[str, dict[str, Any]] = {"confirm_without_data": {"share_turn_data": False}}
+_ACTION_FIELDS: dict[str, dict[str, Any]] = {
+    "confirm_without_data": {"share_turn_data": False},
+    "confirm_always": {FIELD_STANDING_GRANT: True},
+}
 
 _DECLINED_BY_BUTTON: Final = "User declined via approval button"
 

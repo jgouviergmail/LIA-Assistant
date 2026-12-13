@@ -7,8 +7,8 @@ What must hold:
   put someone else's card (and someone else's addresses) under this name;
 - the card carries EVERYTHING the address book holds about the person — a card
   showing two fields out of ten is a card the reader stops trusting — but the
-  photo, which has a door of its own (owner request 2026-12-05) under the same
-  verified match;
+  photo, which travels by the face's door (owner requests 2026-12-05 and
+  2026-12-11) under the same verified match and the same search;
 - a date the address book stores without a year keeps that year missing;
 - an absent connector and an empty address book are different answers.
 """
@@ -380,53 +380,99 @@ def _photo_client(person: dict, photo: object | None):
     return patch("src.domains.relations.providers.contacts.open_category_client", _open), client
 
 
-class TestPhoto:
-    """The photo has a door of its own (owner request 2026-12-05): the card's verified match,
-    then the photo its provider holds — never someone else's face, never a guess."""
+class TestFace:
+    """A relationship's face (owner requests 2026-12-05 and 2026-12-11): the card's verified
+    match, then its job line and the photo its provider holds — never someone else's face,
+    never a guess, and never a search of its own."""
 
-    async def test_reads_the_photo_of_the_verified_contact(self) -> None:
-        from src.domains.relations.providers.contacts import fetch_contact_photo
+    async def test_reads_the_job_line_and_the_photo_of_the_verified_contact(self) -> None:
+        from src.domains.relations.providers.contacts import fetch_contact_face
 
         photo = SimpleNamespace(data=b"\x89PNG\r\n\x1a\n-image", mime_type="image/png")
-        person = {"resourceName": "people/c1", "names": [{"displayName": "Gérard Dupont"}]}
+        person = {
+            "resourceName": "people/c1",
+            "names": [{"displayName": "Gérard Dupont"}],
+            "organizations": [{"name": "Acme", "title": "Directeur commercial"}],
+        }
         patcher, client = _photo_client(person, photo)
         with patcher:
-            found = await fetch_contact_photo(
+            face = await fetch_contact_face(
                 USER_ID, target_key="gerard dupont", search_name="Gérard"
             )
         client.get_contact_photo.assert_awaited_once_with("people/c1")
-        assert found is not None
-        assert (found.data, found.mime_type) == (photo.data, "image/png")
+        assert face is not None
+        assert (face.organization, face.occupation) == ("Acme", "Directeur commercial")
+        assert face.photo is not None
+        assert (face.photo.data, face.photo.mime_type) == (photo.data, "image/png")
 
-    async def test_a_fuzzy_provider_match_shows_no_face(self) -> None:
-        from src.domains.relations.providers.contacts import fetch_contact_photo
+    async def test_googles_own_occupation_is_the_job_line_too(self) -> None:
+        from src.domains.relations.providers.contacts import fetch_contact_face
 
-        person = {"resourceName": "people/c2", "names": [{"displayName": "Gérard Dupontel"}]}
-        patcher, client = _photo_client(person, SimpleNamespace(data=b"x", mime_type="image/png"))
+        person = {
+            "resourceName": "people/c4",
+            "names": [{"displayName": "Gérard Dupont"}],
+            "occupations": [{"value": "Architecte"}],
+        }
+        patcher, _client = _photo_client(person, None)
         with patcher:
-            found = await fetch_contact_photo(
+            face = await fetch_contact_face(
                 USER_ID, target_key="gerard dupont", search_name="Gérard"
             )
-        assert found is None
+        assert face is not None
+        assert (face.organization, face.occupation, face.photo) == (None, "Architecte", None)
+
+    async def test_a_fuzzy_provider_match_shows_no_face(self) -> None:
+        from src.domains.relations.providers.contacts import fetch_contact_face
+
+        person = {
+            "resourceName": "people/c2",
+            "names": [{"displayName": "Gérard Dupontel"}],
+            "organizations": [{"name": "Not him"}],
+        }
+        patcher, client = _photo_client(person, SimpleNamespace(data=b"x", mime_type="image/png"))
+        with patcher:
+            face = await fetch_contact_face(
+                USER_ID, target_key="gerard dupont", search_name="Gérard"
+            )
+        assert face is None
         client.get_contact_photo.assert_not_awaited()
 
     @pytest.mark.parametrize("resource", ["people/c3", ""])
-    async def test_a_record_without_photo_or_without_identity_has_none(self, resource: str) -> None:
-        from src.domains.relations.providers.contacts import fetch_contact_photo
+    async def test_a_record_without_photo_keeps_its_job_line(self, resource: str) -> None:
+        from src.domains.relations.providers.contacts import fetch_contact_face
 
-        person = {"resourceName": resource, "names": [{"displayName": "Gérard Dupont"}]}
+        person = {
+            "resourceName": resource,
+            "names": [{"displayName": "Gérard Dupont"}],
+            "organizations": [{"name": "Acme"}],
+        }
         patcher, client = _photo_client(person, None)
         with patcher:
-            found = await fetch_contact_photo(
+            face = await fetch_contact_face(
                 USER_ID, target_key="gerard dupont", search_name="Gérard"
             )
-        assert found is None
+        assert face is not None
+        assert (face.organization, face.occupation, face.photo) == ("Acme", None, None)
+        # Without the record's own name, its provider cannot be asked for a photo.
         assert client.get_contact_photo.await_count == (1 if resource else 0)
 
     async def test_an_empty_name_asks_nothing(self) -> None:
-        from src.domains.relations.providers.contacts import fetch_contact_photo
+        from src.domains.relations.providers.contacts import fetch_contact_face
 
         patcher, client = _photo_client({}, None)
         with patcher:
-            assert await fetch_contact_photo(USER_ID, target_key="", search_name="") is None
+            assert await fetch_contact_face(USER_ID, target_key="", search_name="") is None
         client.search_contacts.assert_not_awaited()
+
+    async def test_the_face_reads_the_cards_own_search(self) -> None:
+        """One search for the card and the face: the provider's cache answers the second."""
+        from src.domains.relations.providers.contacts import fetch_contact_face
+
+        person = {"resourceName": "people/c5", "names": [{"displayName": "Gérard Dupont"}]}
+        face_patcher, face_client = _photo_client(person, None)
+        with face_patcher:
+            await fetch_contact_face(USER_ID, target_key="gerard dupont", search_name="Gérard")
+        card_patcher, card_client = _patched([{"person": person}])
+        with card_patcher:
+            await fetch_contact_card(USER_ID, target_key="gerard dupont", search_name="Gérard")
+        assert face_client.search_contacts.await_args == card_client.search_contacts.await_args

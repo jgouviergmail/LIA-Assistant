@@ -411,6 +411,93 @@ natural-output cases and scope-preserving paraphrases, alongside the SQL and
 revision invariants. See the [technical reference](../technical/JOURNALS.md)
 for the current runtime contract and attribution.
 
+## Amendment 2026-12-10 — what the person said again is evidence
+
+Owner guideline of 2026-12-10: the journal climbs from observation to hypothesis, to
+conclusion, to conviction (L0 to L3). The climb rested on ONE source of evidence: the
+extraction's deferred self-evaluation, which needs a rule injected at the previous turn
+and a reaction at this one. Counted in production on 2026-12-10: 6 recorded events in two
+months, 11 rules eligible for « high » and none high, so no L2 synthesis could find its
+two mature supports. The consolidation itself had no source: « maintenance cannot invent
+a reaction event ».
+
+Since the same day the consolidation reads the last days of the exchange history as one
+block ([ADR-416](ADR-416-What-Was-Said-Is-Kept-Beyond-Its-Discussion.md) amendment (b)),
+and the person's lines are where a rule shows again — or fails.
+
+### Decision
+
+1. **A recurrence is a second source of evidence** (`journals/recurrence.py`). Each line
+   of the PERSON in the block carries a reference (`x1`, `x2`… in the order the block
+   shows them); LIA's lines carry none: LIA's words prove nothing of the person. An
+   `update` may cite references with `recurrence_outcome` `evidence` (the person said or
+   did again what the rule encodes) or `contradiction` (the opposite), at most
+   `JOURNAL_RECURRENCE_REFS_MAX` (published in the prompt; the tail is cut, a repeat
+   folded).
+2. **Code bounds what may be cited, never its sense.** A reference must name a line THIS
+   pass's block showed, of an exchange said after the rule was written — a rule is never
+   confirmed by the exchange it comes from; otherwise the action is dropped alone. A
+   recurrence never rides on new words, a new level or a new theme (a new proposition
+   starts without evidence). Whether the line truly restates the rule is the
+   consolidation's reading, as a reaction is the extraction's.
+3. **One event per exchange and rule version** (`exchange:<id>`, the existing
+   `journal_evidence_events` and `evidence.apply_update`): idempotent across passes,
+   certified like a reaction (only a whole-answer « like » is not), recorded BEFORE the
+   confidence the action asks for, which is clamped on it. Two distinct exchanges carry a
+   rule to « high »; one contradiction lowers it. No migration: the table already keys
+   evidence by an event identity.
+4. **A recorded recurrence is a change**: it counts as an applied action, bars the
+   portrait claims citing that rule in the same batch, and leaves the portrait pending
+   for the next pass.
+
+### Rejected
+
+- **Letting the consolidation raise a confidence directly.** It leaves no trace a later
+  pass can check or undo; an event per exchange does.
+- **Citing by quotation.** A reference costs a few characters per line and resolves
+  exactly; a quote must be matched, and a paraphrase would not be.
+- **Counting LIA's own lines.** What LIA said proves nothing of the person.
+- **A table of its own.** The evidence ledger already keys an outcome by rule revision and
+  event identity; a second ledger would be a second definition of « confirmed ».
+
+### Proofs
+
+- `apps/api/tests/unit/domains/journals/test_consolidation_output_strict.py` — the shape:
+  references and outcome together, on an update of an unchanged rule only, folded and cut
+  at the published cap, free text refused, the rest of the batch kept.
+- `apps/api/tests/integration/domains/journals/test_consolidation_lifecycle.py`
+  (`TestWhatThePersonSaidAgainIsEvidence`) — on PostgreSQL: two exchanges carry a rule to
+  high and are not counted again by a later pass; a contradiction lowers it; an exchange
+  said before the rule proves nothing; a line the block did not show drops the action
+  alone; with the history switched off nothing can be cited.
+- `apps/api/tests/integration/domains/journals/test_multi_conversation_sources.py` — the
+  person's lines carry references, LIA's none, a reference names only a line the block
+  shows.
+- Mutations of the rules, the parser, the admission, the application and the block, each
+  red as aimed.
+- Measured with the REAL consolidation (`apps/api/scripts/journals/measure_recurrence.py`,
+  proof account, INVENTED `recurrence_corpus.json`: 5 rules written three days before, 8
+  lines of the person of which 5 restate a rule and 1 goes against one, 7 answers of LIA,
+  4 earlier exchanges of the account in the period): 6 recurrences expected, 6 recorded,
+  none missed, none on a line that restates nothing; the contradicted rule fell to
+  « low »; the rule restated twice reached 2 events — the model did not ask for « high »
+  in the same pass, the next pass reads `ev=2` in the rule's header. One paid call,
+  0.026 €.
+
+### Measured in production, 2026-12-11: close directives are not duplicates
+
+A merge stays an operation over equivalent complete propositions (amendment
+2026-10-07): two directives a vector finds close are not therefore the same rule. Read
+in production, read only, with the owner's agreement: the 36 pairs of active L1
+directives of one same account at 0.85 of similarity or more (2 at 0.9 or more; 58 active
+directives over three accounts), judged by reading them, nothing copied out. **No pair restates one rule.** 6 overlap in part (one
+the specific case of the other, or a fact the other repeats); 30 are distinct rules on a
+shared subject — 34 of the 36 pairs belong to one account's single long project, whose
+directives the embedding brings together by their topic. Merging on similarity would have
+fused distinct constraints, an electrical-safety rule into its neighbour among them. No
+factorization was built; the 6 partial overlaps are left to the consolidation, which
+merges a rule that restates another and never a neighbour.
+
 ## References
 
 - [ADR-057: Personal Journals](ADR-057-Personal-Journals.md) — original design

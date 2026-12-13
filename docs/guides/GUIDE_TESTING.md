@@ -336,6 +336,21 @@ volontairement, le suivant exige l'état vierge). Règle générale : tout nouve
 état module-level ou attribut de classe consulté par les chemins de coût ou
 d'analyse doit être couvert par cette fixture.
 
+**Une fixture REND un registre de processus, elle ne le vide pas** (mesuré le
+2026-12-10) : `monkeypatch` se défait APRÈS les fixtures qui s'en servent.
+L'entrée qu'il remet dans un registre qu'une fixture vient de vider le laisse à
+une seule entrée, et un peuplement paresseux qui lit « non vide » comme « déjà
+fait » (`ensure_executors_registered`) ne repeuple alors plus rien de tout le
+processus. Effet mesuré : neuf rouges dans deux AUTRES fichiers, verts seuls,
+verts ou rouges sous xdist selon la répartition, et huit à coup sûr sans
+parallélisme. L'idiome sûr rend ce qui était, quel que soit l'ordre des
+démontages : `patch.dict(REGISTRE, clear=True)` ; pour les exécuteurs de
+brouillons, `tests/helpers/draft_executors.py` (`real_draft_executors`), dont
+`tests/unit/domains/agents/services/test_real_draft_executors.py` épingle le
+contrat. Après avoir touché un tel registre dans un test, rejouer son
+répertoire sans parallélisme (`-n 0`) : c'est l'ordre de la barrière de
+couverture.
+
 **PIÈGE `CREATE INDEX CONCURRENTLY` (deadlock gelant le run)** : les
 migrations des savers LangGraph contiennent des `CREATE INDEX CONCURRENTLY`,
 qui attendent la fin de **toutes** les transactions détenant un XID/snapshot

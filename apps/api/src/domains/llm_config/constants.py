@@ -1640,6 +1640,16 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         max_tokens=1,
         timeout_seconds=2.0,
     ),
+    "jev_memory_pin": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
     "meeting_template_selection": LLMAgentConfig(
         provider="typesafe",
         model="jev-1.14.0",
@@ -1679,6 +1689,7 @@ for _slot, _name in (
     ("jev_event_classification", "Appointment category (Jev)"),
     ("jev_execution_mode", "Automatic execution engine (Jev)"),
     ("jev_news_categories", "News categories and advertising (Jev)"),
+    ("jev_memory_pin", "Lasting or passing memory (Jev)"),
 ):
     LLM_TYPES_REGISTRY[_slot] = LLMTypeMetadata(
         llm_type=_slot,
@@ -1822,6 +1833,7 @@ LLM_CATEGORY_LAYOUT: dict[str, tuple[str, ...]] = {
         "jev_hitl_exclusion",
         "jev_hitl_rejection",
         "jev_memory_reference_presence",
+        "jev_memory_pin",
         "jev_observe_memory",
         "jev_observe_interests",
         "jev_observe_journal",

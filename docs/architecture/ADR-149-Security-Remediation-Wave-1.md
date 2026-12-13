@@ -76,6 +76,12 @@ Deux défauts de cette première implémentation, trouvés en contre-revue et co
 - **La carte de confirmation masquait `context`.** Ce champ est produit par le modèle et atterrit dans le `--append-system-prompt` du CLI distant : c'est précisément par lui qu'un contenu venu d'une source non fiable (email, page web, résultat MCP) oriente la session distante. Confirmer sans le voir n'est pas confirmer. Il est désormais affiché en entier, comme la tâche.
 - **Les droits n'étaient vérifiés qu'à la création du brouillon.** Un délai arbitraire sépare la création de la confirmation, et une décision HITL est rejouable : un superutilisateur révoqué aurait vu sa tâche s'exécuter. Le contrôle est refait à l'exécution — un privilège doit tenir au moment où le serveur est touché, pas au moment où la demande a été formulée.
 
+> **Amendement (2026-12-08) — révisé par l'[ADR-408](ADR-408-The-Claude-CLI-Works-On-The-Host-And-A-Run-Never-Loses-Its-Answer.md).**
+>
+> La confirmation inconditionnelle répondait à un fait : rien d'autre ne bornait ce qu'une tâche « d'inspection » pouvait faire. Ce fait a changé. Le CLI s'exécute désormais sur l'hôte, sous un kit que LIA livre et que root possède : ce qui ne fait que lire s'exécute par les règles de lecture du kit, tout le reste est refusé tant qu'un administrateur n'a pas approuvé le **texte exact** de la commande, et une liste dure n'est levée par aucune approbation.
+>
+> Décision du propriétaire (2026-12-08, Q1) : une inspection en lecture seule s'exécute **sans carte** (`claude_server_inspect_tool`, `mutation_policy="read"`). La confirmation demeure, et devient plus précise, pour tout ce qui agit : `claude_server_act_tool` produit le brouillon `DEVOPS_TASK`, dont la carte liste les commandes exactes, et l'exécution reprend la session du CLI avec ces seules lignes approuvées. `claude_server_task_tool` et la session SSH lancée depuis le conteneur de l'API n'existent plus. Les deux contre-mesures de cette section restent vraies : ce que le modèle écrit et qui atteint le CLI est montré sur la carte, et les droits d'administrateur sont vérifiés à l'exécution comme à la création.
+
 L'ajout du type de brouillon a fait franchir à `draft_executor.py` son plafond de taille (613 > 600 SLOC). Le plafond **n'a pas été relevé** : le peuplement du registre — la seule partie qui doit importer toute la surface des tools — a été extrait dans `draft_executor_registry.py`, avec `draft_executor_types.py` en module feuille pour ne pas fermer de cycle d'import.
 
 ### 5. Les sorties réseau sont validées à chaque saut, pas à la première URL
@@ -100,5 +106,5 @@ Le filtre PII s'appliquait aux champs structurés, mais **les logs d'accès uvic
 
 - Toute exécution de script de skill dépend désormais d'un démon Docker joignable. C'est un point de défaillance **assumé et explicite** : il échoue bruyamment, jamais en dégradant l'isolation.
 - Le premier lancement d'un script paie le démarrage d'un conteneur (~300 ms mesurés en dev, davantage sur Raspberry Pi). Le budget de grâce du timeout en tient compte.
-- Une tâche DevOps demande maintenant un aller-retour de confirmation. C'est le comportement voulu, y compris pour les tâches d'inspection.
+- Une tâche DevOps demande maintenant un aller-retour de confirmation. C'est le comportement voulu, y compris pour les tâches d'inspection. *(Révisé le 2026-12-08 par l'ADR-408 : une inspection en lecture seule ne demande plus ; voir l'amendement de la section 4.)*
 - Trois modules de plus dans `agents/services` (moteur / registre / feuille) : c'est le prix de ne pas relever un plafond de taille.

@@ -14,6 +14,7 @@ import {
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { publishApplicationResources } from '@/lib/application-resources';
+import { readAnswer } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 import type { ApplicationCommandStatus } from '@/types/application-commands';
 
@@ -111,13 +112,13 @@ export function ApplicationIngestionTokenCard({ status, checkResult, readError }
     inFlight.current = lifetime;
     setMode('busy');
     try {
-      const created = (sms ? smsResponse : response).parse(
-        await mutate(
-          sms
-            ? `/sms/commands/${encodeURIComponent(status.command_id)}/token`
-            : `/application-commands/${encodeURIComponent(status.command_id)}/health-token`,
-          {}
-        )
+      const endpoint = sms
+        ? `/sms/commands/${encodeURIComponent(status.command_id)}/token`
+        : `/application-commands/${encodeURIComponent(status.command_id)}/health-token`;
+      const created = readAnswer<z.infer<typeof response>>(
+        sms ? smsResponse : response,
+        await mutate(endpoint, {}),
+        { method: 'POST', endpoint }
       );
       if (!isCurrent()) return;
       setSecret(created.token);

@@ -24,6 +24,7 @@ from src.infrastructure.llm.message_view import (
     with_written_at,
     written_at,
     written_prefix,
+    written_stamp,
 )
 
 pytestmark = pytest.mark.unit
@@ -102,6 +103,12 @@ def test_a_text_reader_prepends_the_same_stamp_and_nothing_to_a_message_with_no_
     assert written_prefix(AIMessage("Noted."), TOKYO) == ""
     (read,) = with_written_at([_said("Words.", TUESDAY)], TOKYO)
     assert read.content == written_prefix(_said("Words.", TUESDAY), TOKYO) + "Words."
+
+
+def test_a_reader_of_stored_rows_writes_the_same_stamp_from_an_instant() -> None:
+    """A row read from the archive is no message: its instant takes the ONE shape too."""
+    assert written_stamp(TUESDAY, TOKYO) == written_prefix(_said("Words.", TUESDAY), TOKYO)
+    assert written_stamp(TUESDAY, TOKYO) == "[Tue 10 Nov 2026, 09:12] "
 
 
 def test_the_stamp_never_depends_on_the_process_locale_or_the_reading_moment() -> None:

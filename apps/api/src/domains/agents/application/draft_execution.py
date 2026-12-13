@@ -20,6 +20,11 @@ from src.domains.agents.application.bookmark_delete import execute_bookmark_dele
 from src.domains.agents.application.bookmark_keep import execute_bookmark_keep
 from src.domains.agents.application.command_repository import claim_command, close_command
 from src.domains.agents.application.command_service import CommandRejected, validate_execution
+from src.domains.agents.application.composio_actions import (
+    execute_composio_connect,
+    execute_composio_disconnect,
+    execute_composio_tools,
+)
 from src.domains.agents.application.discussion_commands import execute_discussion_action
 from src.domains.agents.application.document_delete import execute_document_deletion
 from src.domains.agents.application.document_move import execute_document_move
@@ -64,6 +69,9 @@ from src.domains.agents.application.memory_import import execute_memory_import
 from src.domains.agents.application.memory_pin import execute_memory_pin
 from src.domains.agents.application.memory_removal import execute_memory_removal
 from src.domains.agents.application.memory_update import execute_memory_update
+from src.domains.agents.application.notification_preferences import (
+    execute_notification_preferences,
+)
 from src.domains.agents.application.open_loop_actions import execute_open_loop_action
 from src.domains.agents.application.outcomes import ApplicationExecutionOutcome, ApplicationPhase
 from src.domains.agents.application.peer_block import execute_peer_block
@@ -212,6 +220,9 @@ async def _apply_approved_action(
             "personal_mcp.description.regenerate": execute_personal_mcp_description,
             "personal_mcp.connection.test": execute_personal_mcp_connection,
             "personal_mcp.oauth.disconnect": execute_personal_mcp_oauth_disconnect,
+            "composio.connect": execute_composio_connect,
+            "composio.disconnect": execute_composio_disconnect,
+            "composio.tools.update": execute_composio_tools,
             "skill_settings.delete": execute_skill_deletion,
             "skill_settings.restore_previous": execute_skill_restore,
             "memories.import": execute_memory_import,
@@ -299,6 +310,7 @@ async def _apply_approved_action(
             "reminder.delete": execute_reminder_removal,
             "reminder.create": execute_reminder_creation,
             "weather_alert_preferences.update": execute_weather_alert_preferences,
+            "notification_preferences.update": execute_notification_preferences,
             "weather_alert_rule.create": execute_weather_alert_rule_creation,
             "weather_alert_rule.update": execute_weather_alert_rule_update,
             "weather_alert_rule.delete": execute_weather_alert_rule_removal,

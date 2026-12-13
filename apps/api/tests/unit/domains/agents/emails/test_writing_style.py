@@ -44,9 +44,19 @@ from src.domains.agents.emails.writing_style import (
 from src.domains.connectors.active_client import ActiveClient, ClientUnavailable
 from src.domains.connectors.models import ConnectorType
 from src.domains.writing_style.repository import StoredStyle
+from src.infrastructure.owner_identity import owner_identity_block
 from src.infrastructure.utils.shared_flight import CLAIM_PREFIX, SharedFlightResult
+from tests.helpers.owner_identity import FICTIONAL_OWNER, install_owner_identity
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _nobody_known(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Who the person is is read from no database here (ADR-412)."""
+    install_owner_identity(monkeypatch, door)
+
+
 #: The door itself, taken at import: this folder's conftest stands a stub in for every
 #: OTHER test, which reads no style unless it says so.
 writing_style_for = door.writing_style_for
@@ -706,12 +716,15 @@ def test_each_writer_reads_its_block_only_when_a_profile_exists() -> None:
 
 
 def test_the_profile_request_reads_the_mails_as_data() -> None:
-    messages = door.profile_messages(["Salut Paul,\n\n++\nSeb", "Hello Léa"])
+    messages = door.profile_messages(["Salut Paul,\n\n++\nSeb", "Hello Léa"], FICTIONAL_OWNER)
 
     assert "Never say WHAT they wrote about" in str(messages[0].content)
     data = str(messages[-1].content)
     assert "Salut Paul" in data and "Hello Léa" in data and "\n\n---\n\n" in data
     assert "Salut Paul" not in str(messages[0].content)  # the static part holds no mail
+    # Whose sign-off is whose (ADR-412): told among the data, never in the static part.
+    assert owner_identity_block(FICTIONAL_OWNER) in data
+    assert "robin@example.test" not in str(messages[0].content)
 
 
 _CODE = "Q" * SMS_SEND_CODE_LENGTH

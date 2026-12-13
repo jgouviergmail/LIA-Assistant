@@ -16,7 +16,9 @@ function environmentContext(
     weather: weatherAt(environment, now),
     weatherFlags: weatherFlagsAt(environment, now),
     sky: skyAt(environment, now),
-    dayPhase: environment ? dayPhaseAt(now, environment.timezone) : NEUTRAL_CONTEXT.dayPhase,
+    dayPhase: environment
+      ? dayPhaseAt(now, environment.timezone, environment.sun)
+      : NEUTRAL_CONTEXT.dayPhase,
   };
 }
 

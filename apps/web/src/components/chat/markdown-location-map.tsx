@@ -14,11 +14,15 @@ import { ExternalLink, LocateFixed } from '@/lib/icons';
 import { AppConfigSeedContext } from '@/hooks/useAppConfig';
 import { usePaidMap } from '@/hooks/usePaidMap';
 import { AuthContext } from '@/lib/auth';
+import { useAnswerPart } from '@/hooks/useAnswerPart';
+import { CONVERSATION_MESSAGES } from '@/lib/answer-origins';
 import {
+  LOCATION_MAP_MAX_CHARS,
   locationMapPresentation,
-  parseLocationMap,
+  locationMapSchema,
   type LocationMapData,
 } from '@/lib/location-map-data';
+import { jsonText } from '@/lib/server-answer';
 import { placeMapOffer } from '@/lib/place-map-offer';
 import { MapReportFailure } from './markdown-route-map';
 import { hasSearchMatch } from './markdown-search-matches';
@@ -34,7 +38,11 @@ export function MarkdownLocationMap({
   'data-location-map': wire,
   ...props
 }: Props) {
-  const data = useMemo(() => parseLocationMap(wire), [wire]);
+  const data = useAnswerPart(
+    locationMapSchema,
+    useMemo(() => jsonText(wire, LOCATION_MAP_MAX_CHARS), [wire]),
+    { ...CONVERSATION_MESSAGES, part: 'location_map' }
+  );
   const owner = useContext(AuthContext)?.user?.id ?? null;
   return (
     <div {...props}>

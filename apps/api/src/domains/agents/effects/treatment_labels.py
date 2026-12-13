@@ -87,7 +87,8 @@ _VERB_SEGMENTS: Final[frozenset[str]] = frozenset(
 _TOOL_DOMAIN_OVERRIDES: Final[dict[str, str]] = {
     "get_calls_tool": "telephony",
     "local_query_engine_tool": "query",
-    "claude_server_task_tool": "devops",
+    "claude_server_inspect_tool": "devops",
+    "claude_server_act_tool": "devops",
     "delegate_to_sub_agent_tool": "sub_agent",
     "resolve_reference": "context",
     "activate_skill": "skill",

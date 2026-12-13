@@ -1,30 +1,26 @@
 """Location parameter shared by weather and environment catalogue contracts."""
 
 from src.domains.agents.registry.catalogue import ParameterSchema
-from src.domains.agents.registry.value_contracts import SemanticFieldRole
+from src.domains.agents.registry.consumer_roles import CHAIN_A_PLACE, PLACE_OR_OWN_POSITION
+
+# ONE text for the planner's catalogue AND the tools' schemas (the ReAct loop binds
+# the schema): the meaning the guard enforces is published to both producers (ADR-184).
+LOCATION_DESCRIPTION = (
+    "A city, a postal address or a venue with its city (e.g. 'Paris, FR', "
+    "'10 rue de Rivoli, Paris'). Leave EMPTY for the user's own position (browser "
+    "GPS, else their fresh last-known position, else home address) - NEVER ask the "
+    f"user for it. {CHAIN_A_PLACE}"
+)
 
 _LOC_PARAM = ParameterSchema(
     name="location",
     type="string",
     required=False,  # Optional: auto-detected (browser > last-known > home, ADR-219)
-    description=(
-        "City name (e.g. 'Paris, FR', 'London, UK'). "
-        "Leave EMPTY to use the user's position (browser GPS, else their "
-        "fresh last-known position, else home address). "
-        "NEVER ask user for location - use auto-detection if not specified. "
-        "For weather at a CALENDAR EVENT, use the event's location field."
-    ),
+    description=LOCATION_DESCRIPTION,
     semantic_type="locality",
-    semantic_role=SemanticFieldRole(
-        role="location",
-        accepted_types=("physical_address",),
-        entity_types=("Place", "Contact", "CalendarEvent"),
-        predicates=("address", "locality", "location"),
-        entity_predicates=(
-            ("Place", "address"),
-            ("Place", "locality"),
-            ("Contact", "address"),
-            ("CalendarEvent", "location"),
-        ),
-    ),
+    # The role every place consumer declares (``registry/consumer_roles``): a chained
+    # value is a place of the entity read, which the tool geocodes or says it cannot.
+    # An empty value means the person's own position (the implicit cascade), so a
+    # chained field left empty is refused unless its card IS that position.
+    semantic_role=PLACE_OR_OWN_POSITION,
 )

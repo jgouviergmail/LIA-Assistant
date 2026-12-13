@@ -401,3 +401,12 @@ its linear time on hostile input, the repairs, the composition through the real 
 response node's preparation, the loop's exit through the real reducer, the recovery pass, the draft
 hand-off, the count at the turn start alone, the prompt naming the tag the code removes) and
 `test_router_state_isolation.py::TestRouterRepairsAnEarlierLoopsReasoning`.
+
+## Amendment 2026-12-12: a pass the code forces needs a failure the turn can act on
+
+The predicate still calls one function, `should_recover`, and a declared gap still buys a pass.
+What the CODE observes is narrower ([ADR-336 amendment 2026-12-12](ADR-336-Requested-Outcomes-Checked-Against-Canonical-Observations.md)): a started
+read that failed forces a pass only when its error code leaves the turn a chance
+(`FAILED_READ_LEAVES_A_CHANCE`) and no later read of the same tool answered it. Measured in
+production before: 9 of the 18 passes the code forced followed a refusal of LIA's own limiter,
+none recovered; and a pass that corrected the call was reported `still_unresolved`.

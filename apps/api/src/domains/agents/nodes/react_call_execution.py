@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 import structlog
 from langchain_core.messages import AIMessage, ToolMessage
@@ -17,6 +17,8 @@ from langgraph.errors import GraphInterrupt
 from src.core.config import get_settings
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.i18n import resolve_language
+from src.domains.agents.browser.address_provenance import records_in_reach
+from src.domains.agents.constants import STATE_KEY_REACT_ASKING_CALL
 from src.domains.agents.context.runtime_context import runtime_context_if_running
 from src.domains.agents.data_registry.merge import merge_registry_items
 from src.domains.agents.data_registry.models import RegistryItem
@@ -28,7 +30,7 @@ from src.domains.agents.effects.preapproval import is_preapproved
 from src.domains.agents.effects.runtime import record_loop_refusal
 from src.domains.agents.effects.scope import current_turn_source, effect_scope, react_call_scope
 from src.domains.agents.models import MessagesState
-from src.domains.agents.nodes.react_final_message import scratchpad_repairs
+from src.domains.agents.nodes.react_message_handoff import queued_drafts
 from src.domains.agents.nodes.react_observed_gaps import requested_requirements
 from src.domains.agents.nodes.react_read_reuse import read_evidence
 from src.domains.agents.nodes.react_result_reading import (
@@ -57,6 +59,7 @@ from src.domains.agents.semantic.registry_value_bindings import registry_source_
 from src.domains.agents.services.connector_error_notice import emit_connector_notice_for_exception
 from src.domains.agents.services.hitl.protocols import HitlInteractionType
 from src.domains.agents.services.outcome_evidence import observe_requested_outcome
+from src.domains.agents.tools.call_resume import CALL_REPORT_FIELD
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.python_sandbox_tools import runs_spent, seed_turn
 from src.domains.agents.tools.react_tool_wrapper import ReactToolWrapper, item_counts
@@ -67,6 +70,7 @@ from src.domains.agents.utils.loop_guard import (
     repeated_call_message,
 )
 from src.domains.agents.utils.message_filters import tool_call_not_run
+from src.domains.agents.utils.rate_regulation import regulated_call
 from src.domains.agents.utils.react_budget import TIMEOUT_ATTRIBUTION_MARGIN, tool_timeout_message
 from src.domains.agents.utils.react_execution_contracts import ReadEvidence
 from src.infrastructure.observability.metrics_react import (
@@ -77,6 +81,10 @@ from src.infrastructure.observability.metrics_react import (
 )
 
 logger = structlog.get_logger(__name__)
+
+#: What a recovery pass runs (ADR-336 decision 6), in the words its directive publishes
+#: (``react_recovery_directive.txt``, held to them by a test): enforced means published.
+RECOVERY_READ_ONLY_RULE: Final = "from now on in this turn only tools that read run"
 
 
 class Invoke(Protocol):
@@ -181,12 +189,46 @@ def _recovery_guard(call: ToolCall, state: MessagesState) -> ToolMessage | None:
     manifest = available_manifest(call["name"])
     if manifest is not None and is_pure_read_tool(manifest):
         return None
+    # The rule, then what the answer tells: the act's state as the person sees it. Told the
+    # mechanism alone, a loop wrote it into the answer, « this pass only allows reading the
+    # site » (production, 2026-12-11; ADR-336 amendment 2026-12-11).
     return tool_call_not_run(
-        "Recovery passes may read evidence only. This action was not executed; "
-        "report the unresolved action without retrying a pending or attempted write.",
+        f"This call was not executed: {RECOVERY_READ_ONLY_RULE}, and this one can act. "
+        "The action stays as the earlier calls of this turn left it (done, awaiting the "
+        "person, or not done): tell them that state and, when it is not done, what blocked "
+        "it and what they can do; never this refusal.",
         call["id"],
         call["name"],
     )
+
+
+def _journey_guard(call: ToolCall, state: MessagesState) -> ToolMessage | None:
+    """No other journey of its kind starts once the person answered about one.
+
+    A call that asked the person an act and went on to its end — or stopped on
+    their refusal — closes its exclusive scope for the turn (ADR-059 amendment
+    (k), owner decision): the rest of the request runs, no second journey does.
+    The asking call itself is never refused: it is the one that goes on.
+    """
+    asking = state.get(STATE_KEY_REACT_ASKING_CALL)
+    if not asking or asking["call"]["id"] == call["id"]:
+        return None
+    scope = _exclusive_scope(call["name"])
+    if scope is None or scope != _exclusive_scope(asking["call"]["name"]):
+        return None
+    logger.info("react_journey_closed_for_turn", tool_name=call["name"], scope=scope)
+    return tool_call_not_run(
+        "Not run: the person already answered about an act of a task of this kind in this "
+        "turn, and no other one starts after that. Report what was done and what remains; "
+        "the person can ask for the rest in a new message.",
+        call["id"],
+        call["name"],
+    )
+
+
+def _exclusive_scope(tool_name: str) -> str | None:
+    manifest = available_manifest(tool_name)
+    return manifest.exclusive_scope if manifest is not None else None
 
 
 def asked_in_the_loop(tool_name: str, state: MessagesState) -> bool:
@@ -360,12 +402,14 @@ async def _invoke(
         with (
             effect_scope(react_call_scope(invocation_config, call["id"], approved=approved)),
             plan_proof_scope(invocation_config) as proof_window,
+            records_in_reach(state.get("registry")),
         ):
-            raw = await ports.invoke(
-                wrapper,
-                injected,
-                timeout=tool_timeout,
-                state=state,
+            # A pure read its tool's own window refused is run again once a slot frees,
+            # as the pipeline does (ADR-017 amendment 2026-12-13).
+            raw = await regulated_call(
+                lambda: ports.invoke(
+                    wrapper, injected, timeout=tool_timeout, state=state, tool_name=call["name"]
+                ),
                 tool_name=call["name"],
             )
         result = _process(call, raw, wrapper, ports, state)
@@ -388,34 +432,49 @@ async def _invoke(
     return result
 
 
-def _draft_update(outcome: Executed, state: MessagesState) -> dict[str, object]:
-    """Present the call's first draft and queue the rest, one at a time (ADR-288).
+def _draft_update(call: ToolCall, outcome: Executed, state: MessagesState) -> dict[str, object]:
+    """The drafts a call prepared, on their way to the person's cards, one at a time (ADR-288).
 
     One call can hand up several: an iterative MCP task returns every
     confirmation its sub-loop queued (spec 2026-10-29 D5). They are never a
-    pre-approved lot, so the dispatch asks for each in turn.
+    pre-approved lot, so the dispatch asks for each in turn. A call that
+    prepared none leaves the drafts of its message as they are.
+
+    Outside a journey, the drafts join their message's hand-off: the loop goes on
+    with the message's other calls and hands it off once nothing else may run
+    (ADR-288 amendment 2026-12-12, ``react_execution.handoff_closing``).
+
+    A call whose acts are steps of a journey states its record on them (ADR-059
+    amendment (k)): the state keeps the call and that record, the drafts go to
+    their cards without it, and the loop is NOT over — once the person answered,
+    the same call runs its next part (``react_call_resume``) and the loop goes on.
     """
-    drafts = outcome.drafts
-    result: dict[str, object] = {
-        "pending_draft_critique": drafts[0] if drafts else None,
+    record = next(
+        (
+            stated
+            for draft in outcome.drafts
+            if (stated := draft.get(CALL_REPORT_FIELD)) is not None
+        ),
+        None,
+    )
+    drafts = [
+        {key: value for key, value in draft.items() if key != CALL_REPORT_FIELD}
+        for draft in outcome.drafts
+    ]
+    if not drafts:
+        return {}
+    if record is None:
+        return queued_drafts(state, str(call["id"]), drafts)
+    return {
+        "pending_draft_critique": drafts[0],
         "pending_drafts_queue": list(drafts[1:]),
         "pending_drafts_grouped": False,
         "confirmed_drafts": [],
+        STATE_KEY_REACT_ASKING_CALL: {
+            "call": {"id": call["id"], "name": call["name"], "args": dict(call["args"])},
+            "record": record,
+        },
     }
-    if drafts:
-        result["react_agent_result"] = {
-            "final_message": "",
-            "iteration_count": state.get("react_iteration", 0),
-            "mode": "react",
-        }
-        # The loop ends here, never through its finalize node: its messages leave it
-        # without their reasoning (ADR-310 amendment 2026-11-24). This key replaces
-        # the booked one, so the call's own result comes first again.
-        result["messages"] = [
-            outcome.message,
-            *scratchpad_repairs(state.get("messages") or []).values(),
-        ]
-    return result
 
 
 def _book(
@@ -502,14 +561,43 @@ async def execute_call(
         items=_sandbox_items(state.get("current_turn_registry") or {}),
     )
     digests, refused, terminal = _repetition_guard(call, state)
-    refused = refused or _recovery_guard(call, state) or await _semantic_guard(call, state, config)
+    refused = (
+        refused
+        or _recovery_guard(call, state)
+        or _journey_guard(call, state)
+        or await _semantic_guard(call, state, config)
+    )
     if refused is None:
         refused = await _approve(call, state, ports, config)
     outcome = (
         Executed(refused) if refused is not None else await _invoke(call, state, config, ports)
     )
+    return _booked(call, outcome, state, digests, terminal)
+
+
+async def run_next_part(
+    call: ToolCall, state: MessagesState, config: RunnableConfig, ports: CallPorts
+) -> dict[str, object]:
+    """Invoke again a call the person's answer resumed, and book what it returns.
+
+    The call already passed the loop's guards when its first part ran: it is no
+    repetition and asks no second approval. The caller publishes the record it
+    resumes with and the key of the part it runs (``react_call_resume``).
+    """
+    outcome = await _invoke(call, state, config, ports)
+    digests = dict(state.get("react_call_digests") or {})
+    return _booked(call, outcome, state, digests, terminal=False)
+
+
+def _booked(
+    call: ToolCall,
+    outcome: Executed,
+    state: MessagesState,
+    digests: dict[str, int],
+    terminal: bool,
+) -> dict[str, object]:
     result = _book(outcome, state, digests, terminal)
-    result.update(_draft_update(outcome, state))
+    result.update(_draft_update(call, outcome, state))
     result.update(_sandbox_update(state, outcome))
     result.update(_semantic_source_update(outcome, state))
     return result

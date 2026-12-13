@@ -214,7 +214,12 @@ def test_the_context_carries_every_value_the_chokepoint_builds() -> None:
     beside the answer that resumed it, ADR-383 amendment 2026-11-16). The bag's
     ``execution_mode`` became two facts: what the person asked for
     (``requested_execution_mode``) and the engine the router settles for the turn
-    (``turn_engine``), read through one door, ``executed_mode_of``.
+    (``turn_engine``), read through one door, ``executed_mode_of``. One live holder
+    the chokepoint never sets either (``counted_memory_ids``: a memory shown several
+    times in one turn counts once beside it, 2026-12-07). And who the person is
+    (``owner_identity``: the turn's tools annotate which side of a record the person is
+    on, ADR-412). And whether the message is words a voice model wrote for the person
+    (``relayed_by_voice``: a waiver of a card never reads them, ADR-418 C4).
     """
     names = {f.name for f in dataclasses.fields(LiaRuntimeContext)}
     expected = {
@@ -238,12 +243,15 @@ def test_the_context_carries_every_value_the_chokepoint_builds() -> None:
         "browser_context",
         "user_message",
         "turn_request",
+        "relayed_by_voice",
         "side_channel_queue",
         "application_origin",
         "timezone",
         "language",
         "display_name",
+        "owner_identity",
         "compaction_forced",
+        "counted_memory_ids",
     }
 
     assert names == expected, (
@@ -269,6 +277,22 @@ def test_the_builder_carries_the_voice_preference() -> None:
         target=conversation_target(user_id, conversation_id),
     )
     assert without.voice_enabled is False
+
+
+@pytest.mark.unit
+def test_the_builder_says_when_a_voice_model_wrote_the_message() -> None:
+    """A waiver of a card reads the person's own words alone (ADR-418 C4): the builder
+    must not drop that a voice session's delegation wrote them."""
+    from src.domains.agents.context.runtime_context_builder import build_runtime_context
+
+    target = conversation_target(uuid.uuid4(), uuid.uuid4())
+    relayed = build_runtime_context(
+        state={"messages": []}, target=target, user_message="send it", relayed_by_voice=True
+    )
+    typed = build_runtime_context(state={"messages": []}, target=target, user_message="send it")
+
+    assert (relayed.relayed_by_voice, typed.relayed_by_voice) == (True, False)
+    assert typed.persons_words() == ("send it",)
 
 
 @pytest.mark.unit

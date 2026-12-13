@@ -82,10 +82,10 @@ const CREATED = view({
 const QR =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
+// ntfy is a panel of its own in the notification settings (owner request 2026-12-07): a
+// fieldset its legend names, read by role.
 const block = (page: Page) =>
-  page
-    .locator('#settings-section-notifications section')
-    .filter({ has: page.getByRole('heading', { name: ntfy('title') }) });
+  page.locator('#settings-section-notifications').getByRole('group', { name: ntfy('title') });
 
 for (const [width, theme] of [
   [1280, 'light'],
@@ -127,6 +127,17 @@ for (const [width, theme] of [
       },
       idleNotificationStream,
       { url: '**/api/v1/notifications/tokens', method: 'GET', json: { tokens: [] } },
+      // The grid of the same page (ADR-406), read beside ntfy.
+      {
+        url: '**/api/v1/notifications/preferences',
+        method: 'GET',
+        json: {
+          banner_enabled: true,
+          events: [
+            { event: 'reminder', group: 'scheduled', push: true, toast: true, banner: true },
+          ],
+        },
+      },
       {
         url: '**/api/v1/notifications/ntfy',
         method: 'GET',
@@ -162,7 +173,7 @@ for (const [width, theme] of [
     await page.goto('/fr/dashboard/settings?section=notifications');
     await waitForHydration(page, '#settings-section-notifications');
     const ntfyBlock = block(page);
-    await expect(ntfyBlock.getByRole('heading', { name: ntfy('title') })).toBeVisible();
+    await expect(ntfyBlock).toBeVisible();
 
     // What the API reports, in words: the server, the pause, why the last publication failed.
     const rows = ntfyBlock.getByRole('listitem');

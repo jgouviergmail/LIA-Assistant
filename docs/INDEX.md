@@ -18,7 +18,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | Documents techniques | 142 |
 | Guides pratiques | 30 |
 | Runbooks | 78 (dont 65 fiches d'alerte) |
-| ADRs | 400 ADR files (ADR-402 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
+| ADRs | 418 ADR files (ADR-421 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
 | Fiches knowledge (RAG système) | [Fichiers de la FAQ système](knowledge/) |
 
 ---
@@ -29,7 +29,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 
 - [News : analyse](./superpowers/plans/2026-11-30-news-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-news-implementation-plan.md), [validation](./superpowers/plans/2026-11-30-news-validation.md), [arbitrages éprouvés](./superpowers/plans/2026-12-01-news-decisions-and-proofs.md) et [journal d’implémentation](./superpowers/plans/2026-12-01-news-implementation-evidence.md) — sources web/RSS, traduction obligatoire, aides IA contrôlées, lecteur responsive et carte du dashboard ; implémentation en cours, non livrée.
 - [Panneau de diagnostic : analyse](./superpowers/plans/2026-11-30-debug-panel-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-debug-panel-plan.md), [preuves de conception](./superpowers/plans/2026-11-30-debug-panel-evidence.md), [simulations](./superpowers/plans/2026-11-30-debug-panel-simulations.md) et [journal d'implémentation](./superpowers/plans/2026-12-03-debug-panel-implementation-evidence.md) — observation liée à la visibilité, chronologie réelle, qualification et limites mesurées lot par lot.
-- [Accès externe : analyse](./superpowers/plans/2026-11-29-external-access-analysis.md), [spécification](./superpowers/specs/2026-11-29-external-access-design.md) et [plan](./superpowers/plans/2026-11-29-external-access-plan.md) — clé personnelle et API REST pour Raccourcis, Android, ESP32 et serveurs, serveur MCP 2026-07-28 avec OAuth 2.1, guides d'intégration dans les réglages ; proposition, sans code métier.
+- [Accès externe : analyse](./superpowers/plans/2026-11-29-external-access-analysis.md), [spécification](./superpowers/specs/2026-11-29-external-access-design.md) et [plan](./superpowers/plans/2026-11-29-external-access-plan.md) — clé personnelle et API REST en texte brut pour Siri et Raccourcis, Android, ESP32 et serveurs, accès complet sans confirmation sur le registre des actes, guides d'intégration dans les réglages (v4 du 11/12 : REST d'abord, mesures de production) ; serveur MCP 2026-07-28 avec OAuth 2.1 en phase 2 ; phase 1 implémentée le 11/12 ([ADR-420](./architecture/ADR-420-External-Access-Speaks-As-The-Person-In-Plain-Text.md), [EXTERNAL_ACCESS.md](./technical/EXTERNAL_ACCESS.md)).
 - [Entraînement : textes longs, fenêtre, cache et voix — analyse préalable](./superpowers/plans/2026-11-24-training-long-texts-robustness-analysis.md) — Quartier des langues et Théâtre : fenêtre d'historique à l'écrit, refus précoce d'une scène trop longue, cache des appels répétés, budget oral par modèle vocal, garde des bornes de sortie ; proposition sans code métier.
 - [Interface adjustments — 2026-11-21](./superpowers/plans/2026-11-21-interface-adjustments-progress.md) — dashboard, weather, SMS, native health page and navigation refinements.
 
@@ -79,7 +79,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [PROVENANCE_AND_CAPABILITIES.md](./technical/PROVENANCE_AND_CAPABILITIES.md) | Provenance bornée des conclusions et carte des capacités (ADR-201, ADR-204) |
 | [DEMO_INSTANCE.md](./technical/DEMO_INSTANCE.md) | Démonstrateur libre : image standard isolée, plafond, capacités, purge nocturne, surface vérifiée (ADR-216→218) |
 | [DEBUG_PANEL.md](./technical/DEBUG_PANEL.md) | Diagnostic facultatif : visibilité, chronologie, faits enregistrés, coûts, droits et rétention (ADR-209) |
-| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (400 ADR files) |
+| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (418 ADR files) |
 
 ### Pour les Product Managers
 
@@ -199,9 +199,10 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [WAITING_MESSAGES.md](./technical/WAITING_MESSAGES.md) | Message en attente : les mots écrits pendant que LIA travaille, gardés par le serveur, leur départ après une fin normale, leur retenue sinon, la bulle du chat (ADR-384), sur Telegram aussi (amendement du 2026-11-15) et la note jointe à la réponse en cours (ADR-385) | ✅ |
 | [MODEL_OUTPUT_HEALTH.md](./technical/MODEL_OUTPUT_HEALTH.md) | Santé des sorties de modèle : boucles de répétition, flux figés et comptage des jetons de l'historique, mesurés en production avant tout détecteur (lot 26) | ✅ |
 | [BROWSER_CONTROL.md](./technical/BROWSER_CONTROL.md) | Browser automation (Playwright) — navigation, interaction, extraction JS, progressive screenshots (SSE side-channel) — evolution F7 | ✅ |
-| [MCP_INTEGRATION.md](./technical/MCP_INTEGRATION.md) | MCP (Model Context Protocol) — Serveurs d'outils externes, MCP Apps, Excalidraw; public server origin/called method and shared personal-server quota cooldown | ✅ |
+| [MCP_INTEGRATION.md](./technical/MCP_INTEGRATION.md) | MCP (Model Context Protocol) — Serveurs d'outils externes, MCP Apps, Excalidraw; public server origin/called method and shared personal-server quota cooldown; per-tool switches, product icons, contract notices, platform-managed servers (Composio, ADR-413) | ✅ |
 | [NTFY.md](./technical/NTFY.md) | Notifications par ntfy (ADR-391) : une porte de publication pour chaque chemin d'une notification, serveur de l'instance ou serveur public vérifié, contenu minimal par défaut, routes des réglages, limites mesurées | ✅ |
 | [CHANNELS_INTEGRATION.md](./technical/CHANNELS_INTEGRATION.md) | Canaux de messagerie externes (Telegram) — evolution F3 ; commandes, messages en attente, fichiers et albums, position, réponse vocale (ADR-389) | ✅ |
+| [EXTERNAL_ACCESS.md](./technical/EXTERNAL_ACCESS.md) | Accès externe : les appareils de la personne (Raccourci iPhone lancé par Siri, Android, ESP32, serveur d'un site) parlent à LIA en texte brut — clé personnelle à trois niveaux, statut dans les en-têtes et corps lisible seul, demande la plus récente pour un appareil sans en-têtes, vocabulaire d'échec fermé, réponses concises, niveau Complet qui dispense sans carte les actes déclarés (ADR-420) | ✅ |
 | [ATTACHMENTS_INTEGRATION.md](./technical/ATTACHMENTS_INTEGRATION.md) | Pièces jointes (images, PDF) avec analyse vision LLM — evolution F4 ; la galerie des fichiers produits (ADR-279), retrouvée depuis la conversation et montrée en cartes (`find_generated_files_tool`, ADR-318) ; conserver un fichier au-delà de son échéance, sous deux plafonds par compte, et des cartes du chat restituées depuis la ligne du fichier (ADR-319) ; l'envoi d'un fichier généré ou d'une réponse par e-mail (ADR-321) ; un document joint dont les pages sont des images lu par OCR à son dépôt (ADR-400) | ✅ |
 | [SECONDARY_CONVERSATIONS.md](./technical/SECONDARY_CONVERSATIONS.md) | Principale, annexes, contexte isolé, comptabilité, retours différés dans la discussion de départ et reprise du nettoyage (ADR-378) | ✅ |
 | [IMAGE_GENERATION.md](./technical/IMAGE_GENERATION.md) | AI Image Generation — multi-provider (OpenAI GPT Image, Qwen Image 3.0, Gemini Nano Banana 2.1) : une famille déclare l'offre d'un modèle, un client par fournisseur la sert, la préférence résolue comme intention, l'image de référence tarifée (ADR-305) ; amélioration facultative du prompt par un créneau dédié, jamais une barrière (ADR-315) ; partage d'une image avec une connexion, en copie dans sa galerie et son chat (ADR-316) ; un appel facturé partagé avec les illustrations des documents (ADR-388) ; cost tracking, attachment storage | ✅ |
@@ -264,7 +265,8 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 
 | Document | Description | Statut |
 |----------|-------------|--------|
-| [LONG_TERM_MEMORY.md](./technical/LONG_TERM_MEMORY.md) | Mémoire long-terme, profil psychologique, recherche active par une seule porte (`search_memories_tool`, ADR-313); what was said, word for word, in every discussion (`search_conversations_tool`, ADR-378 amendment); new procedural directives pinned at creation, with manual edit/unpin and existing category protection | ✅ |
+| [LONG_TERM_MEMORY.md](./technical/LONG_TERM_MEMORY.md) | Mémoire long-terme, profil psychologique, recherche active par une seule porte (`search_memories_tool`, ADR-313); what was said, word for word, in every discussion and in what the exchange history kept of one (`search_conversations_tool`, ADR-378 amendment, ADR-417); every memory pinned at creation, the pin protecting from forgetting only, maintenance reaching every memory, and an incremental daily consolidation (ADR-405) | ✅ |
+| [EXCHANGE_HISTORY.md](./technical/EXCHANGE_HISTORY.md) | The exchange history (ADR-416, ADR-417): what was said, by the person and by LIA, kept beyond a reset or a delete of its discussion; one door, the person's own count of days, the switch and the erasure; one search over the discussions and the history, and the earlier exchanges a turn recalls, dated and attributed | ✅ |
 | [MEMORY_RESOLUTION.md](./technical/MEMORY_RESOLUTION.md) | Résolution références, relations — architecture 3 phases (LLM extraction + recherche ciblée + résolution) | ✅ |
 | [INTERESTS.md](./technical/INTERESTS.md) | Système apprentissage centres d'intérêt | ✅ |
 | [SCHEDULED_ACTIONS.md](./technical/SCHEDULED_ACTIONS.md) | Actions planifiées récurrentes ; une horloge par routine — une planification, les vérifications du système pour une routine sur condition (ADR-322) — une page web surveillée comprise, lue sans modèle (ADR-387) —, ou l'appel signé d'un autre système (ADR-386) | ✅ |
@@ -307,7 +309,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 
 | Document | Description | Statut |
 |----------|-------------|--------|
-| [HITL.md](./technical/HITL.md) | Architecture HITL, 6 couches, plan approval, suite de brouillons un par un (ADR-288), cartes décrites une fois et dessinées par surface (ADR-289), envoi d'un brouillon de boîte mail après une seule confirmation (ADR-344) | ✅ |
+| [HITL.md](./technical/HITL.md) | Architecture HITL, 6 couches, plan approval, suite de brouillons un par un (ADR-288), cartes décrites une fois et dessinées par surface (ADR-289), envoi d'un brouillon de boîte mail après une seule confirmation (ADR-344), ce que la personne dispense LIA de demander, acte par acte et cible par cible (ADR-418) | ✅ |
 
 ### Sécurité & Authentification
 
@@ -319,6 +321,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [PII_LOGGING_SECURITY.md](./technical/PII_LOGGING_SECURITY.md) | PII filtering, GDPR | ✅ |
 | [RATE_LIMITING.md](./technical/RATE_LIMITING.md) | Rate limiting Redis distribué | ✅ |
 | [OAUTH_HEALTH_CHECK.md](./technical/OAUTH_HEALTH_CHECK.md) | Surveillance connecteurs OAuth | ✅ |
+| [VAULT.md](./technical/VAULT.md) | The person's vault (ADR-419): site logins sealed with AES-GCM bound to the account, the login and the field, a password never read back; the server signs in on the exact kept site after a card or under a permission, and types an authenticator's code only where the page declares one | ✅ |
 
 ### Observabilité & Monitoring
 
@@ -368,11 +371,11 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [GUIDE_PERFORMANCE_TUNING.md](./guides/GUIDE_PERFORMANCE_TUNING.md) | Optimisation performance LLM | ✅ |
 | [GUIDE_MCP_INTEGRATION.md](./guides/GUIDE_MCP_INTEGRATION.md) | Guide pratique MCP (admin + per-user + MCP Apps + Excalidraw) | ✅ |
 | [GUIDE_TELEGRAM_INTEGRATION.md](./guides/GUIDE_TELEGRAM_INTEGRATION.md) | Guide pratique Telegram (bot, webhook posé par le leader seul — ADR-304, OTP, HITL, `/stop` et `/help`, rendu, messages en attente, position, fichiers, réponse vocale — ADR-389) | ✅ |
-| [GUIDE_HEARTBEAT_PROACTIVE_NOTIFICATIONS.md](./guides/GUIDE_HEARTBEAT_PROACTIVE_NOTIFICATIONS.md) | Guide pratique Heartbeat (ProactiveTask, ContextAggregator) | ✅ |
+| [GUIDE_HEARTBEAT_PROACTIVE_NOTIFICATIONS.md](./guides/GUIDE_HEARTBEAT_PROACTIVE_NOTIFICATIONS.md) | Guide pratique Heartbeat (ProactiveTask, ContextAggregator) ; canaux par événement — push, toast, bandeau — par une seule porte, et le bandeau des notifications non lues ([ADR-406](./architecture/ADR-406-Each-Event-Has-Its-Channels-And-A-Banner-Keeps-The-Unread.md)) | ✅ |
 | [GUIDE_IPHONE_SHORTCUTS_HEALTH.md](./guides/GUIDE_IPHONE_SHORTCUTS_HEALTH.md) | Guide pas-à-pas — configurer l'automatisation iPhone pour pousser FC + pas vers LIA | ✅ |
 | [GUIDE_SCHEDULED_ACTIONS.md](./guides/GUIDE_SCHEDULED_ACTIONS.md) | Guide pratique Actions Planifiees (recurrentes, timezone, retry) | ✅ |
 | [GUIDE_RAG_SPACES.md](./guides/GUIDE_RAG_SPACES.md) | Guide RAG Spaces (espaces de connaissances, upload, hybrid search) | ✅ |
-| [GUIDE_DEVOPS_CLAUDE_CLI.md](./guides/GUIDE_DEVOPS_CLAUDE_CLI.md) | Guide DevOps Claude CLI (remote server management, setup, security) | ✅ |
+| [GUIDE_DEVOPS_CLAUDE_CLI.md](./guides/GUIDE_DEVOPS_CLAUDE_CLI.md) | Guide Opérations : le CLI Claude sur l'hôte (installation du kit, identifiant, auto-test, politique des commandes, écran d'administration, dépannage — ADR-408) | ✅ |
 | [docs/knowledge/](./knowledge/) | System Knowledge: FAQ Markdown files for system RAG indexation, one per subject of the in-app FAQ | ✅ |
 
 ### Operations

@@ -127,10 +127,13 @@ def test_reminder_preview_is_complete_and_editor_cannot_choose_clock_identity(
     lines = render_application_preview(
         content, DRAFT_PREVIEW_LABELS[language], lambda value: value or ""
     )
+    # ADR-410: the words, the moment it rings, how long the approval holds —
+    # declared facts, in words. The reminder's zone is the reader's own here, so
+    # it is not repeated (``cards/test_reminder_cards`` reads one from another zone).
     assert len(lines) == 3
-    assert "Exact content" in str(lines) and "Europe/Paris" in str(lines)
-    assert arming.trigger_at.isoformat() in str(lines)
-    assert "LLM" in str(lines)
+    assert "Exact content" in str(lines) and "Europe/Paris" not in str(lines)
+    assert arming.trigger_at.isoformat().replace("+00:00", "Z") in str(lines)
+    assert "{" not in str(lines) and str(identity) not in str(lines)
     prompt = build_application_edit_prompt(content, "Change the content")
     assert str(identity) not in str(prompt) and "user_timezone" not in str(prompt)
     assert "expected_digest" not in str(prompt) and "first_trigger_at" not in str(prompt)

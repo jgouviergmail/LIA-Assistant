@@ -5,6 +5,516 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.0.0] - 2026-12-13
+
+**Open to your world, and still in your hands.** LIA reaches more than 2,000 apps through Composio,
+and your own devices — a Siri Shortcut, an Android automation, an ESP32 — talk to it in plain text.
+Its memory now has four parts you can see and set: rules it reads at every turn, facts that last or
+pass, and the history of everything that was said, which survives a reset and comes back when it
+matters. A vault keeps the logins the server signs you in with, its browser hands you the wheel for a
+sign-in or a CAPTCHA and carries on, and you can dispense it from asking, one act toward one target at
+a time. Every kind of notification chooses its channels and a banner keeps what you have not read;
+you can reply to any answer; an answer places its pictures, videos and maps where they belong, on
+cards that wear their own material.
+
+### Added
+
+#### 🌐 A browser that finishes the job
+
+- 🖐️ **You take the wheel, LIA carries on** (ADR-403): at a sign-in or a human check (a CAPTCHA), the
+  agent hands the page over and stops. A card under the answer opens a live view of LIA's own
+  browser (Chromium's screencast over an authenticated WebSocket); you sign in or solve it there,
+  press « I'm done », and the same task resumes where it paused (ADR-059 amendment (k)). What you
+  type is never logged, stored or shown to a model, and the view is never recorded. A sign-in is
+  kept per site (`browser_site_sessions`, 30 days by default) and loaded only when a task goes to
+  that site; **Settings › Security › Sites where LIA stays signed in** lists and forgets them. A run
+  nobody typed, or a messaging channel where no card can be drawn, hands nothing over and says the
+  step waits in the web chat.
+- 🔐 **Your vault** (ADR-419): **Settings › Security › Vault** keeps site, login and password, sealed
+  with AES-GCM bound to your account, the login and the field (`vault/crypto.py`); a password is
+  written, never read back, not even by the account export, which carries the site and the login.
+  When a task reaches a site you keep a login for, the server signs in on that exact site — after a
+  card or under a permission you gave — never a model, and the agent follows a page's own « Sign in »
+  link to get there. An authenticator key gives the one-time code, typed only into a field the page
+  declares `one-time-code`. `VAULT_ENABLED` switches the capability off without touching a row.
+- 🧭 **An act commits by what it carries of you** (ADR-059 amendment (k)): a form the agent submits is
+  held for your approval only when it carries one of your contact details or acts under your
+  account on the site — one door (`infrastructure/browser/stakes.ContextStakes`), never a word list
+  or a form's shape. A public search sent as a POST no longer stops a routine; with nobody to ask (a
+  routine), a committing act is refused and said, never left waiting. A call that asked goes on
+  once answered, to the last page, in both engines (`tools/call_resume.py`); one asking browsing
+  task per turn, and a page handed over is a pause of its task, never an act of LIA's.
+- 🛡️ **One sandboxed browser behind its own way out** (ADR-059 amendments (a)–(j)): the
+  agent's Chromium runs in its own service behind an egress proxy (`browser`, `browser-egress`, both
+  in the core of `docker-compose.prod.yml`), the network guard sits on the browser context and
+  judges every hop, redirects included (Google and Microsoft sign-in pages now pass); the agent
+  reads Playwright's AI snapshot and acts by its references, waits for what an action started,
+  refuses and stays like a person would; the pool yields an idle session, heals a dead browser and
+  sleeps when nobody browses; a confirmation answered on another worker adopts the same page.
+
+#### 🧠 Four memories you can see
+
+- 📌 **A fact lasts or passes** (ADR-415, after ADR-405): a pin protects a memory from forgetting and
+  from nothing else — corrections, merges and updates reach pinned memories too. A passing fact
+  fades a number of days after its last recall that you set (180 by default) and stays restorable
+  for 90 days; nothing lasting fades because it is seldom used. An optional judge (the JEV usage
+  `memory_pin`, off by default) decides at a fact's birth whether it lasts.
+- 📜 **Your rules are read at every turn** (ADR-415): the rules and directives you give are always
+  pinned and read whole at every turn, within `MEMORY_DIRECTIVES_MAX_CHARS`, a cut said, never
+  silent — no longer only when they resemble the message.
+- 🗂️ **What was said is kept beyond its discussion** (ADR-416): a dated copy of every exchange — yours
+  and LIA's — survives a reset or a deleted discussion, on by default, erased by age alone (90 days
+  by default, your own count), by you, or with your account; exported with your data.
+- 🔎 **…found again and recalled** (ADR-417): the chat's search and the assistant's
+  `search_conversations_tool` read that history too (a period, an author, the text around a passage,
+  the next page); a turn recalls up to three close exchanges, dated and attributed, as what was said
+  — never as a fact — with the vector it already computed, at no extra model call.
+- 🧩 **Settings › Memory in four parts**, strongest first: rules and directives, lasting facts,
+  passing facts, exchanges — each with its exact size and its days — and one search across them and
+  the journal (`GET /memories/search`), with exact counts.
+- 📓 **The journal climbs its ladder again** (ADR-088 and ADR-079 amendments): an observation is
+  written whenever a turn shows one, what you said again becomes evidence, the consolidation reads
+  the exchange history as a whole on two rhythms (ADR-343 amendment), and the journal's patterns are
+  read in every turn.
+
+#### ✅ Acts without asking, when you say so
+
+- 🙋 **« Stop asking me »** (ADR-418): on the card of a mail, an SMS, a call, an event, a task, a
+  contact, a routine or a reminder, « Stop asking… » grants once that LIA no longer asks for that act
+  toward that target (a person, an address, a site); a routine runs under it. **Settings › Security
+  › Permissions** lists and revokes every grant, and every act so authorised is filed with the grant
+  that allowed it (`effects/draft_approval.py`).
+- 💬 **« …without asking » in your own words** (ADR-418 §9): a message that dispenses an act toward
+  targets it names is understood by its meaning — a model's reading checked on 24 cases in six
+  languages, injections included — never by a keyword list; the words are kept and shown in the
+  register. A target that only external content named still asks.
+
+#### 📲 Your devices talk to LIA
+
+- 🔌 **External access in plain text** (ADR-420, `EXTERNAL_ACCESS_ENABLED`, off by default): a key per
+  device in **Settings › External access (API)** — Read only, Standard (it acts, with LIA's usual
+  confirmations) or Complete (a dispensable act answered before its card, filed
+  `external_key_authorization`), « Concise answers » for a small screen or a voice — lets a Siri
+  Shortcut, an Android automation, an ESP32 or a website's server send a message and read the answer
+  as plain text over REST. A long turn is waited for, then followed (`wait`,
+  `GET /assistant/requests/latest`); a status speaks a closed vocabulary, never an engine's error
+  name; every key is hashed at rest, shown once, rate-limited, revocable and counted on your account.
+  The turn is yours, in your main discussion, with your ceilings; a guide page explains the set-up in
+  six languages.
+
+#### 🧩 Composio and the MCP standard
+
+- 🧩 **Composio: the apps of the person's Composio project become their MCP servers** (ADR-413). A
+  « MCP Composio » connector holds their own key; « + MCP Composio » opens their catalogue (search,
+  category, state, exact pages), an app is connected, authorized on Composio's page, given its
+  tools, switched off (it leaves the list, stays in the catalogue) or disconnected; a Composio
+  server is badged and shows its app's logo. A generic seam: a personal MCP server may be managed by
+  a platform (`managed_by`, `auth_type = managed`, one key door, an unusable platform leaves its
+  servers inert, never deleted). The assistant reads the catalogue and connects, disconnects or
+  chooses tools through confirmed operations (a port in `infrastructure/mcp/composio_contract`); an
+  erased account takes with it what LIA created at Composio; a sandbox run never holds the Composio
+  key.
+- 🔑 **A Composio app with no managed sign-in is set up from LIA** (ADR-413): connecting one whose
+  Composio project lacks its auth config opens a form built from the app's own description — what to
+  create at the provider, the redirect address to register, the values it asks (secrets hidden) —
+  and creates the config in one request; nothing of it is kept, logged or answered back by LIA.
+  Measured: such an app's session works only when it names the project's config, which LIA now does
+  (it never connected before, even with a config made in the dashboard).
+- 🔧 **One tool of any personal MCP server can be switched off** (ADR-413), from the server's « Tools »;
+  the list filters servers by state with exact counts and shows each product's icon.
+- 🔔 **A personal MCP server whose contract changed is told** (ADR-413): a tool added, removed or
+  redescribed reaches its owner once, through the notification event `mcp_contract`.
+- 🗺️ **AllTrails joins the catalogue of known MCP servers.**
+
+#### 🖼️ Answers that show
+
+- 🖼️ **The pictures, videos and maps a tool brings are in the answer** (ADR-421), whatever the display
+  mode, never in a fold: the response model places each by its marker and lays it out with words of
+  its own — a share of the width, a side beside the words of the item it shows, whole or cropped,
+  with or without a caption — and the page honours each word on any screen. MCP servers (YouTube,
+  AllTrails…) and the web (a Brave result's thumbnail, a fetched page's own picture) alike, at no
+  provider call.
+- 🗺️ **An MCP App receives its tool's whole result** (ADR-421): the result's blocks and `_meta`
+  (AllTrails' map shows its trails), the frame takes the whole bubble, its shell follows the
+  application's COEP (its CDN scripts load) and a widget page too large to keep is read again from
+  its server when the message reopens.
+- 🧱 **Cards in their material** (ADR-332 amendment 2026-12-12): each family of card wears a texture
+  in the theme's ink and its own pictures — a mail's paper, a reminder's pin, an event's spiral, the
+  sky of the weather — through three doors of the common shell (`lia-cards-material.css`), with no
+  word lost, under one query that removes the material for forced colours and higher contrast.
+- 🌦️ **On a computer the weather card is a band** (ADR-332 amendment 2026-12-06): date, place and sky
+  side by side, the air beside them, the readings as tiles.
+- 🗂️ **Settings tools answer with real cards** (ADR-410): every operation the assistant can run in the
+  settings declares its card, drawn by one engine with the screens' own words, a note only where a
+  consequence cannot be read from its rows; a result is its draft's card closed by its outcome
+  (ADR-289 amendment), for every draft type.
+- ✏️ **« Edit » where editing means something** (ADR-132 amendments): eight cards are editable under
+  one contract per type — an SMS's text, a call's goal, a routine's title, instruction and schedule
+  (said back in the dictation's words), a sheet's range — and « Edit » is offered nowhere else.
+
+#### 💬 The conversation
+
+- ↩️ **Reply to any answer** (ADR-381 amendment 2026-12-11): « Reply », first icon under every answer,
+  sets the answer above the field with a cross to remove it, and the sent message carries an « In
+  reply to » line; the model reads the message it answers.
+- 👆 **An answer's icons show on demand** (ADR-208 amendment 2026-12-12): a pointer, a click, a touch,
+  Escape or Tab shows them; the bubble stays clean otherwise.
+- 🎤 **The header's microphone** (ADR-329 amendment 2026-12-06): a tap starts a recording that leaves at
+  the first silence, a tap while recording cancels it, and a long press (or holding Space) turns the
+  wake word on or off where the language has one; a touch screen no longer swallows the tap.
+- 😈 **A fifteenth personality: Rebel** (ADR-142 amendment, migration `4d4dc839e9a2`): it resists your
+  first request and gives in to insistence — a game that never touches the truth, urgency or work
+  done backstage.
+- 🪪 **LIA knows who you are and which side of a record you are on** (ADR-412): every model call
+  declares what it is told of your identity (`identity_roads.py`), your name, addresses and number
+  through one door; a mail says whether you wrote it (`connectors/mail_authorship`), so a proactive
+  discussion no longer tells you about your own sent mail as if someone sent it to you.
+
+#### 🔔 Notifications your way
+
+- 🔔 **Each event chooses its channels** (ADR-406): **Settings › Notifications** gives every event —
+  initiatives, interests, discussions, reminders, routines, weather alerts, films on TV, SMS,
+  connections, calls, tickets, meetings, MCP contracts, incidents — three independent switches, push,
+  toast and banner, all on by default; Telegram and ntfy follow push. One registry
+  (`shared/notification_events.py`) and one door (`notifications/channel_policy.channels_for`) serve
+  every delivery chain.
+- 🟨 **A mustard banner keeps what you have not read**, under the header on every page: one notice at a
+  time, each opening what it tells or leaving, its total exact and said after commit; the companion's
+  badge is the same unread total (`NOTIFICATION_BANNER_ENABLED`).
+- 📰 **A notification tells a dated story the person was not told** (ADR-407): the person's own
+  Brave key (its news endpoint), their Perplexity key (the articles its answer rests on), else the
+  instance's search in its news category (`interests/stories.py`, `content_sources/story_finder.py`).
+  Every story told is remembered by the person across their interests and both proactive flows
+  (`interest_notifications.story_keys`: its address, and its headline's fingerprint for the same
+  story under another outlet), for one reading of how long (`story_finder.told_memory_start`,
+  sized on the widest window a search reaches). The memory starts full: the migration keeps the
+  addresses every older message linked.
+- ✍️ **One writer, which may abstain** (`interests/writer.py`, `interest_content_prompt.txt`): one
+  structured call (`worth_telling`, `articles`, `message`), the fact first and two or three
+  details in about `INTEREST_MESSAGE_TARGET_WORDS` words, the publication date said as such, no
+  closing filler. An abstention sends nothing and is billed as a skip; a message whose articles
+  are unknown is never sent; a writing that breaks sends nothing in its place — never the raw
+  search results again. A person no search source serves gets a note from what the model knows,
+  never presented as news (`llm_reflection`).
+- 💬 **It opens from where the conversation stands** (owner request 2026-12-08): the writer reads
+  the last exchanges of the discussion the message lands in, stamped in the person's zone
+  (`message_view.written_stamp`), and opens in a few plain words — a change of subject said
+  simply, the thread taken up only when the news continues it, the fact directly when the
+  conversation is old or empty. One door reads those exchanges for the notification, the owner
+  call and Live direct (`conversations/recent_exchanges.read_recent_exchanges`); the read is filed
+  on the person's consultation register, and happens only once a message is about to be written.
+- 💬 **A heartbeat notification opens from the conversation too** (owner decision 2026-12-08,
+  ADR-407 amendment (b), `heartbeat/opening.py`): one that is not urgent is shown the conversation's
+  last exchanges and starts with a few plain words when it was going on a moment ago; an urgent alert
+  — rated high, or a departure advice — reads nothing and starts on the substance. Both notifications
+  read, file and show the conversation through one door (`shared/conversation_opening`:
+  `read_opening_exchanges`, `render_exchanges`), the heartbeat's within `HEARTBEAT_OPENING_EXCHANGES`
+  (0 reads none) and `HEARTBEAT_OPENING_EXCHANGE_CHARS`; its present is told in the stamps' shape,
+  its zone named (ADR-381).
+- 🎯 **A pass may try several interests** (`INTEREST_DRAWS_PER_TICK`, 3): an interest with nothing new
+  rests (`user_interests.last_searched_at`) and another is drawn.
+- 🔢 **A score that follows the recent reactions** (`feedback_policy.py`): at most
+  `INTEREST_EVIDENCE_CAP` signals (20), older ones making room in proportion; a thumbs-up is a sign of
+  interest the decay and the dormancy read (`user_interests.last_thumbs_up_at`); the cap is published
+  to the edit dialog, and the verdict route answers the interest it changed.
+- 📊 **Why notifications become rarer is read on a dashboard**: every draw is counted by what it
+  came to (`interest_telling_outcomes_total{outcome}`: nothing drawable, told, nothing new, not
+  worth, unavailable, failed), panel « Interest notifications prepared, by outcome » of
+  dashboard 13.
+- ⚙️ **Every tunable of a telling is a setting**: `INTEREST_STORY_SEARCH_COUNT`,
+  `INTEREST_RECENT_TELLINGS_SHOWN`, `INTEREST_OPENING_EXCHANGES` (0 reads no conversation at
+  all), `INTEREST_OPENING_EXCHANGE_CHARS`, `INTEREST_PUSH_TITLE_MAX_CHARS`, beside those of the
+  draw and the score.
+- 🚗 **The departure advice works** (ADR-261 amendments 2026-12-08): a kept plan said once inside its
+  window, even while you are writing, its route asked with coordinates.
+- ⏱️ **Two new anticipated moments** (ADR-281 amendments 2026-12-12): an invitation still unanswered
+  before it starts, and a welcome back after an absence of several days; the calendar is read once
+  per pass, at most every 30 minutes and right after an event it read ends.
+- 👍 **A proposal's reaction** is a thumb or an answer typed under its notification (ADR-375
+  amendment).
+
+#### 📬 Mail, Tools and relations
+
+- 🏷️ **The inbox analysis proposes your own label** (ADR-399 amendment 2026-12-12): Gmail's label,
+  Outlook's or iCloud's folder, as a chip in the Tools' « LIA » panel; labels are kept an hour per
+  mailbox and forgotten at every write of LIA's.
+- 💼 **A relation shows where the person works** (ADR-190): « Organisation – Role » under their name, on
+  the card and in the header, when the contact names them; one cached read of the contact.
+- 🔒 **Settings › Security** gathers authentication, devices, export, permissions, skill permissions,
+  the vault and the kept sign-ins, and each group of the settings menu wears its band.
+
+#### ⚙️ For administrators
+
+- 🛠️ **The Operations screen** (ADR-408): an administrator asks LIA, from the chat, to inspect a host (no
+  card) or to act on it (a card listing the exact commands); the Claude CLI runs on the host under a
+  kit that bounds it (`infrastructure/claude-cli/host`), destruction being the only red line; a run
+  is a durable row written before the host is asked and closed from its verdict, its report shown
+  under the card even after a restart; **Settings › Administration › Operations** shows each host,
+  its self-test and the run journal.
+- 🧠 **How many tools a model takes is declared per model** (ADR-404): `llm_models.supports_deferred_tools`
+  and `max_tools`, never imported, read through one door (`core/tool_capacity.py`); a deferring model
+  gets every tool deferred, grouped by LIA domain, by one mechanism per provider; the ceiling bounds
+  every eager binding; the admin screen and workbook import and export both.
+
+- 🧰 **The installer asks whether to offer Composio and external access** (`composio`,
+  `external_access`, both off by default), as it asks for News or the Live voice mode: each sets its
+  capability ceiling, each person still bringing their own Composio key or device keys.
+
+#### 🌙 The companion
+
+- 🌅 **Its night follows the sun at your place** (ADR-294): the sunrise and the sunset LIA already reads
+  with the weather set its day's phases, the timezone's civil hours only as the fallback; no provider
+  call of its own.
+- ❄️ **The frost crown is worn around the head**, as the scarf is, measured per head.
+
+#### 🏠 The public pages
+
+- 🔗 **A new chapter of the home page: the services LIA works with** — native connectors (Google,
+  Microsoft 365, iCloud, Philips Hue, Telegram, ntfy, search, voice, cinema, the AI providers down to
+  Ollama), the open MCP standard and its known servers, and more than 2,000 apps through Composio,
+  drawn as a constellation of their own marks (served from `public/integrations/v1`, each with its
+  source and digest) and listed in words for every reader.
+- ⚔️ **Five duels**: OpenAI dots and Claude Duet join OpenClaw, Hermes Agent and Meta Muse in « Face to
+  face », every claim re-read in each product's own documentation on 13 December 2026.
+- 🧭 New feature cards for the vault, « Stop asking me », each notification's channels, Composio and
+  external access; four new small attentions on /more (reply to an answer, the unread banner, one
+  microphone with two gestures, a page that knows it is old); the FAQ's « What's new » and its « How
+  LIA works » cards follow the release.
+- 🫂 **The home page no longer genders LIA**: in the six languages, the copy says « LIA » where it said
+  « elle », “she”, « sie », « ella », « lei » or 她, and calls it an assistant rather than an
+  « assistante » or « Assistentin »; a German caption that addressed the reader as « Sie » returns to
+  « du ».
+- 📸 **LIA on Instagram**: the README opens on LIA's logo, its site and its Instagram account, each
+  with its badge, and the home page's first screen offers to follow LIA there, beside the source code.
+
+### Changed
+
+- 🧭 **A ReAct message is honoured whole** (ADR-288 amendment 2026-12-12, `nodes/react_message_handoff.py`):
+  while a draft waits, the loop carries on the same message under one predicate read by the routing
+  and the segment's choice — pure reads run, drafts join one reviewed sequence, any other call waits
+  for the answers and runs after them; the answer is written once every decision is known. Before,
+  everything the message asked after its first draft was dropped in silence.
+- ✍️ **An act that depends on another's result is said** (lot 6, first step): the answer names the act
+  left to do instead of leaving it out, and `react_handoff_unprepared_acts` measures how often it
+  happens.
+- 📦 **Deferred tool loading follows the model alone** (ADR-404 amendment): a model that defers tools
+  defers them whatever the exchange rhythm (measured on development, no cut on 259 deferred calls).
+- 🔁 **A failed read that leaves the turn a chance is recovered once** (ADR-336 amendment 2026-12-12):
+  `FAILED_READ_LEAVES_A_CHANCE` names the error codes worth a recovery pass (asserted at boot), and a
+  read a later message of the same tool answered is no gap of the turn.
+- 🌐 **The web page reader's limiter is a setting** (`WEB_FETCH_RATE_LIMIT_CALLS`,
+  `WEB_FETCH_RATE_LIMIT_WINDOW`, 10 per minute by default).
+- 💸 **A provider call is spent on what changed** (ADR-414): after an act a Tools screen reads again
+  only the figures it may have changed (`figuresMoved`); a quick series of deletions no longer stalls
+  the mailbox; `connector_api_requests_total{operation}` names a route, never a resource.
+- 🙋 **A person's message carries its explicit identifier** through a confirmation's resume, so a
+  resumed turn can never add it twice: idempotent by construction (a duplicate was not reproduced
+  on PostgreSQL, where the integration test now holds it).
+- 🎯 **The initiative reads each card by its meaning** (ADR-062 amendment): the producer's fields, every
+  parameter of a tool and its first sentence, at fewer tokens.
+- 🔗 **Links follow the ontology** (ADR-335 amendment 2026-12-06): a chained field means what the
+  ontology relates, a free text naming a city resolves, a position falls back to home.
+- 🔗 **A step's words and its result are two facts** (ADR-074 amendment): a tool's own result is the
+  step's result, its words kept beside it under a reserved key and read through one door
+  (`core/tool_outcome.step_words`).
+- 🎲 **The draw weighs a score tempered by its subject's size** (ADR-407, amends ADR-131).
+- 🔥 **The heartbeat's enrichment reads the same dated stories and calls no model** (amends ADR-135).
+- 🗂️ The instance's search is filed `searxng` (it was `custom`), and an engine's publication date
+  travels through its door.
+- 🧾 The weight explanation the assistant's interest tools return is classified in the semantic types.
+- 🌙 **At night the moon stands behind the avatar** (ADR-294): the same crescent and its star, larger
+  than the companion, clear of its body.
+- 🧾 Proactive discussions: a run in flight is no longer read as a day's spending (ADR-359 amendment).
+
+### Removed
+
+- 🧹 The memory retention formula and its settings (`MEMORY_RELEVANCE_THRESHOLD`,
+  `MEMORY_RECENCY_DECAY_DAYS`, `MEMORY_PURGE_THRESHOLD`…) and the purge-risk badges (ADR-405, ADR-415).
+- 🧹 `content_generator.py`, `llm_reflection_source.py`, `wikipedia_source.py`, the prompts
+  `interest_llm_reflection_prompt` and `interest_perplexity_system_prompt`, the embedding comparison of
+  contents and its column (`interest_notifications.content_embedding`), and the settings
+  `INTEREST_SUBJECT_COOLDOWN_HOURS`, `INTEREST_SUBJECT_WEIGHT_BETA`,
+  `INTEREST_CONTENT_SIMILARITY_THRESHOLD`, `INTEREST_WIKIPEDIA_SEARCH_LIMIT`,
+  `INTEREST_PERPLEXITY_RECENCY_FILTER`, `INTEREST_PERPLEXITY_RETURN_RELATED_QUESTIONS`.
+- 🧹 The browser's screenshot master switch (`BROWSER_SCREENSHOT_ENABLED`; the progressive captures
+  keep their own setting), the browser's second door (ADR-371 amendment) and the previous generic card
+  of the settings operations.
+
+### Fixed
+
+- 🔌 **Settings › Proactive discussions was unreadable, and an assistant's document upload broken since
+  v4.6.0** (ADR-411): a closed list or a strict object of the page refused the whole answer of a server
+  that had grown. What a page refuses is now held to the server's shape by guards, read through one
+  door (`readAnswer`), reported (`product_answer_refusals_total`, alert `WebAnswerRefused`) and
+  survivable; a page opened before a deployment says so and offers the reload (`PageFreshnessWatch`,
+  `GET /api/build-stamp`).
+- 🚗 The departure advice could never be computed: its origin was sent as an address string.
+- 🧱 **A prebuilt self-hosted install pinned no image for the browser services**: `browser` runs the
+  API image under its own entrypoint, and a release builds no image of its own for it, so
+  `docker compose up --no-build` would have looked for a local tag no prebuilt host has. The image
+  lock now gives it the API's digest, and its egress proxy joins the dependency catalogue.
+- 🧣 **The avatar's fallback scarf hung half its width to the right in production** (ADR-294): drawn
+  while the native cloth is not (reduced motion, no WebGL), it was centred by a `translate` the
+  production minifier drops beside a `transform` in the same rule; the transform now centres it, and a
+  stylesheet guard refuses the pattern everywhere (`transform-longhands.guard.test.ts`).
+- 🖼️ An MCP result's picture is no longer written `[Binary data]`, and its other blocks and its `_meta`
+  are no longer dropped (ADR-421).
+- 🔌 The MCP Apps proxies no longer hold a database session across the server's call (ADR-304):
+  ownership is checked on a short session closed before the call.
+- 🦊 **MCP Apps were blank in Firefox**: framed sandboxed, the widget shell is another origin to Firefox,
+  which refused it under the application's COEP without a `Cross-Origin-Resource-Policy` header; the
+  shell now carries `cross-origin` (ADR-421), its framing still `frame-ancestors 'self'`.
+- 🔗 **A plan could never read an MCP tool's answer**: the executor wrote the step's summary under
+  `result` and dropped the `result` the tool published, so every `$steps.X.result…` reference the
+  catalogue advertised failed — for every MCP server, and for the calculator's, the date tool's and the
+  currency converter's value (ADR-074 amendment).
+- 📦 **Composio answers are read out of their envelope** (`{"successful", "data", …}`): a search of 25
+  videos was one wrapper and a loop over three trails one item; the platform declares the envelope, the
+  adapter opens it, a server no platform manages is read as before (ADR-413 amendment). The YouTube
+  `quotaExceeded` failures are Composio's shared Google quota, not LIA's.
+- 🔒 A personal MCP tool's error is logged above DEBUG as facts only (its type and length), the server's
+  words — which quote what the call carried — at DEBUG alone (ADR-317); a platform's refusal keeps its
+  provider status and its request id (`vendor_status`, `vendor_request_id`), read where the platform's
+  envelope declares them, so a quota refusal stays diagnosable.
+- 🧭 **« auto » no longer plans a turn around an answer nothing describes**: a third-party tool declaring
+  no output schema publishes only `result: any`, and the planner guessed a path or wrote a channel's
+  name where its identifier belonged. Such a turn now runs in the ReAct loop (reason
+  `undescribed_answer`), and a Composio tool whose vendor catalogue describes its answer gives the
+  planner its fields (115 of the 117 tools measured, YouTube's through the declaration's own
+  definitions), one door for every server, the person's own servers never reading a platform's facts
+  (ADR-390 amendment).
+- 🗣️ **A failed call no longer shows the person a raw code**: a step that raised reached the answer's
+  honesty directive as `INTERNAL_ERROR`, a code it gave no meaning, and its catch-all had the model
+  quote « INTERNAL_ERROR: The tool failed. ». The failure is now said in plain words in the person's
+  language, both engines alike (ADR-303 amendment).
+- ⚡ A declared MCP output schema is walked into its fields once per worker, not on every turn and every
+  call: with 66 declared YouTube answers the turn's MCP preparation fell from 80 ms to 39 ms (a bounded
+  LRU by schema digest, like the argument models — ADR-283).
+- 📏 A personal MCP tool's published parameter bounds are repaired like any other: the planner reads them
+  from the turn's manifests, not from a registry that does not know the tool (ADR-184).
+- 🔑 **A key that cannot be read is never « no key »**: a search source asks one door
+  (`interests/helpers.read_connector_api_key`; a revoked connector is no key, a failed read raises
+  `ConnectorKeyUnreadable`), the sources of a search share one reading of each key
+  (`content_sources/base.ConnectorKeys`), and a source that cannot tell is blind — the pass is filed
+  failed instead of falling back in silence on the instance's search or a note with no article.
+- 🕰️ A story a service dates loosely could outlive its memory: the memory is sized on the widest window
+  any service is asked for (ten days are asked as a month).
+- 💬 The assistant's verdict tool no longer says a verdict « adds two signals ».
+- 🔌 **A personal MCP server whose authorization failed says so**: its return carries an `error` too,
+  which the settings page read first as a connector's — the person saw the connectors' generic error,
+  and an authorization asked from the chat was never resumed. A return naming its family (bulk
+  connection, connector, Composio, personal MCP) is now recognised before the anonymous `error`
+  (settings page `RETURN_ANNOUNCERS`).
+- 🧠 An answer given with its source is no longer disowned a turn later, and the memories of the people
+  a message designates reach the profile (ADR-147, ADR-313 amendments).
+- 🧾 A proactive discussion's false « ceiling reached » (ADR-359 amendment).
+- 🎯 A model whose Gemini tool schemas held tuples is bound (portable schemas, ADR-404).
+- 🌐 Booking flows: the recovery pass says it only reads, and a sign-in behind a page's link is joined.
+- 🔒 A browser session no live record names any more (forgotten, expired, opened while Redis was
+  down) is closed at once by the worker holding it, as forgetting the sessions promises; only a
+  session another worker's record names is let go with its context left open (ADR-059 (i)).
+- 🎬 **Cinema and TV read what the person means**: « showing now » reaches the cinema tool as the view
+  it is, because every closed list now publishes the meaning of each of its values to the planner and
+  the initiative (ADR-184 amendment: 19 plans in 20 were refused before, none after); « today »,
+  « tomorrow » and « tonight » are the person's calendar, never a TV day still running until 06:00
+  (ADR-401 amendment).
+- 📰 **News shows the whole article**: a feed's words are an excerpt whatever it declares, so the
+  publisher's page read at the opening decides, a picture's caption is never taken for the article,
+  and the page's article is chosen by its structure; a refused translation is offered again after an
+  hour, then a day, and whenever its rule changes, and the feed and the card count apart what nothing
+  will prepare by itself (ADR-402 amendment (s), migrations `a3f6c1d9e274` and `b81e4c7d2f95`, two new
+  FAQ answers).
+- ⏱️ **A tool's rate window is one for every worker**: the limiter counts in Redis, which it never had,
+  and a pure read it refuses waits for its slot and runs again, bounded by
+  `TOOL_RATE_LIMIT_MAX_WAIT_SECONDS`, instead of leaving a routine's answer short (ADR-017 amendment).
+- 🧩 **A row's words stay in its parts**: in an answer's rows and timeline, text and links written
+  outside the named parts go to the row's own text line instead of collapsing a grid track (ADR-177
+  amendment).
+- 🧠 **The MCP servers' list opens at once**: the column of tool vectors is deferred by the model (4.15 s
+  on average before, every envelope decoded on the event loop), and a row's digest has one door
+  (ADR-283 amendment).
+- 🧾 A refusal is logged and counted once, by the door that answers it, so a handler deciding on a
+  caught refusal no longer reads as a refused request (ADR-023 amendment); a run's records belong to
+  the context that opened it, and an out-of-turn run cleans its own (328 eviction warnings a week
+  before); a draft keeping a connector type in its source survives the checkpoint.
+- 🫥 **LIA's own notes never reach the answer**: a self-evaluation or a tone tag the model wrote in an
+  envelope no cleaner knew (without its `<`, or as JSON) was shown, archived and could be spoken; one
+  registry now reads and removes every end-of-answer declaration whatever its shape, the stream and
+  the stored text alike, and « nothing new » counts only under its complete tag (ADR-253 amendment).
+- 📈 Web Vitals reach the product dashboard: a measure past its bound is sent at the bound, and a
+  largest paint drawn after the page was hidden is not sent, so a batch is no longer refused whole
+  (ADR-178 amendment).
+
+### Security
+
+- 🔐 The vault's AES-GCM sealing bound to account, login and field, a password never read back; external
+  access keys hashed at rest and shown once; the browser's sign-ins never typed by a model; the Claude
+  CLI's command policy owned by the host kit, the only producer of a verdict, credentials never resting
+  on the host.
+- 📱 **Capacitor 8.7.1 for the mobile shells** ([GHSA-7h4g-wwcm-g79w](https://github.com/ionic-team/capacitor/security/advisories/GHSA-7h4g-wwcm-g79w),
+  critical): the iOS bridge took a message from any frame, sandboxed iframes included, and wrote its
+  replies as JavaScript from the request's own values; the cookie and media channels checked their
+  caller no better on Android. LIA draws exactly such frames (MCP Apps, skill frames, interactive
+  pages). The fresh native generation on 8.7.1 shows no drift of the templates LIA's overlay replaces.
+- 📦 **The release's dependency watch, settled**: `tar` 8.1.8 (GHSA-qxp6-2fh7-hvwj, high: a gzip stream
+  failing partway ended the process, and three more), `glob` 14.0.9 and `minimatch` 11.0.13 (four low
+  advisories), `js-yaml` 4.3.3 in the video studio (GHSA-2xrw-5p2q-h55j, high), and `filelock` 4.5.2 in
+  the wake-word toolbox (three low advisories) — each found in the projects' own advisories. The
+  acceptance of GHSA-276f-qhr9-5cp8 follows the tar pin, measured again with the kernel resolving each
+  link: 8.1.8 refuses the chained link 7.5.24 lays down to `/`.
+- 🛡️ Two CodeQL `py/undefined-export` alerts dismissed on GitHub as false positives with their reason:
+  CodeQL 2.27.6 does not read a PEP 695 `type` statement as a definition, and an import check resolves
+  every exported name.
+- 🧯 **Four `orjson` advisories with no fix in any release** (PYSEC-2026-4403 to 4406, critical, every
+  version through 3.13.0): skipped by `pip-audit` by their ids, each with its dated acceptance, because no
+  path LIA runs reaches them — psycopg decodes and writes the PostgreSQL Store with the standard
+  library, and the real Store, measured, makes no orjson call; the dependency watch reads the skip at
+  OSV and asks for its removal once a release fixes them.
+
+### Tests and operations
+
+- 🏗️ 25 migrations: the browser's kept sign-ins, the models' tool capacity, memories that only a pin
+  protects from forgetting and their lifetimes, the notification channels and notices, the interest
+  score and the told stories, the heartbeat's reply instant, the Operations runs and their read-only
+  database role, personal MCP tools switched off, servers' icons and managed servers, the exchange
+  history and its vector, the journal reading exchanges by default, act permissions (and their site
+  target) and message waivers, external access keys, the vault's logins and authenticator keys, the
+  Rebel personality, and News' bodies opened again on their page and translation refusals judged again.
+- 🧪 Real-service proofs: a confirmation's resume answered once on PostgreSQL
+  (`test_hitl_resume_answer_once_pg.py`), the kept sign-ins, the exchange history (reading, listing,
+  periods, recall), the act permissions and waivers, the external access keys and their turns, the
+  Operations runs end to end (delivery, journal, recovery), the vault's logins, Composio's erasure, the
+  notification preferences and notices, and every new migration replayed on a real PostgreSQL.
+- 🧪 Real PostgreSQL proofs of both migrations (the bounded counts in bigint, the told stories
+  kept from older messages under today's keys), of the told stories' reads and of the verdict
+  route's answer; the draw's fingerprint over 4,000 seeded scenarios held identical across the
+  decomposition of `select_interest`.
+- 💶 Paid benches on the development instance, for a proof account, over three model families:
+  the writer (33 calls, 0.014 €), its opening (9 calls, 0.0036 €), and the heartbeat's opening
+  (18 calls in six situations, 0.008 €); and the ReAct answer kept on a coverage gap, measured on
+  three real turns with no gain and not adopted (ADR-336 amendment 2026-12-13).
+- 🛂 New guards: the web's closed lists and strict objects held to the server's shapes (ADR-411), the
+  build stamp, the server-answer door, card meaning and card material, transform longhands, label
+  writers, display-page decoders, notification task types, the user channel's notices, the host kit,
+  spend slots, role coverage, the tool-capacity migration, and the network guard on a real browser.
+- 🌐 Browser journeys: the browser takeover, external access settings, MCP Composio, the notice banner,
+  the notification settings, the four parts of memory with their search and grounds, the reply
+  context, the bubble's toolbar, answer media, an MCP App's whole result, card material, the
+  Operations screen and a stale page.
+- 🔍 Dependency watch: « nothing to decide, 0 item(s) not read » once the findings above were settled.
+- 🔎 The dependency watch reads what `pip-audit` is told to skip: each `--ignore-vuln` of
+  `security:scan:backend` is read at OSV, the database `pip-audit` itself reads, and asks for its
+  removal once it names no version the audited lockfiles hold (ADR-331).
+- 🧭 The key of a known MCP server is classified as a control in the semantic contracts: a server
+  added to the catalogue no longer changes a frozen debt row and reds `semantic:check`.
+- 🧪 Three integration journeys of the routines read the card each operation now declares (ADR-410),
+  and the browser pool's Redis journeys the session's whole surface (its quiet instant, a lost
+  context, an adopted page, a let-go).
+- 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
+  pages, README, guides): 116,459 inventoried tests (88,727 backend and 27,732
+  frontend), 1,558,147 source lines across 75 backend domain packages, 42 agents and
+  377 tools.
+
 ## [6.2.1] - 2026-12-06
 
 **A finger tidies the Tools, and Media and News read before they explain.** On a touch screen, every

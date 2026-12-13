@@ -30,6 +30,22 @@ export interface HitlChoiceOption {
   label: string;
 }
 
+/** One target a grant would cover (ADR-418): what it is, and its normalised form. */
+export interface StandingTarget {
+  /** address | phone | own — its words: `settings.act_authorizations.target_kinds`. */
+  kind: string;
+  /** The address or line as the grant matches it; `own` for the person's own space. */
+  key: string;
+}
+
+/** What a draft card's « Confirm and stop asking » would grant (ADR-418). */
+export interface StandingOffer {
+  /** The act, as the server names it — its words: `settings.act_authorizations.acts`. */
+  act: string;
+  /** Every target the draft reaches, each covered by the grant. */
+  targets: StandingTarget[];
+}
+
 /** Backend-driven button descriptor (action_requests[].available_actions). */
 export interface HitlActionOption {
   /** Action id sent back in hitl_decision (V1: 'confirm' | 'cancel'). */
@@ -70,6 +86,8 @@ export interface NormalizedHitlPayload {
   draftId?: string;
   draftType?: string;
   draftContent?: Record<string, unknown>;
+  /** draft_critique: what « Confirm and stop asking » would grant (ADR-418). */
+  standingOffer?: StandingOffer;
   /** destructive_confirm: scope severity display. */
   severity?: 'info' | 'warning' | 'critical';
   operationType?: string;

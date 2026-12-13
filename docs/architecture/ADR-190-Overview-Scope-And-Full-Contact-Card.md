@@ -202,3 +202,38 @@ aucune pour une correspondance approximative), `tests/unit/domains/relations/tes
 (image servie sans cache, 404, sections coupées sans appel, budget propre) ; dans le navigateur,
 `e2e/smoke/relations-crm.spec.ts` (une photo pour l'un, les initiales pour l'autre, au bureau
 et au téléphone).
+
+## Amendement 2026-12-11 — le visage : la photo et « Organisation – Poste » sous le nom
+
+Demande du propriétaire : « Dans Relations afficher Organisation - Poste sous le prénom et nom
+de la relation s'ils sont renseignés ». La liste ne lisait que la base ; l'organisation et le
+poste sont dans le carnet d'adresses, que la carte lisait déjà, carte par carte, pour la photo.
+
+- **Une porte, le visage, remplace celle de la photo** : `GET /relations/face?name=…` (déclarée
+  avant `/{name}`), servie par `providers/contacts.fetch_contact_face`. Même correspondance
+  vérifiée par `fold_name`, et la MÊME recherche que la fiche (mêmes champs, même cache du
+  fournisseur) : la ligne de poste ne coûte aucun appel fournisseur de plus. Le corps est du
+  JSON (`RelationFaceRead`) : `organization`, `occupation` et `photo` (`mime_type` et les octets en
+  base64), `no-store`. Tout à `null` est une réponse, jamais une erreur : sans connecteur, sans
+  contact de ce nom, ou rien de rangé. Une panne du fournisseur reste une erreur, jamais un
+  visage vide. Budget de débit à elle : `RELATIONS_FACE_RATE_LIMIT_*`.
+- **Ce que coûte une carte à l'écran** (règle 25) : une recherche de contacts (en cache trois
+  minutes, partagée avec la section contact de la vue 360°), puis, pour un contact trouvé, la
+  lecture de photo de son fournisseur (Google : `people.get` des photos et le téléchargement de
+  l'image ; Microsoft : la photo ; Apple : l'image tenue par la carte). Inchangé depuis la photo
+  seule ; la ligne de poste n'ajoute rien.
+- **Une seule écriture de la ligne** : `lib/relations/job-line.ts` (`contactJobLine`), dans l'ordre
+  du propriétaire, « Organisation – Poste » (tiret demi-cadratin), une moitié seule quand le
+  carnet n'en tient qu'une, rien sinon. Sous le nom sur la carte, sous le nom dans l'en-tête de la
+  fiche, et en tête de la section contact (qui disait « Poste · Organisation »).
+- **Le web lit le visage quand la carte est à l'écran** (`useRelationFace`, `useSeenOnce`), une
+  fois pour la vie de la page : la carte et l'en-tête de sa fiche partagent la lecture ;
+  l'avatar devient purement présentatif (`RelationAvatar`, prop `photo`).
+
+Preuves : `tests/unit/domains/relations/providers/test_contacts.py` (la ligne et la photo du
+contact vérifié, la recherche même de la fiche), `tests/unit/domains/relations/test_router.py`
+(visage servi sans cache, visage vide sans contact ni connecteur, panne dite, budget propre) ;
+`src/components/relations/__tests__/RelationFace.test.tsx` (rien avant l'écran, une lecture pour
+la carte et sa fiche, relu après une panne) ; dans le navigateur,
+`e2e/smoke/relations-crm.spec.ts` (photo et ligne sous le nom, ligne longue sur une ligne, à
+1280, 390 et 320 px, une seule lecture pour la carte et sa fiche).

@@ -38,6 +38,7 @@ from src.domains.agents.tools.react_runner import (
 )
 from src.domains.agents.tools.react_runner_budget import model_calls_for, tool_rounds_for
 from src.domains.agents.tools.react_runner_closing import closing_messages, research_log
+from src.domains.agents.utils.token_utils import count_messages_tokens
 
 SYSTEM_PROMPT = "You are a test expert. Now: {current_datetime}"
 TASK = "Compare the two candidates."
@@ -139,12 +140,20 @@ class ScriptedModel(BaseChatModel):
 
 
 async def _run(
-    model: ScriptedModel, *, recursion_limit: int, tools: list[Any] | None = None
+    model: ScriptedModel,
+    *,
+    recursion_limit: int,
+    tools: list[Any] | None = None,
+    window: int = 1_000_000,
 ) -> Any:
     runner = ReactSubAgentRunner("closing_probe", "subagent_react_prompt")
     with (
         patch("src.domains.agents.tools.react_runner.get_llm", return_value=model),
         patch("src.domains.agents.tools.react_runner.load_prompt", return_value=SYSTEM_PROMPT),
+        patch(
+            "src.domains.agents.tools.react_runner.get_effective_context_window_for_slot",
+            return_value=window,
+        ),
     ):
         return await runner.run(
             task=TASK,
@@ -392,3 +401,28 @@ class TestTheResearchLog:
         assert [type(m) for m in closing] == [SystemMessage, HumanMessage]
         assert closing[0].content == "sys"
         assert "(no tool was called)" in str(closing[1].content)
+
+
+@tool
+def bulky_lookup(query: str) -> str:
+    """Return a long page of results."""
+    return "Résultat détaillé de la recherche. " * 150
+
+
+@pytest.mark.unit
+async def test_a_history_that_outgrows_the_window_closes_on_an_answer() -> None:
+    """E3: the loop answers with what it found before a provider refuses the next call.
+
+    Every round adds a long result; the loop closes while the closing call, which reads
+    the whole research again, still fits the window.
+    """
+    model = ScriptedModel()
+    result = await _run(model, recursion_limit=50, tools=[bulky_lookup], window=4_000)
+
+    closing_input, bound = model.calls[-1]
+    tool_rounds = sum(1 for _messages, was_bound in model.calls if was_bound)
+    assert result.outcome is SubAgentOutcome.ANSWERED
+    assert result.closed_on_budget is True
+    assert bound is False
+    assert 0 < tool_rounds < tool_rounds_for(50)
+    assert count_messages_tokens(closing_input) <= 4_000

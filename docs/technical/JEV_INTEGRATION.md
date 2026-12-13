@@ -672,6 +672,43 @@ Se rejoue depuis le dépôt : `task news:labels:measure -- --budget-eur 0.05`
 (`--dry-run` n'appelle rien), par la porte de production, sur le compte de preuve, que
 l'usage soit activé ou non.
 
+## Durée de vie d'un nouveau souvenir
+
+L'usage `memory_pin` (« Durée de vie des nouveaux souvenirs »,
+[ADR-415](../architecture/ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md))
+pose UNE question Noul à chaque fait que l'extraction s'apprête à créer : est-il
+pérenne, c'est-à-dire encore vrai et utile à savoir dans deux ans ? L'extraction décide
+de CE QUI mérite d'être retenu ; ce jugement décide de COMBIEN DE TEMPS, sur le fait
+lui-même et jamais sur son importance ni sur la fréquence à laquelle il servira (un fait
+ponctuel peut compter beaucoup). L'état transmis est le fait seul
+(`{"memory", "category"}`, [memory_pin_judgement.py](../../apps/api/src/domains/agents/services/memory_pin_judgement.py)),
+un fait par requête, les faits d'une même extraction jugés ensemble, avant que la
+transaction d'écriture s'ouvre.
+
+La porte `lasting` est une probabilité (`GateKind.PROBABILITY`), le seul type dont les
+deux côtés décident : le fait naît épinglé dès que sa probabilité atteint le seuil, non
+épinglé en dessous. 0,35 par défaut, réglable sur toute l'étendue : à 0 tout fait naît
+épinglé, à 1 seul un fait jugé certain l'est. Le jugement ne peut qu'ABAISSER une
+épingle, et seulement sur une réponse tranchée : une règle ou directive n'est jamais
+interrogée et naît toujours épinglée ; l'usage éteint, le créneau indisponible, un
+plafond atteint, une panne ou une réponse sans probabilité laissent le fait épinglé,
+comme tout souvenir l'était avant cet usage. Une correction garde l'épingle du fait
+qu'elle remplace, et ce que la personne crée elle-même naît épinglé.
+
+Qualification du 10 décembre 2026, sur `jev-1.14.0`, deux tirages, deux corpus de
+48 faits inventés (`scripts/memories/pin_judge_corpus.py`) : sur le corpus de réglage,
+tout fait pérenne atteint 0,41 et tout fait ponctuel reste sous 0,36 (un tirage d'un
+fait ponctuel à 0,36) ; sur le corpus tenu à l'écart, écrit dans les six langues, 0,48
+contre 0,28. Aucun fait pérenne sous le seuil dans l'un ni l'autre : c'est l'erreur
+grave, un fait pérenne qui s'effacerait, là où un fait ponctuel gardé ne coûte que de
+la place. 192 appels, 0,0036 €, environ 0,00002 € et 250 ms par fait. Deux autres
+formulations avaient été écartées la veille sur le corpus de réglage : « important et
+pérenne » laissait 7 faits pérennes sous 0,50 (le lieu de vie, une préférence rarement
+utile), « encore vrai dans un an » jugeait pérenne une formation de six mois. Se rejoue
+depuis le dépôt : `task memories:pin-judge:measure -- --draws 2 --budget-eur 0.05`
+(`--dry-run` n'appelle rien), par la porte de production, sur le compte de preuve, que
+l'usage soit activé ou non. À rejouer avant de déplacer le défaut du seuil.
+
 ## Qualification avant activation
 
 Le [bilan des lots 4 à 8](../superpowers/plans/2026-09-29-jev-lots-4-8.md)

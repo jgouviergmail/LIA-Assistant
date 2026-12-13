@@ -126,7 +126,9 @@ def test_interests_memory_and_tools_render_as_the_evaluator_reads_them() -> None
         ),
         SimpleNamespace(name="get_weather_tool", description="Weather", parameters=[]),
     ]
+    # Changed on purpose 2026-12-07 (ADR-062 amendment): a tool says what it is for and the
+    # words of the parameters that need them (test_initiative_meaning_rendering.py).
     assert node._format_tools_for_prompt(manifests) == (
-        "- get_events_tool: Read events | Params: date: ISO date, calendar_id (required), "
-        "max_results\n- get_weather_tool: Weather"
+        "- get_events_tool: Read events | date (ISO date); calendar_id*; max_results\n"
+        "- get_weather_tool: Weather"
     )

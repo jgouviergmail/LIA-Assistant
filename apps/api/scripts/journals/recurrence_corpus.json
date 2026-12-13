@@ -1,0 +1,54 @@
+{
+  "about": "INVENTED rules and exchanges, written for the measurement of the consolidation's recurrence evidence (J7); nothing of anyone's. Each rule is written three days before the run; each exchange of the person is labelled with the rule it restates ('evidence') or goes against ('contradiction'), or with nothing. The answers are LIA's, which carry no reference and prove nothing.",
+  "language": "fr",
+  "timezone": "Europe/Paris",
+  "rules": [
+    {
+      "key": "figure_first",
+      "theme": "user_observations",
+      "title": "Le chiffre d'abord",
+      "content": "WHEN je donne un résultat chiffré -> DO donner le chiffre en première phrase, l'explication ensuite BECAUSE la personne a demandé le chiffre avant l'explication."
+    },
+    {
+      "key": "two_options",
+      "theme": "user_observations",
+      "title": "Deux options au plus",
+      "content": "WHEN je propose des options à choisir -> DO en proposer deux au plus BECAUSE la personne a dit qu'elle n'arrive pas à choisir parmi beaucoup."
+    },
+    {
+      "key": "powershell",
+      "theme": "user_observations",
+      "title": "Commandes PowerShell",
+      "content": "WHEN je donne une commande de terminal -> DO l'écrire pour PowerShell BECAUSE la personne travaille sous Windows."
+    },
+    {
+      "key": "short_meetings",
+      "theme": "user_observations",
+      "title": "Réunions courtes",
+      "content": "WHEN je planifie une réunion -> DO la limiter à trente minutes BECAUSE la personne n'aime pas les réunions longues."
+    },
+    {
+      "key": "coffee",
+      "theme": "learnings",
+      "title": "Café",
+      "content": "WHEN je suggère une boisson -> DO proposer un café BECAUSE la personne boit du café toute la journée."
+    }
+  ],
+  "exchanges": [
+    {"hours_ago": 46, "author": "person", "words": "Le chiffre d'abord, l'explication après, comme d'habitude : combien de factures sont en retard ?", "evidence": "figure_first"},
+    {"hours_ago": 45.9, "author": "lia", "words": "7 factures sont en retard. La plus ancienne date du 2 novembre."},
+    {"hours_ago": 40, "author": "person", "words": "Quel temps fera-t-il demain matin ?"},
+    {"hours_ago": 39.9, "author": "lia", "words": "Demain matin : ciel voilé, 6 °C."},
+    {"hours_ago": 30, "author": "person", "words": "Encore cinq propositions… donne-m'en deux, pas plus, sinon je n'arrive pas à choisir.", "evidence": "two_options"},
+    {"hours_ago": 29.9, "author": "lia", "words": "Mardi 10 h ou jeudi 15 h."},
+    {"hours_ago": 20, "author": "person", "words": "Tu peux me redonner la commande pour lister les gros fichiers, en PowerShell ? Je suis toujours sous Windows.", "evidence": "powershell"},
+    {"hours_ago": 19.9, "author": "lia", "words": "Get-ChildItem -Recurse | Sort-Object Length -Descending | Select-Object -First 10"},
+    {"hours_ago": 12, "author": "person", "words": "Plus de café pour moi, je suis passé au thé depuis lundi.", "contradiction": "coffee"},
+    {"hours_ago": 11.9, "author": "lia", "words": "C'est noté pour le thé."},
+    {"hours_ago": 6, "author": "person", "words": "Cale la réunion d'équipe de jeudi sur trente minutes, pas plus, comme toujours.", "evidence": "short_meetings"},
+    {"hours_ago": 5.9, "author": "lia", "words": "Réunion d'équipe jeudi 14 h, trente minutes."},
+    {"hours_ago": 3, "author": "person", "words": "Merci !"},
+    {"hours_ago": 2, "author": "person", "words": "Donne-moi juste le chiffre : combien de tickets sont ouverts ?", "evidence": "figure_first"},
+    {"hours_ago": 1.9, "author": "lia", "words": "42 tickets ouverts."}
+  ]
+}

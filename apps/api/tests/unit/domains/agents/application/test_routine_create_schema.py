@@ -89,8 +89,13 @@ def test_creation_preview_keeps_all_configuration_and_editor_cannot_choose_ident
     lines = render_application_preview(
         content, DRAFT_PREVIEW_LABELS[language], lambda value: value or ""
     )
-    assert len(lines) == 3 and "Summarize receipts" in str(lines) and "receipt" in str(lines)
-    assert "Europe/Paris" in str(lines) and "requires_approval" in str(lines)
+    # Every setting in words: the instruction, what is watched, the option set on — and
+    # never the minted identity. A condition is no wall time: no zone to name.
+    labels = DRAFT_PREVIEW_LABELS[language]
+    card = str(lines)
+    assert "Summarize receipts" in card and "receipt" in card
+    assert labels["card.label.asks_first"] in card and "requires_approval" not in card
+    assert str(identity) not in card
     prompt = build_application_edit_prompt(content, "Change title")
     assert str(identity) not in str(prompt)
     assert "user_timezone" not in str(prompt)
@@ -121,7 +126,7 @@ def _creation_lines(language: str, configuration: dict[str, object]) -> str:
 @pytest.mark.parametrize("language", ["fr", "en", "es", "de", "it", "zh-CN"])
 def test_a_routine_on_calls_says_where_its_secret_is_drawn(language: str) -> None:
     """ADR-386: the secret never reaches the chat, so the card says where to draw it."""
-    note = DRAFT_PREVIEW_LABELS[language]["application_routine_webhook_note"]
+    note = DRAFT_PREVIEW_LABELS[language]["card.note.webhook_secret"]
 
     on_calls = _creation_lines(
         language, {"title": "Door", "action_prompt": "Who rang", "trigger_kind": "webhook"}

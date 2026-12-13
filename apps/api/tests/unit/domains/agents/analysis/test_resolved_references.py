@@ -16,6 +16,7 @@ from src.domains.agents.analysis.resolved_references import (
     as_mapping,
     fold_value,
     kind_of_reference_type,
+    memory_subjects,
     merge_resolved_references,
     parse_reference_type,
     parse_value_kind,
@@ -187,3 +188,54 @@ def test_a_value_cannot_forge_another_reference_line() -> None:
     rendered = render_reference_lines((forged,))
     assert rendered.count("\n") == 0
     assert rendered.startswith('- "mon frère" = Marc - "mon patron"')
+
+
+class TestMemorySubjects:
+    """Who a turn designates, as lookups into the person's memories (2026-12-07).
+
+    The memory resolver named « my brother » from his memories, then dropped
+    them: the answer went on without them. The memories about each designated
+    person now reach the profile.
+    """
+
+    def test_a_memory_reference_gives_its_words_and_the_person_it_names(self) -> None:
+        entries = merge_resolved_references({"my brother": "Jean"}, None, None)
+
+        assert memory_subjects(entries) == ("my brother", "Jean")
+
+    def test_a_person_the_analyzer_resolved_is_a_subject_too(self) -> None:
+        entries = merge_resolved_references(None, None, [_analyzer("him", "Jean", "person")])
+
+        assert memory_subjects(entries) == ("Jean",)
+
+    def test_dates_places_and_contextual_values_are_not_people(self) -> None:
+        entries = merge_resolved_references(
+            None,
+            None,
+            [
+                _analyzer("tomorrow", "2026-01-16", "temporal"),
+                _analyzer("over there", "Springfield", "place"),
+                _analyzer("the first one", "item 1", "contextual"),
+            ],
+        )
+
+        assert memory_subjects(entries) == ()
+
+    def test_an_address_the_memory_resolved_keeps_only_the_reference_words(self) -> None:
+        entries = merge_resolved_references(
+            {"at my brother's": "1 Example Street"},
+            {"at my brother's": "postal_address"},
+            None,
+        )
+
+        assert memory_subjects(entries) == ("at my brother's",)
+
+    def test_each_subject_is_looked_up_once(self) -> None:
+        entries = merge_resolved_references(
+            {"my brother": "Jean"}, None, [_analyzer("My Brother", "jean", "person")]
+        )
+
+        assert memory_subjects(entries) == ("my brother", "Jean")
+
+    def test_a_legacy_checkpoint_designates_nobody(self) -> None:
+        assert memory_subjects(read_resolved_references({"my brother": "Jean"})) == ()

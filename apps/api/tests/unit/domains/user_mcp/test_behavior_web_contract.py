@@ -33,6 +33,7 @@ from src.domains.user_mcp.behavior_schemas import (
     StrategyPreview,
     ToolBehavior,
     ToolConfirmationRequest,
+    ToolStateRequest,
 )
 from src.domains.user_mcp.schemas import UserMCPDefaults, UserMCPServerListResponse
 from src.infrastructure.mcp.confirmation import ConfirmationReason, ConfirmationSource, ToolChoice
@@ -102,6 +103,7 @@ def test_the_browser_reads_exactly_what_the_api_serves(
     [
         ("MCPBehaviorCandidates", BehaviorPreviewRequest),
         ("MCPToolConfirmationRequest", ToolConfirmationRequest),
+        ("MCPToolStateRequest", ToolStateRequest),
     ],
 )
 def test_the_browser_sends_only_what_the_api_accepts(

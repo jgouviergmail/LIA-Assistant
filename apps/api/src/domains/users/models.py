@@ -26,6 +26,7 @@ from src.core.constants import (
     INTEREST_NOTIFY_MAX_PER_DAY_DEFAULT,
     INTEREST_NOTIFY_MIN_PER_DAY_DEFAULT,
     INTEREST_NOTIFY_START_HOUR_DEFAULT,
+    JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT,
     JOURNAL_CONTEXT_MAX_CHARS_DEFAULT,
     JOURNAL_CONTEXT_MAX_RESULTS_DEFAULT,
     JOURNAL_MAX_ENTRY_CHARS_DEFAULT,
@@ -38,6 +39,7 @@ from src.domains.users.journal_lifecycle_columns import JournalLifecycleColumns
 from src.domains.users.live_preferences_columns import LivePreferencesColumns
 from src.domains.users.mcp_confirmation_columns import MCPConfirmationColumns
 from src.domains.users.phone_identity_columns import PhoneIdentityColumns
+from src.domains.users.retention_columns import RetentionColumns, retention_checks
 from src.domains.users.turn_preferences_columns import TurnPreferencesColumns
 from src.domains.users.voice_preferences_columns import VoicePreferencesColumns
 from src.infrastructure.database.models import BaseModel, UUIDMixin
@@ -64,6 +66,7 @@ class User(
     LivePreferencesColumns,
     MCPConfirmationColumns,
     PhoneIdentityColumns,
+    RetentionColumns,
     TurnPreferencesColumns,
     VoicePreferencesColumns,
     BaseModel,
@@ -77,6 +80,7 @@ class User(
         CheckConstraint(
             "deletion_started_at IS NULL OR NOT is_active", name="ck_users_deletion_inactive"
         ),
+        *retention_checks(),
     )
 
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
@@ -232,6 +236,11 @@ class User(
 
     sms_preferences: Mapped[dict[str, bool] | None] = mapped_column(
         JSONB, nullable=True, comment="Ingestion/assistant/push consent; never sender identifiers."
+    )
+    external_access_preferences: Mapped[dict[str, bool] | None] = mapped_column(
+        JSONB(none_as_null=True),
+        nullable=True,
+        comment="The person's external-access switch; unreadable reads as off.",
     )
 
     # Health Metrics — assistant integrations opt-in (v1.17.2)
@@ -444,10 +453,10 @@ class User(
         comment="Enable periodic journal consolidation by the assistant.",
     )
     journal_consolidation_with_history: Mapped[bool] = mapped_column(
-        default=False,
+        default=JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT,
         nullable=False,
-        server_default="false",
-        comment="Allow consolidation to analyze conversation history (higher cost).",
+        server_default="true",
+        comment="Let the consolidation read the last days of the exchange history.",
     )
     journal_max_total_chars: Mapped[int] = mapped_column(
         default=JOURNAL_MAX_TOTAL_CHARS_DEFAULT,

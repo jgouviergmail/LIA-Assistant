@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import AuthorizationError
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from src.core.i18n_drafts import get_draft_preview_labels
 from src.infrastructure.phone_number_preferences import PhoneNumberSnapshot, PhoneNumberValues
 
 pytestmark = pytest.mark.unit
@@ -129,9 +131,8 @@ def test_unreadable_number_clear_has_a_complete_localized_before_and_after(langu
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_number_unreadable"] in preview
-    assert labels["application_number_unset"] in preview
-    assert labels["application_phone_number"] in preview
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.note.stored_number_unreadable_cleared"] in preview
     assert "stored_digest" not in preview and "verified_at" not in preview
 
 
@@ -221,18 +222,7 @@ def test_registered_number_tool_hides_private_state_from_preview_editor_and_resu
         title="Number",
         expires_at=datetime.now(UTC) + timedelta(minutes=5),
     )
-    labels = {
-        "application_field_phone_number": "Declared phone number",
-        "application_before": "Before",
-        "application_after": "After",
-        "application_expiry": "Expires",
-        "application_unavailable": "Unavailable",
-        "application_phone_number": "No call or verification; applies to future calls",
-        "application_number_unreadable": "Stored number unreadable",
-        "application_number_unset": "No declared number",
-        "application_number_verified": "Verified",
-        "application_number_unverified": "Not verified",
-    }
+    labels = get_draft_preview_labels("en")
     preview = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )

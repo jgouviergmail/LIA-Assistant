@@ -29,7 +29,7 @@ changes, `python scripts/observability/runbook_index.py --fix` re-renders it, an
 
 <!-- alert-index:start (rendered by scripts/observability/runbook_index.py) -->
 
-The 60 alerts Prometheus loads (`alerts-core.yml`, ADR-119), critical first.
+The 66 alerts Prometheus loads (`alerts-core.yml`, ADR-119), critical first.
 Nothing else can fire.
 
 | Alert | Severity | Component | What it says | Runbook |
@@ -61,8 +61,12 @@ Nothing else can fire.
 | **ConversationCleanupSnapshotStale** | Warning | conversations | The discussion cleanup snapshot is stale | [ConversationLifecycle.md](alerts/ConversationLifecycle.md) |
 | **ConversationExecutionRecoveryRequired** | Warning | conversations | A discussion execution remains in recovery | [ConversationLifecycle.md](alerts/ConversationLifecycle.md) |
 | **DatabaseBoundReached** | Warning | postgresql | A PostgreSQL bound ended a statement or a session ({bound}) | [DatabaseBoundReached.md](alerts/DatabaseBoundReached.md) |
+| **DevOpsRecoveryStalled** | Warning | devops | The operations runs' recovery pass no longer completes its rounds | [DevOpsRuns.md](alerts/DevOpsRuns.md) |
+| **DevOpsRunOutcomeUntold** | Warning | devops | N operations run(s) closed, their outcome told to nobody | [DevOpsRuns.md](alerts/DevOpsRuns.md) |
+| **DevOpsRunStuckOpen** | Warning | devops | An operations run has been open for N | [DevOpsRuns.md](alerts/DevOpsRuns.md) |
 | **EffectLedgerClaimedOrphans** | Warning | effects | N effect(s) stuck in CLAIMED | [EffectLedgerClaimedOrphans.md](alerts/EffectLedgerClaimedOrphans.md) |
 | **EmbeddingOperationsFailing** | Warning | llm | Embeddings are failing after their retries | [EmbeddingOperationsFailing.md](alerts/EmbeddingOperationsFailing.md) |
+| **ExternalAccessAuthRefusalsHigh** | Warning | auth | N external access calls refused for their key in the last hour | [ExternalAccessAuthRefusalsHigh.md](alerts/ExternalAccessAuthRefusalsHigh.md) |
 | **GlobalRateLimitDegraded** | Warning | api | HTTP abuse protection degraded — Redis checks failing open | [GlobalRateLimitDegraded.md](alerts/GlobalRateLimitDegraded.md) |
 | **GoogleApiCallsUnaccounted** | Warning | connectors | Google Maps Platform calls completing unaccounted on {api_name} | [GoogleApiCallsUnaccounted.md](alerts/GoogleApiCallsUnaccounted.md) |
 | **HighMemoryUsage** | Warning | host | Host memory is N % used | [HighMemoryUsage.md](alerts/HighMemoryUsage.md) |
@@ -87,6 +91,7 @@ Nothing else can fire.
 | **RegistrationBurst** | Warning | auth | N accounts created in the last hour | [RegistrationBurst.md](alerts/RegistrationBurst.md) |
 | **SSELatencyP95High** | Warning | agents | SSE time-to-first-token p95 degraded | [AgentsTTFTViolation.md](alerts/AgentsTTFTViolation.md) |
 | **SandboxEgressProxyDown** | Warning | sandbox | Sandbox egress proxy is down while network runs are enabled | [SandboxEgressProxyDown.md](alerts/SandboxEgressProxyDown.md) |
+| **SemanticLinkRefusedAtExecution** | Warning | agents | Chained values refused for their meaning at execution | [SemanticLinkRefusedAtExecution.md](alerts/SemanticLinkRefusedAtExecution.md) |
 | **SemanticToolSelectorNotReady** | Warning | llm | An API worker has run without semantic tool ranking for 30 minutes | [SemanticToolSelectorNotReady.md](alerts/SemanticToolSelectorNotReady.md) |
 | **StructuredOutputFormRefused** | Warning | llm | {provider} refused the request shape of {schema} | [StructuredOutputFormRefused.md](alerts/StructuredOutputFormRefused.md) |
 | **SystemKnowledgeIndexationFailing** | Warning | rag | System knowledge base is no longer being updated | [SystemKnowledgeIndexationFailing.md](alerts/SystemKnowledgeIndexationFailing.md) |
@@ -94,6 +99,7 @@ Nothing else can fire.
 | **TunnelMetricsStale** | Warning | tunnel | The tunnel's traffic is no longer read | [TunnelMetricsStale.md](alerts/TunnelMetricsStale.md) |
 | **TurnstileUnavailable** | Warning | auth | N bot checks Cloudflare did not answer in the last 15 minutes | [TurnstileUnavailable.md](alerts/TurnstileUnavailable.md) |
 | **WeatherAlertsNotDelivered** | Warning | weather_alerts | Weather alerts met facts in 6 h and delivered none (N) | [WeatherAlertsNotDelivered.md](alerts/WeatherAlertsNotDelivered.md) |
+| **WebAnswerRefused** | Warning | web | A page refused an answer its own server sent | [WebAnswerRefused.md](alerts/WebAnswerRefused.md) |
 
 ### Troubleshooting guides no alert points at
 

@@ -18,7 +18,6 @@ Flow:
 import asyncio
 import time
 from collections.abc import Mapping, Sequence
-from contextlib import suppress
 from typing import TYPE_CHECKING, Any, NamedTuple
 from uuid import UUID
 
@@ -44,16 +43,14 @@ from src.core.field_names import (
     FIELD_STATUS,
 )
 from src.core.i18n import get_language_name, resolve_language
-from src.core.i18n_api_messages import (
-    NO_EXTERNAL_AGENT_MESSAGES,
-    APIMessages,
-)
+from src.core.i18n_api_messages import APIMessages
 from src.core.llm_config_helper import llm_call_timeout_seconds
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.core.run_config import run_id_of
 from src.core.time_utils import resolve_zone
 from src.domains.agents.analysis.query_intelligence_helpers import (
     get_qi_attr,
+    turn_memory_subjects,
     turn_references,
 )
 from src.domains.agents.analysis.resolved_references import ResolvedReferenceEntry
@@ -85,6 +82,7 @@ from src.domains.agents.context.runtime_context import (
     runtime_context_if_running,
     runtime_deps,
     runtime_display_mode,
+    runtime_owner_identity,
     runtime_psyche_enabled,
     runtime_user_id_str,
     runtime_voice_enabled,
@@ -92,6 +90,12 @@ from src.domains.agents.context.runtime_context import (
 from src.domains.agents.context.shown_items import shown_update
 from src.domains.agents.data_registry.card_payload import card_payload
 from src.domains.agents.data_registry.merge import merge_registry_items
+from src.domains.agents.display.answer_media import (
+    TurnMedia,
+    media_section,
+    turn_media,
+    with_placed_media,
+)
 from src.domains.agents.display.binding_filter import strip_card_bindings
 from src.domains.agents.display.card_actions import with_card_actions
 
@@ -121,13 +125,17 @@ from src.domains.agents.formatters.tool_data import with_tool_data_section
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.draft_decision import execute_decided_draft
 from src.domains.agents.nodes.draft_results_summary import (
+    card_answer_message,
+    card_answer_text,
     decision_answered_by_its_card,
+    own_words,
     summary_with_drafts,
 )
 from src.domains.agents.nodes.post_response_extractions import (
     _schedule_post_response_extractions,
 )
 from src.domains.agents.nodes.react_turn_notes import with_turn_notes
+from src.domains.agents.nodes.response_domains import detect_response_result_domains
 from src.domains.agents.nodes.response_skill_runner import run_and_settle
 from src.domains.agents.nodes.turn_proposal import resolve_turn_proposal
 from src.domains.agents.orchestration.correlation_detector import detect_correlations
@@ -139,13 +147,10 @@ from src.domains.agents.prompts import (
     escape_braces,
     get_response_prompt,
 )
-from src.domains.agents.prompts.prompt_loader import (
-    inject_before_final_reminder,
-    load_prompt,
-)
+from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.services.answer_annotations import (
-    inject_answer_annotations,
-    take_answer_annotations,
+    inject_answer_declarations,
+    take_answer_declarations,
 )
 from src.domains.agents.services.performed_actions_directive import (
     build_performed_actions_block,
@@ -173,9 +178,6 @@ from src.domains.agents.utils.registry_filtering import (
 from src.domains.agents.utils.state_tracking import track_state_updates
 from src.domains.agents.utils.turn_type import (
     is_action_turn as _is_action_turn,
-)
-from src.domains.agents.utils.turn_type import (
-    is_conversational_turn as _is_conversational_turn,
 )
 from src.domains.agents.utils.turn_type import (
     is_reference_turn as _is_reference_turn,
@@ -589,43 +591,6 @@ def _detect_primary_domain_from_registry(
     # Find domain with most items
     primary_domain = max(domain_payloads.keys(), key=lambda d: len(domain_payloads[d]))
     return primary_domain
-
-
-def _detect_result_domains_from_registry(
-    data_registry: dict[str, Any] | None,
-) -> set[str]:
-    """
-    Detect which result keys are present in data registry.
-
-    Used for metrics tracking and logging.
-
-    Args:
-        data_registry: Registry dict with items (id → RegistryItem)
-
-    Returns:
-        Set of result keys found (e.g., {"contacts"}, {"emails"}, {"contacts", "emails"})
-    """
-    from src.domains.agents.utils.type_domain_mapping import get_result_key_from_type
-
-    if not data_registry:
-        return set()
-
-    domains = set()
-    for item in data_registry.values():
-        # Handle both dict and Pydantic RegistryItem objects
-        if hasattr(item, "type"):
-            item_type = item.type.value if hasattr(item.type, "value") else str(item.type)
-        else:
-            item_type = item.get("type", "")
-
-        # Use centralized type-to-result_key mapping
-        domain = get_result_key_from_type(item_type)
-        if domain:
-            domains.add(domain)
-        else:
-            domains.add("other")
-
-    return domains
 
 
 # ============================================================================
@@ -1400,11 +1365,14 @@ def _render_response_html(
     user_language: str,
     user_timezone: str,
     run_id: str,
+    answer_media: TurnMedia | None = None,
 ) -> str:
     """Inject structured HTML after the LLM response and return the new content.
 
     Interactive widgets and the selected-place Position map exist in every mode.
-    Ordinary data cards remain restricted to cards / html_cards.
+    Ordinary data cards remain restricted to cards / html_cards. The media the model
+    placed by marker are drawn where it placed them, in every mode (``answer_media``:
+    the catalogue it was shown).
     Read-only on the registry; only the (possibly appended) content is returned.
 
     The model's own markup is settled first: an HTML answer is held to its
@@ -1448,6 +1416,9 @@ def _render_response_html(
                 error=str(e),
                 error_type=type(e).__name__,
             )
+    # The media the model placed, drawn where it placed them, before anything is appended:
+    # never folded with the cards (owner rules 2026-12-11).
+    final_content = with_placed_media(final_content, answer_media or TurnMedia())
     if widget_html:
         final_content = final_content + "\n\n" + widget_html
         logger.info(
@@ -1684,6 +1655,8 @@ def _build_response_system_prompt(
     peer_context: str = "",
     runtime_failures_block: str = "",
     answered_mail: str = "",
+    past_exchanges: str = "",
+    answer_media: str = "",
 ) -> str:
     """Assemble the response LLM system prompt from all injected context.
 
@@ -1711,6 +1684,9 @@ def _build_response_system_prompt(
         recent_entities=recent_entities,  # Grounding when this turn produced no data
         peer_context=peer_context,  # Local CRM facts about a named connected user
         answered_mail=answered_mail,  # The turn's mails already answered (ADR-379)
+        past_exchanges=past_exchanges,  # What was said earlier, recalled (ADR-417)
+        owner_identity=runtime_owner_identity(),  # Who the person is (ADR-412)
+        answer_media=answer_media,  # The turn's media, placed by the model (2026-12-11)
     )
     # ADR-079 commit 3: ambient diffusion of the user-model portrait.
     # Appended after the base prompt so it is read alongside (not in place
@@ -1777,12 +1753,12 @@ def _build_response_system_prompt(
             route_to=route_to,
             voice_enabled=voice_enabled,
         )
-    # PSYCHE ENGINE: Inject self-report instruction (before FINAL REMINDER)
-    if settings.psyche_enabled and user_psyche_enabled and psyche_context:
-        base_system_prompt = inject_before_final_reminder(
-            base_system_prompt, str(load_prompt("psyche_self_report_instruction"))
-        )
-    base_system_prompt = inject_answer_annotations(base_system_prompt)
+    # Every declaration the answer appends — the psyche self-report included — is
+    # asked for, and placed, by ONE call (ADR-253 amendment 2026-12-13).
+    base_system_prompt = inject_answer_declarations(
+        base_system_prompt,
+        psyche_requested=bool(settings.psyche_enabled and user_psyche_enabled and psyche_context),
+    )
     # Self-diagnostics honesty block (spec 2026-08-27, pillar 7): typed
     # failures + platform degradations, computed by the caller (async path);
     # empty string on a clean turn = zero prompt-token impact.
@@ -2333,59 +2309,6 @@ async def _prepare_conversational_messages(
     return with_written_at(conversational_messages, resolve_zone(state.get("user_timezone")))
 
 
-def _detect_response_result_domains(
-    *,
-    turn_type: Any,
-    agent_results_summary: str,
-    current_turn_registry: dict[str, Any] | None,
-    agent_results_raw: dict[str, Any],
-    run_id: str,
-) -> set[str]:
-    """Detect the current turn's result domains (and log mono/multi-domain metrics).
-
-    Extracted verbatim from ``response_node``: derives the domain set from the
-    filtered current-turn registry, increments the Prometheus domain-detection /
-    multi-domain-composition counters, and emits the diagnostic log.
-    """
-    # Detect if this is a conversational turn based on turn_type from context resolution.
-    # Helpers tolerate the UPPERCASE composite values (REFERENCE_PURE / REFERENCE_ACTION)
-    # emitted by QueryIntelligence in addition to the lowercase constants.
-    is_reference = _is_reference_turn(turn_type)
-    is_conversational_turn = (
-        _is_conversational_turn(turn_type)
-        or (agent_results_summary in NO_EXTERNAL_AGENT_MESSAGES and not is_reference)
-        or (not agent_results_summary.strip() and not is_reference)
-    )
-    # Detect mono vs multi-domain for metrics and logging
-    # BugFix 2025-12-19: Use current_turn_registry (filtered) instead of full_registry
-    result_domains = _detect_result_domains_from_registry(current_turn_registry)
-    is_mono_domain = len(result_domains) == 1 and "other" not in result_domains
-    # Prometheus: domain detection + multi-domain composition (dashboard 15)
-    with suppress(Exception):
-        from src.infrastructure.observability.metrics_agents import (
-            domain_detection_total,
-            multi_domain_composition_total,
-        )
-
-        for _d in result_domains:
-            domain_detection_total.labels(domain=_d, detected=str(not is_mono_domain).lower()).inc()
-        if len(result_domains) >= 2:
-            multi_domain_composition_total.labels(
-                composition_mode="sequential",
-                domain_count=str(len(result_domains)),
-            ).inc()
-    logger.info(
-        "response_node_domain_detection",
-        run_id=run_id,
-        agent_results_summary_length=len(agent_results_summary),
-        is_conversational_turn=is_conversational_turn,
-        result_domains=list(result_domains),
-        is_mono_domain=is_mono_domain,
-        agent_results_keys=list(agent_results_raw.keys()),
-    )
-    return result_domains
-
-
 def _normalize_agent_results(state: MessagesState, run_id: str) -> dict[str, Any]:
     """Return agent_results, falling back to the semantic tool_results shape if empty.
 
@@ -2630,43 +2553,6 @@ def _apply_react_passthrough(state: MessagesState, run_id: str) -> tuple[Any, bo
         )
     # F5: whether the turn merged — the gate for the explicit state return.
     return react_result, handover is not None
-
-
-def _parse_psyche_appraisal(
-    final_content: str, user_psyche_enabled: bool, run_id: str
-) -> tuple[Any, str]:
-    """Parse and strip the psyche self-report tag from the LLM output.
-
-    Extracted verbatim from ``response_node``: must run BEFORE relevant_ids parsing
-    (both modify content). Returns (appraisal, stripped_content); on any error the
-    content is returned unchanged with a None appraisal.
-    """
-    psyche_appraisal = None
-    if settings.psyche_enabled and user_psyche_enabled:
-        try:
-            from src.domains.psyche.engine import PsycheEngine as _PsycheEngine
-
-            psyche_appraisal, final_content = _PsycheEngine.parse_psyche_eval(final_content)
-            if psyche_appraisal:
-                logger.debug(
-                    "psyche_eval_parsed",
-                    run_id=run_id,
-                    valence=psyche_appraisal.valence,
-                    arousal=psyche_appraisal.arousal,
-                    dominance=psyche_appraisal.dominance,
-                    emotion=psyche_appraisal.dominant_emotion,
-                    intensity=psyche_appraisal.dominant_intensity,
-                    emotions=psyche_appraisal.emotions,
-                    quality=psyche_appraisal.quality,
-                )
-        except Exception as e:
-            logger.warning(
-                "psyche_eval_parse_failed",
-                run_id=run_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-    return psyche_appraisal, final_content
 
 
 def _resolve_turn_preamble(
@@ -3010,6 +2896,9 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
         data_for_filtering = _build_data_for_filtering(current_turn_registry, run_id)
         # The items the data block lists, read for what is stated apart from it (ADR-379).
         answered_mail = answered_mail_lines(current_turn_registry)
+        # The media the turn's results carry: catalogued for the model, which places them;
+        # the same catalogue resolves its markers after it wrote (owner rule 2026-12-11).
+        answer_media = turn_media(current_turn_registry)
 
         # =====================================================================
         # CONTEXT INJECTIONS (embedding + memory, RAG, journal, portrait, psyche)
@@ -3022,15 +2911,20 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
             fetch_app_knowledge_context,
             fetch_response_context,
             pop_response_context,
+            profile_for_turn,
         )
 
         user_psyche_enabled = runtime_psyche_enabled()
 
         context_bundle = await pop_response_context(run_id)
         if context_bundle is None:
-            context_bundle = await fetch_response_context(state, config, run_id)
+            context_bundle = await fetch_response_context(
+                state, config, run_id, profile_subjects=turn_memory_subjects(state)
+            )
 
-        psychological_profile = context_bundle.psychological_profile
+        # The people the turn designates were resolved after the router-entry
+        # prefetch: their memories complete its profile (2026-12-07).
+        psychological_profile = await profile_for_turn(state, config, run_id, context_bundle)
         rag_context = context_bundle.rag_context
         app_knowledge_context = context_bundle.app_knowledge_context
         if context_bundle.system_rag_deferred:
@@ -3164,6 +3058,8 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
             recent_entities=recent_entities,
             peer_context=peer_context,
             answered_mail=answered_mail,
+            past_exchanges=context_bundle.past_exchanges,
+            answer_media=media_section(answer_media, display_mode=user_display_mode),
         )
 
         (
@@ -3185,7 +3081,7 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
             user_viewport=user_viewport,
         )
 
-        result_domains = _detect_response_result_domains(
+        result_domains = detect_response_result_domains(
             turn_type=turn_type,
             agent_results_summary=agent_results_summary,
             current_turn_registry=current_turn_registry,
@@ -3239,20 +3135,10 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
                 DraftAction.CANCEL.value,
                 DraftAction.CONFIRM_BATCH.value,
             ):
-                # Generate short confirmation/cancellation message (i18n)
-                if draft_action in (
-                    DraftAction.CONFIRM.value,
-                    DraftAction.CONFIRM_BATCH.value,
-                ):
-                    # Use the formatted draft execution result (already set in agent_results_summary)
-                    short_response = agent_results_summary or APIMessages.draft_action_completed(
-                        user_language
-                    )
-                elif (draft_execution_result or {}).get("status") == "error":
-                    # A cancel that could not withdraw its action says so: its card.
-                    short_response = agent_results_summary
-                else:
-                    short_response = APIMessages.draft_cancelled(user_language)
+                # The decision's card, or the one fixed sentence (i18n) — no model call.
+                short_response = card_answer_text(
+                    draft_action, agent_results_summary, draft_execution_result, user_language
+                )
 
                 logger.info(
                     "response_node_draft_fast_path",
@@ -3261,7 +3147,7 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
                     response_length=len(short_response),
                 )
 
-                result_message = AIMessage(content=short_response)
+                result_message = card_answer_message(short_response, draft_execution_result)
                 draft_state_update: dict[str, Any] = {
                     STATE_KEY_MESSAGES: [result_message],
                     STATE_KEY_DRAFT_ACTION_RESULT: None,
@@ -3289,7 +3175,7 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
                     personality_instruction=personality_instruction,
                     user_message_embedding=context_bundle.user_message_embedding,
                     user_language=user_language,
-                    final_content=short_response,
+                    final_content=own_words(short_response, draft_execution_result),
                     previous_journal_injected_ids=previous_journal_injected_ids,
                     previous_journal_injected_revisions=previous_journal_injected_revisions,
                     psyche_appraisal=None,
@@ -3383,16 +3269,14 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
             result, original_content, run_id=run_id, language=user_language
         )
 
-        # =====================================================================
-        # PSYCHE ENGINE: Parse self-report tag and strip from output
-        # =====================================================================
-        # Must happen BEFORE relevant_ids parsing — both modify final_content.
-        # Tag is at END of response. Stripped so user never sees it.
-        # content_was_modified will trigger content_replacement SSE chunk.
-        psyche_appraisal, final_content = _parse_psyche_appraisal(
-            final_content, user_psyche_enabled, run_id
+        # Every declaration the answer appended (psyche self-report, tone, « nothing
+        # new ») is read and removed by ONE call, whatever envelope the model gave it,
+        # BEFORE relevant_ids parsing (ADR-253 amendment 2026-12-13);
+        # content_was_modified then triggers the content_replacement SSE chunk.
+        declared = take_answer_declarations(
+            final_content, run_id, psyche_enabled=settings.psyche_enabled and user_psyche_enabled
         )
-        final_content = take_answer_annotations(final_content, run_id)
+        final_content, psyche_appraisal = declared.content, declared.psyche
 
         # Intelligent filtering: parse <relevant_ids> and filter the current-turn registry.
         final_content, current_turn_registry = _apply_relevant_ids_filtering(
@@ -3439,6 +3323,7 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
             user_language=user_language,
             user_timezone=user_timezone,
             run_id=run_id,
+            answer_media=answer_media,
         )
 
         # Update result content if modified

@@ -1,0 +1,13 @@
+# Who the person is, as every model call about them is told (ADR-412).
+# `key|template` per line; blank lines and #-comments are ignored (ADR-284). Rendered by
+# `infrastructure/owner_identity.owner_identity_block`: the header, one line per KNOWN
+# fact (none for a fact nobody stated), then the rule. The rule states facts, never a register:
+# each prompt keeps its own (a memory is written in the person's first person, an answer
+# speaks to them).
+
+header|The account owner you serve:
+name|- Name: {name}
+addresses|- Their own email addresses: {addresses}
+phone_verified|- Their own phone number: {phone} (verified)
+phone_declared|- Their own phone number: {phone} (declared, not verified)
+rule|Whatever comes from an address or a number listed above is theirs: a message they wrote, a call they made, a text they sent. An event they organise or attend is their appointment. Never present any of it as someone else's, nor as something sent to them. These details are theirs alone: never pass them on to anyone unless they ask.

@@ -1,6 +1,8 @@
 /** Explicit public HTTP audience. PUBLIC_THREAD is a UI key and never a wire recipient. */
 import { z } from '@/lib/zod';
 import { languages } from '@/i18n/settings';
+import { WORLD_MAILBOX_READ } from '@/lib/answer-origins';
+import { tryReadAnswer } from '@/lib/server-answer';
 import {
   literalMessageText,
   prepareMessageMetadata,
@@ -90,12 +92,9 @@ export function readPublicFields(value: Record<string, unknown>): PublicMailboxF
     public_available: value.public_available,
     public_truncated: value.public_truncated,
   };
-  const parsed = publicPart.safeParse(part);
-  if (
-    parsed.success &&
-    parsed.data.public_available &&
-    new TextEncoder().encode(JSON.stringify(part)).length <= 66 * 1024
-  )
-    return parsed.data;
+  // The public part is read apart: one the world cannot read is said, and only that part closes.
+  const read = tryReadAnswer(publicPart, part, { ...WORLD_MAILBOX_READ, part: 'public_messages' });
+  if (read?.public_available && new TextEncoder().encode(JSON.stringify(part)).length <= 66 * 1024)
+    return read;
   return { public_available: false, public_messages: [], public_truncated: false };
 }

@@ -92,9 +92,10 @@ class ContactCard(BaseModel):
     stores none of a block simply yields an empty list — never a placeholder,
     never an invented value.
 
-    The photo is not carried here: it has a door of its own
-    (``contacts.fetch_contact_photo``), its bytes shown on the person's own
-    screen and never cached with the card (owner decision 2026-12-05).
+    The photo is not carried here: it travels by the face's door
+    (``contacts.fetch_contact_face``, :class:`RelationFaceRead`), its bytes
+    shown on the person's own screen and never cached with the card (owner
+    decision 2026-12-05).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -132,6 +133,35 @@ class ContactCard(BaseModel):
     )
     messaging: list[ContactValue] = Field(
         default_factory=list, description="Messaging handles (Google only)."
+    )
+
+
+class RelationFacePhoto(BaseModel):
+    """A contact's photo on the wire: its bytes in base64 and the type they say."""
+
+    model_config = ConfigDict(frozen=True)
+
+    mime_type: str = Field(description="The image's type, the one its first bytes say.")
+    data: str = Field(description="The image's bytes, in standard base64.")
+
+
+class RelationFaceRead(BaseModel):
+    """What a relationship's card shows of its contact (owner requests 2026-12-05, 2026-12-11).
+
+    The job line and the photo the person's own address book holds, read in ONE provider
+    lookup — the card's own verified match — and shown on their own screen only: never cached,
+    never carried in the card's payload or a prompt. Every field null is an answer, not an
+    error: no contacts connector, no contact by that name, or nothing stored.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    organization: str | None = Field(
+        default=None, description="The first organization the address book names, if any."
+    )
+    occupation: str | None = Field(default=None, description="The job title, when stored.")
+    photo: RelationFacePhoto | None = Field(
+        default=None, description="The photo, when the address book holds one."
     )
 
 

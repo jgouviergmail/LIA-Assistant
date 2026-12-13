@@ -43,9 +43,10 @@ SECURE_FIELDS = {
 def test_form_and_api_settings_have_explicit_reviewed_policy_and_original_bounds():
     ordinary = {"name", "domain_description", "timeout_seconds", "iterative_mode"}
     # Spec 2026-10-30 D7: the chat writes these only to make LIA ask more — a server's
-    # confirmation (« true » alone) and the tools to always ask about — and who drives
-    # the server is judged by the synthesis at proposal and at the write.
-    tighten_only = {"hitl_required", "always_ask_tools"}
+    # confirmation (« true » alone) and the tools to always ask about — or to use less:
+    # the tools to switch off (never back on). Who drives the server is judged by the
+    # synthesis at proposal and at the write.
+    tighten_only = {"hitl_required", "always_ask_tools", "disabled_tools"}
     shape = {"iterative_mode", "react_expand_iterative"}
     assert set(PersonalMCPSettingsValues.model_fields) == ordinary | tighten_only | shape
     assert set(UserMCPServerUpdate.model_fields) == ordinary | SECURE_FIELDS | {
@@ -96,6 +97,11 @@ def test_confirmation_travels_tighten_only_and_is_published_so():
         {"always_ask_tools": ["delete_note", "delete_note"]},
         {"always_ask_tools": [""]},
         {"always_ask_tools": [f"tool_{i}" for i in range(limit + 1)]},
+        {"disabled_tools": None},
+        {"disabled_tools": []},
+        {"disabled_tools": ["delete_note", "delete_note"]},
+        {"disabled_tools": [""]},
+        {"disabled_tools": [f"tool_{i}" for i in range(limit + 1)]},
     ]:
         with pytest.raises(ValidationError):
             PersonalMCPSettingsValues.model_validate(payload)
@@ -105,6 +111,10 @@ def test_confirmation_travels_tighten_only_and_is_published_so():
     tools = published["always_ask_tools"]
     assert tools["uniqueItems"] is True
     assert tools["anyOf"][0]["maxItems"] == limit
+    switched_off = published["disabled_tools"]
+    assert switched_off["uniqueItems"] is True
+    assert switched_off["anyOf"][0]["maxItems"] == limit
+    assert "Settings > MCP Servers" in switched_off["description"]
 
 
 def test_settings_draft_and_amendments_use_complete_native_registries():

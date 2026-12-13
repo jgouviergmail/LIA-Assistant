@@ -182,7 +182,10 @@ export interface NewsPageData {
   items: NewsItem[];
   total: number;
   unread: number;
+  /** Articles without words in the reader's language, excluded from text search. */
   unsearchable: number;
+  /** Of those, the ones only the person can retry from the article (`untranslatedCounts`). */
+  untranslatable: number;
   /** Readable articles not judged yet: no category can match them. */
   unlabelled: number;
   /** Advertising the account's curation set aside from this selection. */

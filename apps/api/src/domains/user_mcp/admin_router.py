@@ -16,7 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.dependencies import get_db
 from src.core.exceptions import raise_admin_mcp_server_not_found
-from src.core.session_dependencies import get_current_active_session
+from src.core.session_dependencies import (
+    get_current_active_session,
+    get_current_active_session_for_stream,
+)
 from src.domains.user_mcp.schemas import (
     AdminMCPServerResponse,
     AdminMCPToggleResponse,
@@ -24,6 +27,7 @@ from src.domains.user_mcp.schemas import (
     McpAppCallToolResponse,
     McpAppReadResourceRequest,
     McpAppReadResourceResponse,
+    proxied_call_response,
 )
 from src.domains.user_mcp.shared_access import require_shared_mcp_access
 from src.domains.user_mcp.shared_preference_commands import (
@@ -94,9 +98,14 @@ async def toggle_admin_server(
 async def admin_app_proxy_call_tool(
     server_key: str,
     request: McpAppCallToolRequest,
-    user: User = Depends(get_current_active_session),
+    # No request session: the call waits on the server, and nothing is held across it.
+    user: User = Depends(get_current_active_session_for_stream),
 ) -> McpAppCallToolResponse:
-    """Proxy a tool call from an MCP App iframe to an admin MCP server."""
+    """Proxy a tool call from an MCP App iframe to an admin MCP server.
+
+    The widget gets the whole result, content and ``_meta`` included (owner request
+    2026-12-11).
+    """
     from src.infrastructure.mcp.client_manager import get_mcp_client_manager
 
     await require_shared_mcp_access(server_key, actor_id=user.id)
@@ -111,7 +120,7 @@ async def admin_app_proxy_call_tool(
             tool_name=request.tool_name,
             arguments=request.arguments,
         )
-        return McpAppCallToolResponse(success=True, result=result)
+        return proxied_call_response(result)
     except Exception as e:
         logger.warning(
             "admin_mcp_app_proxy_call_tool_failed",
@@ -131,7 +140,8 @@ async def admin_app_proxy_call_tool(
 async def admin_app_proxy_read_resource(
     server_key: str,
     request: McpAppReadResourceRequest,
-    user: User = Depends(get_current_active_session),
+    # No request session: the read waits on the server, and nothing is held across it.
+    user: User = Depends(get_current_active_session_for_stream),
 ) -> McpAppReadResourceResponse:
     """Proxy a resource read from an MCP App iframe to an admin MCP server."""
     from src.infrastructure.mcp.client_manager import get_mcp_client_manager

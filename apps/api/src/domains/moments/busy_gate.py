@@ -19,9 +19,14 @@ calendar itself rather than waiting for the aggregator. Three rules follow:
   says nothing, because the person's calendar was opened on LIA's own
   initiative.
 
-A moment never reaches this gate: ``check_eligibility`` answers on the account
-flag alone when it serves one, because a debrief speaks exactly when a meeting
-has just ended (ADR-281).
+A moment stands aside too (ADR-281 amendment 2026-12-08). It used to bypass this
+gate, because a moment refused was a moment consumed; the sweep now hands a
+refused moment back to ``pending``, so a debrief held an hour by a cooldown no
+longer asks in the middle of an unrelated meeting — it is asked again at the
+next pass, once that meeting is over. The meeting a debrief is ABOUT has ended
+by the time it falls due; a verdict cached while it was still running
+(``moments_busy_guard_cache_seconds``) makes the debrief wait for that cache to
+run out, never disappear.
 """
 
 from __future__ import annotations

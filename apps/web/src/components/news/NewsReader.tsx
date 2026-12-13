@@ -242,7 +242,7 @@ function ReaderContent({
       {aiPublished ? (
         // Beside the text the help stays in sight whatever the reading's scroll, and scrolls on
         // its own: its end never waits for the article's (owner, 2026-12-05).
-        <aside className="min-w-0 @4xl:sticky @4xl:top-20 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:max-h-[calc(100dvh-6rem)] @4xl:overflow-y-auto @4xl:overscroll-contain">
+        <aside className="min-w-0 @4xl:sticky @4xl:top-[calc(5rem+var(--dashboard-bars-h,0px))] @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1 @4xl:max-h-[calc(100dvh-6rem-var(--dashboard-bars-h,0px))] @4xl:overflow-y-auto @4xl:overscroll-contain">
           <NewsArticleAssist
             reference={article.ref}
             lng={lng}

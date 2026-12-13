@@ -180,6 +180,7 @@ def resolve_tool_confirmation(
     tool: Mapping[str, Any],
     *,
     follow_declarations: bool = False,
+    declarations_trusted: bool = True,
 ) -> ToolConfirmation:
     """A tool's confirmation: its own choice, else its server's (spec 2026-10-30 D1, D6).
 
@@ -193,6 +194,9 @@ def resolve_tool_confirmation(
         tool: The tool as the catalogue lists it now.
         follow_declarations: The resolved owner strategy permits bounded
             non-destructive declarations; unknown effects remain unapproved.
+        declarations_trusted: False for a platform's server (ADR-413, Q5): its hints
+            are assigned « on a best-effort basis », so only a declared read-only tool
+            is permitted — a declared non-destructive write is asked about.
 
     Returns:
         The tool's confirmation.
@@ -206,7 +210,8 @@ def resolve_tool_confirmation(
         and (
             annotations.get("read_only_hint") is True
             or (
-                annotations.get("read_only_hint") is False
+                declarations_trusted
+                and annotations.get("read_only_hint") is False
                 and annotations.get("destructive_hint") is False
             )
         )
@@ -229,11 +234,13 @@ class ServerToolConfirmations:
             agent).
         choices: The stored choices, by the tool's name on the server.
         follow_declarations: The resolved strategy's non-destructive permission.
+        declarations_trusted: False for a platform's server: only declared reads skip.
     """
 
     server_always: bool
     choices: Mapping[str, StoredToolChoice]
     follow_declarations: bool = False
+    declarations_trusted: bool = True
 
     def for_tool(self, tool: Mapping[str, Any]) -> ToolConfirmation:
         """The confirmation of one tool of the catalogue, by its exact name.
@@ -245,7 +252,11 @@ class ServerToolConfirmations:
         if not isinstance(stored, StoredToolChoice):
             stored = None
         return resolve_tool_confirmation(
-            self.server_always, stored, tool, follow_declarations=self.follow_declarations
+            self.server_always,
+            stored,
+            tool,
+            follow_declarations=self.follow_declarations,
+            declarations_trusted=self.declarations_trusted,
         )
 
 

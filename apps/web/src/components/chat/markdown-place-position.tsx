@@ -15,7 +15,14 @@ import { AppConfigSeedContext } from '@/hooks/useAppConfig';
 import { usePaidMap } from '@/hooks/usePaidMap';
 import { usePlaceRoute } from '@/hooks/usePlaceRoute';
 import { AuthContext } from '@/lib/auth';
-import { parsePlacePosition, type PlacePositionData } from '@/lib/place-position-data';
+import { useAnswerPart } from '@/hooks/useAnswerPart';
+import { CONVERSATION_MESSAGES } from '@/lib/answer-origins';
+import {
+  PLACE_POSITION_MAX_CHARS,
+  placePositionSchema,
+  type PlacePositionData,
+} from '@/lib/place-position-data';
+import { jsonText } from '@/lib/server-answer';
 import { placeMapOffer } from '@/lib/place-map-offer';
 import { MapReportFailure } from './markdown-route-map';
 import { hasSearchMatch } from './markdown-search-matches';
@@ -30,7 +37,11 @@ export function MarkdownPlacePosition({
   'data-place-position': wire,
   ...props
 }: Props) {
-  const data = useMemo(() => parsePlacePosition(wire), [wire]);
+  const data = useAnswerPart(
+    placePositionSchema,
+    useMemo(() => jsonText(wire, PLACE_POSITION_MAX_CHARS), [wire]),
+    { ...CONVERSATION_MESSAGES, part: 'place_position' }
+  );
   const owner = useContext(AuthContext)?.user?.id ?? null;
   return (
     <div {...props}>

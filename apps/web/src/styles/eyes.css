@@ -949,9 +949,6 @@
 [data-weather-props~='cold'] .lia-scarf-material > span::before {
   background-image: url('/avatars/scarf/v1/front.webp');
 }
-[data-weather-props~='freezing'] .lia-ambient-weather--freezing .lia-ambient-prop {
-  background-image: url('/avatars/context/v1/freezing.webp');
-}
 [data-weather-props~='snow'] .lia-ambient-weather--snow .lia-ambient-prop {
   background-image: url('/avatars/context/v1/snow.webp');
 }
@@ -967,8 +964,9 @@
 [data-weather-props~='wind'] .lia-ambient-weather--wind .lia-ambient-prop {
   background-image: url('/avatars/context/v1/wind.webp');
 }
-[data-weather-props~='night'] .lia-ambient-weather--night .lia-ambient-prop {
-  background-image: url('/avatars/context/v1/night.webp');
+/* The night's slot paints its moon itself: one box behind the whole companion. */
+[data-weather-props~='night'] .lia-ambient-weather--night {
+  background-image: url('/avatars/moon/v1/moon.webp');
 }
 [data-weather-props~='rain'] .lia-ambient-weather--rain .lia-ambient-cloud {
   background-image: url('/avatars/sky/v1/cloud-rain.svg');
@@ -1013,7 +1011,6 @@
   top: calc(50% + var(--avatar-scarf-top, var(--scarf-default-top)));
   bottom: auto;
   left: 50%;
-  translate: -50% 0;
   /* Native weather weights also encode intensity. Cloth is opaque when worn;
      normalization preserves the sprung entrance and removal when conditions end. */
   opacity: clamp(
@@ -1024,7 +1021,10 @@
     ),
     1
   );
-  transform: translateZ(0.28em);
+  /* Centred by the transform itself: a `translate` beside it was dropped by the
+     production minifier and the scarf hung half its width to the right
+     (measured 2026-12-13). */
+  transform: translate(-50%, 0) translateZ(0.28em);
 }
 .lia-scarf-material > span {
   position: absolute;
@@ -1113,10 +1113,10 @@
   width: 100%;
   height: 100%;
   transform-origin: 0 0;
-  transform: var(--scarf-head-projection) var(--scarf-facet-transform);
+  transform: var(--scarf-head-projection) var(--wrap-facet-transform);
 }
 .lia-scarf-wrap-tail {
-  transform: var(--scarf-head-projection) var(--scarf-facet-transform)
+  transform: var(--scarf-head-projection) var(--wrap-facet-transform)
     matrix(1, 0, var(--rig-scarf-trail, 0), 1, 0, 0);
 }
 [data-weather-props~='cold'] .lia-scarf-wrap-facet::before,
@@ -1126,24 +1126,26 @@
 }
 .lia-scarf-wrap-facet::before,
 .lia-scarf-wrap-knot::before,
-.lia-scarf-wrap-tail::before {
+.lia-scarf-wrap-tail::before,
+.lia-crown-wrap-facet::before {
   content: '';
   position: absolute;
   left: 0;
   top: 0;
-  width: var(--scarf-facet-width);
-  height: var(--scarf-facet-height);
+  width: var(--wrap-facet-width);
+  height: var(--wrap-facet-height);
   background-repeat: no-repeat;
   background-size: inherit;
   background-position: inherit;
 }
-.lia-scarf-wrap-facet::before {
+.lia-scarf-wrap-facet::before,
+.lia-crown-wrap-facet::before {
   /* Adjacent CSS planes rasterize their shared edge separately. One CSS pixel
      covers the subpixel edge filter even after the facet's projection; opacity
      is composed once per half, so this coverage cannot darken a fading seam. */
   left: -1px;
-  width: calc(var(--scarf-facet-width) + 2px);
-  transform: scaleX(var(--scarf-u-direction));
+  width: calc(var(--wrap-facet-width) + 2px);
+  transform: scaleX(var(--wrap-u-direction));
 }
 .lia-ambient-weather--storm {
   width: calc(1.05em * var(--avatar-accessory-scale, 1));
@@ -1156,17 +1158,35 @@
   transform: translate3d(calc(var(--rig-ambient-sway, 0) * 0.06em), 0, 0.3em)
     rotate(calc(var(--rig-ambient-sway, 0) * 7deg));
 }
-/* The frost laurel is WORN: each layout seats its square on the head, the bands
-   resting on the painted contour (`layout-profiles.ts`, ADR-294 follow-up of
-   2026-11-13). The fallback is the seat it had before any head was fitted. */
-.lia-ambient-weather--freezing {
-  width: calc(1.6em * var(--avatar-laurel-scale, 1));
-  height: calc(1.6em * var(--avatar-laurel-scale, 1));
-  left: calc(50% - 0.8em * var(--avatar-laurel-scale, 1));
-  top: calc(var(--avatar-laurel-y, 21.5%) - 0.8em * var(--avatar-laurel-scale, 1));
+/* The frost crown is worn AROUND the head, as the scarf is around the neck
+   (ADR-294, follow-up of 2026-12-08): a ring measured on each head, cut into the
+   facets the native garment draws (`crown-wrap.ts`). Its two halves sit in the
+   head, in the plane of its picture: the rear half under the picture (below the
+   bake and the native canvas), the front half over it and under the face, drawn
+   over the crown as it was over the laurel. They hold the ring's projection at
+   rest and turn with the head they are in; the native garment replaces both. */
+.lia-ambient-weather--freezing.lia-crown-wrap {
+  inset: 0;
+  transform: none;
   opacity: var(--rig-weather-freezing, 0);
-  transform: var(--volume-crown-transform, none);
-  transform-origin: center;
+}
+.lia-crown-wrap--back {
+  z-index: -2;
+}
+.lia-crown-wrap-facet {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  /* Written from the frame's centre in its own length: WebKit rounds a
+     percentage translation to another box than layout. */
+  transform: translate(
+      calc(var(--companion-frame-size, 2.6em) * 0.5),
+      calc(var(--companion-frame-size, 2.6em) * 0.5)
+    )
+    var(--wrap-facet-transform);
+}
+[data-weather-props~='freezing'] .lia-crown-wrap-facet::before {
+  background-image: url('/avatars/crown/v1/crown.webp');
 }
 .lia-ambient-weather--snow {
   width: calc(2.5em * var(--avatar-accessory-scale, 1));
@@ -1216,15 +1236,6 @@
   inset: 0;
   opacity: var(--rig-weather-wind, 0);
   transform: translateZ(0.3em);
-}
-.lia-ambient-weather--night {
-  width: calc(0.42em * var(--avatar-accessory-scale, 1));
-  height: calc(0.42em * var(--avatar-accessory-scale, 1));
-  right: calc(
-    50% - var(--avatar-face-half-width, 1.3em) - 0.28em * var(--avatar-accessory-scale, 1)
-  );
-  top: calc(var(--avatar-crown-y, 0%) - 0.24em * var(--avatar-accessory-scale, 1));
-  opacity: clamp(0, calc(var(--rig-weather-night, 0) * 1.43), 1);
 }
 /* =============================================================================
    The weather happens around the face (ADR-294, follow-up of 2026-11-13).
@@ -1589,6 +1600,29 @@
   filter: drop-shadow(0 0.01em 0.02em rgb(60 100 150 / 0.3));
 }
 
+/* The sky of the night, BEHIND the whole companion (owner request 2026-12-13):
+   a moon larger than the avatar, so it shows around it, its slot the first box
+   under the face, so the body, the face and every prop are drawn over it. Sized
+   on the face's own em (2.6em is a companion's whole frame), so it follows the
+   size the person chose; its point at 48 % across and down sits on the avatar's
+   centre, so the crescent shows its shape (owner, same day): its back on the
+   left, both horns and the star clear of the body on the right. Still, as the
+   sky is: it rides neither the head's turn nor the ambient sway, so the one
+   transform replaces the slot's own. ONE `transform`, never `translate` beside
+   it: the production minifier (Lightning CSS) drops a `translate` that a
+   `transform` follows in the same rule (measured 2026-12-13). */
+.lia-ambient-weather--night {
+  left: 50%;
+  top: 50%;
+  width: 4.3em;
+  height: 4.3em;
+  transform: translate(-48%, -48%);
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  opacity: clamp(0, calc(var(--rig-weather-night, 0) * 1.43), 1);
+}
+
 /* The sky of an ordinary day, beside the head: a sun whose rays turn (a
    tenth of a turn per drift: ten rays, so the wrap is never seen) and
    breathe, and a cloud that passes before it. */
@@ -1629,6 +1663,11 @@
    is back, in step, the instant the cloth is lost: a declaration has no state
    to catch up on. */
 .lia-eyes[data-volume-scarf-ready='true'] .lia-ambient-weather--cold {
+  display: none;
+}
+/* The native garment draws the frost crown: its fallback leaves the style tree
+   the same way, and returns in step the instant the garment is lost. */
+.lia-eyes[data-volume-crown-ready='true'] .lia-crown-wrap {
   display: none;
 }
 

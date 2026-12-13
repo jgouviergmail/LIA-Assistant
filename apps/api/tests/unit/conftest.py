@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import socket
 from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from ipaddress import ip_address
 from typing import Never
 from uuid import UUID
@@ -228,6 +229,34 @@ def _mcp_failure_pauses_stay_out_of_redis(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(MCPServerFailures, "remaining", _never_paused)
     monkeypatch.setattr(MCPServerFailures, "record", _never_paused)
     monkeypatch.setattr(MCPServerFailures, "clear", _forget)
+
+
+@pytest.fixture(autouse=True)
+def _owner_identity_reads_no_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Who the person is is read from no database in a unit test (ADR-412).
+
+    Every reader that tells a model who the person is opens a short session of its own
+    (``load_owner_identity``): unguarded, a unit test reached the developer's own
+    database and read whatever account its fixed ids named. Here that session knows no
+    account, so the identity is empty, as for an unknown one. A test that needs the
+    person installs one (``tests/helpers/owner_identity.install_owner_identity``); the
+    reader itself is proven on PostgreSQL in ``tests/integration``.
+    """
+    from src.infrastructure import owner_identity_reader
+
+    class _NoRow:
+        def one_or_none(self) -> None:
+            return None
+
+    class _NoAccount:
+        async def execute(self, statement: object) -> _NoRow:
+            return _NoRow()
+
+    @asynccontextmanager
+    async def _session() -> AsyncIterator[_NoAccount]:
+        yield _NoAccount()
+
+    monkeypatch.setattr(owner_identity_reader, "get_db_context", _session)
 
 
 @pytest.fixture(autouse=True)

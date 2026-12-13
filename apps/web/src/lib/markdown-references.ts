@@ -49,14 +49,20 @@ const CHARACTER_REFERENCE =
  * the fence is taken whole and never handed back (`(?=(…))\2`, the atomic form
  * JavaScript can write) — a line of n backticks with no newline used to try
  * every shorter fence and rescan the line each time; a code span opens with at
- * most CODE_SPAN_TICKS_MAX backticks and holds at most SPAN_MAX_CHARS, since a
- * run of n backticks was compared n times over as a closing run of every length.
+ * most CODE_SPAN_TICKS_MAX backticks and holds at most MARKDOWN_SPAN_MAX_CHARS,
+ * since a run of n backticks was compared n times over as a closing run of every
+ * length.
  */
 const CODE_SPAN_TICKS_MAX = 3;
-const SPAN_MAX_CHARS = 400;
+/**
+ * The most characters a span a flattening rule PAIRS may hold — a code span, a
+ * link's label or its target: the server's `MARKDOWN_SPAN_MAX_CHARS` (ADR-326).
+ * Unbounded, each unmatched opening mark rescans the text to its end.
+ */
+export const MARKDOWN_SPAN_MAX_CHARS = 400;
 const CODE = new RegExp(
   '^([ \\t]{0,3}(?=(`{3,}|~{3,}))\\2[^\\n]*\\n)' +
-    `|(?<!\`)(\`{1,${CODE_SPAN_TICKS_MAX}})(?!\`)((?:(?!\\n[ \\t]*\\n)[\\s\\S]){0,${SPAN_MAX_CHARS}}?)(?<!\`)\\3(?!\`)`,
+    `|(?<!\`)(\`{1,${CODE_SPAN_TICKS_MAX}})(?!\`)((?:(?!\\n[ \\t]*\\n)[\\s\\S]){0,${MARKDOWN_SPAN_MAX_CHARS}}?)(?<!\`)\\3(?!\`)`,
   'gm'
 );
 /** A bare URL the chat autolinks — the server's `_URL`, rule for rule. */

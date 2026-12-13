@@ -14,6 +14,7 @@ Hierarchy:
   - CreativeWork → DigitalDocument, Message, etc.
 """
 
+from src.domains.agents.semantic.card_entity_types import load_card_entity_types
 from src.domains.agents.semantic.entity_types import (
     CALENDAR_EVENT,
     CONTACT,
@@ -41,7 +42,6 @@ THING = SemanticType(
     category=TypeCategory.IDENTITY,
     description="The most generic type of item (schema.org Thing)",
     uri="http://schema.org/Thing",
-    examples=[],
 )
 
 # =============================================================================
@@ -124,6 +124,8 @@ POSTAL_ADDRESS = SemanticType(
         "addressLocality": "locality",
         "addressCountry": "country_code",
         "postalCode": "postal_code",
+        # The address as written in one string, the form a postal service reads.
+        "formatted": "physical_address",
     },
     related_types=["coordinate", "place_id"],
     narrower_types=["physical_address"],
@@ -154,7 +156,6 @@ FORMATTED_ADDRESS = SemanticType(
     description="Fully formatted address string",
     examples=["10 Rue de la Paix, 75002 Paris, France"],
     related_types=["physical_address"],
-    source_domains=[],
 )
 
 GEO_COORDINATES = SemanticType(
@@ -212,7 +213,6 @@ RADIUS_METERS = SemanticType(
     parent="QuantitativeValue",
     category=TypeCategory.MEASUREMENT,
     description="Search radius in meters",
-    source_domains=[],
 )
 
 # =============================================================================
@@ -295,7 +295,6 @@ FOLDER_ID = SemanticType(
     parent="Identifier",
     category=TypeCategory.RESOURCE_ID,
     description="Unique identifier for folder (Google Drive)",
-    source_domains=[],
 )
 
 MESSAGE_ID = SemanticType(
@@ -420,7 +419,6 @@ TIMEZONE = SemanticType(
     description="IANA timezone identifier",
     examples=["Europe/Paris", "America/New_York", "UTC"],
     validation_rules=["Must be valid IANA timezone"],
-    source_domains=[],
 )
 
 
@@ -437,7 +435,6 @@ BIRTHDAY = SemanticType(
     parent="Date",
     category=TypeCategory.TEMPORAL,
     description="Person's birthday date",
-    source_domains=[],
 )
 
 RECENCY_FILTER = SemanticType(
@@ -446,7 +443,6 @@ RECENCY_FILTER = SemanticType(
     category=TypeCategory.TEMPORAL,
     description="Freshness window of a web search, in the vocabulary of each search tool",
     examples=["day", "week", "month", "year", "pd", "pw", "pm", "py"],
-    source_domains=[],
 )
 
 FORMATTED_TIME = SemanticType(
@@ -455,7 +451,6 @@ FORMATTED_TIME = SemanticType(
     category=TypeCategory.TEMPORAL,
     description="Human-readable formatted time string",
     examples=["14:30", "2:30 PM", "14h30"],
-    source_domains=[],
 )
 
 TRIGGER_DATETIME = SemanticType(
@@ -629,7 +624,6 @@ SEND_UPDATES_OPTION = SemanticType(
     category=TypeCategory.STATUS,
     description="Whether to send calendar update notifications",
     examples=["all", "externalOnly", "none"],
-    source_domains=[],
 )
 
 OPEN_NOW_FILTER = SemanticType(
@@ -638,7 +632,6 @@ OPEN_NOW_FILTER = SemanticType(
     category=TypeCategory.STATUS,
     description="Filter for place currently open",
     examples=["true", "false"],
-    source_domains=[],
 )
 
 # =============================================================================
@@ -727,7 +720,6 @@ CONFERENCE_LINK = SemanticType(
     parent="URL",
     category=TypeCategory.CONTENT,
     description="Video conference link (Meet, Zoom, etc.)",
-    source_domains=[],
 )
 
 WEBSITE_URL = SemanticType(
@@ -783,7 +775,6 @@ UNIT_SYSTEM = SemanticType(
     category=TypeCategory.CATEGORY,
     description="System of units (metric/imperial)",
     examples=["metric", "imperial"],
-    source_domains=[],
 )
 
 
@@ -793,7 +784,6 @@ SEARCH_MODE = SemanticType(
     category=TypeCategory.CATEGORY,
     description="Whether a file search matches names only or names and content",
     examples=["name_only", "full_text"],
-    source_domains=[],
 )
 
 CONTENT_TYPE_FILTER = SemanticType(
@@ -802,7 +792,6 @@ CONTENT_TYPE_FILTER = SemanticType(
     category=TypeCategory.CATEGORY,
     description="Whether a file search returns files, folders or both",
     examples=["files_only", "folders_only", "all"],
-    source_domains=[],
 )
 
 REPLY_ALL_FLAG = SemanticType(
@@ -811,7 +800,6 @@ REPLY_ALL_FLAG = SemanticType(
     category=TypeCategory.CATEGORY,
     description="Whether to reply to all recipients",
     examples=["true", "false"],
-    source_domains=[],
 )
 
 ONLY_COMPLETED_FILTER = SemanticType(
@@ -820,7 +808,6 @@ ONLY_COMPLETED_FILTER = SemanticType(
     category=TypeCategory.CATEGORY,
     description="Filter for completed task only",
     examples=["true", "false"],
-    source_domains=[],
 )
 
 SHOW_COMPLETED_FILTER = SemanticType(
@@ -829,7 +816,6 @@ SHOW_COMPLETED_FILTER = SemanticType(
     category=TypeCategory.CATEGORY,
     description="Whether to show completed items",
     examples=["true", "false"],
-    source_domains=[],
 )
 
 # =============================================================================
@@ -1014,6 +1000,7 @@ def load_core_types(registry: TypeRegistry) -> None:
 
     # Resource handles (extracted module — see resource_handle_types.py)
     load_resource_handle_types(registry)
+    load_card_entity_types(registry)
 
     # Log statistics
     stats = registry.get_stats()

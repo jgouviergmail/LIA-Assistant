@@ -45,7 +45,11 @@ without adopting a new engine.
   re-serving a stale fact in search.
 - Pinned memories keep their existing protections (extraction skips them,
   consolidation excludes them at SQL level) — supersession never touches
-  a user-locked fact.
+  a user-locked fact. **Amended by
+  [ADR-405](ADR-405-A-Memory-Pin-Protects-Only-From-Forgetting.md)
+  (2026-12-07):** a pinned memory is superseded, retired and merged like any
+  other. The pin protects it from the retention purge alone, and its
+  successor keeps it.
 - GDPR deletion paths (`delete_all_for_user`) hard-delete regardless of
   invalidation state — the trail is user data like any other.
 - The CC ratchet stays untouched: the cleanup purge and the initiative

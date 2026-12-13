@@ -59,10 +59,11 @@ export function SelectionAssistProvider({
   const { data, error } = useApplicationAccountQuery<SelectionOffer>(
     '/tool-assists/selection',
     'SelectionAssist',
-    !!owner
+    !!owner,
+    undefined,
+    { decode: selectionOfferSchema }
   );
-  const parsed = useMemo(() => selectionOfferSchema.safeParse(data), [data]);
-  const offer = owner && !error && parsed.success ? parsed.data : null;
+  const offer = owner && !error && data ? data : null;
   useSelectionAssistTarget(store, !!offer || dictates, dictates);
   const value = useMemo(
     () => ({ lng, store, offer, dictates, onProposal: receiveProposal }),

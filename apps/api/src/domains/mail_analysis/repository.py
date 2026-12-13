@@ -36,6 +36,7 @@ from src.domains.mail_analysis.models import (
     MailAnalysisPreferences,
     MailAnalysisSenderRule,
 )
+from src.domains.mail_analysis.record import open_record, seal_record
 from src.domains.mail_analysis.source import MailSource
 from src.domains.mail_analysis.vocabulary import (
     MailAnalysisStatus,
@@ -260,6 +261,42 @@ class MailAnalysisItemRepository(BaseRepository[MailAnalysisItem]):
         )
         added = await self.db.execute(statement)
         return len(added.all())
+
+    async def settle_labels(
+        self, user_id: UUID, source: MailSource, message_ids: Collection[str], *, now: datetime
+    ) -> int:
+        """Settle the label proposed for these mails: a label of the person's own was put.
+
+        The proposal rests in the sealed record: each one holding a proposal is written again
+        without it, conditioned on the record it was read as, so a run writing that row
+        meanwhile is never overwritten (the proposal it brings back can be settled again).
+
+        Returns:
+            The rows whose proposal was settled.
+        """
+        if not message_ids:
+            return 0
+        sealed_rows = await self.db.execute(
+            select(MailAnalysisItem.id, MailAnalysisItem.analysis_encrypted).where(
+                _of(user_id, source),
+                MailAnalysisItem.message_id.in_(list(message_ids)),
+                MailAnalysisItem.analysis_encrypted.is_not(None),
+            )
+        )
+        settled = 0
+        for row_id, sealed in sealed_rows.all():
+            record = open_record(sealed)
+            if record is None or record.label is None:
+                continue
+            settled += await self._rowcount(
+                update(MailAnalysisItem)
+                .where(MailAnalysisItem.id == row_id, MailAnalysisItem.analysis_encrypted == sealed)
+                .values(
+                    analysis_encrypted=seal_record(record.model_copy(update={"label": None})),
+                    updated_at=now,
+                )
+            )
+        return settled
 
     async def mark_left(
         self, user_id: UUID, source: MailSource, message_ids: Collection[str], *, now: datetime

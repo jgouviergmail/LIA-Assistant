@@ -56,7 +56,7 @@ from src.infrastructure.mcp.utils import (
     extract_output_schema,
     extract_tool_annotations,
     extract_tool_title,
-    structured_result_text,
+    mcp_result_text,
     unwrap_exception_group,
 )
 from src.infrastructure.observability.metrics_mcp import mcp_server_health
@@ -401,21 +401,9 @@ class MCPClientManager:
                 f"MCP tool '{tool_name}' on server '{server_name}' returned error: {error_text}"
             )
 
-        structured_text = structured_result_text(result)
-        if structured_text is not None:
-            return structured_text
-
-        # Parse content
-        parts: list[str] = []
-        for content in result.content:
-            if hasattr(content, "text"):
-                parts.append(content.text)
-            elif hasattr(content, "data"):
-                parts.append("[Binary data]")
-            else:
-                parts.append(str(content))
-
-        return "\n".join(parts) if parts else ""
+        # The one transport of both pools: the words, and the pictures and the
+        # ``_meta`` the server sent beside them (owner request 2026-12-11).
+        return mcp_result_text(result)
 
     async def read_resource(
         self,

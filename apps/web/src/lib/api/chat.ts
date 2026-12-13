@@ -548,17 +548,25 @@ export class ChatSSEClient {
    * to i18n-ready ChatStreamError instances; silent on user cancellation.
    */
   private handleStreamError(error: unknown, onError: (error: Error) => void): void {
+    this.isConnected = false;
+
+    // Two endings are expected, never failures: the person cancelled, or the run finished in
+    // the background (the history reload owns its answer). Neither is logged as an error.
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      logger.debug('chat_sse_stream_cancelled_by_user', { component: 'ChatSSEClient' });
+      return; // Silent cancellation, no error callback
+    }
+    if (error instanceof ChatStreamError && error.name === 'RunGoneError') {
+      logger.info('chat_sse_run_gone', { component: 'ChatSSEClient' });
+      onError(error);
+      return;
+    }
     logger.error('chat_sse_fetch_stream_error', error instanceof Error ? error : undefined, {
       component: 'ChatSSEClient',
     });
-    this.isConnected = false;
 
     // Handle network errors with i18n-ready error codes
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      // Stream was cancelled by user - this is expected, don't call onError
-      logger.debug('chat_sse_stream_cancelled_by_user', { component: 'ChatSSEClient' });
-      return; // Silent cancellation, no error callback
-    } else if (error instanceof TypeError && error.message.includes('fetch')) {
+    if (error instanceof TypeError && error.message.includes('fetch')) {
       onError(
         new ChatStreamError(
           'NetworkError',

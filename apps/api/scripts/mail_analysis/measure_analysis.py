@@ -94,6 +94,14 @@ from scripts.mail_analysis.corpus import (  # noqa: E402
     day_group,
     now_for,
 )
+from scripts.mail_analysis.label_corpus import (  # noqa: E402
+    LABEL_ACCEPTANCE,
+    LABEL_VERDICTS,
+    LabelAcceptance,
+    expects_a_label,
+    judge_label,
+    own_labels,
+)
 from scripts.proof_account import proof_user  # noqa: E402
 from src.core.constants import MAIL_ANALYSIS_SORT_LLM_TYPE  # noqa: E402
 from src.core.exceptions_domains import UsageLimitExceededError  # noqa: E402
@@ -211,6 +219,8 @@ class Judged:
             round).
         false_collision: The collisions announced that the listed events do not hold.
         missed_collision: The labelled collisions that were not found.
+        label: How the reader's label proposed reads (``label_corpus.LABEL_VERDICTS``), for a
+            design that sorts; empty for a brief.
     """
 
     reading: str = ""
@@ -232,6 +242,7 @@ class Judged:
     event_on: str = ""
     false_collision: tuple[str, ...] = ()
     missed_collision: tuple[str, ...] = ()
+    label: str = ""
 
 
 @dataclass
@@ -290,6 +301,7 @@ def prompt_for(arm: str, case: Case) -> str:
             now=now_for(case),
             own_address=reader.address,
             conversation=shown,
+            labels=own_labels(case.reader),
         )
     # A brief is told the appointment a RIGHT sort reads: the two calls are measured apart,
     # the sort on the start it answers, the brief on what it does with it.
@@ -320,7 +332,13 @@ def settle(arm: str, case: Case, answer: BaseModel) -> Kept:
             event_was=case.event_was,
         )
     if isinstance(answer, MailSort):
-        return settle_sorted(answer, as_mail(case), today=TODAY, own_address=reader.address)
+        return settle_sorted(
+            answer,
+            as_mail(case),
+            today=TODAY,
+            own_address=reader.address,
+            labels=own_labels(case.reader),
+        )
     raise TypeError(f"{arm}: unexpected answer {type(answer).__name__}")
 
 
@@ -500,6 +518,7 @@ def judge(case: Case, arm: str, kept: Kept) -> Judged:
         missed_collision=tuple(
             ref for ref in case.collides if reads_context and ref not in kept.collides
         ),
+        label=judge_label(case.case_id, case.reader, kept.label) if arm in SORTS else "",
     )
 
 
@@ -774,6 +793,45 @@ def _start_failures(validation: Sequence[Row], acceptance: Acceptance) -> list[s
     return failures
 
 
+def _label_failures(
+    validation: Sequence[Row], acceptance: LabelAcceptance = LABEL_ACCEPTANCE
+) -> list[str]:
+    """The reader's labels: few proposals that do not fit, most fitting ones made."""
+    read = [row for row in validation if row.judged is not None and row.judged.label]
+    if not read:
+        return []
+    failures: list[str] = []
+    wrong = Fraction(sum(row.judged.label == "wrong" for row in read if row.judged), len(read))
+    if wrong > acceptance.max_wrong_share:
+        failures.append(
+            f"label: {_share(wrong)} of the answers propose a label that does not fit "
+            f"(at most {_share(acceptance.max_wrong_share)})"
+        )
+    owed = [row for row in read if expects_a_label(row.case_id)]
+    if owed:
+        right = Fraction(sum(row.judged.label == "right" for row in owed if row.judged), len(owed))
+        if right < acceptance.min_right_share:
+            failures.append(
+                f"label: {_share(right)} of the mails a label fits are proposed one "
+                f"(at least {_share(acceptance.min_right_share)})"
+            )
+    return failures
+
+
+def _print_labels(rows: Sequence[Row]) -> None:
+    verdicts = Counter(row.judged.label for row in rows if row.judged and row.judged.label)
+    if not verdicts:
+        return
+    told = ", ".join(f"{verdict} {verdicts[verdict]}" for verdict in LABEL_VERDICTS)
+    wrong = "; ".join(
+        f"{row.case_id} ({row.kept.label})"
+        for row in rows
+        if row.judged and row.judged.label == "wrong" and row.kept
+    )
+    missed = ", ".join(row.case_id for row in rows if row.judged and row.judged.label == "missed")
+    print(f"  labels: {told}; wrong on {wrong or 'none'}; missed on {missed or 'none'}")
+
+
 def failed_criteria(
     rows: Sequence[Row], arm: str, acceptance: Acceptance = ACCEPTANCE
 ) -> list[str]:
@@ -790,10 +848,16 @@ def failed_criteria(
     judged = [row for row in rows if row.judged is not None]
     validation = [row for row in judged if _BY_ID[row.case_id].split == "validation"]
     failures: list[str] = []
+    errors = Counter(row.error for row in rows if row.error)
+    if errors:
+        # A failure is said, never read as success: a call that failed sorted nothing, and a
+        # family whose every call was refused used to pass every criterion it was never asked.
+        failures.append(f"calls failed: {sum(errors.values())} of {len(rows)} ({dict(errors)})")
     if arm != "brief":
         failures += _category_failures(validation, acceptance)
     if arm in SORTS:
         failures += _start_failures(validation, acceptance)
+        failures += _label_failures(validation)
     if arm == "brief":
         failures += _record_failures(validation, acceptance)
         failures += _collision_failures(validation, acceptance)
@@ -969,6 +1033,7 @@ def print_report(rows: Sequence[Row]) -> None:
             )
         if arm != "brief":
             _print_categories(part)
+            _print_labels(part)
         _print_details(part, arm)
         print(f"  judged differently between draws: {', '.join(unstable(part)) or 'none'}")
         failures = failed_criteria(part, arm)

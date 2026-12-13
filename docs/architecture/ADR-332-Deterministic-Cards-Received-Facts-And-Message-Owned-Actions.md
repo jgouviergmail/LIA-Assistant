@@ -614,3 +614,94 @@ proves the map drawn for Google's own links (`e2e/smoke/chat-position-classifica
 - Guards: `test_card_head_layout.py` (the names under the sender, no chip row; one chip for files
   unlisted), `test_people_card_presentation.py` (on the card, never in the disclosure), the
   regenerated reference and composition corpora differing by the mails' files alone.
+
+## Amendment — a wide weather card is a band, its readings tiles (2026-12-06, owner)
+
+The owner found the weather card « very empty » on a computer and fine on a phone: the reading and
+its place stood as ONE centred pair (2026-11-20) in a card a thousand pixels wide, the three
+readings spread across it in small type, nothing of the sky's colour anywhere.
+
+- **From 36rem of card the weather reads as a band** (`lia-cards-world.css`, a container query: a
+  phone's column, up to 430 px, is untouched): when, where and the sky now stand at the band's
+  start, the date over the place (the card's title) over the reading, and the air's lines beside
+  them behind a rule; without the air, the band is the first three alone. The order is the phone's.
+- **The band wears a wash of the reading's own colour** (`--lia-weather-condition-color`, which each
+  condition already declared): a soft gradient, lighter on a dark paper where the same share reads
+  muddy. It is a tint, never a drawn sky: the scene withdrawn on 2026-11-20 does not return.
+- **The three readings stand as tiles across the card**, each its glyph on a disc of that colour,
+  its label over its value, instead of three small groups spread over the width.
+- The shell stays the craft layer's: the band and the tiles are blocks INSIDE the card (the
+  2026-11-23 amendment), nothing is drawn on the card itself.
+
+Evidence: looked at in a browser on the reference corpus at 1440, 1280, 1024, 768 and 390 px, light
+and dark (the phone's capture identical to the one before the change);
+`e2e/smoke/chat-card-alignment.spec.ts` (the painted alignment at 1280 px and on phones, the phone's
+weather order), `chat-card-reference.spec.ts`; the sheet guards (`card-shell.guard.test.ts`).
+
+## Amendment — the material of each family (2026-12-12, owner)
+
+The owner found the cards a little austere and wanted each to look like the thing it shows: « un vrai
+rendu texturé et illustré comme l'entité qu'elle représente ». A first proposal (A,
+[design](../superpowers/specs/2026-12-12-cards-material-design.md)) tinted every family's paper and
+drew the weather's sky; read against this ADR it went back on decisions already taken, and the owner
+approved the same day a version without them (A′):
+
+- **One paper, its material over it.** The shell of 2026-11-23 keeps its edge, its corners, its inset
+  and ONE paper colour. A family lays over that paper a texture drawn in the theme's own ink (laid
+  lines, squares, linen, fibres, contour lines, a print screen, a guilloche, grain) and the pictures of
+  its entity (a stamp and its postmark on a letter's envelope, a planner's binding, a notepad's
+  perforation, a rotary card's notches and its photo corners, a strip of tape, a pin, a folder's tab
+  and its clip, a postcard's stamp, a television's bezel, a rubber stamp). Colours are the account's
+  theme or a colour the card already carries; a fixed hue lives only inside a picture.
+- **Three doors, one sheet.** The shell reads `--lia-card-art` (layers over the paper),
+  `--lia-card-cut` (holes, behind `@supports (mask-image: none)`) and `--lia-card-room-top` (room for
+  a picture at the top of a padded card); a family that zeroes its padding makes that room on its own
+  band. Every family's material lives in
+  [lia-cards-material.css](../../apps/web/src/styles/lia-cards-material.css), under ONE query,
+  `(forced-colors: none) and (prefers-contrast: no-preference)`: whoever asks for more contrast gets
+  the cards as they were. The doors are declared there only; a picture drawn through a mask sits
+  behind its `@supports`; no `light-dark()`, no hue mixed in oklch, no typeface, no `&` nested in a
+  pseudo-element; a picture hangs only on a pseudo-element the application leaves free.
+- **What A gave up, and why.** No paper tinted per family (the one paper of 2026-11-23, and colours
+  from the theme rather than a second palette); no drawn sky and no night card changing theme: on a
+  phone the weather's card wears the wash of its reading's own colour the wide band has worn since
+  2026-12-06, its glyph kept, on a disc of that colour; no rule under each row of a list (2026-11-24),
+  no dotted track along a route's ends nor beside a film's poster (side rules, 2026-11-23), one
+  hairline under a header, one title style; vignettes stand upright, and a contact's face is the
+  rounded square of Relations and the Tools (2026-12-05): its arch read as a tombstone.
+- **The account's tint, mixed in oklab.** `--lia-craft-tint` and `--lia-craft-soft` mixed the accent
+  into the paper in oklch, which carries the hue along the shorter arc: on the warm light paper (hue
+  80) the default accent (hue 240) turned beige (hue 99 at 12 %). Mixed in oklab, the vignettes, the
+  SMS bubble and the folds take the account's colour.
+- **One secondary ink on every card**, a quarter of the way to the main ink (`--lia-card-muted`,
+  captured on `:root` and on the answer's wrapper, never on the card that reads it): without it a
+  5 % texture under small grey text cost 16 texts their 4.5:1 in the dark theme.
+- **A picture never stands on a word.** Measured and corrected while building: the place's stamp hung
+  24 px under a 24 px header into the line of chips; the leaf's weekday band overflowed the leaf by
+  4 px on a narrow card (the leaf's side margin is now one variable both read); the calendar's elastic
+  ran down the middle of a wide card; its ribbon could lie over a long description.
+
+Found on the way and fixed: nine renderable domains (`news_articles`, `locations`, `sms_messages`,
+`broadcasts`, `films`, `series`, `querys`, `page_apps`, `skill_apps`) had no section title and read
+their key, capitalised, in every language; they read the application's own words now, with their
+icons (`test_domain_section_labels.py`). The news card names its family (`lia-news`), and stands in
+the reference corpus. An hour's slot of the weather opened on a 320 px phone laid its « See more »
+tiles two to a row at 73 px, breaking « Regenmenge » over four lines: the tiles keep two to a row
+only where each is at least as wide as the card's own on that phone (88 px), one otherwise. And a
+series' header squeezed its place to « Lyo / n » there (the bubble lets a word break anywhere): the
+zone and the interval go under the place when both do not hold on one line, the place breaking
+between its words only.
+
+Evidence: `card-material.guard.test.ts` (the sheet, its doors and its pictures, each refusal proven on
+a failing fixture), `card-shell.guard.test.ts` (the shell reads the doors; a mask or a shape refused to
+a family), `test_weather_condition_colours.py` (the sheet colours exactly the conditions the renderer
+emits, both ways), `e2e/smoke/chat-card-material.spec.ts` with its helpers in
+`e2e/fixtures/card-paint.ts` (the answer's, the SMS and the confirmation corpora in five language,
+width and theme samples, on Chromium, Firefox and WebKit: every word's contrast measured on the
+ground PAINTED under it, the words made transparent; pictures on pseudo-elements and in background
+layers off words and blocks, judged on their pixels; words out of the cut bands; every family the
+sheet dresses, read from the sheet itself, wearing its material; the material off under more
+contrast and under forced colours where the engine emulates them; each oracle proven on an injected
+defect; no measurable frame cost on a 192-card thread),
+`chat-card-alignment.spec.ts` (one shell; the background image left its signature). Every family
+looked at in light, dark and OLED, on a phone and a desktop, against the approved board.

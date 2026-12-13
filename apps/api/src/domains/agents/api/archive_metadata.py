@@ -49,10 +49,12 @@ from src.core.field_names import (
     FIELD_INJECTED_JOURNAL_REVISIONS,
     FIELD_LIVE_SESSION_ID,
     FIELD_LIVE_SUMMARY,
+    FIELD_REPLY_TO,
     FIELD_RUN_ID,
     FIELD_SPOKEN_TEXT,
     FIELD_TURN_NOTE,
 )
+from src.core.reply_context import ReplyContext
 from src.domains.agents.api.run_origin import with_origin_stamp
 from src.domains.agents.data_registry.message_widgets import with_persisted_widgets
 from src.domains.agents.effects import decisions as turn_record
@@ -117,6 +119,35 @@ def with_live_stamp(
     if spoken_text:
         stamped[FIELD_SPOKEN_TEXT] = spoken_text
     return stamped
+
+
+def with_reply_stamp(
+    message_metadata: dict[str, Any], reply: ReplyContext | None
+) -> dict[str, Any]:
+    """Attach the message of LIA's a person's request replies to (ADR-381 amendment).
+
+    The row keeps the person's words as its content; this names what they answer,
+    so the chat shows it on their bubble even once the quoted message is gone.
+
+    Args:
+        message_metadata: Metadata being assembled for the user message.
+        reply: The message the request answers, as the server read it, or None.
+
+    Returns:
+        The input unchanged (same object) without a reply, otherwise a NEW dict
+        carrying its id, its instant and its display excerpt.
+    """
+    if reply is None:
+        return message_metadata
+    return {
+        **message_metadata,
+        FIELD_REPLY_TO: {
+            "version": 1,
+            "message_id": str(reply.message_id),
+            "written_at": reply.written_at.isoformat(),
+            "excerpt": reply.excerpt,
+        },
+    }
 
 
 def with_performed_effects(

@@ -15,7 +15,7 @@ what the run must admit (``build_run_honesty_block``), the response system
 prompt (``_build_response_system_prompt``), the agent results summary
 (``format_agent_results_for_prompt``, as an action turn reads it), the history
 (``_prepare_conversational_messages``) and the chain (``_build_response_chain``).
-The declaration is read by the same functions too (``take_answer_annotations``,
+The declaration is read by the same functions too (``take_answer_declarations``,
 then the ``done`` metadata).
 
 Both execution modes are asked, because they hand the response model different
@@ -109,7 +109,7 @@ from src.domains.agents.nodes.response_node import (  # noqa: E402
 from src.domains.agents.services import nothing_new  # noqa: E402
 from src.domains.agents.services.answer_annotations import (  # noqa: E402
     attach_answer_annotations_to_done,
-    take_answer_annotations,
+    take_answer_declarations,
 )
 from src.domains.agents.services.nothing_new import (  # noqa: E402
     DONE_KEY,
@@ -484,7 +484,7 @@ async def _run(
             return run
         text = coerce_content_to_text(response.content)
         run.tag_written = NOTHING_NEW_TAG_MARKER in text.lower()
-        shown = take_answer_annotations(text, run_id)
+        shown = take_answer_declarations(text, run_id, psyche_enabled=False).content
     done: dict[str, Any] = {}
     attach_answer_annotations_to_done(done, run_id)
     run.declared = done.get(DONE_KEY) is True

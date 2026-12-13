@@ -14,12 +14,14 @@ import {
   APP_HEADERS_SOURCE,
   DEFAULT_COEP_MODE,
   DEFAULT_HSTS_MAX_AGE,
+  WIDGET_FRAME_CORP,
   WIDGET_FRAME_PATH,
   buildAppCsp,
   buildConnectSrc,
   buildHsts,
   buildWidgetFrameCsp,
   resolveCoepMode,
+  widgetFrameCoep,
 } from '../csp';
 
 /** Parse a policy string into a directive → sources map. */
@@ -244,6 +246,31 @@ describe('resolveCoepMode (COEP posture)', () => {
     for (const raw of ['', '   ', 'unsafe-none', 'require corp', 'true', 'credential-less']) {
       expect(resolveCoepMode(raw)).toBe(DEFAULT_COEP_MODE);
     }
+  });
+});
+
+describe('widgetFrameCoep (the airlock shell follows the app posture)', () => {
+  it('lets a widget load its CDN scripts under the default posture', () => {
+    // Measured 2026-12-11: under a fixed `require-corp`, AllTrails' widget lost
+    // `mapbox-gl.js` (no CORP header) and never loaded — « mapboxgl is not defined ».
+    // `credentialless` sends such a request without credentials instead of refusing it.
+    expect(widgetFrameCoep(DEFAULT_COEP_MODE)).toBe('credentialless');
+  });
+
+  it('keeps require-corp where the operator chose it: a shell must satisfy its parent', () => {
+    // WebKit implements no `credentialless`: under a require-corp parent it would read
+    // the shell as declaring nothing and refuse to frame it (ADR-136).
+    expect(widgetFrameCoep('require-corp')).toBe('require-corp');
+  });
+
+  it('lets any engine frame the sandboxed shell under COEP', () => {
+    // Measured 2026-12-12: Firefox reads a sandboxed frame (an opaque origin) as another
+    // origin and refused the shell under either COEP posture « due to its
+    // Cross-Origin-Resource-Policy header (or lack thereof) »: every MCP App stayed blank.
+    // `cross-origin` loads it on Chromium, Firefox and WebKit; framing stays the shell's
+    // `frame-ancestors 'self'`.
+    expect(WIDGET_FRAME_CORP).toBe('cross-origin');
+    expect(buildWidgetFrameCsp()).toContain("frame-ancestors 'self'");
   });
 });
 

@@ -47,6 +47,8 @@ export interface SendExtras {
   directive?: unknown;
   live?: unknown;
   composition?: unknown;
+  /** A reply to one of LIA's messages: only a live request carries it. */
+  reply?: unknown;
 }
 
 /**
@@ -62,7 +64,8 @@ export function isQueueable(extras: SendExtras): boolean {
     !extras.hitlDecision &&
     !extras.directive &&
     !extras.live &&
-    !extras.composition
+    !extras.composition &&
+    !extras.reply
   );
 }
 

@@ -38,6 +38,8 @@ const OPEN: SettingsSearchAvailability = {
   mailAnalysisEnabled: true,
   peersEnabled: true,
   sandboxEgressEnabled: true,
+  externalAccessEnabled: true,
+  browserEnabled: true,
   liveEnabled: true,
   avatarEnabled: true,
   radioEnabled: true,

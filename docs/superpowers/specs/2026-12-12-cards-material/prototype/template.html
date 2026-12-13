@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartes en matière</title>
+<meta name="claude:search" content="Prototypes des cartes de réponse de LIA, l'assistant : chaque carte (mail, rendez-vous, contact, tâche, rappel, météo, itinéraire, lieu, fichier, film, émission, reçu) montrée telle qu'elle est aujourd'hui puis avec une matière et une illustration propres à ce qu'elle représente. On compare les deux versions côte à côte, en clair, sombre ou OLED, à la largeur d'un téléphone ou d'un bureau. Planche de design, maquettes d'interface, étude de skeuomorphisme léger.">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="proto-a.css">
+<style>
+:root{--font-inter:'inter','inter Fallback',system-ui,sans-serif;--card-w:358px;color-scheme:light}
+html.dark{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--color-background);color:var(--color-foreground);font-family:var(--font-sans);font-size:16px;line-height:1.55;overflow-x:clip}
+.page{max-width:1240px;margin:0 auto;padding:28px max(16px,4vw) 72px}
+.head h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 10px;font-weight:650;letter-spacing:-.01em}
+.head .lede{max-width:68ch;margin:0;color:var(--color-muted-foreground)}
+.head .lede strong{color:var(--color-foreground);font-weight:600}
+.controls{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;margin:22px 0 6px}
+.control{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.control>span{font-size:14px;color:var(--color-muted-foreground)}
+.seg{display:inline-flex;border:1px solid var(--color-border);border-radius:10px;overflow:hidden;background:var(--color-card)}
+.seg button{appearance:none;border:0;background:none;color:inherit;font:inherit;font-size:14px;padding:0 14px;min-height:44px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--color-border)}
+.seg button[aria-pressed=true]{background:var(--color-primary);color:var(--color-primary-foreground)}
+.seg button:focus-visible{outline:2px solid var(--color-ring,var(--color-primary));outline-offset:-3px}
+.navfold{margin:14px 0 0;border-bottom:1px solid var(--color-border)}
+.navfold summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:15px;color:var(--color-muted-foreground)}
+.navfold summary::-webkit-details-marker{display:none}
+.navfold summary::after{content:"";width:8px;height:8px;margin:-4px 0 0 12px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.navfold[open] summary::after{margin-top:4px;transform:rotate(225deg)}
+.navfold summary:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+.nav{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 18px}
+.nav a{flex:none;padding:8px 13px;border:1px solid var(--color-border);border-radius:999px;color:inherit;text-decoration:none;font-size:14px;background:var(--color-card)}
+.nav a:hover{border-color:var(--color-primary)}
+.nav a:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+html{scroll-padding-top:84px}
+.family{display:grid;grid-template-columns:minmax(0,290px) minmax(0,1fr);gap:20px 44px;padding:44px 0;border-bottom:1px solid var(--color-border)}
+@media (max-width:980px){.family{grid-template-columns:minmax(0,1fr)}}
+.study h2{font-size:26px;line-height:1.1;margin:0 0 6px;font-weight:650}
+.study .entity{margin:0 0 16px;color:var(--color-muted-foreground);font-size:15px}
+.study dl{margin:0;display:grid;gap:12px}
+.study dt{font-size:13px;color:var(--color-muted-foreground);margin:0 0 2px}
+.study dd{margin:0;font-size:15px;line-height:1.5}
+.pair{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.variant{margin:0;width:var(--card-w);max-width:100%}
+.variant figcaption{font-size:13px;color:var(--color-muted-foreground);margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.variant.proto figcaption{color:var(--color-primary);font-weight:600}
+.frame .lia-response-separator{display:none}
+#app[data-view=now] .proto,#app[data-view=a] .now{display:none}
+#app[data-width=desk]{--card-w:680px}
+.ship{padding:44px 0 8px}
+.ship h2{font-size:26px;line-height:1.1;margin:0 0 18px;font-weight:650}
+.ship-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 36px}
+.ship h3{font-size:16px;margin:0 0 6px;font-weight:650}
+.ship p{margin:0;font-size:15px;line-height:1.55;color:var(--color-foreground)}
+.sky-tool{margin-top:18px;display:grid;gap:6px}
+.sky-tool label{font-size:13px;color:var(--color-muted-foreground)}
+.sky-tool select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--color-border);border-radius:10px;background:var(--color-card);color:inherit}
+.sky-tool select:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+.foot{margin-top:40px;color:var(--color-muted-foreground);font-size:14px;max-width:70ch}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div id="app" data-view="pair" data-width="phone">
+<div class="page">
+  <header class="head">
+    <h1>Cartes en matière</h1>
+    <p class="lede">{{INTRO}}</p>
+    <div class="controls">
+      <div class="control"><span id="l-theme">Thème</span>
+        <div class="seg" role="group" aria-labelledby="l-theme">
+          <button type="button" id="t-light" data-theme-set="light" aria-pressed="true">Clair</button>
+          <button type="button" id="t-dark" data-theme-set="dark" aria-pressed="false">Sombre</button>
+          <button type="button" id="t-oled" data-theme-set="oled" aria-pressed="false">OLED</button>
+        </div>
+      </div>
+      <div class="control"><span id="l-view">Afficher</span>
+        <div class="seg" role="group" aria-labelledby="l-view">
+          <button type="button" id="v-pair" data-view-set="pair" aria-pressed="true">Les deux</button>
+          <button type="button" id="v-now" data-view-set="now" aria-pressed="false">Aujourd'hui</button>
+          <button type="button" id="v-a" data-view-set="a" aria-pressed="false">Proposition A</button>
+        </div>
+      </div>
+      <div class="control"><span id="l-width">Largeur</span>
+        <div class="seg" role="group" aria-labelledby="l-width">
+          <button type="button" id="w-phone" data-width-set="phone" aria-pressed="true">Téléphone</button>
+          <button type="button" id="w-desk" data-width-set="desk" aria-pressed="false">Bureau</button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <details class="navfold" id="navfold" open>
+    <summary>Aller à une famille de cartes</summary>
+    <nav class="nav" aria-label="Familles de cartes">{{NAV}}</nav>
+  </details>
+  <main>{{BODY}}</main>
+  <section class="ship" id="livrer" aria-labelledby="ship-title">
+    <h2 id="ship-title">Pour livrer la proposition A</h2>
+    <div class="ship-grid">
+      <div>
+        <h3>Ce qui change dans les règles</h3>
+        <p>Le cadre commun garde son contour, ses coins et sa marge. Une seule règle bouge : « la même feuille pour toutes les cartes » (23/11) deviendrait « la feuille de sa famille », déclarée dans une table et tirée des couleurs du thème. Sur une matière, l'encre secondaire se rapproche de l'encre principale pour garder le contraste ; les trous sont de vraies découpes ; chaque état météo a sa scène et un état inconnu un ciel neutre ; le contraste élevé et les couleurs forcées retirent la matière.</p>
+      </div>
+      <div>
+        <h3>Effort, à mon rythme</h3>
+        <p>16 à 20 h pour une version générique et robuste des 20 familles : la table des matières par famille, un emplacement d'illustration émis par le rendu serveur, la table complète des scènes météo, le contraste vérifié automatiquement dans les trois thèmes, les replis, les gardes, les vérifications à l'image et la documentation. Tes passes de validation s'y ajoutent.</p>
+      </div>
+      <div>
+        <h3>Ce qui reste à décider</h3>
+        <p>Les familles à garder ou à revoir ; la force des textures ; la carte « nuit » entièrement nocturne, quel que soit le thème ; la bulle du SMS à gauche, alors que le fil du chat est inversé.</p>
+      </div>
+    </div>
+  </section>
+  <p class="foot">Les cartes sont celles du corpus de référence de LIA (données fictives), dessinées avec la feuille de style réelle de l'application. Les photos, affiches et plans sont des images de remplacement. Prototype jetable : rien de ceci n'est encore dans l'application.</p>
+</div>
+</div>
+<script>
+{
+  const root = document.documentElement;
+  const app = document.getElementById('app');
+  const store = {
+    get(k){ try { return localStorage.getItem('cm-' + k); } catch { return null; } },
+    set(k, v){ try { localStorage.setItem('cm-' + k, v); } catch {} }
+  };
+  const press = (attr, value) => {
+    for (const b of document.querySelectorAll('[' + attr + ']')) b.setAttribute('aria-pressed', String(b.getAttribute(attr) === value));
+  };
+  const setTheme = t => {
+    root.classList.toggle('dark', t !== 'light');
+    if (t === 'oled') root.setAttribute('data-oled', ''); else root.removeAttribute('data-oled');
+    press('data-theme-set', t); store.set('theme', t);
+  };
+  const setView = v => { app.dataset.view = v; press('data-view-set', v); store.set('view', v); };
+  const setWidth = w => { app.dataset.width = w; press('data-width-set', w); store.set('width', w); };
+  for (const b of document.querySelectorAll('[data-theme-set]')) b.addEventListener('click', () => setTheme(b.dataset.themeSet));
+  for (const b of document.querySelectorAll('[data-view-set]')) b.addEventListener('click', () => setView(b.dataset.viewSet));
+  for (const b of document.querySelectorAll('[data-width-set]')) b.addEventListener('click', () => setWidth(b.dataset.widthSet));
+  for (const a of document.querySelectorAll('a[href^="mailto:"],a[href^="tel:"]')) a.addEventListener('click', e => e.preventDefault());
+  const prefersDark = root.dataset.theme === 'dark' || (root.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  setTheme(store.get('theme') || (prefersDark ? 'dark' : 'light'));
+  setView(store.get('view') || 'pair');
+  setWidth(store.get('width') || 'phone');
+  if (matchMedia('(max-width: 640px)').matches) document.getElementById('navfold').open = false;
+  const sky = document.getElementById('sky-state');
+  if (sky) sky.addEventListener('change', () => {
+    const [cls, icon, label] = sky.value.split('|');
+    for (const card of document.querySelectorAll('#meteo .variant .lia-response-wrapper:first-of-type .lia-weather')) {
+      for (const c of [...card.classList]) if (c.startsWith('lia-weather--') && c !== 'lia-weather--hourly') card.classList.remove(c);
+      card.classList.add('lia-weather--' + cls);
+      const glyph = card.querySelector('.lia-weather__icon .material-symbols-outlined');
+      if (glyph) glyph.textContent = icon;
+      const desc = card.querySelector('.lia-weather__desc');
+      if (desc) desc.textContent = label;
+    }
+  });
+}
+</script>
+</body>
+</html>

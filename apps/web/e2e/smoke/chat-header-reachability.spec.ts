@@ -94,8 +94,8 @@ test.describe('chat header — the centre group in the owner order', () => {
   /**
    * Owner order (2026-10-01): hands-free mode, context usage, knowledge
    * spaces — and every one an icon (plus a count for the spaces), the words
-   * moved to the accessible names. The hands-free badge is ALWAYS there: off
-   * (the fixtures never enable it) it is the greyed door that turns it on.
+   * moved to the accessible names. The microphone is ALWAYS there: grey at
+   * rest (the fixtures never turn the wake word on), a tap speaks.
    */
   for (const width of [320, 1280] as const) {
     test(`hands-free, context, spaces — left to right at ${width} px`, async ({
@@ -110,7 +110,7 @@ test.describe('chat header — the centre group in the owner order', () => {
       await page.locator('textarea').first().waitFor({ state: 'visible' });
       await waitForStableControls(page, 'chat-header');
 
-      const handsFree = page.getByRole('button', { name: 'Activer le mode mains libres' });
+      const handsFree = page.getByRole('button', { name: 'Clique pour parler' });
       const context = page.getByTestId('context-usage-pill');
       const spaces = page.getByTestId('active-spaces-indicator');
       await expect(handsFree).toBeVisible();
@@ -177,7 +177,7 @@ test.describe('chat header — one row on a phone, in the owner order', () => {
 
       const controls = [
         page.getByRole('button', { name: "Rechercher dans l'historique", exact: true }),
-        page.getByRole('button', { name: 'Activer le mode mains libres', exact: true }),
+        page.getByRole('button', { name: 'Clique pour parler', exact: true }),
         page.getByRole('button', {
           name: discussion === 'annex' ? /^Discussions — Préparation du voyage/ : /^Discussions — /,
         }),
@@ -193,6 +193,10 @@ test.describe('chat header — one row on a phone, in the owner order', () => {
         boxes.push(box!);
       }
       const right = (index: number) => boxes[index].x + boxes[index].width;
+
+      // The hands-free badge is the widest target of the 40 px icons: a finger
+      // missed it (owner, 2026-12-06), and the selector's title gives the room.
+      expect(boxes[1].width, `hands-free badge target at ${width}px`).toBeGreaterThanOrEqual(47.5);
 
       // Left to right in the owner order, none covering the next.
       for (let i = 1; i < boxes.length; i++) {
@@ -260,7 +264,7 @@ test.describe('chat header — one shape, the discussion selector’s', () => {
         width < 880 // `--breakpoint-mobile`: the field replaces the toggle from there
           ? page.getByRole('button', { name: "Rechercher dans l'historique", exact: true })
           : page.locator('[data-chat-search]'),
-        page.getByRole('button', { name: 'Activer le mode mains libres', exact: true }),
+        page.getByRole('button', { name: 'Clique pour parler', exact: true }),
         page.getByTestId('context-usage-pill'),
         page.getByTestId('active-spaces-indicator'),
         page.getByRole('button', { name: 'Réinitialiser', exact: true }),
@@ -288,6 +292,61 @@ test.describe('chat header — one shape, the discussion selector’s', () => {
           reference.radius
         );
       }
+    });
+  }
+});
+
+test.describe('chat header — the context panel stands centred in the discussion', () => {
+  /**
+   * The owner, 2026-12-06, on a phone: the context panel « s'affiche trop à
+   * gauche et donc illisible ». Anchored to the gauge's right edge, it ran off
+   * the screen's left edge; and on a touch screen the hover a tap reports
+   * opened it while the click toggled it shut, so Chromium never showed it at
+   * all. It now opens on the tap, stands centred under the discussion's
+   * header, whole on screen, and a tap elsewhere closes it.
+   */
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const width of [320, 360, 390, 430] as const) {
+    test(`a tap opens it whole and centred at ${width} px, a tap elsewhere closes it`, async ({
+      page,
+      authenticate,
+      mockApi,
+    }) => {
+      // The loaded totals: the widest lines a panel holds (tens of thousands of tokens).
+      await authenticate({ language: 'fr' });
+      await mockApi(loadedChatRoutes());
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/fr/dashboard/chat');
+      await page.locator('textarea').first().waitFor({ state: 'visible' });
+      await waitForStableControls(page, 'chat-header');
+
+      const pill = page.getByTestId('context-usage-pill');
+      await pill.tap();
+      const panel = page.getByRole('tooltip');
+      await expect(panel).toBeVisible();
+      await expect(panel).toContainText('TOTAL');
+
+      const [box, header] = await Promise.all([
+        panel.boundingBox(),
+        page.locator('[data-eyes-anchor-end]').locator('xpath=../..').boundingBox(),
+      ]);
+      expect(box && header, 'the panel and the header must be laid out').toBeTruthy();
+      expect(box!.x, `the panel's left edge on screen at ${width}px`).toBeGreaterThanOrEqual(0);
+      expect(
+        box!.x + box!.width,
+        `the panel's right edge on screen at ${width}px`
+      ).toBeLessThanOrEqual(width);
+      expect(
+        Math.abs(box!.x + box!.width / 2 - (header!.x + header!.width / 2)),
+        `centred in the discussion at ${width}px`
+      ).toBeLessThanOrEqual(1);
+      // Under the header, never over its controls.
+      expect(box!.y).toBeGreaterThanOrEqual(header!.y + header!.height - 0.5);
+
+      // Elsewhere: the conversation itself.
+      await page.locator('textarea').first().tap();
+      await expect(panel).toBeHidden();
     });
   }
 });

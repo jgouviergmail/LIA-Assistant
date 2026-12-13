@@ -22,7 +22,8 @@ Contract (ADR-115, ``docs/runbooks/alerts/ServiceDown.md``):
 Scope note: readiness deliberately covers PostgreSQL + Redis only. LangGraph
 subsystems (checkpointer, agent registry, graph build) can fail at startup
 while both probes stay green — after any API (re)start, the startup logs
-remain the authoritative signal (see ``infrastructure/claude-cli/CLAUDE.server.md``).
+remain the authoritative signal (see ``infrastructure/claude-cli/host/context.md``,
+the operating context an operations task is given).
 """
 
 import structlog

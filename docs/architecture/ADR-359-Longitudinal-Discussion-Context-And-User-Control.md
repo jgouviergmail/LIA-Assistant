@@ -430,6 +430,22 @@ so the page never announces a wait no run would observe, nor hides one; the « C
 panel draws it in one sentence under a ceiling's, in the six languages. A reply ends the
 wait at once, even one not bound to the opening yet.
 
+## Amendment 2026-12-12 — a run in flight is not a day spent
+
+The sentence of amendment d read the day as its buckets hold it, spent plus held. A run
+holds the smaller of its ceiling and the day's room while it works: on dev, every run held
+about 20 USD — the whole of the person's day — and spent one or two cents. Read as spent,
+that hold said « your day's ceiling is reached » during every rebuild the person had just
+asked for, and after it when the page read the day between the end of the lease and the
+settlement. The settings' question is whether a NEXT run could start: the activity's reading
+(`SpendRepository.availability`, its one reader) now takes the day as it stands once the
+runs in flight settle — a `held` reservation weighs what it has issued to calls, its
+unissued rest nothing; an `uncertain` one keeps weighing what it could not reconcile, as
+its bucket does. The reservation itself is unchanged: two runs still never share the last
+room of a day. Proven on PostgreSQL
+(`tests/integration/domains/proactive_discussions/test_spend_reservations.py`, four cases,
+four mutants killed).
+
 ## References
 
 - [How a run works, and what its context keeps](../technical/PROACTIVE_DISCUSSIONS.md)

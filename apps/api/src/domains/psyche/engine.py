@@ -25,6 +25,7 @@ Created: 2026-04-01
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -51,8 +52,6 @@ from src.domains.psyche.constants import (
     POSITIVE_EMOTIONS,
     POSITIVE_MOOD_LABELS,
     PSYCHE_EMBODIED_FAINT_MAGNITUDE,
-    PSYCHE_EVAL_ATTR_PATTERN,
-    PSYCHE_EVAL_TAG_PATTERN,
     RELATIONSHIP_DEPTH_THRESHOLDS,
     RELATIONSHIP_STAGE_DIRECTIVES,
     RELATIONSHIP_STAGES,
@@ -119,7 +118,7 @@ class ActiveEmotion:
 
 @dataclass
 class PsycheAppraisal:
-    """Parsed from <psyche_eval .../> tag in LLM response.
+    """Read from the self-report the answering model declares after its answer.
 
     Represents the LLM's self-evaluation of the interaction.
     Supports both single-emotion (v1) and multi-emotion (v2) formats.
@@ -1384,35 +1383,24 @@ class PsycheEngine:
     # =========================================================================
 
     @staticmethod
-    def parse_psyche_eval(content: str) -> tuple[PsycheAppraisal | None, str]:
-        """Parse <psyche_eval .../> tag from LLM response and strip it.
+    def appraisal_from_attributes(attributes: Mapping[str, str]) -> PsycheAppraisal | None:
+        """Read what the self-report declared into an appraisal.
 
-        Uses the same pattern as parse_relevant_ids_from_response():
-        regex match → extract → re.sub to clean.
+        Finding and removing the declaration — whatever envelope the model gave
+        it — is the answer's job (``agents/services/answer_declarations.py``,
+        ADR-253 amendment 2026-12-13); its attributes arrive here, keys in lower
+        case, values as written. Every value is clamped, every emotion validated,
+        every missing field given its neutral default.
 
         Args:
-            content: Raw LLM response content.
+            attributes: The self-report's attributes.
 
         Returns:
-            Tuple of (parsed appraisal or None, cleaned content without tag).
+            The appraisal, or None when the self-report declared no attribute.
         """
-        if not content:
-            return None, content
-
-        match = PSYCHE_EVAL_TAG_PATTERN.search(content)
-        if not match:
-            return None, content
-
-        # Parse attributes
-        attrs_str = match.group(1)
-        attrs: dict[str, str] = {}
-        for attr_match in PSYCHE_EVAL_ATTR_PATTERN.finditer(attrs_str):
-            attrs[attr_match.group(1).lower()] = attr_match.group(2)
-
-        if not attrs:
-            # Tag found but no parseable attributes
-            cleaned = PSYCHE_EVAL_TAG_PATTERN.sub("", content).strip()
-            return None, cleaned
+        if not attributes:
+            return None
+        attrs = attributes
 
         # Parse emotions: v2 multi-emotion format takes priority
         emotions_list: list[tuple[str, float]] = []
@@ -1431,7 +1419,7 @@ class PsycheEngine:
         legacy_intensity = _clamp(_safe_float(attrs.get("intensity", "0.5")), 0.0, 1.0)
 
         # Build appraisal with clamped values
-        appraisal = PsycheAppraisal(
+        return PsycheAppraisal(
             valence=_clamp(_safe_float(attrs.get("valence", "0")), -1.0, 1.0),
             arousal=_clamp(_safe_float(attrs.get("arousal", "0.5")), 0.0, 1.0),
             dominance=_clamp(_safe_float(attrs.get("dominance", "0")), -1.0, 1.0),
@@ -1441,10 +1429,6 @@ class PsycheEngine:
             emotion=legacy_emotion if not emotions_list else None,
             intensity=legacy_intensity if not emotions_list else 0.5,
         )
-
-        # Strip tag from content
-        cleaned = PSYCHE_EVAL_TAG_PATTERN.sub("", content).strip()
-        return appraisal, cleaned
 
     # =========================================================================
     # Mood Color for Frontend

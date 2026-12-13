@@ -32,7 +32,7 @@ import type { UserMCPServerListResponse } from '@/hooks/useUserMCPServers';
 
 const ENDPOINT = '/mcp/servers';
 
-/** The eight mutations, in the order the hook declares them. */
+/** The nine mutations, in the order the hook declares them. */
 const mutate = {
   create: mutateSpy(),
   update: mutateSpy(),
@@ -42,6 +42,7 @@ const mutate = {
   oauth: mutateSpy(),
   oauthDisconnect: mutateSpy(),
   describe: mutateSpy(),
+  icon: mutateSpy(),
 };
 const ORDER = [
   mutate.create,
@@ -52,6 +53,7 @@ const ORDER = [
   mutate.oauth,
   mutate.oauthDisconnect,
   mutate.describe,
+  mutate.icon,
 ];
 
 const setData = setDataSpy<UserMCPServerListResponse>();
@@ -299,6 +301,35 @@ describe('useUserMCPServers — generated description', () => {
   });
 });
 
+describe('useUserMCPServers — product icon', () => {
+  const ICON = 'data:image/webp;base64,UklGRg==';
+
+  it('asks the lookup and draws what it found at once, no longer due', async () => {
+    mutate.icon.mockResolvedValue({ icon: ICON });
+    const { result } = setup(cache({ servers: [server({ icon_due: true })] }));
+
+    await act(async () => {
+      await result.current.lookUpIcon('s1');
+    });
+
+    expect(mutate.icon).toHaveBeenCalledWith(`${ENDPOINT}/s1/icon`);
+    const next = applyUpdater(cache({ servers: [server({ icon_due: true })] }));
+    expect(next?.servers[0]).toEqual(server({ icon: ICON, icon_due: false }));
+  });
+
+  it('keeps the default icon when nothing was found, and is no longer due', async () => {
+    mutate.icon.mockResolvedValue({ icon: null });
+    const { result } = setup(cache({ servers: [server({ icon_due: true })] }));
+
+    await act(async () => {
+      await result.current.lookUpIcon('s1');
+    });
+
+    const next = applyUpdater(cache({ servers: [server({ icon_due: true })] }));
+    expect(next?.servers[0]).toEqual(server({ icon_due: false }));
+  });
+});
+
 describe('useUserMCPServers — updaters on an empty cache', () => {
   it.each([
     [
@@ -311,6 +342,7 @@ describe('useUserMCPServers — updaters on an empty cache', () => {
     ['toggle', (h: ReturnType<typeof useUserMCPServers>) => h.toggleServer('s1')],
     ['disconnect', (h: ReturnType<typeof useUserMCPServers>) => h.disconnectOAuth('s1')],
     ['describe', (h: ReturnType<typeof useUserMCPServers>) => h.generateDescription('s1')],
+    ['icon', (h: ReturnType<typeof useUserMCPServers>) => h.lookUpIcon('s1')],
   ])('%s leaves an empty cache untouched', async (_label, run) => {
     Object.values(mutate).forEach(m =>
       m.mockResolvedValue({ ...server(), domain_description: 'd' })

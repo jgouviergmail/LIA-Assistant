@@ -155,7 +155,7 @@ memory.
 ## How do I offer LIA's notifications without Google, with ntfy?
 Run LIA's own ntfy server: the guided installer asks for it (**ntfy_server**,
 **no** by default) and starts the **ntfy** service that ships with LIA. Each
-person then subscribes in **Settings › Push Notifications › ntfy notifications**
+person then subscribes in **Settings › Notifications › ntfy notifications**
 and receives LIA's notifications in the free ntfy app, on Android or iPhone, with
 no Google account. Without it, a person can still subscribe through a public
 server such as ntfy.sh. Behind your proxy or Caddy, the server needs a domain of
@@ -166,3 +166,35 @@ at once only if you let your server wake them through ntfy.sh (the
 **ntfy_ios_relay** question), which then receives each message's id and a
 fingerprint of its topic's address, never its text; without it, an iPhone may
 receive them hours late. Allow under 20 MB of memory.
+
+## Can I ask LIA to inspect my server or to act on it?
+
+Yes, if you are an administrator and the operator has prepared the server (see the next question). For example:
+• *Check that everything is fine on the server*
+• *Why is the API slow? Look at the logs*
+• *Restart the web container*
+
+**👀 Looking asks nothing:**
+What only reads runs at once — on the server, inside a container, in the database — and the report arrives in the discussion.
+
+**✋ Acting asks for your agreement, on the exact commands:**
+Anything that changes the server waits for a confirmation card that lists each command, character for character. Those lines run, and no other.
+
+**🚫 Some things never run**, whatever you approve: anything that destroys (deleting files, containers, volumes, data or backups), changing the rules themselves, powering the server off. Restarting it stays possible, under confirmation.
+
+**📬 An answer is never lost:**
+A task that lasts longer than the exchange goes on, on the server, and its result is posted in the same discussion when it ends — even if the action restarted LIA.
+
+The Claude CLI does the work, on the server itself, with the credential of your own Claude account: LIA does not record what these tasks consume. For anyone else, LIA declines.
+
+## How is a server prepared for these operations, and where do I follow them?
+
+**🧰 Once, on the server:**
+The operator runs the installer of the operations kit that ships with LIA. It creates a dedicated account with no password, limited to a single command, and installs the Claude CLI for it. The operations guide describes the procedure.
+
+**🔑 Then in Settings › Administration › Operations:**
+• **The Claude CLI credential**: you paste it once; it is encrypted, sent to the server with each task, never stored there, and the screen never shows it again
+• **Each server**: its kit, the CLI version, and its self-test — nothing runs until the server's rules have been proven on the installed version; you can run it, and update the CLI
+• **The runs**: each with what was asked, its report, every command and why each refused one was refused
+
+A run closes by itself. If one stays open because its server is gone, you can close it from this screen: the server is asked one last time, and the person who asked is told.

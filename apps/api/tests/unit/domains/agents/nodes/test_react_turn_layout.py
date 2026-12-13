@@ -29,6 +29,8 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_google_genai.chat_models import _parse_chat_history
 
 from src.core.constants import COMPACTION_SUMMARY_MARKER, DYNAMIC_CONTEXT_MARKER
+from src.core.exchange_rhythm import ExchangeRhythm
+from src.core.tool_capacity import ToolCapacity
 from src.domains.agents.models import count_messages_tokens_cached
 from src.domains.agents.nodes import react_turn_layout as layout
 from src.domains.agents.nodes.react_prompt import build_system_prompt
@@ -99,6 +101,63 @@ def _text(message: BaseMessage) -> str:
     if isinstance(content, str):
         return content
     return "".join(part["text"] for part in content if isinstance(part, dict) and "text" in part)
+
+
+class TestDeferredToolLoading:
+    """ADR-404 amendment 2026-12-12: a model that defers tool loading defers on every turn.
+
+    The rhythm decides how the turn reuses the cache across turns, never whether the whole
+    catalogue is within reach: a turn of occasional exchanges bound about a hundred tools by
+    relevance, the rest out of reach for the whole turn, where the model could have searched
+    them all.
+    """
+
+    @pytest.mark.parametrize("defers", [True, False])
+    def test_the_model_alone_decides(self, defers: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            layout, "slot_tool_capacity", lambda *_: ToolCapacity(defers=defers, max_tools=None)
+        )
+        assert layout.deferred_tool_loading() is defers
+
+    @pytest.mark.parametrize("rhythm", [ExchangeRhythm.FREQUENT, ExchangeRhythm.OCCASIONAL])
+    async def test_the_setup_declares_every_tool_deferred_whatever_the_rhythm(
+        self, rhythm: ExchangeRhythm, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The setup node, read whole: what it asks the selector on a turn of either rhythm."""
+        from src.domains.agents.nodes import react_nodes
+
+        asked: dict[str, bool] = {}
+
+        class _Selector:
+            def select(
+                self, intelligence: object, *, ranking: object, every_tool: bool, deferred: bool
+            ) -> tuple[list[object], dict[str, bool]]:
+                asked.update(every_tool=every_tool, deferred=deferred)
+                return [], {}
+
+        monkeypatch.setattr(
+            layout, "slot_tool_capacity", lambda *_: ToolCapacity(defers=True, max_tools=None)
+        )
+        monkeypatch.setattr(react_nodes, "ReactToolSelector", _Selector)
+        monkeypatch.setattr(react_nodes, "get_query_intelligence_from_state", lambda _: object())
+
+        async def _prompt(*_: object) -> str:
+            return "prompt"
+
+        async def _blocks(*_: object) -> object:
+            return react_nodes.react_context.SetupBlocks(
+                blocks=[], has_memory=False, has_knowledge=False, skills_catalog=""
+            )
+
+        monkeypatch.setattr(react_nodes, "build_bound_system_prompt", _prompt)
+        monkeypatch.setattr(react_nodes.react_context, "build_setup_blocks", _blocks)
+
+        await react_nodes.react_setup_node({"exchange_rhythm": rhythm, "messages": []}, {})
+
+        assert asked == {
+            "every_tool": rhythm == ExchangeRhythm.FREQUENT,
+            "deferred": True,
+        }
 
 
 class TestFlagOff:

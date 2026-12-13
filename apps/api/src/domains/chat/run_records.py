@@ -40,6 +40,18 @@ def anchor_run_start(run_id: str) -> None:
         _run_started_at.pop(next(iter(_run_started_at)))
 
 
+def run_is_anchored(run_id: str) -> bool:
+    """Whether a context of this run already exists: the first one owns the run.
+
+    Args:
+        run_id: The run.
+
+    Returns:
+        True once a publishing context of the run was created, until the run is cleaned.
+    """
+    return run_id in _run_started_at
+
+
 def run_offset_ms(run_id: str, started_at: float | None, duration_ms: float) -> float:
     """Position a call's start on the run timeline, in milliseconds.
 

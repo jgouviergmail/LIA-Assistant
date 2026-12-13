@@ -3,6 +3,9 @@
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from tests.unit.domains.agents.application.cards.reading import said
+
 pytestmark = pytest.mark.unit
 
 
@@ -148,8 +151,14 @@ def test_exact_full_consent_roundtrip_and_safe_sparse_editor(language: str, acti
         draft.model_dump(mode="json"), get_draft_preview_labels(language), lambda value: value or ""
     )
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
-    assert "<script>" not in html and "&lt;script&gt;" in html
-    assert html.count("完整内容" * 140) >= 12
+    assert "<script>" not in html
+    if action == "update":
+        # An update states what changes — the name — never the sections it keeps.
+        assert APPLICATION_CARD_WORDS[language]["card.label.name"] in said(rows)
+        assert "完整内容" not in html
+    else:
+        assert "&lt;script&gt;" in html
+        assert html.count("完整内容" * 140) >= 12
     prompt = str(build_application_edit_prompt(draft.model_dump(mode="json"), "Change request"))
     assert "created_id" not in prompt and "expected" not in prompt and "maximum" not in prompt
     if action == "update":

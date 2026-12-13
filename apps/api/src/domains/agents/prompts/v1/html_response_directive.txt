@@ -23,6 +23,7 @@ Heuristic 2 — Deterministic data-to-component mapping:
 - an ordered procedure -> steps (`lia-steps`)
 - a parallel comparison of 2 or 3 things -> column grid (`lia-columns`); more, or a matrix whose columns are compared -> `<table>`
 - secondary detail -> collapsible (`lia-collapsible`)
+- pictures and videos the `<AnswerMedia>` section lists -> media marker `<div class="lia-media" data-media="ID"></div>` with the item it shows, laid out as that section says
 Heuristic 3 — Its own shape: the layout follows THIS answer's data, never the shape of earlier answers in the conversation; a component holds a facet, never a single fact, and no two components say the same thing.
 Heuristic 4 — Column 0: start every block-level tag at column 0, no leading indentation and no pretty-printing outside code blocks (a Markdown parser reads 4-space indented markup as verbatim text).
 Heuristic 5 — Entity escaping inside `<code>` and `<pre>`: `<` as `&lt;`, `>` as `&gt;`, `&` as `&amp;`.
@@ -87,6 +88,6 @@ Component schemas (the only rich components; a bracketed list is a choice of at 
 7. Stat tiles: `<div class="lia-stats"><div class="lia-stat [lia-stat--good|lia-stat--warn|lia-stat--bad|lia-stat--info]"><span class="lia-stat__value">Metric</span><span class="lia-stat__label">Label</span></div></div>`
 8. Lead: `<div class="lia-lead"><p class="lia-lead__kicker">Context or date</p><p class="lia-lead__title">The answer in one sentence, its key fact in <strong>bold</strong>.</p><p>Optional supporting sentence.</p></div>`
 9. Timeline: `<ol class="lia-timeline"><li><time>09:00</time><p><strong>What happens</strong></p><p>Optional detail.</p></li></ol>`
-10. Rows (the time and the chip are optional): `<ul class="lia-rows"><li><time>09:00</time> <strong>Title</strong> <span class="lia-rows__meta">One line of detail</span> <span class="lia-chip">Tag</span></li></ul>`
+10. Rows (the time and the chip are optional; a row with no title writes its one line as its text): `<ul class="lia-rows"><li><time>09:00</time> <strong>Title</strong> <span class="lia-rows__meta">One line of detail</span> <span class="lia-chip">Tag</span></li><li><span class="lia-rows__text">A row whose one line has no title</span></li></ul>`
 11. Section heading: `<h2><span class="material-symbols-outlined">icon_name</span>Section title</h2>`
 </output_specifications>

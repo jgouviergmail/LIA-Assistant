@@ -25,7 +25,7 @@ from src.domains.agents.emails.inbox_analysis_manifest import (
 from src.domains.agents.registry.catalogue import OutputFieldSchema
 from src.domains.agents.reminders.catalogue_manifests import create_reminder_catalogue_manifest
 from src.domains.agents.tools.mail_analysis_tools import _row
-from src.domains.mail_analysis.schemas import MailAnalysisRowOut, MailBillOut
+from src.domains.mail_analysis.schemas import MailAnalysisRowOut, MailBillOut, MailLabelOut
 from src.domains.mail_analysis.vocabulary import (
     BillDirection,
     MailAnalysisStatus,
@@ -176,12 +176,21 @@ class TestWhatIsNotKnown:
         assert answered.nullable
         assert "not" in (answered.description or "").lower()
 
+    def test_the_label_proposed_is_read_by_its_name_and_never_when_none(self) -> None:
+        """What the assistant reads is what the panel offers (owner request 2026-12-12)."""
+        filed = _mail(label=MailLabelOut(kind="folder", ref="Factures/2026", name="2026"))
+
+        assert _row(filed, KIRITIMATI)["proposed_label"] == "2026"
+        assert "proposed_label" not in _row(_mail(), KIRITIMATI)
+        assert _output("rows[].proposed_label").nullable
+
     def test_every_published_leaf_is_one_the_producer_writes(self) -> None:
         timed = _mail(
             event_start=datetime(2026, 12, 3, 9, 0, tzinfo=UTC),
             event_was_at=datetime(2026, 12, 2, 9, 0, tzinfo=UTC),
             bill=_bill("12", "USD"),
             answered_at=datetime(2026, 12, 2, 10, 0, tzinfo=UTC),
+            label=MailLabelOut(kind="label", ref="Label_1", name="Factures"),
         )
         whole = _mail(event_on=date(2026, 12, 3), event_was_on=date(2026, 12, 2))
         produced = _leaves(_row(timed, KIRITIMATI), "rows[]") | _leaves(

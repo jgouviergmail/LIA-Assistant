@@ -87,11 +87,14 @@ class FakeModel:
     hook = None
     calls = []
     sources = []
+    identities = []
     offered = []
 
-    def __init__(self, owner, run, permit, *, authorize, source):
+    def __init__(self, owner, run, permit, *, authorize, source, identity):
         self.permit, self.authorize = permit, authorize
         self.sources.append(source)
+        # Who the person is reaches every phase (ADR-412), read with the run's setup.
+        self.identities.append(identity)
 
     async def spend(self, phase):
         await self.authorize()
@@ -185,7 +188,7 @@ async def producer(async_engine, discussion_owner, monkeypatch):
         discussion_runner, "proactive_discussion_effect", recorded_discussion_effect
     )
     RECORDED_ACTS.clear()
-    monkeypatch.setattr(discussion_runner, "fits_context", lambda _: True)
+    monkeypatch.setattr(discussion_runner, "fits_context", lambda _payload, identity=None: True)
     # The fake model costs 0.001 a call; the bound of its first call says so.
     for module in (discussion_run_setup, discussion_activity):
         monkeypatch.setattr(module, "first_call_bound", lambda *args, **kwargs: Decimal("0.001"))
@@ -223,6 +226,7 @@ async def producer(async_engine, discussion_owner, monkeypatch):
         monkeypatch.setattr(module, "datetime", FixedClock)
     FakeModel.calls = []
     FakeModel.sources = []
+    FakeModel.identities = []
     FakeModel.offered = []
     FakeModel.topic = ()
     FakeModel.hook = None
@@ -243,6 +247,10 @@ async def test_funded_context_decision_wording_archive_and_outbox_commit_as_one_
     assert await discussion_runner.run_for_owner(discussion_owner) == "completed"
     assert FakeModel.calls == ["context", "decision", "message"]
     assert FakeModel.sources == ["proactive"]
+    # Read with the run's setup from the account itself (ADR-412), never left empty.
+    assert [identity.full_name for identity in FakeModel.identities] == [
+        "Fictional discussion owner"
+    ]
     async with producer() as db:
         opening = await db.scalar(
             select(DiscussionOpeningRecord).where(

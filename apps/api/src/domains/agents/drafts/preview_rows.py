@@ -9,9 +9,11 @@ surface's serializer.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
+from src.core.text_clip import clip_data
 from src.domains.agents.drafts.card_spec import Block, Note, Row
 
 #: Formats an ISO date or datetime for display, or "" for a falsy input — bound
@@ -133,8 +135,44 @@ def first_item_value(items: list[dict[str, Any]], key: str, default: str = "") -
     return items[0].get(key, default) if items else default
 
 
+#: One argument can be an entire email body: a value a program produced is cut to this.
+ARGUMENT_VALUE_MAX_CHARS = 80
+
+
+def argument_value(value: Any) -> str:
+    """Render one value a program produced as data the user can read.
+
+    Two leaks this closes, both measured on a real MCP call: ``True``/``None``
+    and ``{'k': 'v'}`` are PYTHON spellings on a card read by a human in six
+    languages, and one argument can carry an entire email body — a card is a
+    question, not a payload dump.
+
+    Args:
+        value: A third-party tool's label, one of its call's argument names
+            or values, a page's site or control, or the purpose the model stated
+            for a sandbox run — whose typography is folded too: it is read to
+            decide, not to be admired.
+
+    Returns:
+        A short, language-neutral rendering; strings pass through, everything
+        else takes its JSON spelling, and both are drawn by ``clip_data`` —
+        every space folded, what nobody sees spelled out, cut inside a token
+        so a URL keeps its host, the ellipsis stating the cut.
+    """
+    if isinstance(value, str):
+        text = value
+    else:
+        try:
+            text = json.dumps(value, ensure_ascii=False, default=str)
+        except TypeError, ValueError:
+            text = str(value)
+    return clip_data(text, ARGUMENT_VALUE_MAX_CHARS)
+
+
 __all__ = [
+    "ARGUMENT_VALUE_MAX_CHARS",
     "FormatDt",
+    "argument_value",
     "block",
     "first_item_value",
     "note",

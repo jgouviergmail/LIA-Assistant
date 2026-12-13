@@ -35,7 +35,6 @@ from src.domains.agents.registry.value_dispositions import (
     DISPLAY_LABEL,
     EXACT_COUNT,
     RESULT_BOUND,
-    RESULT_COLLECTION,
 )
 
 #: The tool's one name: the manifest, the function and every list that names it.
@@ -119,10 +118,10 @@ get_inbox_analysis_catalogue_manifest = ToolManifest(
             ),
         ),
         OutputFieldSchema(
-            path="rows",
+            path="rows",  # Each row judges one mail: its fields are the mail's.
             type="array",
             description="The mails, most pressing first",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="EmailMessage",
         ),
         OutputFieldSchema(
             path="rows[].message_id",
@@ -225,6 +224,16 @@ get_inbox_analysis_catalogue_manifest = ToolManifest(
             type="string",
             nullable=True,
             description="debit (the person pays) or credit (the person is paid)",
+            semantic_disposition=_JUDGEMENT,
+        ),
+        OutputFieldSchema(
+            path="rows[].proposed_label",
+            type="string",
+            nullable=True,
+            description=(
+                "The person's own label (Gmail) or folder it belongs under, as the analysis "
+                "proposes; never applied by itself, absent when none fits"
+            ),
             semantic_disposition=_JUDGEMENT,
         ),
         OutputFieldSchema(

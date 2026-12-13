@@ -554,6 +554,14 @@ class Harness:
                 # open real connections behind the harness's fake transaction.
                 ("src.domains.agents.effects.decision_recorder._write", AsyncMock()),
                 ("src.domains.agents.api.service.performed_effects", AsyncMock(return_value=[])),
+                # The reply lookup reads the discussion the request is about to
+                # join (ADR-375 amendment 2026-12-08). It has its own unit and
+                # PostgreSQL suites; the harness's AsyncMock session is not a
+                # discussion, and reading it leaves an un-awaited coroutine.
+                (
+                    "src.domains.agents.api.turn_preparation.note_reply",
+                    AsyncMock(return_value=False),
+                ),
                 # The settings store, through BOTH of its doors — one setting
                 # (``read_setting``) and the capability switches read together
                 # (``read_settings``): nothing cached, nothing stored, nothing

@@ -33,8 +33,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, Final, Literal, Protocol
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -76,6 +77,13 @@ from src.domains.mail_analysis.context import (
     read_context,
     read_conversation,
 )
+from src.domains.mail_analysis.labels import (
+    NO_LABELS,
+    OwnLabels,
+    label_kind_of,
+    own_labels_of,
+)
+from src.domains.mail_analysis.labels_cache import remembered_labels
 from src.domains.mail_analysis.mail_block import (
     DocumentText,
     MailForModel,
@@ -95,6 +103,7 @@ from src.domains.mail_analysis.thread import ConversationReader
 from src.domains.mail_analysis.vocabulary import MailAnalysisError, MailAnalysisStatus
 from src.domains.usage_limits.enforcement import spend_blocked
 from src.domains.users.models import User
+from src.domains.workbench.mail_folders import own_folders
 from src.domains.workbench.mail_projection import attachments_of
 from src.domains.workbench.schemas.mail import MailAttachment
 from src.infrastructure.async_utils import write_through_cancellation
@@ -255,6 +264,7 @@ def sorted_of(row: ClaimedRow) -> SortedMail | None:
         copy_settled=False,
         pay_settled=False,
         start_refused=False,
+        label=record.label.chosen() if record.label is not None else None,
     )
 
 
@@ -281,6 +291,36 @@ def _settlement(
     )
 
 
+async def read_own_labels(opened: ActiveClient, user_id: UUID) -> OwnLabels:
+    """The person's own labels — Gmail's — or folders, read through the Tools' reading.
+
+    Asked once per run, and only by a run that sorts a mail: what a sort may propose a mail be
+    filed under (owner request 2026-12-12). Kept an hour per mailbox (``labels_cache``): a
+    listing is one request for Gmail and iCloud, about ten for Outlook, which walks its folders.
+
+    Args:
+        opened: The person's open mailbox.
+        user_id: Whose mailbox.
+
+    Returns:
+        The labels, bounded.
+
+    Raises:
+        Exception: The listing's own failure (the run then proposes none).
+    """
+
+    async def live() -> OwnLabels:
+        folders, _complete = await own_folders(opened)
+        return own_labels_of(folders, kind=label_kind_of(opened.connector_type))
+
+    return await remembered_labels(user_id, source_of(opened), live)
+
+
+async def _no_labels() -> OwnLabels:
+    """A run told of no label (a bench, a narrow test): it proposes none."""
+    return NO_LABELS
+
+
 class _Run:
     """One run's mails, claimed and analysed a few at a time on one open mailbox."""
 
@@ -293,6 +333,7 @@ class _Run:
         tokens: BaseCallbackHandler,
         spent: Callable[[], Awaitable[None]],
         clock: Clock,
+        read_labels: Callable[[], Awaitable[OwnLabels]] = _no_labels,
     ) -> None:
         self.person = person
         self.mailbox = mailbox
@@ -312,6 +353,9 @@ class _Run:
         self._left = MAIL_ANALYSIS_ROWS_PER_RUN
         self._address: str | None = None
         self._address_lock = asyncio.Lock()
+        self._read_labels = read_labels
+        self._labels: OwnLabels | None = None
+        self._labels_lock = asyncio.Lock()
 
     def _stop(self, reason: StopReason) -> None:
         if self.outcome.stopped is None:
@@ -420,6 +464,17 @@ class _Run:
                     self._address = ""
             return self._address
 
+    async def _own_labels(self) -> OwnLabels:
+        """The person's own labels, read once per run; none when they cannot be."""
+        async with self._labels_lock:
+            if self._labels is None:
+                try:
+                    self._labels = await self._read_labels()
+                except Exception as failure:  # noqa: BLE001 — no label is « nothing proposed »
+                    logger.info("mail_analysis_labels_unread", error_type=type(failure).__name__)
+                    self._labels = NO_LABELS
+            return self._labels
+
     async def _mail(self, row: ClaimedRow) -> dict[str, Any] | None:
         """The mail read whole; None when it could not be (written on the row, or the run stops)."""
         try:
@@ -475,6 +530,8 @@ class _Run:
                 str(raw.get("to") or ""), str(raw.get("cc") or ""), await self._own_address()
             ),
             conversation=conversation,
+            # The labels the mail wears: a proposal is never one of them.
+            applied=frozenset(str(label) for label in raw.get("labelIds") or ()),
         )
         return mail, context
 
@@ -484,6 +541,8 @@ class _Run:
         """The row's sort: the one it holds when its brief is due, else asked of the model."""
         if row.status is MailAnalysisStatus.SORTED and (kept := sorted_of(row)) is not None:
             return kept
+        # The person's labels are read only when a model is asked: a brief alone needs none.
+        context = replace(context, labels=await self._own_labels())
         try:
             answer = await sort_mail(mail, context, user_id=self.person.user_id, tokens=self.tokens)
         except UsageLimitExceededError:
@@ -710,7 +769,13 @@ async def analyse_due(
             outcome.stopped = "mailbox"
             return outcome
         run = _Run(
-            person, opened.client, source_of(opened), tokens=tokens, spent=spent, clock=clock
+            person,
+            opened.client,
+            source_of(opened),
+            tokens=tokens,
+            spent=spent,
+            clock=clock,
+            read_labels=partial(read_own_labels, opened, person.user_id),
         )
         await run.drain()
     run.outcome.purged = outcome.purged

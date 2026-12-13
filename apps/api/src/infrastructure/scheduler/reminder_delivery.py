@@ -21,13 +21,15 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 from src.core.config import settings
+from src.core.field_names import FIELD_TOAST
 from src.core.i18n_proactive import ProactiveMessages
 from src.core.i18n_reminder_snooze import snooze_delay_label
-from src.infrastructure.cache.user_channel import user_notifications_channel
+from src.infrastructure.cache.user_channel import ChannelNotice, user_notifications_channel
 
 if TYPE_CHECKING:
     from src.domains.reminders.firings import FiringOffer
     from src.domains.reminders.models import Reminder
+    from src.infrastructure.proactive.channel_decisions import NotificationChannels
 
 logger = structlog.get_logger(__name__)
 
@@ -100,8 +102,9 @@ async def deliver_reminder(
     message: str,
     language: str,
     offer: FiringOffer | None,
-) -> Any:
-    """Push the reminder to the person's devices and external channels.
+    channels: NotificationChannels,
+) -> Any | None:
+    """Push the reminder to the person's devices and external channels, if switched on.
 
     Args:
         reminder: The claimed reminder.
@@ -109,10 +112,15 @@ async def deliver_reminder(
         message: The full message, as the chat shows it.
         language: The reader's language.
         offer: The recorded occurrence, or None (delivered with nothing to press).
+        channels: The person's switches for a reminder (ADR-406): no push leaves
+            with the push off, and the push carries the toast choice.
 
     Returns:
-        The push batch result (raised failures are the caller's to settle).
+        The push batch result, or None when the push is switched off (raised
+        failures are the caller's to settle).
     """
+    if not channels.push_allowed():
+        return None
     from src.domains.notifications.service import FCMNotificationService
     from src.infrastructure.channels.telegram.reminder_keyboard import build_reminder_keyboard
     from src.infrastructure.database.session import get_db_context
@@ -124,6 +132,7 @@ async def deliver_reminder(
             body=truncate_for_notification(message),
             reminder_id=str(reminder.id),
             snooze=snooze_push_data(offer, language),
+            toast=channels.toast,
         )
     if getattr(settings, "channels_enabled", False):
         keyboard = (
@@ -159,7 +168,12 @@ async def deliver_reminder(
 
 
 async def publish_reminder(
-    reminder: Reminder, *, title: str, message: str, offer: FiringOffer | None
+    reminder: Reminder,
+    *,
+    title: str,
+    message: str,
+    offer: FiringOffer | None,
+    toast: bool = True,
 ) -> None:
     """Publish the reminder on the person's SSE channel (real time).
 
@@ -168,14 +182,16 @@ async def publish_reminder(
         title: The localized title.
         message: The full message.
         offer: The recorded occurrence, which the toast offers to postpone.
+        toast: Whether an open app shows it as a toast (ADR-406).
     """
     from src.infrastructure.cache.redis import get_redis_cache
 
     event: dict[str, Any] = {
-        "type": "reminder",
+        "type": ChannelNotice.REMINDER,
         "content": message,
         "reminder_id": str(reminder.id),
         "title": title,
+        FIELD_TOAST: toast,
     }
     if offer is not None:
         event["firing_id"] = str(offer.firing_id)

@@ -1172,6 +1172,9 @@ CREATE TABLE llm_models (
     supports_strict_mode BOOLEAN NOT NULL DEFAULT FALSE,
     supports_streaming BOOLEAN NOT NULL DEFAULT TRUE,
     supports_vision BOOLEAN NOT NULL DEFAULT FALSE,
+    -- ADR-404 — how many tools the model takes, declared, never imported
+    supports_deferred_tools BOOLEAN NOT NULL DEFAULT FALSE,
+    max_tools INTEGER CHECK (max_tools IS NULL OR max_tools > 0),  -- NULL = no known ceiling
     is_reasoning_model BOOLEAN NOT NULL DEFAULT FALSE,
 
     -- Lifecycle
@@ -2888,6 +2891,8 @@ Per-user usage quota configuration. One record per user (1:1 relationship with `
 | `admin_broadcast_recipients` | `src/domains/notifications/models.py` | Destinataires d'une diffusion `selected` (ADR-312) : une ligne par compte adressé, les deux clés en `CASCADE`, paire unique. La liste des non-lus filtre dessus ; l'historique de l'administrateur en lit un échantillon borné et le nombre exact |
 | `peer_image_shares` | `src/domains/peers/models.py` | **Registre des images partagées** entre connexions (ADR-316) : qui, avec qui, sur quelle connexion, et quelle copie (`attachment_id` en `SET NULL` quand elle expire). **Aucun commentaire stocké.** Les quotas journaliers de l'expéditeur se comptent ici (index `sender_id, created_at`), sérialisés par un verrou consultatif transactionnel. Bilatéral : exporté aux deux, purgé avec l'un ou l'autre compte |
 | `user_fcm_tokens` | `src/domains/notifications/models.py` | Tokens FCM push par appareil |
+| `notification_preferences` | `src/domains/notifications/models.py` | Choix de la personne par événement (ADR-406) : une ligne par compte (`uq_notification_preferences_user`), `overrides` JSONB `{événement: {push|toast|banner: bool}}` ne gardant que ce qu'elle a changé, chaque interrupteur écrit par un upsert atomique. Une clé absente vaut « actif » |
+| `notification_notices` | `src/domains/notifications/models.py` | Bandeau des non-lus (ADR-406) : un pointeur par message de discussion ou SMS reçu du même compte (les deux clés en `ON DELETE CASCADE`, `ck_notification_notices_one_target`, unique par cible), borné par compte ; lu ou écarté, il est supprimé, l'enregistrement reste ; la page, triée sur `(user_id, created_at, id)`, et son total exact sortent d'une même requête |
 | `ntfy_subscriptions` | `src/domains/notifications/models.py` | Abonnements du compte : serveur `instance` ou `custom`, sujet et jeton chiffrés, contenu minimal ou complet, activation et dernier résultat. Les contraintes distinguent les deux serveurs ; le plafond se compte sous verrou du compte (ADR-391) |
 | `phone_calls` | `src/domains/telephony/models.py` | Appels sortants (un par appel). Le numéro appelé (`callee_phone`) est **chiffré** par le service — PII. L’origine de discussion et sa révision désignent où publier le retour (ADR-378) |
 | `meetings` | `src/domains/meetings/models.py` | Enregistrement ou import audio et son job durable ; `origin_conversation_id` / `origin_conversation_revision` gardent la discussion de départ du compte rendu (ADR-258, ADR-378) |
@@ -3163,6 +3168,7 @@ class User(BaseModel):
 | 2026-10-16 | 1ed6c591761a | ADR-345: `users.lia_voices` comment names the per-provider key (no row rewritten) |
 | 2026-10-18 | a94e30f821b6 | ADR-350: durable peer capability transfers/components; explicit `skills.peer_authored` and `peer` provenance |
 | 2026-10-18 | b05f41e932c7 | Offline MCP `required_header_name` and exact retained transfer `payload_bytes` |
+| 2026-12-07 | 77a522764a21 | ADR-405: add `memories.consolidation_checked_at` (NULL = to compare); pin every active `procedural` memory (the downgrade keeps the pins) |
 
 ### Alembic Commands
 

@@ -14,10 +14,11 @@
  * servers and image generation. The map alone answers for them, and nothing
  * can ask for their record here: `capabilityMounted` needs a flag.
  *
- * One router is mounted by a flag that is NOT its capability's ceiling: the
- * personal MCP servers. The map says « offered » from the ceiling and the
- * switch, and cannot say that router is absent — `CAPABILITY_ROUTER_FLAGS`
- * names the flag `/config` publishes for it, and the door closes on it.
+ * Two routers are mounted by a flag that is NOT their capability's ceiling: the
+ * personal MCP servers', and Composio's, mounted only with them (ADR-413). The
+ * map says « offered » from the ceiling and the switch, and cannot say such a
+ * router is absent — `CAPABILITY_ROUTER_FLAGS` names the flag `/config`
+ * publishes for it, and the door closes on it.
  *
  * Nothing else reads these flags (`capability-flags.guard.test.ts`). Nine
  * screens read the ceiling for an act, one after the other, and each opened on
@@ -35,6 +36,7 @@ export const CAPABILITY_CEILING = {
   avatar: 'avatar_enabled',
   channels: 'channels_enabled',
   ntfy: 'ntfy_enabled',
+  external_access: 'external_access_enabled',
   habits: 'habits_enabled',
   heartbeat: 'heartbeat_enabled',
   image_generation: null,
@@ -44,6 +46,7 @@ export const CAPABILITY_CEILING = {
   news: 'news_enabled',
   news_ai: 'news_ai_enabled',
   mcp: null,
+  composio: 'composio_enabled',
   open_loops: 'open_loops_enabled',
   psyche: null,
   python_sandbox_egress: 'python_sandbox_egress_enabled',
@@ -62,6 +65,7 @@ export const CAPABILITY_CEILING = {
  */
 export const CAPABILITY_ROUTER_FLAGS = {
   mcp: ['mcp_user_enabled'],
+  composio: ['mcp_user_enabled'],
 } as const satisfies Partial<
   Record<keyof typeof CAPABILITY_CEILING, readonly (keyof AppConfig['features'])[]>
 >;

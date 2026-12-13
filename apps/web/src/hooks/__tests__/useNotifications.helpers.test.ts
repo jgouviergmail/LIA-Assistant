@@ -6,9 +6,13 @@
  * CC-20 addNotification and CC-35 FCM handler. These pin their behavior.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type { MessagePayload } from 'firebase/messaging';
 
+const { trackAnswerRefusal } = vi.hoisted(() => ({ trackAnswerRefusal: vi.fn() }));
+vi.mock('@/lib/product-telemetry', () => ({ trackAnswerRefusal }));
+
+import { AnswerRefused } from '@/lib/server-answer';
 import {
   buildNotificationFromSse,
   routeNotification,
@@ -16,6 +20,38 @@ import {
   type Notification,
   type NotificationRouteHandlers,
 } from '../useNotifications';
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('a notice of the stream the page cannot read', () => {
+  it('is refused whole, and reported as a refused answer of the stream', async () => {
+    // A type no list of the page knows: it used to die here, with nothing said to anyone.
+    expect(() =>
+      buildNotificationFromSse({ type: 'a_type_the_page_never_heard_of', content: 'words' })
+    ).toThrow(AnswerRefused);
+    // The report leaves once the page is known not to be a stale one.
+    await vi.waitFor(() =>
+      expect(trackAnswerRefusal).toHaveBeenCalledExactlyOnceWith(
+        'GET',
+        '/notifications/stream',
+        'invalid_union'
+      )
+    );
+  });
+
+  it('reads every notice the server publishes, and the proactive family by its prefix', () => {
+    for (const type of [
+      'reminder',
+      'scheduled_action',
+      'admin_broadcast',
+      'oauth_health_critical',
+      'proactive_anything_new',
+    ]) {
+      expect(buildNotificationFromSse({ type, content: 'words' }).type).toBe(type);
+    }
+    expect(trackAnswerRefusal).not.toHaveBeenCalled();
+  });
+});
 
 function notif(overrides: Partial<Notification> = {}): Notification {
   return {
@@ -33,8 +69,6 @@ function handlers() {
     onReminder: vi.fn(),
     onProactiveNotification: vi.fn(),
     onScheduledAction: vi.fn(),
-    onSubagentResult: vi.fn(),
-    onOAuthWarning: vi.fn(),
     onOAuthCritical: vi.fn(),
   } satisfies Required<NotificationRouteHandlers>;
 }
@@ -44,7 +78,7 @@ describe('routeNotification', () => {
     const h = handlers();
     routeNotification(notif({ type: 'reminder', reminder_id: 'r1', content: 'wake up' }), h);
     // No occurrence recorded: nothing to offer beside the id.
-    expect(h.onReminder).toHaveBeenCalledWith('wake up', 'r1', undefined);
+    expect(h.onReminder).toHaveBeenCalledWith('wake up', 'r1', undefined, true);
     expect(h.onProactiveNotification).not.toHaveBeenCalled();
   });
 
@@ -58,16 +92,18 @@ describe('routeNotification', () => {
       snooze_short_minutes: 10,
     });
     routeNotification(received, h);
-    expect(h.onReminder).toHaveBeenCalledWith('wake up', 'r1', {
-      firingId: 'f1',
-      shortMinutes: 10,
-    });
+    expect(h.onReminder).toHaveBeenCalledWith(
+      'wake up',
+      'r1',
+      { firingId: 'f1', shortMinutes: 10 },
+      true
+    );
   });
 
   it('routes a reminder whose occurrence was not recorded with no offer', () => {
     const h = handlers();
     routeNotification(notif({ type: 'reminder', reminder_id: 'r1', firing_id: 'f1' }), h);
-    expect(h.onReminder).toHaveBeenCalledWith('hello', 'r1', undefined);
+    expect(h.onReminder).toHaveBeenCalledWith('hello', 'r1', undefined, true);
   });
 
   it('routes any proactive_* type with a target', () => {
@@ -77,13 +113,13 @@ describe('routeNotification', () => {
       notif({ type: 'proactive_heartbeat', target_id: 't1', content: 'ping', metadata: meta }),
       h
     );
-    expect(h.onProactiveNotification).toHaveBeenCalledWith('ping', 't1', meta);
+    expect(h.onProactiveNotification).toHaveBeenCalledWith('ping', 't1', meta, true);
   });
 
   it('routes a scheduled_action, defaulting the title to the action id', () => {
     const h = handlers();
     routeNotification(notif({ type: 'scheduled_action', action_id: 'a1', content: 'done' }), h);
-    expect(h.onScheduledAction).toHaveBeenCalledWith('done', 'a1', 'a1', undefined);
+    expect(h.onScheduledAction).toHaveBeenCalledWith('done', 'a1', 'a1', undefined, true);
     // Uses metadata.title when present, and hands the metadata on: it names
     // the annex a run asked there answered in.
     const metadata = { title: 'T', conversation_id: 'annex-1' };
@@ -91,29 +127,28 @@ describe('routeNotification', () => {
       notif({ type: 'scheduled_action', action_id: 'a2', content: 'x', metadata }),
       h
     );
-    expect(h.onScheduledAction).toHaveBeenLastCalledWith('x', 'a2', 'T', metadata);
+    expect(h.onScheduledAction).toHaveBeenLastCalledWith('x', 'a2', 'T', metadata, true);
   });
 
-  it('routes a subagent_result with its target', () => {
+  it('routes the oauth health notice to its handler', () => {
     const h = handlers();
-    routeNotification(notif({ type: 'subagent_result', target_id: 's1', content: 'res' }), h);
-    expect(h.onSubagentResult).toHaveBeenCalledWith('res', 's1', undefined);
-  });
-
-  it('routes oauth health warning/critical to their handlers', () => {
-    const h = handlers();
-    const warn = notif({ type: 'oauth_health_warning' });
     const crit = notif({ type: 'oauth_health_critical' });
-    routeNotification(warn, h);
     routeNotification(crit, h);
-    expect(h.onOAuthWarning).toHaveBeenCalledWith(warn);
     expect(h.onOAuthCritical).toHaveBeenCalledWith(crit);
+  });
+
+  it('knows no notice kind no publisher sends', () => {
+    // An expiring-soon warning and a plain message were routed here and sent by nobody.
+    const live = (type: string) => buildNotificationFromSse({ type, content: 'words' });
+    expect(() => live('oauth_health_warning')).toThrow(AnswerRefused);
+    expect(() => live('message')).toThrow(AnswerRefused);
+    expect(Object.keys(handlers())).not.toContain('onOAuthWarning');
   });
 
   it('does nothing for a reminder missing its id, or an unhandled type', () => {
     const h = handlers();
     routeNotification(notif({ type: 'reminder' }), h); // no reminder_id
-    routeNotification(notif({ type: 'message' }), h); // unhandled
+    routeNotification(notif({ type: 'system' }), h); // unhandled
     routeNotification(notif({ type: 'admin_broadcast' }), h); // owned by BroadcastProvider
     for (const fn of Object.values(h)) expect(fn).not.toHaveBeenCalled();
   });
@@ -131,6 +166,32 @@ function fcm(data?: Record<string, string>, body?: string): MessagePayload {
     data,
   } as unknown as MessagePayload;
 }
+
+describe('the toast choice (ADR-406)', () => {
+  it('reaches every handler as its last argument', () => {
+    const h = handlers();
+    routeNotification(notif({ type: 'reminder', reminder_id: 'r1', toast: false }), h);
+    routeNotification(notif({ type: 'proactive_interest', target_id: 't1', toast: false }), h);
+    routeNotification(notif({ type: 'scheduled_action', action_id: 'a1', toast: false }), h);
+
+    expect(h.onReminder.mock.calls[0].at(-1)).toBe(false);
+    expect(h.onProactiveNotification.mock.calls[0].at(-1)).toBe(false);
+    expect(h.onScheduledAction.mock.calls[0].at(-1)).toBe(false);
+  });
+
+  it('reads the live event and the push alike, and shows what names no choice', () => {
+    expect(
+      buildNotificationFromSse({ type: 'reminder', reminder_id: 'r', toast: false }).toast
+    ).toBe(false);
+    expect(
+      buildNotificationFromSse({ type: 'reminder', reminder_id: 'r', toast: true }).toast
+    ).toBe(true);
+    expect(buildNotificationFromSse({ type: 'reminder', reminder_id: 'r' }).toast).toBeUndefined();
+    expect(buildNotificationFromFcm(fcm({ reminder_id: 'r', toast: 'false' })).toast).toBe(false);
+    expect(buildNotificationFromFcm(fcm({ reminder_id: 'r', toast: 'true' })).toast).toBe(true);
+    expect(buildNotificationFromFcm(fcm({ reminder_id: 'r' })).toast).toBeUndefined();
+  });
+});
 
 describe('buildNotificationFromFcm', () => {
   it('resolves the id from the first present entity id (reminder wins)', () => {
@@ -269,7 +330,8 @@ describe('the live event boundary', () => {
       expect(h.onProactiveNotification).toHaveBeenCalledWith(
         'Retour',
         'target-1',
-        received.metadata
+        received.metadata,
+        true
       );
     }
   );
@@ -324,7 +386,12 @@ describe('proactive discussion transport', () => {
     const h = handlers();
     routeNotification(received, h);
     expect(received.id).toBe('opening');
-    expect(h.onProactiveNotification).toHaveBeenCalledWith('Bonjour', 'opening', received.metadata);
+    expect(h.onProactiveNotification).toHaveBeenCalledWith(
+      'Bonjour',
+      'opening',
+      received.metadata,
+      true
+    );
   });
   it('keeps the privacy and archive identity on the FCM half', () => {
     const received = buildNotificationFromFcm(

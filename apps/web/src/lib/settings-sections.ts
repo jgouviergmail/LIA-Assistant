@@ -137,6 +137,12 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'channels',
     declaredIn: 'components/settings/ChannelSettings.tsx',
   },
+  // External access (spec 2026-11-29): a personal key, plain text in and out.
+  'external-access': {
+    tab: 'preferences',
+    accordionValue: 'external-access',
+    declaredIn: 'components/settings/ExternalAccessSettings.tsx',
+  },
 
   // ---- Preferences tab / Security
   'security-auth': {
@@ -153,6 +159,34 @@ export const SETTINGS_SECTIONS = {
     tab: 'preferences',
     accordionValue: 'security-export',
     declaredIn: 'components/settings/AccountExportSettings.tsx',
+  },
+  // ADR-418: what LIA does without asking, act by act and target by target.
+  'act-authorizations': {
+    tab: 'preferences',
+    accordionValue: 'act-authorizations',
+    declaredIn: 'components/settings/ActAuthorizationsSettings.tsx',
+  },
+  // What a sandbox script may reach on the network, and the permissions the
+  // person gave when asked (ADR-298). In Security since 2026-12-11 (owner
+  // request, it sat beside the MCP servers before): what LIA may reach on the
+  // person's behalf is theirs to grant, next to what it may do without asking.
+  'sandbox-egress': {
+    tab: 'preferences',
+    accordionValue: 'sandbox-egress',
+    declaredIn: 'components/settings/SandboxEgressSettings.tsx',
+  },
+  vault: {
+    tab: 'preferences',
+    accordionValue: 'vault',
+    declaredIn: 'components/settings/VaultSettings.tsx',
+  },
+  // The sites where LIA stays signed in (ADR-403): what the browser keeps on the
+  // person's behalf. In Security since 2026-12-11 (owner request), beside the
+  // vault whose logins sign LIA in.
+  'browser-sign-ins': {
+    tab: 'preferences',
+    accordionValue: 'browser-sign-ins',
+    declaredIn: 'components/settings/BrowserSignInsSettings.tsx',
   },
 
   // ---- Preferences tab / Voice & Media
@@ -369,14 +403,6 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'mcp-servers',
     declaredIn: 'components/settings/MCPServersSettings.tsx',
   },
-  // What a sandbox script may reach on the network, and the permissions the
-  // person gave when asked (ADR-298): next to the MCP servers, the other door
-  // through which the assistant reaches services outside its connectors.
-  'sandbox-egress': {
-    tab: 'features',
-    accordionValue: 'sandbox-egress',
-    declaredIn: 'components/settings/SandboxEgressSettings.tsx',
-  },
   'rag-spaces': {
     tab: 'features',
     accordionValue: 'rag-spaces',
@@ -513,6 +539,12 @@ export const SETTINGS_SECTIONS = {
     tab: 'administration',
     accordionValue: 'admin-scheduler',
     declaredIn: 'components/settings/AdminSchedulerAgendaSection.tsx',
+  },
+  // The Claude CLI on a host: its credential, the hosts, the runs' journal (ADR-408).
+  'admin-operations': {
+    tab: 'administration',
+    accordionValue: 'admin-operations',
+    declaredIn: 'components/settings/AdminOperationsSection.tsx',
   },
   // Same historic naming note as `rag-spaces-admin`.
   'debug-settings': {

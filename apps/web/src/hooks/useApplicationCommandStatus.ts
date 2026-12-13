@@ -6,6 +6,8 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import { ApiError } from '@/lib/api-client';
+import { commandStatus } from '@/lib/answer-origins';
+import { tryReadAnswer } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 import {
   applicationCommandStatusSchema,
@@ -25,12 +27,16 @@ export function useApplicationCommandStatus(commandId: string | null | undefined
   const onSuccess = useCallback(
     (response: unknown) => {
       if (!isCurrent()) return;
-      const parsed = applicationCommandStatusSchema.safeParse(response);
-      if (!parsed.success || parsed.data.command_id !== commandId) {
-        // Never log parser issues: a malformed server payload may contain private data.
+      // A status the page cannot read is said at the door, never logged with its content.
+      const read = tryReadAnswer(
+        applicationCommandStatusSchema,
+        response,
+        commandStatus(commandId ?? '')
+      );
+      if (!read || read.command_id !== commandId) {
         throw new Error('Invalid application command response');
       }
-      setStatus(parsed.data);
+      setStatus(read);
     },
     [commandId, isCurrent, setStatus]
   );

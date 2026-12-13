@@ -1,8 +1,10 @@
 """
-Browser Control Tools for LangGraph.
+Browser Control: the planner-facing task.
 
-Interactive web browsing: navigate pages, click elements, fill forms,
-press keys, take screenshots. Uses Playwright + accessibility tree (CDP).
+``browser_task_tool`` takes a natural-language task and runs the browser agent's ReAct loop
+over the page tools (``browser_page_tools.py``): navigate, observe, find, read, click, fill,
+choose, wait, switch tabs, answer dialogs — autonomously, in the conversation's browser
+session. Shared helpers live in ``browser_tool_support.py``.
 
 Design Decision:
     Uses @tool + decorators instead of @connector_tool because:
@@ -12,9 +14,9 @@ Design Decision:
     - Same pattern as web_fetch_tools.py
 
 Security (CRITICAL — multi-tenant):
-    - SSRF prevention via BrowserSecurityPolicy (reuses url_validator.py)
-    - Input sanitization (fill values, key whitelist)
-    - Request interception (blocks dangerous schemes, private IPs)
+    - SSRF prevention: the URL the agent asks for, then every request, redirect hop,
+      popup and WebSocket through the context's network guard (ADR-059)
+    - Input sanitization (fill values, key whitelist); secret fields never typed
     - Content wrapping (prompt injection prevention via wrap_external_content)
     - Session isolation per account and runtime (separate BrowserContext)
     - Global session coordination via Redis (prevents resource exhaustion)
@@ -23,247 +25,272 @@ Phase: evolution F7 — Browser Control (Playwright)
 Reference: docs/technical/BROWSER_CONTROL.md
 """
 
-import base64
-import time
 from contextlib import suppress
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
-import structlog
 from langchain.tools import ToolRuntime
 from langchain_core.tools import InjectedToolArg, tool
-from pydantic import BaseModel, Field
 
-from src.core.browser_scope import BrowserScope
 from src.core.config import settings
-from src.core.i18n import resolve_language
-from src.domains.agents.constants import AGENT_BROWSER, CONTEXT_DOMAIN_BROWSERS
-from src.domains.agents.context.registry import ContextTypeDefinition, ContextTypeRegistry
+from src.core.i18n import get_language_name, resolve_language
+from src.core.llm_config_helper import get_effective_context_window_for_slot
+from src.core.run_config import run_id_of
+from src.domains.agents.browser.address_provenance import private_addresses
+from src.domains.agents.browser.catalogue_manifests import (
+    BROWSER_TASK_DESCRIPTION,
+    BROWSER_TASK_PARAMETER_DESCRIPTION,
+)
+from src.domains.agents.browser.takeover import TakeoverRequest, close_request, request_of
+from src.domains.agents.constants import AGENT_BROWSER
 from src.domains.agents.context.runtime_context import (
     LiaRuntimeContext,
+    tool_owner_identity,
     tool_runtime_context,
-    tool_user_id_str,
 )
-from src.domains.agents.data_registry.models import (
-    RegistryItem,
-    RegistryItemMeta,
-    RegistryItemType,
-    generate_registry_id,
+from src.domains.agents.data_registry.merge import merge_registry_items
+from src.domains.agents.orchestration.step_results import PENDING_DRAFTS_KEY
+from src.domains.agents.tools.browser_commitments import drafts_for
+from src.domains.agents.tools.browser_handover import drafts_for_handover
+from src.domains.agents.tools.browser_journey import (
+    cut_short,
+    journey_end,
+    restated,
+    task_told,
 )
+from src.domains.agents.tools.browser_page_tools import BROWSER_PAGE_TOOLS
+from src.domains.agents.tools.browser_sign_in import drafts_for_sign_in, standing_stamps
+from src.domains.agents.tools.browser_tool_support import (
+    browser_failure,
+    get_browser_session,
+    make_registry_item,
+)
+from src.domains.agents.tools.call_resume import CALL_REPORT_KEY, asking, resume_for
+from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.agents.tools.react_runner_budget import tool_rounds_for
 from src.domains.agents.tools.runtime_helpers import validate_runtime_config
 from src.domains.agents.utils.content_wrapper import wrap_external_content
 from src.domains.agents.utils.rate_limiting import rate_limit
-from src.infrastructure.browser.errors import BrowserRefusal, BrowserRefusalReason
+from src.domains.agents.utils.react_budget import tool_result_token_budget
+from src.infrastructure.browser.stakes import Owner, region_of_number, region_of_timezone
 from src.infrastructure.observability.decorators import track_tool_metrics
 from src.infrastructure.observability.metrics_agents import (
     agent_tool_duration_seconds,
     agent_tool_invocations,
 )
 
-logger = structlog.get_logger(__name__)
-
 if TYPE_CHECKING:
-    from src.infrastructure.browser.pool import BrowserPool
+    from src.infrastructure.browser.commitments import Commitment
     from src.infrastructure.browser.session import BrowserSession
+    from src.infrastructure.browser.sign_in import SignInAsked
 
 
-async def _emit_progressive_screenshot(
-    runtime: ToolRuntime[LiaRuntimeContext, Any] | None,
-    session: Any,
-    url: str = "",
-    title: str = "",
-) -> None:
-    """Emit a progressive screenshot to the SSE side-channel queue.
+def _browser_prompt_vars(
+    runtime: ToolRuntime[LiaRuntimeContext, Any] | None, current_url: str
+) -> dict[str, str]:
+    """What the browser agent's prompt reads: its budget, the person's language, the open page.
 
-    Non-blocking, fire-and-forget. Never raises — failures are silently logged.
-    Respects debounce interval to prevent flooding during rapid action sequences.
+    The budget is the loop's own (``tool_rounds_for``), never a number written in the prompt
+    (ADR-284); the open page is its address alone, as external data: a title is the site's words.
+    """
+    rounds = tool_rounds_for(settings.browser_react_max_iterations)
+    context = tool_runtime_context(runtime)
+    return {
+        "context_instructions": "",
+        "browser_tool_rounds": str(rounds),
+        "browser_consolidation_round": str(max(1, rounds * 4 // 5)),
+        "user_language": get_language_name(
+            resolve_language(context.language if context is not None else None)
+        ),
+        "current_page": (
+            wrap_external_content(current_url, current_url, source_type="browser_page")
+            if current_url
+            else "none (no page is open yet)"
+        ),
+    }
+
+
+def _served(
+    runtime: ToolRuntime[LiaRuntimeContext, Any] | None, task: str
+) -> tuple[Owner, frozenset[str]]:
+    """Whom the task serves, and which of its addresses their own records gave (ADR-059 (k)).
+
+    The browser reads it to know what an act carries of the person: their name, where a
+    number written their national way is read (their declared number's region, their
+    clock's), and where a link from their mail leads. Nothing of it is told to the browser
+    agent's model.
+    """
+    identity = tool_owner_identity(runtime)
+    context = tool_runtime_context(runtime)
+    regions = (
+        region_of_number(identity.phone_number),
+        region_of_timezone(context.timezone) if context is not None else None,
+    )
+    owner = Owner(
+        names=(identity.full_name,) if identity.full_name else (),
+        regions=tuple(dict.fromkeys(region for region in regions if region)),
+    )
+    asked = f"{context.user_message} {context.turn_request}" if context is not None else ""
+    return owner, private_addresses(task, asked)
+
+
+def _run_of(runtime: ToolRuntime[LiaRuntimeContext, Any] | None) -> str | None:
+    """The run a task belongs to, None when it names none (a run id has one reader)."""
+    return (run_id_of(runtime.config) or None) if runtime is not None else None
+
+
+def _page_awaits_its_answer() -> UnifiedToolOutput:
+    """What a task returns when it may not start: the page awaits the person's answer.
+
+    One browsing task that asks per turn (ADR-059 amendment (k), owner decision): before
+    the answer its page must stay, and after it no other journey starts — the engines hold
+    that second half (``react_call_execution._journey_guard``, ``held_steps.closed_for_the_turn``).
+    What it asked is an act it held for their confirmation, or the page it handed to them.
+
+    Returns:
+        A failure the calling model reads (technical English): nothing ran, and why.
+    """
+    return UnifiedToolOutput.failure(
+        message=(
+            "Not started: a browsing task of this turn waits for the person (an act to "
+            "confirm, or the page handed to them), and its page must stay as it is. No "
+            "other browsing task starts in this turn. Report that this part was not done; "
+            "the person can ask for it in a new message."
+        ),
+        error_code=ToolErrorCode.CONFLICT.value,
+    )
+
+
+async def _asked(
+    session: BrowserSession, answered: bool, run: str | None
+) -> tuple[list[tuple[str | None, Commitment]], TakeoverRequest | None, SignInAsked | None]:
+    """What the task asks the person as it ends, taken off its session under its lock.
+
+    The acts it held for their confirmation, the page it handed to them, or the sign-in it
+    asked LIA to make with a login they kept (one question per part:
+    ``browser_request_takeover_tool``, ``browser_sign_in_tool``). Only a task that ANSWERED
+    asks: a run that ended without an answer shows no card, so nothing waits for one — a
+    handed page's request ends. What is asked keeps the page for the person, bounded, and no
+    other task of the run starts on it before they answered; nothing asked, the page waits
+    for nobody.
 
     Args:
-        runtime: Tool runtime for accessing configurable queue.
-        session: Browser session with screenshot_with_thumbnail() method.
-        url: Current page URL (for frontend display).
-        title: Current page title (for frontend display).
+        session: The discussion's browser session, the task's lock held.
+        answered: Whether the task's sub-loop ended with an answer.
+        run: The run the task belongs to, None when it names none.
+
+    Returns:
+        The held acts, the handed page's request and the sign-in asked — at most one of them
+        not empty.
     """
-    if not settings.browser_progressive_screenshots:
-        return
-
-    try:
-        _ctx = tool_runtime_context(runtime)
-        queue = _ctx.side_channel_queue if _ctx is not None else None
-        if queue is None:
-            return
-
-        # The timer belongs to the browser context, so another runtime starts fresh.
-        user_id = tool_user_id_str(runtime, "unknown")
-        now = time.monotonic()
-        if now - session.last_screenshot_at < settings.browser_screenshot_debounce_seconds:
-            return
-        session.last_screenshot_at = now
-
-        # Capture full-res + thumbnail in single Playwright call
-        full_res_bytes, thumbnail_bytes = await session.screenshot_with_thumbnail()
-        if thumbnail_bytes is None:
-            return
-
-        # SSE overlay: send lightweight thumbnail
-        image_b64 = base64.b64encode(thumbnail_bytes).decode("ascii")
-
-        from src.domains.agents.api.schemas import ChatStreamChunk
-
-        queue.put_nowait(
-            ChatStreamChunk(
-                type="browser_screenshot",
-                content={
-                    "image_base64": image_b64,
-                    "url": url,
-                    "title": title,
-                },
-                metadata=None,
-            ),
-        )
-
-        # A synthetic child keeps its parent's explicit delivery runtime.
-        runtime_id = _ctx.delivery_runtime_id if _ctx is not None else None
-        if runtime_id and full_res_bytes:
-            from src.domains.agents.tools.browser_screenshot_store import (
-                store_last_browser_screenshot,
-            )
-
-            store_last_browser_screenshot(runtime_id, full_res_bytes)
-
-        logger.debug(
-            "browser_progressive_screenshot_emitted",
-            user_id=user_id,
-            url=url[:100],
-            thumbnail_kb=len(thumbnail_bytes) // 1024,
-            full_res_kb=len(full_res_bytes) // 1024 if full_res_bytes else 0,
-        )
-    except Exception as e:
-        logger.debug("browser_progressive_screenshot_failed", error=str(e))
+    held_acts, session.commitments = session.commitments, []
+    handed, session.handed_over = session.handed_over, None
+    sign_in, session.sign_in_asked = session.sign_in_asked, None
+    request = await request_of(handed) if handed is not None and answered else None
+    if handed is not None and request is None:
+        # Nobody will be shown its card: a ticket opens it no more.
+        await close_request(handed)
+    if not answered:
+        held_acts, sign_in = [], None
+    seconds = 0
+    if held_acts or sign_in is not None:
+        seconds = settings.browser_commitment_hold_seconds
+    elif request is not None:
+        seconds = settings.browser_takeover_seconds
+    session.await_person(seconds, asked_by=run)
+    return held_acts, request, sign_in
 
 
-def _browser_failure(
-    error: Exception, event: str, value_error_code: str = "CONFIGURATION_ERROR"
+def _nothing_asked(session: BrowserSession) -> None:
+    """A task that ends with no result to show: its page waits for nobody.
+
+    Raised or cancelled, it hands no card up — nobody could ever answer one. The acts it
+    held, the page it handed and the sign-in it asked are dropped with it, so the next task
+    finds a page nobody holds; a handed page's request ends by its own deadline. Nothing is
+    awaited: this runs on the way out of a cancellation too.
+
+    Args:
+        session: The discussion's browser session, the task's lock held.
+    """
+    session.commitments = []
+    session.handed_over = None
+    session.sign_in_asked = None
+    session.await_person(0)
+
+
+def _answered(
+    task: str,
+    answer: str,
+    page: tuple[str, str],
+    partial: dict[str, Any],
+    held_acts: list[tuple[str | None, Commitment]],
+    handed: TakeoverRequest | None = None,
+    sign_in: SignInAsked | None = None,
+    *,
+    report: str,
+    closing: str,
 ) -> UnifiedToolOutput:
-    """Publish owned words and facts; page/transport diagnostics stay at DEBUG."""
-    from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+    """The task's answer as the tool returns it, with what it asks the person.
 
-    if isinstance(error, BrowserRefusal):
-        code, message = error.reason.code, error.reason.message
-    elif isinstance(error, (TimeoutError, PlaywrightTimeoutError)):
-        code = "TIMEOUT"
-        message = "Browser operation timed out. Check the current page before repeating an action."
+    Args:
+        task: The task as it was asked.
+        answer: The agent's final message: it quotes pages, so it is wrapped as external.
+        page: The address and the title the task ended on.
+        partial: What a run its budget closed adds (``partial_fields``).
+        held_acts: The acts it held for the person's confirmation: one draft each.
+        handed: The request of the page it handed to the person, when it handed one: the
+            draft is its card, and the call goes on once they gave the page back (ADR-403).
+        sign_in: The sign-in it asked LIA to make with a login the person kept: one draft,
+            and the call goes on once it is made (ADR-419); in a run nobody watches, the
+            draft carries the stamp of the grant that answered it (ADR-418).
+        report: What THIS part of the task answered: with held acts, the call goes on once
+            they are decided, and its record keeps each part's own report.
+        closing: What follows the answer of a part that went on and holds nothing more
+            (``browser_journey.journey_end``): stated after the page's words, as LIA's own.
+
+    Returns:
+        The answer, the page it ended on, and the drafts the person confirms one at a time.
+    """
+    url, title = page
+    language = resolve_language()
+    stamps: dict[str, Any] = {}
+    if handed is not None:
+        drafts, draft_items = drafts_for_handover(handed, language)
+    elif sign_in is not None:
+        drafts, draft_items = drafts_for_sign_in(sign_in, language)
+        stamps = standing_stamps(sign_in, drafts)
     else:
-        code = value_error_code if isinstance(error, ValueError) else "EXTERNAL_API_ERROR"
-        message = "Browser operation failed. Check the current page before repeating an action."
-
-    log = logger.warning if isinstance(error, ValueError) else logger.error
-    log(event, error_type=type(error).__name__, error_code=code)
-    logger.debug("browser_error_detail", error=str(error))
-    return UnifiedToolOutput.failure(message=message, error_code=code)
-
-
-# ============================================================================
-# DATA REGISTRY INTEGRATION
-# ============================================================================
-
-
-class BrowserPageItem(BaseModel):
-    """Schema for browser page data in context registry."""
-
-    url: str = Field(..., description="Page URL.")
-    title: str = Field(..., description="Page title.")
-    interactive_count: int = Field(default=0, description="Number of interactive elements.")
-    content_summary: str = Field(default="", description="Brief content summary.")
-
-
-ContextTypeRegistry.register(
-    ContextTypeDefinition(
-        domain=CONTEXT_DOMAIN_BROWSERS,
-        agent_name=AGENT_BROWSER,
-        item_schema=BrowserPageItem,
-        primary_id_field="url",
-        display_name_field="title",
-        reference_fields=["title", "url"],
-        icon="🌐",
-    )
-)
-
-
-# ============================================================================
-# HELPER FUNCTIONS
-# ============================================================================
-
-
-async def _get_session(
-    runtime: ToolRuntime[LiaRuntimeContext, Any], user_id: str
-) -> tuple[BrowserPool, BrowserSession]:
-    """Get the browser session of the declared root runtime, shared with child agents.
-
-    Extracts user language/timezone from runtime config for browser locale.
-
-    Args:
-        runtime: The tool runtime (for user preferences).
-        user_id: The user ID from validated runtime config.
-
-    Returns:
-        Tuple of (pool, session) or raises ValueError.
-
-    Raises:
-        ValueError: If the pool is unhealthy or the session limit is reached.
-    """
-    from src.infrastructure.browser.pool import get_browser_pool
-
-    _ctx = tool_runtime_context(runtime)
-    if _ctx is None or _ctx.runtime_id is None or str(_ctx.user_id) != user_id:
-        raise BrowserRefusal(BrowserRefusalReason.SCOPE_UNAVAILABLE)
-    pool = await get_browser_pool()
-    session = await pool.acquire_session(
-        BrowserScope(_ctx.user_id, _ctx.runtime_id), resolve_language(_ctx.language), _ctx.timezone
-    )
-    return pool, session
-
-
-def _make_registry_item(url: str, title: str, interactive_count: int, content: str = "") -> dict:
-    """Create a registry update dict for a browser page snapshot.
-
-    Follows the web_fetch pattern: {item_id: RegistryItem}.
-    The content (accessibility tree) is included in the payload so that
-    generate_data_for_filtering() can serialize it for the response LLM.
-
-    Args:
-        url: Page URL.
-        title: Page title.
-        interactive_count: Number of interactive elements.
-        content: The accessibility tree content (for LLM consumption via data_for_filtering).
-
-    Returns:
-        Registry updates dict for UnifiedToolOutput.
-    """
-    item_id = generate_registry_id(RegistryItemType.BROWSER_PAGE, url)
-    registry_item = RegistryItem(
-        id=item_id,
-        type=RegistryItemType.BROWSER_PAGE,
-        payload=BrowserPageItem(
-            url=url,
-            title=title,
-            interactive_count=interactive_count,
-            content_summary=content,
-        ).model_dump(),
-        meta=RegistryItemMeta(
-            source="browser_agent",
-            domain="browsers",
-            timestamp=datetime.now(UTC),
-            tool_name="browser_navigate",
+        drafts, draft_items = drafts_for(held_acts, language)
+    return UnifiedToolOutput.data_success(
+        message=(
+            wrap_external_content(answer, url or "browser_agent", source_type="browser_page")
+            + ("" if drafts else closing)
+        ),
+        structured_data={
+            # The manifest's declared output: what a later step reads as
+            # $steps.<id>.content, unwrapped (an e-mail quoting it takes no markers).
+            "content": answer,
+            "url": url,
+            "title": title,
+            "task": task,
+            **partial,
+        },
+        registry_updates=merge_registry_items(
+            make_registry_item(url or "about:blank", title or "Browser Task", 0, answer),
+            draft_items,
+        ),
+        metadata=(
+            {
+                "requires_confirmation": True,
+                PENDING_DRAFTS_KEY: drafts,
+                # The call goes on once they are decided: its record so far (ADR-059 (k)).
+                CALL_REPORT_KEY: asking({"task": task}, report),
+                **stamps,
+            }
+            if drafts
+            else None
         ),
     )
-    return {item_id: registry_item}
-
-
-# ============================================================================
-# BROWSER TASK TOOL (primary — delegates to browser agent ReAct loop)
-# ============================================================================
 
 
 @tool
@@ -279,30 +306,33 @@ def _make_registry_item(url: str, title: str, interactive_count: int, content: s
     scope="user",
 )
 async def browser_task_tool(
-    task: Annotated[str, "Natural language description of the browsing task to accomplish"],
+    task: Annotated[str, BROWSER_TASK_PARAMETER_DESCRIPTION],
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
-    """Execute a complete browsing task autonomously using the browser agent.
+    """Run a browsing task through the browser agent's own loop.
 
-    This tool launches the browser agent's ReAct loop which can navigate pages,
-    click elements, fill forms, search, and extract content — all autonomously
-    based on the task description. Use this for any task requiring web interaction
-    beyond simple page fetching.
+    The model reads ``BROWSER_TASK_DESCRIPTION`` (set after this function), never this text.
 
-    Examples:
-        - "Go to nike.com, search for white Nike Air for men, and list prices"
-        - "Go to leboncoin.fr, search for MacBook Pro M4, show first 5 results"
-        - "Fill out the contact form on example.com with name John and email john@test.com"
+    Args:
+        task: The browsing task, as the person asked it.
+        runtime: The tool runtime, injected.
+
+    Returns:
+        The task's result, the acts it asks the person about, or its failure.
     """
     config = validate_runtime_config(runtime, "browser_task")
     if isinstance(config, UnifiedToolOutput):
         return config
+    # Invoked again once the act an earlier part held was confirmed and performed
+    # (ADR-059 (k)): it goes on from the page that act led to. An act refused or failed
+    # resumes nothing — the engine says so itself, and no record of it reaches here.
+    journey = resume_for({"task": task})
 
     try:
         user_id = str(config.user_id)
 
         # Ensure browser session exists
-        pool, session = await _get_session(runtime, user_id)
+        pool, session = await get_browser_session(runtime, user_id)
 
         # Delegate to ReactSubAgentRunner (ADR-062: factorized ReAct pattern)
         from src.domains.agents.tools.react_runner import (
@@ -313,30 +343,54 @@ async def browser_task_tool(
             partial_fields,
         )
 
-        runner = ReactSubAgentRunner("browser_agent", "browser_agent_prompt")
-        react_result = await runner.run(
-            task=task,
-            tools=[
-                browser_navigate_tool,
-                browser_snapshot_tool,
-                browser_click_tool,
-                browser_fill_tool,
-                browser_press_key_tool,
-            ],
-            prompt_vars={"context_instructions": ""},
-            parent_runtime=runtime,
-            thread_prefix="browser",
-            recursion_limit=settings.browser_react_max_iterations,
-        )
+        runner = ReactSubAgentRunner(AGENT_BROWSER, "browser_agent_prompt")
+        run = _run_of(runtime)
+        # Agents running side by side share the root's session: one task drives its page
+        # at a time (a pipeline wave already orders them, ``step_scopes.py``).
+        async with session.task_lock:
+            if session.awaits_an_answer_of(run):
+                # What an earlier task of this run asked stands on this page — an act as
+                # the person is shown it, or the page handed to them: driven elsewhere, it
+                # could no longer be confirmed, nor taken.
+                return _page_awaits_its_answer()
+            # This loop's model has read no view yet (its first view of each tab is whole),
+            # and one view takes no more of its window than any tool result does (ADR-286).
+            owner, private = _served(runtime, task)
+            session.begin_task(
+                view_budget_tokens=tool_result_token_budget(
+                    get_effective_context_window_for_slot(AGENT_BROWSER),
+                    ceiling=settings.browser_ax_tree_max_tokens,
+                    window_fraction=settings.react_tool_result_window_fraction,
+                ),
+                owner=owner,
+                private_addresses=private,
+            )
+            current_url, _ = await session.where()
+            try:
+                # The lease keeps the session from yielding to another request while the
+                # task runs; lost, every later action refuses (ADR-059 amendment (e)).
+                async with pool.leased(session):
+                    react_result = await runner.run(
+                        task=task_told(journey, task),
+                        tools=list(BROWSER_PAGE_TOOLS),
+                        prompt_vars=_browser_prompt_vars(runtime, current_url),
+                        parent_runtime=runtime,
+                        thread_prefix="browser",
+                        recursion_limit=settings.browser_react_max_iterations,
+                    )
+                # What it asks leaves with the task, under its lock: once handed up, only
+                # the executor of a confirmed act acts on the page
+                # (``session._refuse_while_held``).
+                held_acts, handed, sign_in = await _asked(
+                    session, react_result.outcome is SubAgentOutcome.ANSWERED, run
+                )
+            except BaseException:
+                # No result, so no card: what the task held or handed waits for nobody.
+                _nothing_asked(session)
+                raise
         final_message = react_result.final_message
 
-        # Get current page info for registry
-        current_url = session.page.url if session.page and not session.page.is_closed() else ""
-        current_title = ""
-        if session.page and not session.page.is_closed():
-            # Best-effort: page may be navigating or closed
-            with suppress(Exception):
-                current_title = await session.page.title()
+        current_url, current_title = await session.where()
 
         # Update Redis with final page state
         if current_url:
@@ -350,35 +404,27 @@ async def browser_task_tool(
                     f"Browser task {failure_sentence(react_result)} after "
                     f"{react_result.iteration_count} step(s); "
                     f"current page: {current_url or 'none'}."
+                    # A part that went on replaces the earlier result: what was confirmed
+                    # and found before it is said with the failure, never lost with it.
+                    f"{cut_short(journey)}"
                 ),
                 error_code=failure_code_of(react_result),
             )
 
-        # Wrap content for prompt injection prevention
-        wrapped_content = wrap_external_content(
-            final_message,
-            current_url or "browser_agent",
-            source_type="browser_page",
-        )
-
-        return UnifiedToolOutput.data_success(
-            message=wrapped_content,
-            structured_data={
-                "url": current_url,
-                "title": current_title,
-                "task": task,
-                **partial_fields(react_result),
-            },
-            registry_updates=_make_registry_item(
-                current_url or "about:blank",
-                current_title or "Browser Task",
-                0,
-                final_message,
-            ),
+        return _answered(
+            task,
+            restated(journey, final_message),
+            (current_url, current_title),
+            partial_fields(react_result),
+            held_acts,
+            handed,
+            sign_in,
+            report=final_message,
+            closing=journey_end(journey),
         )
 
     except Exception as e:
-        failure = _browser_failure(e, "browser_task_error")
+        failure = browser_failure(e, "browser_task_error")
         # Dashboard 20 browser errors metric (non-critical).
         with suppress(Exception):
             from src.infrastructure.observability.metrics_browser import browser_errors_total
@@ -387,303 +433,5 @@ async def browser_task_tool(
         return failure
 
 
-# ============================================================================
-# BROWSER TOOLS (used internally by browser agent ReAct loop)
-# ============================================================================
-
-
-@tool
-@track_tool_metrics(
-    tool_name="browser_navigate",
-    agent_name=AGENT_BROWSER,
-    duration_metric=agent_tool_duration_seconds,
-    counter_metric=agent_tool_invocations,
-)
-@rate_limit(
-    max_calls=lambda: settings.browser_rate_limit_read_calls,
-    window_seconds=lambda: settings.browser_rate_limit_read_window,
-    scope="user",
-)
-async def browser_navigate_tool(
-    url: Annotated[str, "The URL to navigate to"],
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """Navigate to a web page and return its accessibility tree structure.
-
-    Use this tool to open a URL in the browser. Returns the page's
-    accessibility tree with [EN] element references for interaction.
-    """
-    config = validate_runtime_config(runtime, "browser_navigate")
-    if isinstance(config, UnifiedToolOutput):
-        return config
-
-    # Web Risk screening (lot D, 2026-08): a flagged URL is never opened.
-    # Fail-open inside the gate — screening unavailability never blocks.
-    from src.domains.agents.tools.url_screening import web_risk_gate
-
-    blocked_output = await web_risk_gate(url, runtime)
-    if blocked_output is not None:
-        return blocked_output
-
-    try:
-        user_id = str(config.user_id)
-        pool, session = await _get_session(runtime, user_id)
-
-        snapshot = await session.navigate(url)
-
-        # Update Redis with current URL for cross-worker recovery
-        await pool.update_session_redis(session.scope, snapshot.url, snapshot.title)
-
-        # Progressive screenshot for SSE side-channel (fire-and-forget)
-        await _emit_progressive_screenshot(runtime, session, snapshot.url, snapshot.title)
-
-        # Wrap content for prompt injection prevention
-        wrapped_tree = wrap_external_content(
-            snapshot.content,
-            snapshot.url,
-            source_type="browser_page",
-        )
-
-        return UnifiedToolOutput.data_success(
-            message=(
-                f"**{snapshot.title}**\n\n"
-                f"Source: {snapshot.url}\n"
-                f"Interactive elements: {snapshot.interactive_count}\n\n"
-                f"{wrapped_tree}"
-            ),
-            structured_data={
-                "url": snapshot.url,
-                "title": snapshot.title,
-                "interactive_count": snapshot.interactive_count,
-                "total_nodes": snapshot.total_count,
-            },
-            registry_updates=_make_registry_item(
-                snapshot.url, snapshot.title, snapshot.interactive_count, wrapped_tree
-            ),
-        )
-
-    except Exception as e:
-        return _browser_failure(e, "browser_navigate_error", "CONFIGURATION_ERROR")
-
-
-@tool
-@track_tool_metrics(
-    tool_name="browser_snapshot",
-    agent_name=AGENT_BROWSER,
-    duration_metric=agent_tool_duration_seconds,
-    counter_metric=agent_tool_invocations,
-)
-@rate_limit(
-    max_calls=lambda: settings.browser_rate_limit_read_calls,
-    window_seconds=lambda: settings.browser_rate_limit_read_window,
-    scope="user",
-)
-async def browser_snapshot_tool(
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """Get current page accessibility tree (observe page state before acting).
-
-    Use this tool to read the current page state. Always call this before
-    clicking or filling elements to get fresh [EN] references.
-    """
-    config = validate_runtime_config(runtime, "browser_snapshot")
-    if isinstance(config, UnifiedToolOutput):
-        return config
-
-    try:
-        _, session = await _get_session(runtime, str(config.user_id))
-        snapshot = await session.get_snapshot()
-
-        # Progressive screenshot for SSE side-channel (fire-and-forget)
-        await _emit_progressive_screenshot(runtime, session, snapshot.url, snapshot.title)
-
-        wrapped_tree = wrap_external_content(
-            snapshot.content,
-            snapshot.url,
-            source_type="browser_page",
-        )
-
-        return UnifiedToolOutput.data_success(
-            message=(
-                f"**{snapshot.title}**\n\n"
-                f"Source: {snapshot.url}\n"
-                f"Interactive elements: {snapshot.interactive_count}\n\n"
-                f"{wrapped_tree}"
-            ),
-            structured_data={
-                "url": snapshot.url,
-                "title": snapshot.title,
-                "interactive_count": snapshot.interactive_count,
-            },
-        )
-
-    except Exception as e:
-        return _browser_failure(e, "browser_snapshot_error", "CONFIGURATION_ERROR")
-
-
-@tool
-@track_tool_metrics(
-    tool_name="browser_click",
-    agent_name=AGENT_BROWSER,
-    duration_metric=agent_tool_duration_seconds,
-    counter_metric=agent_tool_invocations,
-)
-@rate_limit(
-    max_calls=lambda: settings.browser_rate_limit_write_calls,
-    window_seconds=lambda: settings.browser_rate_limit_write_window,
-    scope="user",
-)
-async def browser_click_tool(
-    ref: Annotated[str, "Element reference from accessibility tree (e.g., 'E3')"],
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """Click an interactive element by its reference from the accessibility tree.
-
-    Use the [EN] references from browser_snapshot_tool output to identify
-    which element to click.
-    """
-    config = validate_runtime_config(runtime, "browser_click")
-    if isinstance(config, UnifiedToolOutput):
-        return config
-
-    try:
-        _, session = await _get_session(runtime, str(config.user_id))
-        snapshot = await session.click(ref)
-
-        # Progressive screenshot for SSE side-channel (fire-and-forget)
-        await _emit_progressive_screenshot(runtime, session, snapshot.url, snapshot.title)
-
-        wrapped_tree = wrap_external_content(
-            snapshot.content,
-            snapshot.url,
-            source_type="browser_page",
-        )
-
-        return UnifiedToolOutput.data_success(
-            message=(
-                f"Clicked [{ref}] on **{snapshot.title}**\n\n"
-                f"Source: {snapshot.url}\n"
-                f"Interactive elements: {snapshot.interactive_count}\n\n"
-                f"{wrapped_tree}"
-            ),
-            structured_data={
-                "url": snapshot.url,
-                "title": snapshot.title,
-                "interactive_count": snapshot.interactive_count,
-            },
-        )
-
-    except Exception as e:
-        return _browser_failure(e, "browser_click_error", "CONFIGURATION_ERROR")
-
-
-@tool
-@track_tool_metrics(
-    tool_name="browser_fill",
-    agent_name=AGENT_BROWSER,
-    duration_metric=agent_tool_duration_seconds,
-    counter_metric=agent_tool_invocations,
-)
-@rate_limit(
-    max_calls=lambda: settings.browser_rate_limit_write_calls,
-    window_seconds=lambda: settings.browser_rate_limit_write_window,
-    scope="user",
-)
-async def browser_fill_tool(
-    ref: Annotated[str, "Element reference for the form field (e.g., 'E2')"],
-    value: Annotated[str, "The value to fill into the form field"],
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """Fill a form field by its reference with the given value.
-
-    Use the [EN] references from browser_snapshot_tool output to identify
-    which field to fill. Values are automatically sanitized.
-    """
-    config = validate_runtime_config(runtime, "browser_fill")
-    if isinstance(config, UnifiedToolOutput):
-        return config
-
-    try:
-        _, session = await _get_session(runtime, str(config.user_id))
-        snapshot = await session.fill(ref, value)
-
-        # Progressive screenshot for SSE side-channel (fire-and-forget)
-        await _emit_progressive_screenshot(runtime, session, snapshot.url, snapshot.title)
-
-        wrapped_tree = wrap_external_content(
-            snapshot.content,
-            snapshot.url,
-            source_type="browser_page",
-        )
-
-        return UnifiedToolOutput.data_success(
-            message=(
-                f"Filled [{ref}] on **{snapshot.title}**\n\n"
-                f"Source: {snapshot.url}\n"
-                f"Interactive elements: {snapshot.interactive_count}\n\n"
-                f"{wrapped_tree}"
-            ),
-            structured_data={
-                "url": snapshot.url,
-                "title": snapshot.title,
-                "interactive_count": snapshot.interactive_count,
-            },
-        )
-
-    except Exception as e:
-        return _browser_failure(e, "browser_fill_error", "INVALID_INPUT")
-
-
-@tool
-@track_tool_metrics(
-    tool_name="browser_press_key",
-    agent_name=AGENT_BROWSER,
-    duration_metric=agent_tool_duration_seconds,
-    counter_metric=agent_tool_invocations,
-)
-@rate_limit(
-    max_calls=lambda: settings.browser_rate_limit_write_calls,
-    window_seconds=lambda: settings.browser_rate_limit_write_window,
-    scope="user",
-)
-async def browser_press_key_tool(
-    key: Annotated[str, "Keyboard key to press (e.g., 'Enter', 'Tab', 'Escape')"],
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """Press a keyboard key (Enter, Tab, Escape, Arrow keys, etc.).
-
-    Only whitelisted keys are allowed for security.
-    """
-    config = validate_runtime_config(runtime, "browser_press_key")
-    if isinstance(config, UnifiedToolOutput):
-        return config
-
-    try:
-        _, session = await _get_session(runtime, str(config.user_id))
-        snapshot = await session.press_key(key)
-
-        # Progressive screenshot for SSE side-channel (fire-and-forget)
-        await _emit_progressive_screenshot(runtime, session, snapshot.url, snapshot.title)
-
-        wrapped_tree = wrap_external_content(
-            snapshot.content,
-            snapshot.url,
-            source_type="browser_page",
-        )
-
-        return UnifiedToolOutput.data_success(
-            message=(
-                f"Pressed {key} on **{snapshot.title}**\n\n"
-                f"Source: {snapshot.url}\n"
-                f"Interactive elements: {snapshot.interactive_count}\n\n"
-                f"{wrapped_tree}"
-            ),
-            structured_data={
-                "url": snapshot.url,
-                "title": snapshot.title,
-                "interactive_count": snapshot.interactive_count,
-            },
-        )
-
-    except Exception as e:
-        return _browser_failure(e, "browser_press_key_error", "CONFIGURATION_ERROR")
+# The loop binds this schema, never the manifest: one wording for both (ADR-059 amendment (l)).
+browser_task_tool.description = BROWSER_TASK_DESCRIPTION

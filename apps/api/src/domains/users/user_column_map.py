@@ -100,6 +100,12 @@ USER_COLUMNS: dict[str, UserColumnClass] = {
     "relation_overview_scope": _PREFERENCE,
     "relation_debrief_enabled": _PREFERENCE,
     "memory_enabled": _PREFERENCE,
+    # How many days a passing fact stays without a recall (ADR-415): a count, no content.
+    "memory_passing_retention_days": _PREFERENCE,
+    # Whether the exchange history is kept, and for how many days (ADR-416): a switch
+    # and a count, no content.
+    "exchange_history_enabled": _PREFERENCE,
+    "exchange_history_retention_days": _PREFERENCE,
     "writing_style_enabled": _PREFERENCE,
     "health_metrics_agents_enabled": _PREFERENCE,
     "execution_mode": _PREFERENCE,
@@ -176,6 +182,7 @@ USER_COLUMNS: dict[str, UserColumnClass] = {
     # amendment 2026-10-14, owner decision the same day).
     "lia_voices": _SCRUBBED_PREFERENCE,
     "sms_preferences": _SCRUBBED_PREFERENCE,
+    "external_access_preferences": _SCRUBBED_PREFERENCE,
     "world_preferences": _SCRUBBED_PREFERENCE,
     "world_avatar_preferences": _SCRUBBED_PREFERENCE,
     "world_experience_preferences": _SCRUBBED_PREFERENCE,

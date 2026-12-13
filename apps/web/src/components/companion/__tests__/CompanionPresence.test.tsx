@@ -18,7 +18,7 @@ import { usePsycheStore } from '@/stores/psycheStore';
 import { useEyesSignalsStore } from '@/stores/eyesSignalsStore';
 import { useCompanionActivityStore } from '@/stores/companionActivityStore';
 import type { NotificationType } from '@/hooks/useNotifications';
-import { useMailAnalysisSignalStore } from '@/stores/mailAnalysisStore';
+import { useNoticeSignalStore } from '@/stores/noticeStore';
 
 const { push, pathname } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -32,7 +32,13 @@ vi.mock('next/navigation', () => ({
 interface NotificationsArgs {
   isAuthenticated: boolean;
   enableSSE: boolean;
-  onNotification?: (n: { type: NotificationType }) => void;
+  onNotification?: (n: { type: NotificationType; toast?: boolean }) => void;
+  onProactiveNotification?: (
+    content: string,
+    targetId: string,
+    metadata?: Record<string, unknown>,
+    shown?: boolean
+  ) => void;
 }
 const { notifications } = vi.hoisted(() => ({
   notifications: { calls: [] as NotificationsArgs[] },
@@ -45,6 +51,14 @@ vi.mock('@/hooks/useNotifications', () => ({
 }));
 
 const { fetchActiveRun } = vi.hoisted(() => ({ fetchActiveRun: vi.fn() }));
+const toast = vi.hoisted(() => ({
+  info: vi.fn<
+    (title: string, options?: { action?: { label: string; onClick: () => void } }) => void
+  >(),
+  success: vi.fn(),
+  error: vi.fn(),
+}));
+vi.mock('sonner', () => ({ toast }));
 vi.mock('@/lib/api/chat', () => ({ fetchActiveRun }));
 
 import { CompanionPresence } from '../CompanionPresence';
@@ -71,6 +85,7 @@ beforeEach(() => {
   pathname.value = '/fr/dashboard';
   usePsycheStore.getState().reset();
   useEyesSignalsStore.getState().reset();
+  useNoticeSignalStore.setState({ refreshRequests: 0, total: null });
   fetchActiveRun.mockResolvedValue({ active: false });
 });
 
@@ -195,7 +210,8 @@ describe('CompanionPresence — application action mode', () => {
 
     await user.click(screen.getByRole('button', { name: MINIMIZE }));
     expect(screen.getByRole('button', { name: RESTORE })).toBeInTheDocument();
-    expect(notifications.calls.at(-1)?.enableSSE).toBe(false);
+    // Minimized, the avatar still owes the page its toasts (ADR-406): the channel stays.
+    expect(notifications.calls.at(-1)?.enableSSE).toBe(true);
     await user.click(screen.getByRole('button', { name: RESTORE }));
     expect(screen.getByRole('button', { name: AVATAR }).querySelector('img')).toBeNull();
     expect(notifications.calls.at(-1)?.enableSSE).toBe(true);
@@ -297,37 +313,51 @@ describe('CompanionPresence — working state', () => {
   });
 });
 
-it('keeps owned SMS reception alive when its avatar is minimized', async () => {
+it('keeps the channel open off the chat with the avatar minimized: toasts are owed on every page', async () => {
   const { user } = renderWithProviders(
-    <CompanionPresence isAuthenticated ownerId="owner" smsEnabled renderAvatar={false} />
+    <CompanionPresence isAuthenticated ownerId="owner" renderAvatar={false} />
   );
   await screen.findByRole('button', { name: AVATAR });
   await user.click(screen.getByRole('button', { name: MINIMIZE }));
   expect(notifications.calls.at(-1)?.enableSSE).toBe(true);
 });
 
-it('keeps the channel an open inbox analysis listens to alive when its avatar is minimized', async () => {
-  // Measured 2026-11-24: a panel that hears nothing stays on « reading » until a reload.
-  const unlisten = useMailAnalysisSignalStore.getState().listen();
-  try {
-    const { user } = renderWithProviders(
-      <CompanionPresence isAuthenticated ownerId="owner" renderAvatar={false} />
-    );
-    await screen.findByRole('button', { name: AVATAR });
-    await user.click(screen.getByRole('button', { name: MINIMIZE }));
-    expect(notifications.calls.at(-1)?.enableSSE).toBe(true);
-  } finally {
-    unlisten();
-  }
+it('toasts a notification off the chat through the shared door, « open » leading to its discussion', async () => {
+  render();
+  await screen.findByRole('button', { name: AVATAR });
+
+  await act(async () => {
+    notifications.calls
+      .at(-1)
+      ?.onProactiveNotification?.(
+        'Du nouveau',
+        't1',
+        { interest_topic: 'Jardin', conversation_id: 'annex-1' },
+        true
+      );
+  });
+
+  expect(toast.info).toHaveBeenCalledTimes(1);
+  const [title, options] = toast.info.mock.calls[0];
+  expect(title).toBe('💡 Jardin');
+  expect(options?.action?.label).toBe('chat.discussions.notification_open');
+  act(() => options?.action?.onClick());
+  // French is the default language: its routes carry no prefix.
+  expect(push).toHaveBeenCalledWith('/dashboard/chat?conversation=annex-1');
 });
 
-it('lets the channel go with the avatar once nothing listens to it', async () => {
-  const { user } = renderWithProviders(
-    <CompanionPresence isAuthenticated ownerId="owner" renderAvatar={false} />
-  );
+it('shows no toast and rings nothing for an event whose toast the person switched off', async () => {
+  render();
   await screen.findByRole('button', { name: AVATAR });
-  await user.click(screen.getByRole('button', { name: MINIMIZE }));
-  expect(notifications.calls.at(-1)?.enableSSE).toBe(false);
+
+  await act(async () => {
+    const last = notifications.calls.at(-1);
+    last?.onNotification?.({ type: 'proactive_interest', toast: false });
+    last?.onProactiveNotification?.('Du nouveau', 't1', { interest_topic: 'Jardin' }, false);
+  });
+
+  expect(toast.info).not.toHaveBeenCalled();
+  expect(screen.queryByText('1')).not.toBeInTheDocument();
 });
 
 it('publishes fresh owner samples from its existing single poll and rejects a late result after disposal', async () => {

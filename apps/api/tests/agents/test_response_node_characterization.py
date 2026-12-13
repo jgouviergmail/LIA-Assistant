@@ -44,6 +44,7 @@ from src.domains.agents.nodes.response_node import (
     response_node,
 )
 from src.domains.agents.prompts import get_error_fallback_message
+from src.infrastructure.llm.message_view import model_view_content
 
 _RESP = "src.domains.agents.nodes.response_node"
 
@@ -307,6 +308,72 @@ async def test_char_a_confirmed_draft_judges_its_turn() -> None:
     counter.labels.return_value.inc.assert_called_once_with()
     # A failed turn has no successful run to cost: its ledger is never read.
     ledger.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_char_a_confirmed_task_that_returned_an_answer_ends_on_it() -> None:
+    """A confirmed operations task returned its report and the turn said « done ».
+
+    Measured on a production instance: the executor returned the report, the
+    card listed the server and the task, and the next turn's model answered
+    that nothing had come back. The turn's last message now carries what the
+    execution returned — for the person under the card, for a later turn's
+    model in the message's view — and the journal's extraction still reads
+    LIA's own words alone: a report quotes server logs.
+    """
+    state = MessagesState(
+        messages=[HumanMessage(content="check the server")],
+        agent_results={},
+        metadata={"user_id": "u"},
+    )
+    state[STATE_KEY_DRAFT_ACTION_RESULT] = {
+        "action": DraftAction.CONFIRM.value,
+        "draft_id": "d1",
+        "draft_type": "devops_task",
+    }
+    executed = {
+        "status": "success",
+        "action": DraftAction.CONFIRM.value,
+        "draft_id": "d1",
+        "draft_type": "devops_task",
+        "message": "Action exécutée avec succès",
+        "data": {
+            "success": True,
+            "output": "api: healthy, web: healthy",
+            "server": "prod",
+            "_draft_content": {
+                "server": "prod",
+                "task": "Check that every container is healthy",
+                "user_language": "fr",
+            },
+        },
+    }
+
+    extractions = Mock()
+    with ExitStack() as stack:
+        mocks = _patch_collaborators(stack)
+        stack.enter_context(
+            patch(f"{_RESP}.execute_decided_draft", AsyncMock(return_value=executed))
+        )
+        stack.enter_context(patch(f"{_RESP}._schedule_post_response_extractions", extractions))
+        stack.enter_context(
+            patch(
+                "src.domains.agents.services.business_metrics.current_turn_cost_usd",
+                AsyncMock(return_value=None),
+            )
+        )
+        result = await response_node(state, _base_config())
+
+    mocks["chain"].ainvoke.assert_not_called()
+    answer = result[STATE_KEY_MESSAGES][0]
+    assert answer.content.endswith("api: healthy, web: healthy"), "the person reads the report"
+    assert "Check that every container is healthy" in answer.content
+    assert "api: healthy, web: healthy" in (
+        model_view_content(answer) or ""
+    ), "a later turn's model reads it too"
+    said = extractions.call_args.kwargs["final_content"]
+    assert "Check that every container is healthy" in said
+    assert "api: healthy" not in said, "a report is no word of LIA's"
 
 
 @pytest.mark.asyncio

@@ -35,6 +35,7 @@ from src.domains.auth.schemas import (
     VoicePreferenceRequest,
     WritingStylePreferenceRequest,
 )
+from src.domains.memories.forgetting import restart_passing_counts
 from src.domains.users.extraction_consent import invalidate_extractions
 from src.domains.users.models import User
 from src.domains.users.preference_cas import (
@@ -125,6 +126,23 @@ def stt_remote_available() -> bool:
     return remote_stt_ready()
 
 
+async def _restart_counts_when_memory_resumes(
+    db: AsyncSession, actor: User, patch: AssistantPreferencePatch
+) -> None:
+    """Start the passing facts' counts of days again when memory is switched back on.
+
+    Nothing could recall a fact while the person kept memory off (ADR-415): the days
+    it spent there are not held against it. Written in the switch's own transaction.
+
+    Args:
+        db: The command's session.
+        actor: The account, read BEFORE the patch is applied to it.
+        patch: The preferences being written.
+    """
+    if patch.memory_enabled and not actor.memory_enabled:
+        await restart_passing_counts(db, actor.id)
+
+
 async def update_assistant_preferences(
     db: AsyncSession,
     actor_id: UUID,
@@ -153,6 +171,7 @@ async def update_assistant_preferences(
     voice_changed = (
         "voice_enabled" in patch.model_fields_set and actor.voice_enabled != patch.voice_enabled
     )
+    await _restart_counts_when_memory_resumes(db, actor, patch)
     for name in patch.model_fields_set:
         setattr(actor, name, getattr(patch, name))
     if patch.use_last_known_location is False:

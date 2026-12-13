@@ -274,7 +274,12 @@ get_tv_broadcast_catalogue_manifest = ToolManifest(
         _country_param(),
     ],
     outputs=[
-        OutputFieldSchema(path="broadcast", type="object", description="The broadcast"),
+        OutputFieldSchema(
+            path="broadcast",
+            type="object",
+            description="The broadcast",
+            semantic_type="TVBroadcast",
+        ),
         *broadcast_outputs("broadcast."),
         OutputFieldSchema(
             path="broadcast.description",
@@ -456,7 +461,7 @@ get_film_details_catalogue_manifest = ToolManifest(
         _country_param(),
     ],
     outputs=[
-        OutputFieldSchema(path="film", type="object", description="The film"),
+        OutputFieldSchema(path="film", type="object", description="The film", semantic_type="Film"),
         *film_outputs("film."),
         OutputFieldSchema(
             path="film.runtime_minutes", type="integer", nullable=True, description="Runtime"

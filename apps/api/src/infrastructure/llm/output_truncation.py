@@ -16,6 +16,11 @@ One verdict arrives without a message (LS-2 proof, 2026-11-25): langchain-openai
 lets the OpenAI SDK parse a Pydantic schema itself, so a strict answer cut at the
 budget fails that parse INSIDE the call, and the retry wrapper resent it three
 times. :func:`is_failed_parse_truncated` reads the verdict there.
+
+The other unfinished stop is a PAUSE (ADR-404 amendment, 2026-12-07): a provider
+running a tool itself — deferred tool loading's search — may pause a long turn,
+and the turn goes on when the reply is sent back as is. :func:`is_turn_paused`
+reads that verdict, from the provider's own words as well.
 """
 
 from __future__ import annotations
@@ -59,6 +64,24 @@ def is_output_truncated(message: Any) -> bool:
     if metadata.get("done_reason") == "length":  # Ollama
         return True
     return _responses_api_says_truncated(metadata)
+
+
+def is_turn_paused(message: Any) -> bool:
+    """Whether the provider itself paused the turn this reply belongs to.
+
+    Anthropic says ``stop_reason: "pause_turn"`` when a server-side tool's run
+    took long: the reply is unfinished, and the turn continues once it is sent
+    back as is. No other provider pauses a turn.
+
+    Args:
+        message: The raw ``AIMessage`` — anything carrying ``response_metadata``.
+
+    Returns:
+        True on that explicit verdict only; False on every other stop, on
+        missing metadata, and on anything that is not a message.
+    """
+    metadata = getattr(message, "response_metadata", None)
+    return isinstance(metadata, dict) and metadata.get("stop_reason") == "pause_turn"
 
 
 def _responses_api_says_truncated(response: Mapping[str, Any]) -> bool:

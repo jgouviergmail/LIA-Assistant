@@ -109,6 +109,42 @@
   },
   {
     "kind": "advisory",
+    "subject": "pip:orjson@3.12.0",
+    "ref": "PYSEC-2026-4403",
+    "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
+    "reason": "orjson.loads() reuses a cached object key on a 64-bit hash collision without comparing the strings, so a crafted key can rename a field of a later document in the same process. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt.",
+    "owner": "maintainer",
+    "review_by": "2026-12-31"
+  },
+  {
+    "kind": "advisory",
+    "subject": "pip:orjson@3.12.0",
+    "ref": "PYSEC-2026-4404",
+    "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
+    "reason": "orjson.dumps() of a list or tuple in its compact form can write past its buffer when strings take the room reserved for the numbers after them. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt.",
+    "owner": "maintainer",
+    "review_by": "2026-12-31"
+  },
+  {
+    "kind": "advisory",
+    "subject": "pip:orjson@3.12.0",
+    "ref": "PYSEC-2026-4405",
+    "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
+    "reason": "orjson.loads() reads a memoryview without checking it was released: it needs a caller passing a released view. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt.",
+    "owner": "maintainer",
+    "review_by": "2026-12-31"
+  },
+  {
+    "kind": "advisory",
+    "subject": "pip:orjson@3.12.0",
+    "ref": "PYSEC-2026-4406",
+    "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
+    "reason": "orjson.dumps() of nested arrays in its compact form can write a closing bracket past its buffer. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt.",
+    "owner": "maintainer",
+    "review_by": "2026-12-31"
+  },
+  {
+    "kind": "advisory",
     "subject": "pip:platformdirs@4.11.10",
     "ref": "GHSA-2gh9-8m4r-2xwh",
     "where": "apps/api/requirements-dev.lock.txt",
@@ -294,10 +330,10 @@
   },
   {
     "kind": "advisory",
-    "subject": "npm:tar@8.1.3",
+    "subject": "npm:tar@8.1.8",
     "ref": "GHSA-276f-qhr9-5cp8",
     "where": "pnpm-lock.yaml",
-    "reason": "Carried from tar 7.5.24 when the override moved to the 8.x line (2026-12-03), then to 8.1.3 for GHSA-9pfw-68pj-348w (2026-12-05): the advisory names no patched release and writes its range in words ('<= 7.5.22 (main @ 2a22bfc)'), so it stays a finding on whatever version is locked (read 2026-12-05, latest 8.1.3). Measured on the advisory's own shape on 2026-12-05 (node:24-alpine, a raw archive holding `sub/up -> ..` then `sub/x -> up/../..`, each link resolved by the kernel): 7.5.24 lays both down and `sub/x` resolves outside cwd, to the parent of its parent; 8.1.2 and 8.1.3 lay neither down. Reached only through @capacitor/cli 8.6.3 (apps/mobile): the maintainer's own command line extracts Capacitor's bundled platform templates when it prepares the native shells; no LIA server, web or installer path runs node-tar on any archive. Delete when the advisory names its patched release.",
+    "reason": "Carried from tar 7.5.24 when the override moved to the 8.x line (2026-12-03), to 8.1.3 for GHSA-9pfw-68pj-348w (2026-12-05), then to 8.1.8 for GHSA-qxp6-2fh7-hvwj, GHSA-2h56-6pjq-xv8m, GHSA-5vw7-xqq4-x9hg and GHSA-q6pp-gp3x-fc7h (2026-12-13): the advisory names no patched release and writes its range in words ('<= 7.5.22 (main @ 2a22bfc)'), so it stays a finding on whatever version is locked (read 2026-12-13, latest 8.1.8, the advisory unchanged since 2026-11-28). Measured on the advisory's own shape on 2026-12-13 (node:24-alpine, a raw archive holding `sub/up -> ..` then `sub/x -> up/../..`, each link resolved by the kernel through fs.realpathSync.native; Node's JavaScript realpath resolves a link target lexically and reports both inside): 7.5.24 lays both down and `sub/x` resolves to `/`; 8.1.3 and 8.1.8 refuse `sub/x` (TAR_ENTRY_ERROR) and lay only `sub/up`, which resolves to the extraction directory itself. Reached only through @capacitor/cli 8.7.1 (apps/mobile), which now declares tar ^8.0.2: the maintainer's own command line extracts Capacitor's bundled platform templates when it prepares the native shells; no LIA server, web or installer path runs node-tar on any archive. Delete when the advisory names its patched release.",
     "owner": "maintainer",
     "review_by": "2027-01-31"
   }

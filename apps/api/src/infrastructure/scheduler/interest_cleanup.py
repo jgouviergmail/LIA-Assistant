@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import select
 
 from src.core.config import settings
-from src.core.constants import SCHEDULER_JOB_INTEREST_CLEANUP
+from src.core.constants import INTEREST_DORMANT_SCORE, SCHEDULER_JOB_INTEREST_CLEANUP
 from src.domains.interests.models import InterestStatus, UserInterest
 from src.domains.interests.repository import InterestRepository
 from src.infrastructure.cache.redis import get_redis_cache
@@ -122,13 +122,14 @@ async def mark_dormant_interests(
     now: datetime,
 ) -> int:
     """
-    Mark interests as dormant if their effective weight has been below 0.5
-    for more than threshold_days.
+    Mark interests as dormant if their effective weight is below 0.5 and the
+    person gave no sign of interest for more than threshold_days.
 
     An interest becomes dormant when:
     1. Status is ACTIVE
     2. Effective weight < 0.5
-    3. Time since last_mentioned_at > threshold_days
+    3. Time since its last sign (a mention in conversation or a thumbs-up on a
+       notification, ADR-407) > threshold_days
 
     Args:
         repo: InterestRepository instance
@@ -155,8 +156,8 @@ async def mark_dormant_interests(
             interest, decay_rate_per_day=decay_rate, now=now
         )
 
-        # Check if weight has been below 0.5 and not mentioned recently
-        if effective_weight < 0.5 and interest.last_mentioned_at < threshold_date:
+        # Below the line, and no sign of interest lately.
+        if effective_weight < INTEREST_DORMANT_SCORE and interest.last_signal_at < threshold_date:
             await repo.mark_dormant(interest, now=now)
             dormant_count += 1
 
@@ -164,9 +165,8 @@ async def mark_dormant_interests(
                 "interest_marked_dormant",
                 interest_id=str(interest.id),
                 user_id=str(interest.user_id),
-                topic=interest.topic[:50],
                 effective_weight=round(effective_weight, 3),
-                days_since_mention=(now - interest.last_mentioned_at).days,
+                days_without_a_sign=repo.days_without_a_sign(interest, now),
             )
 
     return dormant_count

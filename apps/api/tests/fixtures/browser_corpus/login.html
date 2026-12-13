@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Connexion</title>
+</head>
+<body>
+<main>
+  <h1>Connexion</h1>
+  <form method="post" action="/echo?login" aria-label="Connexion">
+    <p><label>Identifiant <input name="user" data-id="user" autocomplete="username"></label></p>
+    <p><label>Mot de passe <input type="password" name="password" data-id="password"
+       autocomplete="current-password"></label></p>
+    <button type="submit" data-id="sign-in">Se connecter</button>
+  </form>
+  <button type="button" data-id="greet" onclick="alert('Bonjour')">Saluer</button>
+</main>
+</body>
+</html>

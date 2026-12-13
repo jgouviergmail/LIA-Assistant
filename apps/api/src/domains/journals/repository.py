@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from sqlalchemy.sql.elements import ColumnElement
 
+from src.core.sql_search import containing
 from src.domains.journals.models import JournalEntry, JournalEntryStatus
 from src.domains.shared.portrait_sources import installed_portrait_sources
 from src.infrastructure.database.models import Base
@@ -78,6 +79,11 @@ def build_consolidation_eligible_users_query(
     Existing portrait provenance nominates accounts for cheap source checks,
     so source deletion and capability changes cannot depend on surviving
     rows' updated_at. Attempt pacing is independent of successful settlement.
+
+    What was SAID since the last consolidation nominates an account too, once it
+    lets its exchanges be read and keeps them (ADR-416 amendment 2026-12-10): an
+    account that only talked has matter to step back from. Whether that matter is
+    paid for now is ``consolidation_needed``'s to decide, with its rhythm.
     """
     from src.domains.users.models import User
 
@@ -100,6 +106,17 @@ def build_consolidation_eligible_users_query(
         for _key, (_reader, probe) in installed_portrait_sources().items()
         for table in (Base.metadata.tables[probe.table],)
     ]
+    # Read by its table's name, as the sources are: the journal's repository names no
+    # other domain's model.
+    exchanges = Base.metadata.tables["exchange_history"]
+    said_since = and_(
+        User.journal_consolidation_with_history.is_(True),
+        User.exchange_history_enabled.is_(True),
+        exists().where(
+            exchanges.c.user_id == User.id,
+            never | (exchanges.c.written_at > User.journal_last_consolidated_at),
+        ),
+    )
     pacing = func.coalesce(User.journal_last_attempted_at, User.journal_last_consolidated_at)
     return (
         select(User)
@@ -119,6 +136,7 @@ def build_consolidation_eligible_users_query(
                     ),
                     User.journal_portrait_sources.is_not(None),
                     *fresh_sources,
+                    said_since,
                 ),
             )
         )
@@ -261,9 +279,10 @@ class JournalEntryRepository:
         status: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        words: str | None = None,
     ) -> tuple[list[JournalEntry], int]:
         """
-        Get filtered entries for a user with pagination.
+        Get filtered entries for a user with pagination, the newest first.
 
         Args:
             user_id: User UUID
@@ -271,9 +290,15 @@ class JournalEntryRepository:
             status: Optional status filter
             limit: Max results
             offset: Pagination offset
+            words: Optional words an entry's title or content contains, read as every
+                search over the person's records reads them (``core.sql_search``)
 
         Returns:
-            Tuple of (entries, total_count)
+            Tuple of (entries, total_count), the count exact over the filtered set; the
+            entries without their vectors, which no list shows
+
+        Raises:
+            ValueError: ``words`` is blank.
         """
         conditions = [JournalEntry.user_id == user_id]
 
@@ -281,21 +306,28 @@ class JournalEntryRepository:
             conditions.append(JournalEntry.theme == theme)
         if status:
             conditions.append(JournalEntry.status == status)
+        if words is not None:
+            if not words.strip():
+                raise ValueError("a blank search would match every entry")
+            conditions.append(
+                or_(containing(JournalEntry.title, words), containing(JournalEntry.content, words))
+            )
 
         # Count query
         count_stmt = select(func.count(JournalEntry.id)).where(and_(*conditions))
         count_result = await self.db.execute(count_stmt)
         total = count_result.scalar() or 0
 
-        # Data query
+        # Data query — the order ends on the primary key, so a page never repeats or
+        # skips an entry written in the same instant as its neighbour (ADR-185).
         data_stmt = (
             select(JournalEntry)
             .where(and_(*conditions))
-            .order_by(JournalEntry.created_at.desc())
+            .order_by(JournalEntry.created_at.desc(), JournalEntry.id.desc())
             .limit(limit)
             .offset(offset)
         )
-        data_result = await self.db.execute(data_stmt)
+        data_result = await self.db.execute(_without_vectors(data_stmt))
         entries = list(data_result.scalars().all())
 
         return entries, total
@@ -433,6 +465,39 @@ class JournalEntryRepository:
             .order_by(JournalEntry.created_at.desc())
             .limit(limit)
         )
+        return list(result.scalars().all())
+
+    async def get_operational_patterns(self, user_id: UUID, limit: int) -> list[JournalEntry]:
+        """The patterns (L2) a turn reads whatever its message (J4).
+
+        Active, trusted ones only — no low confidence, no contradiction, the same bar
+        as an injected directive — the most trusted first, then the newest, the order
+        ending on the identifier. Their vectors stay in the database.
+
+        Args:
+            user_id: The account.
+            limit: The most patterns read.
+
+        Returns:
+            The patterns, in the order a turn reads them.
+        """
+        stmt = (
+            select(JournalEntry)
+            .where(
+                JournalEntry.user_id == user_id,
+                JournalEntry.status == JournalEntryStatus.ACTIVE.value,
+                JournalEntry.level == "L2",
+                JournalEntry.confidence != "low",
+                JournalEntry.contradiction_count == 0,
+            )
+            .order_by(
+                (JournalEntry.confidence == "high").desc(),
+                JournalEntry.created_at.desc(),
+                JournalEntry.id.desc(),
+            )
+            .limit(limit)
+        )
+        result = await self.db.execute(_without_vectors(stmt))
         return list(result.scalars().all())
 
     async def get_recent_for_user(

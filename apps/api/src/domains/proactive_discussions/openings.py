@@ -25,7 +25,11 @@ from src.domains.proactive_discussions.schemas import DiscussionFeedback
 from src.domains.proactive_discussions.write_schemas import DiscussionPolicyPatch
 from src.domains.shared.discussion_sources import DiscussionValue, SourceKey
 from src.domains.shared.discussion_sql import native_discussion_page
-from src.domains.shared.display_queries import display_name_key, read_display_page
+from src.domains.shared.display_queries import (
+    display_fields,
+    display_name_key,
+    read_display_page,
+)
 from src.domains.shared.display_query import DisplayQuery
 
 
@@ -292,7 +296,7 @@ async def list_display_openings(
     items, total = await read_display_page(
         db,
         statement.order_by(direction, DiscussionOpeningRecord.id.asc()),
-        decode=lambda row: OpeningView.model_validate(dict(row._mapping)),
+        decode=lambda row: OpeningView.model_validate(display_fields(row)),
         query=criteria.q,
         text_of=lambda row: (row.content,),
         limit=limit,

@@ -21,6 +21,7 @@ from src.domains.connectors.clients.google_routes_client import TravelMode
 from tests.helpers.card_media_reference import media_reference_domains
 from tests.helpers.card_microsoft_reference import microsoft_reference_domains
 from tests.helpers.card_native_reference import native_detail_domains
+from tests.helpers.card_news_reference import news_reference_domains
 from tests.helpers.card_people_cases import people_density_domains
 from tests.helpers.card_reminder_reference import reminder_reference_domains
 
@@ -637,6 +638,15 @@ def _render_references() -> list[CardReference]:
                 "language": language,
                 "domains": reminders,
                 "html": renderer.render_multi(reminders, config),
+            }
+        )
+        news = news_reference_domains(language)
+        cases.append(
+            {
+                "id": "news",
+                "language": language,
+                "domains": news,
+                "html": renderer.render_multi(news, config),
             }
         )
         weather_details = weather_detail_domain()

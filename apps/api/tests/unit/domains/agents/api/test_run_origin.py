@@ -23,10 +23,15 @@ import pytest
 
 from src.core.field_names import FIELD_HIDDEN
 from src.domains.agents.api.run_origin import (
+    AnswerSurface,
     RunOrigin,
+    answer_surface,
+    answer_surface_ctx,
+    chat_cards_reach_the_person,
     current_origin,
     out_of_turn_origin_ctx,
     record_refusal,
+    renders_markup,
     with_origin_stamp,
 )
 from src.domains.agents.services.streaming.followup_metadata import NO_TURN_EXTRAS
@@ -366,3 +371,21 @@ class TestAVisibleOrigin:
         finally:
             out_of_turn_origin_ctx.reset(token)
         assert stamped[FIELD_HIDDEN] is True
+
+
+class TestTheAnswerSurface:
+    """Where an answer goes when it is not the chat: a surface that draws no markup."""
+
+    def test_the_chat_draws_markup_and_its_cards_reach_the_person(self) -> None:
+        assert answer_surface() is None
+        assert renders_markup() is True and chat_cards_reach_the_person() is True
+
+    @pytest.mark.parametrize("surface", list(AnswerSurface))
+    def test_no_plain_surface_draws_markup_or_shows_a_card(self, surface: AnswerSurface) -> None:
+        token = answer_surface_ctx.set(surface)
+        try:
+            assert answer_surface() is surface
+            assert renders_markup() is False and chat_cards_reach_the_person() is False
+        finally:
+            answer_surface_ctx.reset(token)
+        assert renders_markup() is True

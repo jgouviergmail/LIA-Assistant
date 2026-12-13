@@ -67,6 +67,13 @@ GUARDED_SEMANTIC_TYPES: dict[str, str] = {
     "locality": "place or locality",
 }
 
+# The guard's verdicts on a CHAINED source (ADR-335 amendment 2026-12-06): the field
+# does not mean what the parameter accepts, its reading cannot vouch for it, or it
+# holds no value. Written by ``source_freshness``, read here and by the refusal counter.
+VALUE_KIND_UNRELATED_SOURCE = "unrelated_source"
+VALUE_KIND_UNPROVEN_SOURCE = "unproven_source"
+VALUE_KIND_EMPTY_SOURCE = "empty_source"
+
 # What a guarded value IS, as the value-kind judgment names it, with the words
 # the recoverable error uses. The order is the order the judgment is offered.
 VALUE_KIND_LABELS: dict[str, str] = {
@@ -91,7 +98,11 @@ class SemanticParamViolation:
         semantic_type: The guarded semantic type (e.g. "physical_address").
         value: The offending argument value.
         value_kind: What the value-kind judgment found the value to be; None
-            when the deterministic rule refused a resolved person name.
+            when the deterministic rule refused a resolved person name;
+            ``unrelated_source`` when a chained field is not one the ontology
+            relates to what the parameter accepts; ``unproven_source`` when a
+            related field's reading is stale, foreign or changed;
+            ``empty_source`` when the chained field holds no value.
     """
 
     tool_name: str
@@ -110,7 +121,19 @@ class SemanticParamViolation:
         expected = GUARDED_SEMANTIC_TYPES.get(self.semantic_type, self.semantic_type)
         article = "an" if expected[:1] in ("a", "e", "i", "o", "u") else "a"
         received = f"Parameter '{self.param_name}' of {self.tool_name} expects {article} {expected}"
-        if self.value_kind == "unproven_source":
+        if self.value_kind == VALUE_KIND_UNRELATED_SOURCE:
+            return (
+                f"{received}, but the chained field is not {article} {expected} of the entity "
+                f"read. Chain a field of that entity holding {article} {expected}, or pass the "
+                "value the request states."
+            )
+        if self.value_kind == VALUE_KIND_EMPTY_SOURCE:
+            return (
+                f"{received}, but the chained field holds no value: the entity read has no "
+                f"{expected}. Say so, chain {article} {expected} another step read, or pass "
+                "the value the request states."
+            )
+        if self.value_kind == VALUE_KIND_UNPROVEN_SOURCE:
             return (
                 f"{received}, but its selected source does not provide a current, compatible "
                 "observation for this account. Read or resolve that source again, then retry "
@@ -403,7 +426,7 @@ def proven_by_binding(
         path=item.path,
         value=item.value,
         semantic_type=item.semantic_type,
-        expected_role=getattr(item.param, "semantic_role", None),
+        consumer_role=item.param.semantic_role,
         account_id=account_id,
         known_sources=known_sources,
     )

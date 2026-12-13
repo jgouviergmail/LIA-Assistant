@@ -157,6 +157,21 @@ export const relationContextPayload = {
   email_window_days: 365,
 };
 
+/** A face the address book holds nothing of, exactly as the API sends it. */
+export const EMPTY_FACE = { organization: null, occupation: null, photo: null };
+
+/** Gérard's face: the job line of his address-book entry and a photo built on the spot. */
+export function gerardFace() {
+  return {
+    organization: relationContextPayload.contact.contact.organization,
+    occupation: relationContextPayload.contact.contact.occupation,
+    photo: {
+      mime_type: 'image/png',
+      data: gradientPng(96, 96, [70, 120, 200], [230, 170, 120]).toString('base64'),
+    },
+  };
+}
+
 /**
  * The 360° relationship fixture, shared by every spec that opens a contact.
  *
@@ -327,17 +342,13 @@ export const relationsData: MockRoute[] = [
     json: { connectors: [] },
   },
   {
-    // AFTER the catch-all (LIFO): the contact's photo the address book holds (owner request
-    // 2026-12-05). Gérard has one, a picture built on the spot; nobody else has any.
-    url: /\/api\/v1\/relations\/photo\?/,
+    // AFTER the catch-all (LIFO): the contact's face the address book holds (owner requests
+    // 2026-12-05, 2026-12-11) — Gérard's job line and photo, a picture built on the spot;
+    // everybody else's face is empty, as the API answers it.
+    url: /\/api\/v1\/relations\/face\?/,
     handler: route => {
       const name = new URL(route.request().url()).searchParams.get('name');
-      return name === 'Gérard Dupont'
-        ? route.fulfill({
-            contentType: 'image/png',
-            body: gradientPng(96, 96, [70, 120, 200], [230, 170, 120]),
-          })
-        : route.fulfill({ status: 404, json: { detail: 'not_found' } });
+      return route.fulfill({ json: name === 'Gérard Dupont' ? gerardFace() : EMPTY_FACE });
     },
   },
 ];

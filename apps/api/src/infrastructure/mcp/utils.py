@@ -4,6 +4,7 @@ MCP Shared Utilities.
 Provides helpers shared by both admin and user MCP subsystems:
 - ``extract_app_meta``: Extract MCP Apps metadata from SDK Tool objects.
 - ``is_app_only``: Check if a tool is iframe-only (not exposed to LLM).
+- ``offered_to_model``: whether a run registers a tool (not iframe-only, not switched off).
 - ``build_mcp_app_output``: Build a UnifiedToolOutput for MCP Apps (interactive widgets).
 - ``unwrap_exception_group`` / ``is_modern_only_rejection`` /
   ``MCPModernOnlyServerError``: root-cause surfacing for anyio-wrapped
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Container
+from collections.abc import Collection, Container, Mapping
 from contextlib import suppress
 from typing import Any
 
@@ -28,6 +29,7 @@ from mcp.types import Implementation
 
 from src.core.config import settings
 from src.core.constants import (
+    MCP_APP_RESULT_CONTENT_MAX_BYTES,
     MCP_CLIENT_INFO_NAME,
     MCP_ERROR_UNSUPPORTED_PROTOCOL_VERSION,
 )
@@ -50,18 +52,32 @@ def extract_output_schema(tool: object) -> dict[str, Any] | None:
 
 
 class MCPResultText(str):
-    """The compatible text transport, retaining auxiliary SDK text alongside JSON.
+    """The compatible text transport, carrying what the server sent beside the words.
 
     MCP servers may return structuredContent AND human-readable caveats. The
     adapters copy those caveats into their model data before this transient
-    transport value crosses any serialisation boundary.
+    transport value crosses any serialisation boundary. The words are the string
+    every reader already reads; the content blocks the server sent (pictures
+    included) and the result's ``_meta`` ride beside them for the readers that
+    show them — a widget, a card — never for the model (owner request 2026-12-11).
     """
 
     text_content: str
+    blocks: tuple[dict[str, Any], ...]
+    meta: dict[str, Any]
 
-    def __new__(cls, value: str, *, text_content: str = "") -> MCPResultText:
+    def __new__(
+        cls,
+        value: str,
+        *,
+        text_content: str = "",
+        blocks: tuple[dict[str, Any], ...] = (),
+        meta: dict[str, Any] | None = None,
+    ) -> MCPResultText:
         instance = super().__new__(cls, value)
         instance.text_content = text_content
+        instance.blocks = blocks
+        instance.meta = meta or {}
         return instance
 
 
@@ -70,6 +86,42 @@ def result_text_data(raw_result: str) -> dict[str, str]:
     if isinstance(raw_result, MCPResultText) and raw_result.text_content:
         return {"mcp_text": raw_result.text_content}
     return {}
+
+
+def result_blocks(raw_result: str) -> tuple[dict[str, Any], ...]:
+    """The content blocks a result carried, in their wire form; none for plain text."""
+    return raw_result.blocks if isinstance(raw_result, MCPResultText) else ()
+
+
+def result_meta(raw_result: str) -> dict[str, Any]:
+    """The result's ``_meta`` as the server sent it; empty for plain text."""
+    return raw_result.meta if isinstance(raw_result, MCPResultText) else {}
+
+
+def _wire_blocks(result: object) -> tuple[dict[str, Any], ...]:
+    """Every content block of an SDK result in its wire form (``mimeType``, not ``mime_type``)."""
+    content = getattr(result, "content", None)
+    blocks: list[dict[str, Any]] = []
+    for block in content if isinstance(content, list) else []:
+        dump = getattr(block, "model_dump", None)
+        if not callable(dump):
+            continue
+        wire = dump(mode="json", by_alias=True, exclude_none=True)
+        if isinstance(wire, dict):
+            blocks.append(wire)
+    return tuple(blocks)
+
+
+def _result_meta(result: object) -> dict[str, Any]:
+    """The result's ``_meta``, only when it is the JSON object the protocol declares."""
+    meta = getattr(result, "meta", None)
+    if not isinstance(meta, dict):
+        return {}
+    try:
+        json.dumps(meta)
+    except TypeError, ValueError:
+        return {}
+    return meta
 
 
 def structured_result_text(result: object) -> str | None:
@@ -97,22 +149,48 @@ def structured_result_text(result: object) -> str | None:
 
 
 def decode_mcp_result(raw_result: str) -> object:
-    """Expose received JSON objects/lists as data; retain other text verbatim."""
+    """Expose received JSON objects/lists as data; retain other text verbatim.
+
+    The text is a plain ``str``: the transport (``MCPResultText``) never crosses a
+    serialisation boundary.
+    """
     try:
         decoded = json.loads(raw_result)
     except ValueError, TypeError:
-        return raw_result
-    return decoded if isinstance(decoded, dict | list) else raw_result
+        return str(raw_result)
+    return decoded if isinstance(decoded, dict | list) else str(raw_result)
 
 
 def mcp_result_text(result: object) -> str:
-    """The user pool's text result, preferring complete structured content."""
+    """A tool result as LIA reads it: its words, and what it sent beside them.
+
+    The one transport of both pools (admin and personal servers). The words prefer
+    complete structured content; a result that sent nothing but text and no ``_meta``
+    stays a plain string, exactly as before.
+
+    Args:
+        result: The SDK's ``CallToolResult``.
+
+    Returns:
+        The words, as an ``MCPResultText`` carrying the content blocks and the
+        ``_meta`` whenever the server sent anything beyond plain text.
+    """
+    blocks = _wire_blocks(result)
+    meta = _result_meta(result)
     structured_text = structured_result_text(result)
     if structured_text is not None:
-        return structured_text
-    return "\n".join(
+        return MCPResultText(
+            structured_text,
+            text_content=getattr(structured_text, "text_content", ""),
+            blocks=blocks,
+            meta=meta,
+        )
+    text = "\n".join(
         block.text for block in getattr(result, "content", []) if hasattr(block, "text")
     )
+    if meta or any(block.get("type") != "text" for block in blocks):
+        return MCPResultText(text, blocks=blocks, meta=meta)
+    return text
 
 
 class MCPAuthRequiredError(RuntimeError):
@@ -281,6 +359,47 @@ def is_app_only(visibility: list[str] | None) -> bool:
     return visibility is not None and set(visibility) == {"app"}
 
 
+def offered_to_model(tool: Mapping[str, Any], disabled: Collection[str]) -> bool:
+    """Whether a run may register this tool for a model: not iframe-only, not switched off.
+
+    Args:
+        tool: One declaration as LIA keeps it (``name``, ``app_visibility``…).
+        disabled: The names the person switched off on this server.
+
+    Returns:
+        ``True`` when the tool reaches the run's catalogue.
+    """
+    return not is_app_only(tool.get("app_visibility")) and tool.get("name") not in disabled
+
+
+def _fits_widget(part: object) -> bool:
+    """Whether a part of a result fits what a widget's payload may carry."""
+    try:
+        size = len(json.dumps(part, ensure_ascii=False).encode("utf-8"))
+    except TypeError, ValueError:
+        return False
+    return size <= MCP_APP_RESULT_CONTENT_MAX_BYTES
+
+
+def widget_result_parts(raw_result: str) -> tuple[list[dict[str, Any]] | None, dict[str, Any]]:
+    """What a widget receives of a result beyond its words (owner request 2026-12-11).
+
+    The MCP Apps protocol hands a widget the whole ``CallToolResult``: its content blocks
+    and its ``_meta`` (AllTrails' map reads its pins there). Each part travels when it fits
+    ``MCP_APP_RESULT_CONTENT_MAX_BYTES``; past it, the widget reads the words alone.
+
+    Args:
+        raw_result: What a pool answered.
+
+    Returns:
+        ``(content, meta)``: the wire blocks or None, and the ``_meta`` or an empty dict.
+    """
+    blocks = result_blocks(raw_result)
+    meta = result_meta(raw_result)
+    content = list(blocks) if blocks and _fits_widget(blocks) else None
+    return content, meta if _fits_widget(meta) else {}
+
+
 def build_mcp_app_output(
     *,
     raw_result: str,
@@ -321,6 +440,7 @@ def build_mcp_app_output(
     """
     unique_key = f"{server_source}_{server_key or server_id}_{tool_name}_{time.time_ns()}"
     rid = generate_registry_id(RegistryItemType.MCP_APP, unique_key)
+    content, meta = widget_result_parts(raw_result)
 
     registry_item = RegistryItem(
         id=rid,
@@ -330,7 +450,11 @@ def build_mcp_app_output(
             "tool_name": tool_name,
             "server_name": server_display_name,
             "html_content": html_content,
-            "tool_result": raw_result,
+            "tool_result": str(raw_result),
+            # The rest of the CallToolResult the widget was built for (owner request
+            # 2026-12-11), each part only when a page can hold it.
+            "tool_result_content": content,
+            "tool_result_meta": meta,
             "server_id": server_id,
             "server_key": server_key,
             "server_source": server_source,

@@ -254,3 +254,298 @@ is the 2026-11-29 rule: a window overlapping an effect cannot supply proof. The
 pipeline runs one plan clock per execution and is unchanged. Implementation:
 `react_execution._batch_source_epoch`; proof: `test_react_batch_source_epoch.py`
 (both orders, two effects, and the consequence through `read_proof_matches`).
+
+## Amendment 2026-12-06: the meaning of a chained field is the ontology's
+
+**Measured.** From 2026-12-02 to 06 a daily routine « today's weather at my current
+position, else at home » lost its only data step four mornings out of five. The
+planner chained `locations[0].formatted_address` into the weather location; the
+guard refused it as `unproven_source` because that output carried no hand-written
+producer role, while the planner's linking hints and its dependency section had
+offered that very field first. One build answered on one day and failed on the
+next: a draw of the model decided. The census behind it showed the same split
+everywhere a role was declared: producer roles were a second, partial copy of the
+ontology (a contact has no city property, it has a postal address that holds one),
+and three readers — hints, examples, guard — judged a link three different ways.
+
+**Decision.**
+
+1. **A card field's meaning is derived, never declared on the field.** The card
+   kind names its ontology entity in ONE table (`semantic/card_entities.py`,
+   asserted complete over every `RegistryItemType` at boot; `None` declares a
+   kind without an entity). The relation from that entity to the field is the
+   composition of declared ontology properties through nested classes, ending
+   exactly on the field's declared semantic type — Contact → `address`
+   (PostalAddress) → `addressLocality` (locality) or `formatted`
+   (physical_address); Place and CalendarEvent likewise. Shortest path first,
+   bounded by `ONTOLOGY_RELATION_MAX_DEPTH`, primitive ranges never walked
+   (`semantic/ontology_links.py`). ADR-233 holds: composition of declared
+   relations only, no subsumption, no reasoner.
+2. **Producer roles are gone; a consumer declares its role.** A role-bearing
+   parameter states the role and the types it accepts beside its own
+   (`SemanticFieldRole(role, accepted_types)`), published to the planner as is.
+3. **One rule, four readers.** `source_grounding.chained_output_admitted`: a
+   chained card field is admitted for a role-bearing parameter when the ontology
+   relates its card's entity to the field's type and the role accepts that type.
+   The linking hints, the dependency section's examples, the pre-execution check
+   and the runtime guard read it; the guard reaches it through the observations it
+   binds (`binding_satisfies_consumer` re-checks the relation of a binding). On a
+   concrete path (`chained_field_admitted`), a card field the manifest does not
+   declare has no type and relates to nothing: the guard observes declared fields
+   only, so a contact's `names[0].displayName` chained as a place is refused at
+   every door, while a path that reads no card field stays unselected.
+4. **Two refusals, two reasons.** `unrelated_source`: the field does not mean what
+   the parameter accepts. `unproven_source`: a related field whose reading is
+   stale, foreign or changed. The recoverable message tells the model which.
+5. **A meaning refusal is caught before execution** (ADR-346). The routing sends a
+   plan holding such a chain to the semantic validator
+   (`validation_reason=unadmitted_link`), which rejects it without a model call
+   (`WRONG_PARAMETERS`), naming each refused reference and the references from
+   the same step that pass; the planner re-plans (`orchestration/plan_link_check.py`).
+   A plan whose chains all pass keeps its route and pays no validation.
+6. **Only what can be consumed is observed.** A field is observed when some
+   offered role-bearing parameter accepts its type (`role_value_types`): the
+   turn's state does not grow with observations nobody could bind.
+7. **What still reaches the guard is said.** `semantic_link_refusals_total{door}`
+   counts meaning refusals at `pre_execution` and `runtime`, exported at zero
+   (ADR-119); `SemanticLinkRefusedAtExecution` fires on the runtime door.
+8. **Every card kind has an entity, every output an owner.** Every native card kind
+   names its class (`semantic/card_entity_types.py` declares the classes beyond
+   the core ones); the dynamic MCP kinds are declared without one, each with its
+   reason (`UNDECLARED_CARD_KINDS`). A structured copy outside a card belongs to its
+   nearest class-typed container (`collection_output(..., of=...)`, a container
+   typed with its class), else to the tool's `result_class`; a path with no owner
+   means nothing. An array of values a role takes declares its element (`path[]`,
+   a string): an array without an element shape never supplies a scalar.
+9. **The path no longer decides.** Every form the executor resolves is judged by
+   the same rule (`semantic/reference_sites.py` parses, `semantic/site_meaning.py`
+   judges): `$steps`, `$context` / `$contexts` / `context.`, a bare card key,
+   `items[N]` by the registry card it reads, list selectors (`[*]`, `[?(@.f=='v')]`),
+   step references joined by commas, references embedded in a text, and the
+   accesses a composed Jinja template renders (filters, concatenations, both
+   branches of a conditional, loop and `set` aliases). A FOR_EACH item travels as
+   its concrete reference (`$steps.<step>.<list>[i].<field>`, a private attribute
+   of the expanded step a plan cannot write), exact or embedded, so the guard reads
+   the item's card. At execution a chained value no card selection holds is judged
+   by its declared meaning; a reference standing for an array is judged by its
+   root parameter, its items under it.
+10. **An empty chained value is refused** (`empty_source`), unless its card is the
+    role's implicit subject: `SemanticFieldRole.empty_means` (`OWN_POSITION` for a
+    location) — a position read without coordinates is « the person's own
+    position », the routine's fallback to home.
+11. **A FOR_EACH parameter its item could feed is not left to one value.** When the
+    iterated item holds a field the parameter's role admits and the step reads
+    nothing of the item, or leaves the parameter to the role's implicit subject,
+    the pre-execution check names it with the item fields that pass
+    (`$item.where`). A value the plan wrote while reading the item
+    elsewhere (« in Lyon, at each meeting's hour ») stays the request's.
+12. **A plan resuming from an earlier pass of itself reads that pass's proofs.** A
+    plan whose lookups run first (« which one? », ADR-367; the FOR_EACH count)
+    files their reads in that pass's own clock, then resumes from their results:
+    `execution_evidence` travels with the results, persisted beside them across a
+    question, and `config_with_execution_evidence` hands it to the plan's next
+    clock.
+13. **The meaning is published to both producers** (ADR-184): the five
+    location-taking tools read ONE description (`LOCATION_DESCRIPTION`) in the
+    planner's manifest and in the tool schema the ReAct loop binds.
+14. **An event names its place once, through ONE door, on every calendar** (owner
+    directive, 2026-12-06 evening: a free entry naming a correct city must
+    resolve). The card carries `where`: its structured address when the calendar
+    declares one, else its label as written, lines joined, unless the label holds
+    a link (`event_location.event_place`, set where the date alias is set,
+    `tools/event_card_aliases.py`). Its type is `physical_address`, which the
+    ontology already defines as « a postal address or a location description »
+    (« Eiffel Tower » is one of its examples): the event's location, formatted
+    (`CalendarEvent` → `location.formatted`), so every consumer of a place — the
+    weather role, a route, a place search, an event to create — is offered it,
+    and no type or role was added. The label stays `Text`: shown, never chained as
+    a place. A calendar's structured address is no field of its own any more: it
+    is what `where` holds, and a chain to it is refused with `where` named. Measured
+    on the replay: three meetings of one calendar — two with a structured address
+    and a room for label, one with only a venue and its city — had no single field
+    naming every place; once `where` existed beside the address, the production
+    routing still chained the address in three plans of five and lost the lunch
+    whose calendar holds only a label, while the other family chained `where`
+    every time. A plan is written before it knows which calendar answers: a field
+    only some calendars fill is a chain that breaks on the others. What changes:
+    the guard no longer guarantees that an event's place is a postal address, only
+    that it is the event's own place as its calendar holds it; the consumer's
+    geocoder decides, and the answer names the place it found. Replayed on the
+    four place cases after the change (Pipeline, three families; 0.34 € for every
+    trial of the evening): the production routing reached the event's place in nine runs
+    of ten, the second family in four of four, the third in two of eight; three
+    free labels were refused before execution and re-planned onto `where`; every
+    miss is a plan that left the location to the person's position outside
+    FOR_EACH (the stated limit below), none a link refused at execution. Typing
+    `where` as a distinct designation type instead was tried and measured no
+    better (three runs of eight on the same cases): the type was not the cause.
+15. **One text names a place, for every entity that has one** (owner decision,
+    2026-12-06 evening: no regression, no misreading). `core/place_text.place_text`
+    writes the name a person gave the place, when its address does not already
+    hold it, then the address — « Musée des Confluences, 86 Quai Perrache, 69002
+    Lyon » — the address alone without a distinct name, the name alone without an
+    address, never a link (`names_no_place`, the one rule the Graph address reader
+    shares). An event's `where` is its label then its structured address; a place
+    card carries the same field (`place_text_output`, one declaration for every
+    card kind), so an event created at a place keeps the venue's name beside its
+    address instead of trading it for a bare street. Measured on the real geocoder
+    before choosing the form: a name before an address moved no result (0 m on four
+    addresses, 13 m for a museum, its own point). The Places formatter no longer
+    writes « Unknown » where Google gave no name: an invented fact (ADR-332).
+16. **Every parameter that takes a place declares the location role** (owner
+    decision, 2026-12-06 evening, after the census: 268 typed consumer parameters,
+    five judged). One role (`registry/consumer_roles`): a chained value is a place
+    of the entity read — its `where`, its address or its locality — or it is
+    refused before execution with the fields that pass; a locality stays a place,
+    since a route to a town and a search near it are requests the tools serve. It
+    now covers a route's destination and origin, a route matrix's origins and
+    destinations (each item, its role declared natively on the tool as on the
+    manifest), a place search's centre, an event's location to create or change and
+    a contact's address to change, beside the weather and environment tools. Where
+    the tool reads an empty value as the person's own position (a route's origin, a
+    search's centre), the role publishes it. ONE sentence tells every producer what
+    to chain (`CHAIN_A_PLACE`), read by the planner's manifest and, where a tool's
+    schema shares the description, by the ReAct loop. A role is written in its
+    published form (`semantic_role_dict`) wherever a schema carries it, so a role
+    read back confirms itself instead of conflicting with its other spelling.
+    Replayed on six place cases (Pipeline, three families) and two in ReAct (the
+    production routing), judged on the arguments the guard saw: every place reached
+    but one plan that left a weather location to the person's position (17 of 18,
+    2 of 2); a meeting's label refused before execution and re-planned onto
+    `where`; an event created « at the same place as » a meeting kept « Salle
+    Horizon » beside « 3 Place Bellecour » in all three families (0.11 €).
+17. **Every parameter that takes an e-mail address declares the e-mail role**
+    (owner decision, 2026-12-06 evening; the census's 22 address parameters, every
+    one in a tool that acts): a mail sent, forwarded or drafted (`to`, `cc`, `bcc`),
+    an invitation's attendees, a shared file's recipient, a contact's address. A
+    chained value is an address the ontology relates to the entity read — a
+    contact's, a mail's sender, a meeting's attendee, a file's owner — or it is
+    refused before execution with the same person's address named. A name the plan
+    writes itself stays the request's: the mail tools resolve a contact's name, and
+    the role only refuses a CHAINED name, which a lookup could resolve to someone
+    else. Becoming consumable, the type held its producers to the guards of decision
+    8: two arrays declared their element (a group's members, a person's overview),
+    a send-as alias found its class (`MailboxIdentity`) and an inbox analysis row
+    its mail (`EmailMessage`); four outputs left the list of those without meaning.
+    Replayed (Pipeline, three families, four cases; ReAct, two): a mail to a
+    contact and an attendee added to a meeting reached the right address in every
+    family, one plan refused before execution for an undeclared path and re-planned
+    onto the contact's address; a mail to a meeting's attendees still went to the
+    first attendee only (the planner's judgment, measured before any role); a
+    forward stopped upstream of any role, the Outlook search answering NOT_FOUND to
+    a Gmail-only `in:anywhere` (reported, mail search, ADR-287) (0.09 €).
+18. **An identifier, an instant, a name or a label keeps its structural admission**
+    (measured 2026-12-06, the owner's condition being no regression and no
+    misreading). Declared on the census's 102 identifiers (parameters and list
+    items), an identity
+    role (an event's id for an event) refused what the amendment of 2026-11-30
+    admits on purpose — a document chosen from a card no qualified producer read
+    (`test_situated_identifier_transport`), a nested SMS
+    (`test_nested_sms_execution`) — refused an earlier turn's SMS id before
+    execution while the guard admitted it (the three doors parted on 119 earlier
+    card pairs), and doubled the observations a ReAct turn checkpoints. An
+    identifier's exact type already names what it designates, and the hints match
+    it; a wrong kind is answered NOT_FOUND by its provider, a failure that is said
+    (ADR-303). The role was withdrawn. What it asked of producers stays, since it
+    gives meaning: five classes (`EmailFilter`, `DevopsSession`, `PlatformIncident`,
+    `Routine`, `KnowledgeDocument`) type the results and containers whose
+    identifiers no card holds, and eight outputs left the list of those without
+    meaning (84 to 76). An instant is a scalar under the same contract, and a role
+    could not tell a meeting's start from its end, both of which a request may
+    mean. A name, a phone number or a label goes to tools that resolve it
+    themselves — a contact's name, « a contact name or a raw phone number » for an
+    SMS or a call, a label by its name — so a role refusing a name would refuse the
+    request. The families judged are those where a value situates the act: a place,
+    a recipient's address.
+19. **A value a role judges is judged wherever a parameter takes it** (owner
+    request: no omission in a future enrichment). At boot,
+    `registry_integrity.role_coverage_errors`: once a role accepts a type, every
+    native parameter taking that type declares a role accepting it, the items of a
+    list by their list's role. The roles declared are the only list, so a future
+    family extends the obligation by itself. Proven on two failing cases, a mail
+    recipient and a route's stops without their role (`test_role_coverage_guard.py`).
+
+**Proof.** `test_link_agreement.py` holds the three doors equal on every
+role-bearing parameter × card field of the native catalogue (676 pairs over the
+four role contracts, 33 admitted once every card kind has its entity, an event and
+a place by their `where`), for the same reason, and on an undeclared field of every card kind the
+catalogue produces; every hint offered and every dependency example rendered,
+each producer offered alone beside the consumers, is admitted. Each door was
+mutated in turn (a static rule admitting or refusing everything, a lax
+pre-execution check, unfiltered hints, unfiltered examples, undeclared fields
+admitted): every mutant fails the suite. `test_ontology_grounded_links.py` proves the matrix through the real
+guard: a position's address and locality, a contact's postal address and city,
+an event's place and a place's address are admitted for the weather
+consumers; a contact's name, an event's free label, a place's name and a weather
+card's location are refused for their meaning; a related field read for another
+account is refused for its reading. Without the narrowing filter, the dependency
+section taught `weathers[0].location.name` to two narrowed catalogues.
+
+**Proof, paths.** `test_reference_site_agreement.py` runs every form above through
+the real resolver then the real Jinja evaluator over marked fixtures: the fields
+rendered are exactly the fields the parser reads. `test_link_agreement.py` holds
+the three doors equal on every structured copy (732 pairs, 35 admitted) and
+every card of an earlier turn as well; `test_chained_paths_at_runtime.py` and `test_plan_link_check.py` prove
+each path at execution and before it. Each net was mutated in turn (embedded
+references, templates, selectors, comma joins, embedded items, the root-parameter
+fallback, the prefix match, the evidence carry): every mutant fails the suites.
+
+**Guards against omission.** At boot (`registry_integrity`): every card kind
+declared, every card field related to its entity, every output of a type a role
+accepts given a meaning, a role-typed array given its element, every parameter of a
+type a role judges given that role (decision 19). In CI: the
+agreements above, and a shrink-only census of typed outputs without meaning,
+measured on the catalogue every gate open (`test_output_meaning_ratchet.py`).
+
+**Real replay, 2026-12-06.** The real chat route and routine engine ran on the
+proof account, every model call real, every provider answering from fixture bytes
+(Microsoft Graph, Google geocoding, weather, places and routes; no write reaches
+anyone): ten requests — the morning routine, « here », a brother's home, tomorrow's
+appointment, the route to it, each of tomorrow's meetings, a follow-up on an
+earlier contact card, a route then its arrival, a lunch whose event holds only a
+label, a mail to a meeting's attendees — in Pipeline and ReAct on three model
+families (the production routing and two others), 1680 model calls, 0.96 € in all.
+Five defects were found and fixed: a FOR_EACH item chained right was refused at
+execution, its lookup having run first under another clock (decision 12); bare
+addresses declared as an array without element were neither offered nor admitted
+(decision 8); a FOR_EACH left the location to the person's position for every
+meeting (decision 11); the ReAct schema and the planner's manifest described the
+location differently (decision 13); forms the executor resolves were not read
+(decision 9). On the final run (fifty cases; one family's ReAct calls are
+excluded, its provider answering HTTP 500 to every one, unrelated to links), no
+link was refused at execution; the pre-execution check refused three wrong chains,
+each naming the field that passes, and 36 cases chained the right field to the
+right place. The rest is the planner's or the model's own judgment: a lunch's free
+label left unresolved (4), a location approximated to the city or left to the
+person's position outside FOR_EACH (5, one family), a mail addressed to the first
+attendee only (2), a FOR_EACH dropped after its refusal (1), an invented
+reference syntax (1), a re-plan correct but reading a record the fixture lacks (1).
+
+**Limits, stated.**
+
+- **MCP consumers stay exempt**, as before: their schemas are discovered at run
+  time and carry no role.
+- **A route's stops are judged as a list, not one by one** (decision 16): the tool
+  takes them as `list | None`, whose items sit under a union branch a manifest item
+  cannot mirror without changing the schema inventory every tool shares. A `[*]`
+  reference standing for the list is judged; a stop the plan writes in the list is
+  the request's. A route matrix's lists are plain on both sides and judged item by
+  item.
+- **Only situating values are judged** (decision 18): of the census's 268 typed
+  consumer parameters, the places and the recipients' addresses carry a role (36);
+  identifiers, instants, names, phone numbers and labels keep their structural
+  admission, their exact types published to the planner and matched by the hints.
+- **An event's place is resolved by the consumer's geocoder, not proven an
+  address** (decision 14). A label naming a venue and its city resolves; a label
+  naming only a room, or an online meeting's product name, is geocoded like any
+  text: it resolves to nothing (an honest `location_not_found`) or, rarely, to an
+  unrelated place the answer names. Holding a partial geocode to a locality the
+  text names is not applied: it would also refuse a landmark a person types.
+- **Outside FOR_EACH, a location left to the person's position is the plan's
+  choice**: « the weather at my appointment » planned with an empty location is
+  not judged, since « the weather here, before my appointment » is a request too.
+  Measured after decision 14, it is the remaining miss: one family left the
+  location so in six single-event cases of six, the production routing in one
+  of eight.
+- **Proofs keep their clocks**: evidence carried across a question expires as its
+  observations do.

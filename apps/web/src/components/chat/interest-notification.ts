@@ -11,7 +11,8 @@ export interface InterestNotificationMetadata {
   type: 'proactive_interest';
   target_id: string;
   feedback_enabled: boolean;
-  source?: 'wikipedia' | 'perplexity' | 'llm_reflection';
+  /** Where the message's matter comes from; `llm_reflection` is a note written without any article. */
+  source?: 'brave' | 'perplexity' | 'searxng' | 'llm_reflection';
   article_url?: string;
   citations?: string[];
   sent_at?: string;

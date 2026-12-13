@@ -13,6 +13,7 @@
  * opened one must still work.
  */
 import { test, expect, type MockRoute } from '../fixtures';
+import { revealAnswerActions } from '../fixtures/chat';
 
 const ANSWERS = 12;
 
@@ -121,7 +122,12 @@ test.describe('share menu network cost', () => {
     await page.goto('/fr/dashboard/chat');
     await expect(page.getByText('Réponse 0')).toBeVisible({ timeout: 25_000 });
 
-    await page.getByRole('button', { name: 'Partager', exact: true }).first().click();
+    // One bubble's toolbar, shown once the bubble is selected (owner, 2026-12-12).
+    const bubble = await revealAnswerActions(page, 'Réponse 0');
+    await bubble
+      .locator('[data-bubble-toolbar]')
+      .getByRole('button', { name: 'Partager', exact: true })
+      .click();
 
     // The recipient appears — the lazy fetch must not cost the feature.
     await expect(page.getByRole('menuitem', { name: 'Gérard Dupont' })).toBeVisible({

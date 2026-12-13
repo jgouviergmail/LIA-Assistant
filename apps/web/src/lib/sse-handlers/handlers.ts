@@ -22,6 +22,7 @@ import {
 import { parseToneAnnotation } from '@/components/eyes/tone';
 import { usePsycheStore } from '@/stores/psycheStore';
 import { parseActivity } from '@/components/eyes/activity';
+import { CHAT_STREAM } from '@/lib/answer-origins';
 import { useEyesSignalsStore } from '@/stores/eyesSignalsStore';
 import type { PsycheStateSummary } from '@/types/psyche';
 import {
@@ -544,7 +545,7 @@ function recordEyesStepSignal(metadata: ProgressMessageMetadata | undefined): vo
 function recordCompanionActivity(chunk: ChatStreamChunk, context: SSEHandlerContext): boolean {
   const metadata = chunk.metadata;
   if (!metadata || !('step_type' in metadata) || metadata.step_type !== 'activity') return false;
-  const activity = parseActivity('activity' in metadata ? metadata.activity : null);
+  const activity = parseActivity('activity' in metadata ? metadata.activity : null, CHAT_STREAM);
   if (activity)
     useEyesSignalsStore
       .getState()

@@ -10,6 +10,10 @@ The native agent's model middleware gives the last call NO tool and flattens the
 history into one message. A reply that still proposes a call is refused before
 the graph can dispatch it: a promise to do more work is not the loop's answer.
 
+The loop also closes BEFORE its history outgrows its model's context window: a long
+task (a browser one reads page after page) answers with what it found, where the next
+call would have been refused by the provider and the run would have ended with nothing.
+
 What the loop read stays third-party data: each result is wrapped as external
 content, because a tool output moved into a USER message would otherwise read
 with the authority of the one who asked.
@@ -22,6 +26,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any
 
+import structlog
 from langchain.agents.middleware import (
     AgentMiddleware,
     AgentState,
@@ -36,15 +41,21 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.managed.is_last_step import RemainingStepsManager
 
+from src.core.config import settings
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.models import count_messages_tokens_cached
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.tools.react_runner_budget import CLOSING_BELOW_REMAINING_STEPS
 from src.domains.agents.utils.content_wrapper import wrap_external_content
+from src.domains.agents.utils.token_utils import count_tokens
 from src.infrastructure.llm.message_text import coerce_content_to_text
 from src.infrastructure.llm.tool_call_blocks import has_tool_call_block
+
+logger = structlog.get_logger(__name__)
 
 #: How a tool result is labelled inside its external-content envelope.
 _RESULT_SOURCE_TYPE = "sub_agent_tool_result"
@@ -176,12 +187,25 @@ def _without_unbound_calls(response: ModelResponse[Any]) -> ModelResponse[Any]:
 
 
 class ClosingMiddleware(AgentMiddleware[ClosingState, LiaRuntimeContext]):
-    """Wrap the model node, adding no graph step and retaining the published arithmetic."""
+    """Wrap the model node, adding no graph step and retaining the published arithmetic.
+
+    One instance per run: it keeps the run's own history size between two calls.
+    """
 
     state_schema = ClosingState
 
-    def __init__(self, trace: ClosingTrace) -> None:
+    def __init__(self, trace: ClosingTrace, window_tokens: int) -> None:
+        """Close on the step budget, and before the history outgrows the model's window.
+
+        Args:
+            trace: The run's own trace.
+            window_tokens: The context window of the loop's slot (ADR-278).
+        """
         self.trace = trace
+        self._room = int(window_tokens * settings.react_runner_context_closing_fraction)
+        self._overhead_tokens: int | None = None
+        self._history_tokens = 0
+        self._largest_round = 0
 
     async def awrap_model_call(
         self,
@@ -191,10 +215,46 @@ class ClosingMiddleware(AgentMiddleware[ClosingState, LiaRuntimeContext]):
         if not request.tools:
             return _without_unbound_calls(await handler(request))
         remaining = request.state.get("remaining_steps")
-        if not isinstance(remaining, int) or remaining >= CLOSING_BELOW_REMAINING_STEPS:
+        steps_left = not isinstance(remaining, int) or remaining >= CLOSING_BELOW_REMAINING_STEPS
+        room_left = self._room_for_one_more_round(request)
+        if steps_left and room_left:
             return await handler(request)
+        if not room_left:
+            logger.info(
+                "react_runner_closing_on_context",
+                overhead_tokens=self._overhead_tokens,
+                history_tokens=self._history_tokens,
+                largest_round_tokens=self._largest_round,
+                room_tokens=self._room,
+            )
         self.trace.closed = True
         closing = request.override(
             messages=[closing_message(request.messages)], tools=[], tool_choice=None
         )
         return _without_unbound_calls(await handler(closing))
+
+    def _room_for_one_more_round(self, request: ModelRequest[LiaRuntimeContext]) -> bool:
+        """Whether one more round still fits: the prompt, then a round as large as any so far.
+
+        A round (the model's calls and their results) may add a whole page view or a long
+        result; closing BEFORE it keeps the closing call itself within the window. Each
+        message is encoded once (the reducer's per-message cache), the system prompt and
+        the tool schemas once per run.
+        """
+        if self._overhead_tokens is None:
+            self._overhead_tokens = _prompt_overhead_tokens(request)
+        tokens = count_messages_tokens_cached(list(request.messages))
+        self._largest_round = max(self._largest_round, tokens - self._history_tokens)
+        self._history_tokens = tokens
+        return self._overhead_tokens + tokens + self._largest_round <= self._room
+
+
+def _prompt_overhead_tokens(request: ModelRequest[LiaRuntimeContext]) -> int:
+    """What every call of a run sends besides its history: the system prompt, the tool schemas."""
+    system = request.system_message
+    schemas = json.dumps(
+        [convert_to_openai_tool(tool) for tool in request.tools], ensure_ascii=False
+    )
+    return count_tokens(
+        (coerce_content_to_text(system.content) if system is not None else "") + schemas
+    )

@@ -56,7 +56,7 @@ const smsShell: MockRoute[] = [
   {
     url: '**/api/v1/sms/settings',
     json: {
-      preferences: { ingestion_enabled: true, assistant_enabled: false, push_enabled: true },
+      preferences: { ingestion_enabled: true, assistant_enabled: false },
       usage: {
         message_count: 0,
         receipt_count: 0,

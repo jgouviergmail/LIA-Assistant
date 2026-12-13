@@ -1,0 +1,152 @@
+/*
+ * The integrations constellation (landing, owner request 2026-12-13): LIA's mark at the centre,
+ * three still rings around it — the native connectors, the MCP standard, Composio's catalogue —
+ * each carrying the marks of the services it reaches. What moves is light, never a mark: a trail
+ * runs round each ring and every chip breathes, so the picture reads as connections at work
+ * without repeating the hero's orbiting planets.
+ *
+ * Transform and opacity only (the cosmos rule). The scope's global switches hold it still: the
+ * reduced-motion block of `.cosmos` and the visitor's pause control (`data-motion="paused"`).
+ * No `translate`/`rotate`/`scale` longhand beside a `transform` in one rule (Lightning CSS drops
+ * them from the production build, `transform-longhands.guard.test.ts`).
+ */
+
+.stage {
+  position: relative;
+  width: 100%;
+  max-width: 36rem;
+  margin-inline: auto;
+  aspect-ratio: 1;
+  container-type: inline-size;
+}
+
+.halo {
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--cosmos-glow-violet), transparent 75%);
+  animation: halo 7s ease-in-out infinite;
+}
+
+@keyframes halo {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.7;
+  }
+}
+
+.ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--d) * 1%);
+  height: calc(var(--d) * 1%);
+  border: 1px solid var(--cosmos-line);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* A trail of light running round the ring: a conic arc masked to the ring's line. */
+.trail {
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from -90deg,
+    transparent 0 64%,
+    var(--trail, var(--cosmos-glow-cyan)) 97%,
+    transparent 100%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 1px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 1px));
+  animation: spin var(--t) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 18%;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--cosmos-line);
+  background: var(--cosmos-glass);
+  box-shadow:
+    0 0 48px -10px var(--cosmos-glow-blue),
+    0 0 28px -12px var(--cosmos-glow-cyan);
+  transform: translate(-50%, -50%);
+}
+
+.core img {
+  width: 62%;
+  height: 62%;
+}
+
+/* A service's mark, on a white chip whatever the theme (a mark is drawn for a light ground). */
+.chip {
+  position: absolute;
+  display: grid;
+  width: clamp(1.75rem, calc(var(--s) * 1cqi), 2.9rem);
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(15, 19, 38, 0.12);
+  background: #fff;
+  box-shadow: 0 6px 18px -8px rgba(6, 7, 15, 0.55);
+  transform: translate(-50%, -50%);
+  animation: breathe 6s ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+.chip img {
+  width: 66%;
+  height: 66%;
+  object-fit: contain;
+}
+
+@keyframes breathe {
+  50% {
+    transform: translate(-50%, -50%) scale(1.07);
+  }
+}
+
+/* The legend under the stage: each ring's name beside a dot of its trail's colour. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1rem;
+  font-size: calc(0.75rem * var(--lia-text-scale, 1));
+  font-weight: 600;
+  color: var(--cosmos-mut);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: 0 0 10px var(--dot);
+}
+
+@container (max-width: 26rem) {
+  .chip {
+    border-radius: 0.45rem;
+  }
+}

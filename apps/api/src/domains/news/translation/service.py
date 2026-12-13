@@ -35,6 +35,7 @@ from src.domains.news.translation.language import LanguagePartition, partition_l
 from src.domains.news.translation.models import NewsTranslation
 from src.domains.news.translation.planning import plan_translation
 from src.domains.news.translation.publication import publish_translation
+from src.domains.news.translation.retry_policy import offered_again
 from src.domains.news.translation.schemas import (
     NewsContentRef,
     NewsLocaleView,
@@ -86,13 +87,51 @@ async def read_translation(
 
 @dataclass(frozen=True, slots=True)
 class _Preparation:
-    """Detached authority and immutable inputs, held across planning without a session."""
+    """Detached authority and immutable inputs, held across planning without a session.
+
+    ``fresh`` is a new act on the same projection: the person's explicit retry, or the
+    automatic pass offering a refused one again once due (`retry_policy`).
+    """
 
     request: NewsJobRequest
     publication: TranslationPublication
     previous: NewsCallPlan | None
     existing_job: UUID | None
     replay: NewsJobReceipt | None
+    fresh: bool
+
+
+async def _is_fresh(
+    db: AsyncSession,
+    existing: NewsTranslation | None,
+    work_class: NewsWorkClass,
+    retry_refused: bool,
+) -> bool:
+    """A new act on the projection: the person's retry, or automatic work meeting a due refusal."""
+    if retry_refused:
+        return True
+    if work_class == NewsWorkClass.INTERACTIVE or existing is None:
+        return False
+    return await _offered_again(db, existing.id)
+
+
+async def _offered_again(db: AsyncSession, identity: UUID) -> bool:
+    """Whether the automatic pass may offer this refused projection now."""
+    return bool(
+        await db.scalar(
+            select(
+                exists().where(
+                    NewsTranslation.id == identity,
+                    offered_again(
+                        NewsTranslation.state,
+                        NewsTranslation.retry_at,
+                        NewsTranslation.rules_version,
+                        now=datetime.now(UTC),
+                    ),
+                )
+            )
+        )
+    )
 
 
 async def _require_retryable(db: AsyncSession, job: NewsJob | None, replaces: UUID | None) -> None:
@@ -180,23 +219,28 @@ async def _prepare(
     retry_refused: bool,
     replaces: UUID | None,
 ) -> _Preparation:
-    """Authorize before a command replay, and capture the winning plan before doing any work."""
+    """Authorize before a command replay, and capture the winning plan before doing any work.
+
+    Automatic work meeting a refusal now due (`retry_policy`) makes the fresh act a person's
+    retry would: it never joins the refused job again.
+    """
     async with get_db_context() as db:
         source = await read_source(db, context, ref)
         existing = await find_translation(db, context, ref, part)
         jobs = NewsJobsRepository(db)
         job = await jobs.owned(context.owner, existing.job_id) if existing is not None else None
-        request = _request(context, ref, part, command_id, work_class, job, retry_refused, replaces)
+        fresh = await _is_fresh(db, existing, work_class, retry_refused)
+        request = _request(context, ref, part, command_id, work_class, job, fresh, replaces)
         replay = await jobs.existing_command(context.owner, request)
         if replay is None and not await work_allowed(
             db, context.owner, request.operation, work_class
         ):
             refuse(NewsError.DISABLED, 409)
-        if (retry_refused or replaces is not None) and replay is None:
+        if (fresh or replaces is not None) and replay is None:
             await _require_retryable(db, job, replaces)
         previous = (
             await jobs.read_plan(context.owner, job.id)
-            if job is not None and not retry_refused and replaces is None
+            if job is not None and not fresh and replaces is None
             else None
         )
         if part == TranslationPart.BODY:
@@ -214,6 +258,7 @@ async def _prepare(
             previous,
             job.id if job is not None else None,
             await jobs.receipt(replay) if replay is not None else None,
+            fresh,
         )
 
 
@@ -255,9 +300,9 @@ async def _build_plan(publication: TranslationPublication) -> NewsCallPlan:
 
 
 async def _bind_plan(
-    context: NewsReadContext, prepared: _Preparation, plan: NewsCallPlan, *, retry_refused: bool
+    context: NewsReadContext, prepared: _Preparation, plan: NewsCallPlan
 ) -> NewsJobReceipt:
-    """Revalidate and bind atomically; two explicit retries cannot both replace one result."""
+    """Revalidate and bind atomically; two retries cannot both replace one result."""
     ref, part = prepared.publication.ref, prepared.publication.part
     async with get_db_context() as db:
         await lock_news_spend(db, context.owner)
@@ -267,7 +312,7 @@ async def _bind_plan(
         if replay is not None:
             return await jobs.receipt(replay)
         existing = await find_translation(db, context, ref, part)
-        fresh = retry_refused or prepared.request.replaces_job_id is not None
+        fresh = prepared.fresh or prepared.request.replaces_job_id is not None
         if fresh and existing is not None:
             if existing.job_id != prepared.existing_job:
                 refuse(NewsError.CONFLICT, 409)
@@ -297,6 +342,7 @@ async def _bind_plan(
             )
         elif fresh:
             existing.job_id, existing.state = receipt.job_id, TranslationState.WAITING
+            existing.retry_at = None
         arm_news_changed(db, context.owner)
         return receipt
 
@@ -329,7 +375,7 @@ async def ensure_translation(
     if prepared.replay is not None:
         return prepared.replay
     plan = prepared.previous or await _build_plan(prepared.publication)
-    receipt = await _bind_plan(context, prepared, plan, retry_refused=retry_refused)
+    receipt = await _bind_plan(context, prepared, plan)
     if not plan.units:
         # Already committed: cancellation here is recovered by the native publication sweep.
         await publish_translation(context.owner, receipt.job_id)
@@ -370,7 +416,7 @@ async def ensure_original(
         if partition.translate:
             return None
         plan = NewsCallPlan(config=None, units=(), publication=publication)
-    receipt = await _bind_plan(context, prepared, plan, retry_refused=False)
+    receipt = await _bind_plan(context, prepared, plan)
     if not plan.units:
         await publish_translation(context.owner, receipt.job_id)
     return receipt

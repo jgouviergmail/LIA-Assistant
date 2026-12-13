@@ -43,6 +43,7 @@ function entry(id: string): EffectEntry {
     source: 'user',
     execution_mode: 'pipeline',
     approval_kind: null,
+    approval_words: null,
     error_code: null,
     claimed_at: '2026-09-04T10:00:00.000Z',
     closed_at: null,

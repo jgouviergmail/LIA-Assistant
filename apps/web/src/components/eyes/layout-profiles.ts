@@ -6,6 +6,7 @@ import type { EyeStyleId } from './eye-styles';
 import { MONITOR_SCREEN } from './monitor-geometry';
 import { volumeProfile, VOLUME_SOURCE_EM } from './volume/volume-geometry';
 import { scarfFrame, type ScarfFit } from './volume/scarf-fit';
+import type { CrownFit } from './volume/crown-fit';
 import { WEATHER_COLD_MAX } from './rig/ambient';
 
 export type AvatarLayoutFamily = CompanionCharacter | 'monitor';
@@ -15,19 +16,14 @@ interface LayoutLandmarks {
   readonly faceY: number;
   readonly accessoryScale: number;
 }
-/** Where the frost laurel is worn: the centre of its square, a share of the frame
- * like the landmarks, and its scale (1: the artwork's 1.6em square). */
-interface LaurelFit {
-  readonly y: number;
-  readonly scale: number;
-}
 export interface AvatarLayoutProfile extends LayoutLandmarks {
   readonly family: AvatarLayoutFamily;
   readonly variant: SpiritVariant;
   readonly neckY: number;
   readonly scarfWidthEm: number;
   readonly scarf: ScarfFit;
-  readonly laurel: LaurelFit;
+  /** The frost crown's ring around the head (`volume-geometry.ts`, `CROWNS`). */
+  readonly crown: CrownFit;
   /** Where a drop falling down the middle meets the head, a share of the frame. */
   readonly headTopY: number;
   /** Where a caught flake settles: the centre of the root of the nose. */
@@ -36,10 +32,6 @@ export interface AvatarLayoutProfile extends LayoutLandmarks {
 
 function landmarks(crownY: number, faceY: number, accessoryScale: number): LayoutLandmarks {
   return { crownY, faceY, accessoryScale };
-}
-
-function laurel(y: number, scale: number): LaurelFit {
-  return { y, scale };
 }
 
 /** Crown measurements use the delivered opaque silhouette, not diffuse shadows.
@@ -84,34 +76,12 @@ const LANDMARKS = {
   },
 } as const satisfies Record<AvatarLayoutFamily, Record<SpiritVariant, LayoutLandmarks>>;
 
-/** The frost laurel is WORN on top of the head: each band rests on the painted
- * edge (its foot neither in the air nor deeper in the head than the band is
- * thick), the whole crown ends above the face, and the middle stays free for a
- * tuft, a leaf or a bow. Chosen on the paint of every head with its face (the
- * eyes and brows are the rig's, not the artwork's): as large as the bare artwork
- * suggests where the head leaves room, seated inside the range these rules accept
- * and at least 0.04 em from either end of it, so every engine paints it inside.
- * The crown landmark cannot seat it: a silhouette's top is its ribbon or its tuft
- * (ADR-294, follow-up of 2026-11-13). */
-const LAURELS = {
-  spirit: { male: laurel(0.23, 1.2), female: laurel(0.08, 0.8) },
-  moss: { male: laurel(0.195, 1.15), female: laurel(0.26, 0.9) },
-  lumen: { male: laurel(0.225, 1.15), female: laurel(0.09, 0.9) },
-  nimbo: { male: laurel(0.205, 1.15), female: laurel(0.205, 1.1) },
-  orbit: { male: laurel(0.14, 1.15), female: laurel(0.185, 1.15) },
-  bip: { male: laurel(0.09, 1.15), female: laurel(0.14, 1.1) },
-  boulon: { male: laurel(0.11, 1), female: laurel(0.195, 0.95) },
-  oscar: { male: laurel(0.03, 0.8), female: laurel(-0.03, 0.75) },
-  monitor: { male: laurel(0.05, 0.95), female: laurel(0.05, 0.95) },
-} as const satisfies Record<AvatarLayoutFamily, Record<SpiritVariant, LaurelFit>>;
-
 /** Where a drop falling down the middle of the frame meets each head: the first
  * painted row anywhere across the drop's own width (0.13 em), measured on the
  * paint of every head (xl, a static pose, ADR-294 follow-up of 2026-11-13). What
  * it meets first is what it lands on — the edge of a ribbon when one reaches the
- * middle, as on Spirit's. Neither landmark above can say it: the crown is a
- * silhouette's top, often off the middle, and the laurel seat is where two bands
- * rest on its sides. The first drop of a rain lands here. */
+ * middle, as on Spirit's. The crown landmark above cannot say it: it is a
+ * silhouette's top, often off the middle. The first drop of a rain lands here. */
 const HEAD_TOPS = {
   spirit: { male: 0.143, female: 0.001 },
   moss: { male: 0.082, female: -0.017 },
@@ -168,7 +138,7 @@ export function avatarLayoutProfile(
   variant: SpiritVariant
 ): AvatarLayoutProfile {
   const family = style === 'monitor' ? style : STYLE_FAMILY[style];
-  const collar = volumeProfile(family, variant).collar;
+  const { collar, crown } = volumeProfile(family, variant);
   return {
     family,
     variant,
@@ -176,7 +146,7 @@ export function avatarLayoutProfile(
     neckY: collar.centerY / VOLUME_SOURCE_EM + 0.5,
     scarfWidthEm: scarfFrame(collar).width,
     scarf: collar,
-    laurel: LAURELS[family][variant],
+    crown,
     headTopY: HEAD_TOPS[family][variant],
     flakeY: FLAKE_YS[family][variant],
   };
@@ -206,8 +176,6 @@ export function avatarLayoutStyle(profile: AvatarLayoutProfile): AvatarLayoutSty
     '--avatar-neck-y': `${Number((profile.neckY * 100).toFixed(3))}%`,
     ...scarfLayoutStyle(profile.scarf),
     '--avatar-accessory-scale': String(profile.accessoryScale),
-    '--avatar-laurel-y': `${Number((profile.laurel.y * 100).toFixed(3))}%`,
-    '--avatar-laurel-scale': String(profile.laurel.scale),
     '--avatar-head-top-y': `${Number((profile.headTopY * 100).toFixed(3))}%`,
     '--avatar-flake-y': `${Number((profile.flakeY * 100).toFixed(3))}%`,
     '--avatar-face-half-width':

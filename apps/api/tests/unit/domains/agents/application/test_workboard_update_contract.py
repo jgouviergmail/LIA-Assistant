@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -135,7 +136,7 @@ def test_update_preview_and_edit_prompt_boundaries(language):
     )
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
     assert "<script>" not in html and "&lt;script&gt;" in html
-    assert labels["application_workboard_update_note"] in str(lines)
+    assert APPLICATION_CARD_WORDS[language]["card.label.title"] in str(lines)
     assert "state_digest" not in str(lines) and "result_digest" not in str(lines)
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Change the title")
     assert json.loads(prompt[1]["content"])["intent"] == request_data.model_dump(

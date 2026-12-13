@@ -20,6 +20,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import Command
 
+from src.core.config import get_settings
 from src.core.context import request_tool_manifests_ctx
 from src.domains.agents.analysis.requested_outcomes import GoalRequirement
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
@@ -27,9 +28,15 @@ from src.domains.agents.data_registry.models import RegistryItem
 from src.domains.agents.effects.treatments import treatment_collector
 from src.domains.agents.google_contacts.catalogue_manifests import get_contacts_catalogue_manifest
 from src.domains.agents.models import MessagesState, create_initial_state
-from src.domains.agents.nodes import react_nodes, react_read_reuse
+from src.domains.agents.nodes import react_nodes, react_observed_gaps, react_read_reuse
+from src.domains.agents.nodes.react_call_execution import RECOVERY_READ_ONLY_RULE
 from src.domains.agents.nodes.react_execution import pending_calls
-from src.domains.agents.nodes.react_observed_gaps import observed_gaps, requested_coverage
+from src.domains.agents.nodes.react_observed_gaps import (
+    FAILED_READ_LEAVES_A_CHANCE,
+    assert_failed_read_verdicts_completeness,
+    observed_gaps,
+    requested_coverage,
+)
 from src.domains.agents.nodes.react_recovery import recovery_report, should_recover
 from src.domains.agents.python_sandbox.catalogue_manifests import run_python_catalogue_manifest
 from src.domains.agents.registry.catalogue import ToolManifest
@@ -38,12 +45,17 @@ from src.domains.agents.services.outcome_evidence import (
     OutcomeStatus,
     coverage_has_gap,
 )
+from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.tool_registry import get_tool, register_external_tool
+from src.domains.agents.utils import rate_regulation
+from src.domains.agents.utils.rate_limiting import _refusal
+from src.domains.agents.weather.catalogue_manifests import get_current_weather_catalogue_manifest
 from src.domains.conversations.checkpointer import _CHECKPOINT_ALLOWED_MODULES
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.skills.executor import ScriptResult, SkillScriptExecutor
+from src.infrastructure.startup.errors import StartupCompletenessError
 from tests.helpers.runtime_context import make_runtime_context
 from tests.unit.domains.agents.nodes.react_execution_harness import execution_graph, state_result
 
@@ -185,7 +197,8 @@ async def test_reads_are_checkpointed_before_approval_and_not_replayed_by_anothe
     read = _register(reads.read)
     reads.tool_name = read.name
     write = _register(writes.read, safe=False, ttl=None, mutation=True)
-    contracts.extend([read, write])
+    # A situated consumer is offered: an address nobody could take is never observed.
+    contracts.extend([read, write, get_current_weather_catalogue_manifest])
     state = _state(_call(read, "r1", "Ada"), _call(read, "r2", "Grace"), _call(write, "w1", "Done"))
     state["react_hitl_map"][write.name] = True
     saver = InMemorySaver(
@@ -404,6 +417,249 @@ def test_an_empty_read_does_not_invent_a_missing_objective() -> None:
     assert not observed_gaps(state)
 
 
+# ADR-336 amendment 2026-12-12: a failed read forces a recovery pass only when the turn can
+# still do something about it. Measured in production over 7 days: 27 passes for 78 turns, none
+# resolved; 9 of the 18 passes the code forced followed a refusal of LIA's own limiter, whose
+# window outlasts the pass (0 of 23 refused reads recovered).
+_NO_CHANCE = (
+    ToolErrorCode.RATE_LIMIT_EXCEEDED,
+    ToolErrorCode.UNAUTHORIZED,
+    ToolErrorCode.FORBIDDEN,
+    ToolErrorCode.NOT_FOUND,
+    ToolErrorCode.CONNECTOR_NOT_ACTIVATED,
+    ToolErrorCode.CAPABILITY_DISABLED,
+    ToolErrorCode.CONFIGURATION_ERROR,
+    ToolErrorCode.NOT_IMPLEMENTED,
+    ToolErrorCode.EMPTY_RESULT,
+    ToolErrorCode.TEMPLATE_EMPTY_RESULT,
+    ToolErrorCode.DISAMBIGUATION_REQUIRED,
+)
+
+
+def _read(
+    tool: str, signature: str, outcome: str, code: object = None, *, message: str = "m1"
+) -> dict[str, object]:
+    observation: dict[str, object] = {
+        "tool_name": tool,
+        "signature": signature,
+        "outcome": outcome,
+        "message_id": message,
+    }
+    if outcome == "failed":
+        observation["error_code"] = code
+    return observation
+
+
+def _final_answer_state(*observations: dict[str, object], answer: str = "Done.") -> MessagesState:
+    state = _state()
+    state["messages"] = [
+        ToolMessage("result", tool_call_id="c1", id="t1"),
+        AIMessage(answer, id="final"),
+    ]
+    state["react_read_observations"] = {str(item["signature"]): item for item in observations}
+    return state
+
+
+@pytest.mark.parametrize("code", _NO_CHANCE, ids=lambda code: code.value)
+def test_a_failure_the_turn_cannot_change_forces_no_pass(code: ToolErrorCode) -> None:
+    state = _final_answer_state(_read("fetch_web_page_tool", "s", "failed", code.value))
+    assert observed_gaps(state) == ()
+    assert not should_recover(state)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [ToolErrorCode.INVALID_INPUT.value, ToolErrorCode.TIMEOUT.value, None, "mcp_server_error"],
+)
+def test_a_failure_the_turn_may_still_overcome_keeps_its_pass(code: object) -> None:
+    state = _final_answer_state(_read("fetch_web_page_tool", "s", "failed", code))
+    assert observed_gaps(state)
+    assert should_recover(state)
+
+
+def test_a_checkpoint_written_before_the_code_was_kept_still_counts_its_failure() -> None:
+    old = {"tool_name": "get_emails_tool", "signature": "s", "outcome": "failed"}
+    assert should_recover(_final_answer_state(old))
+
+
+def test_the_model_may_still_declare_what_a_refused_read_left_unknown() -> None:
+    """The adversarial pair: no pass is FORCED, the model's own declaration still buys one."""
+    refused = _read("fetch_web_page_tool", "s", "failed", ToolErrorCode.RATE_LIMIT_EXCEEDED.value)
+    declared = "Partial answer.\n<unresolved>\n- The page itself: refused\n</unresolved>"
+    assert should_recover(_final_answer_state(refused, answer=declared))
+
+
+def test_a_failure_a_later_read_of_the_same_tool_answered_is_no_gap() -> None:
+    """The call corrected (ADR-310's first rung) answers the failure it corrected.
+
+    It used to stand for the whole turn: a pass followed a correction the loop had
+    already made, and a pass that corrected it was reported ``still_unresolved``.
+    """
+    state = _final_answer_state(
+        _read("search_contacts_tool", "a", "failed", ToolErrorCode.INVALID_INPUT.value),
+        _read("search_contacts_tool", "b", "empty", message="m2"),
+    )
+    assert observed_gaps(state) == ()
+    assert not should_recover(state)
+    state["react_recovery_passes"] = [{"anchor_id": "t1", "draft": "Earlier.", "unresolved": ["x"]}]
+    report = recovery_report(state, state["messages"][-1], cut=False)
+    assert report["recovery"]["outcome"] == "resolved"
+
+
+@pytest.mark.parametrize(
+    "observations",
+    [
+        # The tool's success came BEFORE its failure: nothing answered the failure.
+        (
+            _read("search_contacts_tool", "a", "obtained"),
+            _read("search_contacts_tool", "b", "failed", ToolErrorCode.TIMEOUT.value),
+        ),
+        # Another tool's success answers nothing of this one.
+        (
+            _read("search_contacts_tool", "a", "failed", ToolErrorCode.TIMEOUT.value),
+            _read("get_events_tool", "b", "obtained", message="m2"),
+        ),
+        # A sibling of the same message was asked beside the failure, never after it:
+        # several pages fetched at once, one of them refused, corrected nothing.
+        (
+            _read("fetch_web_page_tool", "a", "failed", ToolErrorCode.TIMEOUT.value),
+            _read("fetch_web_page_tool", "b", "obtained"),
+        ),
+        # An observation kept before the message was recorded answers nothing either.
+        (
+            _read("search_contacts_tool", "a", "failed", ToolErrorCode.TIMEOUT.value),
+            {"tool_name": "search_contacts_tool", "signature": "b", "outcome": "obtained"},
+        ),
+    ],
+    ids=["success-before-failure", "another-tool", "same-message", "unrecorded-message"],
+)
+def test_a_failure_nothing_answered_since_stands(
+    observations: tuple[dict[str, object], ...],
+) -> None:
+    assert should_recover(_final_answer_state(*observations))
+
+
+def test_every_error_code_has_a_verdict() -> None:
+    assert set(FAILED_READ_LEAVES_A_CHANCE) == set(ToolErrorCode)
+    assert {code for code, chance in FAILED_READ_LEAVES_A_CHANCE.items() if not chance} == set(
+        _NO_CHANCE
+    )
+    assert_failed_read_verdicts_completeness()
+
+
+def test_the_boot_refuses_a_code_without_a_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.infrastructure.startup import registries
+
+    partial = {
+        code: chance
+        for code, chance in FAILED_READ_LEAVES_A_CHANCE.items()
+        if code is not ToolErrorCode.TIMEOUT
+    }
+    monkeypatch.setattr(react_observed_gaps, "FAILED_READ_LEAVES_A_CHANCE", partial)
+    with pytest.raises(AssertionError, match="TIMEOUT"):
+        assert_failed_read_verdicts_completeness()
+    with pytest.raises(StartupCompletenessError, match="TIMEOUT"):
+        registries.run_failfast_validations()
+
+
+def _window_refusal() -> UnifiedToolOutput:
+    return _refusal(
+        tool_name="fetch_web_page_tool",
+        max_calls=10,
+        window_seconds=60,
+        retry_after_seconds=42,
+        scope="user",
+    )
+
+
+async def test_the_limiter_s_refusal_is_recorded_with_its_code_and_forces_no_pass(
+    contracts: list[ToolManifest], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waits: list[float] = []
+
+    async def no_wait(delay: float) -> None:
+        waits.append(delay)
+
+    monkeypatch.setattr(rate_regulation, "sleep", no_wait)
+
+    async def refused(query: str = "Ada") -> UnifiedToolOutput:
+        return _window_refusal()
+
+    read = _register(refused)
+    contracts.append(read)
+    result = state_result(
+        await execution_graph().ainvoke(_state(_call(read, "c1")), context=_context())
+    )
+    [observation] = result["react_read_observations"].values()
+    assert observation["outcome"] == "failed"
+    assert observation["error_code"] == ToolErrorCode.RATE_LIMIT_EXCEEDED.value
+    assert observed_gaps(result) == ()
+    # The read waited for its window while the bound allowed, then the refusal stood
+    # (ADR-017 amendment 2026-12-13).
+    budget = get_settings().tool_rate_limit_max_wait_seconds
+    assert waits == [42.0] * int(budget // 42)
+
+
+async def test_a_read_its_window_refused_runs_again_once_a_slot_frees(
+    contracts: list[ToolManifest], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Production, 2026-12-07: 11 reads of one routine refused within a minute, for good."""
+    waits: list[float] = []
+
+    async def no_wait(delay: float) -> None:
+        waits.append(delay)
+
+    monkeypatch.setattr(rate_regulation, "sleep", no_wait)
+    answers = iter([_window_refusal()])
+
+    async def busy_then_free(query: str = "Ada") -> UnifiedToolOutput:
+        return next(answers, None) or _contacts(query)
+
+    read = _register(busy_then_free)
+    contracts.append(read)
+    result = state_result(
+        await execution_graph().ainvoke(_state(_call(read, "c1")), context=_context())
+    )
+    [observation] = result["react_read_observations"].values()
+    assert observation["outcome"] == "obtained"
+    assert waits == [42.0]
+    assert observed_gaps(result) == ()
+
+
+async def test_a_read_retried_after_another_success_fails_again_and_stands(
+    contracts: list[ToolManifest],
+) -> None:
+    async def flaky(query: str = "Ada") -> UnifiedToolOutput:
+        if query == "down":
+            return UnifiedToolOutput.failure(
+                message="provider timeout", error_code=ToolErrorCode.TIMEOUT
+            )
+        return _contacts(query)
+
+    read = _register(flaky)
+    contracts.append(read)
+    graph = execution_graph()
+    state = state_result(await graph.ainvoke(_state(_call(read, "c1", "down")), context=_context()))
+    assert observed_gaps(state)
+    for message_id, call in (
+        ("model-2", _call(read, "c2", "Ada")),
+        ("model-3", _call(read, "c3", "down")),
+    ):
+        state["messages"] = [
+            *state["messages"],
+            AIMessage(content="", id=message_id, tool_calls=[call]),
+        ]
+        state = state_result(await graph.ainvoke(state, context=_context()))
+        if message_id == "model-2":
+            assert observed_gaps(state) == ()  # the tool answered, in a later message
+    observations = list(state["react_read_observations"].values())
+    assert [(item["outcome"], item["message_id"]) for item in observations] == [
+        ("obtained", "model-2"),
+        ("failed", "model-3"),
+    ]
+    assert observed_gaps(state)
+
+
 @pytest.mark.parametrize(
     "status,expected",
     [
@@ -429,7 +685,13 @@ def test_native_read_sidecars_preserve_exact_values_with_production_checkpoint_s
             "hmac": {"content": "canonical reply", "registry": {}, "expires_at": 1234567.5}
         },
         "react_read_observations": {
-            "hmac": {"tool_name": "get_contacts_tool", "signature": "hmac", "outcome": "obtained"}
+            "hmac": {"tool_name": "get_contacts_tool", "signature": "hmac", "outcome": "obtained"},
+            "other": {
+                "tool_name": "get_contacts_tool",
+                "signature": "other",
+                "outcome": "failed",
+                "error_code": "RATE_LIMIT_EXCEEDED",
+            },
         },
         "semantic_source_valid_after": "2026-10-06T19:00:00+00:00",
     }
@@ -602,6 +864,10 @@ async def test_recovery_reads_only_and_preserves_completed_results(
     blocked = next(message for message in answers if message.tool_call_id == "w1")
     assert blocked.artifact is not None
     assert "not executed" in str(blocked.content)
+    # Enforced means published (ADR-336 amendment 2026-12-11): the refusal states the rule
+    # the pass's directive announces, and turns the answer to the act's outcome.
+    assert RECOVERY_READ_ONLY_RULE in str(blocked.content)
+    assert "never this refusal" in str(blocked.content)
     assert result["semantic_source_valid_after"] is None
 
 
@@ -633,7 +899,8 @@ async def test_sources_come_from_real_registry_leaves_and_survive_checkpoint(
     monitor = Calls()
     read = _register(monitor.read)
     monitor.tool_name = read.name
-    contracts.append(read)
+    # A situated consumer is offered: an address nobody could take is never observed.
+    contracts.extend([read, get_current_weather_catalogue_manifest])
     saver = InMemorySaver(
         serde=JsonPlusSerializer(allowed_msgpack_modules=_CHECKPOINT_ALLOWED_MODULES)
     )
@@ -645,7 +912,8 @@ async def test_sources_come_from_real_registry_leaves_and_survive_checkpoint(
     source = next(iter(sources.values()))
     assert source["account_id"] == str(USER)
     assert source["entity_type"] == "Contact"
-    assert source["predicate"] == "address"
+    # The ontology's composed relation: Contact → address (PostalAddress) → formatted.
+    assert source["predicate"] == "address.formatted"
     assert source["value"] == "12 rue de la Paix, Nancy, France"
     assert source["status"] == "present"
     assert source["source_ref"].endswith(".addresses[0].formattedValue")

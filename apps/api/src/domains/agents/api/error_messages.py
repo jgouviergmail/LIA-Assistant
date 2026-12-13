@@ -18,6 +18,7 @@ from langchain_core.exceptions import ContextOverflowError
 from src.core.card_composition import CardCompositionUnavailable
 from src.core.i18n import resolve_language
 from src.core.i18n_types import SupportedLanguage
+from src.core.reply_context import ReplyUnavailable
 
 
 class SSEErrorMessages:
@@ -55,6 +56,17 @@ class SSEErrorMessages:
                 "es": "Esta tarjeta ya no se puede usar para esta acción. Busca de nuevo el elemento y selecciona una tarjeta actual.",
                 "it": "Questa scheda non può più essere usata per questa azione. Cerca di nuovo l’elemento e seleziona una scheda attuale.",
                 "zh-CN": "此卡片已无法用于此操作。请重新查找该项目并选择当前卡片。",
+            }[language]
+        if isinstance(exception, ReplyUnavailable):
+            # Refused before the request was archived (ADR-381 amendment 2026-12-11);
+            # the composer has already sent the words, so the person sends them again.
+            return {
+                "fr": "Le message que tu cites n’est plus disponible ici. Renvoie ta réponse sans le citer.",
+                "en": "The message you are quoting is no longer available here. Send your reply again without quoting it.",
+                "de": "Die Nachricht, die du zitierst, ist hier nicht mehr verfügbar. Sende deine Antwort erneut, ohne sie zu zitieren.",
+                "es": "El mensaje que citas ya no está disponible aquí. Vuelve a enviar tu respuesta sin citarlo.",
+                "it": "Il messaggio che citi non è più disponibile qui. Invia di nuovo la tua risposta senza citarlo.",
+                "zh-CN": "你引用的消息在此处已不可用。请不引用它，重新发送你的回复。",
             }[language]
         categorized = SSEErrorMessages._categorized_message(
             SSEErrorMessages._classify_error(exception), language

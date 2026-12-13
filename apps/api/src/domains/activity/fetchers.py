@@ -20,6 +20,8 @@ from src.domains.activity.constants import (
     ACTIVITY_KIND_HEARTBEAT_NOTIFICATION,
     ACTIVITY_KIND_INTEREST_NOTIFICATION,
     ACTIVITY_KIND_JOURNAL_ENTRY,
+    ACTIVITY_KIND_MEMORY_FORGOTTEN,
+    ACTIVITY_KIND_MEMORY_LEARNED,
     ACTIVITY_KIND_OPEN_LOOP_CLOSED,
     ACTIVITY_KIND_OPEN_LOOP_CREATED,
     ACTIVITY_KIND_SCHEDULED_ACTION_RUN,
@@ -103,6 +105,16 @@ class ScheduledActionRow(Protocol):
     last_executed_at: datetime | None
 
 
+class MemoryRow(Protocol):
+    """Memory row surface: its words, its family, when it was learned and when it left."""
+
+    id: UUID
+    content: str
+    category: str
+    created_at: datetime
+    invalidated_at: datetime | None
+
+
 class FetchFn(Protocol):
     """Signature every timeline source fetcher satisfies."""
 
@@ -174,6 +186,35 @@ def map_scheduled_action(row: ScheduledActionRow) -> ActivityEvent:
         ref_id=str(row.id),
         occurred_at=row.last_executed_at,
         text=row.title,
+    )
+
+
+def map_memory_learned(row: MemoryRow) -> ActivityEvent:
+    """Learned memory row → event (text=its words, status=its category)."""
+    return ActivityEvent(
+        kind=ACTIVITY_KIND_MEMORY_LEARNED,
+        ref_id=str(row.id),
+        occurred_at=row.created_at,
+        text=row.content,
+        status=row.category,
+    )
+
+
+def map_memory_forgotten(row: MemoryRow) -> ActivityEvent:
+    """Faded memory row → event anchored on the instant it left the active set.
+
+    Raises:
+        ValueError: If the row never left the active set — the repository filters
+            ``invalidated_at IS NOT NULL``, so this is a contract breach.
+    """
+    if row.invalidated_at is None:
+        raise ValueError(f"memory {row.id} has not faded")
+    return ActivityEvent(
+        kind=ACTIVITY_KIND_MEMORY_FORGOTTEN,
+        ref_id=str(row.id),
+        occurred_at=row.invalidated_at,
+        text=row.content,
+        status=row.category,
     )
 
 
@@ -317,6 +358,29 @@ async def fetch_scheduled_action_runs(
     ]
 
 
+async def fetch_memories(
+    *, user_id: UUID, since: datetime, cap: int, criteria: ActivityCriteria | None = None
+) -> list[KindBundle]:
+    """What LIA learned and what faded: two streams, each read and capped on its own instant."""
+    kinds = criteria.kinds if criteria else ()
+    bundles: list[KindBundle] = []
+    async with get_db_context() as db:
+        repo = ActivityReadRepository(db)
+        if not kinds or ACTIVITY_KIND_MEMORY_LEARNED in kinds:
+            rows, total = await repo.memories_learned_since(user_id, since, cap, criteria)
+            bundles.append(
+                _bundle(ACTIVITY_KIND_MEMORY_LEARNED, [map_memory_learned(r) for r in rows], total)
+            )
+        if not kinds or ACTIVITY_KIND_MEMORY_FORGOTTEN in kinds:
+            rows, total = await repo.memories_forgotten_since(user_id, since, cap, criteria)
+            bundles.append(
+                _bundle(
+                    ACTIVITY_KIND_MEMORY_FORGOTTEN, [map_memory_forgotten(r) for r in rows], total
+                )
+            )
+    return bundles
+
+
 @dataclass(frozen=True)
 class TimelineSource:
     """Registry entry binding a fetcher to the kinds it produces."""
@@ -336,4 +400,5 @@ ALL_SOURCE_FETCHERS: tuple[TimelineSource, ...] = (
         (ACTIVITY_KIND_OPEN_LOOP_CREATED, ACTIVITY_KIND_OPEN_LOOP_CLOSED), fetch_open_loops
     ),
     TimelineSource((ACTIVITY_KIND_SCHEDULED_ACTION_RUN,), fetch_scheduled_action_runs),
+    TimelineSource((ACTIVITY_KIND_MEMORY_LEARNED, ACTIVITY_KIND_MEMORY_FORGOTTEN), fetch_memories),
 )

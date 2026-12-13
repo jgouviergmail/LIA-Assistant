@@ -4,6 +4,8 @@ from uuid import uuid4
 
 import pytest
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from tests.unit.domains.agents.application.cards.reading import said
 from tests.unit.domains.agents.application.test_meeting_regeneration import snapshot
 
 pytestmark = pytest.mark.unit
@@ -85,7 +87,10 @@ def test_full_reformat_consent_roundtrip_literal_data_and_no_private_witness(
     prompt = str(build_application_edit_prompt(draft.model_dump(mode="json"), "Change format"))
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "source_digest" not in html + prompt and "e" * 64 not in html + prompt
-    assert "destination_id" in html and "instruction" in html and "processing_completed" in html
+    words, shown = APPLICATION_CARD_WORDS[language], said(rows)
+    assert words["card.label.template"] in shown and words["card.label.outcome"] in shown
+    assert words["card.note.synthesis_counts"] in shown
+    assert "destination_id" not in html and "processing_completed" not in html
     assert not canonical_meeting_reformat(draft.model_copy(update={"after": {}}))
 
 

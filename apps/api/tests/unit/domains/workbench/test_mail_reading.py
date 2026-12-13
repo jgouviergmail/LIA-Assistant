@@ -208,7 +208,8 @@ class TestTheReader:
         with _door(client, GMAIL):
             read = await mail_reading.read_message(USER, "m1")
 
-        client.get_message.assert_awaited_once_with("m1", use_cache=False)
+        # Fresh, and shared with the HTML and the ways out the screen asks with it (ADR-414).
+        client.get_message.assert_awaited_once_with("m1", use_cache=False, shared=True)
         assert [address.address for address in read.to] == ["bob@example.org", "carla@example.org"]
         assert read.body == "Le budget est joint."
         assert [(a.id, a.filename, a.size) for a in read.attachments] == [("1", "budget.pdf", 1234)]
@@ -291,9 +292,10 @@ class TestTheConversation:
         )
 
         with _door(client, GMAIL):
-            found = await mail_reading.read_conversation(USER, "m2")
+            found = await mail_reading.read_conversation(USER, "m2", thread_id="t1")
 
-        client.get_conversation.assert_awaited_once_with("m2", listing_page_size())
+        # The thread the row knows travels: the provider is not asked the message for it.
+        client.get_conversation.assert_awaited_once_with("m2", listing_page_size(), thread_id="t1")
         assert [item.id for item in found.items] == ["m1", "m2"]
         assert found.items[0].sender == MailAddress(name="Lima, Ana", address="ana@example.org")
         assert found.items[0].received_at == RECEIVED

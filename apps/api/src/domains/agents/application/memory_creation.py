@@ -24,7 +24,7 @@ from src.domains.memories.creation_embeddings import (
     released_after,
 )
 from src.domains.memories.management_commands import lock_memory_actor
-from src.domains.memories.protection import initial_memory_pin
+from src.domains.memories.protection import PINNED_AT_CREATION
 from src.domains.memories.service import MemoryService
 from src.domains.users.extraction_consent import invalidate_extractions
 from src.domains.users.preference_cas import PreferenceWriteReceipt
@@ -45,7 +45,7 @@ async def prepare_memory_creation(
         memory_to_create=MemoryCreationValues(
             id=identity,
             configuration=validated,
-            pinned=initial_memory_pin(validated.category),
+            pinned=PINNED_AT_CREATION,
         )
     )
     return build_action_content(
@@ -80,7 +80,8 @@ async def execute_memory_creation(
         or draft.intent != draft.after
     ):
         raise ValueError("Creation must retain the confirmed identity and full configuration")
-    if proposal.pinned != initial_memory_pin(proposal.configuration.category):
+    # A card prepared under another creation pin describes a memory this one would not create.
+    if proposal.pinned is not PINNED_AT_CREATION:
         raise ResourceConflictError("memory", detail={"error_code": "STALE_STATE"})
     guard = partial(_creation_fence, db, actor_id, draft)
     await guard()

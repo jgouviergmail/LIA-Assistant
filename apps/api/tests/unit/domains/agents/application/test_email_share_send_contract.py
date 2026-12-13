@@ -86,10 +86,10 @@ def test_email_consent_checkpoint_private_editor_html_and_action_identity(langua
     prompt = str(build_application_edit_prompt(draft.model_dump(mode="json"), "Change the subject"))
     assert "state_digest" not in prompt and "f" * 64 not in prompt
     labels = get_draft_preview_labels(language)
-    assert labels["application_email_share_send_note"]
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
+    assert labels["application_unavailable"] not in str(rows)
     assert "f" * 64 not in str(rows)
     label = build_effect_label(
         "draft:application_action",

@@ -5,13 +5,19 @@
  * opening it lands on the page ending at the message, the words marked, and
  * the keyboard user is left on the switcher, which now names the annex. A
  * result of the discussion on screen names none and stays a jump in place.
+ * What a discussion deleted since said (ADR-417) is listed with them, as words
+ * to read with who said it: no thread holds it, so nothing opens.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { test, expect } from '../fixtures';
-import { ANNEX_DISCUSSION_ID, MAIN_DISCUSSION_ID, discussionFixture } from '../fixtures/discussions';
+import {
+  ANNEX_DISCUSSION_ID,
+  MAIN_DISCUSSION_ID,
+  discussionFixture,
+} from '../fixtures/discussions';
 import type { DiscussionSearchResult } from '../../src/hooks/useConversation';
 
 const fr = JSON.parse(
@@ -31,6 +37,7 @@ const IN_ANNEX: DiscussionSearchResult = {
   conversation_kind: 'secondary',
   conversation_title: 'Travaux',
   conversation_revision: 0,
+  in_discussion: true,
 };
 const IN_MAIN: DiscussionSearchResult = {
   ...IN_ANNEX,
@@ -40,6 +47,18 @@ const IN_MAIN: DiscussionSearchResult = {
   conversation_id: MAIN_DISCUSSION_ID,
   conversation_kind: 'main',
   conversation_title: 'Conversation du 9 novembre',
+};
+/** Said in a discussion deleted since: the exchange history kept its words (ADR-417). */
+const KEPT: DiscussionSearchResult = {
+  message_id: '00000000-0000-4000-8000-0000000000f3',
+  role: 'user',
+  content: 'Tu as reçu le devis du plombier ?',
+  created_at: '2026-11-07T18:15:00Z',
+  conversation_id: '00000000-0000-4000-8000-0000000000d9',
+  conversation_kind: null,
+  conversation_title: null,
+  conversation_revision: null,
+  in_discussion: false,
 };
 
 test('a word found in another discussion opens it at the message, the word marked', async ({
@@ -59,7 +78,7 @@ test('a word found in another discussion opens it at the message, the word marke
       handler: async route => {
         searches.push(new URL(route.request().url()).searchParams);
         await route.fulfill({
-          json: { results: [IN_ANNEX, IN_MAIN], has_more: false, next_cursor: null },
+          json: { results: [IN_ANNEX, KEPT, IN_MAIN], has_more: false, next_cursor: null },
         });
       },
     },
@@ -96,10 +115,10 @@ test('a word found in another discussion opens it at the message, the word marke
   await expect(page.getByText('Historique principal')).toBeVisible();
 
   await page.getByRole('searchbox', { name: fr.conversations.search_placeholder }).fill('devis');
-  // Everything of Main is loaded, but another discussion exists: the server is offered.
+  // The server is always offered: it may hold what this discussion no longer shows.
   const searchAll = page.getByRole('button', { name: copy.search_all });
   await searchAll.click();
-  await expect(page.getByText(copy.remote_count_other.replace('{{count}}', '2'))).toBeVisible();
+  await expect(page.getByText(copy.remote_count_other.replace('{{count}}', '3'))).toBeVisible();
   expect(searches).toHaveLength(1);
   expect(Object.fromEntries(searches[0])).toEqual({ q: 'devis', limit: '20' });
 
@@ -110,6 +129,17 @@ test('a word found in another discussion opens it at the message, the word marke
   await expect(annexResult).toContainText(copy.in_discussion.replace('{{name}}', 'Travaux'));
   const mainResult = page.getByRole('button', { name: /^Ouvrir la conversation à ce message du / });
   await expect(mainResult).not.toContainText('dans ');
+
+  // What a discussion deleted since said is read here, between the two by its date:
+  // who said it, where, its words with the match marked — and nothing to open.
+  const results = page.getByRole('list').filter({ has: annexResult }).getByRole('listitem');
+  await expect(results).toHaveCount(3);
+  const keptResult = results.nth(1);
+  await expect(keptResult).toContainText(copy.said_by_person);
+  await expect(keptResult).toContainText(copy.kept_deleted);
+  await expect(keptResult).toContainText('Tu as reçu le devis du plombier ?');
+  await expect(keptResult.locator('mark.lia-search-mark')).toHaveText('devis');
+  await expect(keptResult.getByRole('button')).toHaveCount(0);
   expect(
     (
       await new AxeBuilder({ page })

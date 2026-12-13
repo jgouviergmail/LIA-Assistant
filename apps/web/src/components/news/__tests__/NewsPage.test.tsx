@@ -640,6 +640,7 @@ describe('the News destination', () => {
       total: 0,
       unread: 0,
       unsearchable: 0,
+      untranslatable: 0,
       next_cursor: null,
     });
     const { user } = mount();
@@ -658,6 +659,7 @@ describe('the News destination', () => {
       total: 0,
       unread: 0,
       unsearchable: 0,
+      untranslatable: 0,
       next_cursor: null,
     });
     mount();

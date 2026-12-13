@@ -19,7 +19,9 @@ from src.domains.proactive_discussions.llm_contracts import (
     PromptBudgetExceeded,
 )
 from src.domains.proactive_discussions.rule_controls import RuleCompilation
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
 from src.infrastructure.proactive.discussion_llm import DiscussionLLM, prepare_call
+from tests.helpers.owner_identity import FICTIONAL_OWNER
 
 pytestmark = pytest.mark.unit
 
@@ -49,7 +51,12 @@ async def test_oversized_complete_rules_never_create_or_call_a_model(monkeypatch
     )
     permit = Permit()
     model = DiscussionLLM(
-        UUID(int=1), UUID(int=2), permit, authorize=AsyncMock(), source="proactive"
+        UUID(int=1),
+        UUID(int=2),
+        permit,
+        authorize=AsyncMock(),
+        source="proactive",
+        identity=OwnerIdentity.empty(),
     )
     with pytest.raises(PromptBudgetExceeded):
         await model.decide("Binding rule " * 10000)
@@ -126,7 +133,12 @@ async def test_native_structured_decision_uses_dedicated_slot_and_bills_even_ski
     permit = Permit()
     authorize = AsyncMock()
     result = await DiscussionLLM(
-        UUID(int=1), UUID(int=2), permit, authorize=authorize, source=source
+        UUID(int=1),
+        UUID(int=2),
+        permit,
+        authorize=authorize,
+        source=source,
+        identity=FICTIONAL_OWNER,
     ).decide("Only a fictional unchanged fact.")
     assert result.action == "skip" and captured[0][0] == "discussion_decision"
     assert '"max_retries": 0' in captured[0][1].provider_config
@@ -134,3 +146,47 @@ async def test_native_structured_decision_uses_dedicated_slot_and_bills_even_ski
     assert billed.await_count == 1 and authorize.await_count >= 2
     # The register's authorship is the call site's declaration, never a default.
     assert billed.await_args.kwargs["source"] == source
+
+
+@pytest.mark.parametrize(
+    ("phase", "prompt_name", "schema"),
+    [
+        ("context", None, ContextInterpretation),
+        ("decision", None, DecisionEnvelope),
+        ("context", "discussion_rules_prompt", RuleCompilation),
+        ("message", None, None),
+    ],
+)
+def test_every_phase_reads_who_the_person_is_and_counts_it(
+    monkeypatch: pytest.MonkeyPatch,
+    phase: str,
+    prompt_name: str | None,
+    schema: type | None,
+) -> None:
+    """The 2026-12-08 incident: the owner's own mail read as a friend's (ADR-412)."""
+    monkeypatch.setattr(
+        "src.infrastructure.proactive.discussion_llm.get_effective_context_window_for_slot",
+        lambda slot: 1_000_000,
+    )
+    told = prepare_call(
+        phase, "Fictional fact.", schema, prompt_name=prompt_name, identity=FICTIONAL_OWNER
+    )
+    silent = prepare_call(phase, "Fictional fact.", schema, prompt_name=prompt_name)
+
+    system = str(told.messages[0].content)
+    assert system.endswith(owner_identity_block(FICTIONAL_OWNER))
+    # The payload stays the facts alone; the envelope counts what the person is told.
+    assert told.messages[1].content == silent.messages[1].content == "Fictional fact."
+    assert told.input_tokens > silent.input_tokens
+    assert (
+        prepare_call(
+            phase,
+            "Fictional fact.",
+            schema,
+            prompt_name=prompt_name,
+            identity=OwnerIdentity.empty(),
+        )
+        .messages[0]
+        .content
+        == silent.messages[0].content
+    )

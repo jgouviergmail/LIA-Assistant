@@ -1,22 +1,22 @@
 # ADR-013: LangMem Long-Term Memory Architecture
 
 **Status**: ✅ IMPLEMENTED (2025-12-21)
-**Deciders**: Équipe architecture LIA
-**Technical Story**: Long-Term Memory pour profil psychologique utilisateur
+**Deciders**: LIA architecture team
+**Technical Story**: Long-term memory for the user's psychological profile
 **Related Documentation**: `docs/technical/LONG_TERM_MEMORY.md`
 
 ---
 
 ## Context and Problem Statement
 
-L'assistant conversationnel perdait le contexte entre les sessions :
+The conversational assistant lost its context between sessions:
 
-1. **Amnésie inter-sessions** : Aucune persistance des préférences utilisateur
-2. **Répétitions** : L'utilisateur devait re-expliquer ses goûts/contraintes
-3. **Personnalisation limitée** : Pas d'adaptation au profil psychologique
-4. **Mémoires sensibles** : Pas de gestion des sujets délicats (deuil, conflits, etc.)
+1. **Amnesia between sessions**: no persistence of user preferences
+2. **Repetition**: the user had to explain their tastes and constraints again
+3. **Limited personalization**: no adaptation to the psychological profile
+4. **Sensitive memories**: no handling of delicate subjects (grief, conflicts, etc.)
 
-**Question** : Comment implémenter une mémoire long-terme intelligente qui construit un profil psychologique de l'utilisateur ?
+**Question**: how to implement an intelligent long-term memory that builds a psychological profile of the user?
 
 ---
 
@@ -24,22 +24,22 @@ L'assistant conversationnel perdait le contexte entre les sessions :
 
 ### Must-Have (Non-Negotiable):
 
-1. **Persistance cross-session** : Mémoires survivent aux redémarrages
-2. **Isolation utilisateur** : Chaque user a ses propres mémoires
-3. **Recherche sémantique** : Retrouver mémoires pertinentes par contexte
-4. **Profil psychologique** : Catégorisation et poids émotionnel
+1. **Cross-session persistence**: memories survive restarts
+2. **User isolation**: each user has their own memories
+3. **Semantic search**: find the relevant memories by context
+4. **Psychological profile**: categorization and emotional weight
 
 ### Nice-to-Have:
 
-- Purge automatique des mémoires obsolètes
-- Protection des mémoires critiques (pinned)
-- Extraction automatique depuis conversations
+- Automatic purge of obsolete memories
+- Protection of critical memories (pinned)
+- Automatic extraction from conversations
 
 ---
 
 ## Decision Outcome
 
-**Chosen option**: "**LangMem avec MemorySchema psychologique**"
+**Chosen option**: "**LangMem with a psychological MemorySchema**"
 
 ### Architecture Overview
 
@@ -78,7 +78,7 @@ graph TB
     style INJ fill:#FF9800,stroke:#F57C00,color:#fff
 ```
 
-### MemorySchema (Profil Psychologique)
+### MemorySchema (Psychological Profile)
 
 ```python
 # apps/api/src/domains/agents/tools/memory_tools.py
@@ -327,7 +327,13 @@ class MemoryExtractor:
         return memories
 ```
 
-### Purge Automatique
+### Automatic Purge
+
+> **Amended on 2026-12-10 by [ADR-415](ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md).**
+> The purge on a score of use and age described below no longer exists. A pinned memory
+> lasts. An unpinned one is a passing fact: it fades once nothing has recalled it for the
+> number of days its owner chose, and stays restorable while the supersession trail keeps
+> it. A rule or directive is always pinned.
 
 ```python
 # apps/api/src/infrastructure/scheduler/memory_cleanup.py
@@ -367,36 +373,36 @@ class MemoryCleanupJob:
 ### Consequences
 
 **Positive**:
-- ✅ **Personnalisation profonde** : Profil psychologique complet
-- ✅ **Sensibilité émotionnelle** : Gestion des sujets délicats
-- ✅ **Persistance cross-session** : Mémoires survivent aux sessions
-- ✅ **Recherche sémantique** : Retrouve mémoires par contexte
-- ✅ **Auto-purge** : Évite accumulation mémoires obsolètes
-- ✅ **Protection pinned** : Mémoires critiques jamais supprimées
+- ✅ **Deep personalization**: a complete psychological profile
+- ✅ **Emotional sensitivity**: delicate subjects are handled
+- ✅ **Cross-session persistence**: memories survive sessions
+- ✅ **Semantic search**: memories are found by context
+- ✅ **Auto-purge**: avoids the accumulation of obsolete memories
+- ✅ **Pinned protection**: critical memories are never deleted
 
 **Negative**:
-- ⚠️ Latence injection (+100-200ms par requête)
-- ⚠️ Coût LLM extraction (background, amortissable)
-- ⚠️ Stockage vectoriel requis
+- ⚠️ Injection latency (+100-200ms per request)
+- ⚠️ LLM cost of the extraction (background, amortizable)
+- ⚠️ Vector storage required
 
 ---
 
 ## Validation
 
 **Acceptance Criteria**:
-- [x] ✅ MemorySchema avec profil psychologique
+- [x] ✅ MemorySchema with a psychological profile
 - [x] ✅ LangMem integration (memorize/recall)
-- [x] ✅ Memory injection dans system prompt
-- [x] ✅ Extraction automatique background
-- [x] ✅ Purge scheduler implémenté
-- [x] ✅ Namespace isolation par user
+- [x] ✅ Memory injection into the system prompt
+- [x] ✅ Automatic background extraction
+- [x] ✅ Purge scheduler implemented
+- [x] ✅ Namespace isolation per user
 
 ---
 
 ## Related Decisions
 
-- [ADR-011: Utility Tools](ADR-011-Utility-Tools-vs-Connector-Tools.md) - memory_tools sont des utility tools
-- [ADR-012: StandardToolOutput](ADR-012-Data-Registry-StandardToolOutput-Pattern.md) - Format de sortie
+- [ADR-011: Utility Tools](ADR-011-Utility-Tools-vs-Connector-Tools.md) - memory_tools are utility tools
+- [ADR-012: StandardToolOutput](ADR-012-Data-Registry-StandardToolOutput-Pattern.md) - Output format
 
 ---
 
@@ -415,4 +421,4 @@ class MemoryCleanupJob:
 
 ---
 
-**Fin de ADR-013** - LangMem Long-Term Memory Architecture Decision Record.
+**End of ADR-013** - LangMem Long-Term Memory Architecture Decision Record.

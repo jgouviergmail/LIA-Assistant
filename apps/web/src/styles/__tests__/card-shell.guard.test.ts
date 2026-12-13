@@ -28,6 +28,7 @@ const COMPOSITION_SHEETS = [
   'lia-cards-knowledge.css',
   'lia-cards-location.css',
   'lia-cards-media.css',
+  'lia-cards-material.css',
   'lia-cards-motion.css',
 ];
 const SHELL_SHEET = 'lia-cards-craft.css';
@@ -75,8 +76,13 @@ const ROOT_BLOCKS = rootBlocksOf(
   )
 );
 
-/** The edge, the corners, the ground and the shadow, under every spelling. */
-const SHELL_PROPERTY = /^(border(-.+)?|background(-color|-image)?|box-shadow)$/;
+/**
+ * The edge, the corners, the ground, the shadow and the silhouette, under every
+ * spelling. A cut or a shape of the card is the shell's too: a family that
+ * needs holes declares them through the shell's door (`--lia-card-cut`).
+ */
+const SHELL_PROPERTY =
+  /^(border(-.+)?|background(-color|-image)?|box-shadow|mask(-.+)?|-webkit-mask(-.+)?|clip-path)$/;
 
 /**
  * The inset is the shell's too. A family that lays bands against the edge may
@@ -188,6 +194,12 @@ describe('the card shell has one door', () => {
     ['a nested drawing', '.lia-route { &::after { content: ""; } }'],
     ['an inset of its own', '.lia-event { padding: 1.5rem; }'],
     ['one side of the inset', '.lia-task { padding-inline-start: 2rem; }'],
+    [
+      'holes of its own',
+      '.lia-event { mask: radial-gradient(circle, transparent 3px, #000 4px); }',
+    ],
+    ['a prefixed cut', '.lia-task { -webkit-mask-image: linear-gradient(red, blue); }'],
+    ['a silhouette of its own', '.lia-contact { clip-path: inset(0 round 2rem); }'],
   ])('refuses %s on a card', (_name, css) => {
     expect(shellDeclarations(css)).toHaveLength(1);
   });
@@ -202,6 +214,10 @@ describe('the card shell has one door', () => {
     ],
     ['a drawing on a part', '.lia-event__date-sheet::after { content: ""; background: red; }'],
     ['what holds a card', '.lia-nested:has(.lia-task) { border-left: 2px solid red; }'],
+    [
+      'its material through the doors',
+      '.lia-event { --lia-card-art: url("/cards/v1/grain.webp"); --lia-card-room-top: 0.9rem; }',
+    ],
   ])('lets a family compose %s', (_name, css) => {
     expect(shellDeclarations(css)).toEqual([]);
   });
@@ -227,9 +243,66 @@ describe('the card shell has one door', () => {
     });
     expect(declared.get('border-width')).toBe('1px');
     expect(declared.get('border-radius')).toBe('var(--lia-craft-radius)');
-    expect(declared.get('background')).toBe('var(--lia-craft-paper)');
+    // ONE paper for every card; a family's material lies over it, through the door.
+    expect(declared.get('background')).toBe('var(--lia-card-art, none), var(--lia-craft-paper)');
     expect(declared.get('box-shadow')).toBe('none');
     expect(declared.get('padding')).toBe('var(--lia-craft-pad)');
+    // The room a picture needs at the top of a padded card (a binding, a pin).
+    expect(declared.get('padding-block-start')).toBe(
+      'calc(var(--lia-craft-pad) + var(--lia-card-room-top, 0px))'
+    );
+    expect(declared.has('padding-block')).toBe(false);
+    // One secondary ink for every card, a quarter of the way to the main ink.
+    for (const token of [
+      '--color-muted-foreground',
+      '--lia-craft-muted',
+      '--lia-text-secondary',
+      '--lia-text-muted',
+    ]) {
+      expect(declared.get(token), token).toBe('var(--lia-card-muted)');
+    }
+    // Holes are cut only where an engine can cut them: elsewhere today's card.
+    const cuts: string[] = [];
+    shell[0].walkAtRules('supports', atRule => {
+      if (atRule.params.trim() !== '(mask-image: none)') return;
+      atRule.walkDecls('mask', declaration => {
+        cuts.push(declaration.value);
+      });
+    });
+    expect(cuts).toEqual(['var(--lia-card-cut, none)']);
+  });
+
+  /** Every declaration of `property` at the sheet's `:root` or on a given selector. */
+  function declarationsOf(selector: string, property: string): string[] {
+    const values: string[] = [];
+    postcss.parse(readFileSync(resolve(STYLES, SHELL_SHEET), 'utf8')).walkRules(rule => {
+      if (rule.selector.replace(/\s+/g, ' ') !== selector) return;
+      rule.each(node => {
+        if (node.type === 'decl' && node.prop === property) values.push(node.value);
+      });
+    });
+    return values;
+  }
+
+  it("reads the secondary ink where the card's theme is known", () => {
+    // Captured on an ancestor: a custom property that read itself on the card
+    // would be a cycle, and the card would lose its four inks at once.
+    const ink = 'color-mix(in oklab, var(--color-muted-foreground) 74%, var(--color-foreground))';
+    expect(declarationsOf(':root', '--lia-card-muted')).toEqual([ink]);
+    expect(
+      declarationsOf(".lia-response-wrapper[data-card-version='2']", '--lia-card-muted')
+    ).toEqual([ink]);
+  });
+
+  it("mixes the account's colour into the paper in oklab", () => {
+    // In oklch the hue is interpolated along the shorter arc: the warm paper
+    // (hue 80) turned the default accent (hue 240) to beige (hue 99 at 12 %).
+    expect(declarationsOf(':root', '--lia-craft-tint')).toEqual([
+      'color-mix(in oklab, var(--color-primary) 12%, var(--color-card))',
+    ]);
+    expect(declarationsOf(':root', '--lia-craft-soft')).toEqual([
+      'color-mix(in oklab, var(--color-primary) 5%, var(--color-card))',
+    ]);
   });
 });
 

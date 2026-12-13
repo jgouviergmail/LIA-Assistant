@@ -130,7 +130,7 @@ class TestTheExemptionIsMeasuredNotComfortable:
         """The fallback category is not an exemption — it is where the trap was."""
         with pytest.raises(AssertionError, match="declare no mutation_policy: claude_server"):
             assert_mutation_policy_completeness(
-                [_manifest(name="claude_server_task_tool", tool_category="readonly")]
+                [_manifest(name="claude_server_inspect_tool", tool_category="readonly")]
             )
 
     def test_a_system_category_tool_must_still_declare(self) -> None:
@@ -324,7 +324,11 @@ OWNER_PINNED_POLICIES: dict[str, str] = {
     # Draft-based: the draft IS the confirmation.
     "send_email_tool": "draft",
     "delete_event_tool": "draft",
-    "claude_server_task_tool": "draft",
+    "claude_server_act_tool": "draft",
+    # Owner decision 2026-12-08 (ADR-408): an inspection of a host asks no
+    # confirmation — nothing is approved for its run, so the host lets reads
+    # through and refuses the rest.
+    "claude_server_inspect_tool": "read",
     # Application actions now require the owner's mandatory HITL, including
     # the existing automation alias; its draft replaces immediate inversion.
     "toggle_scheduled_action_tool": "draft",
@@ -503,3 +507,66 @@ class TestTheGuardSurvivesAnUnexpectedShape:
 
         with pytest.raises(AssertionError, match="declare no mutation_policy: bare_tool"):
             assert_mutation_policy_completeness([_Bare()])
+
+
+class TestAnEffectDecidedInsideTheCall:
+    """A delegated loop reads or acts as its task goes (ADR-059 amendment (k)).
+
+    The browsing task asks the person itself before every act that commits them, so at
+    PLAN time nobody can say whether it writes. Filed as a write, every READ request
+    planned on it was refused: measured on a real routine, 2026-12-10 — three rejections
+    « write without write intent », then a clarification, before a single page was
+    opened. Filed as an action, what it read proved no read goal either, and the ReAct
+    loop spent a recovery pass on a result it already had. Its effect is UNKNOWN: the
+    admission net keeps it, and no intent check may claim it writes.
+    """
+
+    def test_the_browsing_task_is_neither_a_known_write_nor_a_read(
+        self, catalogue: AgentRegistry
+    ) -> None:
+        from src.domains.agents.registry.catalogue import (
+            is_initiative_eligible,
+            is_read_only_tool,
+            tool_effect,
+        )
+
+        manifest = catalogue.get_tool_manifest("browser_task_tool")
+
+        assert tool_effect(manifest) == "unknown"
+        assert not is_read_only_tool(manifest), "it may act: no read-only surface offers it"
+        assert not is_initiative_eligible(manifest)
+
+    def test_the_admission_net_keeps_it_and_the_intent_check_claims_nothing(
+        self, catalogue: AgentRegistry
+    ) -> None:
+        from src.domains.agents.orchestration.plan_predicates import (
+            tool_has_known_write,
+            tool_has_unknown_effect,
+            tool_is_mutation,
+        )
+
+        assert tool_is_mutation("browser_task_tool"), "a plan that never converged still asks"
+        assert not tool_has_known_write("browser_task_tool")
+        assert tool_has_unknown_effect("browser_task_tool"), "its plan is reviewed, never refused"
+
+    def test_every_declared_entry_is_still_one(self, catalogue: AgentRegistry) -> None:
+        """No stale entry: a native tool that acts, under a category that says so."""
+        from src.domains.agents.registry.catalogue import (
+            EFFECT_DECIDED_INSIDE,
+            is_third_party_tool,
+        )
+
+        assert "browser_task_tool" in EFFECT_DECIDED_INSIDE
+        for name, reason in EFFECT_DECIDED_INSIDE.items():
+            manifest = catalogue.get_tool_manifest(name)
+            assert not is_third_party_tool(manifest), name
+            assert manifest.mutation_policy in ACTING_POLICIES, name
+            assert (
+                get_tool_category(manifest) in MUTATING_CATEGORIES
+            ), f"{name}: its category keeps naming the guarded side"
+            assert reason.strip().endswith("."), f"{name}: the reason must be a sentence"
+
+    def test_an_ordinary_write_stays_a_known_write(self, catalogue: AgentRegistry) -> None:
+        from src.domains.agents.orchestration.plan_predicates import tool_has_known_write
+
+        assert tool_has_known_write("send_email_tool")

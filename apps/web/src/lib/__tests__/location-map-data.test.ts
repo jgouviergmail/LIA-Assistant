@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { locationMapPresentation, parseLocationMap } from '../location-map-data';
+import {
+  LOCATION_MAP_MAX_CHARS,
+  locationMapPresentation,
+  locationMapSchema,
+} from '../location-map-data';
+import { jsonText, peekAnswer } from '@/lib/server-answer';
+
+/** What the card draws from its attribute, as the door reads it. */
+function parseLocationMap(wire: unknown) {
+  const read = peekAnswer(locationMapSchema, jsonText(wire, LOCATION_MAP_MAX_CHARS));
+  return read.read ? read.data : null;
+}
 
 const data = {
   version: 1,

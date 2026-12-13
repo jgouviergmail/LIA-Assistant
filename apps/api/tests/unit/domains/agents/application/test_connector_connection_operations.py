@@ -9,6 +9,8 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.users.models import User
 from tests.unit.domains.connectors.test_removal_commands import connector
 
@@ -90,19 +92,12 @@ def test_disconnect_preview_names_the_service_and_does_not_claim_provider_revoca
     )
     lines = render_application_preview(
         content.model_dump(mode="json"),
-        {
-            "application_field_connector_to_disconnect": "Connection",
-            "application_connector_unlink": "Local unlink; provider consent is retained",
-            "application_before": "Before",
-            "application_after": "After",
-            "application_expiry": "Expires",
-            "application_unavailable": "Unavailable",
-        },
+        get_draft_preview_labels("en"),
         lambda value: value or "",
     )
     text = str(lines)
     assert "Gmail" in text and "reader@example.test" in text
-    assert "provider consent is retained" in text
+    assert APPLICATION_CARD_WORDS["en"]["card.note.provider_grant_kept"] in text
     assert str(saved.oauth_grant_id) not in text
 
 

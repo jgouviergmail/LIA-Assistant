@@ -46,6 +46,19 @@ from src.domains.agents.draft_source import (
 )
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.service import DraftService
+from src.domains.agents.emails.mailbox_filters import filter_refusal, filter_summary
+from src.domains.agents.emails.mailbox_vacation import (
+    _date_bounds_ms as _date_bounds_ms,
+)
+from src.domains.agents.emails.mailbox_vacation import (
+    _vacation_limits as _vacation_limits,
+)
+from src.domains.agents.emails.mailbox_vacation import (
+    _vacation_subject as _vacation_subject,
+)
+from src.domains.agents.emails.mailbox_vacation import (
+    _validate_vacation_request as _validate_vacation_request,
+)
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode, connector_not_activated_refusal
 from src.domains.agents.tools.decorators import connector_tool, with_user_preferences
@@ -53,18 +66,6 @@ from src.domains.agents.tools.draft_source_preview import (
     capture_preview_destination,
     capture_preview_source,
     source_provider,
-)
-from src.domains.agents.tools.mailbox_vacation import (
-    _date_bounds_ms as _date_bounds_ms,
-)
-from src.domains.agents.tools.mailbox_vacation import (
-    _vacation_limits as _vacation_limits,
-)
-from src.domains.agents.tools.mailbox_vacation import (
-    _vacation_subject as _vacation_subject,
-)
-from src.domains.agents.tools.mailbox_vacation import (
-    _validate_vacation_request as _validate_vacation_request,
 )
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -431,16 +432,6 @@ class EmailFilterDraftInput(SourceDestinationFields, SourceDependenciesFields):
     )
 
 
-def _filter_summary(criteria: Mapping[str, object], label_name: str, archive: bool) -> str:
-    """Compact neutral one-line summary for the draft card label."""
-    parts = [
-        f"{key}:{value}" for key, value in criteria.items() if value and isinstance(value, str)
-    ]
-    target = label_name or ("archive" if archive else "")
-    joined = " ".join(parts)
-    return f"{joined} → {target}" if target else joined
-
-
 class CreateEmailFilterTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
     """Create a filter or rule (label / archive / mark-read) via HITL draft."""
 
@@ -479,21 +470,6 @@ class CreateEmailFilterTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             }
         return {"success": True, "label_id": match[0], "label_name": str(match[1])}
 
-    @staticmethod
-    def _refusal(client: Any, criteria: dict[str, str], *, has_action: bool) -> str | None:
-        """Why this filter cannot be drafted: nothing a repair could invent.
-
-        A filter needs something to match and something to do, and no Outlook rule can read a
-        Gmail search.
-        """
-        if not criteria:
-            return "criteria_required"
-        if not has_action:
-            return "action_required"
-        if "query" in criteria and isinstance(client, OutlookMailboxSettingsMixin):
-            return "query_not_supported"
-        return None
-
     async def execute_api_call(
         self,
         client: Any,
@@ -511,7 +487,11 @@ class CreateEmailFilterTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         mark_as_read = bool(kwargs.get("mark_as_read", False))
 
         has_action = bool(label_name) or archive or mark_as_read
-        refusal = self._refusal(client, criteria, has_action=has_action)
+        refusal = filter_refusal(
+            criteria,
+            has_action=has_action,
+            outlook=isinstance(client, OutlookMailboxSettingsMixin),
+        )
         if refusal is not None:
             return {"success": False, "error": refusal}
 
@@ -554,7 +534,7 @@ class CreateEmailFilterTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             label_name=result["label_name"],
             archive=result["archive"],
             mark_as_read=result["mark_as_read"],
-            filter_summary=_filter_summary(
+            filter_summary=filter_summary(
                 result["criteria"], result["label_name"], result["archive"]
             ),
             user_language=self.get_user_language(),
@@ -751,7 +731,7 @@ class DeleteEmailFilterTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             archive=result["archive"],
             mark_as_read=result["mark_as_read"],
             forward=result["forward"],
-            filter_summary=_filter_summary(
+            filter_summary=filter_summary(
                 result["criteria"], ", ".join(result["label_names"]), result["archive"]
             ),
             user_language=self.get_user_language(),

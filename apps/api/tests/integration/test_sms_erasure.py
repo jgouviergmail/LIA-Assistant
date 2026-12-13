@@ -144,7 +144,7 @@ async def test_erasure_closes_the_reviewed_snapshot_not_a_later_arrival(db_sessi
         await erase_sms(db_session, test_user.id, selection, PreferenceWriteReceipt(), check)
 
 
-async def test_withdrawal_fences_extraction_and_pending_push_without_erasing_archive(
+async def test_withdrawal_fences_extraction_and_pending_delivery_without_erasing_archive(
     db_session, test_user
 ):
     from src.domains.sms.management_commands import update_sms_preferences
@@ -154,7 +154,7 @@ async def test_withdrawal_fences_extraction_and_pending_push_without_erasing_arc
     actor = await authority(db_session, test_user)
     await SmsIngestionService(db_session).ingest(actor, [message()])
     expected = SmsPreferences.from_stored(test_user.sms_preferences)
-    changed = expected.model_copy(update={"assistant_enabled": False, "push_enabled": False})
+    changed = expected.model_copy(update={"assistant_enabled": False, "ingestion_enabled": False})
     revision = test_user.extraction_revision or 0
     await update_sms_preferences(
         db_session, test_user.id, expected, changed, PreferenceWriteReceipt(), check
@@ -185,7 +185,7 @@ async def test_erasure_refuses_a_message_changed_since_confirmation(db_session, 
         await erase_sms(db_session, test_user.id, selection, PreferenceWriteReceipt(), check)
 
 
-async def test_push_switch_is_independent_of_assistant_data_consent_and_extraction_revision(
+async def test_ingestion_switch_is_independent_of_assistant_consent_and_extraction_revision(
     db_session, test_user
 ):
     from src.domains.sms.management_commands import update_sms_preferences
@@ -199,7 +199,7 @@ async def test_push_switch_is_independent_of_assistant_data_consent_and_extracti
         db_session,
         test_user.id,
         before,
-        before.model_copy(update={"push_enabled": False}),
+        before.model_copy(update={"ingestion_enabled": False}),
         PreferenceWriteReceipt(),
         check,
     )

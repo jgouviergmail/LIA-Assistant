@@ -23,6 +23,9 @@ from src.domains.agents.registry.value_dispositions import (
     RESULT_COLLECTION,
 )
 from src.domains.agents.weather._catalogue_parameters import _LOC_PARAM
+from src.domains.agents.weather._catalogue_parameters import (
+    LOCATION_DESCRIPTION as LOCATION_DESCRIPTION,
+)
 
 # ============================================================================
 # Shared Parameters
@@ -253,7 +256,7 @@ get_weather_forecast_catalogue_manifest = ToolManifest(
             path="location",
             type="object",
             description="Resolved location (name / country / display)",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="Place",
         ),
         OutputFieldSchema(
             # The semantic type belongs on the string, not on the object above:
@@ -276,7 +279,7 @@ get_weather_forecast_catalogue_manifest = ToolManifest(
             path="forecasts",
             type="array",
             description="Daily forecast points",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="DailyWeather",
         ),
         OutputFieldSchema(
             path="forecasts[].date",

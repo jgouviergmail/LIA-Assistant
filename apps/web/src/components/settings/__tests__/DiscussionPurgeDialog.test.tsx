@@ -86,6 +86,25 @@ describe('exact context purge review', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'discussions.confirm_purge' }));
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('discussions.load_error');
+    expect(screen.getByRole('alert')).toHaveTextContent('discussions.operation_unconfirmed');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('discussions.purge_scope_read_error');
+  });
+
+  it('says that the scope could not be counted, and erases nothing', async () => {
+    const contextAction = vi.fn(async () => true);
+    render(
+      <DiscussionPurgeDialog
+        lng="fr"
+        review={{ ...review, failed: true, affected_count: null }}
+        controls={{ saving: false, error: false, contextAction }}
+        onClose={vi.fn()}
+        restoreFocus={() => {}}
+      />
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('discussions.purge_scope_read_error');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('discussions.operation_unconfirmed');
+    await userEvent.click(screen.getByRole('button', { name: 'discussions.confirm_purge' }));
+    expect(contextAction).not.toHaveBeenCalled();
   });
 });

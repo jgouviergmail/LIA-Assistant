@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import (
     DECIMAL,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -228,6 +229,34 @@ class LLMModel(Base, UUIDMixin, TimestampMixin):
         Date,
         nullable=True,
         comment="Provider retirement date from the vendored registry snapshot",
+    )
+
+    # How many tools the model takes, declared (ADR-404): no registry carries
+    # either fact, so neither is ever imported; a migration qualifies the
+    # catalogue from vendor pages and paid probes, an administrator edits them.
+    supports_deferred_tools: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+        comment=(
+            "The vendor defers tool loading for this model on the API LIA calls it "
+            "through (tool search); inert for a provider LIA has no mechanism for"
+        ),
+    )
+    max_tools: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+        comment=(
+            "The most tools LIA may bind to one request eagerly; NULL = no known "
+            "ceiling (measured to take the whole catalogue, or never measured)"
+        ),
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "max_tools IS NULL OR max_tools > 0", name="ck_llm_models_max_tools_positive"
+        ),
     )
 
     # cascade kept narrow on purpose: the FK uses ON DELETE RESTRICT, so we

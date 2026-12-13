@@ -296,6 +296,51 @@ describe('InterestsSettings — busy, never disabled', () => {
 });
 
 /**
+ * The two counts are a bounded memory (ADR-407): the form says the bound where
+ * they are typed and keeps a typed value under it, so what is saved is what was
+ * shown — the server brings their SUM under it, in proportion.
+ */
+describe('InterestsSettings — editing the signals', () => {
+  async function openEdit(over: Partial<InterestsHook> = {}) {
+    useInterests.mockReturnValue(hook(over));
+    const view = render();
+    await openSection(view.user, /science/i);
+    await view.user.click(await screen.findByRole('button', { name: 'interests.edit' }));
+    return view;
+  }
+
+  it('states the published bound and attaches it to both counts', async () => {
+    await openEdit({ evidenceCap: 20 });
+
+    const positive = screen.getByLabelText('interests.field_positive_signals');
+    const negative = screen.getByLabelText('interests.field_negative_signals');
+    expect(positive).toHaveAccessibleDescription('interests.edit_signals_hint');
+    expect(negative).toHaveAccessibleDescription('interests.edit_signals_hint');
+    expect(positive).toHaveAttribute('max', '20');
+  });
+
+  it('keeps a typed count under the bound and saves what it shows', async () => {
+    const updateInterest = vi.fn().mockResolvedValue(interest());
+    const { user } = await openEdit({ evidenceCap: 20, updateInterest });
+
+    const positive = screen.getByLabelText('interests.field_positive_signals');
+    await user.clear(positive);
+    await user.type(positive, '75');
+    expect(positive).toHaveValue(20);
+
+    await user.click(screen.getByRole('button', { name: 'interests.edit_button' }));
+    await waitFor(() => expect(updateInterest).toHaveBeenCalledWith('i1', { positive_signals: 20 }));
+  });
+
+  it('says nothing about a bound the list did not answer', async () => {
+    await openEdit();
+
+    expect(screen.queryByText('interests.edit_signals_hint')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('interests.field_positive_signals')).not.toHaveAttribute('max');
+  });
+});
+
+/**
  * Export stays a VISIBLE button at every size (owner request 2026-08-05):
  * folded into the phone "⋯" menu it read as absent. With export pinned and
  * nothing else foldable, the "⋯" trigger must not render at all.

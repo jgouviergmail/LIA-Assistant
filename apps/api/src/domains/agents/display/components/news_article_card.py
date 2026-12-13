@@ -66,7 +66,7 @@ class NewsArticleCard(BaseComponent):
                 "pending" if current and item.get("translation") == "pending" else "unavailable"
             )
             body = f'<p class="lia-card-text">{escape_html(news_label(status, ctx.language))}</p>'
-        card = f'<div class="lia-card {self._nested_class(ctx)}">{top}{body}</div>'
+        card = f'<div class="lia-card lia-news {self._nested_class(ctx)}">{top}{body}</div>'
         return wrap_with_response(
             card_html=card,
             domain="news_articles",

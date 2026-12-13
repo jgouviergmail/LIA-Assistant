@@ -30,6 +30,7 @@ from src.domains.connectors.clients.normalizers.microsoft_email_normalizer impor
     normalize_graph_message,
 )
 from src.domains.connectors.clients.normalizers.reply_trimming import MIN_KEPT_CHARS
+from src.domains.connectors.clients.outlook_message_reads import MESSAGE_FIELDS
 
 pytestmark = [pytest.mark.unit]
 
@@ -171,7 +172,7 @@ class TestTheThreeNormalisersSpeakOneVocabulary:
         assert normalize_imap_message(imap, "INBOX")["rfc_message_id"] == "<m-3@example.com>"
         # Graph is asked for it on every read of a message, and of a listing's rows: what
         # marks a page's mails meets a moved one by it (2026-12-02).
-        assert "internetMessageId" in microsoft_outlook_client._MESSAGE_FIELDS.split(",")
+        assert "internetMessageId" in MESSAGE_FIELDS.split(",")
         listed = microsoft_outlook_client._MESSAGE_LIST_SELECT_FIELDS.split(",")
         assert "internetMessageId" in listed
 

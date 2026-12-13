@@ -32,7 +32,7 @@ Le systeme d'apprentissage des centres d'interet permet a LIA de :
 
 1. **Apprendre** les centres d'interet de l'utilisateur via analyse LLM des conversations
 2. **Evoluer** les poids des interets (consolidation, decroissance, feedback)
-3. **Notifier** proactivement avec du contenu pertinent (Wikipedia, Perplexity, LLM) - *Phase future*
+3. **Notifier** proactivement : un article daté que la personne ne connaît pas encore, raconté en quelques phrases (ADR-407)
 4. **Permettre** a l'utilisateur de configurer et gerer ses interets
 
 ### 1.2 Principes Cles
@@ -129,24 +129,33 @@ apps/api/src/domains/interests/
 ├── __init__.py
 ├── models.py                    # UserInterest, InterestNotification
 ├── schemas.py                   # Pydantic schemas API + ExtractedInterest
-├── repository.py                # Queries optimisees, Bayesian weight
+├── repository.py                # Centres d'intérêt : requêtes, poids bayésien, signaux
+├── notification_repository.py   # Registre des notifications : histoires racontées, historique
+├── feedback_policy.py           # Mémoire bornée des signaux (ADR-407)
+├── selection.py                 # Tirage pur : parts tempérées, score, repos (ADR-131, ADR-407)
+├── stories.py                   # InterestStory : un article daté, ses clés, ce qui reste à raconter
+├── writer.py                    # LE rédacteur : un appel structuré, qui peut s'abstenir
+├── telling.py                   # Préparer un envoi pour UN centre (recherche puis rédaction)
+├── proactive_task.py            # Le passage : tirages, envoi, mémoire de ce qui a été raconté
 ├── router.py                    # API endpoints
 └── services/
     ├── __init__.py
     ├── extraction_service.py    # Fire-and-forget extraction + debug
-    └── content_sources/         # Sources de contenu pour notifications proactives
+    └── content_sources/         # D'où viennent les histoires d'un centre
         ├── __init__.py
-        ├── base.py                  # ContentSource protocol, ContentResult
-        ├── brave_source.py          # Brave Search API (cle de la personne)
-        ├── searxng_source.py        # Recherche web de l'instance, sans cle (lot 18, ADR-382)
-        ├── perplexity_source.py     # Perplexity API (fallback)
-        ├── llm_reflection_source.py # LLM reflection (fallback final)
-        └── wikipedia_source.py      # Wikipedia (deprecie, remplace par Brave)
+        ├── base.py                  # Contrat StorySource, StoryRequest
+        ├── brave_source.py          # Actualités Brave (clé de la personne)
+        ├── perplexity_source.py     # Articles sur lesquels repose une réponse Perplexity (sa clé)
+        ├── searxng_source.py        # Recherche de l'instance, sans clé (ADR-382)
+        └── story_finder.py          # La recherche : sources de la personne, issue nommée
+
+apps/api/src/domains/shared/
+└── web_articles.py              # Texte, adresse et empreinte d'un article (partagé avec la radio)
 
 apps/api/src/domains/agents/prompts/v1/
 ├── interest_extraction_prompt.txt
-├── interest_content_prompt.txt      # Phase future
-└── interest_llm_reflection_prompt.txt  # Phase future
+├── interest_content_prompt.txt      # Le rédacteur d'une notification (ADR-407)
+└── interest_content_lines.txt       # Échafaudages de sa matière (`clé|gabarit`)
 
 apps/web/src/components/settings/
 ├── InterestsSettings.tsx        # Section settings principale
@@ -185,7 +194,7 @@ ProactiveTaskRunner.execute()
                ├── InterestProactiveTask
                │       ├── check_eligibility()  # interests_enabled
                │       ├── select_target()      # top weighted interest
-               │       └── generate_content()   # Wikipedia/Perplexity/LLM
+               │       └── select_target()      # tirage, recherche, rédaction (ADR-407)
                │
                ├── NotificationDispatcher       # FCM + SSE + archive
                │
@@ -269,44 +278,67 @@ should_send = random() < probability
 
 **Fichier** : `infrastructure/proactive/eligibility.py` — methode `should_send_notification()`
 
-### 2.5.2 Selection du centre d'interet cible (ADR-131)
+### 2.5.2 Selection du centre d'interet cible (ADR-131, [ADR-407](../architecture/ADR-407-An-Interest-Notification-Tells-A-Story-And-A-Score-Follows-Reactions.md))
 
 Deux modes, commutables via `INTEREST_SELECTION_MODE` :
 
-**Mode `subject_rarity` (defaut — variante V5 validee par bancs d'essai 2026-07-18)** :
+**Mode `subject_rarity` (défaut — recalibré le 2026-12-08, ADR-407)** : un tirage pur à deux
+niveaux, un sujet puis l'un de ses centres, sur ce que la forme de l'ensemble décide une fois
+(`plan_rotation`).
 
-1. **Candidats** : statut `active`, hors cooldown par topic (12h), poids effectif calcule
-2. **Regroupement par sujet** : chaque interet porte un label `subject` attribue par le
-   job de clustering LLM batch (voir 2.5.2b) ; `subject IS NULL` = groupe singleton
-3. **Cooldown sujet** : les sujets notifies dans les dernieres
-   `INTEREST_SUBJECT_COOLDOWN_HOURS` (36h) sont geles — un frere de sujet en cooldown
-   topic gele aussi son sujet ; fail-open si tous les sujets sont geles
-4. **Tirage sujet par rarete** : `p ~ poids_moyen^beta / (1 + notifs_sujet_30j)^gamma`
-5. **Tirage intra-sujet par rarete** : `p ~ 1 / (1 + notifs_interet_30j)^intra_gamma`
-   (si `intra_gamma = 0` : proportionnel au poids)
+1. **Tous les centres actifs** sont lus avec le score que la personne voit
+   (`get_scored_active_interests`), pas seulement les cinquante plus récents.
+2. **Masse** : un centre pèse son score élevé à `INTEREST_SCORE_HEAT_EXPONENT`, divisé par une
+   puissance de la taille de son sujet (`INTEREST_SUBJECT_SIZE_EXPONENT`). À 0 la part d'un sujet
+   ignore sa taille (le comportement livré par ADR-131), à 1 chaque centre vaut une part ; 0,5 se
+   tient entre les deux. `subject IS NULL` reste un groupe à lui seul.
+3. **Repos** : un centre ne revient pas avant `INTEREST_RETURN_COOLDOWN_FRACTION` d'une rotation
+   complète de l'ensemble au rythme quotidien de la personne (jamais sous
+   `INTEREST_PER_TOPIC_COOLDOWN_HOURS`), qu'il ait été raconté ou cherché sans rien trouver
+   (`last_searched_at`) ; un sujet ne revient pas avant la même fraction de sa propre période de
+   retour. Aucun repos ne dépasse la fenêtre du registre. Un repos de sujet qui ferait taire tous
+   les candidats est ignoré (fail-open).
+4. **Tirage** : `p ~ masse^(1 + gamma) / (1 + racontés_30j)^gamma`, au niveau du sujet puis du
+   centre. L'exposant `1 + gamma` est dérivé : sans lui la part obtenue serait la puissance
+   `gamma / (1 + gamma)` de la part visée.
 
-Motivation mesuree en prod : le sujet dominant (IA, fragmente en 9 interets sur 19)
-captait ~50% des notifications ; la simulation (300 reps x 30j) le ramene a ~33%
-(4 sujets IA legitimes sur 12) avec quasi-equirepartition par sujet (~8%) et
-famine reduite (0,8 → 0,3 interet jamais servi sur 30j).
+Mesuré en production le 2026-12-07 avant ce recalibrage : le score ne pesait rien (chaque SUJET
+prenait une part égale), deux centres seuls dans leur sujet recevaient 25 et 22 notifications en
+30 jours quand chacun des sept centres du plus gros sujet en recevait 2 à 6. Rejoué sur 30 jours
+et six formes d'ensemble : le centre le plus raconté passe de 21,7 à 14,5, le moins raconté de 3,8
+à 6,3, les trois premiers de 54 % à 36 % des envois.
 
 **Mode `uniform` (legacy, rollback instantane sans rebuild)** : tirage uniforme parmi
 les candidats (avec `INTEREST_TOP_PERCENT=1.0`, le filtre "top N%" historique est
 sans effet).
+
+**Le score suit les réactions** (ADR-407, `feedback_policy.py`) :
+
+- les deux compteurs sont une mémoire d'au plus `INTEREST_EVIDENCE_CAP` signaux : pleine, elle
+  fait de la place aux signes neufs en proportion (le côté contraire arrondi au-dessus). Sans
+  borne, un centre apprécié soixante fois lisait 99 % et un pouce baissé le laissait à 98 % ;
+- un pouce levé est un SIGNE d'intérêt (`last_thumbs_up_at`) : le déclin et la mise en sommeil
+  lisent le plus récent de la dernière mention et du dernier pouce levé (`last_signal_at`). Un
+  pouce baissé baisse le score et ne rafraîchit rien ;
+- la borne est publiée (`evidence_cap` dans la liste et dans l'explication du poids), et la route
+  de retour répond le centre tel que le verdict l'a laissé.
 
 **Parametres de selection** :
 
 | Parametre | Defaut | Description |
 |-----------|--------|-------------|
 | `INTEREST_SELECTION_MODE` | subject_rarity | Algorithme (subject_rarity / uniform) |
-| `INTEREST_SUBJECT_COOLDOWN_HOURS` | 36 | Gel d'un sujet apres notification |
-| `INTEREST_SUBJECT_RARITY_GAMMA` | 1.0 | Exposant rarete niveau sujet (0 desactive) |
-| `INTEREST_SUBJECT_WEIGHT_BETA` | 0.0 | Exposant poids niveau sujet (0 desactive) |
-| `INTEREST_INTRA_SUBJECT_RARITY_GAMMA` | 1.0 | Exposant rarete intra-sujet |
+| `INTEREST_SUBJECT_SIZE_EXPONENT` | 0.5 | Part d'un sujet selon sa taille (0 = l'ignore, 1 = une part par centre) |
+| `INTEREST_SCORE_HEAT_EXPONENT` | 1.0 | Poids du score dans le tirage (0 = ignoré) |
+| `INTEREST_RETURN_COOLDOWN_FRACTION` | 0.5 | Repos = cette fraction d'une rotation (centre) ou d'une période de retour (sujet) |
+| `INTEREST_SUBJECT_RARITY_GAMMA` | 1.0 | Exposant de rareté au niveau du sujet |
+| `INTEREST_INTRA_SUBJECT_RARITY_GAMMA` | 1.0 | Le même exposant parmi les centres du sujet tiré |
 | `INTEREST_RARITY_LOOKBACK_DAYS` | 30 | Fenetre glissante des comptes de rarete |
 | `INTEREST_TOP_PERCENT` | 1.0 | Filtre historique top N% (no-op a 1.0) |
-| `INTEREST_PER_TOPIC_COOLDOWN_HOURS` | 12 | Cooldown par topic (eviter repetition) |
-| `INTEREST_DECAY_RATE_PER_DAY` | 0.005 | Decroissance du poids sans mention |
+| `INTEREST_PER_TOPIC_COOLDOWN_HOURS` | 12 | Plus court repos d'un centre (le plancher) |
+| `INTEREST_DRAWS_PER_TICK` | 3 | Centres qu'un passage peut essayer (voir 2.5.3b) |
+| `INTEREST_EVIDENCE_CAP` | 20 | Signaux qu'un centre garde en mémoire |
+| `INTEREST_DECAY_RATE_PER_DAY` | 0.005 | Decroissance du poids sans signe d'intérêt |
 | `INTEREST_DEDUP_SIMILARITY_THRESHOLD` | 0.89 | Seuil dedup a l'extraction |
 
 Implementation : `src/domains/interests/selection.py` (fonction pure, RNG injecte,
@@ -359,8 +391,8 @@ la variete percue par l'utilisateur, avec une frontiere explicite :
 |---|---|
 | Quota journalier / cooldown global / cadence du flux interets | **NON** (`notification_filter`) |
 | Burst check cross-type du flux heartbeat | **NON** (`cross_type_filters` — ses propres traces ne doivent pas le bloquer) |
-| Selection interets : rarete, cooldown sujet (`get_recent_for_user`) | **OUI** — la variete est globale |
-| Dedup de contenu (`get_recent_for_interest`), echantillon heartbeat | **OUI** |
+| Selection interets : rarete, repos (`get_recent_servings`) | **OUI** — la variete est globale |
+| Histoires déjà racontées (`get_told_story_keys`), echantillon heartbeat | **OUI** |
 | Effacement RGPD | **OUI** — tout est purge |
 
 ### Le contenu est conserve depuis v1.27.8 (ADR-200)
@@ -390,68 +422,71 @@ Le texte existe pourtant a l'ecriture (`result.content` dans
   suppression** du compte, par construction.
 
 Consequence concrete : une notification heartbeat sur « Cinema A24 » met le sujet
-« cinema » au repos pour LES DEUX flux (cooldown sujet 36 h), sans consommer le
-quota quotidien du flux interets. Les lignes portent aussi l'embedding du contenu
-servi, pour que la deduplication ulterieure fonctionne dans les deux sens.
+« cinema » au repos pour LES DEUX flux (la moitié de sa période de retour, ADR-407),
+sans consommer le quota quotidien du flux interets. Les lignes portent aussi les
+empreintes des histoires racontées (`story_keys`), pour qu'aucun des deux flux ne
+raconte deux fois le même article.
 
-### 2.5.3 Generation du contenu
+### 2.5.3 La matière : des histoires datées (ADR-407)
 
-Le contenu est genere via une **chaine de fallback** :
+Ce que LIA raconte d'un centre part d'**articles datés**, jamais d'une page de résultats. Une
+source CHERCHE et répond des `InterestStory` (`stories.py` : adresse canonique, titre, ce que
+l'article rapporte, média, date, empreinte du titre) ; elle n'écrit rien.
 
-```
-1. Brave Search API (source prioritaire)
-   └── Recherche web via Brave Search, extraction contenu pertinent
-       └── Si echec ou non pertinent ↓
+| Source | S'applique à | Ce qu'elle interroge |
+|--------|--------------|----------------------|
+| `brave` | la personne qui a sa propre clé Brave | le point d'accès ACTUALITÉS, sur les jours où une histoire vaut d'être racontée |
+| `perplexity` | la personne qui a sa propre clé Perplexity | les articles sur lesquels repose la réponse (`search_results`) |
+| `searxng` | la personne sans clé Brave, si l'instance cherche ([ADR-382](../architecture/ADR-382-The-Instance-Searches-The-Web-For-Who-Has-No-Key.md)) | la catégorie actualités de la recherche de l'instance |
 
-2. Perplexity API (si cle configuree)
-   └── Recherche actualites/news recentes
-       └── Si echec ou non disponible ↓
+- Chaque source dit, AVANT de tourner, si elle interrogerait son service (`applies`) : une source
+  qui ne demanderait rien est sautée et n'enregistre aucune consultation.
+- Une recherche en échec LÈVE : elle est classée en échec, jamais « rien trouvé ».
+- **Les clés de la personne** se lisent par UNE porte, `helpers.read_connector_api_key` : une clé,
+  pas de clé (aucune, inactive, ou révoquée par la personne ou un administrateur), ou une lecture
+  en échec, qui LÈVE (`ConnectorKeyUnreadable`). Les sources d'une recherche partagent une seule
+  lecture (`base.ConnectorKeys` : une fois par personne et par connecteur, un échec jamais gardé).
+  Une source qui ne peut pas dire si elle sert la personne est AVEUGLE, comptée avec les pannes :
+  lue comme « pas de clé », une panne envoyait la recherche sur celle de l'instance, ou sur une
+  note écrite sans article. La radio garde sa lecture tolérante (`get_connector_api_key`),
+  désormais construite sur la même porte et journalisée.
+- Une histoire de la recherche de l'instance est datée par le moteur quand il donne une date
+  (`WebLink.published`), sinon au moment où elle a été trouvée.
+- `InterestStoryFinder` interroge les sources de la personne dans un ordre aléatoire jusqu'à ce que
+  l'une ait une histoire à raconter, enregistre chaque consultation, et dit POURQUOI il n'a rien :
+  `found`, `nothing_new`, `unavailable` (des sources peuvent servir la personne, aucune n'a pu
+  répondre ni le dire : `sources_blind` les nomme), `no_source` (aucune source ne sert cette
+  personne).
+- **Mémoire de ce qui a été raconté** : `interest_notifications.story_keys` garde, pour chaque
+  histoire racontée, une empreinte de son adresse et une de son titre (la même histoire chez un
+  autre média). La mémoire est celle de la PERSONNE, tous centres confondus, et les deux flux
+  proactifs l'écrivent. Elle remplace la comparaison d'embeddings du texte, qui ne voyait pas les
+  redites (mesuré le 2026-12-07 : 47 % des notifications redonnaient une adresse déjà donnée pour
+  le même centre dans la semaine). Elle ne part pas vide : la migration garde, pour chaque
+  message plus ancien, les adresses qu'il liait (`sources.sources_block_urls`), sous la clé
+  qu'une recherche calcule aujourd'hui (`stories.story_item_key`).
+- L'horizon est `INTEREST_STORY_MAX_AGE_DAYS` (7) ; le rédacteur voit au plus
+  `INTEREST_STORIES_PER_TELLING` histoires (6), la plus récente d'abord.
+- **Durée de la mémoire** : une seule lecture pour les deux flux
+  (`story_finder.told_memory_start`), un jour au-delà de la fenêtre la plus large qu'une
+  recherche peut couvrir (`search_reach_days`). Un service reçoit un filtre de récence parfois
+  plus large que l'horizon (dix jours se demandent comme « un mois »), et une histoire sans date
+  est datée du moment où elle a été trouvée : son âge ne peut pas l'écarter, seule la mémoire le
+  peut.
 
-3. LLM Reflection (fallback final)
-   └── Generation creative par le LLM
-```
+### 2.5.3b Un passage, plusieurs tirages (ADR-407)
 
-> **Note historique** : Wikipedia etait la source prioritaire initiale mais a ete remplacee par Brave Search (2026-02) pour obtenir du contenu plus frais et diversifie.
+`select_target` prépare un ENVOI : un centre tiré, ses histoires cherchées, le message écrit.
 
-> **Lot 18 (2026-11-13, [ADR-382](../architecture/ADR-382-The-Instance-Searches-The-Web-For-Who-Has-No-Key.md))** : la recherche web de l'instance (SearXNG) rejoint les sources principales pour une personne sans cle Brave (sa cle reste prioritaire). Chaque source dit, AVANT de tourner, si elle interrogerait son service (`applies`, asynchrone, qui remplace `is_available`) : une source qui ne demanderait rien est sautee et n'enregistre aucune consultation — plus de « Brave consulte » pour une personne sans cle. Une recherche SearXNG en echec leve : la consultation est classee en echec, jamais « rien trouve ».
+| Issue pour le centre tiré | Effet |
+|---------------------------|-------|
+| `told` | l'envoi part : c'est la cible du runner |
+| `nothing_new`, `not_worth` (le rédacteur s'est abstenu) | le centre SE REPOSE (`last_searched_at`) et un autre est tiré |
+| `unavailable`, `failed` (l'écriture a cassé) | le passage s'arrête en ÉCHEC (`ProactiveSelectionError`), rien ne se repose |
 
-**Deduplication** :
-- Hash SHA256 du contenu compare aux 30 derniers jours
-- Similarite semantique via OpenAI embeddings (1536 dims) - seuil 0.90
-
-**Generation des embeddings (automatique)** :
-- Chaque contenu genere par une source recoit automatiquement un embedding OpenAI
-- L'embedding est genere dans `InterestContentGenerator._try_source()` apres generation du contenu
-- Permet la comparaison semantique avec les notifications recentes stockees en base
-
-### 2.5.3b Diversity Retry (v1.5)
-
-Quand **toutes** les sources (Brave, Perplexity, LLM) generent du contenu marque comme doublon par le check de similarite cosinus, le systeme retente **une seule fois** avec un topic modifie par un "angle de diversite".
-
-**Principe** :
-
-```
-Original: "intelligence artificielle"
-Retry:    "intelligence artificielle : perspectives futures"
-```
-
-L'angle est choisi aleatoirement parmi 8 angles pre-definis par langue (`INTEREST_CONTENT_DIVERSITY_ANGLES` dans `constants.py`) :
-
-| Langue | Exemples d'angles |
-|--------|-------------------|
-| fr | "tendances actuelles", "analyse approfondie", "controverses et debats" |
-| en | "current trends", "in-depth analysis", "controversies and debates" |
-| es/de/it/zh | Traductions equivalentes |
-
-**Semantique de retour de `_try_all_sources()`** :
-
-| Retour | Signification | Action |
-|--------|--------------|--------|
-| `GenerationResult(success=True)` | Contenu non-doublon trouve | Succes, pas de retry |
-| `None` | Au moins une source a produit du contenu, mais tout etait doublon | **Retry avec angle** |
-| `GenerationResult(success=False)` | Aucune source n'a produit de contenu | Echec pur, pas de retry |
-
-**Fichiers** : `content_generator.py` (methodes `_try_all_sources`, `_pick_diversity_angle`, `_apply_angle_to_topic`)
+Un passage essaie au plus `INTEREST_DRAWS_PER_TICK` centres (3) : une recherche à sec ne coûte pas
+sa notification à la personne. Un passage sans rien à raconter est un SAUT, pas un échec ; ce
+qu'une abstention a coûté est facturé sous le run du passage.
 
 ### 2.5.3c Runner Stats Tracking (v1.5)
 
@@ -484,13 +519,44 @@ Le `ProactiveTaskRunner` trace desormais les raisons exactes de chaque skip et c
 
 **Fichier** : `runner.py` (methodes `record_skip`, `record_failure` sur `RunnerStats`)
 
-### 2.5.4 Presentation du contenu
+### 2.5.4 La rédaction : un appel, le fait d'abord, ou rien (ADR-407)
 
-Le contenu brut est formate par le LLM via `interest_content_prompt` :
+`writer.py` fait UN appel structuré sur le créneau `interest_content` (`InterestMessage` :
+`worth_telling`, `articles`, `message`). Le modèle voit les articles datés, ses propres derniers
+messages sur ce centre, les derniers échanges de la discussion où le message va arriver, la
+personnalité choisie par la personne et son état intérieur du moment, et peut S'ABSTENIR.
 
-- Adapte a la **personnalite** de l'assistant configuree par l'utilisateur
-- Traduit dans la **langue** de l'utilisateur
-- Style naturel et engageant
+- **L'ouverture** (demande du propriétaire, 2026-12-08) : le message part de là où en est la
+  discussion, pour ne jamais tomber au milieu d'un échange hors de tout contexte. Quelques mots
+  simples : un changement de sujet dit simplement quand la discussion avait lieu à l'instant, le
+  fil repris seulement quand la nouvelle le prolonge vraiment, le fait directement quand
+  l'échange est ancien ou absent ; jamais de lien construit. Les échanges viennent d'UNE porte
+  partagée avec l'appel téléphonique et Live direct
+  (`conversations/recent_exchanges.read_recent_exchanges` : lignes visibles de la discussion
+  principale, aplaties par le lecteur), horodatés dans le fuseau de la personne par l'horodatage
+  unique de l'ADR-381 (`message_view.written_stamp`), le présent dit sous la même forme. Une
+  discussion illisible est dite au rédacteur comme telle, jamais montrée vide. La lecture est une
+  consultation de la discussion de la personne, inscrite à son registre comme celle de l'appel
+  téléphonique (`interest:recent_exchanges`, ADR-263) : elle n'a donc lieu qu'au moment où un
+  message va être rédigé, au plus une fois par passage, jamais pour un passage qui n'écrit rien. Mesuré sur trois
+  familles de modèles : « Autre sujet : … », « Puisque tu prépares ton voyage en Islande, … », ou
+  le fait directement. Depuis le soir du 2026-12-08, la lecture, son inscription et son rendu
+  pour le modèle sont UNE porte partagée avec le heartbeat
+  (`shared/conversation_opening.read_opening_exchanges`, `render_exchanges`, gabarits
+  `recent_exchanges_lines.txt`) : voir ADR-407, amendement (b).
+
+- Le prompt (`interest_content_prompt.txt`) demande, après l'ouverture, le fait, deux ou trois
+  détails précis, environ `INTEREST_MESSAGE_TARGET_WORDS` mots (80 : dit au rédacteur, jamais
+  imposé par une coupe), une prose simple, l'ancienneté de l'article dite avec les mots de tous
+  les jours, et aucune question finale sauf une question simple.
+- La personnalité est la voix de tout le message, jamais un ton neutre suivi d'une remarque.
+- Trois règles tenues par le code quoi que réponde le modèle : une abstention n'envoie rien ; un
+  message dont les articles sont inconnus n'est jamais envoyé ; un appel qui échoue lève, sa
+  dépense réglée — une liste de résultats de recherche n'est jamais envoyée à la place.
+- Une personne qu'aucune source de recherche ne sert reçoit une note tirée de ce que le modèle
+  sait : le même rédacteur, sans article, classé `llm_reflection`.
+- Le titre de la notification est le centre lui-même ; les liens sont ceux des articles racontés,
+  ajoutés par le code après le message (ADR-131).
 
 ### 2.5.5 Canaux de diffusion
 
@@ -502,8 +568,8 @@ Chaque notification est envoyee via **3 canaux simultanement** :
 | **SSE Redis Pub/Sub** | Temps reel via EventSource | Affichage instantane si page chat ouverte |
 | **Archive conversation** | Stockage en base `conversation_messages` | Persistance et historique |
 
-**Liens sources (ADR-131)** : les citations du contenu (Wikipedia, Perplexity, Brave)
-sont ajoutees de maniere **deterministe** apres la presentation LLM (jamais generees
+**Liens sources (ADR-131)** : les adresses des articles RACONTÉS par le message
+sont ajoutees de maniere **deterministe** apres la rédaction (jamais generees
 par le LLM — zero URL hallucinee) sous forme de bloc markdown
 `Sources : [domaine](url) · ...` (libelle i18n x6, plafond
 `INTEREST_SOURCES_MAX_LINKS`, 0 = desactive). Le chat rend les liens cliquables
@@ -541,31 +607,14 @@ deux sens (ADR-131 : le doublon « Anthropic »/« anthropic » etait passe la).
 (android~ios 0,857 ; Caen~Strasbourg 0,890) — destructif et irreversible — la ou
 0,89 produit 2 fusions ratees, qui restent rattrapables. Le seuil reste a 0,89.
 
-#### 2. Deduplication du contenu (`_is_duplicate`)
+#### 2. Le contenu n'est plus comparé par embedding (ADR-407)
 
-Lors de la generation de contenu, le systeme verifie si un contenu similaire a deja ete envoye :
-
-```python
-# content_generator.py
-content.embedding = embeddings.embed_query(content.content)
-for existing_embedding in recent_notification_embeddings:
-    similarity = cosine_similarity(content.embedding, existing_embedding)
-    if similarity >= INTEREST_CONTENT_SIMILARITY_THRESHOLD:  # 0.90
-        return True  # Duplicate, skip
-```
-
-#### 3. Stockage pour historique
-
-Les embeddings sont persistes en base pour permettre les comparaisons futures :
-
-| Table | Colonne | Usage |
-|-------|---------|-------|
-| `user_interests` | `embedding` | Deduplication lors extraction |
-| `interest_notifications` | `content_embedding` | Deduplication lors generation contenu |
-
-**Seuils de similarite** :
-- **Interets** : 0.89 (INTEREST_DEDUP_SIMILARITY_THRESHOLD) - plus tolerant pour consolider
-- **Contenu** : 0.90 (INTEREST_CONTENT_SIMILARITY_THRESHOLD) - plus strict pour eviter repetition
+La redite d'une notification est empêchée par l'identité des histoires racontées
+(`story_keys`, section 2.5.3), pas par un vecteur du texte : deux textes sur le même article ne
+sont pas assez proches pour qu'un vecteur le dise. La colonne
+`interest_notifications.content_embedding` et le seuil `INTEREST_CONTENT_SIMILARITY_THRESHOLD`
+ont disparu ; seul l'embedding d'un centre (`user_interests.embedding`) reste, pour la
+déduplication à l'extraction (seuil `INTEREST_DEDUP_SIMILARITY_THRESHOLD`).
 
 ### 2.5.7 Affichage temps reel (SSE → Chat)
 
@@ -628,9 +677,9 @@ Plusieurs mecanismes empechent l'envoi de notifications en double :
 | `max_instances=1` | APScheduler | Un seul job en cours a la fois |
 | **SchedulerLock (TTL retain)** | Redis SETNX | Lock retenu jusqu'a expiration TTL (5min), pas release immediat |
 | Cooldown global 2h | EligibilityChecker | Min 2h entre 2 notifications (tous topics) |
-| Cooldown topic 24h | InterestRepository | Min 24h avant de reparler du meme sujet |
+| Repos d'un centre | `selection.py` | Une demi-rotation de l'ensemble, jamais sous 12 h (ADR-407) |
 | Quota journalier | EligibilityChecker | Max N notifications par jour par utilisateur |
-| Content hash | InterestNotificationRepository | Pas de contenu identique (SHA256) |
+| Histoires racontées | `story_keys` | Un article déjà raconté à la personne ne l'est plus (ADR-407) |
 
 > **Important (v1.6)** : Le `SchedulerLock` ne release plus le lock dans `__aexit__`. Le lock expire
 > naturellement via son TTL (5 min par defaut). Cela empeche les N workers uvicorn d'executer
@@ -747,11 +796,13 @@ class MyProactiveTask:
 | `user_id` | UUID FK | Reference users.id (CASCADE) |
 | `topic` | VARCHAR(200) | Sujet (ex: "iOS, Apple") |
 | `category` | VARCHAR(50) | Enum: technology, science, culture, etc. |
-| `positive_signals` | INT | Compteur signaux positifs (mentions, thumbs up) |
-| `negative_signals` | INT | Compteur signaux negatifs (thumbs down, decay) |
+| `positive_signals` | INT | Signaux positifs gardés en mémoire (mentions, pouces levés) |
+| `negative_signals` | INT | Signaux négatifs gardés en mémoire (pouces baissés) ; les deux ensemble restent sous `INTEREST_EVIDENCE_CAP` |
 | `status` | VARCHAR(20) | Enum: active, blocked, dormant |
 | `last_mentioned_at` | TIMESTAMP | Derniere mention par l'utilisateur |
 | `last_notified_at` | TIMESTAMP | Derniere notification envoyee |
+| `last_thumbs_up_at` | TIMESTAMP | Dernier pouce levé sur une notification : un signe d'intérêt (ADR-407) |
+| `last_searched_at` | TIMESTAMP | Dernière recherche qui n'a rien trouvé à raconter : le centre se repose (ADR-407) |
 | `dormant_since` | TIMESTAMP | Debut de dormance (pour auto-suppression) |
 | `embedding` | ARRAY(Float()) | OpenAI embedding (1536 dims) pour deduplication future |
 | `created_at` | TIMESTAMP | Date creation |
@@ -769,9 +820,10 @@ class MyProactiveTask:
 | `user_id` | UUID FK | Reference users.id (CASCADE) |
 | `interest_id` | UUID FK | Reference user_interests.id (SET NULL) |
 | `run_id` | VARCHAR(100) | Unique, pour lier aux token_usage_logs |
-| `content_hash` | VARCHAR(64) | SHA256 du contenu pour dedup exact |
-| `content_embedding` | ARRAY(Float()) | Embedding du contenu (1536 dims) pour dedup semantique |
-| `source` | VARCHAR(50) | wikipedia, perplexity, llm_reflection |
+| `content` | TEXT | Le message reçu par la personne (historique) |
+| `content_hash` | VARCHAR(64) | SHA256 du contenu livré |
+| `story_keys` | ARRAY(VARCHAR(40)) | Empreintes des histoires racontées (adresse, titre) — ADR-407 |
+| `source` | VARCHAR(50) | brave, perplexity, searxng, llm_reflection, heartbeat |
 | `user_feedback` | VARCHAR(20) | thumbs_up, thumbs_down, null |
 | `created_at` | TIMESTAMP | Date envoi |
 
@@ -894,7 +946,9 @@ async def extract_interests_background(
 | `get_by_id()` | Recuperer par ID |
 | `get_active_for_user()` | Interets actifs d'un utilisateur |
 | `get_all_for_user()` | Tous les interets (actifs + blocked) |
-| `consolidate_on_mention()` | +1 positive_signal, reset last_mentioned_at |
+| `consolidate_on_mention()` | Un signe positif dans la mémoire bornée, reset last_mentioned_at |
+| `get_scored_active_interests()` | TOUS les centres actifs avec leur score (le tirage) |
+| `mark_searched()` | Une recherche n'a rien trouvé à raconter : le centre se repose |
 | `apply_feedback()` | Appliquer feedback utilisateur |
 | `delete()` | Supprimer un interet |
 | `calculate_effective_weight()` | Poids Bayesien avec decay temporel |
@@ -912,12 +966,10 @@ def calculate_effective_weight(interest: UserInterest, decay_rate_per_day: float
     beta = PRIOR_BETA + interest.negative_signals
     base_weight = alpha / (alpha + beta)
 
-    # Temporal decay
-    if interest.last_mentioned_at:
-        days_since = (now() - interest.last_mentioned_at).days
-        decay = max(0.1, 1.0 - (days_since * decay_rate_per_day))
-    else:
-        decay = 1.0
+    # Temporal decay, read from the last SIGN of interest: a mention in
+    # conversation or a thumbs-up on a notification (ADR-407)
+    days_since = max(0, (now() - interest.last_signal_at).days)
+    decay = max(0.1, 1.0 - (days_since * decay_rate_per_day))
 
     return base_weight * decay
 ```
@@ -1097,7 +1149,7 @@ Un interet proactif s'affiche comme tout message que LIA engage d'elle-meme, ave
 
 Hook pour les notifications temps reel via SSE :
 
-- **Types supportes** : `reminder`, `proactive_interest`, `oauth_health_warning`, etc.
+- **Types supportes** : `reminder`, `proactive_interest`, `oauth_health_critical`, etc. (les types non proactifs sont `ChannelNotice`, ADR-411)
 - **Callback `onProactiveNotification`** : Appele quand notification proactive recue (interest, heartbeat, etc.)
 - **Metadata transmis** : `target_id`, `source`, `article_url`, `feedback_enabled`, `run_id`, `tokens_in`, `tokens_out`, `tokens_cache`, `cost_eur`, `model_name`
 
@@ -1138,11 +1190,26 @@ INTEREST_NOTIFICATIONS_ENABLED=false  # Phase future
 
 # Weight Evolution
 INTEREST_DECAY_RATE_PER_DAY=0.01
+INTEREST_EVIDENCE_CAP=20              # signaux gardés en mémoire (ADR-407)
 INTEREST_DORMANT_THRESHOLD_DAYS=30
 INTEREST_DELETION_THRESHOLD_DAYS=90
 
 # Deduplication
 INTEREST_DEDUP_SIMILARITY_THRESHOLD=0.89
+
+# Notifications : tirage, matière, rédaction (ADR-407)
+INTEREST_SUBJECT_SIZE_EXPONENT=0.5
+INTEREST_SCORE_HEAT_EXPONENT=1.0
+INTEREST_RETURN_COOLDOWN_FRACTION=0.5
+INTEREST_DRAWS_PER_TICK=3
+INTEREST_STORY_MAX_AGE_DAYS=7
+INTEREST_STORIES_PER_TELLING=6
+INTEREST_STORY_SEARCH_COUNT=20        # résultats demandés à un service (5-50)
+INTEREST_MESSAGE_TARGET_WORDS=80
+INTEREST_RECENT_TELLINGS_SHOWN=3      # derniers messages du rédacteur sur ce centre (0-10)
+INTEREST_OPENING_EXCHANGES=6          # derniers échanges lus pour l'ouverture (0 = aucun lu ni inscrit)
+INTEREST_OPENING_EXCHANGE_CHARS=300   # caractères gardés par échange (80-2000)
+INTEREST_PUSH_TITLE_MAX_CHARS=60      # titre de la notification, coupé à un mot (20-120)
 ```
 
 ### 8.2 Constantes
@@ -1172,23 +1239,27 @@ REDIS_KEY_INTEREST_ANALYSIS_PREFIX = "interest:analysis:"
 
 ### 9.1 Metriques Prometheus
 
-```python
-# ATTENTION (verifie 2026-07-20) : interest_extraction_total,
-# interest_extraction_tokens_total et interest_feedback_total N'EXISTENT PAS.
-# Metriques interets reellement definies : interest_merge_total,
-# interest_selection_total, interest_subject_recluster_total, interests_count.
-interest_extraction_total{status="success|failed|skipped"}
-interest_extraction_duration_seconds
-interest_extraction_tokens_total{type="in|out|cache"}
+Métriques réellement définies (`src/infrastructure/observability/metrics_registry.py`, vérifié
+le 2026-12-08), lues par le tableau de bord 13 (« Proactive & heartbeat », rangée « Interests,
+initiative and adaptive thresholds ») :
 
-# Actions
-interest_created_total
-interest_consolidated_total
-interest_feedback_total{type="thumbs_up|thumbs_down|block"}
+- `interest_selection_total{mode, fail_open}` — les tirages, par mode (ADR-131, ADR-407) ;
+- `interest_selection_eligible_subjects` — les sujets éligibles au moment d'un tirage (histogramme) ;
+- `interest_telling_outcomes_total{outcome}` — ce qu'a donné chaque tirage (ADR-407) :
+  `nothing_drawable` (aucun centre ne pouvait être raconté, tous au repos : le silence le plus
+  courant), `told`, `nothing_new` (ses sources n'ont rien que la personne ne sache déjà), `not_worth`
+  (le rédacteur s'est abstenu), `unavailable` (des sources peuvent servir la personne et aucune
+  n'a pu répondre, ni dire si elle la sert), `failed` (la rédaction a cassé) ; panneau
+  « Interest notifications prepared, by outcome » — c'est là qu'on lit pourquoi les envois se
+  raréfient ;
+- `interest_subject_recluster_total{outcome}`, `interest_merge_total` — regroupement en sujets
+  et fusions ;
+- `heartbeat_enrichment_total{outcome}` — l'enrichissement du heartbeat par des articles ;
+- `proactive_content_source_total{task_type, source}` — la source de chaque envoi (`brave`,
+  `perplexity`, `searxng`, `llm_reflection`).
 
-# Debug
-interest_extraction_debug_total
-```
+Les compteurs `interest_extraction_*`, `interest_created_total`, `interest_consolidated_total` et
+`interest_feedback_total` que décrivait cette section n'ont jamais existé.
 
 ### 9.2 Logs Structures
 

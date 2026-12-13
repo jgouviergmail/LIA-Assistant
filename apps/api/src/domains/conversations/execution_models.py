@@ -128,6 +128,8 @@ class ConversationExecution(BaseModel):
         ),
         Index("ix_conversation_executions_runtime_phase", "runtime_id", "phase"),
         Index("uq_conversation_execution_owner_stream", "user_id", "stream_id", unique=True),
+        # An external request's status is read by its run (spec 2026-11-29 §6.6).
+        Index("ix_conversation_executions_user_run", "user_id", "run_id"),
         CheckConstraint("conversation_revision >= 0", name="ck_execution_revision"),
         CheckConstraint("fence > 0", name="ck_execution_fence"),
         CheckConstraint(

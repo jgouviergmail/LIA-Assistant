@@ -71,4 +71,27 @@ ACCOUNT_QUERIES: tuple[NamedQuery, ...] = (
         lia_metrics=("oauth_state_validation_total", "oauth_pkce_validation_total"),
         external_metrics=(),
     ),
+    NamedQuery(
+        query_id="external_access_refusals_by_code",
+        title="External-access requests refused at the device door, by code",
+        promql_template=(
+            "sum by (code) (increase(external_access_refusals_total[{window_minutes}m]))"
+        ),
+        params=(_WINDOW,),
+        unit="count",
+        lia_metrics=("external_access_refusals_total",),
+        external_metrics=(),
+    ),
+    NamedQuery(
+        query_id="external_access_requests_by_status",
+        title="External-access requests by route and the status they were answered",
+        promql_template=(
+            "sum by (route, status) "
+            "(increase(external_access_requests_total[{window_minutes}m]))"
+        ),
+        params=(_WINDOW,),
+        unit="count",
+        lia_metrics=("external_access_requests_total",),
+        external_metrics=(),
+    ),
 )

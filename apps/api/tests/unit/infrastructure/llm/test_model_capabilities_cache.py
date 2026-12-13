@@ -116,6 +116,36 @@ async def test_get_returns_model_profile_with_correct_fields(
 
 
 @pytest.mark.unit
+async def test_the_profile_carries_how_many_tools_the_model_takes(
+    async_session: AsyncSession,
+) -> None:
+    repo = LLMModelRepository(async_session)
+    common: dict[str, Any] = {
+        "provider": LLMProviderEnum.openai,
+        "max_input_tokens": 1000,
+        "max_output_tokens": 100,
+        "supports_tools": True,
+        "supports_structured_output": True,
+        "supports_strict_mode": False,
+        "supports_streaming": True,
+        "supports_vision": False,
+        "is_reasoning_model": False,
+        **_NON_REASONING_DEFAULTS,
+    }
+    await repo.create_model(
+        model_name="cap-cache-deferred", supports_deferred_tools=True, max_tools=128, **common
+    )
+    await repo.create_model(model_name="cap-cache-unqualified", **common)
+    await ModelCapabilitiesCache.load_from_db(async_session)
+
+    qualified = ModelCapabilitiesCache.get("cap-cache-deferred")
+    unqualified = ModelCapabilitiesCache.get("cap-cache-unqualified")
+    assert qualified is not None and unqualified is not None
+    assert (qualified.supports_deferred_tools, qualified.max_tools) == (True, 128)
+    assert (unqualified.supports_deferred_tools, unqualified.max_tools) == (False, None)
+
+
+@pytest.mark.unit
 def test_get_returns_none_for_unknown_model() -> None:
     assert ModelCapabilitiesCache.get("does-not-exist") is None
 

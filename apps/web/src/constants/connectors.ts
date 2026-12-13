@@ -60,6 +60,8 @@ export const CONNECTOR_TYPES = [
   'browser',
   // The cinema of the Media section (2026-11-26, keyless — ADR-307)
   'tmdb',
+  // A managed platform of personal MCP servers, on the person's own key (ADR-413)
+  'composio',
   // Smart Home connectors
   'philips_hue',
   // Telephony connectors (the person's own provider account, agentic outbound
@@ -121,6 +123,7 @@ export const CONNECTOR_LABELS: Record<ConnectorType, string> = {
   searxng: 'SearXNG',
   browser: 'Browser',
   tmdb: 'TMDB',
+  composio: 'MCP Composio',
   // Smart Home connectors
   philips_hue: 'Philips Hue',
   // Telephony connectors
@@ -169,7 +172,7 @@ export const CONNECTOR_CATEGORIES = {
     'microsoft_tasks',
     'microsoft_onedrive',
   ],
-  external: ['wikipedia', 'perplexity', 'brave_search', 'searxng', 'browser', 'tmdb'],
+  external: ['wikipedia', 'perplexity', 'brave_search', 'searxng', 'browser', 'tmdb', 'composio'],
   smart_home: ['philips_hue'],
   telephony: ['elevenlabs_telephony', 'fishaudio_telephony'],
   live: ['gemini_live', 'gpt_live', 'elevenlabs_live', 'fishaudio_live'],

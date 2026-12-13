@@ -38,6 +38,26 @@ class TicketStatus(str, Enum):
 #: Display order of the columns, derived so it cannot diverge from the enum.
 STATUS_ORDER: Final[tuple[str, ...]] = tuple(status.value for status in TicketStatus)
 
+#: What each column means (docs/technical/WORKBOARD.md), told to every model that
+#: names one — a column a model cannot read the meaning of is chosen blind
+#: (ADR-184 amendment 2026-12-13). Its keys are the enum, test-held.
+TICKET_STATUS_MEANINGS: Final[dict[TicketStatus, str]] = {
+    TicketStatus.IDEA: "noted, not committed: LIA never runs it",
+    TicketStatus.TODO: "ready to be taken",
+    TicketStatus.IN_PROGRESS: "under way, by a person or by LIA",
+    TicketStatus.WAITING: "stopped, waiting for the person's decision",
+    TicketStatus.CONFIRMING: "LIA built an act it cannot carry out alone, waiting for its approval",
+    TicketStatus.VALIDATING: "LIA delivered its result, waiting to be validated",
+    TicketStatus.DONE: "finished, a refusal included",
+}
+
+
+def ticket_columns_line() -> str:
+    """Each column and its meaning, in display order (``code (meaning), …``)."""
+    return ", ".join(
+        f"{status.value} ({TICKET_STATUS_MEANINGS[status]})" for status in TicketStatus
+    )
+
 
 #: The word an out-of-turn run stamps its archived rows with
 #: (:class:`~src.domains.agents.api.run_origin.RunOrigin.kind`), and therefore

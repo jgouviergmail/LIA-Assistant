@@ -47,9 +47,17 @@ from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING, Any
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
-from src.core.field_names import FIELD_CONTENT, FIELD_CONVERSATION_ID
+from src.core.field_names import (
+    FIELD_CONTENT,
+    FIELD_CONVERSATION_ID,
+    FIELD_STANDING_OFFER,
+)
 from src.core.i18n import get_language_name
-from src.core.i18n_drafts import format_hitl_item_preview, label_separator
+from src.core.i18n_drafts import (
+    format_hitl_item_preview,
+    get_draft_preview_labels,
+    label_separator,
+)
 from src.core.i18n_hitl import HitlMessages, HitlMessageType
 from src.core.text_clip import one_line, spell_unseen
 from src.core.time_utils import format_value_if_datetime_string
@@ -62,7 +70,8 @@ from src.domains.shared.markdown_literal import markdown_data_literal
 from src.infrastructure.llm.message_text import coerce_content_to_text
 from src.infrastructure.observability.logging import get_logger
 
-from ..action_requests import draft_available_actions
+from ..action_requests import draft_card_controls
+from ..draft_modifier import is_editable
 from ..protocols import HitlInteractionType
 from ..registry import HitlInteractionRegistry
 from .text_tokens import text_tokens
@@ -426,7 +435,7 @@ class DraftCritiqueInteraction:
             )
             # The card is already out — it streamed before the model was
             # asked — so only the QUESTION follows, word by word.
-            fallback = self._fallback_question(draft_type, user_language)
+            fallback = self._fallback_question(draft_type, user_language, draft_content)
             for token in text_tokens(fallback):
                 yield token
 
@@ -596,24 +605,36 @@ Generate the review question:"""
             Markdown: card, rule, question.
         """
         card = _card_prefix(draft_type, draft_content, user_language, user_timezone)
-        return f"{card}{self._fallback_question(draft_type, user_language)}"
+        return f"{card}{self._fallback_question(draft_type, user_language, draft_content)}"
 
     @staticmethod
-    def _fallback_question(draft_type: str, user_language: str) -> str:
+    def _fallback_question(
+        draft_type: str, user_language: str, draft_content: dict[str, Any] | None = None
+    ) -> str:
         """The question asked when the model produced none.
 
         Args:
             draft_type: The draft's type — a destructive one is asked about
                 under its irreversibility warning.
             user_language: The reader's language.
+            draft_content: The draft's content, when the caller holds it: a card that
+                shows nothing editable is not asked « confirm, edit or cancel ».
 
         Returns:
             One localized question, Markdown-safe.
         """
+        # A draft whose answer is no « confirm, edit or cancel » states its own question
+        # (a page the person takes themself, ADR-403): the generic sentence would be false.
+        own = get_draft_preview_labels(user_language).get(f"{draft_type}_question")
+        if own:
+            return own
         config = get_draft_display_config(draft_type)
         if config is not None and config.verb_past_key == "deleted":
             ui = HitlMessages.get_destructive_confirm_translations(user_language)
             return f"⚠️ {ui['default_warning']}\n\n{ui['confirm_question']}"
+        if not is_editable(draft_type, draft_content):
+            # Nothing of it is editable: « confirm, edit or cancel » would promise an edit.
+            return HitlMessages.get_fallback(HitlMessageType.TOOL_CONFIRMATION, user_language)
         return HitlMessages.get_fallback(HitlMessageType.DRAFT_CRITIQUE, user_language)
 
     def _generate_batch_critique(
@@ -819,8 +840,11 @@ Generate the review question:"""
             registry_ids = [draft_id] + list(registry_ids)
 
         # Build action_requests in expected format
-        # Include available actions for frontend button rendering
-        available_actions = draft_available_actions(draft_type, draft_content)
+        # Include available actions for frontend button rendering, and — for a draft
+        # shown alone — what « Confirm and stop asking » would grant (ADR-418).
+        available_actions, offer = draft_card_controls(
+            draft_type, draft_content, alone=context.get("batch_total", 1) <= 1
+        )
 
         action_request: dict[str, Any] = {
             "type": "draft_critique",
@@ -839,6 +863,8 @@ Generate the review question:"""
         if context.get("batch_total", 1) > 1:
             action_request["batch_total"] = context.get("batch_total")
             action_request["batch_drafts"] = context.get("batch_drafts", [])
+        if offer is not None:
+            action_request[FIELD_STANDING_OFFER] = offer
         action_requests = [action_request]
 
         return {

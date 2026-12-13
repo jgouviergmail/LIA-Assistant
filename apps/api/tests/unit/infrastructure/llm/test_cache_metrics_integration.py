@@ -16,10 +16,10 @@ Prometheus, Langfuse et la base reçoivent bien les mêmes valeurs sur un hit/mi
 """
 
 import json
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from prometheus_client import REGISTRY
 
 from src.infrastructure.cache.llm_cache import (
     CacheJSONEncoder,
@@ -29,6 +29,7 @@ from src.infrastructure.cache.llm_cache import (
     llm_cache_hits_total,
     llm_cache_misses_total,
 )
+from tests.helpers.prometheus_children import cleared_prometheus_children
 
 # ============================================================================
 # Test Fixtures
@@ -62,16 +63,10 @@ def mock_callbacks():
 
 
 @pytest.fixture(autouse=True)
-def reset_metrics():
-    """Reset Prometheus metrics before each test to avoid pollution."""
-    # Clear metric families from registry
-    for collector in list(REGISTRY._collector_to_names.keys()):
-        try:
-            if hasattr(collector, "_metrics"):
-                collector._metrics.clear()
-        except Exception:
-            pass  # Ignore metrics that can't be cleared
-    yield
+def reset_metrics() -> Iterator[None]:
+    """Each test starts with no series, and hands the registry back as it found it."""
+    with cleared_prometheus_children():
+        yield
 
 
 # ============================================================================

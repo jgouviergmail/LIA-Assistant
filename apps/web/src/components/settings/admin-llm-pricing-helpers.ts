@@ -11,6 +11,7 @@ import type {
   LLMProviderName,
   TimeSlotPricePayload,
 } from '@/lib/actions/settings-actions';
+import { providerDefersTools } from '@/lib/llm-tool-deferral';
 import { ISO_WEEKDAYS } from '@/lib/recurrence';
 
 /** Form data captured by the modal. The reasoning identity is written
@@ -27,6 +28,10 @@ export interface ModelPricingFormData {
   supports_strict_mode: boolean;
   supports_streaming: boolean;
   supports_vision: boolean;
+  // How many tools the model takes (ADR-404): deferred loading, and the most
+  // tools LIA may bind eagerly as an input string ('' = no known ceiling).
+  supports_deferred_tools: boolean;
+  max_tools: string;
   // Reasoning + sampling, written directly.
   kind: LLMModelKindName;
   is_reasoning_model: boolean;
@@ -230,6 +235,45 @@ export function buildVideoPricePayload(
     formData.pricing_unit === 'per_1m_tokens' && formData.video_input_unit_price.trim() !== '';
   if (declared) return { video_input_unit_price: formData.video_input_unit_price };
   return mode === 'create' ? {} : { clear_video_price: true };
+}
+
+/** Deferred tool loading as the API takes it (ADR-404): only where it means
+ *  something — a tool-calling model of a provider LIA has a mechanism for — so a
+ *  switch the form disabled never sends a stale `true`. */
+function deferredToolsOf(formData: ModelPricingFormData): boolean {
+  return (
+    formData.supports_deferred_tools &&
+    formData.supports_tools &&
+    providerDefersTools(formData.provider)
+  );
+}
+
+/** How many tools a NEW model takes (ADR-404): an empty ceiling is "no known
+ *  ceiling"; a typed value is sent as typed (the API refuses a non-positive one). */
+export function buildToolCapacityCreate(formData: ModelPricingFormData): {
+  supports_deferred_tools: boolean;
+  max_tools: number | null;
+} {
+  const raw = formData.max_tools.trim();
+  return {
+    supports_deferred_tools: deferredToolsOf(formData),
+    max_tools: raw === '' ? null : Number(raw),
+  };
+}
+
+/** How many tools an EDITED model takes (ADR-404). An emptied ceiling cannot
+ *  travel as null — the backend drops nulls from its change-set — so it travels
+ *  as its clearing, as an emptied cached price does. */
+export function buildToolCapacityUpdate(
+  formData: ModelPricingFormData
+):
+  | { supports_deferred_tools: boolean; max_tools: number }
+  | { supports_deferred_tools: boolean; clear_max_tools: true } {
+  const raw = formData.max_tools.trim();
+  const supports_deferred_tools = deferredToolsOf(formData);
+  return raw === ''
+    ? { supports_deferred_tools, clear_max_tools: true }
+    : { supports_deferred_tools, max_tools: Number(raw) };
 }
 
 /** The cached-price block of an UPDATE: a value, or its explicit clearing.

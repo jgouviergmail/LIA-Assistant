@@ -266,3 +266,48 @@ and its managed `remaining_steps`. That function is deprecated since LangGraph 1
 (removal announced for 2.0, in favour of `langchain.agents.create_agent`): the
 migration must carry the closing pass over — a model-call middleware choosing a
 tool-less call on the last step — and keep these tests driving the real loop.
+
+## Amendment 2026-12-06 — a sub-loop marks a failure as the main loop does, and closes before its window
+
+**Measured** (scripted models through the real compiled sub-agent graph, 2026-12-06).
+LangChain builds a sub-loop's `ToolMessage` from the tool's TEXT and marks it
+`status="success"` whatever the tool declared: a browser click refused (`MISSING_ELEMENT`),
+an MCP server's refusal and a skill tool's declared failure all reached the sub-agent's
+model as successes, where the main loop marks them `status="error"` (ADR-303) — the
+structural marker a provider that has the notion forwards (Anthropic's `is_error`).
+Nothing bounded a sub-loop's history but its step budget: a browser task reads page after
+page, so a long task's next call could pass its model's window, the provider refused it and
+the run ended as an error, every page it had read lost.
+
+**Decision.**
+
+1. **What a call declared is recorded, and marks its message**
+   (`tools/sub_loop_outcomes.py`, `react_runner_admission.NativeInputMiddleware`). The tool
+   middleware opens ONE record per call: a list held by a `ContextVar`, because the tool
+   runs in a COPY of the context, where a `set()` would never reach the middleware. The
+   call's own result is read into it through `explicit_success`, the one predicate: by the
+   middleware for a plain tool (only the call's copy of the tool is wrapped; shared
+   instances stay intact), by `record_outcome` / `record_failure` for the wrappers that
+   render their result as text themselves (`ReactToolWrapper`, the MCP wrapper, whose
+   raised call answers `ERROR: …`). A declared failure marks the message
+   `status="error"`, its text unchanged; a call that recorded nothing keeps LangChain's
+   status.
+2. **The loop closes before its window** (`react_runner_closing.ClosingMiddleware`, one
+   instance per run). Before each call, the run's prompt (system prompt and tool schemas,
+   counted once), its history (each message encoded once, through the reducer's
+   per-message cache) and one more round as large as the largest so far must fit
+   `REACT_RUNNER_CONTEXT_CLOSING_FRACTION` of the slot's window (ADR-278,
+   `get_effective_context_window_for_slot`). Otherwise the call is the closing pass of
+   amendment (b): the same directive, now worded « Your budget for this task is spent »,
+   the same `closed_on_budget`, and a `react_runner_closing_on_context` line carrying the
+   counts. The rest of the window holds the answer and a provider's tokenizer counting more
+   than tiktoken does. A browser view is bounded by the same window (ADR-059 amendment
+   2026-12-06 (d)), so no single round can take it whole.
+
+**Proven.** `test_react_runner_admission.py::test_a_declared_failure_is_marked_an_error`
+(a plain tool and a `ReactToolWrapper`, through the real graph),
+`test_mcp_sub_loop_pending_drafts.py::TestAFailureReachesTheSubLoopAsAnError` (a server's
+refusal and a raised call) and
+`test_react_runner_closing.py::test_a_history_that_outgrows_the_window_closes_on_an_answer`
+(on a 4 000-token window the loop answers, and its closing call fits). Each fails with its
+fix removed (mutation, 2026-12-06).

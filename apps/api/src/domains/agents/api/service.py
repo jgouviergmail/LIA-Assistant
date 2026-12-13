@@ -30,6 +30,7 @@ from src.core.field_names import (
     FIELD_RUN_ID,
 )
 from src.core.i18n import normalize_language, resolve_language
+from src.core.time_utils import resolve_zone
 from src.domains.agents.api.archive_metadata import (
     build_assistant_metadata,
     build_hitl_question_metadata,
@@ -45,7 +46,12 @@ from src.domains.agents.api.hitl_pending import (
 )
 from src.domains.agents.api.message_embedding_prefetch import MessageEmbeddingPrefetch
 from src.domains.agents.api.mixins import GraphManagementMixin, StreamingMixin
-from src.domains.agents.api.schemas import BrowserContext, ChatStreamChunk, composition_request
+from src.domains.agents.api.schemas import (
+    BrowserContext,
+    ChatStreamChunk,
+    composition_request,
+    reply_request,
+)
 from src.domains.agents.api.stream_identity import with_invocation_identity
 from src.domains.agents.api.stream_pump import interleave_side_channel
 from src.domains.agents.api.turn_preparation import (
@@ -69,6 +75,7 @@ from src.domains.agents.services.card_composition_service import composition_sco
 from src.domains.agents.services.orchestration.approval_decision import (
     HitlDecisionStaleError,
 )
+from src.domains.agents.services.reply_context_service import turn_reply
 from src.domains.agents.services.streaming.done_metadata import with_done_enrichments
 from src.domains.agents.services.streaming.followup_metadata import pop_turn_extras
 from src.domains.agents.services.streaming.journey_timing import JourneyTiming
@@ -665,6 +672,17 @@ class AgentService(
                     # === Step 2: state, attachments and the archived request ===
                     # Everything the turn reads from the database comes first;
                     # the MCP preparation below may wait seconds on a server.
+                    # The message the person answers is read before the request
+                    # is archived, so a refused reference leaves no row behind
+                    # (ADR-381 amendment 2026-12-11).
+                    reply = await turn_reply(
+                        db,
+                        user_id,
+                        conversation_id,
+                        reply_request(browser_context),
+                        zone=resolve_zone(user_timezone),
+                        answering_question=is_hitl_resumption,
+                    )
                     try:
                         prepared = await prepare_turn_state(
                             TurnStateRequest(
@@ -693,6 +711,7 @@ class AgentService(
                                 live_session_id=live_session_id,
                                 spoken_text=spoken_text,
                                 card_composition=composition_request(browser_context),
+                                reply=reply,
                             ),
                             graph=self.graph,
                             orchestration_service=orchestration_service,
@@ -833,6 +852,8 @@ class AgentService(
                                 ),
                                 is_automated_source=is_automated_source,  # True for scheduled actions (skips extraction)
                                 side_channel_queue=side_channel_queue,  # SSE side-channel
+                                # A voice session's delegation: words its model wrote (ADR-418 C4).
+                                relayed_by_voice=live_session_id is not None,
                             ),
                             target=context.target,
                             run_id=run_id,

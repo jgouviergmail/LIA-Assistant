@@ -22,6 +22,8 @@ const ALL: SettingsSearchAvailability = {
   mailAnalysisEnabled: true,
   peersEnabled: true,
   sandboxEgressEnabled: true,
+  externalAccessEnabled: true,
+  browserEnabled: true,
   liveEnabled: true,
   radioEnabled: true,
   mediaEnabled: true,
@@ -87,6 +89,47 @@ describe('buildSettingsShellModel', () => {
     const prefGroups = model[0].groups.map(group => group.key);
     expect(prefGroups[0]).toBe('personalization');
     expect(new Set(prefGroups).size).toBe(prefGroups.length);
+  });
+
+  // Owner request 2026-12-11: what LIA may reach on the network and the sign-ins it keeps are
+  // part of the person's security, so both sections sit in that group, beside the vault.
+  it('lists the skill permissions and the kept sign-ins under Security, in the Preferences tab', () => {
+    const model = buildSettingsShellModel(ALL);
+    const security = model
+      .find(tab => tab.tab === 'preferences')
+      ?.groups.find(group => group.key === 'security');
+    expect(security?.sections.map(section => section.token)).toEqual([
+      'security-auth',
+      'security-devices',
+      'security-export',
+      'act-authorizations',
+      'sandbox-egress',
+      'vault',
+      'browser-sign-ins',
+    ]);
+
+    const features = flatTokens(model.filter(tab => tab.tab === 'features'));
+    expect(features).not.toContain('sandbox-egress');
+    expect(features).not.toContain('browser-sign-ins');
+  });
+
+  it('drops them from Security, with no empty band, where the instance offers neither', () => {
+    const model = buildSettingsShellModel({
+      ...ALL,
+      sandboxEgressEnabled: false,
+      browserEnabled: false,
+    });
+    const security = model
+      .find(tab => tab.tab === 'preferences')
+      ?.groups.filter(group => group.key === 'security');
+    expect(security).toHaveLength(1);
+    expect(security?.[0].sections.map(section => section.token)).toEqual([
+      'security-auth',
+      'security-devices',
+      'security-export',
+      'act-authorizations',
+      'vault',
+    ]);
   });
 
   it('applies the availability gates — a gated section leaves its group', () => {

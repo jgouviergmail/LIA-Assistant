@@ -34,7 +34,7 @@ def origin_for(owner):
         ("sms_token.create", {"label": "iPhone"}),
         (
             "sms_preferences.update",
-            {"ingestion_enabled": True, "assistant_enabled": True, "push_enabled": False},
+            {"ingestion_enabled": True, "assistant_enabled": True},
         ),
         ("sms_sender_block.update", {"sender": "BANK", "blocked": True}),
         ("sms_messages.delete", {"all_messages": True}),
@@ -96,7 +96,7 @@ async def test_unapproved_execution_never_changes_preferences(db_session, test_u
         db_session,
         test_user.id,
         "sms_preferences.update",
-        {"ingestion_enabled": True, "assistant_enabled": True, "push_enabled": False},
+        {"ingestion_enabled": True, "assistant_enabled": True},
     )
     with pytest.raises(CommandRejected, match="CONFIRMATION_MISSING"):
         await execute_sms_action(db_session, test_user.id, draft, PreferenceWriteReceipt())
@@ -114,7 +114,7 @@ async def test_exact_approved_execution_and_expiry_are_enforced(db_session, test
         db_session,
         test_user.id,
         "sms_preferences.update",
-        {"ingestion_enabled": True, "assistant_enabled": True, "push_enabled": False},
+        {"ingestion_enabled": True, "assistant_enabled": True},
     )
 
     def approved(content):

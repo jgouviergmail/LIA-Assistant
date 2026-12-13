@@ -7,7 +7,8 @@ article page. This module is the pure part:
 
 - a search result becomes a story exactly as a feed item would have: a canonical web
   URL, a bounded plain-text title and summary, the story's fingerprint across outlets,
-  a date never later than when it was found (:func:`interest_story`);
+  a date never later than when it was found (:func:`interest_story`, defined with the
+  interests' stories and read from there);
 - the topics the start read are searched, each at most once while its last search is
   fresh, and every search is one consultation of the listener's own key — ``failed``
   when it failed, and then not marked, so the next session tries again
@@ -22,93 +23,19 @@ own connectors, Redis and the repository.
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from time import perf_counter
 from typing import Protocol
-from urllib.parse import urlsplit
 
 import structlog
 
-from src.domains.radio.constants import OUTLET_MAX_CHARS
-from src.domains.radio.newsroom.parse import (
-    SUMMARY_MAX_CHARS,
-    TITLE_MAX_CHARS,
-    canonical_url,
-    fingerprint,
-    plain_text,
-)
+# A search result as a story: the interests' own vocabulary (ADR-407), which a
+# notification about an interest reads too — named here for the station's readers.
+from src.domains.interests.stories import InterestStory, interest_story
 from src.domains.radio.readers import ConsultationRecorder
-from src.domains.shared.commercial_content import editorial_excerpt, is_commercial_content
 
 logger = structlog.get_logger(__name__)
-
-
-@dataclass(frozen=True, slots=True)
-class InterestStory:
-    """One article a search found, as the newsroom would have filed a feed item.
-
-    Attributes:
-        item_key: Its identity within the listener's interest row.
-        url: The article (canonical).
-        title: The headline.
-        summary: What the search said it reports (may be empty).
-        outlet: The outlet that published it.
-        published_at: When it was published — when it was found, when unknown.
-        fingerprint: The same story across outlets.
-    """
-
-    item_key: str
-    url: str
-    title: str
-    summary: str
-    outlet: str
-    published_at: datetime
-    fingerprint: str
-
-
-def interest_story(
-    *,
-    url: str,
-    title: str,
-    summary: str,
-    outlet: str,
-    published_at: datetime | None,
-    found_at: datetime,
-) -> InterestStory | None:
-    """One search result as a story, or ``None`` when it is no web article.
-
-    Args:
-        url: The result's address.
-        title: Its headline (may hold markup).
-        summary: What the search says it reports (may hold markup).
-        outlet: The outlet the search names (may be empty).
-        published_at: Its date, when the search gives one (aware).
-        found_at: When it was found (aware), the ceiling of every date.
-
-    Returns:
-        The story, or ``None`` for an address the newsroom would not keep or an
-        empty headline.
-    """
-    if is_commercial_content(title, summary=summary):
-        return None
-    canonical = canonical_url(url, url)
-    headline = plain_text(title, TITLE_MAX_CHARS)
-    if canonical is None or not headline:
-        return None
-    text = plain_text(editorial_excerpt(summary), SUMMARY_MAX_CHARS)
-    site = (urlsplit(canonical).hostname or "").removeprefix("www.")
-    return InterestStory(
-        item_key=hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:40],
-        url=canonical,
-        title=headline,
-        summary=text if text != headline else "",
-        outlet=plain_text(outlet, OUTLET_MAX_CHARS) or site[:OUTLET_MAX_CHARS],
-        published_at=min(published_at, found_at) if published_at is not None else found_at,
-        fingerprint=fingerprint(headline),
-    )
 
 
 class InterestSearch(Protocol):

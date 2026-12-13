@@ -20,7 +20,7 @@ the code computed below, the conversation and the mail as external content.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
@@ -43,6 +43,7 @@ from src.core.llm_config_helper import short_answer_config
 from src.core.prompt_layout import single_call_messages
 from src.core.prompt_store import read_prompt_file
 from src.domains.mail_analysis.items import MailItem, MailSortItem, appointment, settle_items
+from src.domains.mail_analysis.labels import NO_LABELS, ChosenLabel, OwnLabels
 from src.domains.mail_analysis.mail_block import (
     MailForModel,
     addressed_words,
@@ -135,6 +136,10 @@ class MailSort(OutputSchema):
     bill_payment: str = Field(
         default="",
         description=" | ".join(member.value for member in BillPayment) + ", or empty.",
+    )
+    label: str = Field(
+        default="",
+        description="One of the reader's labels listed below, written as listed, or empty.",
     )
 
     @field_validator("nature", mode="after")
@@ -230,6 +235,8 @@ class SortedMail:
         pay_settled: A « billing » answered for money the reader must pay by hand was read as
             an action.
         start_refused: A day, or an earlier start, that cannot be was refused.
+        label: The person's own label it belongs under, when the model named one of theirs
+            the mail does not wear yet (``labels.OwnLabels.chosen``); None otherwise.
     """
 
     nature: MailNature
@@ -246,6 +253,7 @@ class SortedMail:
     copy_settled: bool
     pay_settled: bool
     start_refused: bool
+    label: ChosenLabel | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +269,9 @@ class SortContext:
         conversation: The earlier messages of its conversation, one line each, oldest first
             (``context.read_conversation``): what a reply answers. When it holds none, or could
             not be read, the mail is read alone.
+        labels: The person's own labels or folders, read once per run; none, nothing is
+            proposed and the prompt lists none.
+        applied: The references of the labels the mail already wears.
     """
 
     reader_name: str
@@ -269,6 +280,8 @@ class SortContext:
     now: str
     addressing: Addressing
     conversation: Section[str]
+    labels: OwnLabels = NO_LABELS
+    applied: frozenset[str] = frozenset()
 
 
 def _conversation(conversation: Section[str]) -> str:
@@ -280,6 +293,19 @@ def _conversation(conversation: Section[str]) -> str:
     if conversation.status != "used":
         return ""
     return f"{lines()['sort_conversation']}\n{conversation_block(conversation)}\n\n"
+
+
+def _labels(labels: OwnLabels) -> str:
+    """What the sort is told of the reader's labels: their list, or nothing (ADR-284)."""
+    if not labels.entries:
+        return ""
+    listed = "\n".join(f"- {name}" for name in labels.names())
+    cut = (
+        f"{lines()['sort_labels_cut'].format(left_out=labels.left_out)}\n"
+        if labels.left_out
+        else ""
+    )
+    return f"{lines()['sort_labels']}\n{listed}\n{cut}"
 
 
 def render_sort_prompt(mail: MailForModel, context: SortContext) -> str:
@@ -304,6 +330,7 @@ def render_sort_prompt(mail: MailForModel, context: SortContext) -> str:
         addressed=addressed_words(context.addressing),
         language_name=get_language_name(context.language),
         you=READER_PRONOUN[context.language],
+        labels=_labels(context.labels),
         conversation=_conversation(context.conversation),
         mail=mail_block(mail),
     )
@@ -375,7 +402,13 @@ def _dated(items: Sequence[MailItem]) -> tuple[datetime | None, date | None]:
 
 
 def settle_sort(
-    answer: MailSort, mail: MailForModel, *, today: date, addressing: Addressing
+    answer: MailSort,
+    mail: MailForModel,
+    *,
+    today: date,
+    addressing: Addressing,
+    labels: OwnLabels = NO_LABELS,
+    applied: Collection[str] = (),
 ) -> SortedMail:
     """What is kept of a sort (see the module).
 
@@ -389,12 +422,16 @@ def settle_sort(
     - What a mail brings is settled by ``items``: its first dated event is the appointment it
       sets or moves; a day that cannot be is refused, and so is an earlier start
       (``rules.possible_moments``).
+    - A label is one of the person's own the mail does not wear yet, or none: a model never
+      names a label into being (``labels.OwnLabels.chosen``).
 
     Args:
         answer: The model's validated answer.
         mail: The mail it qualified.
         today: The day it arrives, on the reader's wall.
         addressing: How it was addressed, computed.
+        labels: The person's own labels the sort was shown.
+        applied: The references of the labels the mail already wears.
 
     Returns:
         The sort as a row keeps it.
@@ -430,6 +467,7 @@ def settle_sort(
         copy_settled=copy_settled,
         pay_settled=pay_settled,
         start_refused=day_refused or kept_was != was,
+        label=labels.chosen(answer.label, applied=applied),
     )
 
 
@@ -469,7 +507,14 @@ async def sort_mail(
         user_id=user_id,
         config=RunnableConfig(callbacks=[tokens]),
     )
-    return settle_sort(answer, mail, today=context.today, addressing=context.addressing)
+    return settle_sort(
+        answer,
+        mail,
+        today=context.today,
+        addressing=context.addressing,
+        labels=context.labels,
+        applied=context.applied,
+    )
 
 
 __all__ = [

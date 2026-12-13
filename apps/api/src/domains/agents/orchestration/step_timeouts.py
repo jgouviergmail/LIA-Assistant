@@ -49,7 +49,11 @@ if TYPE_CHECKING:
 # scope (not inside the helper) so the timeout policy is greppable and the
 # constants are evaluated once, not on every step.
 _BROWSER_TOOL_NAME = "browser_task_tool"
-_DEVOPS_TOOL_NAME = "claude_server_task_tool"
+#: Both operations tools wait on a host: the inspection for its run, the proposal
+#: for the host's judgement of its commands (ADR-408).
+_DEVOPS_TOOL_NAMES: frozenset[str] = frozenset(
+    {"claude_server_inspect_tool", "claude_server_act_tool"}
+)
 _SUB_AGENT_TOOL_NAME = "delegate_to_sub_agent_tool"
 #: A third-party skill's activation RUNS it, in the isolated skill runner
 #: (ADR-327): a nested loop like a delegation, killed at the generic 30 s
@@ -107,7 +111,8 @@ _HIGH_LATENCY_TOOL_NAMES: frozenset[str] = (
     | _DOCUMENT_TOOL_NAMES
     | _WEB_RESEARCH_TOOL_NAMES
     | _NESTED_LOOP_TOOL_NAMES
-    | frozenset({_DEVOPS_TOOL_NAME, _BROWSER_TOOL_NAME})
+    | _DEVOPS_TOOL_NAMES
+    | frozenset({_BROWSER_TOOL_NAME})
     | frozenset(TOOL_LLM_SLOTS)
 )
 
@@ -132,7 +137,7 @@ def _family_floor(
         return cfg.image_generation_tool_timeout_seconds
     if step_tool_name in _DOCUMENT_TOOL_NAMES:
         return cfg.document_generation_tool_timeout_seconds
-    if step_tool_name == _DEVOPS_TOOL_NAME:
+    if step_tool_name in _DEVOPS_TOOL_NAMES:
         return cfg.devops_claude_tool_timeout_seconds
     if step_tool_name == _BROWSER_TOOL_NAME:
         return cfg.browser_tool_timeout_seconds
@@ -224,7 +229,8 @@ def compute_step_timeout(
       `max_document_generation_tool_timeout_seconds`) — the internal LLM
       writes whole documents, well above the generic tool default.
     - Page tool (``generate_interactive_page``, ADR-370): the document family.
-    - ``claude_server_task_tool``: 120 s floor, `MAX_TOOL_TIMEOUT_SECONDS`
+    - The operations tools (``claude_server_inspect_tool``,
+      ``claude_server_act_tool``): 120 s floor, `MAX_TOOL_TIMEOUT_SECONDS`
       ceiling.
     - MCP iterative task tools (``{server}_task``, ADR-062): dedicated
       floor / ceiling pair (`mcp_react_step_timeout_seconds` /

@@ -151,7 +151,7 @@ describe('the rig alone owns volume visibility, playback and bounded resources',
     expect(changes.mock.calls.some(([property]) => property === '--volume-face-clip')).toBe(false);
     setBodyVolumeVisibility(root, false);
     expect(root.style.getPropertyValue('--volume-face-clip')).toBe('');
-    expect(root.style.getPropertyValue('--volume-crown-transform')).toBe('');
+    expect(root.style.getPropertyValue('--volume-tear-transform')).toBe('');
     expect(eye.style.transform).toBe('');
     setBodyVolumeVisibility(root, true);
     expect(root.style.getPropertyValue('--volume-face-clip')).toBe(turned);

@@ -195,6 +195,21 @@ describe('the passive News card', () => {
     );
   });
 
+  it('never calls « in preparation » what only the person can retry', () => {
+    // Production, 2026-12-13: 103 unprepared titles, 98 of them refusals nothing would retry.
+    const view = section({
+      page: { ...pageData, total: 102, unread: 81, unsearchable: 103, untranslatable: 98 },
+    });
+    renderWithProviders(<NewsCard {...props} section={view} />);
+    const notes = within(screen.getByRole('status'))
+      .getAllByRole('listitem')
+      .map(note => note.textContent);
+    expect(notes).toEqual([
+      `${KEY}.unprepared:{"count":5}`,
+      `${KEY}.untranslatable:{"count":98}`,
+    ]);
+  });
+
   it('ends on the three ways into News', () => {
     renderWithProviders(<NewsCard {...props} section={section()} />);
     const ways = within(screen.getByRole('navigation', { name: `${KEY}.explore` })).getAllByRole(

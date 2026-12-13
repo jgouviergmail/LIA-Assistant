@@ -5,6 +5,8 @@ import type {
   CardCompositionWire,
 } from '@/types/card-actions';
 import type { Message, BrowserContext } from '@/types/chat';
+import type { ReplyContextDraft } from '@/types/reply';
+import { retryReply } from '@/lib/reply-context';
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -146,13 +148,21 @@ export function retryCardComposition(message: Message): CardCompositionWire | un
   return cardCompositionWire(message.metadata?.retryCardComposition) ?? undefined;
 }
 
-export function retryFromCardMessage(
-  onRetry: (text: string, selection?: CardCompositionWire) => void,
-  text: string,
-  message: Message
-): void {
+/**
+ * Replays a failed turn's words through the composer's own send, with the card
+ * composition and the reply (ADR-381 amendment 2026-12-11) the turn carried.
+ */
+export type RetryTurn = (
+  prompt: string,
+  selection?: CardCompositionWire,
+  reply?: ReplyContextDraft
+) => void;
+
+export function retryFromCardMessage(onRetry: RetryTurn, text: string, message: Message): void {
   const selection = retryCardComposition(message);
-  if (selection) onRetry(text, selection);
+  const reply = retryReply(message);
+  if (reply) onRetry(text, selection, reply);
+  else if (selection) onRetry(text, selection);
   else onRetry(text);
 }
 

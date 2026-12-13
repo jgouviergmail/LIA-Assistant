@@ -51,3 +51,43 @@ whatever was asked.
   the six languages of the treatment labels).
 - Proven on real PostgreSQL (`tests/integration/domains/memories/`): relevance order,
   the floor, the category narrowing, the owner isolation.
+
+## Amendment 2026-12-07 — the people a turn designates are looked up for the profile
+
+**Context.** The reference resolver already looked up the memories of each relational
+reference (« my brother ») to name the person, then dropped them: the profile the model
+reads stayed ranked on the message alone. A long message about something else rarely
+comes within the similarity floor of what is remembered of the people it names, so the
+answer went on without facts the person had given LIA (production, 2026-12-07: two
+memories passed for a message designating three people whose memories the resolver had
+just found).
+
+**Decision.**
+
+- `memory_subjects` (`analysis/resolved_references.py`) says who a turn designates: the
+  words of every reference the memory resolver resolved, then every person's name the turn
+  resolved (`person_name_values`, whoever resolved it). `turn_memory_subjects` reads it
+  from the current turn's QueryIntelligence, after the router only.
+- `build_psychological_profile(..., subjects=...)` looks each subject up through this
+  ADR's door (`search_memories`), under the profile's own bounds (`MEMORY_MAX_RESULTS`,
+  `MEMORY_MIN_SEARCH_SCORE`): the floor decides which memories are about the person, the
+  maximum only bounds the tokens; no cap of its own. The lookups run after the consent
+  check and once the profile's session is closed (ADR-304); a lookup that fails adds
+  nothing. Each memory appears once with its best score; usage tracking and the emotional
+  state read the union.
+- Both modes hand the same subjects to the one builder: the ReAct setup at once; the
+  response node completes the profile the router-entry prefetch built before the
+  references were resolved, through `profile_for_turn` (`ResponseContextBundle.profile_subjects`
+  says whom a bundle's profile looked up; the inline fetch looks them up at once).
+
+- A memory shown several times in one turn counts once beside it: the turn keeps the
+  memories whose use it counted (`LiaRuntimeContext.counted_memory_ids`, a live holder
+  shared like `turn_engine`). A ReAct turn already built its profile twice (router-entry
+  prefetch, loop setup) and counted every memory twice in the figure the settings show.
+
+**Consequences.** A turn designating people pays one lookup per subject (a reference's
+vector is usually cached by the resolver; a resolved name is embedded once, under the
+turn's accounting) and, when its profile was prefetched, one rebuild. The profile grows by
+what is known of those people. Pinned by `test_memory_subjects_profile.py`,
+`test_memory_usage_counted_once.py`, `test_response_context.py`,
+`test_react_memory_parity.py` and `test_response_node.py`.

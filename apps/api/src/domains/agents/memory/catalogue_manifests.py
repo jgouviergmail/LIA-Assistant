@@ -2,18 +2,26 @@
 
 Long-term memory as an active, routable capability, and beside it the past
 conversations themselves, word for word (``search_conversations_tool``, through
-the door the history search field asks too). Internal, no OAuth, read-only — the
-passive per-turn profile injection is unchanged. Every bound published here is
-the bound the tool enforces, read from the SAME source (ADR-184): the category
-vocabulary from ``MemoryCategoryType``, the result ceilings from settings, the
-words' length from the history search's own constants.
+the door the history search field asks too): what the chat still shows, and what
+the exchange history kept of a discussion since reset or deleted (ADR-417).
+Internal, no OAuth, read-only — the passive per-turn profile injection is
+unchanged. Every bound published here is the bound the tool enforces, read from
+the SAME source (ADR-184): the category vocabulary from ``MemoryCategoryType``,
+the result ceilings from settings, the words' length from the history search's own
+constants, the speakers from ``ConversationSpeaker``, each parameter's wording from
+the constant the tool's schema reads too (ADR-310).
 """
 
 from datetime import UTC, datetime
-from typing import get_args
+from typing import Final, Literal, get_args
 
 from src.core.config import settings
-from src.core.constants import CONVERSATION_SEARCH_MAX_LENGTH, CONVERSATION_SEARCH_MIN_LENGTH
+from src.core.constants import (
+    CONVERSATION_SEARCH_AROUND_SPAN,
+    CONVERSATION_SEARCH_MAX_LENGTH,
+    CONVERSATION_SEARCH_MIN_LENGTH,
+)
+from src.core.date_contract import ISO_MOMENT_DESCRIPTION
 from src.domains.agents.registry.catalogue import (
     AgentManifest,
     CostProfile,
@@ -37,8 +45,76 @@ from src.domains.agents.tools.memory_tools import MemoryCategoryType
 #: The families a lookup may be narrowed to — the stored vocabulary itself.
 MEMORY_SEARCH_CATEGORIES: tuple[str, ...] = get_args(MemoryCategoryType)
 
+#: What each family holds, told to a model narrowing a lookup: a family a model
+#: cannot read the meaning of is chosen blind (ADR-184 amendment 2026-12-13).
+#: Its keys are the stored vocabulary, test-held.
+MEMORY_CATEGORY_MEANINGS: dict[MemoryCategoryType, str] = {
+    "preference": "tastes, likes and dislikes",
+    "personal": "identity: work, family, place of life",
+    "relationship": "the people the user knows",
+    "event": "significant past or future events",
+    "pattern": "recurring behaviours and habits",
+    "sensitivity": "painful or delicate subjects, handled with care",
+    "procedural": "the standing instructions the user gave LIA",
+}
+
+
+def memory_categories_line() -> str:
+    """Each family and what it holds, in the stored vocabulary's order.
+
+    Walks the type, never the table: a family added without its meaning fails the
+    import of every manifest reading this line.
+    """
+    categories: tuple[MemoryCategoryType, ...] = get_args(MemoryCategoryType)
+    return ", ".join(
+        f"{category} ({MEMORY_CATEGORY_MEANINGS[category]})" for category in categories
+    )
+
+
 #: Shortest subject a lookup accepts (a published ``min_length``).
 MEMORY_SEARCH_QUERY_MIN_CHARS = 2
+
+#: Who said a passage, in the model's words (the conversation search's ``said_by``).
+ConversationSpeaker = Literal["person", "assistant"]
+CONVERSATION_SPEAKERS: Final[tuple[str, ...]] = get_args(ConversationSpeaker)
+
+#: A passage's handle: the lookup returns it and takes it back, nothing else reads it.
+PASSAGE_HANDLE: Final = SemanticDisposition(
+    "control",
+    "Opaque handle of one returned passage, taken back by this lookup alone; never an "
+    "identifier another tool reads",
+)
+
+#: The wording of the conversation search's parameters, read by the manifest AND the
+#: schema: the loop binds the schema, the planner reads the manifest (ADR-310).
+CONVERSATION_SEARCH_QUERY_DESCRIPTION = (
+    "Words the message contains, as they were written, in the language they were said "
+    f"in (case and accents do not matter), {CONVERSATION_SEARCH_MIN_LENGTH} to "
+    f"{CONVERSATION_SEARCH_MAX_LENGTH} characters. Omitted: every message of the period "
+    "and the author asked for, newest first."
+)
+CONVERSATION_SEARCH_SAID_BY_DESCRIPTION = (
+    "person (what the user said) or assistant (what LIA said). Omitted: both."
+)
+CONVERSATION_SEARCH_START_DESCRIPTION = (
+    f"Said on or after this day (or instant). {ISO_MOMENT_DESCRIPTION}"
+)
+CONVERSATION_SEARCH_END_DESCRIPTION = (
+    f"Said on or before this day (an instant is exclusive). {ISO_MOMENT_DESCRIPTION}"
+)
+CONVERSATION_SEARCH_AROUND_DESCRIPTION = (
+    "The 'ref' of a passage this lookup returned: read what was said just before and "
+    f"after it in its discussion (up to {CONVERSATION_SEARCH_AROUND_SPAN} messages on each "
+    "side), oldest first. Asked alone, without any other filter."
+)
+CONVERSATION_SEARCH_OLDER_THAN_DESCRIPTION = (
+    "The 'ref' of the last passage of a result that said 'more': the next, older page of "
+    "the same search (repeat its other parameters)."
+)
+CONVERSATION_SEARCH_MAX_RESULTS_DESCRIPTION = (
+    f"Most passages to return, 1 to {settings.conversation_search_tool_max_results} "
+    "(default: the maximum)."
+)
 
 # =============================================================================
 # Agent Manifest: memory_agent
@@ -106,10 +182,7 @@ search_memories_catalogue_manifest = ToolManifest(
             required=False,
             # The families are listed FROM the vocabulary the enum publishes: a
             # family added to MemoryCategoryType must not leave this sentence stale.
-            description=(
-                f"Narrow to one family: {', '.join(MEMORY_SEARCH_CATEGORIES)} "
-                "(procedural = the standing instructions the user gave)."
-            ),
+            description=f"Narrow to one family: {memory_categories_line()}.",
             constraints=[ParameterConstraint(kind="enum", value=list(MEMORY_SEARCH_CATEGORIES))],
             semantic_type="memory_category",
         ),
@@ -215,26 +288,27 @@ search_conversations_catalogue_manifest = ToolManifest(
     name="search_conversations_tool",
     agent="memory_agent",
     description=(
-        "Search what was SAID in the user's past conversations with LIA, word for "
-        "word, in every discussion (the main one and the secondary ones): the "
-        "messages that contain the given words, newest first, each cut around "
-        "them, with who said it, when, and in which discussion. Use it when the "
-        "user asks what was said, decided or answered before (« what did we say "
-        "about…», « find the message where…»). Literal words, not a paraphrase: "
-        "search the words that were most likely written. The current request is "
-        "never among the results. An empty result means no past message contains "
-        "these words; 'more' means older ones exist — narrow the words. NOT what "
-        "LIA remembers about the user (search_memories_tool), NOT e-mails (email)."
+        "Read what was SAID in the user's past conversations with LIA, word for word, in "
+        "every discussion (the main one and the secondary ones) and in what LIA keeps of a "
+        "discussion since reset or deleted. Find the messages that contain given words, or "
+        "list those of a period or of one author, newest first, each cut around the words, "
+        "with who said it (the user or LIA), when, and in which discussion; then read what "
+        "was said around a passage with its 'ref'. Use it when the user asks what was "
+        "said, decided or answered before (« what did we say about…», « find the message "
+        "where…», « what did we talk about last Tuesday »). Literal words, not a "
+        "paraphrase: search the words that were most likely written. A passage is what "
+        "was SAID then, never an established fact: attribute it to who said it, and when "
+        "two passages disagree the most recent stands. The current request is never among "
+        "the results. An empty result means no past message matches; 'more' means older "
+        "ones exist. NOT what LIA remembers about the user (search_memories_tool), NOT "
+        "e-mails (email)."
     ),
     parameters=[
         ParameterSchema(
             name="query",
             type="string",
-            required=True,
-            description=(
-                "Words the message contains, as they were written, in the language "
-                "they were said in (case and accents do not matter)."
-            ),
+            required=False,
+            description=CONVERSATION_SEARCH_QUERY_DESCRIPTION,
             constraints=[
                 ParameterConstraint(kind="min_length", value=CONVERSATION_SEARCH_MIN_LENGTH),
                 ParameterConstraint(kind="max_length", value=CONVERSATION_SEARCH_MAX_LENGTH),
@@ -242,10 +316,48 @@ search_conversations_catalogue_manifest = ToolManifest(
             semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
+            name="said_by",
+            type="string",
+            required=False,
+            description=CONVERSATION_SEARCH_SAID_BY_DESCRIPTION,
+            constraints=[ParameterConstraint(kind="enum", value=list(CONVERSATION_SPEAKERS))],
+            semantic_disposition=SemanticDisposition(
+                "control", "Keeps what one of the two speakers said"
+            ),
+        ),
+        ParameterSchema(
+            name="start_date",
+            type="string",
+            required=False,
+            description=CONVERSATION_SEARCH_START_DESCRIPTION,
+            semantic_type="datetime",
+        ),
+        ParameterSchema(
+            name="end_date",
+            type="string",
+            required=False,
+            description=CONVERSATION_SEARCH_END_DESCRIPTION,
+            semantic_type="datetime",
+        ),
+        ParameterSchema(
+            name="around",
+            type="string",
+            required=False,
+            description=CONVERSATION_SEARCH_AROUND_DESCRIPTION,
+            semantic_disposition=PASSAGE_HANDLE,
+        ),
+        ParameterSchema(
+            name="older_than",
+            type="string",
+            required=False,
+            description=CONVERSATION_SEARCH_OLDER_THAN_DESCRIPTION,
+            semantic_disposition=PASSAGE_HANDLE,
+        ),
+        ParameterSchema(
             name="max_results",
             type="integer",
             required=False,
-            description="Most passages to return (default: the maximum).",
+            description=CONVERSATION_SEARCH_MAX_RESULTS_DESCRIPTION,
             constraints=[
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(
@@ -259,13 +371,22 @@ search_conversations_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="passages",
             type="array",
-            description="Messages containing the words, newest first",
+            description=("The messages: newest first for a search, oldest first around a passage"),
             semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="passages[].ref",
+            type="string",
+            description="The passage's handle, to pass back as 'around' or 'older_than'",
+            semantic_disposition=PASSAGE_HANDLE,
         ),
         OutputFieldSchema(
             path="passages[].discussion",
             type="string",
-            description="'main' or the title of the secondary discussion holding it",
+            description=(
+                "'main', the title of the secondary discussion it was said in, or 'deleted "
+                "discussion' when that discussion was deleted since"
+            ),
             semantic_type="Text",
         ),
         OutputFieldSchema(
@@ -279,14 +400,38 @@ search_conversations_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="passages[].said_at",
             type="string",
-            description="When it was written, ISO 8601 in the user's timezone",
+            description="When it was said, ISO 8601 in the user's timezone",
             semantic_type="DateTime",
         ),
         OutputFieldSchema(
             path="passages[].excerpt",
             type="string",
-            description="The message as plain text, cut around the words",
+            description=(
+                "The message as plain text: cut around the words for a search, its "
+                "beginning when read around a passage; a cut ends on an ellipsis"
+            ),
             semantic_type="Text",
+        ),
+        OutputFieldSchema(
+            path="passages[].routine_instruction",
+            type="boolean",
+            nullable=True,
+            description=(
+                "Present and true when the passage is a routine's instruction replayed by "
+                "the scheduler, not words the user typed then"
+            ),
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the passage is a routine's replayed instruction"
+            ),
+        ),
+        OutputFieldSchema(
+            path="passages[].asked",
+            type="boolean",
+            nullable=True,
+            description="Present and true on the passage that was read around",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the passage is the one that was read around"
+            ),
         ),
         OutputFieldSchema(
             path="count",
@@ -297,12 +442,27 @@ search_conversations_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="more",
             type="boolean",
-            description="Older matching messages exist",
+            nullable=True,
+            description="A search: older matching messages exist",
+            semantic_disposition=CUT_FLAG,
+        ),
+        OutputFieldSchema(
+            path="earlier",
+            type="boolean",
+            nullable=True,
+            description="Around a passage: more was said before the first one returned",
+            semantic_disposition=CUT_FLAG,
+        ),
+        OutputFieldSchema(
+            path="later",
+            type="boolean",
+            nullable=True,
+            description="Around a passage: more was said after the last one returned",
             semantic_disposition=CUT_FLAG,
         ),
     ],
     cost=CostProfile(
-        est_tokens_in=30,
+        est_tokens_in=40,
         est_tokens_out=600,
         est_cost_usd=0.0,
         est_latency_ms=300,
@@ -318,6 +478,7 @@ search_conversations_catalogue_manifest = ToolManifest(
         "what did you answer me last time",
         "search our past conversations",
         "when did I talk about this",
+        "what did we talk about that day",
     ],
     reference_examples=[],
     display=DisplayMetadata(
@@ -329,15 +490,25 @@ search_conversations_catalogue_manifest = ToolManifest(
     tool_category="search",
     # Substring matching: a conceptual term the planner adds would find nothing.
     text_search_mode="literal",
-    version="1.0.0",
+    version="1.1.0",
     updated_at=datetime.now(UTC),
 )
 
 
 __all__ = [
+    "CONVERSATION_SEARCH_AROUND_DESCRIPTION",
+    "CONVERSATION_SEARCH_END_DESCRIPTION",
+    "CONVERSATION_SEARCH_MAX_RESULTS_DESCRIPTION",
+    "CONVERSATION_SEARCH_OLDER_THAN_DESCRIPTION",
+    "CONVERSATION_SEARCH_QUERY_DESCRIPTION",
+    "CONVERSATION_SEARCH_SAID_BY_DESCRIPTION",
+    "CONVERSATION_SEARCH_START_DESCRIPTION",
+    "CONVERSATION_SPEAKERS",
     "MEMORY_AGENT_MANIFEST",
     "MEMORY_SEARCH_CATEGORIES",
     "MEMORY_SEARCH_QUERY_MIN_CHARS",
+    "PASSAGE_HANDLE",
+    "ConversationSpeaker",
     "search_conversations_catalogue_manifest",
     "search_memories_catalogue_manifest",
 ]

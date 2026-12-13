@@ -360,7 +360,13 @@ $infraDirs = @(
     # docker-compose.prod.yml (profile `searxng`) bind-mounts its settings.yml
     # read-only. Left out, an operator who opts in starts SearXNG on a
     # directory Docker created empty, not on LIA's settings.
-    "searxng"
+    "searxng",
+    # The browser service's seccomp profile (ADR-059 amendment (h)): without
+    # it the service cannot start, its security_opt names a missing file.
+    "browser",
+    # The browser service's egress proxy configuration (squid.conf): without
+    # it squid starts on an empty directory and the browser reaches nothing.
+    "browser-egress"
 )
 
 foreach ($dir in $infraDirs) {
@@ -741,8 +747,8 @@ command -v capture_rollback_point >/dev/null 2>&1 && capture_rollback_point
 # encore gardent tous leurs bind mounts valides.
 echo "[5/7] Build des images Docker..."
 # Chaine mainteneur (ADR-215) : base + sandbox skills (socket) + devops
-# (CLI Claude) — les overlays reproduisent EXACTEMENT le comportement
-# d'avant la separation ; un self-host generique ne les charge jamais.
+# (acces de l'API au kit d'operations de l'hote, ADR-408) ; un self-host
+# generique ne charge jamais ces overlays.
 docker compose -f docker-compose.prod.yml -f docker-compose.skill-sandbox.yml -f docker-compose.devops.yml build
 # L'image du bac a sable des skills (ADR-327 lot 2) : chaque execution de
 # script, de commande ou de Python ephemere part d'elle -- sans client Docker ni

@@ -15,6 +15,7 @@ import {
   receivedParts,
   retried,
   sectioned,
+  filed,
   withoutRow,
 } from '@/lib/workbench/mail-analysis';
 
@@ -157,6 +158,31 @@ describe('the panel after an act', () => {
     expect(after.counts.by_category.urgent).toBe(0);
     expect([after.counts.total, after.matching]).toEqual([2, 2]);
     expect(withoutRow(panel, 'absent')).toBe(panel);
+  });
+
+  it('settles the proposal of a mail filed under a label, its row kept where it is', () => {
+    const labelled = row({ id: 'urgent', category: 'urgent' });
+    const proposed = mailAnalysisPanelFixture({
+      rows: [{ ...labelled, label: { kind: 'label', ref: 'Label_1', name: 'Factures' } }],
+      counts: mailAnalysisCountsFixture({ urgent: 1 }),
+    });
+
+    const after = filed(proposed, 'urgent');
+
+    expect(after.rows.map(item => [item.id, item.label])).toEqual([['urgent', null]]);
+    expect(after.counts).toEqual(proposed.counts);
+  });
+
+  it('takes a mail filed into a folder out of the panel: it left the inbox', () => {
+    const moved = mailAnalysisPanelFixture({
+      rows: [{ ...urgent, label: { kind: 'folder', ref: 'Factures/2026', name: '2026' } }, kept],
+      counts: mailAnalysisCountsFixture({ urgent: 1, important: 1 }),
+    });
+
+    expect(filed(moved, 'urgent').rows.map(item => item.id)).toEqual(['kept']);
+    // A row with no proposal, or no row at all, is left as it was.
+    expect(filed(panel, 'urgent')).toBe(panel);
+    expect(filed(panel, 'absent')).toBe(panel);
   });
 
   it('moves a failed row asked again to the mails being analysed', () => {

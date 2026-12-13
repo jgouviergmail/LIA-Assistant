@@ -668,6 +668,83 @@ describe('useVoiceMode — recording → processing → speaking → listening',
   });
 });
 
+describe('useVoiceMode — a tap with the wake word off, and a cancel (owner, 2026-12-06)', () => {
+  it('a tap records with the wake word off, then rests idle, never listening', async () => {
+    h.wake.state = 'unavailable';
+    const onTranscription = vi.fn();
+    const { result } = renderHook(() => useVoiceMode({ onTranscription }));
+    await act(async () => {
+      await result.current.startRecording();
+    });
+    expect(result.current.state).toBe('recording');
+
+    act(() => {
+      h.vads[0].callbacks.onSpeechEnd!();
+    });
+    act(() => {
+      activeService().callbacks.onTranscription('bonjour', 1.1);
+    });
+
+    expect(onTranscription).toHaveBeenCalledTimes(1);
+    // The wake word was off: nothing listens after the message.
+    expect(result.current.state).toBe('idle');
+    expect(result.current.isEnabled).toBe(false);
+  });
+
+  it('an empty transcription of a tap rests idle too', async () => {
+    h.wake.state = 'unavailable';
+    const { result } = renderHook(() => useVoiceMode({}));
+    await act(async () => {
+      await result.current.startRecording();
+    });
+    act(() => {
+      h.vads[0].callbacks.onSpeechEnd!();
+    });
+    act(() => {
+      activeService().callbacks.onTranscription('  ', 0.3);
+    });
+    expect(result.current.state).toBe('idle');
+  });
+
+  it.each([
+    ['off', false, 'idle'],
+    ['on', true, 'listening'],
+  ] as const)(
+    'cancel drops the recording, sends nothing, and rests where the wake word is %s',
+    async (_wake, enabled, rest) => {
+      h.wake.state = 'unavailable';
+      const onTranscription = vi.fn();
+      const rendered = enabled
+        ? await renderEnabled({ onTranscription })
+        : renderHook(() => useVoiceMode({ onTranscription }));
+      await act(async () => {
+        await rendered.result.current.startRecording();
+      });
+      const { service } = activeService();
+
+      act(() => {
+        rendered.result.current.cancelRecording();
+      });
+
+      // The audio is dropped, never finalised: a transcription of silence can
+      // come back as words nobody said.
+      expect(service.endAudio).not.toHaveBeenCalled();
+      expect(service.dispose).toHaveBeenCalled();
+      expect(rendered.result.current.state).toBe(rest);
+      expect(rendered.result.current.isEnabled).toBe(enabled);
+      expect(onTranscription).not.toHaveBeenCalled();
+    }
+  );
+
+  it('cancel is a no-op outside the recording state', async () => {
+    const { result } = await renderEnabled();
+    act(() => {
+      result.current.cancelRecording();
+    });
+    expect(result.current.state).toBe('listening');
+  });
+});
+
 describe('useVoiceMode — degraded paths', () => {
   it('an unavailable wake word leaves the mode usable by tap', async () => {
     h.wake.state = 'unavailable';

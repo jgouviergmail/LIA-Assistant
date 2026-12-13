@@ -14,16 +14,19 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from pgvector.sqlalchemy import Vector
 
 from src.domains.account_export import builder
 from src.domains.account_export.builder import (
     _DECRYPTED_COLUMNS,
+    _OPENED_COLUMNS,
     _OWNER_COLUMN_OVERRIDES,
     _REDACTED_COLUMNS,
     _SIDE_SCOPED_COLUMNS,
     _TWO_SIDED,
     _VIA_PARENT,
     _row_to_dict,
+    _table_query,
     exportable_tables,
 )
 from src.domains.users.models import User
@@ -108,11 +111,52 @@ class TestExportCoverage:
 
     def test_redaction_and_decryption_specs_reference_real_columns(self) -> None:
         """A renamed column must break these specs loudly, not silently."""
-        for spec in (_REDACTED_COLUMNS, _DECRYPTED_COLUMNS):
+        opened = {table: frozenset(columns) for table, columns in _OPENED_COLUMNS.items()}
+        for spec in (_REDACTED_COLUMNS, _DECRYPTED_COLUMNS, opened):
             for table_name, columns in spec.items():
                 table = Base.metadata.tables[table_name]
                 missing = columns - set(table.c.keys())
                 assert not missing, f"{table_name}: unknown columns in spec: {sorted(missing)}"
+
+    def test_a_kept_login_leaves_with_its_identifier_and_never_its_password(self) -> None:
+        """ADR-419: the identifier is the person's, readable; the password stays home."""
+        from src.domains.vault.crypto import seal
+
+        owner, login = uuid4(), uuid4()
+        row = _row_to_dict(
+            "vault_logins",
+            SimpleNamespace(
+                _mapping={
+                    "id": login,
+                    "user_id": owner,
+                    "site": "example.org",
+                    "username_sealed": seal(
+                        "person@example.org", user_id=owner, login_id=login, field="username"
+                    ),
+                    "password_sealed": seal(
+                        "hunter2", user_id=owner, login_id=login, field="password"
+                    ),
+                }
+            ),
+            owner,
+        )
+
+        assert row["site"] == "example.org"
+        assert row["username_sealed"] == "person@example.org"
+        assert "password_sealed" not in row
+
+    def test_a_login_whose_seal_no_longer_opens_leaves_the_marker(self) -> None:
+        """An unreadable identifier never sinks the archive."""
+        owner = uuid4()
+        row = _row_to_dict(
+            "vault_logins",
+            SimpleNamespace(
+                _mapping={"id": uuid4(), "user_id": owner, "username_sealed": "v1:broken"}
+            ),
+            owner,
+        )
+
+        assert row["username_sealed"] == "[undecryptable]"
 
     def test_side_scoped_spec_references_real_columns(self) -> None:
         """Both halves of the rule must exist: the column AND its owner column."""
@@ -132,6 +176,37 @@ class TestExportCoverage:
         """The dual-format promise covers the narrative domains."""
         exportable = set(exportable_tables())
         assert {"conversation_messages", "journal_entries", "memories"} <= exportable
+
+    def test_no_vector_ever_leaves_in_an_archive(self) -> None:
+        """A vector is derived from words the row already exports: it is never read for it.
+
+        By the column's TYPE, over every exportable table: a table that gains a vector
+        column tomorrow is covered the day it does.
+        """
+        owner = uuid4()
+        vectors: dict[str, list[str]] = {}
+        for table_name in exportable_tables():
+            selected = _table_query(table_name, owner).selected_columns
+            leaked = [column.name for column in selected if isinstance(column.type, Vector)]
+            if leaked:
+                vectors[table_name] = leaked
+        assert not vectors, f"vector columns read for the archive: {vectors}"
+
+    def test_the_tables_that_hold_vectors_keep_every_other_column(self) -> None:
+        """Leaving the vectors in the database costs the archive no other column."""
+        owner = uuid4()
+        holding = 0
+        for table_name in exportable_tables():
+            table = Base.metadata.tables[table_name]
+            derived = {column.name for column in table.c if isinstance(column.type, Vector)}
+            if not derived:
+                continue
+            holding += 1
+            selected = {column.name for column in _table_query(table_name, owner).selected_columns}
+            assert selected == set(table.c.keys()) - derived, table_name
+        # The memories, the journal and the exchange history at least: a guard that
+        # runs for no table guards nothing.
+        assert holding >= 3
 
     def test_journal_evidence_is_portable_with_its_rule_version(self) -> None:
         assert "journal_evidence_events" in exportable_tables()

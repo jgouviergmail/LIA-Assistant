@@ -22,12 +22,14 @@ from uuid import uuid4
 import pytest
 
 from src.core.config import settings
+from src.core.exceptions import ConnectorAPIError
 from src.domains.connectors.clients.apple_email_client import AppleEmailClient
 from src.domains.connectors.clients.mail_folders import (
     MailFolder,
     MailFolderAmbiguousError,
     MailFolderNotFoundError,
     find_mail_folder,
+    mail_folders_named,
 )
 from src.domains.connectors.clients.mailbox_drafts import MailboxFolderUnavailableError
 from src.domains.connectors.clients.microsoft_outlook_client import MicrosoftOutlookClient
@@ -76,6 +78,19 @@ class TestFindingAFolder:
             find_mail_folder(_TREE, "Impôts", complete=False)
 
         assert refused.value.complete is False
+
+    def test_every_folder_of_a_name_is_named_where_one_is_chosen(self) -> None:
+        """An exclusion keeps them all; a folder read must be one (``find_mail_folder``)."""
+        tree = (*_TREE, MailFolder("id-project-bills", "Projets/Factures", "Factures"))
+
+        assert [f.folder_id for f in mail_folders_named(tree, "factures")] == [
+            "id-inbox-bills",
+            "id-project-bills",
+        ]
+        assert [f.folder_id for f in mail_folders_named(tree, "Projets/Factures")] == [
+            "id-project-bills"
+        ]
+        assert mail_folders_named(tree, "Impôts") == []
 
 
 class TestTheGraphQueryNamesTheFolder:
@@ -188,6 +203,102 @@ class TestOutlookReadsTheFolderNamed:
         assert [endpoint for endpoint, _ in graph.calls] == [
             "/me/mailFolders/deleteditems/messages"
         ]
+
+
+class _WholeMailbox(_Graph):
+    """A mailbox whose every folder ``/me/messages`` reads, its trash found by its role."""
+
+    def __init__(self, messages: list[dict[str, Any]], *, trash: bool = True) -> None:
+        super().__init__(_MAILBOX)
+        self.messages = messages
+        self.trash = trash
+
+    async def __call__(self, method: str, endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
+        if endpoint == "/me/messages":
+            self.calls.append((endpoint, params))
+            return {"value": self.messages}
+        if endpoint == "/me/mailFolders/deleteditems":
+            self.calls.append((endpoint, params))
+            if not self.trash:
+                raise ConnectorAPIError("microsoft_outlook", 404, "absent")
+            return {"id": "trash-id"}
+        return await super().__call__(method, endpoint, params)
+
+
+def _found(subject: str, folder_id: str) -> dict[str, Any]:
+    return {
+        "id": f"id-{subject}",
+        "subject": subject,
+        "parentFolderId": folder_id,
+        "receivedDateTime": "2026-12-01T09:00:00Z",
+        "isRead": True,
+    }
+
+
+class TestOutlookReadsTheWholeMailbox:
+    """« in:anywhere »: every folder, the folders the query excludes set aside on the page."""
+
+    async def test_every_folder_is_read_and_the_trash_set_aside(
+        self, outlook: MicrosoftOutlookClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        graph = _WholeMailbox([_found("archived", "archive-id"), _found("deleted", "trash-id")])
+        monkeypatch.setattr(outlook, "_make_request", graph)
+
+        page = await outlook.search_emails("from:paul in:anywhere -in:trash", max_results=10)
+
+        assert [endpoint for endpoint, _ in graph.calls] == [
+            "/me/mailFolders/deleteditems",
+            "/me/messages",
+        ]
+        assert [message["subject"] for message in page["messages"]] == ["archived"]
+        assert page["set_aside_on_page"] == 1
+        assert "parentFolderId" in graph.calls[-1][1]["$select"]
+
+    async def test_a_folder_of_the_person_s_own_it_excludes_is_found_by_its_name(
+        self, outlook: MicrosoftOutlookClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        graph = _WholeMailbox([_found("bill", "bills-id"), _found("trip", "archive-id")])
+        monkeypatch.setattr(outlook, "_make_request", graph)
+
+        page = await outlook.search_emails("in:anywhere -label:factures", max_results=10)
+
+        assert [message["subject"] for message in page["messages"]] == ["trip"]
+
+    async def test_a_folder_the_mailbox_lacks_holds_nothing_to_set_aside(
+        self, outlook: MicrosoftOutlookClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        graph = _WholeMailbox([_found("kept", "archive-id")], trash=False)
+        monkeypatch.setattr(outlook, "_make_request", graph)
+
+        page = await outlook.search_emails("in:anywhere -in:trash -label:Impôts", max_results=10)
+
+        assert [message["subject"] for message in page["messages"]] == ["kept"]
+        assert "set_aside_on_page" not in page
+
+    async def test_an_excluded_folder_beyond_a_cut_listing_is_refused(
+        self, outlook: MicrosoftOutlookClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A folder it could not see might hold the very mail excluded: never served."""
+        monkeypatch.setattr(settings, "outlook_mail_folders_walk_max", 2)
+        graph = _WholeMailbox([_found("kept", "archive-id")])
+        monkeypatch.setattr(outlook, "_make_request", graph)
+
+        with pytest.raises(MailFolderNotFoundError) as refused:
+            await outlook.search_emails("in:anywhere -label:Factures", max_results=10)
+
+        assert refused.value.complete is False
+        assert "/me/messages" not in [endpoint for endpoint, _ in graph.calls]
+
+    async def test_a_listing_of_ids_sets_the_same_folders_aside(
+        self, outlook: MicrosoftOutlookClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        graph = _WholeMailbox([_found("archived", "archive-id"), _found("deleted", "trash-id")])
+        monkeypatch.setattr(outlook, "_make_request", graph)
+
+        page = await outlook.list_message_refs("in:anywhere -in:trash", max_results=10)
+
+        assert page.ids == ("id-archived",)
+        assert "parentFolderId" in graph.calls[-1][1]["$select"]
 
 
 def _mail(subject: str) -> EmailMessage:

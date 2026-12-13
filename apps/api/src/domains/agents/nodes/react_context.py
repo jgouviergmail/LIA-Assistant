@@ -26,20 +26,24 @@ from src.core.config import settings
 from src.core.constants import INTERACTIVE_PAGE_TOOL_NAME
 from src.core.external_content import wrap_external_content
 from src.core.run_config import run_id_of
+from src.core.time_utils import resolve_zone
 from src.domains.agents.analysis.query_intelligence_helpers import (
     get_qi_attr,
+    turn_memory_subjects,
     turn_references,
 )
 from src.domains.agents.analysis.resolved_references import render_reference_lines
 from src.domains.agents.constants import STATE_KEY_RESOLVED_CONTEXT
 from src.domains.agents.context.runtime_context import (
     runtime_context_if_running,
+    runtime_owner_identity,
     runtime_user_id_str,
 )
 from src.domains.agents.middleware.memory_injection import build_psychological_profile
 from src.domains.agents.models import MessagesState
 from src.domains.agents.prompts import render_context_section
 from src.domains.agents.services.analysis.skill_suppression import makes_a_page
+from src.domains.agents.services.past_exchanges import past_exchanges_for_turn
 from src.domains.agents.services.reference_resolver import ResolvedContext
 from src.domains.agents.services.response_context import (
     fetch_user_rag_context,
@@ -51,6 +55,7 @@ from src.infrastructure.llm.user_message_embedding import (
     get_or_compute_embedding,
     is_trivial_message,
 )
+from src.infrastructure.owner_identity import owner_identity_block
 
 logger = structlog.get_logger(__name__)
 
@@ -166,6 +171,7 @@ async def build_memory_profile_block(
             min_score=settings.memory_min_search_score,
             session_id=session_id,
             conversation_id=_ctx.source_conversation_id if _ctx is not None else None,
+            subjects=turn_memory_subjects(state),
         )
     except Exception as exc:  # pragma: no cover — best-effort, never gates a turn
         logger.warning("react_memory_profile_failed", error=str(exc))
@@ -214,6 +220,105 @@ async def build_knowledge_block(state: MessagesState, config: RunnableConfig) ->
     if not content:
         return None
     return render_context_section("rag_context", content) or None
+
+
+async def _recall_inline(state: MessagesState, config: RunnableConfig, run_id: str) -> str:
+    """The pipeline's own recall of earlier exchanges, asked when nothing was prefetched.
+
+    The vector is the one the memory profile just computed for the same message (the
+    shared cache), so no second provider call is paid.
+
+    Args:
+        state: Current graph state.
+        config: RunnableConfig carrying the thread id.
+        run_id: The turn, whose own message is never recalled.
+
+    Returns:
+        The block's content, or ``""`` when the turn has nothing to recall with.
+    """
+    user_id = runtime_user_id_str() or ""
+    query = last_user_text(state)
+    if not user_id or not query or is_trivial_message(query):
+        return ""
+    configurable = config.get("configurable", {}) or {}
+    vector = await _embed_quietly(query, user_id, configurable.get("thread_id"), run_id)
+    _ctx = runtime_context_if_running()
+    return await past_exchanges_for_turn(
+        user_id=user_id,
+        run_id=run_id,
+        vector=vector,
+        discussion=_ctx.source_conversation_id if _ctx is not None else None,
+        zone=resolve_zone(state.get("user_timezone")),
+    )
+
+
+async def build_past_exchanges_block(state: MessagesState, config: RunnableConfig) -> str | None:
+    """What was said earlier, recalled — the same ``<PastExchanges>`` the answer reads (ADR-417).
+
+    The exchange history gives back the earlier exchanges closest to what the person
+    says, each line dated and attributed. Like the knowledge spaces, it has to be
+    present where the search is decided: a loop that reads it only in the final
+    synthesis looks again for what was already said. Read from the bundle the router
+    prefetched (never consumed — the response node pops it later); without one, or
+    when the peek exceeds its await bound, the pipeline's own builder runs inline. A
+    prefetched bundle that recalled nothing is final.
+
+    Args:
+        state: Current graph state.
+        config: RunnableConfig carrying the thread id and the run id.
+
+    Returns:
+        The wrapped block, or None when nothing is recalled.
+    """
+    run_id = run_id_of(config, "unknown")
+    try:
+        bundle = await peek_response_context(run_id)
+        if bundle is not None:
+            content = bundle.past_exchanges
+        else:
+            content = await _recall_inline(state, config, run_id)
+    except Exception as exc:  # best-effort, never gates a turn
+        logger.warning("react_past_exchanges_block_failed", error_type=type(exc).__name__)
+        return None
+    return render_context_section("past_exchanges", content) or None
+
+
+def build_owner_identity_block() -> str | None:
+    """Who the person is (ADR-412), under the response's own section and rule.
+
+    The loop reads the person's mail, events and calls like the pipeline's planner and
+    answer: it is told the same identity in the same words (knowledge parity), from the
+    run's context, never the graph state.
+
+    Returns:
+        The wrapped block, or None when the account states nothing.
+    """
+    return (
+        render_context_section("owner_identity", owner_identity_block(runtime_owner_identity()))
+        or None
+    )
+
+
+def with_owner_identity_block(system_blocks: Sequence[str]) -> list[str]:
+    """The blocks one model call sends, told who the person is right after the prompt.
+
+    Who the person is governs how every block after it is read, so it leads the
+    context (ADR-412). It is rendered for each CALL, never kept with the turn's other
+    blocks: ``react_system_blocks`` is graph state, so a checkpoint, written in clear,
+    while the phone number is encrypted at rest in ``users``.
+
+    Args:
+        system_blocks: The turn's blocks (``react_system_blocks``): the rendered
+            prompt first, then the context blocks.
+
+    Returns:
+        A new list; the blocks unchanged when nothing is known or no prompt leads.
+    """
+    blocks = list(system_blocks)
+    identity = build_owner_identity_block()
+    if identity is None or not blocks:
+        return blocks
+    return [blocks[0], identity, *blocks[1:]]
 
 
 def build_reference_resolution_block(state: MessagesState) -> str | None:
@@ -495,6 +600,8 @@ async def build_setup_blocks(state: MessagesState, config: RunnableConfig) -> Se
     skills_catalog = "" if _turn_makes_a_page(state) else build_skills_catalog_block() or ""
     from src.domains.agents.services.card_composition_prompt import build_card_composition_block
 
+    # Who the person is is not among them: it is placed at each call, never kept in
+    # the state (``with_owner_identity_block``, ADR-412).
     ordered = [
         build_card_composition_block(),
         memory_block,
@@ -503,6 +610,9 @@ async def build_setup_blocks(state: MessagesState, config: RunnableConfig) -> Se
         await build_user_model_block(),
         await build_journal_directives_block(state, config),
         knowledge_block,
+        # What was said earlier about it, dated and attributed (ADR-417): retrieved
+        # reference, read beside the documents.
+        await build_past_exchanges_block(state, config),
         skills_catalog,
         await build_degradations_block(),
         await build_mcp_auth_notices_block(),

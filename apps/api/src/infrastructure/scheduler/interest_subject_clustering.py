@@ -25,6 +25,7 @@ from src.core.config import settings
 from src.core.i18n import get_language_name, normalize_language
 from src.domains.agents.prompts import load_prompt
 from src.domains.interests.models import InterestStatus, UserInterest
+from src.domains.users.models import User
 from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
 from src.infrastructure.database import get_db_context
 from src.infrastructure.llm import get_llm
@@ -112,8 +113,6 @@ async def recluster_user_subjects(user_id: UUID) -> int:
         interests = list(result.scalars().all())
         if not interests:
             return 0
-
-        from src.domains.users.models import User
 
         user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
         language = normalize_language(getattr(user, "language", None))
@@ -260,7 +259,9 @@ def _candidates(
     and on a table that is not moving, that is the SAME fifty every night.
 
     ``GROUP BY`` rather than ``DISTINCT`` because the order is an aggregate
-    over each candidate's own rows.
+    over each candidate's own rows. Only a served account is a candidate: an
+    account deactivated or deleted keeps its rows, and its interests were
+    selected and failed every night (production, seven nights to 2026-12-13).
 
     Args:
         *conditions: What makes a row a candidate.
@@ -272,7 +273,8 @@ def _candidates(
     """
     return (
         select(UserInterest.user_id)
-        .where(*conditions)
+        .join(User, User.id == UserInterest.user_id)
+        .where(*conditions, User.is_active.is_(True), User.deleted_at.is_(None))
         .group_by(UserInterest.user_id)
         .order_by(*order_by)
         .limit(_batch_size(limit))

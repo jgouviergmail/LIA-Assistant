@@ -91,9 +91,9 @@ def test_invalid_brightness_draws_no_false_measurement(brightness):
 
 
 def test_every_registry_type_has_an_explicit_presentation_decision():
+    from src.domains.agents.data_registry.card_keys import REGISTRY_TYPE_TO_KEY
     from src.domains.agents.data_registry.models import INTERACTIVE_WIDGET_TYPES
     from src.domains.agents.display.component_registry import PRESENTATIONS, build_components
-    from src.domains.agents.tools.output import REGISTRY_TYPE_TO_KEY
     from src.domains.agents.utils.type_domain_mapping import get_result_key_from_type
 
     assert set(PRESENTATIONS) == set(RegistryItemType)

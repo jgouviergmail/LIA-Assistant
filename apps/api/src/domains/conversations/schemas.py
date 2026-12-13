@@ -157,21 +157,43 @@ class ConversationMessagesResponse(BaseModel):
 
 
 class DiscussionSearchResult(BaseModel):
-    """One message containing the words, with the discussion that holds it."""
+    """One message containing the words, with the discussion it was said in."""
 
     model_config = ConfigDict(from_attributes=True)
 
     message_id: UUID = Field(..., description="Message UUID")
     role: str = Field(..., description="Who wrote it: 'user' (the person) or 'assistant'")
-    content: str = Field(..., description="The message as the chat shows it")
-    created_at: datetime = Field(..., description="When it was written")
-    conversation_id: UUID = Field(..., description="Discussion holding the message")
-    conversation_kind: ConversationKind = Field(..., description="Main or a secondary discussion")
-    conversation_title: str | None = Field(
-        None, description="A secondary discussion's title; null for Main, labelled by the reader"
+    content: str = Field(
+        ...,
+        description=(
+            "The message as the chat shows it; its words, as the exchange history kept "
+            "them, once it left its discussion"
+        ),
     )
-    conversation_revision: int = Field(
-        ge=0, le=CONVERSATION_REVISION_MAX, description="The discussion's current generation"
+    created_at: datetime = Field(..., description="When it was written")
+    conversation_id: UUID = Field(..., description="Discussion it was said in")
+    conversation_kind: ConversationKind | None = Field(
+        None, description="Main or a secondary discussion; null when it was deleted since"
+    )
+    conversation_title: str | None = Field(
+        None,
+        description=(
+            "A secondary discussion's title; null for Main, labelled by the reader, and "
+            "for a discussion deleted since"
+        ),
+    )
+    conversation_revision: int | None = Field(
+        None,
+        ge=0,
+        le=CONVERSATION_REVISION_MAX,
+        description="The discussion's current generation; null when it was deleted since",
+    )
+    in_discussion: bool = Field(
+        ...,
+        description=(
+            "Whether the chat still shows the message in its discussion. False: the "
+            "discussion was reset or deleted since, and the exchange history holds its words"
+        ),
     )
 
 

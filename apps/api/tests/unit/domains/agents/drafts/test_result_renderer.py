@@ -27,7 +27,8 @@ from __future__ import annotations
 import pytest
 
 from src.domains.agents.drafts.card_html import CardSurface
-from src.domains.agents.drafts.models import DraftAction, DraftType
+from src.domains.agents.drafts.models import Draft, DraftAction, DraftType
+from src.domains.agents.drafts.preview_renderer import render_confirmation_card
 from src.domains.agents.drafts.result_renderer import render_execution_result
 from src.domains.shared.markdown_literal import read_as_markdown
 
@@ -462,11 +463,11 @@ def test_a_cancelled_draft_names_what_was_not_done() -> None:
 
     rendered = render_execution_result(cancelled)
 
-    assert "🚫" in rendered and "Action annulée" in rendered
     assert "delete note" in rendered
+    assert rendered.splitlines()[-1] == "- 🚫 **Action annulée**"
     assert (
-        rendered.splitlines()[1:] == render_execution_result(succeeded).splitlines()[1:]
-    ), "the same rows as the act's success would show"
+        rendered.splitlines()[:-1] == render_execution_result(succeeded).splitlines()[:-1]
+    ), "the card the person confirmed, as its success shows it"
 
 
 def test_single_error_renders_cross_emoji() -> None:
@@ -629,13 +630,16 @@ class TestTheFormIsMarkdownAndOnlyMarkdown:
                 assert lines[1] == "", rendered
 
     def test_no_shape_leaves_a_blank_line_between_two_rows(self) -> None:
-        """One field per line, no gaps — a list, not a stack of paragraphs."""
+        """One field per line, no gaps — a list, not a stack of paragraphs.
+
+        A text's block stands apart, blank lines around it, as on the card the
+        person confirmed: only two ROWS may never be split by one.
+        """
         for rendered in _every_shape():
             lines = rendered.split("\n")
-            for index, line in enumerate(lines[:-1]):
-                if line.startswith("- ") and lines[index + 1].startswith("- "):
-                    continue
-                assert not (line.startswith("- ") and lines[index + 1] == ""), rendered
+            for index, line in enumerate(lines[:-2]):
+                split = line.startswith("- ") and lines[index + 1] == ""
+                assert not (split and lines[index + 2].startswith("- ")), rendered
 
     def test_every_detail_field_is_a_list_item(self) -> None:
         rendered = render_execution_result(
@@ -690,43 +694,26 @@ class TestTheHeaderNamesTheOutcome:
         assert "****" not in rendered
 
 
-class TestLongValuesAreBounded:
-    def test_a_long_text_field_is_cut_on_a_word(self) -> None:
-        """It was cut at 200 characters inside a word, then an ellipsis: 201.
+class TestTheTextReadsAsItsCardShowedIt:
+    """A result's text is its confirmation card's (owner rule 2026-12-08).
 
-        « engagement » ends ON the bound — its « t » is character 200 — so a cut
-        inside it, a bound one character looser and the cut on a word all read
-        differently.
-        """
-        body = (
-            "Je voulais te remercier pour ton aide sur le dossier de la semaine dernière, "
-            "sans toi nous n'aurions jamais tenu les délais annoncés au client, et toute "
-            "l'équipe tient à te dire combien ton engagement a compté dans la réussite du "
-            "projet."
-        )
-        assert (body[198:200], body[200]) == ("nt", " ")
+    It used to be cut at 200 characters — « a confirmation states what was done,
+    it does not reproduce the whole message ». The result is now the card the
+    person confirmed, so a text reads after as it read before.
+    """
+
+    @pytest.mark.parametrize(
+        "body",
+        ["On se voit lundi.", "Bonjour,\n\nOn se voit lundi.", "Z" * 500, "A\n\n" + "Z" * 500],
+        ids=["one line", "paragraphs", "long", "long paragraphs"],
+    )
+    def test_a_sent_mail_s_text_is_its_card_s(self, body: str) -> None:
         content = {"to": ["paul@example.com"], "subject": "S", "body": body, "user_language": "fr"}
+        card = render_confirmation_card(Draft(type=DraftType.EMAIL, content=content), "fr")
 
         rendered = render_execution_result(_single_success(DraftType.EMAIL, draft_content=content))
 
-        assert (
-            "Je voulais te remercier pour ton aide sur le dossier de la semaine dernière, "
-            "sans toi nous n'aurions jamais tenu les délais annoncés au client, et toute "
-            "l'équipe tient à te dire combien ton…"
-        ) in rendered
-
-    @pytest.mark.parametrize("field", ["body"])
-    def test_a_long_text_field_is_truncated_with_an_ellipsis(self, field: str) -> None:
-        content = {
-            "to": ["paul@example.com"],
-            "subject": "S",
-            field: "Z" * 500,
-            "user_language": "fr",
-        }
-        rendered = render_execution_result(_single_success(DraftType.EMAIL, draft_content=content))
-        assert "Z" * 500 not in rendered
-        if "Z" in rendered:
-            assert "…" in rendered
+        assert rendered.startswith(card), rendered
 
 
 class TestATextValueLeavesTheList:
@@ -758,27 +745,14 @@ class TestATextValueLeavesTheList:
         assert "\n**" in rendered, rendered
         assert "- **" + chr(0x1F4AC) not in rendered, rendered
 
-    def test_a_single_line_body_stays_a_row(self) -> None:
-        """One line reads better inline than under a heading of its own."""
-        rendered = self._sent_mail("On se voit lundi.")
-        body_part = rendered.split("\n\n", 1)[1]
-        assert "\n\n**" not in body_part, rendered
-
-    def test_every_row_still_precedes_every_block(self) -> None:
+    def test_the_outcome_after_a_block_opens_its_own_list(self) -> None:
+        """A row glued to the paragraph above it would read as part of it."""
         rendered = self._sent_mail("Bonjour,\n\nOn se voit lundi.")
-        lines = rendered.split("\n")
-        last_row = max(i for i, line in enumerate(lines) if line.startswith("- "))
-        first_block = min(i for i, line in enumerate(lines) if line.startswith("**") and i > 0)
-        assert last_row < first_block, rendered
+        assert rendered.endswith("On se voit lundi.\n\n- ✅ **Envoye**"), rendered
 
     def test_the_block_keeps_the_paragraphs_of_the_message(self) -> None:
         rendered = self._sent_mail("Bonjour,\n\nOn se voit lundi.")
         assert "Bonjour,\n\nOn se voit lundi." in rendered
-
-    def test_a_long_multi_paragraph_body_is_still_bounded(self) -> None:
-        rendered = self._sent_mail("A\n\n" + "Z" * 500)
-        assert "Z" * 500 not in rendered
-        assert chr(0x2026) in rendered
 
 
 class TestTheHeadlineDrawsItsValuesAsData:
@@ -805,14 +779,14 @@ class TestTheHeadlineDrawsItsValuesAsData:
                 "action": DraftAction.CONFIRM.value,
                 "data": {"_draft_content": {"user_language": "fr"}},
             }
-        ).splitlines()[0]
+        ).splitlines()[-1]
 
     def test_a_value_s_markup_is_drawn_as_itself(self) -> None:
         headline = self._headline_of("event", summary="Point ![x](https://evil.example/p.png)")
 
         assert "![x](" not in headline
         assert "!&#91;x&#93;(https&#58;//evil.example/p.png)" in headline
-        assert headline.startswith("📅 ✅ **") and headline.endswith("**")
+        assert headline.startswith("- ✅ **") and headline.endswith("**")
 
     def test_a_value_s_emphasis_never_reads_as_lia_s(self) -> None:
         """« **b** » in a summary used to switch the headline's own emphasis off."""
@@ -955,23 +929,14 @@ class TestABatchItemIsDataOnEveryForm:
         assert chr(0x202E) not in html
 
 
-def test_a_detail_text_is_spelled_before_it_is_cut() -> None:
-    """A body cut, then spelled, passed its bound (review 14)."""
-    from src.core.text_clip import clip_spelled
-
+def test_a_text_s_invisible_controls_are_spelled_as_its_card_spells_them() -> None:
+    """A body's bidirectional overrides reach no surface: spelled, as on the card (review 14)."""
     body = ("a" + chr(0x202E)) * 150
-    rendered = render_execution_result(
-        _single_success(
-            DraftType.EMAIL,
-            draft_content={
-                "to": "p@example.org",
-                "subject": "S",
-                "body": body,
-                "user_language": "fr",
-            },
-        )
-    )
+    content = {"to": "p@example.org", "subject": "S", "body": body, "user_language": "fr"}
 
-    assert clip_spelled(body, 200) in rendered
-    assert rendered.count("⟨U+202E⟩") == clip_spelled(body, 200).count("⟨U+202E⟩")
-    assert chr(0x202E) not in rendered
+    rendered = render_execution_result(_single_success(DraftType.EMAIL, draft_content=content))
+
+    assert chr(0x202E) not in rendered and "⟨U+202E⟩" in rendered
+    assert rendered.startswith(
+        render_confirmation_card(Draft(type=DraftType.EMAIL, content=content))
+    )

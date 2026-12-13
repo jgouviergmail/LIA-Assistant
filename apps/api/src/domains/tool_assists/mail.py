@@ -14,6 +14,7 @@ from typing import Any, Final
 from src.core.config import settings
 from src.core.field_names import FIELD_BODY
 from src.core.i18n import get_language_name
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, mail_authorship_text
 from src.domains.agents.emails.content_generation import generate_email_content
 from src.domains.agents.emails.digest import (
     DIGEST_FIELDS,
@@ -28,6 +29,7 @@ from src.domains.agents.prompts import load_prompt
 from src.domains.agents.utils.content_wrapper import wrap_external_content
 from src.domains.connectors.active_client import ActiveClient
 from src.domains.connectors.clients.protocols import EmailClientProtocol
+from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.models import ConnectorType
 from src.domains.shared.sms_command_mail import is_sms_command_message, without_sms_commands
 from src.domains.tool_assists.door import AssistRun
@@ -39,6 +41,7 @@ from src.domains.workbench.clients import open_tool_client
 from src.domains.workbench.errors import ASSIST_EMPTY, ASSIST_FAILED, ASSIST_QUOTA, refuse
 from src.domains.workbench.features import WorkbenchTool
 from src.domains.workbench.mail_projection import received_at
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 _TOOL = WorkbenchTool.MAIL
 
@@ -61,7 +64,8 @@ async def read_message(run: AssistRun, opened: ActiveClient, message_id: str) ->
     """The message as the mailbox holds it now, in the assistant's vocabulary (ADR-287).
 
     LIA's own SMS command e-mails hold nothing for a model to read (spec 2026-11-18): the Tools
-    show the mailbox as it is, but a command e-mail's subject is the sending code.
+    show the mailbox as it is, but a command e-mail's subject is the sending code. A message
+    the person wrote says so (ADR-412).
 
     Raises:
         BaseAPIException: ``assist_empty`` for one of LIA's SMS command e-mails.
@@ -71,6 +75,7 @@ async def read_message(run: AssistRun, opened: ActiveClient, message_id: str) ->
         message: dict[str, Any] = await client.get_message(message_id, use_cache=False)
     if is_sms_command_message(message):
         refuse(ASSIST_EMPTY)
+    attach_mail_authorship([message], await load_owner_identity(run.user_id))
     return message
 
 
@@ -268,11 +273,13 @@ class ConversationSummary:
 
 
 def _said(message: dict[str, Any]) -> str:
-    """One message as the model reads it: who, when, what."""
+    """One message as the model reads it: who, when, what — and whether the person wrote it."""
     sent = received_at(message.get("internalDate"))
+    written = mail_authorship_text(message.get(MAIL_AUTHORSHIP_KEY))
     return "\n".join(
         (
             f"From: {message.get('from') or ''}",
+            *((written,) if written else ()),
             f"Date: {sent.isoformat() if sent else ''}",
             f"Subject: {message.get('subject') or ''}",
             "",
@@ -319,6 +326,7 @@ async def summarize_conversation(run: AssistRun, message_id: str) -> Conversatio
             ]
     # LIA's own SMS command e-mails are never read (spec 2026-11-18): the sending code.
     readable, _commands = without_sms_commands(messages)
+    attach_mail_authorship(readable, await load_owner_identity(run.user_id))
     said = [_said(message) for message in readable]
     if not said:
         refuse(ASSIST_EMPTY)

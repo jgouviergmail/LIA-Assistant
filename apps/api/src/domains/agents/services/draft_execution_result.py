@@ -27,6 +27,10 @@ class DraftExecutionResult:
         result_data: Execution result data (e.g., event_id, email_id)
         error: Error message if failed
         user_language: User's language for localized messages
+        draft_content: What the person approved, when the executor's data may
+            not carry it: an application outcome is a strict contract
+            (``ApplicationExecutionOutcome``), so its draft travels beside it
+            and reaches the RECORD only (ADR-410)
     """
 
     def __init__(
@@ -38,6 +42,8 @@ class DraftExecutionResult:
         result_data: dict[str, Any] | None = None,
         error: str | None = None,
         user_language: str | None = None,
+        *,
+        draft_content: dict[str, Any] | None = None,
     ) -> None:
         self.success = success
         self.draft_id = draft_id
@@ -46,6 +52,7 @@ class DraftExecutionResult:
         self.result_data = result_data or {}
         self.error = error
         self.user_language = resolve_language(user_language)
+        self.draft_content = draft_content
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for state storage."""
@@ -109,12 +116,29 @@ class DraftExecutionResult:
 
         return {
             "status": status,
-            "data": self.result_data,
+            "data": self._record_data(),
             "message": message,
             "draft_id": self.draft_id,
             "draft_type": self.draft_type,
             "action": self.action,
         }
+
+    def _approved_content(self) -> dict[str, Any] | None:
+        """What the person approved: carried beside the data, or within it."""
+        content = self.draft_content
+        if content is None:
+            content = self.result_data.get("_draft_content")
+        return content if isinstance(content, dict) else None
+
+    def _record_data(self) -> dict[str, Any]:
+        """The record's data: the execution's own, beside what the person approved.
+
+        ``result_data`` is never touched: the content joins a copy, under the
+        key every reader of a record already knows.
+        """
+        if self.draft_content is None or "_draft_content" in self.result_data:
+            return self.result_data
+        return {**self.result_data, "_draft_content": self.draft_content}
 
     def _get_success_message(self) -> str:
         """Get localized success message based on draft type and user language.
@@ -142,6 +166,14 @@ class DraftExecutionResult:
 
             return APPLICATION_NOOP_MESSAGES[self.user_language]
 
+        if self.draft_type == "application_action":
+            from src.domains.agents.application.cards.door import done_headline
+
+            # The effect register's own sentence for that act (« Rappel créé »).
+            done = done_headline(self._approved_content(), self.user_language)
+            if done is not None:
+                return done
+
         def _drawn(key: str) -> str:
             value = self.result_data.get(key)
             return markdown_data_literal(shown_value(value)) if value else ""
@@ -168,6 +200,14 @@ class DraftExecutionResult:
     def _get_cancel_message(self) -> str:
         """Get localized cancellation message based on draft type and user language."""
         from src.core.i18n_drafts import get_draft_cancel_message
+
+        if self.draft_type == "application_action":
+            from src.domains.agents.application.cards.door import cancel_headline
+
+            # Named by what was not done (« Création annulée »), as a classic draft's is.
+            cancelled = cancel_headline(self._approved_content(), self.user_language)
+            if cancelled is not None:
+                return cancelled
 
         return get_draft_cancel_message(
             draft_type=self.draft_type,

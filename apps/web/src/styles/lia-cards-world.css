@@ -233,6 +233,19 @@
     opacity: 1;
   }
 
+  /* A series' header: the place, then its zone and interval, which go under
+     it when both do not hold on one line. The place breaks between its words
+     only: the answer's bubble lets a word break anywhere, and in a narrow row
+     the place was squeezed to « Lyo / n » (measured 2026-12-12, German, 320 px). */
+  .lia-weather__header-row {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+
+  .lia-weather__header-row .lia-weather__city {
+    overflow-wrap: break-word;
+  }
+
   .lia-weather__date,
   .lia-weather__desc {
     color: var(--lia-craft-ink);
@@ -291,6 +304,129 @@
     .lia-weather__stat-value {
       grid-area: value;
       margin: 0;
+    }
+  }
+}
+
+/* A wide card reads the weather as a band, never as an island in the middle of the card
+   (owner report 2026-12-06: « très vide » on a computer, the phone's column kept). When, where
+   and the sky now stand at the band's start, the air beside them behind a rule, all on a wash
+   of the sky's own colour (`--lia-weather-condition-color`); the three readings stand under it
+   as tiles across the card. The order is the phone's: when, where, the sky, the air, the readings. */
+@container card (min-width: 36rem) {
+  .lia-response-wrapper[data-card-version='2'] {
+    :is(.lia-card.lia-weather, .lia-weather-reading) > .lia-weather__layout {
+      grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+      grid-template-areas:
+        'date env'
+        'city env'
+        'reading env';
+      justify-content: stretch;
+      align-items: center;
+      gap: 0.125rem 2rem;
+      padding: 1.25rem 1.5rem;
+      background: linear-gradient(
+        115deg,
+        color-mix(
+          in oklch,
+          var(--lia-weather-condition-color, var(--lia-craft-accent)) 20%,
+          transparent
+        ),
+        color-mix(
+            in oklch,
+            var(--lia-weather-condition-color, var(--lia-craft-accent)) 7%,
+            transparent
+          )
+          60%,
+        transparent
+      );
+    }
+
+    /* On a dark paper the same share of the sky's colour reads muddy: a lighter wash. */
+    .dark & :is(.lia-card.lia-weather, .lia-weather-reading) > .lia-weather__layout {
+      background: linear-gradient(
+        115deg,
+        color-mix(
+          in oklch,
+          var(--lia-weather-condition-color, var(--lia-craft-accent)) 13%,
+          transparent
+        ),
+        color-mix(
+            in oklch,
+            var(--lia-weather-condition-color, var(--lia-craft-accent)) 4%,
+            transparent
+          )
+          60%,
+        transparent
+      );
+    }
+
+    /* Without the air's lines, the band is when, where and the sky alone. */
+    :is(.lia-card.lia-weather, .lia-weather-reading)
+      > .lia-weather__layout:not(:has(.lia-weather__environment)) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'date' 'city' 'reading';
+    }
+
+    .lia-weather__layout > .lia-weather__right {
+      display: contents;
+    }
+
+    .lia-weather__layout .lia-weather__date {
+      grid-area: date;
+      justify-self: start;
+      margin: 0;
+      text-align: start;
+    }
+
+    .lia-weather__layout .lia-weather__city {
+      grid-area: city;
+      justify-self: start;
+      margin: 0;
+      text-align: start;
+    }
+
+    .lia-weather__layout > .lia-weather__left {
+      grid-area: reading;
+      justify-self: start;
+      margin-top: 0.625rem;
+    }
+
+    .lia-weather__layout .lia-weather__environment {
+      grid-area: env;
+      align-self: center;
+      max-width: 24rem;
+      margin: 0;
+      padding: 0.25rem 0 0.25rem 1.5rem;
+      border-top: 0;
+      border-inline-start: 1px solid var(--lia-craft-line);
+    }
+
+    .lia-weather__layout ~ .lia-weather__stats {
+      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+      gap: 0.75rem;
+      margin-block: 0.875rem 0.25rem;
+      padding-top: 0;
+    }
+
+    .lia-weather__layout ~ .lia-weather__stats > .lia-weather__stat {
+      justify-content: start;
+      padding: 0.75rem 1rem;
+      border-radius: var(--lia-radius-md);
+      background: color-mix(in oklch, var(--lia-craft-ink) 4%, var(--lia-craft-paper));
+    }
+
+    .lia-weather__layout ~ .lia-weather__stats .lia-weather__stat-icon {
+      display: inline-grid;
+      place-items: center;
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: 50%;
+      background: color-mix(
+        in oklch,
+        var(--lia-weather-condition-color, var(--lia-craft-accent)) 16%,
+        transparent
+      );
     }
   }
 }

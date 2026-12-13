@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from src.domains.heartbeat.models import HeartbeatNotification
+from src.domains.heartbeat.models import HeartbeatNotification, HeartbeatTrigger
 from src.domains.heartbeat.repository import HeartbeatNotificationRepository
 
 pytestmark = pytest.mark.unit
@@ -33,6 +33,7 @@ async def _create(
     *,
     notification_id: uuid.UUID | None = None,
     run_id: str = "proactive_heartbeat_abc_deadbeef",
+    trigger: HeartbeatTrigger = "tick",
 ) -> HeartbeatNotification:
     """Build one row through the real repository and return what it added.
 
@@ -49,6 +50,7 @@ async def _create(
         content_hash="hash",
         sources_used="[]",
         notification_id=notification_id,
+        trigger=trigger,
     )
     assert len(added) == 1
     return added[0]
@@ -84,3 +86,18 @@ class TestCreate:
         notification = await _create(run_id="proactive_heartbeat_xyz_01234567")
 
         assert notification.run_id == "proactive_heartbeat_xyz_01234567"
+
+    @pytest.mark.parametrize("trigger", ["tick", "push", "moment"])
+    async def test_what_woke_the_decision_is_written_on_the_row(
+        self, trigger: HeartbeatTrigger
+    ) -> None:
+        """The history says a notification answered a meeting or a push, not a clock.
+
+        The argument was accepted and dropped from the day it shipped: every row
+        took the column's default, so 341 rows of 341 read « tick » — the one
+        that followed a served moment included — and the timeline's « push » and
+        « moment » marks could never be drawn (measured 2026-12-08).
+        """
+        notification = await _create(trigger=trigger)
+
+        assert notification.trigger == trigger

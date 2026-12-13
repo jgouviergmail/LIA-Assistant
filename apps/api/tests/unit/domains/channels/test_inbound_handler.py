@@ -246,23 +246,23 @@ class TestTextMessageHandling:
         """A channel renders no card (ADR-289): the draft question and the
         execution result must be drawn as text for the whole stream, and the
         declaration must not outlive the stream."""
-        from src.domains.agents.api.run_origin import plain_surface_ctx
+        from src.domains.agents.api.run_origin import AnswerSurface, answer_surface_ctx
 
-        seen: list[bool] = []
+        seen: list[AnswerSurface | None] = []
 
         async def _observing_stream(**_kwargs: object) -> AsyncIterator[ChatStreamChunk]:
-            seen.append(plain_surface_ctx.get())
+            seen.append(answer_surface_ctx.get())
             yield _make_chunk("token", "ok")
             yield _make_chunk("done", "")
-            seen.append(plain_surface_ctx.get())
+            seen.append(answer_surface_ctx.get())
 
         mock_agent = mock_agent_cls.return_value
         mock_agent.stream_chat_response = MagicMock(side_effect=_observing_stream)
 
         await _handle(handler, text_message, conversation_id=None)
 
-        assert seen == [True, True]
-        assert plain_surface_ctx.get() is False
+        assert seen == [AnswerSurface.TELEGRAM, AnswerSurface.TELEGRAM]
+        assert answer_surface_ctx.get() is None
 
     @pytest.mark.asyncio
     @patch(_PATCH_MD_TO_HTML, side_effect=lambda text, language=None: text)

@@ -192,7 +192,39 @@ const LIFECYCLE: Record<string, BadgeTone> = {
   // (a decision, never an incident). « pending » and « expired » are above.
   engaged: 'success',
   dismissed: NEUTRAL,
+  // An operations run (ADR-408): recorded and not yet confirmed by its host is
+  // in flight like « running »; « lost » has no result nobody will ever read —
+  // the record is incomplete, nothing is broken (the « abandoned » precedent).
+  starting: 'info',
+  lost: 'warning',
 };
+
+/**
+ * How one command of an operations run ended (ADR-408). A refused command is a
+ * decision of the host's rules — nothing is broken, and the person may have to
+ * decide: it needs them, like « unknown », a run cut before it could say. One
+ * that never started is inert, the only grey of the family.
+ */
+const COMMAND_OUTCOME: Record<string, BadgeTone> = {
+  ran: 'success',
+  failed: 'destructive',
+  refused: 'warning',
+  never: NEUTRAL,
+  unknown: 'warning',
+};
+
+/**
+ * Tone for the end of one command of an operations run.
+ *
+ * Args:
+ *   outcome: `ran`, `failed`, `refused`, `never` or `unknown`.
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function commandOutcomeTone(outcome: string): BadgeTone {
+  return COMMAND_OUTCOME[outcome] ?? NEUTRAL;
+}
 
 /**
  * How an owner call's words reached the chat (phone as a channel). The turn
@@ -326,6 +358,27 @@ export function directionTone(direction: string): BadgeTone {
  */
 export function lifecycleTone(status: string): BadgeTone {
   return LIFECYCLE[status] ?? NEUTRAL;
+}
+
+/** Where the person stands with a Composio toolkit (ADR-413); « available » draws none. */
+const COMPOSIO_STATE: Readonly<Record<string, BadgeTone>> = {
+  connected: 'success',
+  pending: 'warning',
+  error: 'destructive',
+  disabled: 'secondary',
+};
+
+/**
+ * Tone for the person's state with a Composio toolkit.
+ *
+ * Args:
+ *   state: `connected`, `pending`, `error` or `disabled` (switched off: grey, inactive).
+ *
+ * Returns:
+ *   The badge variant; neutral for anything this build does not know.
+ */
+export function composioStateTone(state: string): BadgeTone {
+  return COMPOSIO_STATE[state] ?? NEUTRAL;
 }
 
 /**

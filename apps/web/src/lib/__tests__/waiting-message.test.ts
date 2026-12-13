@@ -42,6 +42,7 @@ describe('isQueueable', () => {
     ['a capability directive', { directive: true }],
     ['a live session', { live: true }],
     ['a card composition', { composition: true }],
+    ['a reply to a message', { reply: true }],
   ])('keeps the live request for %s', (_label, send) => {
     expect(isQueueable(send)).toBe(false);
   });

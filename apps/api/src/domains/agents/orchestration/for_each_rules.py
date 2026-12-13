@@ -298,7 +298,7 @@ def validate_for_each_patterns(
                         f'  "for_each": "$steps.{parent_step_id}.{collection_key}",\n'
                         f'  "for_each_max": {count},\n'
                         f'  "parameters": {{\n'
-                        f'    "destination": "$item.location"\n'
+                        f'    "destination": "$item.where"\n'
                         f"  }}\n"
                         f"}}\n"
                     )

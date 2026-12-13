@@ -31,6 +31,7 @@ export const pageData: NewsPageData = {
   total: 130,
   unread: 81,
   unsearchable: 7,
+  untranslatable: 0,
   unlabelled: 0,
   set_aside: 0,
   by_source: { [ARTICLE]: 130 },

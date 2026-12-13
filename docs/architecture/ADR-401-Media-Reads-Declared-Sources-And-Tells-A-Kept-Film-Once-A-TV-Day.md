@@ -566,3 +566,35 @@ from the bottom of a phone (2026-11-27) is gone: a Media detail is the applicati
 dialog at every width (`media-sheet.ts`), and the sheet's rise (`.lia-sheet`) left the styles.
 
 Evidence: `dashboard-media.spec.ts` (at 320 px the detail's middle is the screen's).
+
+## Amendment 2026-12-13 — « today », « tomorrow » and « tonight » are the person's calendar
+
+Production, 13 December at 02:09: « 2 films on TV tomorrow evening ». The plan was right
+(`view='tomorrow'`), the answer was not: `query_window` and `tv_guide._view_day` counted
+« tomorrow » from the TV day, still the 12th before 06:00, and read the 13th — the person's own
+today, the date the model reads in its prompt. Two references for one word. Simulated on the
+pure functions at 02:09: `TOMORROW` read the TV day of the 13th, and `PRIME` with no day the
+evening of the 12th, already over, while `tonight_of` named the 13th. The plain-words search
+read the same TV day as its « today ».
+
+Decision: ONE reading, `tv_windows.view_day`, for the guide, its window and the search.
+
+- `tomorrow` is the person's calendar tomorrow, and a day omitted by `day` or `grid` is their
+  calendar today (`core/local_day.local_today`), the same date their prompt states.
+- `prime` and `late` with no day read `tonight_of`: the evening still running until 01:00, then
+  the one ahead.
+- `live` still reads what airs now, in the TV day under way; a day the model names wins for every
+  other view but `tomorrow`.
+- The covered days (`covered_days`) start at the person's calendar today too: the page names its
+  first day « today » and its second « tomorrow » (`lib/media/modes.ts`), and must name the days
+  the guide and the model read. Before 06:00, the night still airing is the live view's.
+- The TV day (06:00 to 06:00) only bounds what a day holds. The search's prompt states
+  `Today` (the calendar) and `Tonight` in its dynamic part, never in its stable prefix; an answer
+  with no guide names its day in the country's zone, no longer in UTC; `TvVocabulary.today`,
+  read by nothing, is gone.
+
+Tests: `tests/unit/domains/media/test_tv_windows.py` (00:30, 02:09, 05:59, 06:00 and 23:00 in
+Paris, 02:09 in Auckland, the night the clocks go back) and
+`tests/unit/domains/media/ai/test_search.py`. Replayed on the shipped code (the real router and
+planner nodes, production's slots, the clock frozen at 02:09 on the 13th, 20 plans): 20
+`view='tomorrow'`, each read by `view_day` as the 14th.

@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -98,7 +99,7 @@ def test_ticket_creation_escapes_brief_and_excludes_private_context(language):
     )
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
     assert "<script>" not in html and "&lt;script&gt;" in html
-    assert labels["application_workboard_create_note"] in str(lines)
+    assert APPLICATION_CARD_WORDS[language]["card.note.lia_may_run_ticket"] in str(lines)
     assert "state_digest" not in str(lines)
     editor = build_application_edit_prompt(draft.model_dump(mode="json"), "Make this my own task")
     assert json.loads(editor[1]["content"])["intent"] == request.model_dump(mode="json")

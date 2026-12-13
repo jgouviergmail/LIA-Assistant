@@ -54,6 +54,7 @@ const BLANK: Omit<MailAnalysisRow, 'id' | 'message_id' | 'received_at' | 'sender
   sender_contact_name: '',
   answered_at: null,
   error_code: null,
+  label: null,
 };
 
 function row(

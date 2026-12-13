@@ -1,91 +1,86 @@
-"""What may never be deleted automatically (owner arbitration, 2026-09-10).
+"""A memory's pin protects it from forgetting, and from nothing else (ADR-405, ADR-415).
 
-Every category of :class:`~src.domains.memories.models.MemoryCategory` holds a
-FACT LIA inferred about the person, and may therefore be re-inferred, corrected
-or forgotten by the machinery that maintains them. ``procedural`` does not: it
-holds the standing instructions the person DICTATED about how LIA should work
-for them (ADR-236) — "always answer me in French", "never call after 8 pm". A
-sweep that drops one of those silently changes how the assistant behaves, and
-nobody can point at the moment it happened.
+Two kinds of automated act may take a memory out of the active set without the
+person asking:
 
-**A directive is corrected, never deleted automatically.** New directives are
-pinned at creation (owner request, 2026-10-05), so automated edits also leave
-them alone. The person may edit or unpin them. Existing or explicitly unpinned
-directives retain category protection: a directive **never leaves the active
-set without a successor**:
+- **forgetting**: a passing fact nothing recalled for its owner's count of days fades
+  (``forgetting.forget_passing_facts``), restorable while the trail keeps it;
+- **maintenance**: the extraction corrects a fact (``supersede_with_update``) or
+  retires one that stopped being true (``invalidate_memory``), and the daily
+  consolidation merges two near-duplicates.
 
-| Path | A directive |
-|---|---|
-| Retention sweep | never purged, whatever its score or age |
-| Consolidation (destroys the loser of a pair) | never paired |
-| Extractor `delete` | skipped, and said so |
-| `invalidate_memory` (retire with no successor) | refused |
-| `supersede_with_update` (retire WITH a successor) | allowed only when unpinned |
-| `update_memory` (edit in place) | allowed |
-| The person deleting it themselves | allowed — it is their act |
+The pin answers the first alone. Maintenance reaches every memory, pinned or not,
+whatever its category: a pinned directive is corrected, retired on an explicit
+revocation, and merged like any fact. A correction keeps its predecessor's pin, and a
+merge keeps a pin if either memory had one, so maintenance never reverses the pin.
 
-The predicate takes the raw column value rather than an enum member: the column
-is a ``String`` and every caller reads it from a row. An unrecognised category
-answers False — a permissive fallback would freeze rows nobody decided about,
-which is the opposite of ADR-085's doctrine applied here (the conservative side
-is the one that does NOT accumulate).
+The pin is decided at birth (ADR-415), and the person changes it afterwards:
+
+- a directive (``procedural``) is always pinned: the person dictated it, it is never
+  judged, and no write door leaves it unpinned (``pin_for``; the one door of the pin,
+  ``management_commands.set_locked_memory_pin``, refuses to remove it);
+- whatever the person creates themselves (the settings form, a creation card they
+  confirm, an import that states no pin) is born pinned;
+- a fact the extraction learns is born pinned unless a judgement read it as passing.
+  A doubt, a failure or a switched-off judge keeps the pin: a lasting fact that fades
+  is the grave error, a passing one that stays only costs room.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import Final
 
 from src.domains.memories.models import MemoryCategory
 
-if TYPE_CHECKING:
-    from src.domains.memories.models import Memory
+__all__ = ["FACT_CATEGORIES", "PINNED_AT_CREATION", "is_directive", "pin_at_birth", "pin_for"]
 
-__all__ = [
-    "PROTECTED_CATEGORIES",
-    "automated_edit_refusal",
-    "initial_memory_pin",
-    "is_protected_from_deletion",
-]
+#: The pin of whatever the person creates themselves, and of any memory nothing judged.
+PINNED_AT_CREATION: Final[bool] = True
 
-#: Categories no automated path may remove from the active set without filing a
-#: successor. Deliberately a frozenset of raw values: the column stores strings.
-PROTECTED_CATEGORIES: frozenset[str] = frozenset({MemoryCategory.PROCEDURAL.value})
+#: Every category but the directives': what a search chooses among once the directives
+#: are read whole (``memory_injection``).
+FACT_CATEGORIES: Final[tuple[str, ...]] = tuple(
+    category.value for category in MemoryCategory if category is not MemoryCategory.PROCEDURAL
+)
 
 
-def initial_memory_pin(category: str) -> bool:
-    """The source's creation default, separate from protection after an explicit unpin."""
+def is_directive(category: str | None) -> bool:
+    """Whether a category is the directives' (rules the person dictated to the assistant).
+
+    Args:
+        category: A memory's category, or None when unknown.
+
+    Returns:
+        True for ``procedural`` alone.
+    """
     return category == MemoryCategory.PROCEDURAL.value
 
 
-def is_protected_from_deletion(category: str | None) -> bool:
-    """Whether an automated path must leave this memory in the active set.
+def pin_for(category: str | None, requested: bool) -> bool:
+    """The pin a memory holds once written: a directive is pinned whatever is requested.
+
+    The one rule of every write door (the constructor, an edit, an import), so no door
+    can leave a directive unpinned.
 
     Args:
-        category: The row's ``category`` column, as stored.
+        category: The memory's category as it is written.
+        requested: The pin the writer asked for.
 
     Returns:
-        True for a dictated directive; False for an inferred fact, an unknown
-        category, or a missing one.
+        True for a directive; the requested pin for a fact.
     """
-    return category in PROTECTED_CATEGORIES
+    return requested or is_directive(category)
 
 
-def automated_edit_refusal(memory: Memory) -> str | None:
-    """Why an automated action must leave this memory alone, or None.
-
-    ONE predicate for both branches of the extractor. They used to ask the same
-    question in two copies of an if/log/continue block, which is exactly where a
-    third rule goes missing — and a third rule arrived (ADR-278's sibling: a
-    dictated directive is corrected, never deleted).
+def pin_at_birth(category: str | None, lasting: bool | None) -> bool:
+    """The pin a memory is born with.
 
     Args:
-        memory: The row the model proposed to change.
+        category: The memory's category.
+        lasting: What a judgement read: True lasting, False passing, None when nothing
+            judged it (the person created it, the judge is off, failed or was unsure).
 
     Returns:
-        A stable reason code, or None when the action may proceed.
+        False only for a fact judged passing; a directive is pinned whatever is passed.
     """
-    if memory.pinned:
-        return "pinned"
-    if is_protected_from_deletion(memory.category):
-        return "protected_category"
-    return None
+    return pin_for(category, lasting is not False)

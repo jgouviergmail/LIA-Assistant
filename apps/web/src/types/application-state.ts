@@ -20,6 +20,7 @@ const applicationResource = z.enum([
   'avatar',
   'live_connectors',
   'notification_devices',
+  'notification_preferences',
   'live_preferences',
   'phone_identity',
   'device_sessions',

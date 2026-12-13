@@ -58,6 +58,12 @@ async def test_sms_migration_round_trip_matches_columns_and_indexes(
     assert destination_spec and destination_spec.loader
     destination = importlib.util.module_from_spec(destination_spec)
     destination_spec.loader.exec_module(destination)
+    # The banner's notices point at an SMS (ADR-406, 2026-12-07): undone before all.
+    notices_path = path.parent / "2026_12_07_1900-d720f0ec4fd3_notification_channels_and_notices.py"
+    notices_spec = importlib.util.spec_from_file_location("notification_notices", notices_path)
+    assert notices_spec and notices_spec.loader
+    notices = importlib.util.module_from_spec(notices_spec)
+    notices_spec.loader.exec_module(notices)
     names = {
         "ingestion_sources",
         "ingestion_tokens",
@@ -72,6 +78,7 @@ async def test_sms_migration_round_trip_matches_columns_and_indexes(
 
     def cycle(connection: Connection) -> None:
         with Operations.context(MigrationContext.configure(connection)):
+            notices.downgrade()
             destination.downgrade()
             sending.downgrade()
             display_index.downgrade()
@@ -85,6 +92,7 @@ async def test_sms_migration_round_trip_matches_columns_and_indexes(
             display_index.upgrade()
             sending.upgrade()
             destination.upgrade()
+            notices.upgrade()
         reflection = inspect(connection)
         assert {
             column["name"] for column in reflection.get_columns("heartbeat_notifications")

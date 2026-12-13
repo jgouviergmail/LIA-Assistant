@@ -14,10 +14,10 @@ from __future__ import annotations
 import pytest
 
 from src.core.i18n_drafts import format_hitl_item_preview
+from src.domains.agents.drafts.card_head import card_title
 from src.domains.agents.drafts.display import DRAFT_DISPLAY_REGISTRY
 from src.domains.agents.drafts.models import Draft, DraftType
 from src.domains.agents.drafts.preview_renderer import (
-    card_title,
     render_confirmation_card,
     render_detailed_preview,
 )

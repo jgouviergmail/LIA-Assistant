@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -61,9 +62,10 @@ def test_relation_approval_and_editor_preserve_complete_exact_scope(language):
     rendered = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_relation_settings_note"] in rendered
-    assert labels["application_field_relation_overview_scope"] in rendered
-    assert '"sections": []' in rendered
+    words = APPLICATION_CARD_WORDS[language]
+    # A scope selecting no section is said so, in the screen's words.
+    assert words["card.label.sections"] in rendered
+    assert words["card.note.no_section_selected"] in rendered
     messages = build_application_edit_prompt(
         draft.model_dump(mode="json"), "Enable the daily debrief"
     )

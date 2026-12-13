@@ -54,6 +54,7 @@ from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
     from fastapi import Request
+    from sqlalchemy.sql.elements import ColumnElement
 
 logger = get_logger(__name__)
 
@@ -183,6 +184,9 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         by_user("discussion_preferences"),
         by_user("discussion_budget_buckets"),
         by_user("interest_notifications"),
+        # ADR-406: the banner's pointers. Group 1: each references a chat message or
+        # an SMS (both purged below), so it goes first and is counted exactly.
+        by_user("notification_notices"),
         by_user("user_broadcast_reads"),
         # ADR-312: the targeted broadcasts addressed to the account. Group 1:
         # a child of admin_broadcasts (which is GLOBAL and stays).
@@ -242,6 +246,10 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         by_user("conversation_creation_receipts"),
         by_user("conversation_executions"),
         by_user("conversations"),
+        # What was said, kept beyond its discussion (ADR-416). It holds no link to a
+        # discussion, so deleting one never reaches it; and the users row is scrubbed,
+        # never deleted, so its own CASCADE never fires either.
+        by_user("exchange_history"),
         by_user("memories"),
         by_user("journal_entries"),
         by_user("psyche_history"),
@@ -317,10 +325,24 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         by_user("rag_spaces"),
         by_user("user_fcm_tokens"),
         by_user("ntfy_subscriptions"),
+        by_user("notification_preferences"),
         by_user("user_channel_bindings"),
         by_user("attachments"),
         by_user("message_bookmarks"),
         by_user("sandbox_egress_grants"),
+        # The sign-ins kept per site (ADR-403): credentials, gone with the account.
+        by_user("browser_site_sessions"),
+        # The acts the person dispensed LIA from asking about (ADR-418): the
+        # addresses and numbers they typed, gone with the account.
+        by_user("act_authorizations"),
+        # The words of their own messages that dispensed an act (ADR-418, C4).
+        by_user("act_message_waivers"),
+        # The site logins they kept for LIA to sign in with (ADR-419): gone with the account.
+        by_user("vault_logins"),
+        # The keys of the person's devices (spec 2026-11-29): their secrets first, then the
+        # keys. A device still calling is refused at its next request.
+        by_user("external_access_tokens"),
+        by_user("external_access_grants"),
         by_user("user_usage_limits"),
         # GDPR (audit N-207.1): physiological data + ingestion tokens.
         # The user row is soft-deleted, so FK CASCADEs never fire — these
@@ -398,6 +420,8 @@ class AccountDeletionService:
         admin_user_id: UUID | None,
         reason: str | None = None,
         request: Request | None = None,
+        *,
+        still_eligible: ColumnElement[bool] | None = None,
     ) -> tuple[User, dict[str, int]]:
         """Delete a user account: purge all personal data, preserve billing.
 
@@ -409,12 +433,19 @@ class AccountDeletionService:
             admin_user_id: Admin performing the deletion.
             reason: Optional human-readable reason for deletion.
             request: FastAPI request for audit metadata.
+            still_eligible: A caller's own policy over the user row (the
+                unverified-signup purge), rechecked with this deletion's own
+                preconditions under its lock, at both decision points: the
+                transaction that stages the cleanup, then the one that purges. A
+                caller never holds the account's lock across this call: the release
+                of dead workers' work below runs before any lock, in sessions of
+                its own.
 
         Returns:
             Tuple of (updated User with deleted_at set, dict of table → deleted row count).
 
         Raises:
-            HTTPException 404: User not found.
+            HTTPException 404: User not found, or no longer matching ``still_eligible``.
             HTTPException 409: User is active (must be deactivated first),
                 already deleted, or is a superuser.
         """
@@ -430,7 +461,7 @@ class AccountDeletionService:
         # =====================================================================
         try:
             await hold_owner_lock(self.db, CONVERSATION_OWNER_LOCK_SCOPE, user_id)
-            user = await self._load_and_validate_user(user_id)
+            user = await self._load_and_validate_user(user_id, still_eligible)
             await stage_account_cleanup(self.db, user)
             await self.db.commit()
         except BaseException:
@@ -450,6 +481,8 @@ class AccountDeletionService:
         # =====================================================================
         await self._revoke_all_oauth_tokens(user_id)
         await self._disconnect_mcp_pool(user_id)
+        # Before the purge removes the keys and sessions it reads (ADR-413).
+        await account_cleanup().erase_platform_accounts(user_id)
         await self._invalidate_redis_sessions(user_id)
         await self._cleanup_world_presence(user_id)
         await self._cleanup_redis_caches(user_id)
@@ -469,7 +502,7 @@ class AccountDeletionService:
 
         # Recheck under the same lock order before deleting any durable intent.
         await hold_owner_lock(self.db, CONVERSATION_OWNER_LOCK_SCOPE, user_id)
-        user = await self._load_and_validate_user(user_id)
+        user = await self._load_and_validate_user(user_id, still_eligible)
         await require_account_cleanup_complete(self.db, user_id)
 
         # 2c. Deactivate all connectors
@@ -509,24 +542,27 @@ class AccountDeletionService:
     # STEP 0 — Validation
     # =========================================================================
 
-    async def _load_and_validate_user(self, user_id: UUID) -> User:
+    async def _load_and_validate_user(
+        self, user_id: UUID, still_eligible: ColumnElement[bool] | None = None
+    ) -> User:
         """Load user with FOR UPDATE lock and validate preconditions.
 
         Args:
             user_id: User UUID.
+            still_eligible: A caller's own policy the row must still match.
 
         Returns:
             Locked User instance.
 
         Raises:
-            HTTPException 404: User not found.
+            HTTPException 404: User not found, or no longer matching ``still_eligible``.
             HTTPException 409: Precondition violated.
         """
+        statement = select(User).where(User.id == user_id)
+        if still_eligible is not None:
+            statement = statement.where(still_eligible)
         result = await self.db.execute(
-            select(User)
-            .where(User.id == user_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
+            statement.with_for_update().execution_options(populate_existing=True)
         )
         user = result.scalar_one_or_none()
 
@@ -866,6 +902,8 @@ class AccountDeletionService:
         # exported while it lives, never kept after.
         user.lia_voices = None
         user.sms_preferences = None
+        # The person's external-access switch (spec 2026-11-29): nothing to keep once gone.
+        user.external_access_preferences = None
         user.world_preferences = None
         user.world_avatar_preferences = None
         user.world_experience_preferences = None

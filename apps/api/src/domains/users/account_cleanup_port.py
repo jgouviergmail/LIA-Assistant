@@ -17,6 +17,14 @@ class AccountCleanupPort(Protocol):
         """Remove exact account namespaces through the native Store API."""
         ...
 
+    async def erase_platform_accounts(self, owner: UUID) -> None:
+        """Erase what LIA created in the person's name at managed platforms (ADR-413).
+
+        Best effort, before the purge removes the keys and sessions it needs; never
+        raises but a cancellation.
+        """
+        ...
+
     async def release_orphan_work(self, owner: UUID) -> None:
         """Free what workers killed outright left holding the account, before it is staged.
 

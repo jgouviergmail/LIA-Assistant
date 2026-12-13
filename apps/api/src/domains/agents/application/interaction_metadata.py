@@ -3,6 +3,7 @@
 from uuid import UUID
 
 import structlog
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +21,20 @@ from src.infrastructure.database.session import get_db_context
 
 logger = structlog.get_logger(__name__)
 INTERACTION_METADATA_KEY = "application_interactions"
+
+
+class ApplicationInteractionReference(BaseModel):
+    """One waiting command an answer points at: an identity, nothing it could act on.
+
+    The page reads it with a strict object (`ApplicationInteractionCards.tsx`), held to this
+    model by `test_web_strict_objects_guard.py` (ADR-411).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    command_id: UUID = Field(
+        description="The waiting command, which the browser authenticates and rereads."
+    )
 
 
 async def _owned_references(db: AsyncSession, run_id: str, actor_id: UUID) -> list[dict[str, str]]:
@@ -58,7 +73,9 @@ async def _owned_references(db: AsyncSession, run_id: str, actor_id: UUID) -> li
             continue
         capabilities.update(spec.required_capabilities)
         administrative = administrative or spec.administrative
-        references.append({"command_id": str(command_id)})
+        references.append(
+            ApplicationInteractionReference(command_id=command_id).model_dump(mode="json")
+        )
     for capability in capabilities:
         await require_capability_fresh(db, capability)
     await require_application_tools(db)

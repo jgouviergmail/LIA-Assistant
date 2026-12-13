@@ -71,3 +71,33 @@ def resolve_tool_manifest(name: str) -> ToolManifest | None:
         The resolved ``ToolManifest``, or ``None`` if not found.
     """
     return resolve_tool_manifest_named(name)[0]
+
+
+class TurnManifests:
+    """The manifests this turn offers, in the shape of a registry (``get_tool_manifest``).
+
+    For a reader written against the agent registry that must also see the person's
+    MCP tools: a bound the catalogue publishes for one of them is repaired like any
+    other (ADR-184), never skipped because the global registry does not know it.
+    """
+
+    def get_tool_manifest(self, name: str) -> ToolManifest:
+        """The manifest of a tool this turn offers.
+
+        Args:
+            name: The tool's name.
+
+        Returns:
+            Its manifest, through :func:`resolve_tool_manifest`.
+
+        Raises:
+            ToolManifestNotFound: The turn offers no such tool.
+        """
+        manifest = resolve_tool_manifest(name)
+        if manifest is None:
+            raise ToolManifestNotFound(name)
+        return manifest
+
+
+#: The one instance every caller shares (it holds no state: the turn is in its context).
+TURN_MANIFESTS = TurnManifests()

@@ -43,6 +43,7 @@ export const knownMCPServerListSchema = z.object({
 });
 
 export type KnownMCPServer = z.infer<typeof knownMCPServerSchema>;
+export type KnownMCPServerList = z.infer<typeof knownMCPServerListSchema>;
 
 /** What the person must do once a known server's form is saved, by sign-in scheme. */
 export type KnownServerScheme = 'none' | 'oauth2' | 'oauth2_own' | 'api_key' | 'bearer';

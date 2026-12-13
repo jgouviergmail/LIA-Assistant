@@ -43,6 +43,7 @@ from src.core.config import settings
 from src.core.i18n import get_language_name, resolve_language
 from src.core.llm_config_helper import llm_call_timeout_seconds
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+from src.domains.agents.context.runtime_context import runtime_owner_identity
 from src.domains.agents.prompts import load_prompt
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.structured_output import (
@@ -51,8 +52,10 @@ from src.infrastructure.llm.structured_output import (
     get_structured_output,
 )
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.owner_identity import owner_identity_block
 
 from .for_each_rules import validate_for_each_patterns as validate_for_each_patterns
+from .plan_link_check import unadmitted_link_rejection
 
 # Pure plan predicates extracted to plan_predicates.py (file-size ratchet):
 # they answer "what does this plan do?" with no LLM and no I/O. Re-exported
@@ -77,6 +80,7 @@ from .validation_models import SemanticIssue as SemanticIssue
 from .validation_models import SemanticIssueType as SemanticIssueType
 from .validation_models import SemanticValidationOutput as SemanticValidationOutput
 from .validation_models import SemanticValidationResult as SemanticValidationResult
+from .validation_models import programmatic_rejection
 
 logger = get_logger(__name__)
 
@@ -104,48 +108,37 @@ def validator_lines() -> dict[str, str]:
     return dict(parse_prompt_sections(read_prompt_file("semantic_validator_lines"), 2))
 
 
-def _programmatic_rejection(
-    issue_type: SemanticIssueType,
-    description: str,
-    suggested_fix: str,
-    criticality: CriticalityLevel,
-    started_at: float,
-) -> SemanticValidationResult:
-    """Build the verdict of a DETERMINISTIC rule (no LLM was consulted).
+def _reference_rejection(plan: ExecutionPlan, start_time: float) -> SemanticValidationResult | None:
+    """The deterministic verdict on the plan's references, before any model call.
 
-    The four pre-LLM rules reject the same way — one issue, full confidence, no
-    clarification — so the shape lives here instead of being retyped at each
-    site, where a divergence would be invisible.
+    First the ghost dependencies: a ``$steps`` reference must use the result key
+    its step produces (``$steps.step_2.events`` when step_2 is a weather tool,
+    which produces ``weathers``, is rejected). Then the chained values the runtime
+    guard would refuse for their meaning (ADR-335), named with the fields that pass.
+    Each is plan-caused, so each is rejected and re-planned before execution.
 
     Args:
-        issue_type: Which of the deadly sins the plan committed.
-        description: What was detected, for the trace and the replan prompt.
-        suggested_fix: The correction instruction handed back to the planner.
-        criticality: How much the issue costs if executed as-is.
-        started_at: ``time.time()`` at validation entry, for the duration.
+        plan: The plan to check.
+        start_time: ``time.time()`` at validation entry.
 
     Returns:
-        An invalid result carrying exactly one issue, routed to auto-replan.
+        The rejection, or None when every reference resolves and passes.
     """
-    return SemanticValidationResult(
-        is_valid=False,
-        issues=[
-            SemanticIssue(
-                issue_type=issue_type,
-                description=description,
-                suggested_fix=suggested_fix,
-                severity="high",
-                # These descriptions are English technical literals written for
-                # the trace and the replan prompt — never for the user. Saying
-                # so here is what keeps them out of a clarification question.
-                user_facing=False,
-            )
-        ],
-        confidence=1.0,  # Programmatic detection = 100% confident
-        requires_clarification=False,
-        clarification_questions=[],
-        validation_duration_seconds=time.time() - started_at,
-        criticality=criticality,
+    refs_valid, refs_feedback = validate_steps_references(plan)
+    if refs_valid:
+        return unadmitted_link_rejection(plan, validator_lines(), start_time)
+    logger.warning(
+        "semantic_validation_ghost_dependency",
+        step_count=len(plan.steps),
+        feedback_length=len(refs_feedback) if refs_feedback else 0,
+        duration_ms=int((time.time() - start_time) * 1000),
+    )
+    return programmatic_rejection(
+        SemanticIssueType.GHOST_DEPENDENCY,
+        validator_lines()["ghost_dependency_description"],
+        refs_feedback or validator_lines()["ghost_dependency_fix_fallback"],
+        CriticalityLevel.HIGH,
+        start_time,
     )
 
 
@@ -1005,40 +998,27 @@ class PlanSemanticValidator:
             insufficient_result.validation_duration_seconds = time.time() - start_time
             return insufficient_result
 
-        # =====================================================================
-        # $STEPS REFERENCE VALIDATION: Pre-LLM detection of ghost dependencies
-        # =====================================================================
-        # Check if $steps references use correct result_keys for each step.
-        # Example error: $steps.step_2.events when step_2 is get_weather_tool
-        # (which produces "weathers", not "events").
-        # This triggers REJECT status to force re-planning with correct refs.
-        # =====================================================================
-        refs_valid, refs_feedback = validate_steps_references(plan)
-        if not refs_valid:
-            logger.warning(
-                "semantic_validation_ghost_dependency",
-                step_count=len(plan.steps),
-                feedback_length=len(refs_feedback) if refs_feedback else 0,
-                duration_ms=int((time.time() - start_time) * 1000),
-            )
-            return _programmatic_rejection(
-                SemanticIssueType.GHOST_DEPENDENCY,
-                validator_lines()["ghost_dependency_description"],
-                refs_feedback or validator_lines()["ghost_dependency_fix_fallback"],
-                CriticalityLevel.HIGH,
-                start_time,
-            )
+        # Pre-LLM reference rules: a ghost dependency, then a chained value whose
+        # meaning its parameter does not accept (ADR-335). Both force a re-plan.
+        reference_rejection = _reference_rejection(plan, start_time)
+        if reference_rejection is not None:
+            return reference_rejection
 
         # =====================================================================
         # PLACEHOLDER CONTACT VALIDATION: Pre-LLM detection of fabricated emails
         # =====================================================================
         # The planner must NEVER invent contact details. Observed in prod
         # (2026-07-17): attendees=['jane.doe@example.com'] fabricated for
-        # a real contact. RFC 2606 reserved domains in a non-free-text mutation
-        # parameter are always an hallucination → deterministic REJECT with
-        # replanning feedback (resolve via contacts step or omit).
+        # a real contact. An RFC 2606 reserved-domain address in a non-free-text
+        # mutation parameter, that the person did not write, is always an
+        # hallucination → deterministic REJECT with replanning feedback
+        # (resolve via contacts step or omit).
         # =====================================================================
-        placeholder_findings = detect_placeholder_contacts(plan)
+        # An address the person wrote themself is no fabrication: their request
+        # vouches for it, in the form they typed it or in its English pivot.
+        placeholder_findings = detect_placeholder_contacts(
+            plan, said=(user_request, original_request or "")
+        )
         if placeholder_findings:
             logger.warning(
                 "semantic_validation_placeholder_contact",
@@ -1046,7 +1026,7 @@ class PlanSemanticValidator:
                 step_count=len(plan.steps),
                 duration_ms=int((time.time() - start_time) * 1000),
             )
-            return _programmatic_rejection(
+            return programmatic_rejection(
                 SemanticIssueType.WRONG_PARAMETERS,
                 validator_lines()["placeholder_contact_description"].format(
                     findings="; ".join(placeholder_findings[:3])
@@ -1076,7 +1056,7 @@ class PlanSemanticValidator:
                 feedback_length=len(for_each_feedback) if for_each_feedback else 0,
                 duration_ms=int((time.time() - start_time) * 1000),
             )
-            return _programmatic_rejection(
+            return programmatic_rejection(
                 for_each_issue,
                 validator_lines()["for_each_description"],
                 for_each_feedback or validator_lines()["for_each_fix_fallback"],
@@ -1107,7 +1087,7 @@ class PlanSemanticValidator:
                 writing_tools=writing_tools,
                 duration_ms=int((time.time() - start_time) * 1000),
             )
-            return _programmatic_rejection(
+            return programmatic_rejection(
                 SemanticIssueType.SCOPE_OVERFLOW,
                 validator_lines()["scope_overflow_description"].format(
                     writing_tools=", ".join(writing_tools)
@@ -1505,8 +1485,10 @@ Validate this plan against the user request. Pay special attention to:
 
 Deliver your verdict ONLY by calling the structured validation tool — never as a text answer. Write the free-text fields of the tool payload (issues, questions) in {language_name}."""
 
+        # A plan aimed at the person's own address or number is no invention (ADR-412).
+        told = owner_identity_block(runtime_owner_identity())
         return [
-            SystemMessage(content=system_prompt),
+            SystemMessage(content=f"{system_prompt}\n\n{told}" if told else system_prompt),
             HumanMessage(content=human_content),
         ]
 

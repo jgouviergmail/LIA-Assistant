@@ -85,6 +85,10 @@ _ALLOWED = re.compile(
     r"|agentskills\.io"  # the skills standard this implements
     r"|openweathermap\.org"  # public weather API
     r"|challenges\.cloudflare\.com"  # Cloudflare Turnstile's siteverify (ADR-364)
+    # Composio's own hosts, the same for every project (ADR-413): THOSE hosts,
+    # never the whole domain.
+    r"|backend\.composio\.dev"  # its API
+    r"|logos\.composio\.dev"  # its apps' logos
     # Fish Audio Agents' media host, the vendor's own and the same for every
     # account: the page's policy pins it. THAT host, never the whole domain —
     # another name under it would be somebody's own project.

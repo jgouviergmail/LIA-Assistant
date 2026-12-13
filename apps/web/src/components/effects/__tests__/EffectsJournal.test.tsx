@@ -49,6 +49,11 @@ vi.mock('react-i18next', () => ({
         'registers.row.duration': '{{ms}} ms',
         'effects.labels.draft.email': 'Sent an email to {recipient}',
         'effects.labels.generic': 'Ran {tool}',
+        'effects.journal.approval.standing_authorization':
+          'Without asking: your standing permission',
+        'effects.journal.approval.message_waiver': 'Without asking, as you said: “{{words}}”',
+        'effects.journal.approval.external_key_authorization':
+          'Without asking: one of your Complete keys',
       };
       const template = dictionary[key];
       if (template === undefined) return (options?.defaultValue as string) ?? '';
@@ -86,6 +91,7 @@ function entry(overrides: Partial<EffectEntry> = {}): EffectEntry {
     source: 'user',
     execution_mode: 'pipeline',
     approval_kind: 'draft_critique',
+    approval_words: null,
     error_code: null,
     claimed_at: '2026-09-04T10:00:00.000Z',
     closed_at: '2026-09-04T10:00:01.000Z',
@@ -261,6 +267,32 @@ describe('EffectsJournal', () => {
     const row = screen.getByRole('listitem');
     expect(within(row).getByText('Failed')).toBeInTheDocument();
     expect(within(row).getByText('Scheduled')).toBeInTheDocument();
+  });
+
+  it('says how an act that ran without its card was approved (ADR-418)', () => {
+    hookResult.current = state({
+      entries: [
+        entry({ id: 'granted', approval_kind: 'standing_authorization' }),
+        entry({
+          id: 'said',
+          approval_kind: 'message_waiver',
+          approval_words: 'no need to confirm',
+        }),
+        entry({ id: 'carded' }),
+        entry({ id: 'keyed', approval_kind: 'external_key_authorization' }),
+      ],
+      total: 4,
+    });
+    render(<EffectsJournal lng="en" />);
+
+    const [granted, said, carded, keyed] = screen.getAllByRole('listitem');
+    expect(within(granted).getByText('Without asking: your standing permission')).toBeVisible();
+    expect(
+      within(said).getByText('Without asking, as you said: “no need to confirm”')
+    ).toBeVisible();
+    expect(within(carded).queryByText(/Without asking/)).not.toBeInTheDocument();
+    // A Complete external-access key answered in the person's place (ADR-420).
+    expect(within(keyed).getByText('Without asking: one of your Complete keys')).toBeVisible();
   });
 });
 

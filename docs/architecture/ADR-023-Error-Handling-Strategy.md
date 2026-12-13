@@ -552,6 +552,38 @@ have no production callers — the live surface of that module is the
 OAuth-callback family. See ADR-114 for the full mapping table and the
 documented divergence from ADR-108 on retry exhaustion.
 
+### Amendment 2026-12-13: A Refusal Is Recorded Where It Is Answered
+
+`BaseAPIException` logged at its declared level and counted `http_errors_total`
+(and the client/server families) in its CONSTRUCTOR, wherever it was raised.
+471 handlers in `src` catch one, and 315 of them decide by it without re-raising
+or logging — a consent probe, a stale check, a fallback, a source read as
+« stale ». Each such decision was logged and counted as a refused request:
+measured in production, a daily `authorization_failed` from a routine that
+refused nothing (the SMS consent probe of the turn's catalogue); News had grown
+a local switch lowering its check's refusals to information (63 warnings a day,
+2026-12-04).
+
+Decision: a refusal is logged and counted ONCE, by the door that answers it.
+
+- The constructor keeps the declared level, event and context, and records a
+  DEBUG trace only.
+- `BaseAPIException.record_answer(endpoint)` logs at the declared level and
+  counts, once (a second call does nothing), under the route template that
+  answered (the context's `endpoint`, else `unknown`, when none did).
+- The doors: the API's exception handler (`main._api_exception_handler`, then
+  FastAPI's own `http_exception_handler`: status, detail and headers unchanged),
+  and the World socket closing on a refusal. The chat stream, the scheduler and
+  the channel gateway already log what they catch or let escape; a provider
+  failure keeps its client's line (`api_client_error`), logged before the raise.
+- News' local switch (`refusals_answer`) is retired: a refusal its check catches
+  is never answered.
+
+Effect: the counters count answers; `16-meta-health` (their only reader, no
+alert) shows lower, truthful figures. Tests: `tests/unit/test_api_refusal_answer_log.py`,
+`tests/unit/core/test_exceptions.py`, `tests/unit/core/test_auth_event_severity.py`,
+`tests/unit/domains/news/test_refusal_levels.py`.
+
 ---
 
 **Fin de ADR-023** - Error Handling Strategy Decision Record.

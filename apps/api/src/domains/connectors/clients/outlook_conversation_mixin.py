@@ -30,7 +30,7 @@ from urllib.parse import quote
 
 import structlog
 
-from src.core.mail_vocabulary import DRAFT_LABEL, SENT_LABEL, labels_of
+from src.core.mail_vocabulary import DRAFT_LABEL, SENT_LABEL, add_label, labels_of
 from src.domains.connectors.clients.base_google_client import apply_max_items_limit
 from src.domains.connectors.clients.mail_conversation import Conversation, conversation_answer
 from src.domains.connectors.clients.message_id_header import plain_message_id
@@ -99,8 +99,8 @@ def _row(item: Mapping[str, Any], sent_folder: str) -> dict[str, Any]:
     """
     row = normalize_graph_message(dict(item))
     row["rfc_message_id"] = item.get("internetMessageId") or None
-    if item.get("parentFolderId") == sent_folder and SENT_LABEL not in row["labelIds"]:
-        row["labelIds"] = [*row["labelIds"], SENT_LABEL]
+    if item.get("parentFolderId") == sent_folder:
+        add_label(row, SENT_LABEL)
     return row
 
 
@@ -113,8 +113,8 @@ def _own_copies(rows: Sequence[dict[str, Any]]) -> None:
     """
     sent = {row["rfc_message_id"] for row in rows if SENT_LABEL in labels_of(row)} - {None}
     for row in rows:
-        if row["rfc_message_id"] in sent and SENT_LABEL not in labels_of(row):
-            row["labelIds"] = [*labels_of(row), SENT_LABEL]
+        if row["rfc_message_id"] in sent:
+            add_label(row, SENT_LABEL)
 
 
 def _conversation(body: Mapping[str, Any], sent_folder: str, max_messages: int) -> Conversation:
@@ -179,22 +179,32 @@ class OutlookConversationMixin:
         return bool(folder) and folder == str(trash.get("id") or "")
 
     async def get_conversation(
-        self: _ConversationHost, message_id: str, max_messages: int
+        self: _ConversationHost,
+        message_id: str,
+        max_messages: int,
+        *,
+        thread_id: str | None = None,
     ) -> dict[str, Any]:
         """The conversation of a message, headers alone (``mail_conversation``).
 
         Args:
             message_id: Any message of it.
             max_messages: How many are kept, the newest.
+            thread_id: Its conversation, when the caller knows it (a listed row does): no
+                read of the message to learn it (ADR-414). A thread that is the message's
+                own id is Graph having given no conversation: the message is read.
 
         Returns:
             ``{"messages": [...], "truncated": bool}``, oldest first, drafts left out.
         """
-        message = path_segment(message_id, connector_type=ConnectorType.MICROSOFT_OUTLOOK)
-        anchor = await self._make_request(
-            "GET", f"/me/messages/{message}", params={"$select": "conversationId"}
-        )
-        conversation_id = str(anchor.get("conversationId") or "")
+        if thread_id and thread_id != message_id:
+            conversation_id = thread_id
+        else:
+            message = path_segment(message_id, connector_type=ConnectorType.MICROSOFT_OUTLOOK)
+            anchor = await self._make_request(
+                "GET", f"/me/messages/{message}", params={"$select": "conversationId"}
+            )
+            conversation_id = str(anchor.get("conversationId") or "")
         found = await self._make_request(
             "GET",
             "/me/messages",

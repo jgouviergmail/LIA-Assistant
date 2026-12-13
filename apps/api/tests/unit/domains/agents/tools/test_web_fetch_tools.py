@@ -22,6 +22,7 @@ import pytest
 
 from src.core.constants import WEB_FETCH_MAX_CONTENT_LENGTH
 from src.domains.agents.tools import web_fetch_tools as tool_module
+from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.web_fetch_tools import (
     _clean_html,
@@ -1002,3 +1003,50 @@ class TestHeaderValuesQuotedToTheModel:
 
         assert result.error_code == "INVALID_RESPONSE_FORMAT"
         assert result.message.endswith(quoted)
+
+
+class _Overridden:
+    """The application settings, two values replaced (a stand-in for an operator's .env)."""
+
+    def __init__(self, base: object, **values: object) -> None:
+        self._base = base
+        self._values = values
+
+    def __getattr__(self, name: str) -> object:
+        return self._values[name] if name in self._values else getattr(self._base, name)
+
+
+@pytest.mark.usefixtures("web_fetch_boundaries", "public_dns")
+class TestFetchWebPageRateLimitFollowsTheSettings:
+    """The per-account limit of the page reader is the operator's (ADR-254, CLAUDE.md « Tools »).
+
+    A ReAct turn reading several pages met LIA's own limiter, then took a recovery pass it
+    could not win (audit 2026-12-12): the limit must be sized from settings, read at call
+    time, never a constant.
+    """
+
+    async def test_the_call_past_the_configured_limit_is_refused_with_its_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.domains.agents.utils.rate_limiting import _rate_limit_tracker
+        from tests.helpers.runtime_context import make_tool_runtime
+
+        page = "https://example.com/page"
+        _install(monkeypatch, _Web({page: (200, SAMPLE_HTML)}))
+        limited = _Overridden(
+            tool_module.settings, web_fetch_rate_limit_calls=2, web_fetch_rate_limit_window=45
+        )
+        monkeypatch.setattr(tool_module, "settings", limited)
+        _rate_limit_tracker.clear()
+        runtime = make_tool_runtime()
+        reader = tool_module.fetch_web_page_tool.coroutine
+        with patch("src.core.config.get_settings") as wrapper_settings:
+            wrapper_settings.return_value.rate_limit_enabled = True
+            served = [await reader(url=page, force_refresh=True, runtime=runtime) for _ in "ab"]
+            refused = await reader(url=page, force_refresh=True, runtime=runtime)
+        _rate_limit_tracker.clear()
+
+        assert all(result.success for result in served)
+        assert refused.error_code == ToolErrorCode.RATE_LIMIT_EXCEEDED
+        assert refused.metadata["max_calls"] == 2
+        assert refused.metadata["window_seconds"] == 45

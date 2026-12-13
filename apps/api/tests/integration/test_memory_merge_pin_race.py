@@ -103,3 +103,64 @@ async def test_merge_keeps_both_memories_when_the_selected_pair_changes(
         assert current.invalidated_at is not None and current.superseded_by_id == survivor.id
     else:
         assert current.invalidated_at is None and current.superseded_by_id is None
+
+
+async def test_a_pinned_pair_is_merged(async_session: AsyncSession, test_user: User) -> None:
+    """ADR-405: the pin protects from forgetting only; a pinned near-duplicate is merged."""
+    survivor = Memory(
+        user_id=test_user.id,
+        content="I live in Lyon",
+        category="personal",
+        importance=0.8,
+        pinned=True,
+    )
+    loser = Memory(
+        user_id=test_user.id,
+        content="I live in Lyon.",
+        category="personal",
+        importance=0.7,
+        pinned=True,
+    )
+    async_session.add_all([survivor, loser])
+    await async_session.commit()
+
+    assert await _apply_merge(MemoryRepository(async_session), survivor, loser) is True
+    await async_session.commit()
+
+    merged = await async_session.scalar(
+        select(Memory).where(Memory.id == loser.id).execution_options(populate_existing=True)
+    )
+    assert merged is not None and merged.superseded_by_id == survivor.id
+
+
+@pytest.mark.parametrize(
+    ("survivor_pinned", "loser_pinned"), [(False, True), (True, False), (False, False)]
+)
+async def test_the_survivor_keeps_a_pin_either_memory_had(
+    async_session: AsyncSession, test_user: User, survivor_pinned: bool, loser_pinned: bool
+) -> None:
+    """A merge never unpins: the fact that survives keeps the pin either copy had."""
+    survivor = Memory(
+        user_id=test_user.id,
+        content="Answer me in French",
+        category="procedural",
+        importance=0.8,
+        pinned=survivor_pinned,
+    )
+    loser = Memory(
+        user_id=test_user.id,
+        content="Answer me in French.",
+        category="procedural",
+        importance=0.7,
+        pinned=loser_pinned,
+    )
+    async_session.add_all([survivor, loser])
+    await async_session.commit()
+
+    assert await _apply_merge(MemoryRepository(async_session), survivor, loser) is True
+    await async_session.commit()
+
+    kept = await async_session.scalar(
+        select(Memory).where(Memory.id == survivor.id).execution_options(populate_existing=True)
+    )
+    assert kept is not None and kept.pinned is (survivor_pinned or loser_pinned)

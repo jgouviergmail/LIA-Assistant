@@ -43,7 +43,7 @@
       }
     ]
   },
-  "description": "Delegated work: the ReAct sub-agents (spawns, duration, tokens, how each run ended) and the skills, their runner and their sandboxed commands.",
+  "description": "Delegated work: the ReAct sub-agents (spawns, duration, tokens, how each run ended), the skills, their runner and their sandboxed commands, and the operations runs the Claude CLI makes on a host.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -1395,6 +1395,235 @@
         }
       ],
       "title": "Skill commands on the network by outcome (1h)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 76
+      },
+      "id": 49,
+      "panels": [],
+      "title": "Operations runs — the Claude CLI on a host (ADR-408)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ADR-408: every run of the Claude CLI on a host, counted where its close is written — by the worker that followed it, by the recovery pass, or by an administrator's decision. kind: inspect (read, no approval), act (approved commands), selftest (the kit's canaries). state: succeeded, failed (the journal holds the code), lost (the host never saw it, or an administrator closed it with no answer). Empty where DEVOPS_ENABLED is off or no run was asked.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*/\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 77
+      },
+      "id": 50,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind, status) (increase(lia_devops_runs_closed_total[1h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{kind}} / {{status}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Operations runs closed, by kind and state (1h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ADR-408: what the recovery pass counts from the journal's rows at each round. open: runs no verdict closed yet (normal while one is running). untold: closed runs whose outcome reached nobody yet — an in-turn outcome is told as it is closed, so a value that stays above zero is an answer owed and not delivered (alert DevOpsRunOutcomeUntold). Empty until the pass ran once.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 77
+      },
+      "id": 51,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(lia_devops_runs_open)",
+          "instant": false,
+          "legendFormat": "open",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(lia_devops_runs_untold)",
+          "instant": false,
+          "legendFormat": "closed, untold",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Operations runs waiting: open, and closed but untold",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ADR-408: how long the oldest open run has been open, read from the rows by the recovery pass; zero when none is open. A host stops a run at its wall clock, so past the longest a run may live nobody will close it by itself: an administrator closes it from Administration › Operations (alert DevOpsRunStuckOpen).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 85
+      },
+      "id": 52,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(lia_devops_oldest_open_run_seconds)",
+          "instant": false,
+          "legendFormat": "oldest open run",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest open operations run",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ADR-408: the age of the stamp the recovery pass writes when it ran to its end. It runs every few seconds on the scheduler's leader; an age that keeps growing is a pass that fails or no longer runs, and the two panels above then show figures nobody refreshed (alert DevOpsRecoveryStalled). Empty until the pass ran once since the API started.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 85
+      },
+      "id": 53,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "time() - (max(lia_devops_recovery_last_pass_timestamp_seconds) > 0)",
+          "instant": false,
+          "legendFormat": "since the last completed round",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Recovery pass: time since its last completed round",
       "type": "timeseries"
     }
   ],

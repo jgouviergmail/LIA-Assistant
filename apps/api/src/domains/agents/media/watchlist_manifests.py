@@ -135,7 +135,9 @@ update_watchlist_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="film", type="object", description="The film acted on"),
+        OutputFieldSchema(
+            path="film", type="object", description="The film acted on", semantic_type="Film"
+        ),
         *_film_outputs("film."),
         OutputFieldSchema(path="kept", type="boolean", description="Whether the list now holds it"),
         OutputFieldSchema(

@@ -12,6 +12,7 @@
 
 /** The single method this module needs from Next's ReadonlyURLSearchParams. */
 import type { CardCompositionDraft } from '@/types/card-actions';
+import type { ReplyContextDraft } from '@/types/reply';
 
 interface SearchParamsLike {
   get(name: string): string | null;
@@ -24,6 +25,28 @@ export function resolveInitialComposition(
   openingDraft: string | undefined
 ): CardCompositionDraft | undefined {
   return embedded && openingDraft !== undefined ? undefined : composition;
+}
+
+/**
+ * The reply a stored draft answers, restored only beside the words it was saved
+ * with (ADR-381 amendment 2026-12-11): a deep link's text answers nothing.
+ *
+ * @param reply - The reply the stored draft carries.
+ * @param draftText - The stored draft's words.
+ * @param initialMessage - What the composer opens with.
+ * @param embedded - Whether the chat is embedded in another surface.
+ * @param openingDraft - The task an embedded chat was opened for, if any.
+ * @returns The reply, or undefined.
+ */
+export function resolveInitialReply(
+  reply: ReplyContextDraft | undefined,
+  draftText: string | undefined,
+  initialMessage: string | undefined,
+  embedded: boolean | undefined,
+  openingDraft: string | undefined
+): ReplyContextDraft | undefined {
+  if (embedded && openingDraft !== undefined) return undefined;
+  return reply && draftText === initialMessage ? reply : undefined;
 }
 
 /**

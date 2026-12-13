@@ -7,12 +7,13 @@ Validates:
 3. Empty output returns summary fallback
 """
 
+from src.domains.agents.data_registry.card_keys import REGISTRY_TYPE_TO_KEY
 from src.domains.agents.data_registry.models import (
     RegistryItem,
     RegistryItemMeta,
     RegistryItemType,
 )
-from src.domains.agents.tools.output import REGISTRY_TYPE_TO_KEY, StandardToolOutput
+from src.domains.agents.tools.output import StandardToolOutput
 
 
 class TestStandardToolOutputStructuredData:

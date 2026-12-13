@@ -154,6 +154,25 @@ async def test_mail_providers_publish_the_search_bound_the_listing_enforces(
         MailListing(q="w" * (bound + 1))
 
 
+@pytest.mark.parametrize(
+    "provider",
+    [ConnectorType.GOOGLE_GMAIL, ConnectorType.MICROSOFT_OUTLOOK, ConnectorType.APPLE_EMAIL],
+)
+async def test_mail_providers_publish_how_many_figures_a_read_after_an_act_names(
+    provider: ConnectorType,
+) -> None:
+    """The page names at most what the counts route reads by name; past it, it reads all."""
+    from pydantic import ValidationError
+
+    from src.domains.workbench.schemas.mail import MailCountsQuery
+
+    tools = await _read({provider: ConnectorStatus.ACTIVE}, active={"email": provider})
+    bound = tools[WorkbenchTool.MAIL].bounds["counts_folders_max"]
+    MailCountsQuery(folder=[f"Label_{index}" for index in range(bound)])
+    with pytest.raises(ValidationError):
+        MailCountsQuery(folder=[f"Label_{index}" for index in range(bound + 1)])
+
+
 async def test_mail_providers_publish_the_bounds_a_message_is_refused_beyond() -> None:
     """The composer's limits are the very bounds the send refuses beyond (ADR-184)."""
     from pydantic import ValidationError

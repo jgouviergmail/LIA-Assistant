@@ -16,6 +16,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import BaseAPIException
@@ -29,7 +30,7 @@ ADDRESSEE = uuid4()
 
 def _service() -> PeersService:
     """Service with a fully mocked repository and user lookup."""
-    service = PeersService(db=AsyncMock())
+    service = PeersService(db=AsyncMock(spec=AsyncSession))
     service.repo = AsyncMock()
     service.repo.has_block_between.return_value = False
     service.repo.get_pair.return_value = None

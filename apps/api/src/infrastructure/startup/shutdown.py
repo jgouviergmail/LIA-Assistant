@@ -40,6 +40,7 @@ from src.infrastructure.async_utils import cancel_and_join
 from src.infrastructure.cache.redis import close_redis
 from src.infrastructure.database.session import close_db
 from src.infrastructure.debug_observation.control import stop_observers
+from src.infrastructure.rate_limiting.tool_window import use_shared_window
 from src.infrastructure.startup.liveness import stop_worker_liveness
 from src.infrastructure.streaming.run_admission import (
     drain_held_executions,
@@ -329,6 +330,7 @@ async def shutdown_application(handles: StartupHandles) -> None:
             logger.error("mcp_shutdown_failed", error=str(exc))
 
     # Close user MCP pool connections (evolution F2.1)
+    from src.infrastructure.mcp.composio_contract import configure_composio_port
     from src.infrastructure.mcp.personal_metadata_gateway import configure_personal_mcp_metadata
     from src.infrastructure.mcp.personal_oauth_contract import configure_application_mcp_oauth
     from src.infrastructure.mcp.personal_state_gateway import configure_personal_mcp_state
@@ -336,6 +338,7 @@ async def shutdown_application(handles: StartupHandles) -> None:
     configure_personal_mcp_metadata(None)
     configure_personal_mcp_state(None)
     configure_application_mcp_oauth(None)
+    configure_composio_port(None)
     if getattr(settings, "mcp_user_enabled", False):
         try:
             from src.infrastructure.mcp.user_pool import cleanup_user_mcp_pool
@@ -494,6 +497,10 @@ async def shutdown_application(handles: StartupHandles) -> None:
         except RuntimeError as exc:
             logger.error("cache_invalidation_subscriber_shutdown_failed", error=str(exc))
 
+    # The tools' shared window leaves with its Redis client (ADR-017 amendment
+    # 2026-12-13): a tool called after this counts in its worker's own window,
+    # never reopening a client nobody closes.
+    use_shared_window(None)
     # Close Redis connections
     await close_redis()
     logger.info("redis_closed")

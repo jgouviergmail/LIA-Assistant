@@ -224,3 +224,26 @@ Two ReAct-specific adaptations live outside the node:
 Findings are woven into the reply via a ReAct-only `<ProactiveFindings>` directive (the data already reaches the response LLM through `data_for_filtering`); the suggestion uses the existing `<InitiativeSuggestion>` injection.
 
 **Files changed:** `routing.py`, `graph.py`, `response_node.py`, `initiative_node.py`, `core/constants.py`, `core/config/agents.py`. See ADR-070 Amendment (2026-05-21).
+
+### Amendment 2026-12-07: The evaluator reads each card by its meaning, and a tool by what it is for
+
+The node worked, but only on a large model. Tested before any change, on a bench of 18 turns with their expected decision (10 to act on, 7 to leave alone, 1 either way), through the node's own structured-output door, on five light models and the large one in use (the bench lives outside the repository).
+
+**Root cause, upstream of any model.** `_format_execution_summary` kept a card's first eight raw payload fields, skipped nested objects and cut every text at 150 characters. A Google event's own fields (`recurringEventId`, `transparency`, `visibility`…) pushed the place and the time the reader appends past the cut; a meeting's end was a skipped object; the date a mail proposes came after its greeting. Even the large model then checked the calendar of the day the mail was RECEIVED.
+
+**Decision.**
+
+1. A card whose producer declares its fields (`meta.tool_name`, `available_manifest`) is read by them (`initiative_prompt_parts.card_fields_by_meaning`): every typed output it holds, nested values included, a value another field already says once (an alias; a long text another holds whole, as a mail's snippet in its body — `INITIATIVE_SUMMARY_CONTAINED_MIN_CHARS`), a text bounded by its kind (`INITIATIVE_SUMMARY_LONG_TEXT_MAX_CHARS` for a mail's body, the label bound otherwise), a list bounded and counted (`INITIATIVE_SUMMARY_LIST_MAX_ITEMS`). The meaning never says LESS than before: it replaces the raw fields only when it says what the card is (a title, a body, a name) or holds at least as many fields — 17 producers declare a single identifier (news, SMS, films and series, reminders, mailbox drafts) and keep their raw fields, as does a card no producer declares (a dynamic MCP card), byte for byte.
+2. A tool is said by its first sentence. Every parameter is listed; one anchored on a time or carrying a role keeps its words (« for routes to calendar events, the event's start »), as do the few whose name says too little. The whole descriptions were half the prompt (about 19,000 characters after a calendar turn).
+
+**Measured** (decisions right, every trial):
+
+| | Former node | This node |
+|---|---|---|
+| qwen4-35b-a3b, claude-haiku-5-5, gpt-6-luna | 91 % (hard turns 68 %) | 97 % (two trials), 99 % on the bench variant |
+| deepseek-flash | 74 % (a quarter of its calls refused: [ADR-100](ADR-100-Structured-Output-Prompt-Conflict-Guard.md), amendment 2026-12-07) | 100 % |
+| qwen4-max (large) | 94 % (hard turns 75 %) | — |
+
+Input tokens fell from about 8,500 to 5,300 a call. A third variant was tested and not retained: ready-made actions computed by the ontology's admission rule ([ADR-335](ADR-335-Canonical-Semantic-Proofs-And-Constructible-Dependencies.md)) were exact on times and pairings but made models act on a vague place (a room's name): the rule says what may feed a parameter, not which one (a destination or an origin, a start or an end).
+
+**Limits.** A synthetic corpus of 18 turns whose oracle was written before the runs (two over-strict expectations relaxed, and said); two trials per model, a run varying by about six points; the decision alone is measured, not the checks' results nor the final answer. Tests: `test_initiative_meaning_rendering.py`, `test_initiative_prompt_parts.py`.

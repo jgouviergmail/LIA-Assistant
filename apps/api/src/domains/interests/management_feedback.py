@@ -11,7 +11,8 @@ from sqlalchemy.orm import defer
 from src.core.exceptions import ResourceNotFoundError
 from src.domains.conversations.repository import ConversationRepository
 from src.domains.interests.models import InterestNotification, UserInterest
-from src.domains.interests.repository import InterestNotificationRepository, InterestRepository
+from src.domains.interests.notification_repository import InterestNotificationRepository
+from src.domains.interests.repository import InterestRepository
 from src.domains.interests.schemas import InterestFeedbackKind
 from src.domains.users.extraction_consent import invalidate_extractions
 from src.domains.users.models import User
@@ -37,7 +38,7 @@ async def get_feedback_notification(
     query = (
         select(InterestNotification)
         .where(InterestNotification.user_id == owner, InterestNotification.id == identity)
-        .options(defer(InterestNotification.content_embedding), defer(InterestNotification.content))
+        .options(defer(InterestNotification.content))
         .execution_options(populate_existing=True)
     )
     if lock:

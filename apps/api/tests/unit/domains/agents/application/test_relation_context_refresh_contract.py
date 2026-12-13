@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -51,8 +52,9 @@ def test_refresh_preview_and_editor_publish_exact_request(language):
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda v: v or "")
     )
-    assert labels["application_relation_context_refresh_note"] in preview and "Alice" in preview
-    assert "emails" in preview
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.note.sources_reread"] in preview and "Alice" in preview
+    assert words["card.label.sections"] in preview
     editor = build_application_edit_prompt(
         draft.model_dump(mode="json"), "Refresh Bob's events instead"
     )

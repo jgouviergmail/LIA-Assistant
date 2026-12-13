@@ -47,6 +47,8 @@ bill_merchant, bill_subject, bill_direction, bill_amount, bill_currency, bill_re
 - bill_recurrence: one_off, weekly, monthly, quarterly or yearly; empty when the e-mail does not say.
 - bill_payment: how that money moves: by_hand (the reader must make the payment themselves: a transfer to send, an invoice to settle, an amount to pay at a desk, a payment that failed and must be made again), automatic (it is or will be debited, charged or renewed without the reader doing anything), paid (already paid or received: a receipt, a refund); empty when the e-mail does not say. Money to pay by_hand makes the e-mail an action.
 
+label: only when the reader's own labels are listed below: the one the reader would file this e-mail under, judged from what the e-mail is and who sent it, never from a word it merely contains, written exactly as listed. Empty when none clearly fits, and when none is listed; never a label that is not listed.
+
 --- DYNAMIC CONTEXT (all variable data below) ---
 Now: {now}
 The days, {days}
@@ -55,5 +57,5 @@ The reader, the "you" of the summary: {reader_name}
 How it was addressed: {addressed}
 Write the summary in {language_name}, saying "{you}" to the reader, whatever language the e-mail is written in.
 
-{conversation}The e-mail:
+{labels}{conversation}The e-mail:
 {mail}

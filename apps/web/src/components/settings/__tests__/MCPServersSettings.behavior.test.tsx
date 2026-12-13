@@ -43,18 +43,28 @@ vi.mock('@/hooks/useAppConfig', async importOriginal => {
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'owner', timezone: 'UTC' } }) }));
 const { useUserMCPServers } = vi.hoisted(() => ({ useUserMCPServers: vi.fn() }));
 vi.mock('@/hooks/useUserMCPServers', () => ({ useUserMCPServers }));
-const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice, previews, choices } =
-  vi.hoisted(() => ({
-    useMCPServerBehavior: vi.fn(),
-    useMCPBehaviorPreview: vi.fn(),
-    useMCPToolChoice: vi.fn(),
-    previews: { previewServer: vi.fn(), previewStrategy: vi.fn() },
-    choices: { setToolChoice: vi.fn() },
-  }));
+const {
+  useMCPServerBehavior,
+  useMCPBehaviorPreview,
+  useMCPToolChoice,
+  useMCPToolState,
+  previews,
+  choices,
+  states,
+} = vi.hoisted(() => ({
+  useMCPServerBehavior: vi.fn(),
+  useMCPBehaviorPreview: vi.fn(),
+  useMCPToolChoice: vi.fn(),
+  useMCPToolState: vi.fn(),
+  previews: { previewServer: vi.fn(), previewStrategy: vi.fn() },
+  choices: { setToolChoice: vi.fn() },
+  states: { setToolState: vi.fn() },
+}));
 vi.mock('@/hooks/useMCPServerBehavior', () => ({
   useMCPServerBehavior,
   useMCPBehaviorPreview,
   useMCPToolChoice,
+  useMCPToolState,
 }));
 const { patch } = vi.hoisted(() => ({ patch: vi.fn() }));
 vi.mock('@/lib/api-client', async importOriginal => ({
@@ -117,6 +127,8 @@ function page({
     testing: false,
     disconnecting: false,
     generatingDescription: false,
+    // The managed platforms the listing tells (ADR-413): none here.
+    platforms: [],
   });
   useMCPServerBehavior.mockReturnValue({
     behavior,
@@ -132,6 +144,8 @@ beforeEach(() => {
   useMCPBehaviorPreview.mockReturnValue(previews);
   useMCPToolChoice.mockReturnValue(choices);
   choices.setToolChoice.mockResolvedValue(undefined);
+  useMCPToolState.mockReturnValue(states);
+  states.setToolState.mockResolvedValue(undefined);
   previews.previewServer.mockResolvedValue({ behavior: mcpBehaviorFixture(), questions_lost: [] });
   previews.previewStrategy.mockResolvedValue({ questions_lost: [] });
   patch.mockResolvedValue({});
@@ -344,7 +358,7 @@ describe('a server form', () => {
 
   it('a new server is created with the chosen driver, nothing previewed', async () => {
     const { user } = page({ servers: [] });
-    await user.click(screen.getByRole('button', { name: 'settings.mcp.add_server' }));
+    await user.click(screen.getByRole('button', { name: 'settings.mcp.add_title' }));
     const dialog = await screen.findByRole('dialog', { name: 'settings.mcp.add_title' });
 
     await user.type(within(dialog).getByLabelText('settings.mcp.field_name'), 'Notes');
@@ -518,6 +532,29 @@ describe('the choice of each tool, from what the server will do', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
+  it('a tool switched off is written, then the synthesis and the list are read again', async () => {
+    const { user } = page();
+    const dialog = await openBehavior(user);
+
+    await user.click(within(dialog).getByRole('switch', { name: `${B}.tool_state.label` }));
+
+    await waitFor(() =>
+      expect(states.setToolState).toHaveBeenCalledWith('s1', 'delete_note', false)
+    );
+    expect(refetchBehavior).toHaveBeenCalled();
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it('a switch that could not be saved says so', async () => {
+    states.setToolState.mockRejectedValue(new Error('network'));
+    const { user } = page();
+    const dialog = await openBehavior(user);
+
+    await user.click(within(dialog).getByRole('switch', { name: `${B}.tool_state.label` }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`${B}.tool_state.failed`));
+  });
+
   it('a received copy shows its tools without offering a choice', () => {
     page({
       servers: [
@@ -573,6 +610,19 @@ describe('what a saved server will do', () => {
 
     const card = screen.getByRole('heading', { name: 'Weather MCP' }).closest('li');
     expect(within(card!).getByText(`${B}.suspended_on_card`)).toBeInTheDocument();
+  });
+
+  it('a card counts the tools switched off, and says nothing when none is', () => {
+    page({ servers: [server({ disabled_tool_count: 2 })] });
+
+    const card = screen.getByRole('heading', { name: 'Weather MCP' }).closest('li');
+    expect(within(card!).getByText(`${B}.disabled_on_card`)).toBeInTheDocument();
+  });
+
+  it('a card with no tool switched off says nothing about it', () => {
+    page({ servers: [server()] });
+
+    expect(screen.queryByText(`${B}.disabled_on_card`)).not.toBeInTheDocument();
   });
 
   it('a card with no suspended choice says nothing about it', () => {

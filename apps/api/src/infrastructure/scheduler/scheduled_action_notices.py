@@ -38,12 +38,16 @@ from src.core.constants import (
     SCHEDULED_ACTIONS_QUOTA_NOTIFIED_KEY_PREFIX,
     SCHEDULED_ACTIONS_SSE_PREVIEW_MAX_LENGTH,
 )
-from src.core.field_names import FIELD_CONVERSATION_ID
+from src.core.field_names import FIELD_CONVERSATION_ID, FIELD_TOAST
 from src.core.i18n_drafts import label_separator
 from src.core.i18n_proactive import ProactiveMessages
-from src.infrastructure.cache.user_channel import user_notifications_channel
+from src.domains.agents.display.plain_text import plain_text_for_notification
+from src.domains.conversations.run_answers import answer_of_run
+from src.domains.notifications.preferences import push_data_flag
+from src.domains.shared.notification_events import NotificationEvent
+from src.infrastructure.cache.user_channel import ChannelNotice, user_notifications_channel
+from src.infrastructure.proactive.channel_decisions import decide_channels_now, queue_notice
 from src.infrastructure.proactive.notification import (
-    plain_text_for_notification,
     send_notification_to_channels,
     with_discussion,
 )
@@ -278,6 +282,8 @@ class TickEnd:
     silent: bool = False
     """The answer stays in the chat and is not pushed: its owner asked to be
     told only of something new, and the run declared it had nothing new."""
+    run_id: str | None = None
+    """The run that answered: the banner's notice points at the answer it archived."""
 
 
 async def owed_notice(ended: TickEnd, user_id: uuid.UUID) -> RoutineNotice | None:
@@ -338,6 +344,7 @@ async def tell_tick_end(
             content=ended.text,
             user_language=user_language,
             discussion=discussion,
+            run_id=ended.run_id,
         )
     notice = await owed_notice(ended, user_id)
     if notice is not None:
@@ -374,19 +381,16 @@ async def notify_result(
     content: str,
     user_language: str,
     discussion: uuid.UUID | None = None,
+    run_id: str | None = None,
 ) -> None:
-    """Send the result to the external channels, push it (FCM) and toast it (SSE).
+    """Tell the routine's answer through the channels its owner switched on (ADR-406).
 
-    Each best-effort; the archive is ``stream_chat_response``'s. A channel
-    reads the result whole, as the chat shows it, and draws it itself
-    (Telegram lot 1). For the push and the toast the content is flattened ONCE,
-    before any truncation: the agent response is rich content (HTML in
-    ``html`` display mode, data cards in ``cards`` mode, Markdown otherwise)
-    while a push body and a toast description both render their text verbatim.
-
-    The channels go FIRST: the push reads and writes its device rows on the
-    tick's session and leaves them for the caller's commit, so a channel
-    reached after it would hold those row locks across Telegram (ADR-304).
+    Each best-effort; the archive is ``stream_chat_response``'s. The push (the
+    external channels first, then the devices and ntfy) leaves only with the push
+    switched on; the open app always hears it, its toast as switched; the banner
+    keeps it until read, its notice pointing at the answer the run archived —
+    written LAST, after every network call, so nothing it locks is held across one
+    (ADR-304). The switches are read on a short session of their own.
 
     Args:
         db: The tick's session, committed when the result is told.
@@ -396,15 +400,59 @@ async def notify_result(
         user_language: The owner's backend-canonical language.
         discussion: The annex the run answered in (a run asked there): the
             push opens it and the toast names it. None: Main.
+        run_id: The run that answered; None names no answer to point at.
     """
-    from src.domains.notifications.service import FCMNotificationService
-    from src.infrastructure.cache.redis import get_redis_cache
-
+    channels = await decide_channels_now(user_id, NotificationEvent.ROUTINE)
     # The reader's punctuation joins the label to the routine's title (ADR-323).
     title = (
         f"{ProactiveMessages.notification_title(_TASK_TYPE, user_language)}"
         f"{label_separator(user_language)}{action.title}"
     )
+    notification_text = plain_text_for_notification(content)
+    if channels.push_allowed():
+        await _push_result(
+            db,
+            user_id=user_id,
+            action=action,
+            title=title,
+            content=content,
+            notification_text=notification_text,
+            user_language=user_language,
+            discussion=discussion,
+            toast=channels.toast,
+        )
+    await _say_result_live(
+        user_id=user_id,
+        action=action,
+        notification_text=notification_text,
+        discussion=discussion,
+        toast=channels.toast,
+    )
+    if channels.queues_notice and run_id is not None:
+        await _queue_result_notice(db, user_id=user_id, discussion=discussion, run_id=run_id)
+
+
+async def _push_result(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    action: ScheduledAction,
+    title: str,
+    content: str,
+    notification_text: str,
+    user_language: str,
+    discussion: uuid.UUID | None,
+    toast: bool,
+) -> None:
+    """The external channels, then the devices and ntfy; each failure said, never raised.
+
+    The channels go FIRST: the push reads and writes its device rows on the tick's
+    session and leaves them for the caller's commit, so a channel reached after it
+    would hold those row locks across Telegram (ADR-304). A channel reads the answer
+    whole, as the chat shows it; the push reads it flattened once, then truncated.
+    """
+    from src.domains.notifications.service import FCMNotificationService
+
     if settings.channels_enabled:
         try:
             await send_notification_to_channels(
@@ -421,16 +469,15 @@ async def notify_result(
                 action_id=str(action.id),
                 error_type=type(channel_err).__name__,
             )
-
-    notification_text = plain_text_for_notification(content)
     try:
         await FCMNotificationService(db).send_to_user(
             user_id=user_id,
             title=title,
             body=_truncate(notification_text),
             data={
-                "type": _TASK_TYPE,
+                "type": ChannelNotice.SCHEDULED_ACTION,
                 "action_id": str(action.id),
+                FIELD_TOAST: push_data_flag(toast),
                 # The push names the annex as the live event does, and opens it.
                 **(
                     {
@@ -449,6 +496,18 @@ async def notify_result(
             error_type=type(fcm_err).__name__,
         )
 
+
+async def _say_result_live(
+    *,
+    user_id: uuid.UUID,
+    action: ScheduledAction,
+    notification_text: str,
+    discussion: uuid.UUID | None,
+    toast: bool,
+) -> None:
+    """Tell the open app (its toast as switched); a failure is said, never raised."""
+    from src.infrastructure.cache.redis import get_redis_cache
+
     try:
         redis = await get_redis_cache()
         if redis:
@@ -456,13 +515,14 @@ async def notify_result(
                 user_notifications_channel(user_id),
                 json.dumps(
                     {
-                        "type": _TASK_TYPE,
+                        "type": ChannelNotice.SCHEDULED_ACTION,
                         "content": _truncate(
                             notification_text, SCHEDULED_ACTIONS_SSE_PREVIEW_MAX_LENGTH
                         ),
                         "action_id": str(action.id),
                         "title": action.title,
                         "metadata": with_discussion({}, discussion),
+                        FIELD_TOAST: toast,
                     },
                     ensure_ascii=False,
                 ),
@@ -473,3 +533,34 @@ async def notify_result(
             action_id=str(action.id),
             error_type=type(sse_err).__name__,
         )
+
+
+async def _queue_result_notice(
+    db: AsyncSession, *, user_id: uuid.UUID, discussion: uuid.UUID | None, run_id: str
+) -> None:
+    """Point the banner at the answer the run archived, in Main or the annex it ran in.
+
+    Best-effort like every message of a tick, and inside a SAVEPOINT: whatever fails
+    here rolls back alone, and the tick's own writes still commit.
+    """
+    from src.domains.conversations.repository import ConversationRepository
+
+    try:
+        async with db.begin_nested():
+            conversation_id = discussion
+            if conversation_id is None:
+                main = await ConversationRepository(db).get_active_for_user(user_id)
+                conversation_id = main.id if main is not None else None
+            answer = (
+                await answer_of_run(db, conversation_id=conversation_id, run_id=run_id)
+                if conversation_id is not None
+                else None
+            )
+            if answer is None:
+                logger.info("scheduled_action_answer_not_found_for_notice", run_id=run_id)
+                return
+            await queue_notice(
+                db, user_id=user_id, event=NotificationEvent.ROUTINE, message_id=answer.id
+            )
+    except Exception as notice_err:  # noqa: BLE001 — a notice never undoes the tick
+        logger.warning("scheduled_action_notice_failed", error_type=type(notice_err).__name__)

@@ -41,7 +41,7 @@ KEY_CANARY = "sk-DECRYPTED-CANARY-77aa"
 #: One value per row of ``_REFERENCE_COUNTS``, at or above each threshold.
 #: The thresholds mirror ``verify_reference_seeds.sql`` and are pinned to it
 #: by ``test_reference_counts_mirror_guard`` — this fixture follows them.
-GREEN_COUNTS = (14, 84, 18, 27, 139, 124)
+GREEN_COUNTS = (15, 90, 18, 27, 139, 124)
 # What a freshly installed database holds for the core (B10-bis, amended 2026-12-05):
 # no slot row — the reference seed writes none, so every core slot runs its default.
 GREEN_OVERRIDES: list[tuple[str, str | None]] = []
@@ -212,9 +212,9 @@ async def test_marker_must_equal_the_exact_expected_digest(
 
 
 async def test_reference_data_failure_names_only_the_deficient_tables() -> None:
-    # personalities short of its EXACT 14, models short of their floor of 124;
+    # personalities short of its EXACT 15, models short of their floor of 124;
     # everything else at or above threshold and therefore unnamed.
-    deficient = (13, 84, 18, 27, 139, 123)
+    deficient = (14, 90, 18, 27, 139, 123)
     result = _by_name(await _run(_db(counts=deficient)), CheckName.REFERENCE_DATA)
     assert not result.passed
     assert result.code == "reference_counts"

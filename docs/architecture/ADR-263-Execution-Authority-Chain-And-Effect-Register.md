@@ -28,7 +28,7 @@ Two rules, both paid for by a measurement:
 
 - **Only the `search` category is exempt** from declaring. `readonly` is the
   *fallback* of `infer_tool_category`, and that is where the dangerous tools
-  sit — `claude_server_task_tool`, `run_python_tool`,
+  sit — `claude_server_act_tool` (`claude_server_task_tool` until ADR-408), `run_python_tool`,
   `delegate_to_sub_agent_tool` are all declared read-only deliberately. Exempting
   "read-only" would have exempted exactly them.
 - **`permissions.hitl_required` answers a different question.** It says whether

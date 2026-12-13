@@ -10,7 +10,11 @@
 
 import { describe, it, expect } from 'vitest';
 
-import { resolveInitialComposition, resolveInitialMessage } from '../chat-initial-message';
+import {
+  resolveInitialComposition,
+  resolveInitialMessage,
+  resolveInitialReply,
+} from '../chat-initial-message';
 import type { CardCompositionDraft } from '@/types/card-actions';
 
 it('uses only the owner draft in embedded chat, never private host URL content', () => {
@@ -25,6 +29,22 @@ it('accepts an explicitly chosen embedded draft without allowing it to change or
     resolveInitialMessage(query, 'stored', 'host intent', true, 'explicit native action')
   ).toBe('explicit native action');
   expect(resolveInitialMessage(query, 'stored', '', false, 'embedded only')).toBe('host-only');
+});
+
+describe('resolveInitialReply', () => {
+  const reply = { message_id: '00000000-0000-4000-8000-0000000000a1', excerpt: 'Tu as prévu ?' };
+
+  it('comes back only beside the words it was saved with', () => {
+    expect(resolveInitialReply(reply, 'oui', 'oui', false, undefined)).toBe(reply);
+    expect(
+      resolveInitialReply(reply, 'oui', 'A deep link draft', false, undefined)
+    ).toBeUndefined();
+    expect(resolveInitialReply(undefined, 'oui', 'oui', false, undefined)).toBeUndefined();
+  });
+
+  it('never follows the person into a newly chosen embedded task', () => {
+    expect(resolveInitialReply(reply, 'oui', 'oui', true, 'New agenda task')).toBeUndefined();
+  });
 });
 
 describe('resolveInitialMessage', () => {

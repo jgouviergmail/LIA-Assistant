@@ -209,10 +209,11 @@ than a general face mesh in the body's depth buffer, so alignment and occlusion
 must be checked within the supported turn envelope.
 
 [`physical-prop-writer`](../../apps/web/src/components/eyes/volume/physical-prop-writer.ts)
-projects worn freezing laurel and temple/eye drops with the same native anchors.
-Floating environmental motifs retain stage anchors. Static landmarks, the laurel's per-head fit and
-collar calibration are owned by
-[`layout-profiles`](../../apps/web/src/components/eyes/layout-profiles.ts).
+projects the temple and eye drops with the same native anchors. Floating
+environmental motifs retain stage anchors. Static landmarks and collar
+calibration are owned by
+[`layout-profiles`](../../apps/web/src/components/eyes/layout-profiles.ts); the
+frost crown is a garment of its own, worn around the head (below).
 
 The scarf uses the calibrated collar and immutable woven artwork, built by
 [`cloth-geometry`](../../apps/web/src/components/eyes/volume/cloth-geometry.ts).
@@ -241,6 +242,28 @@ under reduced motion; cold weather alone never starts a periodic cloth wiggle.
 The lower patch retains its original UVs and meets the upper one at the same
 source position. Fallback after context loss
 retains the fitted garment rather than a width-scaled square.
+
+The frost crown is worn around the head as the closed collars are around the
+body ([ADR-294](../architecture/ADR-294-A-Face-That-Never-Plays-The-Same-Twice.md),
+follow-up of 2026-12-08). Each character and variant has a measured ring
+(`CROWNS` in
+[`volume-geometry`](../../apps/web/src/components/eyes/volume/volume-geometry.ts)):
+a superellipse whose sides meet the painted silhouette, centred on the head and
+clear of its face, its depth derived from the body's surface.
+[`crown-wrap`](../../apps/web/src/components/eyes/volume/crown-wrap.ts) cuts it
+into 24 facets of equal arc length from the middle of the forehead; the drawing
+is half the circumference and the left half its mirror, and the ring's sides are
+facet edges. The same facets, through the primitive the scarf now shares
+([`wrap-facet`](../../apps/web/src/components/eyes/volume/wrap-facet.ts)), feed
+[`crown-gpu`](../../apps/web/src/components/eyes/volume/crown-gpu.ts), which draws
+the rear half against the body's depth and the front half over it, neither
+writing depth, and the CSS fallback. The crown's texture is mipmapped, so it is
+uploaded premultiplied and the shader reads its straight colour back: straight
+alpha let transparent texels bleed into every edge of the smaller levels.
+Readiness requires the crown whenever the freezing weight shows it
+(`data-volume-crown-ready`, the threshold the announcement uses); the fallback's
+two halves sit inside the head, the rear one under its picture, and leave the
+style tree while the native crown draws.
 
 The wrapped fallback projects its front and rear facets before compositing each
 side's opacity. This keeps shared textile edges continuous during a weather
@@ -331,7 +354,9 @@ memory, download size or support on every browser/GPU.
 | [`limbs.test.ts`](../../apps/web/src/components/eyes/rig/__tests__/limbs.test.ts), [`css-boundary.test.ts`](../../apps/web/src/components/eyes/rig/__tests__/css-boundary.test.ts)                                       | Independent motion, phrase release, scene timing, interruption, drift, reduced-motion resume and each joint's actual GPU reader           |
 | [`limb-skin.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/limb-skin.test.ts), [`limb-deformation.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/limb-deformation.test.ts)                 | Anatomy/profile agreement, fixed central landmarks, joint bounds, physical/fringe agreement and deformation against source-alpha evidence |
 | [`avatar-limbs.spec.ts`](../../apps/web/e2e/smoke/avatar-limbs.spec.ts)                                                                                                                                                  | Native browser surface, contextual movement and motion/visibility gates                                                                   |
-| [`volume-writer.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/volume-writer.test.ts), [`physical-prop-writer.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/physical-prop-writer.test.ts) | Native facial and worn-prop projection contracts                                                                                          |
+| [`volume-writer.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/volume-writer.test.ts), [`physical-prop-writer.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/physical-prop-writer.test.ts) | Native face and facial-prop projection contracts                                                                                          |
+| [`crown-wrap.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/crown-wrap.test.ts)                                                                                                                           | The shared ring read as emitted: closed seams, equal arcs, mirror, rear/front split at the sides, CSS matrices against native corners     |
+| [`crown-gpu.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/crown-gpu.test.ts), [`crown-lifecycle.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/crown-lifecycle.test.ts)                   | Depth state per half, premultiplied mipmapped upload, fade and release, failures, coherent readiness and context loss                    |
 | [`cloth-gpu.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/cloth-gpu.test.ts)                                                                                                                             | Shared material lifecycle and deliberate front-compositing state restoration                                                              |
 | [`cloth-wrap-lifecycle.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/cloth-wrap-lifecycle.test.ts)                                                                                                       | Both decode orders, coherent readiness, allocation rollback, failure/warm recovery, context loss and stale callbacks                      |
 | [`scarf-fit.test.ts`](../../apps/web/src/components/eyes/volume/__tests__/scarf-fit.test.ts)                                                                                                                             | Independent CSS slice interpretation against the live mesh and fitted material landmarks                                                  |

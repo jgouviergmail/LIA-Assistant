@@ -160,14 +160,15 @@ for (const sample of samples) {
     // its card wears the same line on four sides, the same corners and the
     // same paper, and nothing is drawn on the card itself. Measured on
     // 2026-11-23 before the rule: 12 sets of corners, 11 families with a
-    // thick side.
+    // thick side. The texture and the pictures a family lays OVER that one
+    // paper (ADR-332 amendment of 2026-12-12) are its material, measured by
+    // chat-card-material.spec.ts: the background image is not the shell.
     const shells = await page.evaluate(() => {
       interface Shell {
         edge: string[];
         corners: string[];
         line: string[];
         paper: string;
-        image: string;
         shadow: string;
         drawn: string[];
       }
@@ -197,7 +198,6 @@ for (const sample of samples) {
             style.borderLeftColor,
           ],
           paper: style.backgroundColor,
-          image: style.backgroundImage,
           shadow: style.boxShadow,
           drawn: [
             getComputedStyle(card, '::before').content,
@@ -226,7 +226,6 @@ for (const sample of samples) {
     expect(new Set(shell.corners).size).toBe(1);
     expect(parseFloat(shell.corners[0])).toBeGreaterThanOrEqual(12);
     expect(new Set(shell.line).size).toBe(1);
-    expect(shell.image).toBe('none');
     expect(shell.shadow).toBe('none');
     expect(shell.drawn).toEqual(['none', 'none']);
 

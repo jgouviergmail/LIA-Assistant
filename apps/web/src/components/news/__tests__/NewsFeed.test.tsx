@@ -58,6 +58,27 @@ describe('the News feed and safe reading surface', () => {
     expect(screen.getByText('news.feed.unsearchable')).toBeVisible();
   });
 
+  it('says apart what waits for a translation and what only the person can retry', () => {
+    // Production, 2026-12-13: refusals nothing would retry were counted as « awaiting ».
+    const { rerender } = renderWithProviders(
+      <NewsFeed page={{ ...pageData, unsearchable: 5, untranslatable: 2 }} lng="fr" layout="list" />
+    );
+    const status = screen.getByRole('status');
+    expect(within(status).getByText('news.feed.unsearchable')).toBeVisible();
+    expect(within(status).getByText('news.feed.untranslatable')).toBeVisible();
+
+    rerender(
+      <NewsFeed page={{ ...pageData, unsearchable: 2, untranslatable: 2 }} lng="fr" layout="list" />
+    );
+    expect(screen.queryByText('news.feed.unsearchable')).toBeNull();
+    expect(screen.getByText('news.feed.untranslatable')).toBeVisible();
+
+    rerender(
+      <NewsFeed page={{ ...pageData, unsearchable: 0, untranslatable: 0 }} lng="fr" layout="list" />
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it.each(NEWS_LAYOUTS)('shows every article of the page once, in its order, in %s', layout => {
     const items = manyItems();
     renderWithProviders(<NewsFeed page={{ ...pageData, items }} lng="fr" layout={layout} />);

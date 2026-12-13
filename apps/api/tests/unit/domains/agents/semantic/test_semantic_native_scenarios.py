@@ -341,7 +341,7 @@ def test_calendar_location_and_instant_feed_routes_and_forecast_without_unit_dri
     assert datetime.fromisoformat(arrival).astimezone(UTC) == datetime.fromisoformat(
         provider_instant
     ).astimezone(UTC)
-    assert route_args["destination"] == "10 rue de Rivoli, Paris"
+    assert route_args["destination"] == "Meeting room, 10 rue de Rivoli, Paris"
     weather_args = _arguments(
         contracts,
         "get_weather_forecast_tool",

@@ -50,6 +50,7 @@ from src.domains.mail_analysis.schemas import (
     MailBillOut,
     MailboxState,
     MailItemOut,
+    MailLabelOut,
     MailProposalOut,
     MailRecordTarget,
 )
@@ -216,6 +217,7 @@ def row_out(
         sender_contact_name=record.sender_name,
         answered_at=row.answered_at or answered_at,
         error_code=row.error_code,
+        label=MailLabelOut(**record.label.model_dump()) if record.label is not None else None,
     )
 
 

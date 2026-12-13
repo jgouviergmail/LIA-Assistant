@@ -7,8 +7,16 @@
   --lia-craft-line: var(--color-border);
   --lia-craft-accent: var(--color-primary);
   --lia-craft-on-accent: var(--color-primary-foreground);
-  --lia-craft-tint: color-mix(in oklch, var(--color-primary) 12%, var(--color-card));
-  --lia-craft-soft: color-mix(in oklch, var(--color-primary) 5%, var(--color-card));
+  /* The account's colour on the paper, mixed in oklab: in oklch the hue is
+     carried along the shorter arc, and the warm paper (hue 80) turned the
+     default accent (hue 240) to beige (hue 99 at 12 %). */
+  --lia-craft-tint: color-mix(in oklab, var(--color-primary) 12%, var(--color-card));
+  --lia-craft-soft: color-mix(in oklab, var(--color-primary) 5%, var(--color-card));
+  /* A card's secondary ink, a quarter of the way to the main ink: a texture
+     under small grey text cost it its contrast in the dark theme (measured
+     2026-12-12: 16 texts under 4.5:1 at a 5 % ink line without it). Captured
+     here and on the answer's wrapper, never on the card that reads it. */
+  --lia-card-muted: color-mix(in oklab, var(--color-muted-foreground) 74%, var(--color-foreground));
   /* The corners of every card, and of the frames that stand beside one. */
   --lia-craft-radius: var(--lia-radius-xl);
   /* How far from its edge a card's content starts, in every family. */
@@ -46,7 +54,15 @@
    The family sheets may not declare these properties on a card
    (card-shell.guard.test.ts); one that lays bands against the edge zeroes the
    padding and gives each band the same inset (`--lia-craft-pad`).
-   `border-width` and not the shorthand: an unavailable card keeps its dashes. */
+   `border-width` and not the shorthand: an unavailable card keeps its dashes.
+
+   The material of a family (owner 2026-12-12, ADR-332 amendment) goes through
+   three doors this rule reads, declared in lia-cards-material.css alone: the
+   layers laid over the ONE paper (`--lia-card-art`: a texture in the theme's
+   ink, an illustration), the holes cut through the card (`--lia-card-cut`) and
+   the room a picture needs at the top of a padded card (`--lia-card-room-top`:
+   a binding, a pin, a perforation). A family that zeroes its padding makes
+   that room on its own band. */
 :is(
   .lia-response-wrapper[data-card-version='2'] .lia-card,
   .lia-card:is(.lia-draft, .lia-draft-result)
@@ -54,13 +70,23 @@
   border-width: 1px;
   border-color: var(--lia-craft-line);
   border-radius: var(--lia-craft-radius);
-  background: var(--lia-craft-paper);
+  background: var(--lia-card-art, none), var(--lia-craft-paper);
   box-shadow: none;
   padding: var(--lia-craft-pad);
+  padding-block-start: calc(var(--lia-craft-pad) + var(--lia-card-room-top, 0px));
   /* What a family lays against the edge (a photo, a cover, a tinted band)
      follows the shell's corners. */
   overflow: clip;
   isolation: isolate;
+  --color-muted-foreground: var(--lia-card-muted);
+  --lia-craft-muted: var(--lia-card-muted);
+  --lia-text-secondary: var(--lia-card-muted);
+  --lia-text-muted: var(--lia-card-muted);
+
+  /* Holes are cut where an engine can cut them; elsewhere the card is whole. */
+  @supports (mask-image: none) {
+    mask: var(--lia-card-cut, none);
+  }
 
   /* Nothing hangs on the shell itself: the historical sheet drew a route's
      accent bar and an hourly weather's gradient there. */
@@ -91,6 +117,9 @@
 
 .lia-response-wrapper[data-card-version='2'] {
   --lia-border-light: var(--color-border);
+  /* The secondary ink again where the answer's theme is known (a public page
+     may set its own palette on a block holding cards). */
+  --lia-card-muted: color-mix(in oklab, var(--color-muted-foreground) 74%, var(--color-foreground));
 
   .lia-card-top__subtitle,
   .lia-card__meta {

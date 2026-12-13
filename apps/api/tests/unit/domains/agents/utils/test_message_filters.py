@@ -2397,3 +2397,151 @@ class TestRichAnswersKeepTheirSynthesis:
         (kept,) = filter_for_llm_context([AIMessage(content=content)])
 
         assert kept.content == "Conclusion. Suite."
+
+
+# ============================================================================
+# A prior answer reaches the model as what was SAID (ADR-404 amendment)
+# ============================================================================
+
+
+def _search_use(ident: str) -> dict[str, object]:
+    return {
+        "type": "server_tool_use",
+        "id": ident,
+        "name": "tool_search_tool_bm25",
+        "input": {"query": "places"},
+    }
+
+
+def _search_result(ident: str) -> dict[str, object]:
+    return {
+        "type": "tool_search_tool_result",
+        "tool_use_id": ident,
+        "content": {
+            "type": "tool_search_tool_search_result",
+            "tool_references": [{"type": "tool_reference", "tool_name": "get_places_tool"}],
+        },
+    }
+
+
+class TestAPriorAnswerKeepsWhatWasSaid:
+    """The door keeps a conversation, never the execution behind it.
+
+    Measured 2026-12-07 (dev, deferred tools): a model searched for tools in the
+    same reply that called a LIA tool; the search's result came at the head of the
+    NEXT reply, the turn's answer. The door dropped the first (it carries
+    tool_calls) and kept the second whole: its orphan result reached the provider
+    on every later turn, refused each time (HTTP 400), the conversation wedged.
+    """
+
+    def test_the_observed_split_keeps_only_the_answer_s_words(self) -> None:
+        searching = AIMessage(
+            content=[
+                {"type": "thinking", "thinking": "look", "signature": "sig"},
+                {"type": "tool_use", "id": "toolu_1", "name": "get_events_tool", "input": {}},
+                _search_use("srvtoolu_1"),
+            ],
+            tool_calls=[{"id": "toolu_1", "name": "get_events_tool", "args": {}}],
+        )
+        answer = AIMessage(
+            content=[_search_result("srvtoolu_1"), {"type": "text", "text": "Done."}]
+        )
+        messages = [
+            HumanMessage(content="Plan my evening"),
+            searching,
+            ToolMessage(content="{}", tool_call_id="toolu_1"),
+            answer,
+        ]
+
+        result = filter_conversational_messages(messages)
+
+        assert [type(m) for m in result] == [HumanMessage, AIMessage]
+        assert result[1].content == [{"type": "text", "text": "Done."}]
+
+    def test_a_complete_provider_pair_does_not_outlive_its_turn(self) -> None:
+        answer = AIMessage(
+            content=[
+                _search_use("srvtoolu_2"),
+                _search_result("srvtoolu_2"),
+                {"type": "text", "text": "Here."},
+            ]
+        )
+
+        (kept,) = filter_conversational_messages([answer])
+
+        assert kept.content == [{"type": "text", "text": "Here."}]
+
+    def test_a_reasoning_item_stays_only_with_the_words_it_led_to(self) -> None:
+        """A reasoning item must be followed by what it produced; a removed call takes it along."""
+        answer = AIMessage(
+            content=[
+                {"type": "reasoning", "id": "rs_1", "summary": []},
+                {"type": "tool_search_call", "id": "ts_1", "status": "completed"},
+                {"type": "tool_search_output", "id": "tso_1", "status": "completed"},
+                {"type": "reasoning", "id": "rs_2", "summary": []},
+                {"type": "text", "text": "Answer.", "annotations": [], "id": "msg_1"},
+            ]
+        )
+
+        (kept,) = filter_conversational_messages([answer])
+
+        assert kept.content == [
+            {"type": "reasoning", "id": "rs_2", "summary": []},
+            {"type": "text", "text": "Answer.", "annotations": [], "id": "msg_1"},
+        ]
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "A plain answer.",
+            [
+                {"type": "thinking", "thinking": "t", "signature": "s"},
+                {"type": "text", "text": "Words."},
+            ],
+            [
+                {"type": "reasoning", "id": "rs_1", "summary": []},
+                {"type": "text", "text": "Words.", "annotations": [], "id": "msg_1"},
+            ],
+            [{"type": "refusal", "refusal": "I cannot help with that.", "id": "msg_2"}],
+        ],
+    )
+    def test_an_answer_without_execution_traffic_passes_by_identity(self, content: object) -> None:
+        answer = AIMessage(content=content)
+
+        (kept,) = filter_conversational_messages([answer])
+
+        assert kept is answer
+
+    def test_a_message_left_with_no_words_leaves_the_history(self) -> None:
+        silent = AIMessage(content=[_search_use("srvtoolu_3"), _search_result("srvtoolu_3")])
+
+        assert filter_conversational_messages([HumanMessage(content="Hi"), silent]) == [
+            HumanMessage(content="Hi")
+        ]
+
+    def test_a_block_type_nobody_declared_is_traffic_until_said_otherwise(self) -> None:
+        answer = AIMessage(
+            content=[{"type": "future_server_call", "id": "x"}, {"type": "text", "text": "Ok."}]
+        )
+
+        (kept,) = filter_conversational_messages([answer])
+
+        assert kept.content == [{"type": "text", "text": "Ok."}]
+
+    def test_the_answer_is_copied_never_rebuilt(self) -> None:
+        answer = AIMessage(
+            content=[_search_use("srvtoolu_4"), _search_result("srvtoolu_4"), "Words."],
+            id="ai-4",
+            response_metadata={"model_name": "some-model"},
+            additional_kwargs={"kept": True},
+        )
+
+        (kept,) = filter_conversational_messages([answer])
+
+        assert kept is not answer
+        assert kept.content == ["Words."]
+        assert (kept.id, kept.response_metadata, kept.additional_kwargs) == (
+            "ai-4",
+            {"model_name": "some-model"},
+            {"kept": True},
+        )

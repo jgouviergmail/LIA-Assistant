@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import ResourceConflictError, ResourceNotFoundError
-from src.domains.agents.effects.digest import payload_digest
+from src.domains.agents.effects.digest import row_state_digest
 from src.domains.user_mcp.management_projection import _public_server
 from src.domains.user_mcp.models import UserMCPServer
 from src.domains.user_mcp.projection import server_to_response
@@ -22,9 +22,7 @@ def _snapshot(row: UserMCPServer, service: UserMCPServerService) -> PersonalMCPS
         server=_public_server(
             server_to_response(row, service, tools_limit=0, include_tool_schemas=False), 0
         ),
-        digest=payload_digest(
-            {column.key: getattr(row, column.key) for column in row.__table__.columns}
-        ),
+        digest=row_state_digest(row),
     )
 
 

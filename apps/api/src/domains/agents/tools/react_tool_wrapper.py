@@ -43,6 +43,7 @@ from src.domains.agents.registry.semantic_role_projection import native_role_sch
 from src.domains.agents.registry.value_contracts import SemanticContractError
 from src.domains.agents.tools.input_validation import validated_tool_input
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.agents.tools.sub_loop_outcomes import record_outcome
 from src.infrastructure.mcp.gated_tool import EffectGatedMCPTool
 
 logger = structlog.get_logger(__name__)
@@ -587,6 +588,8 @@ class ReactToolWrapper(BaseTool):
             )
             raise ToolException("INTERNAL_ERROR: The tool failed.") from None
 
+        # A sub-loop marks the call's message from what the tool itself declared.
+        record_outcome(result)
         return self._process_result(result)
 
     def _process_result(self, result: Any, budget_tokens: int | None = None) -> str:

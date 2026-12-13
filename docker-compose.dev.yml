@@ -221,6 +221,10 @@ services:
     # Twice now — 2026-07-24 (web) and 2026-08-03 (web AND api).
     image: lia-api-dev:latest
     container_name: lia-api-dev
+    # An init is PID 1 (ADR-059 amendment 2026-12-06 (e)): the API process never waits
+    # on the processes Chromium leaves when a browser closes, and without an init each
+    # closing left zombies (measured: two per closing).
+    init: true
     # The import corruption documented on the `command` below is NOT
     # deterministic: measured 2026-08-23 evening, three consecutive cold starts
     # died with SIGSEGV and the fourth came up. Without a policy the container
@@ -265,6 +269,8 @@ services:
       # succeeded with the mount-side caches ignored, and every file read
       # through the mount matched the host byte for byte.
       - PYTHONPYCACHEPREFIX=/tmp/pycache
+      # ADR-059 (h): the workers drive the browser service's one Chromium.
+      - BROWSER_SERVER_ENDPOINT_FILE=/run/lia-browser/endpoint
     ports:
       - "${DEV_BIND_HOST_APP:-${DEV_BIND_HOST:-127.0.0.1}}:${API_HOST_PORT:-8000}:8000"
       - "${DEV_BIND_HOST:-127.0.0.1}:${DEBUG_HOST_PORT:-5678}:5678"  # Debug port
@@ -279,6 +285,8 @@ services:
       # file per live run) into this tmpfs volume and reads the management
       # token there. It never mounts the CA key volume, not even read-only.
       - lia-egress-config:/etc/lia-egress/config
+      # ADR-059 (h): where the browser service publishes its address (read-only).
+      - lia-browser-endpoint:/run/lia-browser:ro
       # Reference content for a fresh install. Mounted in dev for PARITY: the
       # seed gate was dead code precisely because nothing exercised it locally,
       # the same asymmetry that hid the missing gettext catalogues in prod.
@@ -291,10 +299,17 @@ services:
       - meetings_data:/app/data/meetings
       # Skills directories (full bind-mount for dev — both system and user skills editable)
       - ./data/skills:/app/data/skills
-      # DevOps Claude CLI: Docker socket for container management + auth + workspace
+      # Docker socket: the skill sandbox (SEC-001) starts its containers through
+      # it, and an operations task reads and manages the dev containers.
       - /var/run/docker.sock:/var/run/docker.sock
-      - ~/.claude:/root/.claude
-      - ./infrastructure/claude-cli/CLAUDE.server.md:/opt/claude-workspace/CLAUDE.md:ro
+      # Operations kit (ADR-408): this container stands in for a host. The kit is
+      # mounted read-only where a host installs it (DEVOPS_SERVERS names its gate
+      # as a `local` command); its runs, and the CLI's own sessions, live in
+      # volumes of their own — never in the developer's personal ~/.claude,
+      # whose settings, hooks and sign-in are not LIA's.
+      - ./infrastructure/claude-cli/host:/opt/lia-ops:ro
+      - ops_kit_state:/var/lib/lia-ops
+      - ops_cli_home:/root/.claude
       # Note: STT model is baked into Docker image (Dockerfile.dev multi-stage build)
     # HTTPS required for Google OAuth callbacks
     # Next.js proxy uses NODE_TLS_REJECT_UNAUTHORIZED=0 for self-signed certs
@@ -352,6 +367,8 @@ services:
       start_period: 60s
     networks:
       - lia-network
+      # ADR-059 (h): it reaches the browser service there, never the Internet.
+      - lia-browser
 
   # ---------------------------------------------------------------------------
   # Sandbox egress proxy (ADR-298).
@@ -402,6 +419,84 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
+
+  # ---------------------------------------------------------------------------
+  # Browser service (ADR-059 amendment 2026-12-06 (h)).
+  #
+  # ONE Chromium for every API worker, inside its own sandbox: Playwright's
+  # seccomp profile (infrastructure/browser/seccomp_profile.json, v1.63.0
+  # verbatim, sha256 cc3e61ca…) lets it build its user namespaces, the process
+  # runs as an unprivileged user (uid 1000, appuser in the production image),
+  # and its only way out is `browser-egress`. It runs the
+  # API's image (in dev: its sources, read-only), so the Playwright the workers
+  # connect with is the same version by construction, but it is given NONE of
+  # the API's environment: a renderer that escaped finds no secret. It
+  # publishes its address — a random token, the capability to drive it — into
+  # a tmpfs volume only the API mounts beside it.
+  # ---------------------------------------------------------------------------
+  browser:
+    image: lia-api-dev:latest
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    # The API image's entrypoint migrates the database: not this service's.
+    entrypoint: ["python", "-m", "src.infrastructure.browser.server"]
+    working_dir: /app
+    environment:
+      - HOME=/tmp
+      - PYTHONPYCACHEPREFIX=/tmp/pycache
+      - BROWSER_SERVER_ENDPOINT_FILE=/run/lia-browser/endpoint
+      - BROWSER_SERVER_HOST=browser
+      - BROWSER_SERVER_PORT=3000
+      # false only on a host without user namespaces (Chromium then runs unsandboxed).
+      - BROWSER_CHROMIUM_SANDBOX=${BROWSER_CHROMIUM_SANDBOX:-true}
+      - BROWSER_EGRESS_PROXY=http://browser-egress:3128
+      - BROWSER_CHROMIUM_EXECUTABLE=/usr/bin/chromium
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - ./apps/api/src:/app/src:ro
+      - lia-browser-endpoint:/run/lia-browser
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    networks:
+      - lia-browser
+    # SYS_CHROOT only: Chromium uses it inside its OWN user namespace, to shut
+    # each renderer in an empty directory; the unprivileged process never holds
+    # it here. Measured 2026-12-06: without it the sandbox's zygote dies.
+    cap_drop: [ALL]
+    cap_add: [SYS_CHROOT]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./infrastructure/browser/seccomp_profile.json
+    mem_limit: 1536m
+    pids_limit: 512
+    healthcheck:
+      test: ["CMD", "test", "-s", "/run/lia-browser/endpoint"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # The browser service's way out (ADR-059 amendment 2026-12-06 (h)): public
+  # destinations only, judged AFTER resolution, TLS tunnelled and never opened,
+  # nothing cached or logged (infrastructure/browser-egress/squid.conf).
+  browser-egress:
+    image: ubuntu/squid:6.6-24.04_edge@sha256:8a3baed477e2c282ab8aa5edad442f69873246964f225c5c2ae8364b6610963c
+    restart: unless-stopped
+    volumes:
+      - ./infrastructure/browser-egress/squid.conf:/etc/squid/squid.conf:ro
+    networks:
+      - lia-browser
+      - lia-browser-outbound
+    # SETGID/SETUID let squid DROP to its unprivileged user (measured on the
+    # demonstrator's proxy: cap_drop ALL alone made the drop itself fail).
+    cap_drop: [ALL]
+    cap_add: [SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    # Measured 16 MiB at rest with bounded descriptors (160 MiB without).
+    mem_limit: 128m
+    pids_limit: 128
 
   # Frontend Web
   web:
@@ -1061,6 +1156,8 @@ volumes:
   minio_data:
   attachments_data:  # Persistent storage for file attachments (images, PDF)
   meetings_data:  # Meeting recordings (ADR-258): segments, normalized audio, kept audio
+  ops_kit_state:  # Operations kit (ADR-408): the runs and the self-test of the dev stand-in host
+  ops_cli_home:  # The dev Claude CLI's own sessions, apart from the developer's ~/.claude
   ntfy_data:  # The instance's ntfy server (ADR-391): its account file and message cache
   # ADR-298 — the egress proxy's three volumes. `name:` is explicit on each:
   # the API mounts the CA into every sandbox with a raw `docker run -v`, which
@@ -1090,6 +1187,15 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: "uid=${LIA_RUNTIME_UID:-0},mode=0700"
+  # ADR-059 (h): the browser service's address, its token the capability to
+  # drive it. tmpfs: it never touches a disk; written by the service's uid.
+  lia-browser-endpoint:
+    name: lia-browser-endpoint
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=1000,gid=1000,mode=0755,size=64k"
 
 networks:
   lia-network:
@@ -1100,3 +1206,12 @@ networks:
   lia-sandbox:
     name: lia-sandbox
     internal: true
+  # ADR-059 (h) — the browser service's network. Internal: its only way
+  # out is `browser-egress`, its only other members the API and the proxy.
+  lia-browser:
+    name: lia-browser
+    internal: true
+  # The egress proxy's own way out: no other container is on it.
+  lia-browser-outbound:
+    name: lia-browser-outbound
+    driver: bridge

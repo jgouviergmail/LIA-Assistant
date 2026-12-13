@@ -142,6 +142,7 @@ api:slo:availability:ratio_5m           # SLO availability 5min
 | Langfuse (`langfuse_*`) | `metrics_langfuse.py` |
 | Lifetime gauges DB-backed | `lifetime_metrics.py` |
 | OAuth (`oauth_*`) | `metrics_oauth.py` |
+| Operations runs (`lia_devops_runs_closed_total{kind, status}`: every close of a run of the Claude CLI on a host; `lia_devops_runs_open`, `lia_devops_oldest_open_run_seconds`, `lia_devops_runs_untold` and `lia_devops_recovery_last_pass_timestamp_seconds`: set from the journal's rows by the scheduler's leader at each round, ADR-408) | `metrics_devops.py` |
 | Proactive discussions (`proactive_discussion_*` — runs by kind and outcome; rows and bytes of the five execution tables, AC-034) | `metrics_proactive_discussions.py` |
 | Produit (`product_*` — outcomes E1/E2/E3, gauges DB-backed North Star/funnel/rétention, télémétrie client Web Vitals/recherche, ADR-178) | `metrics_product.py` |
 | Radio (`radio_*` — sessions, segments, production time, newsroom; `radio_dialogue_takes_total{outcome}`: several voices in one request — `voiced`, `unplaced`, `failed`, ADR-345; `radio_delivery_unrendered_total{dimension}`: voiced lines whose asked delivery the voice could not express — `energy`, `pace`, `tone`, `reaction`, ADR-324 decision 45) | `metrics_radio.py` |

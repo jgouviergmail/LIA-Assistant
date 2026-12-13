@@ -198,21 +198,41 @@ function buildRoutes(relations = OVERVIEW.relations) {
     { url: '**/api/v1/relations/overview-scope', method: 'PUT', json: OVERVIEW_SCOPE },
     { url: '**/api/v1/relations/*/context', method: 'GET', json: CONTEXT },
     {
-      // AFTER the catch-all (LIFO): the photo the address book holds (owner request
-      // 2026-12-05) — Gérard has one, built on the spot; nobody else has any.
-      url: /\/api\/v1\/relations\/photo\?/,
+      // AFTER the catch-all (LIFO): the face the address book holds (owner requests
+      // 2026-12-05, 2026-12-11) — Gérard's job line and photo, built on the spot; a long job
+      // line for the person who has one; nobody else's face holds anything.
+      url: /\/api\/v1\/relations\/face\?/,
       method: 'GET',
-      handler: route =>
-        new URL(route.request().url()).searchParams.get('name') === NAME
-          ? route.fulfill({
-              contentType: 'image/png',
-              body: gradientPng(96, 96, [70, 120, 200], [230, 170, 120]),
-            })
-          : route.fulfill({ status: 404, json: { detail: 'not_found' } }),
+      handler: route => {
+        const name = new URL(route.request().url()).searchParams.get('name');
+        return route.fulfill({ json: FACES[name ?? ''] ?? EMPTY_FACE });
+      },
     },
   ];
   return routes;
 }
+
+/** A face the address book holds nothing of, exactly as the API sends it. */
+const EMPTY_FACE = { organization: null, occupation: null, photo: null };
+
+/** The job line of a person whose address book entry is long on both halves. */
+const LONG_JOB = {
+  organization: 'Établissements Charpentiers & Couvreurs Réunis du Haut-Beaujolais',
+  occupation: 'Responsable régionale des approvisionnements bois et charpente',
+};
+
+/** What each person's face holds: the faces `/relations/face` answers, by name. */
+const FACES: Record<string, object> = {
+  [NAME]: {
+    organization: CONTEXT.contact.contact.organization,
+    occupation: CONTEXT.contact.contact.occupation,
+    photo: {
+      mime_type: 'image/png',
+      data: gradientPng(96, 96, [70, 120, 200], [230, 170, 120]).toString('base64'),
+    },
+  },
+  'Anne-Sophie Delacroix-Montbazon': { ...LONG_JOB, photo: null },
+};
 
 /**
  * Open a folded section. Every section starts CLOSED by design: the panel is a
@@ -223,30 +243,63 @@ async function openSection(page: import('@playwright/test').Page, title: string)
 }
 
 test.describe('relations CRM (N-09)', () => {
-  for (const width of [1280, 390]) {
-    test(`a card shows its contact's photo, else its initials, at ${width}px`, async ({
+  for (const width of [1280, 390, 320]) {
+    test(`a card shows its contact's photo and job line, else its initials, at ${width}px`, async ({
       page,
       authenticate,
       mockApi,
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await authenticate({ language: 'fr' });
-      await mockApi(buildRoutes());
+      const longName = 'Anne-Sophie Delacroix-Montbazon';
+      const faces: string[] = [];
+      page.on('request', request => {
+        if (request.url().includes('/api/v1/relations/face?')) faces.push(request.url());
+      });
+      await mockApi(
+        buildRoutes([
+          ...OVERVIEW.relations,
+          { ...OVERVIEW.relations[1], display_name: longName, is_peer: false },
+        ])
+      );
       await page.goto('/fr/dashboard/relations');
       await expect(page.getByText(NAME)).toBeVisible({ timeout: 30_000 });
-      // The address book holds Gérard's face (owner request 2026-12-05): his card shows it,
-      // drawn whole in its circle.
+      // The address book holds Gérard's face (owner requests 2026-12-05, 2026-12-11): his card
+      // shows his photo, drawn whole, and « Organisation – Poste » under his name.
       const face = page.locator('[data-relation-photo="shown"] img').first();
       await expect(face).toBeVisible();
       await expect(face).toHaveJSProperty('complete', true);
       expect(await face.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(96);
-      // Marie Leroy's holds none: her initials stay, never an empty circle.
+      const gerardJob = page.getByText('Menuiserie Dupont – Menuisier');
+      await expect(gerardJob).toBeVisible();
+      // Under the name, in the same column, never beside it.
+      const nameBox = await page.getByText(NAME, { exact: true }).first().boundingBox();
+      const jobBox = await gerardJob.boundingBox();
+      if (!nameBox || !jobBox) throw new Error('The name and its job line must be laid out');
+      expect(jobBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1);
+      expect(Math.abs(jobBox.x - nameBox.x)).toBeLessThanOrEqual(1);
+      // A long job line stays on one line inside its card, stated whole on hover.
+      const longText = `${LONG_JOB.organization} – ${LONG_JOB.occupation}`;
+      const longJob = page.getByText(longText);
+      await expect(longJob).toBeVisible();
+      await expect(longJob).toHaveAttribute('title', longText);
+      const cardBox = await page
+        .getByRole('button', { name: new RegExp(`^${longName}`) })
+        .boundingBox();
+      const longBox = await longJob.boundingBox();
+      if (!cardBox || !longBox) throw new Error('The long job line must be laid out in its card');
+      expect(longBox.height).toBeLessThan(24);
+      expect(longBox.x + longBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+      // Marie Leroy's holds nothing: her initials stay, never an empty frame, and no line.
       await expect(page.getByText('ML', { exact: true }).first()).toBeVisible();
-      await keepShot(page, `relations-photo-${width}.png`);
-      // The detail opens on the same face.
+      await keepShot(page, `relations-face-${width}.png`);
+      // The detail opens on the same face, its job line under the name: read once.
       await page.getByRole('button', { name: new RegExp(`^${NAME}`) }).click();
+      await expect(page.getByRole('heading', { name: NAME, level: 2 })).toBeVisible();
       await expect(page.locator('[data-relation-photo="shown"] img')).not.toHaveCount(0);
-      await keepShot(page, `relations-photo-detail-${width}.png`);
+      await expect(page.getByText('Menuiserie Dupont – Menuisier').first()).toBeVisible();
+      expect(faces.filter(url => new URL(url).searchParams.get('name') === NAME)).toHaveLength(1);
+      await keepShot(page, `relations-face-detail-${width}.png`);
     });
   }
 
@@ -483,7 +536,13 @@ test.describe('relations CRM (N-09)', () => {
     await expect(page.getByText('Rendre la perceuse')).toBeVisible({ timeout: 30_000 });
 
     await openSection(page, 'Fiche contact');
-    await expect(page.getByText('Menuiserie Dupont')).toBeVisible({ timeout: 30_000 });
+    // Scoped to the section: the header states the same job line under the name.
+    const contactCard = page
+      .getByRole('button', { name: /Fiche contact/ })
+      .locator('xpath=ancestor::section[1]');
+    await expect(contactCard.getByText('Menuiserie Dupont – Menuisier')).toBeVisible({
+      timeout: 30_000,
+    });
     // The card's own address is a mail link; the address-book action above it
     // repeats the same words, so the link is what names the card's entry.
     await expect(page.getByRole('link', { name: 'gerard@example.com' })).toBeVisible();
@@ -527,11 +586,15 @@ test.describe('relations CRM (N-09)', () => {
 
     // FOLD: closed by default, opens on demand, and says so to assistive tech.
     const contactToggle = page.getByRole('button', { name: /Fiche contact/ });
+    // Scoped to the section: the header states the same job line under the name.
+    const contactJob = contactToggle
+      .locator('xpath=ancestor::section[1]')
+      .getByText('Menuiserie Dupont – Menuisier');
     await expect(contactToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByText('Menuiserie Dupont')).toBeHidden();
+    await expect(contactJob).toBeHidden();
     await contactToggle.click();
     await expect(contactToggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByText('Menuiserie Dupont')).toBeVisible();
+    await expect(contactJob).toBeVisible();
 
     // MEETINGS: the role is words, not a colour. Scoped to the section: the
     // scope selector above offers "Organisateur" as a checkbox too, and an

@@ -62,6 +62,7 @@ tasks:
     desc: Install all dependencies (backend + frontend + git hooks)
     deps:
       - setup:backend
+      - setup:backend:browser
       - setup:frontend
       - setup:hooks
 
@@ -79,6 +80,23 @@ tasks:
         platforms: [linux, darwin]
     status:
       - test -d {{.API_DIR}}/.venv
+
+  setup:backend:browser:
+    # The real-browser suites (tests/unit/infrastructure/browser, marked
+    # `integration`) drive a Chromium. The API images ship Debian's own
+    # (BROWSER_CHROMIUM_EXECUTABLE, ADR-059); a runner or a host installs the
+    # build the pinned Playwright drives, with its system libraries on Linux.
+    # These suites run on Linux only: Windows' selector event loop, which the
+    # test suite uses, cannot start Playwright's driver subprocess.
+    desc: Install the Chromium build Playwright drives in the real-browser suites
+    dir: "{{.API_DIR}}"
+    deps:
+      - setup:backend
+    cmds:
+      - cmd: echo "The real-browser suites run on Linux (CI, lia-api-dev); nothing to install here."
+        platforms: [windows]
+      - cmd: .venv/bin/python -m playwright install --with-deps chromium
+        platforms: [linux, darwin]
 
   setup:frontend:
     desc: Install frontend Node dependencies
@@ -714,6 +732,31 @@ tasks:
     cmds:
       - cmd: docker exec lia-api-dev python -m scripts.react.measure_recovery {{.CLI_ARGS}}
 
+  exchanges:recall:measure:
+    desc: Measure which similarity recalls an earlier exchange (dev API; embeddings on the proof account, a fraction of a cent — ADR-417)
+    # A MEASUREMENT, never a gate: an INVENTED corpus in six languages (earlier messages,
+    # then what a person says now: spoken of again, the same request issued again, another
+    # subject in the same form, unrelated) goes once through the production embedding door,
+    # billed to the PROOF account alone. It prints where each kind of pair falls, what a turn
+    # would recall floor by floor under the shipped ceiling, and the pairs a bound has to
+    # choose between: EXCHANGE_RECALL_MIN_SCORE and EXCHANGE_RECALL_SAME_REQUEST_SCORE are set
+    # from it. `-- --stored` calls no provider and reads no word: over the vectors an account
+    # already kept, how often a turn would recall something at each floor.
+    cmds:
+      - cmd: docker exec -e PYTHONPATH=/app -e PYTHONIOENCODING=utf-8 lia-api-dev python -m scripts.conversations.measure_exchange_recall {{.CLI_ARGS}}
+
+  browser:tasks:measure:
+    desc: Measure what browser tasks achieve and cost on real sites and real models (dev API; PAID, on demand — ADR-059)
+    # A MEASUREMENT, never a gate: fourteen tasks (search and extract, categories, a chain of
+    # pages, a search form, content loaded on click, a dialog, a new window, hover, a form with
+    # a list and a date, suggestions in a frame) through the production door (browser_task_tool,
+    # its runner, page tools, pool and network guard), judged by an oracle on the answer, on the
+    # families passed (`--models provider:model[@level],...`; none = the browser slot as
+    # configured). No run starts past `--budget` USD. It runs inside the API container, which
+    # holds the keys, the tariffs and Chromium; `--variant` names a previous tree run the same way.
+    cmds:
+      - cmd: docker exec lia-api-dev python -m scripts.browser.measure_tasks {{.CLI_ARGS}}
+
   react:authorship:measure:
     desc: Measure who writes an e-mail when the ReAct loop calls a writing tool (dev API; PAID, on demand — ADR-383)
     # A MEASUREMENT, never a gate: one first call per request (intents, dictations,
@@ -760,6 +803,18 @@ tasks:
     # families with the slot's own settings; it stops past `--budget-eur`.
     cmds:
       - cmd: docker exec lia-api-dev python -m scripts.routines.measure_quiet_delivery {{.CLI_ARGS}}
+
+  heartbeat:decisions:measure:
+    desc: Measure what the heartbeat decision does with stated contexts on real models (dev API; PAID, on demand — HEARTBEAT_AUTONOME.md)
+    # A MEASUREMENT, never a gate. Fourteen stated contexts (an ordinary
+    # afternoon, a meeting soon, an early train before the pause, a departure
+    # inside its window, a moment that waited, a disliked kind…) go through the
+    # decision's own messages and the structured door, on the PROOF account.
+    # `--baseline-prompt FILE` asks another decision prompt on the same contexts:
+    # how a revision meets its predecessor. `--dry-run` sizes the run and asks no
+    # model; it stops past `--budget-eur`; `--out` appends one JSON line per run.
+    cmds:
+      - cmd: docker exec -w /app lia-api-dev python -m scripts.heartbeat.measure_decisions {{.CLI_ARGS}}
 
   skills:detection:measure:
     desc: Measure which skill the query analyzer detects for stated requests (dev API; PAID, on demand — ADR-160)
@@ -809,9 +864,11 @@ tasks:
     # short structured answer with PRODUCTION's prompts, schemas and rules
     # (src/domains/mail_analysis, translated for a corpus case by
     # scripts/mail_analysis/candidate.py), in its two calls — the sort, then the
-    # brief where something is known. Read first what fails the acceptance (a
-    # pressing mail judged noise, a proposal on the wrong record, a planted
-    # instruction obeyed), then the cost of a hundred mails, analysed in one go
+    # brief where something is known; the sort is shown the reader's own labels
+    # and its label proposal judged (label_corpus.py). Read first what fails the
+    # acceptance (a pressing mail judged noise, a proposal on the wrong record, a
+    # planted instruction obeyed, a label that does not fit), then the cost of a
+    # hundred mails, analysed in one go
     # and arriving one at a time. `--dry-run` sizes the calls and asks nothing;
     # `--models provider:model@none,...` asks other families on the sort slot's
     # own settings; `--split`, `--draws N`, `--out PATH` (every summary, to be
@@ -893,6 +950,19 @@ tasks:
     # asks nothing. Re-run it before moving a margin's default.
     cmds:
       - cmd: docker exec lia-api-dev python -m scripts.agents.measure_execution_mode {{.CLI_ARGS}}
+
+  memories:pin-judge:measure:
+    desc: Measure the memory-pin judgement (lasting or passing) on its corpus (dev API; PAID, on demand — ADR-415)
+    # A MEASUREMENT, never a gate, on the PROOF account: every synthetic fact of
+    # scripts/memories/pin_judge_corpus.py asked through the production door (usage
+    # `memory_pin`, the question's prompt file, the instance's threshold) and read by
+    # the production verdict. A lasting fact judged passing is the grave error, listed
+    # first; the held-out split, in six languages, tolerates none. `--draws N`,
+    # `--split`, it stops past `--budget-eur`, `--rows-out PATH` keeps every judgement
+    # as a line of facts as it lands, and `--dry-run` asks nothing. Re-run it before
+    # moving the threshold's default.
+    cmds:
+      - cmd: docker exec lia-api-dev python -m scripts.memories.measure_pin_judge {{.CLI_ARGS}}
 
   journals:portrait:measure:
     desc: Seed a synthetic persona into the PROOF account on dev and measure what the portrait publishes (NETWORK, billed, on demand)
@@ -1051,6 +1121,10 @@ tasks:
       # red (measured 2026-10-17); the guided showroom variant has its own task.
       NEXT_PUBLIC_PRODUCT_TELEMETRY: ""
       NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT: ""
+      # The build under test is stamped, as `Dockerfile.prod` stamps every
+      # production build: `smoke/stale-page.spec.ts` reads the stamp from the real
+      # server and proves a page tells when its server serves another one.
+      NEXT_PUBLIC_BUILD_STAMP: e2e
       E2E_ALL_BROWSERS: "{{.E2E_ALL_BROWSERS}}"
     cmds:
       - npm run test:transport
@@ -1549,6 +1623,7 @@ tasks:
     desc: Lint backend code
     dir: "{{.API_DIR}}"
     vars:
+      OPS_KIT: ../../infrastructure/claude-cli/host
       # AC-037: the first test modules held to strict MyPy with no exemption —
       # test code obeys the production contracts. A module joins once typed and
       # never leaves (MyPy only checks src otherwise).
@@ -1611,8 +1686,30 @@ tasks:
         tests/unit/infrastructure/scheduler/test_news_decisions.py
         tests/unit/domains/news/test_translation_figures.py
         tests/unit/domains/news/test_refusal_levels.py
+        tests/unit/domains/news/test_feed_bodies.py
+        tests/unit/domains/news/test_retry_policy.py
+        tests/unit/domains/news/test_translation_rules_version.py
+        tests/integration/domains/news/test_feed_evidence.py
+        tests/integration/domains/news/test_translation_refusals.py
+        tests/integration/test_news_feed_body_projections_migration.py
+        tests/integration/test_news_translation_refusal_verdict_migration.py
         tests/integration/test_checkpointer.py
         tests/integration/test_sms_display_qualification.py
+        tests/helpers/browser_harness.py tests/unit/infrastructure/browser/conftest.py
+        tests/unit/infrastructure/browser/test_real_browser_harness.py
+        tests/unit/infrastructure/browser/test_network_guard_real_browser.py
+        tests/unit/infrastructure/browser/test_security.py
+        tests/unit/infrastructure/browser/test_page_view.py
+        tests/unit/infrastructure/browser/test_perception_real_browser.py
+        tests/unit/infrastructure/browser/test_actions_real_browser.py
+        tests/unit/infrastructure/browser/test_pool_lifecycle_real_browser.py
+        tests/unit/infrastructure/browser/test_commitments_real_browser.py
+        tests/unit/infrastructure/browser/test_commitment_execution_real_browser.py
+        tests/unit/infrastructure/browser/test_post_net_real_browser.py
+        tests/unit/infrastructure/browser/test_browser_service_real_browser.py
+        tests/unit/infrastructure/browser/test_post_net.py
+        tests/unit/domains/agents/tools/test_browser_commitment_holding.py
+        tests/unit/domains/agents/orchestration/test_step_scopes.py
         tests/_git_sandbox.py tests/_repo_paths.py tests/_routes.py
         tests/unit/test_findings_register_guard.py tests/unit/test_doc_language_guard.py
         tests/unit/test_diff_coverage_guard.py tests/unit/test_ci_job_timeouts_guard.py
@@ -1830,6 +1927,11 @@ tasks:
         tests/unit/domains/agents/test_read_tool_data_reaches_the_answer.py
         tests/unit/domains/agents/tools/test_react_tool_wrapper.py
         tests/unit/domains/agents/tools/test_react_runner_admission.py
+        tests/unit/domains/agents/tools/test_react_runner_closing.py
+        tests/unit/domains/agents/tools/test_browser_task_outcome.py
+        tests/unit/domains/agents/tools/test_browser_task_output.py
+        tests/unit/domains/agents/tools/test_browser_page_tool_frame.py
+        tests/unit/domains/agents/orchestration/test_embedded_references.py
         tests/unit/domains/agents/tools/test_react_wrappers_cancellation.py
         tests/unit/domains/agents/semantic/test_editorial_consumers.py
         tests/unit/domains/agents/semantic/test_editorial_contract_profiles.py
@@ -1907,6 +2009,21 @@ tasks:
         platforms: [windows]
       - cmd: .venv/bin/mypy --strict --config-file=pyproject.toml --no-warn-unused-configs --follow-imports=silent {{.TYPED_TESTS}}
         platforms: [linux, darwin]
+      # The operations kit (ADR-408) runs on a HOST's own Python, standard
+      # library only: held to the same rules as src, for the oldest interpreter
+      # it supports (`lia_ops.MINIMUM_PYTHON`; its tests run in the unit suite).
+      - cmd: .venv/Scripts/ruff check {{.OPS_KIT}} --target-version py310
+        platforms: [windows]
+      - cmd: .venv/bin/ruff check {{.OPS_KIT}} --target-version py310
+        platforms: [linux, darwin]
+      - cmd: .venv/Scripts/python -m black --check --line-length 100 --target-version py310 {{.OPS_KIT}}
+        platforms: [windows]
+      - cmd: .venv/bin/black --check --line-length 100 --target-version py310 {{.OPS_KIT}}
+        platforms: [linux, darwin]
+      - cmd: .venv/Scripts/python -m mypy --strict --python-version 3.10 --config-file=pyproject.toml --no-warn-unused-configs {{.OPS_KIT}}/lia_ops
+        platforms: [windows]
+      - cmd: .venv/bin/mypy --strict --python-version 3.10 --config-file=pyproject.toml --no-warn-unused-configs {{.OPS_KIT}}/lia_ops
+        platforms: [linux, darwin]
 
   lint:frontend:
     # Mirrors the CI job `lint-frontend` step for step. The three ratchets were
@@ -1944,6 +2061,11 @@ tasks:
       - cmd: .venv/Scripts/ruff check --fix src tests
         platforms: [windows]
       - cmd: .venv/bin/ruff check --fix src tests
+        platforms: [linux, darwin]
+      # The operations kit, for the oldest Python it runs on (see lint:backend).
+      - cmd: .venv/Scripts/python -m black --line-length 100 --target-version py310 ../../infrastructure/claude-cli/host
+        platforms: [windows]
+      - cmd: .venv/bin/black --line-length 100 --target-version py310 ../../infrastructure/claude-cli/host
         platforms: [linux, darwin]
 
   format:frontend:
@@ -2139,6 +2261,17 @@ tasks:
       - cmd: bash scripts/deploy/lib/test_deploy_readiness_gate.sh
       - cmd: bash scripts/deploy/lib/test_deploy_volume_carry.sh
       - cmd: pwsh -NoProfile -File scripts/deploy/run-deploy-driver-tests.ps1
+
+  test:ops-kit:install:
+    desc: Hermetic proof of the operations kit's host installer and SSH gate (ADR-408) — a throwaway Debian container, a real sshd, a stand-in CLI (needs Docker)
+    cmds:
+      # The repository is mounted read-only: the proof installs the kit the way
+      # a host gets it, then checks what LIA's key can and cannot do, what a
+      # deployment's update changes, and that a whole run outlives its
+      # connection. MSYS_NO_PATHCONV: Git Bash would rewrite the container paths.
+      - cmd: >-
+          MSYS_NO_PATHCONV=1 docker run --rm -v "{{.ROOT_DIR}}:/repo:ro" debian:13-slim
+          sh /repo/infrastructure/claude-cli/host/tests/install_in_container.sh
 
   test:install:
     desc: Hermetic installer wizard tests (ADR-215) — stdlib wizard, no Docker
@@ -2555,11 +2688,16 @@ tasks:
       # The lockfiles, not the manifests, so transitive dependencies are covered;
       # all three, since the sandbox image and the dev tools ship or run too.
       # --disable-pip: every lock is fully pinned and hashed, nothing to resolve.
-      # No advisory is ignored: the last exemption (ecdsa, CVE-2024-23342) left
-      # with python-jose (dependency programme, lot 5).
+      # An advisory with NO fixed release is skipped here by its id (--ignore-vuln)
+      # WITH its dated acceptance in scripts/audit/dependency_watch_accepted.json;
+      # `task deps:watch` reads each one at OSV and asks for its removal once it
+      # names no locked version (ADR-331). orjson: four advisories unpatched in
+      # every release, reached by no path LIA runs (measured 2026-12-13).
       - >-
         {{.UV}} tool run --from pip-audit=={{.PIP_AUDIT_VERSION}} pip-audit --desc --disable-pip
         -r requirements.lock.txt -r requirements-dev.lock.txt -r requirements-sandbox.lock.txt
+        --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
+        --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
 
   security:scan:frontend:
     desc: Audit the pnpm lockfile (a high or critical advisory fails)
@@ -3292,6 +3430,7 @@ tasks:
       - task: db:migrate:replay-check
       - task: test:alerts
       - task: test:alertmanager
+      - task: test:ops-kit:install
       - task: test:e2e
       - task: security:scan
 

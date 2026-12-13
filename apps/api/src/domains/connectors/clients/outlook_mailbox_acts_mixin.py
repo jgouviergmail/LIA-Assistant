@@ -33,10 +33,13 @@ from src.domains.connectors.clients.mail_folders import (
     SystemFolderError,
 )
 from src.domains.connectors.clients.mail_moves import (
+    COUNTED_ROLES,
     MailPlace,
     MailPlaceRole,
     MessageElsewhereError,
     UnreadCounts,
+    UnreadScope,
+    known_figures,
     moved_result,
     settle_each,
 )
@@ -226,23 +229,32 @@ class OutlookMailboxActsMixin:
         )
         return {"deleted": len(done), "remaining": bool(page.get("@odata.nextLink") or failed)}
 
-    async def unread_counts(self: _OutlookActsHost, folders_max: int) -> UnreadCounts:
+    async def unread_counts(
+        self: _OutlookActsHost, folders_max: int, only: UnreadScope | None = None
+    ) -> UnreadCounts:
         """What the mailbox leaves unread: the folder walk carries each folder's figure.
 
         Args:
             folders_max: 0 reads the inbox and the spam alone, with no walk; any
                 other value walks every folder (the walk has its own bound, and
                 costs one read a level whatever is kept of it).
+            only: The roles and folders to read, and nothing else; None reads them
+                all. A folder of the person's own is still found by the walk — one
+                read a level —, and no walk is taken when none is asked.
 
         Returns:
             The figures, ``complete`` False when the walk was cut or not taken.
         """
-        folders, complete = await self.list_folders() if folders_max > 0 else ([], False)
-        inbox, spam = await asyncio.gather(self._role_unread("inbox"), self._role_unread("spam"))
-        roles = {"inbox": inbox, "spam": spam}
+        roles = [role for role in COUNTED_ROLES if only is None or role in only.roles]
+        walk = folders_max > 0 if only is None else bool(only.folders)
+        folders, complete = await self.list_folders() if walk else ([], only is not None)
+        wanted = {item.path: item.unread for item in folders}
+        if only is not None:
+            wanted = {path: unread for path, unread in wanted.items() if path in only.folders}
+        figures = await asyncio.gather(*(self._role_unread(role) for role in roles))
         return UnreadCounts(
-            roles={role: count for role, count in roles.items() if count is not None},
-            folders={item.path: item.unread for item in folders if item.unread is not None},
+            roles=known_figures(dict(zip(roles, figures, strict=True))),
+            folders=known_figures(wanted),
             complete=complete,
         )
 

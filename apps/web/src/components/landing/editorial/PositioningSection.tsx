@@ -9,7 +9,8 @@ import type { ContenderId } from '../comparison/comparison-data';
 /**
  * Where LIA stands, right under the hero, one tile under the other (owner,
  * 2026-11-15): the market split in two, each world shown by the marks of the
- * products the text names, then the thesis in the cosmos gradient with its
+ * products the text names (Meta Muse, OpenAI dots and Claude Duet for the
+ * consumer side since 2026-12-13), then the thesis in the cosmos gradient with its
  * figure. The figure is the living map's brick count floored to ten
  * (`brickCountFloor`), so « 60+ » stays true without an edit; it counts up once
  * in view, never in a loop.
@@ -39,7 +40,11 @@ export async function PositioningSection({ lng }: { lng: string }) {
                 marks={['openclaw', 'hermes']}
                 text={t('landing.positioning.market_agents')}
               />
-              <MarketBand marks={['muse']} text={t('landing.positioning.market_cloud')} divided />
+              <MarketBand
+                marks={['muse', 'dots', 'duet']}
+                text={t('landing.positioning.market_cloud')}
+                divided
+              />
             </div>
 
             <div className="rounded-2xl p-px shadow-[0_18px_48px_-22px_var(--color-primary)] [background:var(--cosmos-grad)]">
@@ -86,7 +91,8 @@ function MarketBand({
         divided && 'border-t border-border/70'
       )}
     >
-      <div className="flex shrink-0 gap-2 sm:w-24">
+      {/* As wide as the three marks of the cloud band, so both texts start on one line. */}
+      <div className="flex shrink-0 gap-2 sm:w-40">
         {marks.map(id => (
           <ContenderMark key={id} id={id} size="lg" />
         ))}

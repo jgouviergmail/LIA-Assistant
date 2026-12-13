@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from mcp.types import CallToolResult, TextContent, Tool
 
+from src.infrastructure.mcp import semantic_schema
 from src.infrastructure.mcp.client_manager import MCPClientManager
 from src.infrastructure.mcp.registration import build_mcp_tool_manifest, json_schema_to_parameters
 from src.infrastructure.mcp.semantic_schema import output_fields_from_schema, semantic_type_of
@@ -417,3 +418,56 @@ async def test_user_result_alias_never_overwrites_the_schema_root_and_is_not_dum
     assert len(view["mcp_rows"]) < 100
     assert "_registry_id" in view["mcp_rows"][0]["item"]
     assert result.structured_data["result"] == payload
+
+
+class TestASchemaIsWalkedOncePerWorker:
+    """ADR-283 amendment 2026-10-12, ADR-390 amendment 2026-12-12: a declared schema is
+    read on every turn and every call, and walking it resolves every reference and hint
+    of every field (49 of a turn's 80 ms for 66 declared answers, measured): the walk is
+    done once per distinct schema."""
+
+    SCHEMA = {
+        "type": "object",
+        "$defs": {"Item": {"type": "object", "properties": {"videoId": {"type": "string"}}}},
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/$defs/Item"}}},
+    }
+
+    @pytest.fixture(autouse=True)
+    def _fresh_cache(self):
+        semantic_schema.reset_output_fields_cache()
+        yield
+        semantic_schema.reset_output_fields_cache()
+
+    def _walks(self, spy) -> int:
+        return sum(1 for call in spy.call_args_list if call.args[1] == "result")
+
+    def test_the_same_schema_is_walked_once(self) -> None:
+        walk = semantic_schema._visit_output_fields
+        with patch.object(semantic_schema, "_visit_output_fields", wraps=walk) as spy:
+            first = output_fields_from_schema(self.SCHEMA)
+            again = output_fields_from_schema(json.loads(json.dumps(self.SCHEMA)))
+
+        assert self._walks(spy) == 1
+        assert again == first
+        assert "result.items[].videoId" in {field.path for field in again}
+
+    def test_each_caller_holds_its_own_list(self) -> None:
+        first = output_fields_from_schema(self.SCHEMA)
+        first.clear()
+
+        assert output_fields_from_schema(self.SCHEMA)
+
+    def test_the_cache_keeps_the_most_recent_schemas_within_its_bound(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(semantic_schema, "MCP_OUTPUT_FIELDS_CACHE_MAX", 2)
+        schemas = [{"type": "object", "properties": {name: {"type": "string"}}} for name in "abc"]
+        for schema in schemas:
+            output_fields_from_schema(schema)
+        walk = semantic_schema._visit_output_fields
+
+        with patch.object(semantic_schema, "_visit_output_fields", wraps=walk) as spy:
+            output_fields_from_schema(schemas[2])
+            output_fields_from_schema(schemas[0])
+
+        assert self._walks(spy) == 1

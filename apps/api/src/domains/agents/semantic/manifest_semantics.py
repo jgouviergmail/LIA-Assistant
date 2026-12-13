@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterator
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
 
 from src.core.context import (
     get_request_tool_manifests,
@@ -26,6 +26,7 @@ from src.domains.agents.registry.semantic_schema_inventory import (
 from src.domains.agents.registry.value_contracts import (
     SemanticContractError,
     SemanticFieldRole,
+    semantic_role_dict,
     semantic_role_from_value,
 )
 from src.domains.agents.semantic.schema_paths import (
@@ -118,7 +119,10 @@ def _parameter_schema(parameter: ParameterSchema) -> dict[str, object]:
     if parameter.semantic_type:
         annotations["x-semantic-type"] = parameter.semantic_type
     if parameter.semantic_role is not None:
-        annotations["x-semantic-role"] = asdict(parameter.semantic_role)
+        # The published wire form (``semantic_role_dict``): the one a nested schema and
+        # the callable projection carry, so a role read back and re-annotated confirms
+        # itself instead of conflicting with its own other spelling.
+        annotations["x-semantic-role"] = semantic_role_dict(parameter.semantic_role)
     return with_semantic_annotations(schema, annotations)
 
 

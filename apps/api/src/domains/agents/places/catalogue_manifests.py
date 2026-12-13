@@ -26,7 +26,12 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
-from src.domains.agents.registry.value_contracts import SemanticDisposition, SemanticFieldRole
+from src.domains.agents.registry.consumer_roles import (
+    CHAIN_A_PLACE,
+    PLACE_OR_OWN_POSITION,
+)
+from src.domains.agents.registry.output_declarations import place_text_output
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.registry.value_dispositions import (
     EXACT_COUNT,
     FREE_QUERY,
@@ -209,9 +214,10 @@ get_places_catalogue_manifest = ToolManifest(
             description=(
                 "City name, postal code, address, or neighborhood (e.g., 'Paris', '75001', 'Le Marais', '10 rue de la Paix'). "
                 "Leave EMPTY to use user's current location (browser GPS) or home address. "
-                "For places near a person, first get their address from contacts."
+                "For places near a person, first get their address from contacts. " + CHAIN_A_PLACE
             ),
-            semantic_type="physical_address",  # Triggers contacts resolution for person references
+            semantic_type="physical_address",
+            semantic_role=PLACE_OR_OWN_POSITION,
         ),
         # ID mode parameters
         ParameterSchema(
@@ -350,14 +356,12 @@ get_places_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="places[].name", type="string", description="Name", semantic_type="Text"
         ),
+        place_text_output("places"),
         OutputFieldSchema(
             path="places[].address",
             type="string",
             description="Address",
             semantic_type="physical_address",  # Cross-domain: can be used as routes.destination
-            semantic_role=SemanticFieldRole(
-                role="location", entity_types=("Place",), predicates=("address",)
-            ),
         ),
         OutputFieldSchema(
             path="places[].phone",
@@ -561,9 +565,6 @@ get_current_location_catalogue_manifest = ToolManifest(
             nullable=True,
             description="City",
             semantic_type="locality",
-            semantic_role=SemanticFieldRole(
-                role="location", entity_types=("Place",), predicates=("locality",)
-            ),
         ),
         OutputFieldSchema(
             path="locations[].country",

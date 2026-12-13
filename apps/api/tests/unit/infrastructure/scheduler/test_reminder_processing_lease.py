@@ -34,8 +34,11 @@ from prometheus_client import REGISTRY
 from src.core.config import settings
 from src.core.i18n_reminder_snooze import snooze_delay_label
 from src.core.recurrence import RecurrenceSpec
+from src.domains.notifications.preferences import ChannelChoice
 from src.domains.reminders.firings import FiringOffer
 from src.domains.reminders.models import ReminderStatus
+from src.domains.shared.notification_events import NotificationEvent
+from src.infrastructure.proactive.channel_decisions import NotificationChannels
 from src.infrastructure.scheduler import reminder_notification
 from src.infrastructure.scheduler.reminder_notification import (
     MAX_RETRIES,
@@ -141,6 +144,9 @@ class _Harness:
         self.firings.record = AsyncMock(side_effect=lambda *a, **k: self.offer)
         self.channels = AsyncMock(return_value=None)
         self.redis: _Redis | None = None
+        # The person's switches for a reminder (ADR-406): every channel on by default.
+        self.choice = ChannelChoice(push=True, toast=True, banner=True)
+        self.archive = AsyncMock(return_value=None)
         self.generated: list[dict[str, Any]] = []
 
     async def _still_claimed(self, reminder_id: Any) -> SimpleNamespace | None:
@@ -206,8 +212,12 @@ class _Harness:
                 "src.infrastructure.proactive.notification.send_notification_to_channels",
                 self.channels,
             ),
-            patch(f"{module}._archive", AsyncMock(return_value=None)),
+            patch(f"{module}._archive", self.archive),
+            patch(f"{module}.decide_channels_now", AsyncMock(side_effect=self._channels)),
         ]
+
+    async def _channels(self, user_id: Any, event: NotificationEvent) -> NotificationChannels:
+        return NotificationChannels(event, self.choice)
 
 
 class _Redis:
@@ -637,3 +647,87 @@ class TestTheArchivedBubbleNamesItsOccurrence:
         assert metadata["firing_id"] == str(offer.firing_id)
         assert metadata["snoozable_until"] == offer.snoozable_until.isoformat()
         assert metadata["reminder_id"] == str(reminder.id)
+
+
+class TestThePersonsChannels:
+    """A reminder takes the channels its owner switched on (ADR-406)."""
+
+    async def test_a_push_switched_off_leaves_nothing_outside_the_app(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "channels_enabled", True)
+        reminder = _reminder()
+        harness = _Harness([reminder], _user(id=reminder.user_id))
+        harness.choice = ChannelChoice(push=False, toast=True, banner=True)
+        harness.redis = _Redis()
+
+        stats = await _run(harness)
+
+        assert stats["notified"] == 1
+        harness.fcm.send_reminder_notification.assert_not_awaited()
+        harness.channels.assert_not_awaited()  # no Telegram either
+        assert len(harness.redis.published) == 1  # the open app still hears it
+
+    @pytest.mark.parametrize("toast", [True, False])
+    async def test_the_live_event_and_the_push_carry_the_same_toast_choice(
+        self, toast: bool
+    ) -> None:
+        reminder = _reminder()
+        harness = _Harness([reminder], _user(id=reminder.user_id))
+        harness.choice = ChannelChoice(push=True, toast=toast, banner=False)
+        harness.redis = _Redis()
+
+        await _run(harness)
+
+        assert harness.fcm.send_reminder_notification.await_args.kwargs["toast"] is toast
+        ((_channel, payload),) = harness.redis.published
+        assert json.loads(payload)["toast"] is toast
+
+    @pytest.mark.parametrize("banner", [True, False])
+    async def test_the_banner_switch_reaches_the_archive(self, banner: bool) -> None:
+        reminder = _reminder()
+        harness = _Harness([reminder], _user(id=reminder.user_id))
+        harness.choice = ChannelChoice(push=True, toast=True, banner=banner)
+
+        await _run(harness)
+
+        assert harness.archive.await_args.kwargs["banner"] is banner
+
+
+class TestTheBannerNoticeJoinsTheArchive:
+    @pytest.mark.parametrize("banner", [True, False])
+    async def test_the_notice_points_at_the_archived_bubble(self, banner: bool) -> None:
+        reminder = _reminder()
+        archived = SimpleNamespace(id=uuid4())
+        conversations = MagicMock()
+        conversations.get_or_create_conversation = AsyncMock(
+            return_value=SimpleNamespace(id=uuid4())
+        )
+        conversations.archive_message = AsyncMock(return_value=archived)
+        queued = AsyncMock(return_value=True)
+        harness = _Harness([], None)
+        result = SimpleNamespace(run_id="reminder-run", tokens_in=0, tokens_out=0)
+
+        with (
+            patch("src.infrastructure.database.session.get_db_context", harness._db_context()),
+            patch(
+                "src.domains.conversations.service.ConversationService",
+                return_value=conversations,
+            ),
+            patch.object(
+                reminder_notification, "_account_reminder_spend", AsyncMock(return_value=0.0)
+            ),
+            patch.object(reminder_notification, "queue_notice", queued),
+        ):
+            await reminder_notification._archive(
+                reminder, message="🔔 x", result=result, language="fr", banner=banner
+            )
+
+        if banner:
+            assert queued.await_args.kwargs == {
+                "user_id": reminder.user_id,
+                "event": NotificationEvent.REMINDER,
+                "message_id": archived.id,
+            }
+        else:
+            queued.assert_not_awaited()

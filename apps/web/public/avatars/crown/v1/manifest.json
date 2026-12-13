@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "total_bytes": 15334,
+  "source": "Original vector frost crown (scripts/assets/frost_crown_art.py), half its circumference; native geometry wraps it around each head and mirrors the other half",
+  "artwork": {
+    "crown": {
+      "file": "frost-crown.png",
+      "sha256": "6e223ccc7a9219320d4eda305059d116cc032f57d00508603a410e36ca02e4b6",
+      "prompt_sha256": "f8b88bba53ca2b103c268294a6b157c26f5b9f3a7b1b6fabf10767cc4a6abff9"
+    }
+  },
+  "assets": {
+    "crown": {
+      "width": 512,
+      "height": 128,
+      "bytes": 15334,
+      "sha256": "b6ddd6f487ae78f274ca602c8151cdbca2d2bc4545e63309ab380454c3d4471c",
+      "alpha": true
+    }
+  },
+  "delivery": {
+    "codec": "WebP",
+    "quality": 94,
+    "animation": false
+  }
+}

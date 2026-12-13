@@ -39,6 +39,7 @@ class IssueCode(str, Enum):
     ROW_CHANGED_SINCE_EXPORT = "row_changed_since_export"
     REASONING_LEVEL_UNKNOWN = "reasoning_level_unknown"
     CREATION_FIELD_MISSING = "creation_field_missing"
+    DEFERRED_TOOLS_UNSUPPORTED = "deferred_tools_unsupported"
 
 
 #: Issues that make the whole file unusable rather than one cell wrong.

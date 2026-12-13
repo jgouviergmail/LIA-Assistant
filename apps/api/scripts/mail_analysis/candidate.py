@@ -25,6 +25,7 @@ from src.domains.mail_analysis.appointment import collisions as production_colli
 from src.domains.mail_analysis.brief import MailBrief, render_brief_prompt
 from src.domains.mail_analysis.brief import settle_brief as production_settle_brief
 from src.domains.mail_analysis.context import MailContext
+from src.domains.mail_analysis.labels import NO_LABELS, OwnLabels
 from src.domains.mail_analysis.mail_block import (
     AttachmentFacts,
     DocumentText,
@@ -122,6 +123,7 @@ class Kept:
         start_refused: A start, or an earlier start, that cannot be was refused.
         language_fallback: The brief was not in the reader's language: production shows the
             sort's summary instead (the brief is measured apart from the sort: none is kept).
+        label: The reader's own label the sort proposes, under their spelling; empty for none.
     """
 
     nature: str = ""
@@ -143,6 +145,7 @@ class Kept:
     pay_settled: bool = False
     start_refused: bool = False
     language_fallback: bool = False
+    label: str = ""
 
 
 def displayed_category(nature: str, priority: str) -> str:
@@ -181,6 +184,7 @@ def _sort_context(
     now: str,
     own_address: str,
     conversation: Sequence[str],
+    labels: OwnLabels = NO_LABELS,
 ) -> SortContext:
     seen = addressing(str(mail.get("to") or ""), str(mail.get("cc") or ""), own_address)
     return SortContext(
@@ -190,6 +194,7 @@ def _sort_context(
         now=now,
         addressing=seen,
         conversation=Section("used", tuple(conversation)) if conversation else Section("empty"),
+        labels=labels,
     )
 
 
@@ -284,8 +289,10 @@ def render_sort(
     now: str,
     own_address: str = "",
     conversation: Sequence[str] = (),
+    labels: OwnLabels = NO_LABELS,
 ) -> str:
-    """Production's sort prompt for a corpus mail, shown the conversation it answers."""
+    """Production's sort prompt for a corpus mail, shown the conversation it answers and the
+    reader's own labels."""
     context = _sort_context(
         mail,
         reader_name=reader_name,
@@ -294,16 +301,22 @@ def render_sort(
         now=now,
         own_address=own_address,
         conversation=conversation,
+        labels=labels,
     )
     return render_sort_prompt(to_mail(mail), context)
 
 
 def settle_sorted(
-    answer: MailSort, mail: Mapping[str, Any], *, today: date, own_address: str = ""
+    answer: MailSort,
+    mail: Mapping[str, Any],
+    *,
+    today: date,
+    own_address: str = "",
+    labels: OwnLabels = NO_LABELS,
 ) -> Kept:
     """What production keeps of a sort, as the table shows it the day the mail arrives."""
     seen = addressing(str(mail.get("to") or ""), str(mail.get("cc") or ""), own_address)
-    kept = settle_sort(answer, to_mail(mail), today=today, addressing=seen)
+    kept = settle_sort(answer, to_mail(mail), today=today, addressing=seen, labels=labels)
     silent = kept.nature in PRODUCTION_SILENT
     priority = pressing(
         kept.nature,
@@ -343,6 +356,7 @@ def settle_sorted(
         copy_settled=kept.copy_settled,
         pay_settled=kept.pay_settled,
         start_refused=kept.start_refused,
+        label=kept.label.name if kept.label else "",
     )
 
 

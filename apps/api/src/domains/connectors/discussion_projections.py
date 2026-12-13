@@ -1,12 +1,16 @@
 """Typed, readable provider projections: dates and record states retain their native meaning."""
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from datetime import date as CivilDate
 from typing import Annotated
 from urllib.parse import quote, unquote
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from src.core.mail_authorship import MailAuthorship
+from src.core.time_parsing import parse_provider_datetime, parse_rfc3339
+from src.domains.connectors.clients.calendar_answers import own_answer
 from src.domains.shared.discussion_lines import evidence_lines
 from src.domains.shared.discussion_sources import (
     DiscussionEvidence,
@@ -37,6 +41,28 @@ class EventMoment(ProviderValue):
             raise ValueError("calendar civil date must remain a date")
         return value
 
+    @model_validator(mode="before")
+    @classmethod
+    def placed_on_its_zone(cls, value: object) -> object:
+        """Place a wall time written beside its zone on that zone's clock (ADR-380).
+
+        Graph writes ``dateTime`` without an offset and names its zone apart (UTC unless a
+        client asks for another); Google and CalDAV write the offset. Refused as it came,
+        every Outlook event closed its whole calendar page as malformed. The reading is the
+        providers' one door (``parse_provider_datetime``), which also refuses an hour the
+        zone skips or repeats. A time already carrying its offset is left as written (its
+        evidence keeps its version), and a time naming no zone is never placed by guess.
+        """
+        if not isinstance(value, Mapping):
+            return value
+        written, zone = value.get("dateTime"), value.get("timeZone")
+        if not (isinstance(written, str) and isinstance(zone, str) and zone):
+            return value
+        if parse_rfc3339(written) is not None:
+            return value
+        instant = parse_provider_datetime(value)
+        return value if instant is None else {**value, "dateTime": instant}
+
 
 class EventPerson(ProviderValue):
     """An attendee: address, name, response, and whether it is the account itself."""
@@ -60,7 +86,12 @@ class CalendarRecord(ProviderValue):
     recurrence: tuple[str, ...] = ()
     recurrence_pattern: GraphRecurrence | None = None
     status: str = "confirmed"
+    #: Who organises it, ``self`` when it is the person (ADR-412).
+    organizer: EventPerson | None = None
     attendees: tuple[EventPerson, ...] = ()
+    #: The person's own answer where the calendar states it instead of marking their
+    #: attendee ``self`` (Graph); absent from the excerpt when no calendar states it.
+    myResponse: str | None = Field(default=None, exclude_if=lambda value: value is None)
     created: AwareDatetime | None = None
 
 
@@ -107,6 +138,21 @@ def provider_identifier(reference: str, source: SourceKey, account: str) -> str:
     return unquote(identifier.split("#", 1)[0])
 
 
+def _calendar_nuance(record: CalendarRecord) -> str | None:
+    """Which side of the event the person is on (ADR-412), when a calendar says it.
+
+    Whether they are invited is read through the one door every provider's answer goes
+    through (``own_answer``): Google and iCloud mark the person's attendee ``self``,
+    Graph states their answer (``myResponse``) and marks no attendee.
+    """
+    lines = evidence_lines()
+    if record.organizer is not None and record.organizer.self:
+        return lines["calendar_organiser_nuance"]
+    if own_answer(record.model_dump()) is not None:
+        return lines["calendar_attendee_nuance"]
+    return None
+
+
 def calendar_evidence(
     raw: object, *, account: str, now: datetime, chars: int
 ) -> DiscussionEvidence:
@@ -147,6 +193,7 @@ def calendar_evidence(
         assertion="planned",
         occurrence_state="cancelled" if record.status == "cancelled" else "scheduled",
         category="calendar_schedule",
+        usage_nuance=_calendar_nuance(record),
         excerpt=text[:chars],
         excerpt_truncated=len(text) > chars,
     )
@@ -158,6 +205,9 @@ class EmailRecord(ProviderValue):
     id: Annotated[str, Field(min_length=1, max_length=256)]
     subject: str = ""
     from_: str = Field(default="", alias="from")
+    #: Whether the person wrote it themself (ADR-412): ahead of the body an excerpt may cut,
+    #: and stated for the person's own mail alone, so a received fact keeps its version.
+    mail_authorship: str = ""
     to: str = ""
     date: str = ""
     internalDate: str | None = None
@@ -168,13 +218,28 @@ class EmailRecord(ProviderValue):
     snippet: str = ""
 
 
+def _email_nuance(record: EmailRecord) -> str | None:
+    """How the fact reads: the person wrote and sent it, the mailbox marks it answered."""
+    lines = evidence_lines()
+    said = [
+        lines[key]
+        for key, holds in (
+            ("email_sent_nuance", record.mail_authorship == MailAuthorship.SENT_BY_OWNER),
+            ("email_answered_nuance", bool(record.reply_state)),
+        )
+        if holds
+    ]
+    return " ".join(said) or None
+
+
 def email_evidence(raw: object, *, account: str, now: datetime, chars: int) -> DiscussionEvidence:
     """Project an e-mail into reported evidence, dated by its internal timestamp.
 
     What its mailbox marks of it is part of the fact — a mail answered since it was read
     is another version — and a mail nothing is marked of keeps the text, so the
     version, it had before the mark was read. A marked mail says how its mark reads
-    (its usage nuance).
+    (its usage nuance). Whether the person wrote it is part of the fact too (ADR-412),
+    stated for their own mail alone: a received mail keeps the version it had.
 
     Args:
         raw: The provider record.
@@ -186,9 +251,8 @@ def email_evidence(raw: object, *, account: str, now: datetime, chars: int) -> D
         The evidence.
     """
     record = EmailRecord.model_validate(raw)
-    text = record.model_dump_json(
-        by_alias=True, exclude=None if record.reply_state else {"reply_state"}
-    )
+    silent = {name for name in ("reply_state", "mail_authorship") if not getattr(record, name)}
+    text = record.model_dump_json(by_alias=True, exclude=silent or None)
     recorded = (
         datetime.fromtimestamp(int(record.internalDate) / 1000, UTC)
         if record.internalDate and record.internalDate.isdigit()
@@ -204,7 +268,7 @@ def email_evidence(raw: object, *, account: str, now: datetime, chars: int) -> D
         recorded_at=recorded,
         assertion="reported",
         category="email_message",
-        usage_nuance=evidence_lines()["email_answered_nuance"] if record.reply_state else None,
+        usage_nuance=_email_nuance(record),
         excerpt=text[:chars],
         excerpt_truncated=len(text) > chars,
     )

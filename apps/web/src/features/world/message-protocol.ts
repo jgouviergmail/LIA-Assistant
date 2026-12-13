@@ -13,6 +13,8 @@ import {
 } from './public-message-protocol';
 export type { MailboxScope, ServerClock } from './message-input';
 import { languages } from '@/i18n/settings';
+import { WORLD_MAILBOX_READ } from '@/lib/answer-origins';
+import { tryReadAnswer } from '@/lib/server-answer';
 
 const language = z.enum(languages).or(z.literal('zh-CN'));
 const uuid = z.uuid();
@@ -87,8 +89,9 @@ export function readMailbox(value: unknown): WorldMailbox {
     const publicFields = readPublicFields(data);
     for (const key of ['public_messages', 'public_available', 'public_truncated']) delete data[key];
     if (new TextEncoder().encode(JSON.stringify(data)).length > 132 * 1024) throw new Error();
-    const result = mailbox.safeParse(data);
-    if (result.success) return { ...result.data, ...publicFields };
+    // The door says a refusal by its code alone: no private text leaves with it.
+    const read = tryReadAnswer(mailbox, data, WORLD_MAILBOX_READ);
+    if (read) return { ...read, ...publicFields };
   } catch {
     /* Neither a malformed payload nor a validation error may echo private text. */
   }

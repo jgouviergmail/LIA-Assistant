@@ -2,6 +2,9 @@
 
 import pytest
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from tests.unit.domains.agents.application.cards.reading import said
+
 pytestmark = pytest.mark.unit
 
 
@@ -66,5 +69,8 @@ def test_pdf_consent_has_full_scope_without_body_or_private_witness(language: st
     )
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "source_digest" not in html + prompt and "e" * 64 not in html + prompt
-    assert "entire_report" in html and "current" in html
+    words, shown = APPLICATION_CARD_WORDS[language], said(rows)
+    assert words["card.note.pdf_whole"] in shown
+    assert words["card.note.download_starts"] in shown
+    assert "entire_report" not in html
     assert not canonical_meeting_pdf(draft.model_copy(update={"after": {}}))

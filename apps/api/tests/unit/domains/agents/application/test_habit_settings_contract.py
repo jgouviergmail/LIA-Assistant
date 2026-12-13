@@ -1,4 +1,4 @@
-"""Habit preference confirmation is strict, complete and fully localized."""
+"""A habit preference is strict and complete; it never asks, so it draws no card (ADR-410)."""
 
 import json
 from uuid import uuid4
@@ -6,9 +6,9 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
-from src.domains.agents.application.draft_rendering import render_application_preview
+from src.domains.agents.application.cards.registry import OPERATION_VIEWS
+from src.domains.agents.application.confirmation_policy import never_requires_confirmation
 from src.domains.agents.application.habit_settings_schemas import (
     HabitSettingField,
     HabitSettingsPatch,
@@ -38,8 +38,11 @@ def test_learning_preference_refuses_ambiguous_or_structural_input(
         HabitSettingsPatch.model_validate(payload)
 
 
-@pytest.mark.parametrize("language", ["en", "fr", "de", "es", "it", "zh-CN"])
-def test_learning_preference_preview_and_editor_cover_the_source_scope(language: str) -> None:
+def test_learning_preference_applies_without_a_card_and_its_editor_covers_the_scope() -> None:
+    """Every habit setting is reversible: no request asks, so none draws a card (ADR-410)."""
+    operation = HABIT_SETTINGS_OPERATION.operation_id
+    assert never_requires_confirmation(operation, HabitSettingsPatch.model_fields)
+    assert operation not in OPERATION_VIEWS
     patch = HabitSettingsPatch(habits_enabled=False)
     draft = build_action_content(
         uuid4(),
@@ -47,14 +50,6 @@ def test_learning_preference_preview_and_editor_cover_the_source_scope(language:
         patch,
         {"habits_enabled": True},
         {"habits_enabled": False},
-    )
-    labels = get_draft_preview_labels(language)
-    preview = str(
-        render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
-    )
-    assert (
-        labels["application_field_habits_enabled"] in preview
-        and labels["application_habit_settings_note"] in preview
     )
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Keep learning enabled")
     assert json.loads(prompt[1]["content"])["intent"] == {"habits_enabled": False}

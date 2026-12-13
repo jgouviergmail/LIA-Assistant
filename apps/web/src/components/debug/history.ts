@@ -1,5 +1,6 @@
 /** Bounded, content-free durable facts. The server, not the browser, owns counts and prices. */
 import { z } from '@/lib/zod';
+import { readAnswer, type AnswerOrigin } from '@/lib/server-answer';
 import { STORED_MAX_BYTES } from './state';
 
 const Scalar = z.union([z.string().max(4096), z.number().finite(), z.boolean(), z.null()]);
@@ -26,11 +27,15 @@ export const RunHistorySchema = z.strictObject({
 });
 export type RunHistory = z.infer<typeof RunHistorySchema>;
 
-/** Abort owns a pending body read too, including a transport that ignores fetch cancellation. */
+/**
+ * Abort owns a pending body read too, including a transport that ignores fetch cancellation.
+ * The body is read through the door: a history the panel cannot read is said, not dropped.
+ */
 export async function readHistory(
   response: Response,
   runId: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  origin: AnswerOrigin
 ): Promise<RunHistory> {
   if (signal.aborted) {
     await response.body?.cancel();
@@ -56,7 +61,7 @@ export async function readHistory(
       text += decoder.decode(value, { stream: true });
     }
     signal.throwIfAborted();
-    const result = RunHistorySchema.parse(JSON.parse(text + decoder.decode()));
+    const result = readAnswer(RunHistorySchema, JSON.parse(text + decoder.decode()), origin);
     if (result.run_id !== runId) throw new Error('History scope mismatch');
     return result;
   } finally {

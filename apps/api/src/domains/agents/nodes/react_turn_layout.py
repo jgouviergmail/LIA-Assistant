@@ -35,6 +35,7 @@ from src.core.config import settings
 from src.core.constants import DYNAMIC_CONTEXT_MARKER
 from src.core.exchange_rhythm import ExchangeRhythm
 from src.core.prompt_layout import split_at_marker
+from src.core.tool_capacity import REACT_SLOT, slot_tool_capacity
 from src.domains.agents.services.streaming.latency_sli import a_person_is_waiting
 from src.infrastructure.llm.providers.adapter import ProviderType
 
@@ -102,6 +103,22 @@ def frequent_exchanges(state: Mapping[str, Any]) -> bool:
         True for a frequent-exchanges turn.
     """
     return state.get("exchange_rhythm") == ExchangeRhythm.FREQUENT
+
+
+def deferred_tool_loading() -> bool:
+    """Whether a ReAct turn declares every tool deferred (ADR-404).
+
+    With a model whose vendor defers tool loading (and a mechanism LIA has for its
+    provider), every tool is DECLARED and the model loads the ones it searches, on
+    every turn: the rhythm decides how a turn reuses the cache, never whether the
+    whole catalogue is within reach (amendment 2026-12-12 — an occasional turn bound
+    about a hundred tools by relevance, the rest out of reach for the whole turn).
+    The ONE reading, for the setup that selects and every call that binds.
+
+    Returns:
+        True when the turn's tools are deferred.
+    """
+    return slot_tool_capacity(REACT_SLOT).defers
 
 
 def extended_cache_horizon(state: Mapping[str, Any]) -> bool:
@@ -236,6 +253,7 @@ __all__ = [
     "ContextPlacement",
     "assert_context_placement_completeness",
     "compose_turn_messages",
+    "deferred_tool_loading",
     "extended_cache_horizon",
     "frequent_exchanges",
     "react_slot_provider",

@@ -100,3 +100,89 @@ The two distinct read moments, now disambiguated:
 - [ADR-079: Stratified Journal Consciousness](ADR-079-Stratified-Journal-Consciousness.md) — levels, epistemic status, deferred self-evaluation, portrait diffusion (**amended here**)
 - [ADR-070: ReAct Execution Mode](ADR-070-ReAct-Execution-Mode.md) — the ReAct loop this ADR makes journal-coherent
 - `docs/technical/JOURNALS.md` — operational reference (updated)
+
+## Amendment 2026-12-10 — an observation is written whenever the turn shows one
+
+Owner decisions of 2026-12-10: the journal is LIA's behavioural and analytical memory of
+the person, whose levels must actually climb from observation to conviction; LIA may
+write more observations, since an L0 is never injected into a turn.
+
+The restraint of Pillar 1 made the L0 « a capped release valve, default zero ». Counted
+in production on 2026-12-10 (counts only): 0 observations, 58 directives, 2 patterns,
+nothing new since October — the consolidation had no observation to promote.
+
+### Decision
+
+1. **The default `[]` governs DIRECTIVES.** An L1 keeps both bars of Pillar 1. An L0 is
+   written whenever the last turn shows something observable about the person: a
+   reaction to what LIA delivered, a way of working or a habit, a need that comes back,
+   a context that explains the request (dated: it passes), a preference stated in
+   passing that is not yet a rule. A turn that only asks for a fact, a computation or
+   an act, or only exchanges courtesies, shows nothing.
+2. **What bounded the L0 still does**: at most one per turn (`l0_turn_limit`, stated in
+   the prompt), never injected (Pillar 2 unchanged), removed by the consolidation when
+   it does not recur.
+3. **An observation has its own form**: `Observed: [what the person said or did]
+   ([its context])`, no directive form. The output example shows one creation per
+   level: a single example carrying both forms had its labels copied into the content.
+4. The prompt's French examples are now English (prompts are generic, their examples
+   English).
+
+### Measured (proof account, real `journal_extraction` slot, before and after)
+
+`apps/api/scripts/journals/measure_observations.py` runs the real extraction over 12
+INVENTED turns (`observations_corpus.json`: 4 with nothing to note, 6 observable, 2
+explicit rules), on an empty journal (the proof account's own entries are parked for
+the run and given back):
+
+| | nothing → nothing | observable → noted | rule → rule | L0 written |
+|---|---|---|---|---|
+| before | 4 of 4 | 2 of 6 (both as rules) | 2 of 2 | 0 |
+| after | 4 of 4 | 6 of 6 (5 with an observation) | 2 of 2 | 6 |
+
+Spent: 0.012 € for the three passes (one discarded for the label leak above). What it
+does not show: whether the consolidation promotes these observations — that is the
+recurrence of [ADR-079](ADR-079-Stratified-Journal-Consciousness.md) (amendment
+2026-12-10), measured with it.
+
+### Second part — the patterns are read in every turn (same day)
+
+Pillar 2 injected L1 and L2 by similarity to the message alone: a pattern — what the
+journal concluded across many rules — reached a turn only when the message resembled it.
+The owner's guideline: the patterns of the journal are always present in a turn, beside
+the directives chosen by relevance.
+
+5. **Every turn reads the patterns first** (`context_builder._pattern_entries`,
+   `JournalEntryRepository.get_operational_patterns`): the active L2 the journal trusts
+   (no low confidence, no contradiction: the bar of an injected directive), the most
+   trusted then the newest, at most `JOURNAL_CONTEXT_PATTERNS_MAX`. They come BESIDE the
+   relevant directives — the account's count of results stays theirs — and first in the
+   block, so a budget too small for everything keeps them. A pattern also found by
+   similarity is read once. A reader that excludes L2 reads none. The block's header
+   moved to a versioned lines file (`journal_context_lines.txt`), which says what the
+   `[pattern]` label means. The block has four readers, and all four now read the
+   patterns: the response, the planner, the ReAct loop (its count cap, never its
+   characters) and the heartbeat's journal source.
+6. What follows from « read in every turn », said where it is read: a pattern's `uses`
+   counts turns, not relevance (the consolidation prompt says so beside the field), so a
+   trusted pattern is never « stale »; and the deferred self-evaluation, which lists what
+   the previous turn read, now lists the patterns at every turn. Its instruction leaves
+   a directive that was not relevant alone, and one contradiction takes a pattern out of
+   the turns (`effective_confidence`). Measured on 2026-12-11 with the real extraction
+   (`apps/api/scripts/journals/measure_self_eval.py`, proof account, INVENTED
+   `self_eval_corpus.json`: two trusted patterns and one rule read by the previous turn,
+   six reactions of the person): the patterns unrelated to the exchange were left alone
+   11 times out of 11, and the one pattern the person refused was contradicted (1 of 1);
+   the rule got its evidence and its contradiction where expected, left alone 3 times out
+   of 4 — a « thanks » before a new subject was counted as evidence for the short e-mail
+   just written. Six calls, 0.0035 €.
+7. Left for later, in writing: the patterns the proactive discussions keep in their own
+   context (ADR-358) are not read by the chat; they live under that feature's consents,
+   and reading them in a turn is a decision of its own.
+
+Proofs: `apps/api/tests/integration/domains/journals/test_journal_patterns_in_turn.py`
+(on PostgreSQL, no provider: a pattern unrelated to the message is read first, beside the
+full count of relevant rules; a doubted or contradicted pattern is not read; a reader
+excluding L2 reads none; a relevant pattern is read once; the most trusted is first; the
+budget keeps the patterns), and ten mutations of the block and of the repository's
+reading, each red as aimed.

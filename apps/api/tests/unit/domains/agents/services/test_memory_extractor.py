@@ -393,7 +393,7 @@ class TestExtractedMemorySchema:
 
 @pytest.mark.unit
 class TestFormatExistingMemoriesWithIds:
-    """Tests for _format_existing_memories_with_ids — PINNED tag behavior."""
+    """Tests for _format_existing_memories_with_ids — no pin tag (ADR-405)."""
 
     def _make_memory(self, **overrides):
         defaults = {
@@ -406,32 +406,23 @@ class TestFormatExistingMemoriesWithIds:
         defaults.update(overrides)
         return SimpleNamespace(**defaults)
 
-    def test_unpinned_memory_no_pinned_tag(self):
-        memory = self._make_memory(pinned=False)
+    def test_a_memory_line_carries_its_id_and_content(self):
+        memory = self._make_memory()
         result = _format_existing_memories_with_ids([(memory, 0.85)])
 
-        assert "[PINNED]" not in result
         assert "uuid-xyz" in result
         assert "I work as an accountant" in result
 
-    def test_pinned_memory_includes_pinned_tag(self):
-        memory = self._make_memory(pinned=True)
-        result = _format_existing_memories_with_ids([(memory, 0.85)])
-
-        assert "[PINNED]" in result
-        assert "uuid-xyz" in result
-
-    def test_mixed_pinned_and_unpinned_memories(self):
+    def test_no_pin_tag_reaches_the_extraction_prompt(self):
+        """The pin locks nothing the extractor may do, so the model is told nothing of it."""
         pinned = self._make_memory(id="pinned-uuid", pinned=True, content="pinned fact")
         unpinned = self._make_memory(id="normal-uuid", pinned=False, content="normal fact")
         result = _format_existing_memories_with_ids([(pinned, 0.9), (unpinned, 0.8)])
 
         lines = result.splitlines()
         assert len(lines) == 2
-        pinned_line = next(line for line in lines if "pinned-uuid" in line)
-        normal_line = next(line for line in lines if "normal-uuid" in line)
-        assert "[PINNED]" in pinned_line
-        assert "[PINNED]" not in normal_line
+        assert "[PINNED]" not in result
+        assert any("pinned-uuid" in line and "pinned fact" in line for line in lines)
 
     def test_empty_list_returns_none_string(self):
         assert _format_existing_memories_with_ids([]) == "None"
@@ -488,6 +479,19 @@ class TestMemoryExtractionPromptDoctrine:
         assert "transient logistics" in prompt
         # Named exemplars of the excluded, dated-but-transient class.
         assert "appointment" in prompt and "reservation" in prompt
+
+    def test_the_prompt_states_no_pin_lock(self):
+        """ADR-405 with ADR-284: the pin locks nothing, so the prompt says nothing of a lock."""
+        prompt = self._prompt()
+        assert "[PINNED]" not in prompt
+        assert "user-locked" not in prompt
+
+    def test_a_directive_is_retired_only_on_an_explicit_revocation(self):
+        """A revoked rule is retired, a one-off exception changes nothing (ADR-405)."""
+        prompt = self._prompt()
+        assert "NEVER emit `delete` on a `procedural` memory" not in prompt
+        assert "explicitly revokes" in prompt
+        assert "one-off exception" in prompt
 
     def test_event_category_requires_durable_significance(self):
         """`event` is a significant life occurrence, not a routine appointment."""

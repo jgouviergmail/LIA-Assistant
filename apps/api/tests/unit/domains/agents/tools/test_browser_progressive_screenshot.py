@@ -1,5 +1,5 @@
 """
-Unit tests for _emit_progressive_screenshot() from browser_tools.py.
+Unit tests for emit_progressive_screenshot() from browser_tool_support.py.
 
 Validates the progressive screenshot emission logic including debouncing,
 feature-flag gating, side-channel queue delivery, and browser_screenshot_store
@@ -18,8 +18,8 @@ import pytest
 from langchain.tools import ToolRuntime
 
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
-from src.domains.agents.tools.browser_tools import (
-    _emit_progressive_screenshot,
+from src.domains.agents.tools.browser_tool_support import (
+    emit_progressive_screenshot,
 )
 from tests.helpers.runtime_context import DEFAULT_TEST_USER_ID, make_tool_runtime
 
@@ -89,13 +89,13 @@ def _make_session(
 async def test_a_fresh_runtime_is_not_debounced_by_the_previous_discussion() -> None:
     first_queue, second_queue = MagicMock(), MagicMock()
     with (
-        patch("src.domains.agents.tools.browser_tools.settings") as config,
-        patch("src.domains.agents.tools.browser_tools.time.monotonic", return_value=100),
+        patch("src.domains.agents.tools.browser_tool_support.settings") as config,
+        patch("src.domains.agents.tools.browser_tool_support.time.monotonic", return_value=100),
     ):
         config.browser_progressive_screenshots = True
         config.browser_screenshot_debounce_seconds = 0.5
-        await _emit_progressive_screenshot(_make_runtime(queue=first_queue), _make_session())
-        await _emit_progressive_screenshot(
+        await emit_progressive_screenshot(_make_runtime(queue=first_queue), _make_session())
+        await emit_progressive_screenshot(
             _make_runtime(queue=second_queue, runtime_id=UUID(int=321)), _make_session()
         )
     first_queue.put_nowait.assert_called_once()
@@ -103,10 +103,10 @@ async def test_a_fresh_runtime_is_not_debounced_by_the_previous_discussion() -> 
 
 
 class TestEmitProgressiveScreenshot:
-    """Tests for _emit_progressive_screenshot()."""
+    """Tests for emit_progressive_screenshot()."""
 
     @pytest.mark.asyncio
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_puts_screenshot_in_queue_when_enabled(self, mock_settings: MagicMock) -> None:
         """Puts a ChatStreamChunk in the queue when feature is enabled."""
         mock_settings.browser_progressive_screenshots = True
@@ -115,7 +115,7 @@ class TestEmitProgressiveScreenshot:
         runtime = _make_runtime(queue=queue)
         session = _make_session()
 
-        await _emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
+        await emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
 
         queue.put_nowait.assert_called_once()
         chunk = queue.put_nowait.call_args[0][0]
@@ -125,7 +125,7 @@ class TestEmitProgressiveScreenshot:
         assert "image_base64" in chunk.content
 
     @pytest.mark.asyncio
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_noop_when_feature_disabled(self, mock_settings: MagicMock) -> None:
         """No-op when browser_progressive_screenshots setting is False."""
         mock_settings.browser_progressive_screenshots = False
@@ -133,13 +133,13 @@ class TestEmitProgressiveScreenshot:
         runtime = _make_runtime(queue=queue)
         session = _make_session()
 
-        await _emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
+        await emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
 
         queue.put_nowait.assert_not_called()
         session.screenshot_with_thumbnail.assert_not_called()
 
     @pytest.mark.asyncio
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_noop_when_queue_missing(self, mock_settings: MagicMock) -> None:
         """No-op when __side_channel_queue is not in configurable."""
         mock_settings.browser_progressive_screenshots = True
@@ -147,13 +147,13 @@ class TestEmitProgressiveScreenshot:
         runtime = _make_runtime(queue=None)  # No queue
         session = _make_session()
 
-        await _emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
+        await emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
 
         session.screenshot_with_thumbnail.assert_not_called()
 
     @pytest.mark.asyncio
-    @patch("src.domains.agents.tools.browser_tools.time")
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.time")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_debounce_skips_rapid_calls(
         self, mock_settings: MagicMock, mock_time: MagicMock
     ) -> None:
@@ -166,18 +166,18 @@ class TestEmitProgressiveScreenshot:
 
         # First call at t=100.0
         mock_time.monotonic.return_value = 100.0
-        await _emit_progressive_screenshot(runtime, session, "https://a.com", "A")
+        await emit_progressive_screenshot(runtime, session, "https://a.com", "A")
         assert queue.put_nowait.call_count == 1
 
         # Second call at t=100.2 (within debounce window of 0.5s)
         mock_time.monotonic.return_value = 100.2
-        await _emit_progressive_screenshot(runtime, session, "https://b.com", "B")
+        await emit_progressive_screenshot(runtime, session, "https://b.com", "B")
         # Should still be 1 — second call was debounced
         assert queue.put_nowait.call_count == 1
 
     @pytest.mark.asyncio
-    @patch("src.domains.agents.tools.browser_tools.time")
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.time")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_debounce_allows_after_interval(
         self, mock_settings: MagicMock, mock_time: MagicMock
     ) -> None:
@@ -190,16 +190,16 @@ class TestEmitProgressiveScreenshot:
 
         # First call at t=100.0
         mock_time.monotonic.return_value = 100.0
-        await _emit_progressive_screenshot(runtime, session, "https://a.com", "A")
+        await emit_progressive_screenshot(runtime, session, "https://a.com", "A")
         assert queue.put_nowait.call_count == 1
 
         # Second call at t=100.6 (after 0.5s debounce interval)
         mock_time.monotonic.return_value = 100.6
-        await _emit_progressive_screenshot(runtime, session, "https://b.com", "B")
+        await emit_progressive_screenshot(runtime, session, "https://b.com", "B")
         assert queue.put_nowait.call_count == 2
 
     @pytest.mark.asyncio
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_noop_when_screenshot_returns_none(self, mock_settings: MagicMock) -> None:
         """No-op when screenshot_with_thumbnail() returns (None, None)."""
         mock_settings.browser_progressive_screenshots = True
@@ -208,12 +208,12 @@ class TestEmitProgressiveScreenshot:
         runtime = _make_runtime(queue=queue)
         session = _make_session(full_res=None, thumbnail=None)
 
-        await _emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
+        await emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
 
         queue.put_nowait.assert_not_called()
 
     @pytest.mark.asyncio
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_never_raises_on_any_error(self, mock_settings: MagicMock) -> None:
         """Never raises — silently handles any exception."""
         mock_settings.browser_progressive_screenshots = True
@@ -224,14 +224,14 @@ class TestEmitProgressiveScreenshot:
         session = _make_session()
 
         # Should not raise
-        await _emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
+        await emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
 
     @pytest.mark.asyncio
     @patch(
-        "src.domains.agents.tools.browser_tools.store_last_browser_screenshot",
+        "src.domains.agents.tools.browser_tool_support.store_last_browser_screenshot",
         create=True,
     )
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_stores_full_res_in_browser_screenshot_store(
         self, mock_settings: MagicMock, mock_store: MagicMock
     ) -> None:
@@ -246,11 +246,11 @@ class TestEmitProgressiveScreenshot:
         with patch(
             "src.domains.agents.tools.browser_screenshot_store.store_last_browser_screenshot"
         ) as patched_store:
-            await _emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
+            await emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
             patched_store.assert_called_once_with(str(_RUNTIME), FAKE_FULL_RES)
 
     @pytest.mark.asyncio
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_noop_when_runtime_is_none(self, mock_settings: MagicMock) -> None:
         """No-op when runtime is None (graceful degradation)."""
         mock_settings.browser_progressive_screenshots = True
@@ -258,10 +258,10 @@ class TestEmitProgressiveScreenshot:
         session = _make_session()
 
         # Should not raise
-        await _emit_progressive_screenshot(None, session, "https://example.com", "Example")
+        await emit_progressive_screenshot(None, session, "https://example.com", "Example")
 
     @pytest.mark.asyncio
-    @patch("src.domains.agents.tools.browser_tools.settings")
+    @patch("src.domains.agents.tools.browser_tool_support.settings")
     async def test_screenshot_session_exception_handled(self, mock_settings: MagicMock) -> None:
         """Handles exceptions from session.screenshot_with_thumbnail() gracefully."""
         mock_settings.browser_progressive_screenshots = True
@@ -274,5 +274,5 @@ class TestEmitProgressiveScreenshot:
         )
 
         # Should not raise
-        await _emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
+        await emit_progressive_screenshot(runtime, session, "https://example.com", "Example")
         queue.put_nowait.assert_not_called()

@@ -13,6 +13,14 @@ from typing import Final
 
 from src.core.constants import PUBLIC_FETCH_ETAG_MAX_CHARS, PUBLIC_FETCH_LAST_MODIFIED_MAX_CHARS
 
+# The longest URL the newsroom keeps — a feed's or an article's — in UTF-8 BYTES
+# (a feed's address is indexed, and an index row holds bytes, not characters), and
+# the longest outlet name it keeps — a feed's, or a story's own when a search found
+# it (ADR-324 decision 40). Both are the article helpers' own bounds, shared with
+# whoever else reads the web: named here for the station's readers.
+from src.domains.shared.web_articles import OUTLET_MAX_CHARS as OUTLET_MAX_CHARS
+from src.domains.shared.web_articles import URL_MAX_BYTES as URL_MAX_BYTES
+
 # =============================================================================
 # Grid — the antenna's rhythm (tokenFM's published rules, read 2026-09-25, then
 # adapted to a session a person starts and stops).
@@ -151,10 +159,6 @@ ESTIMATE_OPEN_ENDED_SECONDS: Final[int] = 60 * 60
 #: A report placing the player further than this into one segment is not a
 #: position (no segment lasts an hour): refused at the door.
 PLAYHEAD_POSITION_MAX_SECONDS: Final[int] = 3600
-#: The longest URL the newsroom keeps — a feed's or an article's — in UTF-8
-#: BYTES: a feed's address is indexed, and an index row holds bytes, not
-#: characters. A longer one is not a URL anybody needs: it is not stored.
-URL_MAX_BYTES: Final[int] = 2048
 #: The longest validators a feed's server may hand back and have filed — an
 #: ``ETag`` is opaque, a ``Last-Modified`` is a 29-character HTTP date. A longer
 #: one is neither kept nor sent back: the next request is simply unconditional.
@@ -166,9 +170,6 @@ LANGUAGE_TAG_MAX_CHARS: Final[int] = 16
 #: The longest site address a listener may type to add a source: once a scheme
 #: is added (``https://``), it must still be a URL the newsroom keeps.
 SOURCE_ADDRESS_MAX_CHARS: Final[int] = URL_MAX_BYTES - len("https://")
-#: The longest outlet name the station keeps — a feed's, or a story's own when a
-#: search found it (ADR-324 decision 40).
-OUTLET_MAX_CHARS: Final[int] = 160
 #: The address of a listener's interest row: no feed any newsroom could read, and no
 #: address a listener could add (a site is ``http(s)``) — the row is found by its kind.
 INTEREST_FEED_URL: Final[str] = "lia:interests"

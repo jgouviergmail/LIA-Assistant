@@ -37,7 +37,6 @@ from src.domains.agents.nodes.response_node import (
     _instrument_business_metrics,
     _launch_knowledge_enrichment,
     _normalize_agent_results,
-    _parse_psyche_appraisal,
     _prepare_turn_registry,
     _record_plan_pattern_learning,
     _render_response_html,
@@ -351,39 +350,6 @@ async def test_await_ke_generic_error_records_message():
     res = probe.events[0].data
     assert context == ""
     assert res == {"reason": "ValueError"}
-
-
-# --- _parse_psyche_appraisal -------------------------------------------------
-
-
-def test_parse_psyche_disabled_returns_content_unchanged():
-    appraisal, content = _parse_psyche_appraisal("hello", user_psyche_enabled=False, run_id="r")
-    assert appraisal is None
-    assert content == "hello"
-
-
-def test_parse_psyche_enabled_parses_and_strips():
-    fake = SimpleNamespace(
-        valence=1,
-        arousal=1,
-        dominance=1,
-        dominant_emotion="joy",
-        dominant_intensity=1,
-        emotions=[],
-        quality="q",
-    )
-    with (
-        patch(f"{_RESP}.settings.psyche_enabled", True),
-        patch(
-            "src.domains.psyche.engine.PsycheEngine.parse_psyche_eval",
-            Mock(return_value=(fake, "stripped")),
-        ),
-    ):
-        appraisal, content = _parse_psyche_appraisal(
-            "raw<eval>", user_psyche_enabled=True, run_id="r"
-        )
-    assert appraisal is fake
-    assert content == "stripped"
 
 
 # --- _record_plan_pattern_learning -------------------------------------------

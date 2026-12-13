@@ -89,7 +89,12 @@ def noted(monkeypatch: pytest.MonkeyPatch) -> list[uuid.UUID | None]:
     async def fake_db_context() -> AsyncIterator[object]:
         yield object()
 
+    async def no_notification_stands_last(conversation_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        return False
+
     monkeypatch.setattr("src.infrastructure.database.get_db_context", fake_db_context)
+    # The reply lookup reads the discussion: no unit test here reaches a database.
+    monkeypatch.setattr(turn_preparation, "note_reply", no_notification_stands_last)
     return seen
 
 
@@ -224,6 +229,65 @@ async def test_what_never_names_a_discussion(
     await _prepare(_request(**overrides), _Conversations())
 
     assert titled == []
+
+
+# ---------------------------------------------------------------------------
+# What the person writes right under a notification answers it (ADR-375
+# amendment 2026-12-08)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def replies(monkeypatch: pytest.MonkeyPatch) -> list[tuple[uuid.UUID, uuid.UUID]]:
+    """The discussions the turn asked « what does this message follow » about."""
+    asked: list[tuple[uuid.UUID, uuid.UUID]] = []
+
+    async def note(conversation_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        asked.append((conversation_id, user_id))
+        return False
+
+    monkeypatch.setattr(turn_preparation, "note_reply", note)
+    return asked
+
+
+async def test_a_typed_request_is_looked_at_before_it_joins_the_discussion(
+    noted: list[uuid.UUID | None], replies: list[tuple[uuid.UUID, uuid.UUID]]
+) -> None:
+    """Asked BEFORE the archive: afterwards the newest row is the request itself."""
+    request = _request()
+    order: list[str] = []
+
+    class _Ordered(_Conversations):
+        async def archive_message(self, *args: Any, **kwargs: Any) -> SimpleNamespace:
+            order.append(f"archive after {len(replies)} note")
+            return await super().archive_message(*args, **kwargs)
+
+    await _prepare(request, _Ordered())
+
+    assert replies == [(request.conversation_id, request.user_id)]
+    assert order == ["archive after 1 note"]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        # Nobody typed a routine's instruction: it answers nothing.
+        {"is_automated_source": True},
+        # An approval answers the card it was shown, not what arrived since.
+        {"is_hitl_resumption": True},
+        # A retry: its first attempt already asked, and archived the request.
+        {"archive_user_message": False},
+    ],
+    ids=["automated run", "answer to a question", "retry"],
+)
+async def test_what_is_never_read_as_a_reply(
+    overrides: dict[str, Any],
+    noted: list[uuid.UUID | None],
+    replies: list[tuple[uuid.UUID, uuid.UUID]],
+) -> None:
+    await _prepare(_request(**overrides), _Conversations())
+
+    assert replies == []
 
 
 async def test_a_request_that_could_not_be_archived_names_nothing(

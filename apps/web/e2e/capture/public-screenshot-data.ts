@@ -15,7 +15,7 @@ import type {
 } from '../../src/types/briefing';
 import type { PsycheHistoryEntry, PsycheState } from '../../src/types/psyche';
 import { psycheEfficacyProfile } from '../fixtures/psyche-efficacy';
-import { surfaceMemoryLimits } from '../fixtures/settings-surfaces';
+import { memoryLifetimeRoutes, surfaceMemoryLimits } from '../fixtures/settings-surfaces';
 import { workflowScreenshotRoutes } from './workflow-screenshot-data';
 
 export const CAPTURE_TIME = '2026-10-12T07:30:00Z';
@@ -355,8 +355,9 @@ const memoryItems = [
   usage_count: 4,
   created_at: CAPTURE_TIME,
   updated_at: CAPTURE_TIME,
-  purge_risk: index === 0 ? 'protected' : 'safe',
-  retention_score: 0.8,
+  // What the API computes: a pinned memory lasts, an unpinned one fades 180 days
+  // after its last recall (here, never recalled since it was noted).
+  fades_at: category === 'procedural' || index === 0 ? null : '2027-04-10T07:30:00Z',
 }));
 
 const llmSlots = [
@@ -614,6 +615,7 @@ export function publicScreenshotRoutes(eventCards = '', dayAnswer = ''): MockRou
           id: `demo-admin-user-${index}`,
           created_at: '2026-09-01T00:00:00Z',
           personality_id: null,
+          exchange_history_enabled: true,
           psyche_enabled: true,
           psyche_display_avatar: true,
           habits_enabled: true,
@@ -751,9 +753,12 @@ export function publicScreenshotRoutes(eventCards = '', dayAnswer = ''): MockRou
         items: memoryItems,
         total: memoryItems.length,
         by_category: { preference: 2, personal: 1, relationship: 1, event: 1, procedural: 1 },
+        // The exact size of each part of the screen: the rule, the one pinned fact, the rest.
+        parts: { directives: 1, lasting: 1, passing: 4 },
         limits: surfaceMemoryLimits,
       },
     },
+    ...memoryLifetimeRoutes,
     {
       url: '**/api/v1/psyche/settings',
       json: {

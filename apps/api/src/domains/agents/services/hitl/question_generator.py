@@ -26,9 +26,11 @@ from langchain_core.runnables import RunnableConfig
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.field_names import FIELD_CONTENT, FIELD_TOOL_NAME
 from src.core.i18n import get_language_name, resolve_language
+from src.domains.agents.context.runtime_context import runtime_owner_identity
 from src.domains.agents.prompts import get_current_datetime_context, load_prompt
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.owner_identity import owner_identity_block
 
 logger = get_logger(__name__)
 
@@ -709,6 +711,8 @@ class HitlQuestionGenerator:
             user_language=get_language_name(user_language),
             action_summary=action_summary,
         )
+        if told := owner_identity_block(runtime_owner_identity()):
+            hitl_plan_approval_system_prompt = f"{hitl_plan_approval_system_prompt}\n\n{told}"
 
         # Build human-readable step descriptions
         steps_description = []
@@ -777,6 +781,9 @@ Generate the approval question:"""
             personnalite=personality_instruction or default_personality,
             current_datetime=get_current_datetime_context(user_timezone, user_language),
         )
+        # The person's own address or number in the arguments is theirs (ADR-412).
+        if told := owner_identity_block(runtime_owner_identity()):
+            hitl_question_system_prompt = f"{hitl_question_system_prompt}\n\n{told}"
 
         # User message with specific action details
         user = f"""Tool: {tool_name}

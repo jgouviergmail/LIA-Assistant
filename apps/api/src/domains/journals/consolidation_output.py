@@ -17,6 +17,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from src.domains.journals.constants import JOURNAL_RECURRENCE_REFS_MAX
 from src.domains.journals.models import JournalEntry
 from src.domains.journals.output_json import load_complete_json
 from src.domains.journals.portrait_catalogue import (
@@ -25,6 +26,7 @@ from src.domains.journals.portrait_catalogue import (
     journal_item_id,
 )
 from src.domains.journals.portrait_diagnostics import PortraitValidationError
+from src.domains.journals.recurrence import RECURRENCE_REFERENCE
 from src.domains.journals.schemas import JournalActionFields
 from src.domains.shared.portrait_sources import PORTRAIT_SOURCE_KEYS
 from src.infrastructure.observability.logging import get_logger
@@ -68,6 +70,25 @@ class MaintenanceAction(JournalActionFields):
     action: Literal["create", "update", "delete", "merge"]
     merge_source_ids: list[UUID] = Field(default_factory=list, max_length=20)
     support_ids: list[UUID] = Field(default_factory=list, max_length=20)
+    #: J7: what the person said again, cited by the references of the history block.
+    recurrence_outcome: Literal["evidence", "contradiction"] | None = None
+    recurrence_refs: list[str] = Field(default_factory=list)
+
+    @field_validator("recurrence_refs", mode="before")
+    @classmethod
+    def folded_references(cls, value: Any) -> Any:
+        """A repeated reference is folded and the tail past the published cap cut (ADR-184)."""
+        if not isinstance(value, list) or not all(isinstance(ref, str) for ref in value):
+            return value  # the type check refuses it, the action alone
+        return list(dict.fromkeys(value))[:JOURNAL_RECURRENCE_REFS_MAX]
+
+    @field_validator("recurrence_refs")
+    @classmethod
+    def references(cls, value: list[str]) -> list[str]:
+        """A recurrence cites the block's references, never free text."""
+        if any(not RECURRENCE_REFERENCE.fullmatch(ref) for ref in value):
+            raise ValueError("a recurrence cites the references of the person's lines")
+        return value
 
 
 class PortraitSupport(BaseModel):
@@ -182,16 +203,34 @@ def _validate_create(action: MaintenanceAction) -> None:
         raise ValueError("incomplete create")
 
 
+def _validate_recurrence(action: MaintenanceAction) -> None:
+    """A recurrence names its outcome and its exchanges, on a rule kept as it stands."""
+    if bool(action.recurrence_refs) != (action.recurrence_outcome is not None):
+        raise ValueError("a recurrence names its outcome and the exchanges it rests on")
+    if not action.recurrence_refs:
+        return
+    if action.action != "update":
+        raise ValueError("only an update cites a recurrence")
+    if any(getattr(action, field) is not None for field in ("content", "level", "theme")):
+        raise ValueError("a recurrence cites the rule as it stands: new words start unproven")
+
+
 def _validate_operation_fields(action: MaintenanceAction) -> None:
     if action.evidence_outcome is not None:
         raise ValueError("maintenance cannot invent a reaction event")
+    _validate_recurrence(action)
     if action.action == "create":
         _validate_create(action)
     elif action.entry_id is None:
         raise ValueError("missing entry_id")
     has_mutation = any(getattr(action, field) is not None for field in _UPDATE_FIELDS)
-    if action.action == "update" and not has_mutation:
+    if action.action == "update" and not (has_mutation or action.recurrence_refs):
         raise ValueError("empty update")
+    _validate_removal(action, has_mutation=has_mutation)
+
+
+def _validate_removal(action: MaintenanceAction, *, has_mutation: bool) -> None:
+    """A delete or a merge carries nothing it would ignore; only a merge names sources."""
     if action.action in ("delete", "merge") and (has_mutation or action.support_ids):
         raise ValueError("delete and merge cannot carry ignored mutation fields")
     if action.action == "merge" and not action.merge_source_ids:

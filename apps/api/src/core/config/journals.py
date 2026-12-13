@@ -18,9 +18,11 @@ from pydantic import Field
 from pydantic_settings import BaseSettings
 
 from src.core.constants import (
+    JOURNAL_CONSOLIDATION_BACKGROUND_HOURS_DEFAULT,
     JOURNAL_CONSOLIDATION_COOLDOWN_HOURS_DEFAULT,
     JOURNAL_CONSOLIDATION_HISTORY_MAX_DAYS_DEFAULT,
-    JOURNAL_CONSOLIDATION_HISTORY_MAX_MESSAGES_DEFAULT,
+    JOURNAL_CONSOLIDATION_HISTORY_MAX_EXCHANGES_DEFAULT,
+    JOURNAL_CONSOLIDATION_HISTORY_WINDOW_FRACTION_DEFAULT,
     JOURNAL_CONSOLIDATION_INTERVAL_HOURS_DEFAULT,
     JOURNAL_CONSOLIDATION_MIN_ENTRIES_DEFAULT,
     JOURNAL_CONSOLIDATION_SOURCES_WINDOW_FRACTION_DEFAULT,
@@ -92,6 +94,17 @@ class JournalsSettings(BaseSettings):
         description="Minimum hours between two consolidations for the same user.",
     )
 
+    journal_consolidation_background_hours: int = Field(
+        default=JOURNAL_CONSOLIDATION_BACKGROUND_HOURS_DEFAULT,
+        ge=1,
+        le=168,
+        description=(
+            "Hours between two consolidations paid for BACKGROUND matter alone: what a "
+            "portrait source gained, what was said since the last one. A journal that "
+            "changed, a setting, a gate that closed and something erased follow the cooldown."
+        ),
+    )
+
     journal_consolidation_min_entries: int = Field(
         default=JOURNAL_CONSOLIDATION_MIN_ENTRIES_DEFAULT,
         ge=1,
@@ -109,18 +122,35 @@ class JournalsSettings(BaseSettings):
         ),
     )
 
-    journal_consolidation_history_max_messages: int = Field(
-        default=JOURNAL_CONSOLIDATION_HISTORY_MAX_MESSAGES_DEFAULT,
-        ge=10,
-        le=200,
-        description="Max conversation messages loaded when history analysis is enabled.",
-    )
-
     journal_consolidation_history_max_days: int = Field(
         default=JOURNAL_CONSOLIDATION_HISTORY_MAX_DAYS_DEFAULT,
         ge=1,
         le=30,
-        description="Max lookback days for conversation history (bounds null/old last_consolidated_at).",
+        description=(
+            "How many days of the exchange history the consolidation reads as one block: "
+            "the period it steps back from."
+        ),
+    )
+
+    journal_consolidation_history_max_exchanges: int = Field(
+        default=JOURNAL_CONSOLIDATION_HISTORY_MAX_EXCHANGES_DEFAULT,
+        ge=20,
+        le=2000,
+        description=(
+            "Most exchanges one consolidation loads from the period, the newest; the "
+            "period's exact size is stated beside them."
+        ),
+    )
+
+    journal_consolidation_history_window_fraction: float = Field(
+        default=JOURNAL_CONSOLIDATION_HISTORY_WINDOW_FRACTION_DEFAULT,
+        gt=0.0,
+        le=0.4,
+        description=(
+            "Share of the journal_consolidation slot's effective context window the "
+            "period of exchanges may occupy; the newest exchanges that fit are kept, whole, "
+            "and the cut is stated to the model."
+        ),
     )
 
     # ========================================================================

@@ -4,6 +4,9 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from src.domains.connectors.clients.normalizers.microsoft_calendar_normalizer import (
+    normalize_graph_event,
+)
 from src.domains.connectors.discussion_projections import (
     calendar_evidence,
     contact_evidence,
@@ -175,3 +178,153 @@ def test_a_marked_mail_says_how_its_mark_reads_and_an_unmarked_one_says_nothing(
 
     assert marked.usage_nuance is not None and "already replied" in marked.usage_nuance
     assert plain.usage_nuance is None
+
+
+def test_a_mail_the_person_sent_says_so_ahead_of_the_text_an_excerpt_cuts() -> None:
+    """On 2026-12-08 a discussion told the owner a friend had sent them what THEY had sent:
+    nothing in the fact said whose it was (ADR-412)."""
+    sent = {**_MAIL, "body": "word " * 2000, "mail_authorship": "sent_by_owner"}
+
+    item = email_evidence(sent, account="fictional", now=NOW, chars=400)
+
+    assert item.excerpt_truncated
+    assert '"mail_authorship":"sent_by_owner"' in item.excerpt
+    assert item.usage_nuance is not None and "wrote and sent" in item.usage_nuance
+
+
+def test_a_mail_the_person_sent_is_another_fact_than_one_they_received() -> None:
+    received = email_evidence(_MAIL, account="fictional", now=NOW, chars=4000)
+    sent = email_evidence(
+        {**_MAIL, "mail_authorship": "sent_by_owner"}, account="fictional", now=NOW, chars=4000
+    )
+
+    assert sent.version != received.version
+    assert received.usage_nuance is None
+
+
+def test_a_sent_mail_the_mailbox_also_marks_says_both() -> None:
+    both = email_evidence(
+        {**_MAIL, "mail_authorship": "sent_by_owner", "reply_state": "answered"},
+        account="fictional",
+        now=NOW,
+        chars=4000,
+    )
+
+    assert both.usage_nuance is not None
+    assert "wrote and sent" in both.usage_nuance and "already replied" in both.usage_nuance
+
+
+def _meeting(**people: object) -> dict[str, object]:
+    return {
+        "id": "review",
+        "summary": "Fictional design review",
+        "start": {"dateTime": "2026-12-10T10:00:00+01:00"},
+        "end": {"dateTime": "2026-12-10T11:00:00+01:00"},
+        **people,
+    }
+
+
+@pytest.mark.parametrize(
+    ("people", "says"),
+    [
+        # ADR-412: the person organising it, on any calendar (Google's word, iCloud's mark).
+        ({"organizer": {"email": "robin@example.test", "self": True}}, "organises this event"),
+        (
+            {
+                "organizer": {"email": "sam@example.net"},
+                "attendees": [{"email": "robin@example.test", "self": True}],
+            },
+            "invited to this event",
+        ),
+    ],
+)
+def test_an_event_says_which_side_the_person_is_on(people: dict[str, object], says: str) -> None:
+    item = calendar_evidence(_meeting(**people), account="fictional", now=NOW, chars=4000)
+
+    assert item.usage_nuance is not None and says in item.usage_nuance
+    assert '"self":true' in item.excerpt
+
+
+def _graph_event(**fields: object) -> dict[str, object]:
+    """An event as Graph answers the client's request: wall times beside their zone."""
+    return normalize_graph_event(
+        {
+            "id": "review",
+            "subject": "Fictional design review",
+            "start": {"dateTime": "2026-12-10T09:00:00.0000000", "timeZone": "UTC"},
+            "end": {"dateTime": "2026-12-10T10:00:00.0000000", "timeZone": "UTC"},
+            "organizer": {"emailAddress": {"address": "sam@example.net", "name": "Sam"}},
+            "createdDateTime": "2026-11-30T08:15:00.1234567Z",
+            **fields,
+        }
+    )
+
+
+def test_an_outlook_event_is_evidence_at_the_instant_its_zone_says() -> None:
+    """Refused as Graph wrote it, every Outlook event closed its calendar page."""
+    item = calendar_evidence(_graph_event(), account="fictional", now=NOW, chars=4000)
+
+    assert item.occurred_at == datetime(2026, 12, 10, 9, tzinfo=UTC)
+    assert item.interval_end == datetime(2026, 12, 10, 10, tzinfo=UTC)
+
+
+def test_a_wall_time_naming_no_zone_is_never_placed_by_guess() -> None:
+    with pytest.raises(ValueError, match="timezone"):
+        calendar_evidence(
+            _meeting(start={"dateTime": "2026-12-10T09:00:00"}, end={"date": "2026-12-11"}),
+            account="fictional",
+            now=NOW,
+            chars=4000,
+        )
+
+
+def test_an_outlook_invitation_says_which_side_the_person_is_on() -> None:
+    """Graph marks no attendee: it states the person's answer, read by the same door."""
+    event = _graph_event(
+        attendees=[
+            {
+                "emailAddress": {"address": "robin.work@example.test", "name": "Robin"},
+                "status": {"response": "accepted"},
+            }
+        ],
+        isOrganizer=False,
+        responseStatus={"response": "tentativelyAccepted"},
+    )
+
+    item = calendar_evidence(event, account="fictional", now=NOW, chars=4000)
+
+    assert item.usage_nuance is not None and "invited to this event" in item.usage_nuance
+    assert '"myResponse":"tentative"' in item.excerpt
+
+
+def test_an_outlook_event_the_person_organises_says_so() -> None:
+    item = calendar_evidence(
+        _graph_event(isOrganizer=True), account="fictional", now=NOW, chars=4000
+    )
+
+    assert item.usage_nuance is not None and "organises this event" in item.usage_nuance
+    assert "myResponse" not in item.excerpt
+
+
+def test_a_calendar_that_states_no_answer_keeps_its_excerpt_unchanged() -> None:
+    """Google's and iCloud's records gain no field: their evidence keeps its version."""
+    item = calendar_evidence(
+        _meeting(attendees=[{"email": "robin@example.test", "self": True}]),
+        account="fictional",
+        now=NOW,
+        chars=4000,
+    )
+
+    assert "myResponse" not in item.excerpt
+
+
+def test_the_organiser_is_kept_and_an_event_nobody_marks_says_nothing() -> None:
+    item = calendar_evidence(
+        _meeting(organizer={"email": "sam@example.net", "displayName": "Sam"}),
+        account="fictional",
+        now=NOW,
+        chars=4000,
+    )
+
+    assert '"organizer":{"email":"sam@example.net"' in item.excerpt
+    assert item.usage_nuance is None

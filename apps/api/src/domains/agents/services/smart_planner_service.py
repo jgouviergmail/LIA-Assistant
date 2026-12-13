@@ -37,6 +37,7 @@ from src.domains.agents.analysis.query_intelligence import QueryIntelligence
 from src.domains.agents.analysis.resolved_references import render_reference_lines
 from src.domains.agents.context.runtime_context import (
     runtime_language,
+    runtime_owner_identity,
     runtime_timezone,
     runtime_user_id_str,
 )
@@ -45,6 +46,7 @@ from src.domains.agents.prompts import (
     get_smart_planner_prompt,
     load_prompt,
 )
+from src.domains.agents.registry.manifest_resolution import TURN_MANIFESTS
 from src.domains.agents.semantic.planner_links import catalogue_dependencies
 from src.domains.agents.services.planner.human_message import (
     build_planner_human_message,
@@ -1214,6 +1216,7 @@ class SmartPlannerService:
             primary_domain=intelligence.primary_domain,
             is_multi_domain=is_multi_domain,
             semantic_filter_terms=intelligence.semantic_filter_terms,
+            owner_identity=runtime_owner_identity(),
         )
 
     async def _build_multi_domain_prompt(
@@ -1409,8 +1412,10 @@ class SmartPlannerService:
             # response layer then reports that stale verdict as a failure.
             # Same doctrine as the for_each_max correction above.
             # ================================================================
+            # The turn's manifests, not the agent registry's: a personal MCP tool's
+            # bound is published to the planner like any other, and repaired alike.
             parameters = clamp_parameters_to_manifest(
-                normalized_tool_name, parameters, self.catalogue_service.registry
+                normalized_tool_name, parameters, TURN_MANIFESTS
             )
 
             step = ExecutionStep(
@@ -1460,7 +1465,12 @@ class SmartPlannerService:
         # The deterministic counterpart of the "PRESERVED PARAMETERS" prompt
         # section, which can only ASK the model to keep them — and is skipped
         # for the clarified field for the same reason this repair skips it.
-        restore_and_report(plan, existing_plan, clarification_field)
+        restore_and_report(
+            plan,
+            existing_plan,
+            clarification_field,
+            said=(intelligence.original_query, intelligence.english_query),
+        )
 
         return plan
 

@@ -23,6 +23,7 @@ from src.domains.agents.application.space_update_schemas import SpaceUpdateTarge
 from src.domains.agents.drafts.card_html import to_html_card
 from src.domains.agents.drafts.card_spec import CardSpec
 from src.domains.agents.tools.application_space_tools import delete_lia_knowledge_documents_tool
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -116,11 +117,15 @@ def test_selected_deletion_preview_and_editor_expose_only_the_exact_public_scope
         {field: selected.public_scope(after=True)},
     )
     labels = get_draft_preview_labels(language)
-    assert labels[f"application_document_{action}_note"] and labels[f"application_field_{field}"]
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
-    assert "Literal" in str(rows) and "chunks" in str(rows) and "17" in str(rows)
+    # The card names the documents and their space by name (ADR-410); a move
+    # into a paused space says its content waits.
+    shown = said(rows)
+    assert "<script>Literal</script>.txt" in shown and "Personal corpus" in shown
+    if action == "move":
+        assert "Target" in shown and labels["card.note.target_paused"] in shown
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
     assert "<script>" not in html and "&lt;script&gt;" in html
     prompt = str(build_application_edit_prompt(draft.model_dump(mode="json"), "Refresh selection"))

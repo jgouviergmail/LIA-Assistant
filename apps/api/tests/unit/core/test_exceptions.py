@@ -56,11 +56,10 @@ class TestBaseAPIException:
     @patch("src.infrastructure.observability.metrics_errors.http_client_errors_total")
     @patch("src.infrastructure.observability.metrics_errors.http_errors_total")
     @patch("src.core._exceptions_base.logger")
-    def test_base_exception_401_logs_and_tracks_metrics(
+    def test_base_exception_401_logs_and_tracks_metrics_when_answered(
         self, mock_logger, mock_http_errors, mock_client_errors
     ):
-        """Test 401 exception logs and tracks client error metrics (Lines 67-94)."""
-        # Create 401 exception
+        """A refusal is recorded where it is answered (ADR-023 amendment 2026-12-13)."""
         exception = BaseAPIException(
             status_code=401,
             detail="Test authentication error",
@@ -72,12 +71,18 @@ class TestBaseAPIException:
         # Verify HTTPException properties
         assert exception.status_code == 401
         assert exception.detail == "Test authentication error"
+        # Constructing it is no answer: a trace, no log line at its level, no counter.
+        mock_logger.warning.assert_not_called()
+        mock_http_errors.labels.assert_not_called()
+        mock_logger.debug.assert_called_once()
 
-        # Verify logging called
-        mock_logger.warning.assert_called_once()
+        exception.record_answer("/api/v1/auth/me")
+        exception.record_answer("/api/v1/auth/me")  # once, however many doors see it
 
-        # Verify metrics tracked
-        mock_http_errors.labels.assert_called_once()
+        mock_logger.warning.assert_called_once_with("test_auth_failed", user_id="test_user_123")
+        mock_http_errors.labels.assert_called_once_with(
+            status_code="401", exception_type="BaseAPIException", endpoint="/api/v1/auth/me"
+        )
         mock_client_errors.labels.assert_called_once_with(error_type="authentication_failed")
 
     @patch("src.infrastructure.observability.metrics_errors.http_server_errors_total")
@@ -87,13 +92,12 @@ class TestBaseAPIException:
         self, mock_logger, mock_http_errors, mock_server_errors
     ):
         """Test 503 exception tracks server error metrics (Lines 96-99)."""
-        # Create 503 exception
         BaseAPIException(
             status_code=503,
             detail="Service unavailable",
             log_level="error",
             log_event="google_api_service_error",
-        )
+        ).record_answer()
 
         # Verify metrics tracked
         mock_server_errors.labels.assert_called_once_with(error_type="external_service_error")

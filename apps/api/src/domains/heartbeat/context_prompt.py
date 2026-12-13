@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, mail_authorship_text
 from src.core.mail_reply_state import REPLY_STATE_KEY
+from src.domains.heartbeat.prompt_lines import heartbeat_lines
 from src.domains.heartbeat.sms_context import sms_prompt_sections
 
 if TYPE_CHECKING:
@@ -18,6 +20,28 @@ def _section_user_local_time(context: HeartbeatContext, sections: list[str]) -> 
             f"{context.user_local_time.strftime('%d/%m/%Y %H:%M')} "
             f"({context.time_of_day})"
         )
+
+
+def _window_hours(context: HeartbeatContext) -> dict[str, str] | None:
+    """The person's window as the two wall hours a line template takes, or None."""
+    if context.notify_window is None:
+        return None
+    opens, closes = context.notify_window
+    return {"opens": f"{opens:02d}:00", "closes": f"{closes:02d}:00"}
+
+
+def _section_active_window(context: HeartbeatContext, sections: list[str]) -> None:
+    hours = _window_hours(context)
+    if hours is not None:
+        sections.append(
+            heartbeat_lines()["active_window"].format(opens=hours["opens"], closes=hours["closes"])
+        )
+
+
+def _section_writing_now(context: HeartbeatContext, sections: list[str]) -> None:
+    # What the decision door holds (``withhold_beyond_departure``), stated first.
+    if context.departure_only:
+        sections.append(heartbeat_lines()["writing_now"])
 
 
 def _section_moment(context: HeartbeatContext, sections: list[str]) -> None:
@@ -36,17 +60,34 @@ def _section_wake_trigger(context: HeartbeatContext, sections: list[str]) -> Non
             sections.append(fresh)
 
 
+def _event_line(event: dict[str, Any], indent: str) -> str:
+    return (
+        f"{indent}- {event.get('summary', 'Untitled')} "
+        f"({event.get('start', '?')} → {event.get('end', '?')})"
+        + (f" @ {event['location']}" if event.get("location") else "")
+    )
+
+
 def _section_calendar_events(context: HeartbeatContext, sections: list[str]) -> None:
-    if context.calendar_events:
-        events_text = "\n".join(
-            f"  - {e.get('summary', 'Untitled')} "
-            f"({e.get('start', '?')} → {e.get('end', '?')})"
-            + (f" @ {e['location']}" if e.get("location") else "")
-            for e in context.calendar_events
+    if not context.calendar_events:
+        return
+    hours = _window_hours(context)
+    # What begins in the pause is shown apart only when its bounds can be said.
+    held = [e for e in context.calendar_events if hours and e.get("in_pause")]
+    lines = [
+        _event_line(e, "  ") for e in context.calendar_events if not (hours and e.get("in_pause"))
+    ]
+    if held and hours is not None:
+        lines.append(
+            "  "
+            + heartbeat_lines()["calendar_in_pause"].format(
+                opens=hours["opens"], closes=hours["closes"]
+            )
         )
-        sections.append(
-            f"UPCOMING CALENDAR EVENTS (times in user's local timezone):\n{events_text}"
-        )
+        lines.extend(_event_line(e, "    ") for e in held)
+    sections.append(
+        "UPCOMING CALENDAR EVENTS (times in user's local timezone):\n" + "\n".join(lines)
+    )
 
 
 def _section_pending_tasks(context: HeartbeatContext, sections: list[str]) -> None:
@@ -66,6 +107,8 @@ def _section_unread_emails(context: HeartbeatContext, sections: list[str]) -> No
         emails_text = "\n".join(
             f"  - From: {e.get('from', '?')} — \"{e.get('subject', 'No subject')}\" "
             f"({e.get('date', '?')})"
+            # A mail the person wrote themself is never told as one sent to them (ADR-412).
+            + (f" [{said}]" if (said := mail_authorship_text(e.get(MAIL_AUTHORSHIP_KEY))) else "")
             # The system's own note sits outside the brackets of what the sender wrote.
             + (" [REPLY DRAFTED, NOT SENT]" if e.get(REPLY_STATE_KEY) == "answer_drafted" else "")
             + (f" [{e['snippet'][:80]}...]" if e.get("snippet") else "")
@@ -165,11 +208,13 @@ def _section_upcoming_birthdays(context: HeartbeatContext, sections: list[str]) 
 def _section_departure_advice(context: HeartbeatContext, sections: list[str]) -> None:
     if context.departure_advice:
         da = context.departure_advice
+        occupied = da.get("occupied_by")
         sections.append(
             "DEPARTURE ADVICE (traffic-aware): leave by "
-            f"{da.get('leave_by_local', '?')} for '{da.get('event_title', '?')}' "
-            f"at {da.get('event_start_local', '?')} — {da.get('eta_minutes', '?')} min "
-            f"to {da.get('destination', '?')}"
+            f"{da.get('leave_by_local', '?')} — in {da.get('minutes_until_leave', '?')} min — "
+            f"for '{da.get('event_title', '?')}' at {da.get('event_start_local', '?')}; "
+            f"{da.get('eta_minutes', '?')} min to {da.get('destination', '?')}"
+            + (f"; '{occupied}' fills the time until then" if occupied else "")
         )
 
 
@@ -229,6 +274,8 @@ def _section_hours_since_last_interaction(context: HeartbeatContext, sections: l
 def render_context(context: HeartbeatContext) -> str:
     sections: list[str] = []
     _section_user_local_time(context, sections)
+    _section_active_window(context, sections)
+    _section_writing_now(context, sections)
     _section_moment(context, sections)
     _section_wake_trigger(context, sections)
     _section_calendar_events(context, sections)

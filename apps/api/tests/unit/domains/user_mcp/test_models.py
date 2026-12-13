@@ -24,7 +24,7 @@ class TestUserMCPAuthType:
 
     def test_all_members(self) -> None:
         members = {m.value for m in UserMCPAuthType}
-        assert members == {"none", "api_key", "bearer", "oauth2"}
+        assert members == {"none", "api_key", "bearer", "oauth2", "managed"}
 
 
 class TestUserMCPServerStatus:

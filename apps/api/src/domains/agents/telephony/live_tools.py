@@ -106,6 +106,7 @@ from src.infrastructure.observability.metrics_telephony import (
     telephony_live_tool_calls_total,
     telephony_live_tool_duration_seconds,
 )
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 if TYPE_CHECKING:
 
@@ -641,6 +642,9 @@ async def _synthetic_runtime(
         timezone=timezone,
         display_name=display_name,
         deps=deps,
+        # Who the person is (ADR-412): a mail tool says which messages they wrote, by
+        # voice as in the chat.
+        owner_identity=await load_owner_identity(user_id),
     )
     config: RunnableConfig = enrich_config_with_node_metadata(
         {

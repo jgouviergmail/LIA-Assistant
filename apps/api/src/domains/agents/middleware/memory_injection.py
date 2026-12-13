@@ -5,11 +5,12 @@ Constructs and injects a PSYCHOLOGICAL PROFILE ACTIF into the system prompt
 based on semantically relevant memories from the user's long-term memory store.
 
 Key features:
-- Semantic search for contextually relevant memories (pgvector cosine distance)
+- Every directive the person dictated, read whole at every turn (ADR-415)
+- Semantic search for contextually relevant facts (pgvector cosine distance)
 - Emotional state computation (comfort/danger/neutral)
 - Formatted profile with visual indicators and usage nuances
 - Priority ordering (sensitivities first, then relationships, etc.)
-- Smart usage tracking for purge algorithm (Phase 6)
+- Recall counting: what restarts a passing fact's count of days (ADR-415)
 - Accepts pre-computed embedding from centralized UserMessageEmbeddingService
 
 Architecture:
@@ -33,7 +34,10 @@ Phase: v1.14.0 — Migrated from LangGraph store to PostgreSQL custom
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Sequence
 from functools import lru_cache, partial
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from src.core.config import settings
@@ -41,16 +45,25 @@ from src.core.debug_observation import observe
 from src.core.prompt_store import parse_prompt_sections
 from src.domains.agents.prompts import load_prompt
 from src.domains.agents.services.memory_observation import memory_context_facts
+from src.domains.memories.directives import read_standing_directives
 from src.domains.memories.emotional_state import (
     EmotionalState,
     compute_emotional_state,
     emotional_label,
 )
-from src.domains.memories.models import Memory
+from src.domains.memories.models import Memory, MemoryCategory
+from src.domains.memories.protection import FACT_CATEGORIES, is_directive
 from src.infrastructure.async_utils import safe_fire_and_forget
 from src.infrastructure.observability.logging import get_logger
 
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
 logger = get_logger(__name__)
+
+#: The score of a memory no search ranked: with no vector for the message, the profile
+#: shows the most recent memories. Nothing chose them, so nothing recalled them.
+UNRANKED_SCORE = 0.0
 
 
 # The profile wrapper and its section headers are prompt TEXT: they are injected
@@ -80,8 +93,39 @@ def _load_section_headers() -> tuple[tuple[str, str], ...]:
     return tuple((category, header) for category, header in rows)
 
 
+def _date_anchor(memory: Memory) -> str:
+    """The day a memory was noted, as a bare ISO date in parentheses.
+
+    Language-neutral by design (D1, evolution program): the words explaining it
+    live in memory_continuity_directive.
+
+    Args:
+        memory: Memory ORM object.
+
+    Returns:
+        `` (YYYY-MM-DD)``, or an empty string for a row with no date.
+    """
+    recorded = getattr(memory, "created_at", None)
+    return f" ({recorded:%Y-%m-%d})" if recorded else ""
+
+
+def _format_directive(memory: Memory) -> str:
+    """A directive as the model reads it: its text and the day it was given.
+
+    A directive carries no qualification (ADR-415): no emotional label and no
+    nuance of the extraction's own. The date tells which of two rules is the latest.
+
+    Args:
+        memory: A ``procedural`` memory.
+
+    Returns:
+        Formatted line for the profile.
+    """
+    return f"- {memory.content or ''}{_date_anchor(memory)}"
+
+
 def _format_memory_item(memory: Memory, score: float) -> str:
-    """Format a single memory for the profile briefing.
+    """Format a single fact for the profile briefing.
 
     For sensitivity-category or negative-weight memories, the usage_nuance is
     formatted as an imperative obligation rather than an informational hint,
@@ -100,11 +144,7 @@ def _format_memory_item(memory: Memory, score: float) -> str:
     category = memory.category or "personal"
 
     label = emotional_label(emotional)
-    # D1 (evolution program): bare ISO date anchor — language-neutral by
-    # design; the words explaining it live in memory_continuity_directive.
-    recorded = getattr(memory, "created_at", None)
-    date_anchor = f" ({recorded:%Y-%m-%d})" if recorded else ""
-    line = f"- {label} {content}{date_anchor}"
+    line = f"- {label} {content}{_date_anchor(memory)}"
 
     if nuance:
         # Sensitive or negative memories: format nuance as imperative obligation
@@ -116,6 +156,268 @@ def _format_memory_item(memory: Memory, score: float) -> str:
     return line
 
 
+async def _matching_memories(
+    db: AsyncSession,
+    user_id: str,
+    query_embedding: list[float] | None,
+    *,
+    limit: int,
+    min_score: float,
+    categories: Sequence[str] | None,
+    session_id: str | None,
+    conversation_id: str | None,
+) -> list[tuple[Memory, float]]:
+    """The memories close to the message, or the most recent ones without a vector.
+
+    Args:
+        db: The profile's session.
+        user_id: Whose memories.
+        query_embedding: The message's vector, or None for the recency fallback.
+        limit: Most memories returned.
+        min_score: Similarity floor of the semantic search.
+        categories: Families to choose among; None chooses among every family.
+        session_id: Session for embedding cost tracking, when any.
+        conversation_id: Conversation for cost linking, when any.
+
+    Returns:
+        ``(memory, score)`` pairs, best first; a recent memory scores 0.0.
+    """
+    from src.domains.memories.repository import MemoryRepository
+    from src.infrastructure.adaptive.threshold_controller import record_candidate_score
+    from src.infrastructure.llm.embedding_context import (
+        clear_embedding_context,
+        set_embedding_context,
+    )
+
+    repo = MemoryRepository(db)
+    if query_embedding is None:
+        # Fallback: no embedding → load recent memories for continuity
+        recent = await repo.get_recent_for_user(
+            UUID(user_id), limit=min(limit, 10), categories=categories, with_vectors=False
+        )
+        return [(memory, UNRANKED_SCORE) for memory in recent]
+
+    # Set embedding context for any additional embedding calls
+    # (e.g., if the repo needs to embed for some reason)
+    if session_id:
+        set_embedding_context(
+            user_id=user_id, session_id=session_id, conversation_id=conversation_id
+        )
+    try:
+        results: list[tuple[Memory, float]] = await repo.search_by_relevance(
+            user_id=UUID(user_id),
+            query_embedding=query_embedding,
+            limit=limit,
+            min_score=min_score,
+            categories=categories,
+            with_vectors=False,
+        )
+        # Lot 7-B4: calibration evidence for the CANDIDATE
+        # perimeter — aggregate only, no threshold effect.
+        if results:
+            record_candidate_score("memory_injection", max(score for _, score in results))
+        return results
+    finally:
+        if session_id:
+            clear_embedding_context()
+
+
+async def _subject_memories(
+    user_id: str,
+    subjects: Sequence[str],
+    *,
+    limit: int,
+    min_score: float,
+    categories: Sequence[str] | None,
+) -> list[tuple[Memory, float]]:
+    """The memories about each person the turn designates, all subjects at once.
+
+    Each subject goes through the lookup door (ADR-313), which embeds it before
+    opening a short session of its own, under the profile's own bounds: the
+    similarity floor decides which memories are about the person, the per-search
+    maximum (``MEMORY_MAX_RESULTS``) only bounds the tokens. A lookup that cannot
+    run adds nothing and never removes the rest of the profile.
+
+    Args:
+        user_id: Whose memories.
+        subjects: Who the turn designates (``memory_subjects``).
+        limit: The profile's per-search maximum.
+        min_score: The profile's similarity floor.
+        categories: Families to choose among; None chooses among every family.
+
+    Returns:
+        ``(memory, score)`` pairs, possibly holding one memory more than once.
+    """
+    if not subjects:
+        return []
+    from src.domains.memories.search import search_memories
+
+    owner = UUID(user_id)
+
+    async def lookup(subject: str) -> list[tuple[Memory, float]]:
+        try:
+            found = await search_memories(
+                owner, subject, limit=limit, min_score=min_score, categories=categories
+            )
+        except Exception as exc:
+            logger.warning(
+                "memory_subject_lookup_failed", user_id=user_id, error_type=type(exc).__name__
+            )
+            return []
+        return found or []
+
+    found_per_subject = await asyncio.gather(*(lookup(subject) for subject in subjects))
+    return [hit for hits in found_per_subject for hit in hits]
+
+
+def _merged(
+    results: list[tuple[Memory, float]], extra: list[tuple[Memory, float]]
+) -> list[tuple[Memory, float]]:
+    """Each memory once, with its best score, in the order it was first found.
+
+    Args:
+        results: The memories close to the message.
+        extra: The memories found for the designated people.
+
+    Returns:
+        The union.
+    """
+    best: dict[UUID, tuple[Memory, float]] = {}
+    for memory, score in (*results, *extra):
+        kept = best.get(memory.id)
+        if kept is None or score > kept[1]:
+            best[memory.id] = (memory, score)
+    return list(best.values())
+
+
+async def _standing_directives(db: AsyncSession, user_id: str) -> tuple[Memory, ...] | None:
+    """Every directive of the account, or None when they are not read whole.
+
+    Args:
+        db: The profile's session.
+        user_id: Whose directives.
+
+    Returns:
+        The directives, oldest first (possibly none); None when their texts pass the
+        budget together, and the search then chooses among them like any memory.
+    """
+    standing = await read_standing_directives(db, UUID(user_id))
+    return standing.rows if standing.read_whole else None
+
+
+async def _directives_and_matches(
+    db: AsyncSession,
+    user_id: str,
+    query_embedding: list[float] | None,
+    *,
+    limit: int,
+    min_score: float,
+    all_directives: bool,
+    session_id: str | None,
+    conversation_id: str | None,
+) -> tuple[tuple[Memory, ...], Sequence[str] | None, list[tuple[Memory, float]]]:
+    """What the profile's session reads: the directives, then what the search chooses.
+
+    While the directives are read whole the search chooses among facts alone;
+    otherwise (a lookup, or a set past its budget) it chooses among every family.
+
+    Args:
+        db: The profile's session.
+        user_id: Whose memories.
+        query_embedding: The message's vector, or None for the recency fallback.
+        limit: Most memories the search returns.
+        min_score: Similarity floor of the search.
+        all_directives: Whether the caller reads every directive whatever the message.
+        session_id: Session for embedding cost tracking, when any.
+        conversation_id: Conversation for cost linking, when any.
+
+    Returns:
+        The directives read whole (none when they are not), the families the search
+        chose among (None for every family), and the ``(memory, score)`` pairs found.
+    """
+    standing = await _standing_directives(db, user_id) if all_directives else None
+    categories = FACT_CATEGORIES if standing is not None else None
+    results = await _matching_memories(
+        db,
+        user_id,
+        query_embedding,
+        limit=limit,
+        min_score=min_score,
+        categories=categories,
+        session_id=session_id,
+        conversation_id=conversation_id,
+    )
+    return standing or (), categories, results
+
+
+def _facts(results: list[tuple[Memory, float]]) -> list[tuple[Memory, float]]:
+    """The pairs that are facts: a directive the search found is not one.
+
+    Args:
+        results: ``(memory, score)`` pairs.
+
+    Returns:
+        The pairs whose memory is no directive, in order.
+    """
+    return [(memory, score) for memory, score in results if not is_directive(memory.category)]
+
+
+def _render_profile(
+    results: list[tuple[Memory, float]],
+    emotional_state: EmotionalState,
+    directives: Sequence[Memory] = (),
+) -> tuple[str | None, list[str]]:
+    """The profile text: one section per category, in priority order, then the directive.
+
+    Args:
+        results: The memories the search chose.
+        emotional_state: Decides the behavioral directive.
+        directives: The directives read whole, shown whatever the search chose.
+
+    Returns:
+        The text (None when no memory falls in a known section) and the categories met.
+    """
+    by_category: dict[str, list[str]] = {}
+    for directive in directives:
+        by_category.setdefault(MemoryCategory.PROCEDURAL.value, []).append(
+            _format_directive(directive)
+        )
+    for memory, score in results:
+        category = memory.category or "personal"
+        line = (
+            _format_directive(memory)
+            if is_directive(category)
+            else _format_memory_item(memory, score)
+        )
+        by_category.setdefault(category, []).append(line)
+
+    sections = [
+        f"{header}\n" + "\n".join(by_category[category])
+        for category, header in _load_section_headers()
+        if by_category.get(category)
+    ]
+    if not sections:
+        return None, list(by_category)
+
+    # Select behavioral directive based on emotional state
+    if emotional_state == EmotionalState.DANGER:
+        behavioral_directive = str(load_prompt("memory_danger_directive"))
+    else:
+        # D1: the continuity invitation joins the NORMAL directive
+        # only — a DANGER state never invites reminiscence.
+        behavioral_directive = (
+            str(load_prompt("memory_normal_directive"))
+            + "\n\n"
+            + str(load_prompt("memory_continuity_directive"))
+        )
+
+    profile_text = load_prompt("memory_profile_template").format(
+        profile_sections="\n\n".join(sections),
+        behavioral_directive=behavioral_directive,
+    )
+    return profile_text, list(by_category)
+
+
 async def build_psychological_profile(
     user_id: str,
     query: str,
@@ -125,15 +427,24 @@ async def build_psychological_profile(
     session_id: str | None = None,
     conversation_id: str | None = None,
     include_debug: bool = False,
+    subjects: Sequence[str] = (),
+    all_directives: bool = True,
 ) -> tuple[str | None, EmotionalState, list[dict] | None]:
     """Build the psychological profile for injection into system prompt.
 
-    Searches for semantically relevant memories and formats them into
-    an actionable briefing with visual indicators and usage nuances.
+    Reads every directive the person dictated (ADR-415), searches for the facts
+    close to the message, and formats both into an actionable briefing. While the
+    directives are read whole, the search chooses among facts alone; a directive is
+    never counted as a recalled memory and never drives the emotional state.
 
     Accepts a pre-computed embedding from the centralized
     UserMessageEmbeddingService to avoid redundant API calls.
     Falls back to recent memories if embedding is None.
+
+    The memories about the people the turn designates join those close to the
+    message: a long message about something else rarely comes close to them,
+    and the lookup that resolved who « my brother » is used to drop them before
+    the answer (2026-12-07).
 
     Args:
         user_id: Target user ID for memory retrieval.
@@ -144,6 +455,10 @@ async def build_psychological_profile(
         session_id: Optional session ID for embedding cost tracking.
         conversation_id: Optional conversation UUID for cost linking.
         include_debug: If True, return debug details for debug panel.
+        subjects: Who the turn designates (``memory_subjects``); each is looked up.
+        all_directives: False for a lookup, which answers its question: directives
+            are then chosen by the search like any memory, as they are when their
+            texts pass their budget together.
 
     Returns:
         Tuple of (profile_text, emotional_state, debug_details).
@@ -158,7 +473,6 @@ async def build_psychological_profile(
 
     try:
         async with get_db_context() as db:
-            from src.domains.memories.repository import MemoryRepository
             from src.domains.users.extraction_consent import (
                 ExtractionKind,
                 snapshot_extraction_consent,
@@ -167,119 +481,64 @@ async def build_psychological_profile(
             if await snapshot_extraction_consent(db, UUID(user_id), ExtractionKind.MEMORY) is None:
                 return None, EmotionalState.NEUTRAL, None
 
-            repo = MemoryRepository(db)
+            directives, categories_searched, results = await _directives_and_matches(
+                db,
+                user_id,
+                query_embedding,
+                limit=limit,
+                min_score=min_score,
+                all_directives=all_directives,
+                session_id=session_id,
+                conversation_id=conversation_id,
+            )
+        # Looked up once the session is closed: each lookup embeds its subject
+        # first, then opens a short session of its own (ADR-304).
+        subject_hits = await _subject_memories(
+            user_id, subjects, limit=limit, min_score=min_score, categories=categories_searched
+        )
+        results = _merged(results, subject_hits)
+        if not (results or directives):
+            return None, EmotionalState.NEUTRAL, None
 
-            # Semantic search or fallback to recent memories
-            if query_embedding is not None:
-                # Set embedding context for any additional embedding calls
-                # (e.g., if the repo needs to embed for some reason)
-                if session_id:
-                    from src.infrastructure.llm.embedding_context import (
-                        clear_embedding_context,
-                        set_embedding_context,
-                    )
+        # A directive is read, never recalled: only facts are counted and weighed.
+        facts = _facts(results)
+        await track_memory_usage(user_id, facts)
 
-                    set_embedding_context(
-                        user_id=user_id,
-                        session_id=session_id,
-                        conversation_id=conversation_id,
-                    )
+        # Compute emotional state for UI indicator
+        emotional_state = compute_emotional_state(facts)
+        profile_text, categories = _render_profile(results, emotional_state, directives)
+        if profile_text is None:
+            return None, EmotionalState.NEUTRAL, None
 
-                try:
-                    from src.infrastructure.adaptive.threshold_controller import (
-                        record_candidate_score,
-                    )
-
-                    results: list[tuple[Memory, float]] = await repo.search_by_relevance(
-                        user_id=UUID(user_id),
-                        query_embedding=query_embedding,
-                        limit=limit,
-                        min_score=min_score,
-                        with_vectors=False,
-                    )
-                    # Lot 7-B4: calibration evidence for the CANDIDATE
-                    # perimeter — aggregate only, no threshold effect.
-                    if results:
-                        record_candidate_score(
-                            "memory_injection", max(score for _, score in results)
-                        )
-                finally:
-                    if session_id:
-                        clear_embedding_context()
-            else:
-                # Fallback: no embedding → load recent memories for continuity
-                recent = await repo.get_recent_for_user(
-                    UUID(user_id), limit=min(limit, 10), with_vectors=False
-                )
-                results = [(m, 0.0) for m in recent]
-
-            if not results:
-                return None, EmotionalState.NEUTRAL, None
-
-            # Phase 6: Track usage for highly relevant memories (background)
-            await track_memory_usage(user_id, results)
-
-            # Compute emotional state for UI indicator
-            emotional_state = compute_emotional_state(results)
-
-            # Group memories by category
-            by_category: dict[str, list[str]] = {}
-
-            for memory, score in results:
-                category = memory.category or "personal"
-                if category not in by_category:
-                    by_category[category] = []
-
-                formatted_line = _format_memory_item(memory, score)
-                by_category[category].append(formatted_line)
-
-            # Build sections in priority order
-            sections = []
-
-            for category, header in _load_section_headers():
-                if by_category.get(category):
-                    items_text = "\n".join(by_category[category])
-                    sections.append(f"{header}\n{items_text}")
-
-            if not sections:
-                return None, EmotionalState.NEUTRAL, None
-
-            # Select behavioral directive based on emotional state
-            if emotional_state == EmotionalState.DANGER:
-                behavioral_directive = load_prompt("memory_danger_directive")
-            else:
-                # D1: the continuity invitation joins the NORMAL directive
-                # only — a DANGER state never invites reminiscence.
-                behavioral_directive = (
-                    str(load_prompt("memory_normal_directive"))
-                    + "\n\n"
-                    + str(load_prompt("memory_continuity_directive"))
-                )
-
-            profile_text = load_prompt("memory_profile_template").format(
-                profile_sections="\n\n".join(sections),
-                behavioral_directive=behavioral_directive,
+        # Observation is lazy and detached; no diagnostic list enters the checkpoint.
+        debug_details: list[dict] | None = None
+        if include_debug:
+            observe(
+                "snapshot",
+                "memory_context",
+                partial(
+                    memory_context_facts,
+                    results,
+                    emotional_state.value,
+                    limit,
+                    min_score,
+                    directive_count=len(directives),
+                ),
             )
 
-            # Observation is lazy and detached; no diagnostic list enters the checkpoint.
-            debug_details: list[dict] | None = None
-            if include_debug:
-                observe(
-                    "snapshot",
-                    "memory_context",
-                    partial(memory_context_facts, results, emotional_state.value, limit, min_score),
-                )
+        logger.info(
+            "psychological_profile_built",
+            user_id=user_id,
+            memory_count=len(results),
+            directive_count=len(directives),
+            subject_count=len(subjects),
+            subject_memory_count=len(subject_hits),
+            categories=categories,
+            emotional_state=emotional_state.value,
+            used_embedding=query_embedding is not None,
+        )
 
-            logger.info(
-                "psychological_profile_built",
-                user_id=user_id,
-                memory_count=len(results),
-                categories=list(by_category.keys()),
-                emotional_state=emotional_state.value,
-                used_embedding=query_embedding is not None,
-            )
-
-            return profile_text, emotional_state, debug_details
+        return profile_text, emotional_state, debug_details
 
     except Exception as e:
         logger.error(
@@ -303,6 +562,9 @@ async def build_profile_for_lookup(
     (ADR-313). A lookup key is embedded as such; without a vector (provider
     down) the recency fallback still answers, as it always did.
 
+    A lookup answers its question: it reads no standing directive (ADR-415), and a
+    directive reaches it only when the search finds it, like any memory.
+
     Args:
         user_id: Whose memories.
         query: What is looked up.
@@ -313,41 +575,13 @@ async def build_profile_for_lookup(
     from src.domains.memories.search import embed_lookup
 
     embedding = await embed_lookup(query, user_id=user_id)
-    return await build_psychological_profile(user_id, query, query_embedding=embedding)
-
-
-async def get_memory_context_for_response(
-    user_id: str,
-    query: str,
-    query_embedding: list[float] | None = None,
-) -> dict:
-    """Get memory context for inclusion in response generation.
-
-    Returns a dict that can be added to the state for use by response_node.
-
-    Args:
-        user_id: Target user ID.
-        query: Current query for semantic matching.
-        query_embedding: Pre-computed embedding vector.
-
-    Returns:
-        Dict with memory_context, emotional_state, memory_count.
-    """
-    profile, state, _debug = await build_psychological_profile(
-        user_id=user_id,
-        query=query,
-        query_embedding=query_embedding,
+    return await build_psychological_profile(
+        user_id, query, query_embedding=embedding, all_directives=False
     )
-
-    return {
-        "memory_context": profile,
-        "emotional_state": state.value,
-        "memory_count": 0 if profile is None else profile.count("- "),
-    }
 
 
 # =============================================================================
-# Phase 6: Smart Usage Tracking for Memory Purge
+# Recalls: what restarts a passing fact's count of days (ADR-415)
 # =============================================================================
 
 
@@ -389,28 +623,57 @@ async def _update_usage_stats_db(
         return 0
 
 
+def _not_yet_counted(memory_ids: list[UUID]) -> list[UUID]:
+    """The memories whose use the current turn has not counted yet, now counted.
+
+    The count is shown beside each memory; a turn showing one several times
+    (router-entry prefetch, ReAct setup, the response's completion, a lookup)
+    used it once. Outside a turn, every use counts.
+
+    Args:
+        memory_ids: The memories about to be counted.
+
+    Returns:
+        Those the turn had not counted, in order.
+    """
+    from src.domains.agents.context.runtime_context import runtime_context_if_running
+
+    context = runtime_context_if_running()
+    if context is None:
+        return memory_ids
+    fresh = [memory_id for memory_id in memory_ids if memory_id not in context.counted_memory_ids]
+    context.counted_memory_ids.update(fresh)
+    return fresh
+
+
 async def track_memory_usage(
     user_id: str,
     results: list[tuple[Memory, float]],
 ) -> None:
-    """Track usage for highly relevant memories (score >= threshold).
+    """Count a recall for every memory a search found and gave to the model (ADR-415).
 
-    Filters memories by relevance threshold and updates usage stats in background.
-    Called by the profile builder and by the memory search tool (ADR-313).
+    A passing fact's count of days starts again at each recall, so a recall is what
+    the model was given: every memory a search found, at the floor that search ran
+    with, with no second and higher bar. A memory the recency fallback shows was
+    chosen by nothing and is no recall. A turn counts a memory once.
+
+    Called by the profile builder and by the memory search tool (ADR-313); the write
+    is scheduled, never awaited.
 
     Args:
         user_id: Target user ID.
-        results: List of (Memory, score) tuples from semantic search.
+        results: ``(memory, score)`` pairs given to the model.
     """
-    relevance_threshold = settings.memory_relevance_threshold
-    highly_relevant_ids = [memory.id for memory, score in results if score >= relevance_threshold]
+    recalled_ids = _not_yet_counted(
+        [memory.id for memory, score in results if score > UNRANKED_SCORE]
+    )
 
-    if not highly_relevant_ids:
+    if not recalled_ids:
         return
 
     # Fire and forget - don't block the response
     safe_fire_and_forget(
-        _update_usage_stats_db(highly_relevant_ids),
+        _update_usage_stats_db(recalled_ids),
         name=f"memory_usage_update_{user_id}",
     )
 
@@ -418,8 +681,7 @@ async def track_memory_usage(
         "memory_usage_tracking_scheduled",
         user_id=user_id,
         total_memories=len(results),
-        highly_relevant=len(highly_relevant_ids),
-        threshold=relevance_threshold,
+        recalled=len(recalled_ids),
     )
 
 

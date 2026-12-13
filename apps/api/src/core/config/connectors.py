@@ -91,9 +91,6 @@ from src.core.constants import (
     HTTP_TIMEOUT_WIKIPEDIA,
     HUE_DEFAULT_RATE_LIMIT_PER_SECOND,
     HUE_PAIRING_TIMEOUT_SECONDS,
-    INTEREST_PERPLEXITY_RECENCY_FILTER_DEFAULT,
-    INTEREST_PERPLEXITY_RETURN_RELATED_QUESTIONS_DEFAULT,
-    INTEREST_WIKIPEDIA_SEARCH_LIMIT_DEFAULT,
     MAIL_REPLY_STATE_CONVERSATION_MAX_MESSAGES_DEFAULT,
     MAIL_REPLY_STATE_ENABLED_DEFAULT,
     MAIL_REPLY_STATE_EXCERPT_MAX_CHARS_DEFAULT,
@@ -128,6 +125,7 @@ from src.core.constants import (
     SSE_CONNECTION_TTL_SECONDS_DEFAULT,
     SSE_MAX_STREAMS_PER_USER_DEFAULT,
     TASKS_TOOL_DEFAULT_MAX_RESULTS_DEFAULT,
+    TOOL_RATE_LIMIT_MAX_WAIT_SECONDS_DEFAULT,
     WEATHER_CACHE_ALERTS_TTL,
     WEATHER_CACHE_ALERTS_TTL_MAX,
     WEATHER_CACHE_FORECAST_TTL,
@@ -207,24 +205,6 @@ class ConnectorsSettings(BaseSettings):
         default=WIKIPEDIA_SUMMARY_MAX_CHARS,
         gt=0,
         description="Maximum characters for Wikipedia article summaries in display/LLM context (default: 5000)",
-    )
-
-    # Interest content generation - Wikipedia settings
-    interest_wikipedia_search_limit: int = Field(
-        default=INTEREST_WIKIPEDIA_SEARCH_LIMIT_DEFAULT,
-        ge=1,
-        le=10,
-        description="Max Wikipedia search results for interest content generation (default: 3)",
-    )
-
-    # Interest content generation - Perplexity settings
-    interest_perplexity_recency_filter: str = Field(
-        default=INTEREST_PERPLEXITY_RECENCY_FILTER_DEFAULT,
-        description="Perplexity recency filter for interest content: day, week, month, year (default: week)",
-    )
-    interest_perplexity_return_related_questions: bool = Field(
-        default=INTEREST_PERPLEXITY_RETURN_RELATED_QUESTIONS_DEFAULT,
-        description="Include related questions in Perplexity response for interests (default: False)",
     )
 
     # ========================================================================
@@ -475,6 +455,16 @@ class ConnectorsSettings(BaseSettings):
     rate_limit_enabled: bool = Field(
         default=True,
         description="Enable rate limiting globally (affects tools AND API clients)",
+    )
+    tool_rate_limit_max_wait_seconds: int = Field(
+        default=TOOL_RATE_LIMIT_MAX_WAIT_SECONDS_DEFAULT,
+        ge=0,
+        le=600,
+        description=(
+            "Longest a planned read waits, in all, for its tool's rate window to free a "
+            "slot before its refusal stands (seconds; 0 refuses at once). The wait is "
+            "between attempts, outside the tool's own timeout."
+        ),
     )
     rate_limit_scope: str = Field(
         default=RATE_LIMIT_SCOPE_DEFAULT,

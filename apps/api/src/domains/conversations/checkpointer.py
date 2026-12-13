@@ -60,7 +60,8 @@ from src.infrastructure.observability.logging import get_logger
 # What needs an entry:
 #   - anything stored at the ROOT of a channel, whatever its kind (dataclass,
 #     Enum or BaseModel) — without one it comes back as dict / str / dict;
-#   - a value NESTED in a dataclass, which re-validates nothing.
+#   - a value NESTED in a dataclass, or in a plain dict or list, neither of which
+#     re-validates anything (a draft dumped in Python mode keeps its enums).
 # What does NOT: a value nested in a Pydantic model — the parent's validation
 # recreates it (``ExecutionStep`` is absent here on purpose and comes back typed).
 # Caveat: a nested value that fails ITS OWN validation degrades to a dict with no
@@ -85,6 +86,10 @@ _CHECKPOINT_ALLOWED_MODULES: list[tuple[str, str]] = [
     ("src.domains.agents.services.smart_catalogue_service", "FilteredCatalogue"),
     # --- Graph state: tools & references ---
     ("src.domains.agents.tools.common", "ToolErrorCode"),
+    # A draft's source names its provider; drafts and registry payloads are plain
+    # dicts at a channel's root, so nothing rebuilds it (8 blocked reloads in a
+    # production week to 2026-12-13, each degrading it to its bare value).
+    ("src.domains.connectors.models", "ConnectorType"),
     # The ITEM as well as its type enum. `registry` is a dict at the root of a
     # channel, so its VALUES are not re-validated by any parent model: without
     # this entry every RegistryItem came back as a plain dict (production

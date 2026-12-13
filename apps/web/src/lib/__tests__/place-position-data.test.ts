@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { parsePlacePosition } from '../place-position-data';
+import { PLACE_POSITION_MAX_CHARS, placePositionSchema } from '../place-position-data';
+import { jsonText, peekAnswer } from '@/lib/server-answer';
 import links from './google-maps-links.json';
+
+/** What the card draws from its attribute, as the door reads it. */
+function parsePlacePosition(wire: string) {
+  const read = peekAnswer(placePositionSchema, jsonText(wire, PLACE_POSITION_MAX_CHARS));
+  return read.read ? read.data : null;
+}
 
 const value = {
   version: 1,

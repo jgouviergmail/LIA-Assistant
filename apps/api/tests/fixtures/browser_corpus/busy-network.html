@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Direct</title></head>
+<body>
+<main><h1>Résultats en direct</h1><p>Le tableau se met à jour en continu.</p></main>
+<script>
+  // A long-poll held open and a beacon every 400 ms: networkidle never comes.
+  fetch("/longpoll");
+  setInterval(() => fetch("/beacon"), 400);
+</script>
+</body>
+</html>

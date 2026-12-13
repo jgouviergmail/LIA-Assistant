@@ -266,3 +266,10 @@ alone. One owner decision and two corrections:
 - [Sequenced TDD plan](../superpowers/plans/2026-10-19-proactive-discussions.md)
 - [Longitudinal context and user control](ADR-359-Longitudinal-Discussion-Context-And-User-Control.md)
 - [Bounded research and accounting](ADR-360-Bounded-Discussion-Research-And-Accounted-Abstention.md)
+
+
+## Amendment 2026-12-07 (ADR-406)
+
+A proactive discussion's delivery reads the person's channels for the `discussion` event: its push
+(devices, ntfy, Telegram) and its toast follow the grid, and its opening is queued on the banner in
+the archive's transaction.

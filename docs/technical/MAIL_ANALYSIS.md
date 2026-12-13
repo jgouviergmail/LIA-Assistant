@@ -65,7 +65,15 @@ leader-owned).
    conversation, and the first document's text when allowed
    (`MAIL_ANALYSIS_ATTACHMENT_TEXT_ENABLED`, and the person's own switch). The sort answers
    the two axes, the summary, the deadline, the needs, what the mail brings, the appointment
-   and the money.
+   and the money — and the person's own label it belongs under (`labels.py`, owner request
+   2026-12-12): the labels (Gmail) or folders (Outlook, iCloud) the person made are asked once
+   per run that sorts a mail and kept an hour per mailbox (`labels_cache.py`, family
+   `mail_analysis:labels`), read through the Tools' own reading (`workbench.mail_folders.own_folders`),
+   the first `MAIL_ANALYSIS_LABELS_MAX` by name listed below the prompt's marker (past them, the
+   sort is told how many were left out, never a silent cut), and the rule
+   keeps the answer only when it is one of them, folded the same, and not one the mail already
+   wears (its `labelIds`). The record keeps its name and the reference the Tools' door takes
+   (version 3).
 3. **Brief.** Only for a mail worth reading about which something is known: what LIA knows of
    the sender (the relationship overview, ADR-269) and the reader's events, tasks and
    reminders the mail may concern. Its proposals name a listed record by reference.
@@ -95,6 +103,14 @@ Nothing here is an act of LIA's: each gesture is the person's own, through the T
   reader (a contact, a borrowed name) follows under the head, and the day the mail asks
   something by opens what to remember. The panel and its folded bar are headed « LIA », their
   name for the ear « LIA, inbox analysis ».
+- **A label proposed** is a chip naming it — « Apply the label “Invoices” » (Gmail) or « File
+  in “Invoices” » (a folder) — whose press files the mail through the Tools' own act: Gmail's
+  labels act (`POST /workbench/mail/labels/apply`), or the move into the folder, which takes
+  the mail out of the inbox and the panel. A label put on a mail by LIA's hand — the panel, the
+  mailbox, the assistant's labels tool — is told through the shared port
+  (`shared.inbox_moves.labelled_with`), and the analysis settles its proposal by rewriting the
+  sealed record conditioned on the one it read (`settle_labels`). A label put outside LIA (in
+  Gmail itself) is not seen: the chip stays, and pressing it is harmless.
 - **A proposal** opens one of the Tools' forms prefilled, and writes nothing
   (`lib/workbench/mail-analysis-gestures.ts`). An appointment made from a mail opens with who
   wrote it as its first guest, by their address: the calendar sends its invitation when the
@@ -142,7 +158,8 @@ a retry, a resume) — the record stays readable.
   instant on the person's wall (`appointment.start`, an event start) or a whole day
   (`appointment.day`), never one read as the other; `bill.amount` is the total as the mail
   writes it, beside the `bill.currency` the mail states and absent when it states none;
-  no `answered` is not « unanswered ». Proven by
+  no `answered` is not « unanswered »; `proposed_label` is the person's own label the
+  analysis proposes, never applied by itself. Proven by
   `tests/unit/domains/agents/emails/test_inbox_analysis_contract.py`.
 - **The settings** (`apps/web/src/components/settings/MailAnalysisSettings.tsx`, section
   `mail-analysis`) are the one door to the person's switches
@@ -177,6 +194,18 @@ gate records it like any other.
 
 ## Spend
 
+The label proposal adds no model call: it rides on the sort, whose prompt grows by the listed
+labels (at most `MAIL_ANALYSIS_LABELS_MAX` short lines). Its provider calls are the listing of
+the person's labels, at most once an hour per mailbox (`MAIL_ANALYSIS_LABELS_CACHE_SECONDS`):
+one request for Gmail and for iCloud, about ten for Outlook, which walks its folders level by
+level and reads each well-known folder. A label or folder made, renamed or deleted through LIA
+(the Tools or the assistant) forgets that listing at once (`shared/inbox_moves.relabelled`, every
+writer held to it by `test_label_writers_guard.py`), and a run that read the old listing before
+the act cannot keep it after (a short mark, a write only where none is); one changed in the
+mailbox itself is seen within the hour. A Redis that cannot answer reads them live; a listing that
+failed is never kept. Mails analysed before 2026-12-12 carry no proposal: nothing analyses
+them again by itself.
+
 Both calls run outside any turn, on the instance's keys, recorded on the person
 by the run's own accounting (`out_of_turn_spend`, which the two calls name as
 their accountant: road `CALLER`). Both ceilings are asked before every call
@@ -210,4 +239,19 @@ and scoped to its owner. The person's rows are purged with the account and expor
   « Source » badge with `workbench-calendar.spec.ts`) and `settings-mail-analysis.spec.ts` (the
   settings' section), hermetic, on a production bundle.
 - Bench: `apps/api/scripts/mail_analysis/` — the rule, the acceptance and the measured rounds
-  (`task emails:analysis:measure`).
+  (`task emails:analysis:measure`). Since 2026-12-12 the sort is shown each reader's own labels
+  (`label_corpus.py`: sixteen concepts named in six languages) and its proposal is judged
+  `right`, `wrong` (a label that does not fit, a phishing mail filed under the name it usurps),
+  `missed` or `spared` against what was declared before measuring: at most one wrong proposal
+  in ten, at least seven fitting labels in ten where one is expected.
+  Measured 2026-12-12 (sort only, every mail twice, no reasoning as in production, €0.14 in
+  all): the slot's family 187 right, 4 wrong, 0 missed, 9 spared out of 200; a second family
+  178, 2, 8, 12 — both passing every criterion of the sort, the labels listed changing none of
+  them; a third, older one 72, 6, 95, 27, failing (it rarely proposes, and filed a phishing
+  mail under the bank it usurps). Five expectations were corrected from the mails' text after
+  the first reading and are dated where they stand; a fourth family's model was refused by its
+  vendor (HTTP 404) and is said as a failure, never as a pass. A clause refusing a label to
+  « a message that imitates an organisation to make the reader click, pay or give their
+  credentials » was measured the same day (€0.08) and NOT kept: no phishing mail was labelled
+  any more, but both families read promotions as covered and stopped proposing the newsletter
+  label (10 and 14 more misses in 200, the categories unchanged).

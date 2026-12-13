@@ -160,10 +160,16 @@ async def test_a_proof_cannot_accredit_another_account_or_producer(field: str) -
         assert isinstance(item, dict)
         meta = item["meta"]
         assert isinstance(meta, dict)
-        meta["tool_name"] = "get_current_weather_tool"
+        meta["tool_name"] = "get_location_copy_tool"
         # Keep a plausible output declaration, while changing only the producer identity.
-        changed = replace(get_current_location_catalogue_manifest, name="get_current_weather_tool")
-        request_tool_manifests_ctx.set([get_current_location_catalogue_manifest, changed])
+        changed = replace(get_current_location_catalogue_manifest, name="get_location_copy_tool")
+        request_tool_manifests_ctx.set(
+            [
+                get_current_location_catalogue_manifest,
+                changed,
+                get_current_weather_catalogue_manifest,
+            ]
+        )
     assert binding_scope_from_config(_bound(config, registry))[2][REF].status == "declared"
 
 

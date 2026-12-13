@@ -4,6 +4,9 @@ from uuid import uuid4
 
 import pytest
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from tests.unit.domains.agents.application.cards.reading import said
+
 pytestmark = pytest.mark.unit
 
 
@@ -107,5 +110,8 @@ def test_retry_preview_roundtrip_and_prompt_do_not_expose_audio_or_source(langua
     prompt = str(build_application_edit_prompt(draft.model_dump(mode="json"), "Refresh this retry"))
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "source_digest" not in html + prompt and "e" * 64 not in html + prompt
-    assert "processing_completed" in html and "auto_email" in html
+    words, shown = APPLICATION_CARD_WORDS[language], said(rows)
+    assert words["card.label.status"] in shown and words["card.label.emailed_to"] in shown
+    assert words["card.note.processing_counts"] in shown
+    assert "processing_completed" not in html and "auto_email" not in html
     assert not canonical_meeting_retry(draft.model_copy(update={"after": {}}))

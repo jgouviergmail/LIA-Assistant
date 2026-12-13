@@ -34,6 +34,8 @@ export function MCPServerFormFields({
   behaviorFields,
 }: Props) {
   const id = useId();
+  // A platform's server (ADR-413): its address and its access are the platform's to keep.
+  const managed = editingServer?.auth_type === 'managed';
   return (
     <div className="space-y-4">
       {/* A known server filled the fields below (the settings' gallery, or the chat by
@@ -53,16 +55,22 @@ export function MCPServerFormFields({
       </div>
 
       {/* URL */}
-      <div className="space-y-3">
-        <Label htmlFor={`${id}-mcp-url`}>{t('settings.mcp.field_url')}</Label>
-        <Input
-          id={`${id}-mcp-url`}
-          value={form.url}
-          onChange={e => setForm(f => ({ ...f, url: e.target.value }))}
-          placeholder="https://mcp-server.example.com/mcp"
-          type="url"
-        />
-      </div>
+      {managed ? (
+        <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+          {t('settings.mcp.composio.form_managed')}
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <Label htmlFor={`${id}-mcp-url`}>{t('settings.mcp.field_url')}</Label>
+          <Input
+            id={`${id}-mcp-url`}
+            value={form.url}
+            onChange={e => setForm(f => ({ ...f, url: e.target.value }))}
+            placeholder="https://mcp-server.example.com/mcp"
+            type="url"
+          />
+        </div>
+      )}
 
       {/* Domain Description */}
       <div className="space-y-3">
@@ -87,13 +95,15 @@ export function MCPServerFormFields({
         </div>
       </div>
 
-      <MCPAuthenticationFields
-        id={id}
-        form={form}
-        setForm={setForm}
-        editingServer={editingServer}
-        t={t}
-      />
+      {!managed && (
+        <MCPAuthenticationFields
+          id={id}
+          form={form}
+          setForm={setForm}
+          editingServer={editingServer}
+          t={t}
+        />
+      )}
 
       {/* Timeout */}
       <div className="space-y-3">

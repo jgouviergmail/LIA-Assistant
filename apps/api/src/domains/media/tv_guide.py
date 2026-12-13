@@ -23,7 +23,7 @@ from collections import OrderedDict, defaultdict
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Final
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -83,7 +83,7 @@ from src.domains.media.tv_windows import (
     query_window,
     select_late,
     select_prime,
-    tv_day_of,
+    view_day,
 )
 from src.domains.media.urls import guide_image_url, tmdb_image_url
 from src.domains.media.views import TvView
@@ -320,13 +320,11 @@ async def _evening_ids(
     return chosen
 
 
-def _view_day(query: GuideQuery, now: datetime, zone: ZoneInfo) -> date:
-    today = tv_day_of(now, zone)
-    if query.view is TvView.TOMORROW:
-        return today + timedelta(days=1)
-    if query.view is TvView.LIVE:
-        return today
-    return query.day or today
+def _unguided_day(query: GuideQuery, now: datetime) -> date:
+    """The day an answer with no guide names: read in the country's zone, else UTC's."""
+    entry = country(query.country)
+    zone = ZoneInfo(entry.zone) if entry is not None else ZoneInfo("UTC")
+    return view_day(query.view, now=now, zone=zone, day=query.day)
 
 
 async def _selection(
@@ -360,7 +358,7 @@ async def read_guide(db: AsyncSession, query: GuideQuery, *, now: datetime) -> T
     guide = await active_guide(db, query.country)
     if guide is None:
         return _empty(query, GuideState.UNAVAILABLE, now, None)
-    day = _view_day(query, now, guide.zone)
+    day = view_day(query.view, now=now, zone=guide.zone, day=query.day)
     window = query_window(query.view, now=now, zone=guide.zone, day=day)
     generation = guide.generation
     if generation is None:
@@ -402,7 +400,7 @@ def _empty(
         zone=guide.place.zone if guide else None,
         view=query.view,
         state=state,
-        day=day or now.date(),
+        day=day or _unguided_day(query, now),
         days=[],
         window_start=window[0] if window else now,
         window_end=window[1] if window else now,

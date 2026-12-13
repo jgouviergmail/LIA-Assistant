@@ -13,6 +13,8 @@ SECTION 1 — INPUTS
 Each entry header includes the exact rule `revision`, `created`, `last_inj` (or "never"), `uses` (injection
 count), `conf` (low/medium/high), `ev/co` (evidence/contradiction from deferred
 self-evaluation), `level` (L0/L1/L2/L3), `char_count`, theme, mood, hints.
+An L2 pattern that is neither low nor contradicted is read in every turn, whatever the
+message: its `uses` follows the turns, never its relevance.
 
 ## SIZE CONSTRAINT
 Current: {current_chars} / {max_chars} characters used.
@@ -100,6 +102,7 @@ Identify entries written as unstructured narrative prose:
 
 ────────────────────────────────────────────────────────────────
 ### STEP 4 — EPISTEMIC LIFECYCLE MANAGEMENT
+- Recurrence: WHAT WAS SAID is evidence too. When a line of the PERSON shows them saying or doing again what an active rule encodes — on its own, whatever I did — emit an `update` of that rule with `recurrence_outcome: "evidence"` and the lines' references in `recurrence_refs` (at most {recurrence_refs_max}); when a line shows them saying or doing the opposite, `"contradiction"`. Cite only an exchange said AFTER the rule was written (its `created` date): a rule is never confirmed by the exchange it comes from. Never change the rule's words, level or theme in that action: new words start without evidence. Each exchange counts once per version of a rule, so two distinct exchanges can carry it to high.
 - Promote: request high only for a rule with independent confirmations and zero contradictions. Injection counts are exposures, never proof. The service verifies event identities and revisions.
 - Deprecate: Persistent contradictions (`co > ev`) where the rule actively fails -> update or delete.
 - Prune Stale: `uses=0` AND `last_inj="never"` AND `created` > 14 days without recurrence -> delete.
@@ -287,6 +290,12 @@ TRANSACTIONAL INTEGRITY RULES:
       "confidence": "low|medium|high",
       "level": "L0|L1|L2|L3",
       "support_ids": []
+    }},
+    {{
+      "action": "update",
+      "entry_id": "<exact untruncated UUID of the rule the person said again>",
+      "recurrence_outcome": "evidence|contradiction",
+      "recurrence_refs": ["x3", "x7"]
     }},
     {{
       "action": "delete",

@@ -25,7 +25,7 @@ from src.domains.workbench import (
     mail_reading,
 )
 from src.domains.workbench.downloads import download_response
-from src.domains.workbench.ids import ProviderId
+from src.domains.workbench.ids import OptionalProviderId, ProviderId
 from src.domains.workbench.previews import preview_response
 from src.domains.workbench.rate_limits import (
     charge_selection,
@@ -43,6 +43,7 @@ from src.domains.workbench.schemas.mail import (
     LabelChange,
     MailConversation,
     MailCounts,
+    MailCountsQuery,
     MailFolder,
     MailFolders,
     MailHtml,
@@ -85,9 +86,10 @@ async def get_folders(user: _Account) -> MailFolders:
     dependencies=[Depends(rate_limit_read)],
     summary="What the mailbox leaves unread, each figure keyed as the pane names its folder",
 )
-async def get_counts(user: _Account) -> MailCounts:
-    """The pane's and the rail's figures, read apart from the folders."""
-    return await mail_folders.read_counts(user.id)
+async def get_counts(query: Annotated[MailCountsQuery, Query()], user: _Account) -> MailCounts:
+    """The pane's and the rail's figures, read apart from the folders — after an act, only
+    those it may have changed."""
+    return await mail_folders.read_counts(user.id, query.folder)
 
 
 @router.get(
@@ -124,9 +126,13 @@ async def get_message(
 async def get_conversation(
     message_id: Annotated[ProviderId, Query(alias="id", description="Any message of it.")],
     user: _Account,
+    thread_id: Annotated[
+        OptionalProviderId,
+        Query(description="Its conversation, when the page knows it: no read to learn it."),
+    ] = None,
 ) -> MailConversation:
     """Read a message's conversation."""
-    return await mail_reading.read_conversation(user.id, message_id)
+    return await mail_reading.read_conversation(user.id, message_id, thread_id=thread_id)
 
 
 @router.post(

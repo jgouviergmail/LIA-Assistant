@@ -16,10 +16,12 @@ from sqlalchemy import (
     true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.sql import ColumnElement
 from sqlalchemy.sql.selectable import CTE, LateralFromClause
 
 from src.core.constants import NEWS_CATEGORY_MAX_CHARS, NEWS_LABEL_POLICY, NEWS_TRANSLATION_POLICY
+from src.domains.news.contracts import NewsContentKind, feed_evidence
 from src.domains.news.labels.models import NewsLabel
 from src.domains.news.models import (
     NewsArticle,
@@ -31,7 +33,8 @@ from src.domains.news.models import (
 )
 from src.domains.news.retention import live_article_for
 from src.domains.news.translation.models import NewsTranslation
-from src.domains.news.translation.schemas import TranslationPart, TranslationState
+from src.domains.news.translation.retry_policy import final_refusal
+from src.domains.news.translation.schemas import TranslationPart
 
 
 def _locale(
@@ -93,10 +96,33 @@ def _shown_picture(
 
 
 def _availability(locale: LateralFromClause) -> ColumnElement[str]:
+    """Ready, pending (none yet, in work, or a refusal offered again) or unavailable.
+
+    Unavailable is a refusal nothing will offer again by itself (`retry_policy`): only the
+    person's retry, from the article.
+    """
     return case(
         (locale.c.view_encrypted.is_not(None), "ready"),
-        (locale.c.state.in_([TranslationState.REFUSED, TranslationState.STALE]), "unavailable"),
+        (final_refusal(locale.c.state, locale.c.retry_at, locale.c.rules_version), "unavailable"),
         else_="pending",
+    )
+
+
+def _feed_evidence(
+    column: InstrumentedAttribute[NewsContentKind],
+) -> ColumnElement[NewsContentKind]:
+    """`contracts.feed_evidence` in SQL, derived from it member by member, in the column's type.
+
+    A revision's record is what its feed gave; a kept copy's says what it holds (its page, when
+    read before it was kept: `translation/saved_copy.best_copy_evidence`) and is read as stored.
+    """
+    return case(
+        *(
+            (column == member, literal(feed_evidence(member), column.type))
+            for member in NewsContentKind
+            if feed_evidence(member) != member
+        ),
+        else_=column,
     )
 
 
@@ -117,7 +143,7 @@ def feed_cohort(owner: UUID, language: str, as_of: datetime, *, now: datetime) -
             NewsArticle.first_seen_at,
             NewsArticleRevision.published_at,
             NewsArticleRevision.source_language,
-            NewsArticleRevision.content_kind,
+            _feed_evidence(NewsArticleRevision.content_kind).label("content_kind"),
             _shown_picture(
                 owner, NewsArticleRevision.has_image, NewsArticle.current_revision_id, saved=False
             ).label("has_image"),

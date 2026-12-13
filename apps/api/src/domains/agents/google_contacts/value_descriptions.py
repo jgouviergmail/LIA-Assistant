@@ -10,16 +10,18 @@ sees the manifest (ADR-310).
 from typing import Final
 
 from src.core.constants import CONTACT_GROUPS_PER_SAVE_MAX
+from src.domains.agents.registry.consumer_roles import CHAIN_A_PLACE, CHAIN_AN_EMAIL
 
 CONTACT_EMAIL_DESCRIPTION: Final = (
-    "New e-mail address: replaces the contact's primary e-mail; its other e-mails are kept."
+    "New e-mail address: replaces the contact's primary e-mail; its other e-mails are kept. "
+    f"{CHAIN_AN_EMAIL}"
 )
 CONTACT_PHONE_DESCRIPTION: Final = (
     "New phone number: replaces the contact's primary phone; its other phones are kept."
 )
 CONTACT_ADDRESS_DESCRIPTION: Final = (
     "New postal address (e.g. '15 rue de la Paix, Paris 75001'): replaces the contact's "
-    "primary address; its other addresses are kept."
+    f"primary address; its other addresses are kept. {CHAIN_A_PLACE}"
 )
 
 CONTACT_GIVEN_NAME_DESCRIPTION: Final = "Their given name; an empty text empties it."

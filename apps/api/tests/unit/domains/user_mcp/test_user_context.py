@@ -88,7 +88,7 @@ class TestSetupUserMCPTools:
         """Should return None when pool is not initialized."""
         mock_settings.mcp_user_enabled = True
         mock_repo = AsyncMock()
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "Test"
         server.url = "https://example.com"
@@ -111,7 +111,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
 
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "Failing Server"
         server.url = "https://fail.example.com"
@@ -147,7 +147,11 @@ class TestSetupUserMCPTools:
 
         mock_settings.mcp_user_enabled = True
         server = MagicMock(
-            user_id=uuid4(), id=uuid4(), url="https://down.example.com", timeout_seconds=30
+            user_id=uuid4(),
+            id=uuid4(),
+            url="https://down.example.com",
+            timeout_seconds=30,
+            managed_by=None,
         )
         server.name = "Down Server"
         mock_repo = AsyncMock()
@@ -179,7 +183,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
 
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "Good Server"
         server.url = "https://good.example.com"
@@ -228,7 +232,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
 
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "HuggingFace"
         server.url = "https://hf.example.com"
@@ -277,7 +281,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
 
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "TestServer"
         server.url = "https://example.com"
@@ -374,7 +378,7 @@ class TestSetupUserMCPTools:
 
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "TestServer"
         server.url = "https://example.com"
@@ -442,7 +446,7 @@ class TestSetupUserMCPTools:
     ) -> None:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "TestServer"
         server.url = "https://example.com"
@@ -491,7 +495,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_hitl_required = True
         mock_settings.mcp_react_enabled = True
 
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "Excalidraw"
         server.url = "https://mcp.excalidraw.com"
@@ -572,7 +576,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_hitl_required = True
         mock_settings.mcp_react_enabled = True
 
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "Era banque"
         server.url = "https://mcp.era.app"
@@ -632,7 +636,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_hitl_required = True
         mock_settings.mcp_react_enabled = False
 
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "TestServer"
         server.url = "https://example.com"
@@ -795,7 +799,7 @@ class TestToolRegistrationFailuresAreVisible:
 
     @staticmethod
     def _server(*, iterative: bool):
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "Era banque"
         server.url = "https://mcp.era.example"
@@ -955,7 +959,7 @@ class TestToolMetadataReachesTheAdapter:
 
     @staticmethod
     def _server(*, iterative: bool):
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "Era banque"
         server.url = "https://mcp.era.example"
@@ -1061,7 +1065,7 @@ class TestAccountScopePublication:
     """
 
     def _server(self, auth_type: str) -> MagicMock:
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = "Github"
         server.url = "https://api.githubcopilot.com/mcp/x/repos/readonly"
@@ -1156,7 +1160,7 @@ class TestRegistrationFailure:
 
     @staticmethod
     def _server(name: str) -> MagicMock:
-        server = MagicMock(user_id=uuid4())
+        server = MagicMock(user_id=uuid4(), managed_by=None)
         server.id = uuid4()
         server.name = name
         server.url = f"https://{name.lower()}.example.com"
@@ -1205,5 +1209,75 @@ class TestRegistrationFailure:
             ctx = user_mcp_tools_ctx.get()
             assert ctx is not None
             assert {inst.server_id for inst in ctx.tool_instances.values()} == {good.id}
+        finally:
+            cleanup_user_mcp_tools(token)
+
+
+class TestDisabledToolsAreNeverRegistered:
+    """A tool the person switched off is absent from the run in every mode.
+
+    It is never registered: no instance (nothing can call it), no pipeline manifest, no
+    ReAct manifest, and the other tools keep the names they had — an alias is computed
+    over the server's whole catalogue, never over the tools left on.
+    """
+
+    TOOLS = [
+        {"name": "knowledge__forget", "description": "Forget a fact", "input_schema": {}},
+        {"name": "accounts__list", "description": "List accounts", "input_schema": {}},
+    ]
+
+    @staticmethod
+    def _server(*, iterative: bool) -> MagicMock:
+        server = MagicMock(user_id=uuid4(), managed_by=None)
+        server.id = uuid4()
+        server.name = "Era banque"
+        server.url = "https://mcp.era.example"
+        server.timeout_seconds = 60
+        server.hitl_required = False
+        server.domain_description = "Personal finance"
+        server.tool_embeddings_cache = None
+        server.iterative_mode = iterative
+        return server
+
+    async def _setup(self, mock_get_pool, mock_repo_cls, mock_settings, *, iterative: bool):
+        mock_settings.mcp_user_enabled = True
+        mock_settings.mcp_hitl_required = False
+        mock_settings.mcp_react_enabled = iterative
+        server = self._server(iterative=iterative)
+        mock_repo = AsyncMock()
+        mock_repo.get_enabled_active_for_user = AsyncMock(return_value=[server])
+        mock_repo.disabled_tools = AsyncMock(
+            return_value={server.id: frozenset({"knowledge__forget"})}
+        )
+        mock_repo_cls.return_value = mock_repo
+        entry = MagicMock()
+        entry.tools = self.TOOLS
+        entry.reference_content = None
+        mock_pool = AsyncMock()
+        mock_pool.get_or_connect = AsyncMock(return_value=entry)
+        mock_get_pool.return_value = mock_pool
+        return server, await setup_user_mcp_tools(uuid4())
+
+    @pytest.mark.unit
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("iterative", [False, True])
+    @patch("src.infrastructure.mcp.user_context.settings")
+    @patch("src.domains.user_mcp.repository.UserMCPServerRepository")
+    @patch("src.infrastructure.mcp.user_context.get_user_mcp_pool")
+    @patch("src.infrastructure.mcp.user_context.build_auth_for_server")
+    async def test_a_switched_off_tool_is_absent_and_the_others_keep_their_names(
+        self, mock_build_auth, mock_get_pool, mock_repo_cls, mock_settings, iterative: bool
+    ) -> None:
+        mock_build_auth.return_value = MagicMock()
+        server, token = await self._setup(
+            mock_get_pool, mock_repo_cls, mock_settings, iterative=iterative
+        )
+        try:
+            ctx = user_mcp_tools_ctx.get()
+            prefix = f"mcp_user_{str(server.id)[:8]}"
+            assert f"{prefix}_accounts__list" in ctx.tool_instances
+            assert not any(name.endswith("knowledge__forget") for name in ctx.tool_instances)
+            offered = [m.name for m in ctx.tool_manifests] + list(ctx.reactive_tool_manifests)
+            assert not any(name.endswith("knowledge__forget") for name in offered)
         finally:
             cleanup_user_mcp_tools(token)

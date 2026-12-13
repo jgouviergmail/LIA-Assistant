@@ -44,6 +44,11 @@ semantic/
 ├── manifest_semantics.py    # Account availability, leaf types, reference shapes
 ├── planner_links.py         # Concrete sources for plan revisions
 ├── expansion_service.py     # Domain expansion (iso-functional + evidence-driven)
+├── card_entities.py         # Card kind → ontology entity: ONE table, complete at boot
+├── ontology_links.py        # Composed relations through nested classes (entity → field type)
+├── source_grounding.py      # The one rule: may a card field be chained into a role?
+├── registry_value_bindings.py # Observations of card fields some consumer could take
+├── source_freshness.py      # Runtime verdict on a selected source: meaning, then reading
 └── param_guard.py           # Runtime semantic parameter guard
 ```
 
@@ -127,6 +132,85 @@ violation = check_semantic_params("get_route_tool", {"destination": "Marc Lemoin
 # react_execute_tools_node (ReAct); fail-open by design.
 ```
 
+### Linking by meaning (ADR-335 amendment 2026-12-06)
+
+A card field's meaning is never declared on the field: it is the relation the
+ontology gives from the card's entity (`card_entities.CARD_ENTITIES`) to the
+field's declared semantic type, composed through nested classes and bounded by
+`ONTOLOGY_RELATION_MAX_DEPTH`. A consumer declares its role and the types it
+accepts (`SemanticFieldRole`); nothing else is hand-written.
+
+```python
+from src.domains.agents.semantic.source_grounding import chained_output_admitted, output_relation
+
+output_relation(contacts_city)          # RelationPath(entity="Contact",
+                                        #   predicates=("address", "addressLocality"),
+                                        #   value_type="locality")
+chained_output_admitted(weather_location, contacts_city)      # True
+chained_output_admitted(weather_location, events_where)       # True: the event's place
+chained_output_admitted(weather_location, events_free_label)  # False: Text relates nothing
+```
+
+An entity names its place through ONE door: `where` (type `physical_address`, the
+ontology's « postal address or location description », which the consumer resolves or
+says it cannot), written by `core/place_text.place_text` — its name when the address
+does not hold it, then its address, never a link. An event's name is its label as
+written, its address the structured one its calendar declares, if any; a place card
+carries the same field. Every parameter that takes a place declares the location role
+(`registry/consumer_roles`): the weather and environment tools, a route's ends and a
+matrix's lists, a place search's centre, an event's location, a contact's address. The label itself stays `Text`, shown and never chained; the
+structured address is no field of its own (a plan is written before it knows which
+calendar answers, and a field only some calendars fill breaks on the others).
+Every parameter that takes an e-mail address declares the e-mail role the same way.
+
+**Which values carry a role?** Those that situate the act: a place, a recipient's
+address. An identifier, an instant, a name, a phone number or a label keeps its
+structural admission (ADR-335, amendments 2026-11-30 and 2026-12-06 decision 18):
+its exact type, published to the planner, is what the hints match, and a role would
+hold it to a reading proof that refuses earlier and nested sources on purpose
+admitted. Tools that resolve a name or a number themselves (an SMS, a call) take the
+person's words.
+
+ONE rule, four readers: the linking hints (`generate_jinja2_suggestions`), the
+planner's dependency examples, the pre-execution check
+(`orchestration/plan_link_check.py`, which has the planner re-plan) and the
+runtime guard (`unrelated_source` for the meaning, `unproven_source` for the
+reading). On a concrete path (`chained_field_admitted`), a card field the manifest
+does not declare relates to nothing and is refused at every door.
+`tests/unit/domains/agents/semantic/test_link_agreement.py` holds them equal over
+the whole native catalogue. When a legitimate link is refused, add the
+missing relation to the ontology or the missing entity to the card table — never
+a role on a producer field.
+
+**Whose field?** A card field belongs to its card kind's entity: every native kind
+names one (`card_entity_types.py` declares the classes beyond the core ones), the
+dynamic MCP kinds are declared without one, each with its reason
+(`UNDECLARED_CARD_KINDS`). A structured copy outside a card belongs to its nearest
+class-typed container (`collection_output(..., of="Ticket")`, a container typed
+with its class), else to the tool's `result_class`; a path with no owner means
+nothing. An array of values a role takes declares its element (`addresses[]`, a
+string): an array without an element shape never supplies a scalar.
+
+**Whatever the path.** Every form the executor resolves is judged by the same
+rule (`reference_sites.py` parses, `site_meaning.py` judges): `$steps`,
+`$context` / `$contexts` / `context.`, a bare card key (`contacts[0].city`),
+`items[N]` by the registry card it reads, list selectors (`[*]`, `[?(@.f=='v')]`),
+step references joined by commas, references embedded in a text, and the accesses
+a composed Jinja template renders. A FOR_EACH item travels as its concrete
+reference (`$steps.<step>.<list>[i].<field>`, a private attribute of the expanded
+step), so the guard reads the item's card. `test_reference_site_agreement.py`
+holds the parser to the real resolver and evaluator, form by form; a form added
+there belongs in its `FORMS`.
+
+**Guards against omission.** At boot (`registry_integrity`): every card kind
+declared, every card field related to its entity, every output of a type a role
+accepts given a meaning, a role-typed array given its element, every parameter of a
+type some role judges given that role (`role_coverage_errors`: the roles declared are
+the list, so a new family extends the obligation by itself). In CI: the
+three-door agreement over every card field, structured copy and card of an earlier
+turn; the shrink-only census of typed outputs without meaning
+(`test_output_meaning_ratchet.py`).
+
 ## 📊 Semantic Types
 
 ### Categories (8)
@@ -142,12 +226,16 @@ violation = check_semantic_params("get_route_tool", {"destination": "Marc Lemoin
 
 ### Entity types with `properties` (evidence-driven expansion)
 
-| Entity | Provides (properties) | source_domains |
+| Entity | Provides (properties, composed through `PostalAddress`) | source_domains |
 |---|---|---|
-| `Contact` | person_name, email_address, phone_number, physical_address | contact |
-| `CalendarEvent` | physical_address (location), event_start_datetime, email_address (attendees) | event |
-| `Place` | physical_address, phone_number, coordinate | place |
-| `EmailMessage` | email_address (sender), thread_id, message_id | email |
+| `Contact` | person_name, email_address, phone_number, physical_address and locality (`address` → `formatted` / `addressLocality`) | contact |
+| `CalendarEvent` | physical_address and locality (`location` → PostalAddress), event_start_datetime, email_address (attendees) | event |
+| `Place` | physical_address and locality (`address` → PostalAddress, and `locality`), phone_number, coordinate | place |
+| `EmailMessage` | email_address (sender, recipients), thread_id, message_id | email |
+
+`PostalAddress` holds `formatted` (physical_address), `addressLocality`
+(locality), `postalCode` and `addressCountry`: what an entity provides is
+everything reachable through its properties (`ontology_links.reachable_value_types`).
 
 ### Current manifest coverage
 
@@ -216,6 +304,11 @@ pytest tests/unit/domains/agents/semantic/ tests/unit/semantic/ -v
   15 files — the ontology had 73/99 types consumed by no manifest);
   `EmailMessage` entity added as expansion evidence; `emails[].from`
   promoted to top-level payload for Jinja addressability.
+- **2026-12 (ADR-335 amendment)**: the meaning of a chained field is derived from
+  the ontology (card entity + composed relations through nested classes);
+  producer roles removed; one admission rule read by hints, dependency examples,
+  a pre-execution check that re-plans, and the guard; meaning refusals counted by
+  door and alerted at execution.
 
 ## 📚 References
 

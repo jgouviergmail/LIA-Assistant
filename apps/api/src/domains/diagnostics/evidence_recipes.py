@@ -296,6 +296,20 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             prom_queries=("google_api_unaccounted_by_api",),
             logs=LogRecipe(events=("google_api_call_unaccounted",)),
         ),
+        # A chain refused for its meaning at execution: the guard's refusal names
+        # the consumer, the plan check's rejection and the routing's bypass say
+        # whether the pre-execution net saw it (ADR-335 amendment 2026-12-06).
+        EvidenceRecipe(
+            "SemanticLinkRefusedAtExecution",
+            prom_queries=("semantic_link_refusals_by_door",),
+            logs=LogRecipe(
+                events=(
+                    "semantic_param_guard_blocked",
+                    "semantic_validation_unadmitted_link",
+                    "route_from_semantic_validator_max_iterations_bypass",
+                )
+            ),
+        ),
         EvidenceRecipe(
             "LLMCacheWriteLifetimeUnreported",
             prom_queries=(
@@ -312,6 +326,14 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             logs=LogRecipe(
                 events=("structured_output_form_refused", "structured_output_form_rescued")
             ),
+        ),
+        # A page refused an answer the server served (ADR-411): the door's own line names
+        # the route and the validator's issue code, and how long ago each origin started
+        # says whether a deployment stands just before it.
+        EvidenceRecipe(
+            "WebAnswerRefused",
+            prom_queries=("origin_container_uptime",),
+            logs=LogRecipe(events=("web_answer_refused",)),
         ),
         # The inbox analysis got no usable answer: which step fails, whether any succeeds,
         # and why each mail's step ended (the sweep's lines carry the error type).
@@ -487,6 +509,38 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             prom_queries=("radio_newsroom_ticks", "radio_newsroom_feed_readings"),
             logs=LogRecipe(events=("radio_newsroom_pass_failed", "radio_newsroom_pass")),
         ),
+        # ---- operations runs (ADR-408) ------------------------------------
+        # An outcome nobody was told: the delivery lines say whether the
+        # notification door refused it (`not_told`) or the telling broke
+        # (`tell_failed`); the closes say which runs are concerned.
+        EvidenceRecipe(
+            "DevOpsRunOutcomeUntold",
+            prom_queries=("devops_runs_untold", "devops_runs_closed", "background_job_errors"),
+            logs=LogRecipe(
+                events=("devops_run_not_told", "devops_run_tell_failed", "devops_run_told")
+            ),
+        ),
+        # A run no pass closes: the recovery lines say whether its host stays
+        # silent or refuses, and whether it was ever handed over.
+        EvidenceRecipe(
+            "DevOpsRunStuckOpen",
+            prom_queries=("devops_oldest_open_run_age", "devops_runs_closed"),
+            logs=LogRecipe(
+                events=(
+                    "devops_recovery_host_silent",
+                    "devops_recovery_refused",
+                    "devops_run_handed_over",
+                    "devops_run_closed_by_operator",
+                )
+            ),
+        ),
+        # No round completes: the job errors say whether the rounds FAIL (the
+        # failure lines carry the error type) or nothing runs at all (the scheduler).
+        EvidenceRecipe(
+            "DevOpsRecoveryStalled",
+            prom_queries=("devops_recovery_pass_age", "background_job_errors"),
+            logs=LogRecipe(events=("devops_run_recovery_failed", "devops_recovery_failed")),
+        ),
         # ---- product rollup (ADR-178, AC-006) ----------------------------
         # No complete refresh: the job errors say whether the runs FAIL (the
         # failure line names the query) or nothing runs at all (the scheduler).
@@ -541,6 +595,24 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
                     "oauth_provider_mismatch",
                     "oauth_missing_code_verifier",
                     "google_oauth_callback_failed",
+                )
+            ),
+        ),
+        # Personal keys refused at the device door (external access): which refusal (a key
+        # unknown or revoked, the person's switch, a rate bucket) and how the door answered
+        # the rest. A refused key is counted, never logged: the lines are the door's own
+        # failures, never a key or its prefix.
+        EvidenceRecipe(
+            "ExternalAccessAuthRefusalsHigh",
+            prom_queries=(
+                "external_access_refusals_by_code",
+                "external_access_requests_by_status",
+            ),
+            logs=LogRecipe(
+                events=(
+                    "external_access_admission_unavailable",
+                    "external_access_request_invalid",
+                    "external_access_stamp_failed",
                 )
             ),
         ),

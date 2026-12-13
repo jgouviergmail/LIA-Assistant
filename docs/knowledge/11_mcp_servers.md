@@ -262,3 +262,21 @@ LIA keeps what each of your MCP servers offers (its tools) and reuses it from on
 • A server that changes what it offers is re-read in the background while the last known version keeps serving
 
 **🛡️ Before using a tool**, when what it keeps of the server is no longer fresh, LIA checks that the server still offers it in the same form. If the server withdrew the tool, or changed its parameters in a way the call no longer fits, the call is **not sent** and LIA tells you.
+
+## How do I connect apps through Composio?
+
+Composio gives access to more than two thousand apps (Gmail, Slack, Notion, GitHub…) that LIA can use as MCP servers, on **your own Composio key**.
+
+**🔑 Set up:** create a *Platform* project on composio.dev, copy its key, and add it in **Settings › Connectors › MCP Composio**.
+
+**🧩 Connect:** in **Settings › MCP Servers**, **+ MCP Composio** opens your catalogue. Search an app, filter by category or state, then **Connect**. An app that needs no account is ready at once; otherwise Composio's page opens to authorize it and you come back to the settings (**Check** recovers an authorization whose return got lost). An app marked *Your project's auth config* connects through your own OAuth application: if your Composio project has no config for it, LIA asks for its identifiers when you connect — the steps say what to create at the provider and the redirect address to register there — and creates the config. The values go to Composio once; LIA keeps none, and never asks for them in the chat.
+
+**✅ Afterwards:** the app is one of your MCP servers, badged **Composio**, with its product logo. **Tools** chooses which of its tools LIA may use. Switched off in your list, it leaves the list and stays, switched off, in the catalogue; **Disconnect** (in the catalogue) removes it and Composio forgets the linked account. In the chat, LIA reads your catalogue, and connects, disconnects or chooses the tools after your confirmation; an app still to authorize is finished from the settings.
+
+## Can I switch off one tool of an MCP server?
+
+Yes, on every MCP server of yours: open its **Tools**, each tool has its own switch, beside the words *LIA uses it* (the same switches stand in **What it will do**). A tool switched off is never offered to LIA again, in any mode, until you switch it back on — even when the server changes its list of tools. LIA can switch a tool off for you in the chat, never back on. The list of servers has a search and two filters, **Active** and **Inactive**, each with the number of servers it keeps.
+
+## Why does LIA tell me that an MCP server changed?
+
+A server can change its tools without warning. When LIA notices that a server now offers a new tool, dropped one, or changed what one takes or declares it does, it tells you once, naming the server — a change you made yourself (its address, its access, the tools you chose) never does. Choose how you are told in **Settings › Notifications**. Each server also shows its product's icon: found on the product's site when the server was added, or the logo Composio gives for its apps.

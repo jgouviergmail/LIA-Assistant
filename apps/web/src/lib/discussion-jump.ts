@@ -7,6 +7,10 @@
  * history is loaded. A jump is taken by the discussion it names and by no other,
  * once, and never after `DISCUSSION_JUMP_TTL_MS`: a discussion opened later by
  * another path does not inherit an old intention.
+ *
+ * A jump may also be left for the discussion ALREADY on screen — the notice
+ * banner's « open » (ADR-406) — where nothing arrives: the views hear every jump
+ * left (`subscribeDiscussionJumps`), and the one it names takes it at once.
  */
 
 import { DISCUSSION_JUMP_TTL_MS } from '@/lib/constants';
@@ -21,10 +25,25 @@ export interface DiscussionJump {
 }
 
 let pending: { jump: DiscussionJump; at: number } | null = null;
+const listeners = new Set<() => void>();
 
 /** Leave a jump for the discussion about to open; it replaces any earlier one. */
 export function requestDiscussionJump(jump: DiscussionJump, now: number = Date.now()): void {
   pending = { jump, at: now };
+  for (const listener of [...listeners]) listener();
+}
+
+/**
+ * Hear every jump left, so a discussion already on screen takes its own at once.
+ *
+ * @param listener - Called after each jump is left; it takes what is its own.
+ * @returns The function that stops hearing.
+ */
+export function subscribeDiscussionJumps(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /**

@@ -12,9 +12,11 @@
 
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
-import { ApiError, apiClient } from '@/lib/api-client';
+import { apiClient } from '@/lib/api-client';
 import { AuthContext } from '@/lib/auth';
 import { relationReadEndpoint, relationQuerySeparator } from '@/lib/relations-routing';
+import { tryReadAnswer } from '@/lib/server-answer';
+import { z } from '@/lib/zod';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
@@ -305,8 +307,8 @@ export interface ContactValue {
  * omission: names, emails, phones, postal addresses, birthday, biography and
  * organization come from all three providers; `relations`, `links`,
  * `important_dates` and `messaging` exist only on Google, and come back empty
- * elsewhere. The photo is not carried here: it has a door of its own
- * (`GET /relations/photo`, `useRelationPhoto`), owner decision 2026-12-05.
+ * elsewhere. The photo is not carried here: it travels by the face's door
+ * (`GET /relations/face`, `useRelationFace`), owner decision 2026-12-05.
  */
 export interface ContactCard {
   display_name: string;
@@ -766,52 +768,92 @@ export function useRelationDebrief(
 }
 
 /**
- * The photos asked during this page's life, by account and name: each asked once and kept in
- * memory alone (the API answers `no-store`). A failure other than « no photo » leaves the entry,
- * so the next avatar to show that person asks again.
+ * What a relationship's card shows of its contact (owner requests 2026-12-05, 2026-12-11).
+ *
+ * Read from the person's own address book, through the card's own verified match: the job
+ * line (`contactJobLine`) and the photo. Every field null is an answer — no contacts
+ * connector, nobody by that name, nothing stored — and the card then keeps its initials.
  */
-const relationPhotos = new Map<string, Promise<string | null>>();
+export interface RelationFace {
+  organization: string | null;
+  occupation: string | null;
+  /** The photo as a `data:` URL, null when the address book holds none. */
+  photo: string | null;
+}
 
-function readRelationPhoto(key: string, name: string): Promise<string | null> {
-  const known = relationPhotos.get(key);
+/** The face as the API sends it: the photo's bytes in base64 with the type they say. */
+const relationFaceSchema = z.object({
+  organization: z.string().nullable(),
+  occupation: z.string().nullable(),
+  photo: z.object({ mime_type: z.string(), data: z.string() }).nullable(),
+});
+
+const RELATION_FACE_ENDPOINT = '/relations/face';
+
+/** Only a picture is a face: anything else is no photo. */
+function photoSource(photo: z.infer<typeof relationFaceSchema>['photo']): string | null {
+  if (!photo || !photo.mime_type.startsWith('image/') || !photo.data) return null;
+  return `data:${photo.mime_type};base64,${photo.data}`;
+}
+
+/**
+ * The faces asked during this page's life, by account and name: each asked once and kept in
+ * memory alone (the API answers `no-store`). A failed read leaves the entry, so the next card
+ * to show that person asks again; an answer the page refused is said once and kept.
+ */
+const relationFaces = new Map<string, Promise<RelationFace | null>>();
+
+function readRelationFace(key: string, name: string): Promise<RelationFace | null> {
+  const known = relationFaces.get(key);
   if (known) return known;
-  const read = apiClient.getBlob('/relations/photo', { params: { name } }).then(
-    // Only a picture is a face: anything else is no photo.
-    blob => (blob.type.startsWith('image/') ? URL.createObjectURL(blob) : null),
-    (error: unknown) => {
-      if (!(error instanceof ApiError && error.status === 404)) relationPhotos.delete(key);
+  const read = apiClient.get<unknown>(RELATION_FACE_ENDPOINT, { params: { name } }).then(
+    answer => {
+      const face = tryReadAnswer(relationFaceSchema, answer, {
+        method: 'GET',
+        endpoint: RELATION_FACE_ENDPOINT,
+      });
+      if (!face) return null;
+      return {
+        organization: face.organization,
+        occupation: face.occupation,
+        photo: photoSource(face.photo),
+      };
+    },
+    () => {
+      relationFaces.delete(key);
       return null;
     }
   );
-  relationPhotos.set(key, read);
+  relationFaces.set(key, read);
   return read;
 }
 
 /**
- * The contact's photo of one relationship (owner request 2026-12-05), or null: the initials stay.
+ * The face of one relationship (owner requests 2026-12-05, 2026-12-11), or null while it is
+ * unknown: the initials stay and no job line is written.
  *
- * Asked once its avatar is on screen (`visible`), through the API as a blob — no provider address
- * reaches the page — and kept for the page's life: a list scrolled back and forth asks each photo
- * once, a card and its detail share it. No photo, no contacts connector, a refusal: nothing is
- * said, the initials are the answer.
+ * Asked once its card is on screen (`visible`), through the API — no provider address reaches
+ * the page — and kept for the page's life: a list scrolled back and forth asks each face once,
+ * a card and its detail share it. The job line rides the photo's read: it costs no provider
+ * call of its own.
  *
  * @param name - The relationship as the CRM displays it.
- * @param visible - Its avatar is on screen.
+ * @param visible - Its card is on screen.
  */
-export function useRelationPhoto(name: string, visible: boolean): string | null {
-  // Read without demanding a session: an avatar drawn outside one (a preview) keeps its initials.
+export function useRelationFace(name: string, visible: boolean): RelationFace | null {
+  // Read without demanding a session: a card drawn outside one (a preview) keeps its initials.
   const owner = useContext(AuthContext)?.user?.id;
   const key = owner ? JSON.stringify([owner, name]) : null;
-  const [shown, setShown] = useState<{ key: string; url: string | null } | null>(null);
+  const [shown, setShown] = useState<{ key: string; face: RelationFace | null } | null>(null);
   useEffect(() => {
     if (!key || !visible) return;
     let live = true;
-    void readRelationPhoto(key, name).then(url => {
-      if (live) setShown({ key, url });
+    void readRelationFace(key, name).then(face => {
+      if (live) setShown({ key, face });
     });
     return () => {
       live = false;
     };
   }, [key, name, visible]);
-  return shown?.key === key ? shown.url : null;
+  return shown?.key === key ? shown.face : null;
 }

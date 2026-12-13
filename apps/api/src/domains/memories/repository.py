@@ -21,19 +21,39 @@ Created: 2026-03-30
 from __future__ import annotations
 
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, delete, distinct, func, select, update
+from sqlalchemy import Select, and_, delete, distinct, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, defer
 from sqlalchemy.sql.elements import ColumnElement
 
-from src.domains.memories.models import Memory, MemoryCategory
-from src.domains.memories.protection import PROTECTED_CATEGORIES
+from src.core.sql_search import containing
+from src.domains.memories.models import Memory, MemoryCategory, MemoryPart
 from src.infrastructure.database.keyset import Keyset, older_than
 from src.infrastructure.observability.logging import get_logger
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryCounts:
+    """The exact counts of an account's live memories (ADR-185).
+
+    Attributes:
+        total: Every live memory.
+        by_category: The count of each category that holds one.
+        directives: The person's rules and directives.
+        lasting: The facts that last (pinned), directives apart.
+        passing: The facts that pass (unpinned).
+    """
+
+    total: int
+    by_category: dict[str, int]
+    directives: int
+    lasting: int
+    passing: int
 
 
 # Active-set predicate (Lot 2-B1): every retrieval serves live facts only —
@@ -65,8 +85,27 @@ def _mentions(name: str) -> ColumnElement[bool] | None:
     needle = name.strip()
     if not needle:
         return None
-    escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return func.unaccent(Memory.content).ilike(func.unaccent(f"%{escaped}%"), escape="\\")
+    return containing(Memory.content, needle)
+
+
+def part_of_screen(part: MemoryPart) -> ColumnElement[bool]:
+    """The memories of one part of the memory screen (ADR-415).
+
+    A directive is always kept, whatever its row's pin says; a fact lasts when pinned
+    and passes otherwise — the partition :meth:`MemoryRepository.count_live` counts.
+
+    Args:
+        part: The part of the screen.
+
+    Returns:
+        The SQL condition selecting its memories.
+    """
+    directive = Memory.category == MemoryCategory.PROCEDURAL.value
+    if part == "directives":
+        return directive
+    if part == "lasting":
+        return and_(~directive, Memory.pinned.is_(True))
+    return and_(~directive, Memory.pinned.is_(False))
 
 
 logger = get_logger(__name__)
@@ -329,10 +368,39 @@ class MemoryRepository:
         stmt = (
             select(Memory)
             .where(Memory.user_id == user_id, _active())
-            .order_by(Memory.created_at.desc())
+            .order_by(Memory.created_at.desc(), Memory.id.desc())
             .limit(limit)
         )
         result = await self.db.execute(stmt)
+        return list(result.scalars().all())
+
+    async def list_strongest_first(self, user_id: UUID, *, limit: int) -> list[Memory]:
+        """A page of an account's live memories, the strongest first.
+
+        The memory screen's own read: the directives, then the facts that last, then
+        the passing ones, each newest first. What a page too short leaves out is then
+        the oldest passing facts, never a rule the person set (ADR-415). The vectors
+        stay in the database: the screen shows none.
+
+        Args:
+            user_id: User UUID.
+            limit: The page size.
+
+        Returns:
+            The page, in the order the screen lists its parts.
+        """
+        stmt = (
+            select(Memory)
+            .where(Memory.user_id == user_id, _active())
+            .order_by(
+                (Memory.category == MemoryCategory.PROCEDURAL.value).desc(),
+                Memory.pinned.desc(),
+                Memory.created_at.desc(),
+                Memory.id.desc(),
+            )
+            .limit(limit)
+        )
+        result = await self.db.execute(_without_vectors(stmt))
         return list(result.scalars().all())
 
     async def list_mentioning_name(
@@ -422,6 +490,7 @@ class MemoryRepository:
         user_id: UUID,
         limit: int = 5,
         *,
+        categories: Collection[str] | None = None,
         with_vectors: bool = True,
     ) -> list[Memory]:
         """Get most recent memories for fallback injection.
@@ -432,22 +501,64 @@ class MemoryRepository:
         Args:
             user_id: User UUID.
             limit: Number of recent memories.
+            categories: Families to keep; None or empty keeps every family.
             with_vectors: False for a read door that reads text: the vector
                 columns stay in the database and reading one raises.
 
         Returns:
             List of memories ordered by created_at descending.
         """
+        conditions = [Memory.user_id == user_id, _active()]
+        if categories:
+            conditions.append(Memory.category.in_(list(categories)))
         stmt = (
-            select(Memory)
-            .where(Memory.user_id == user_id, _active())
-            .order_by(Memory.created_at.desc())
-            .limit(limit)
+            select(Memory).where(and_(*conditions)).order_by(Memory.created_at.desc()).limit(limit)
         )
         if not with_vectors:
             stmt = _without_vectors(stmt)
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
+
+    async def read_directives(self, user_id: UUID, *, limit: int) -> tuple[list[Memory], int, int]:
+        """The account's active directives, oldest first, with their exact count and size.
+
+        The rules the person dictated are read whole (ADR-415): no ranking and no
+        usage write. Both aggregates are computed over EVERY directive before the
+        page is cut, so a caller can tell a complete read from a cut one. The vectors
+        stay in the database.
+
+        Args:
+            user_id: Owner.
+            limit: Most rows read; the caller derives it from the budget it enforces.
+
+        Returns:
+            ``(rows, count, total_chars)``: the page, the exact number of active
+            directives and the exact number of characters their texts total.
+        """
+        total_chars = func.coalesce(func.sum(func.char_length(Memory.content)).over(), 0)
+        stmt = (
+            select(
+                Memory,
+                # Never labelled ``count``: a row already has a method of that name.
+                func.count().over().label("directive_count"),
+                total_chars.label("total_chars"),
+            )
+            .where(
+                Memory.user_id == user_id,
+                Memory.category == MemoryCategory.PROCEDURAL.value,
+                _active(),
+            )
+            .order_by(Memory.created_at.asc(), Memory.id.asc())
+            .limit(limit)
+        )
+        rows = (await self.db.execute(_without_vectors(stmt))).all()
+        if not rows:
+            return [], 0, 0
+        return (
+            [row[0] for row in rows],
+            int(rows[0].directive_count),
+            int(rows[0].total_chars),
+        )
 
     async def get_by_category(
         self,
@@ -474,7 +585,7 @@ class MemoryRepository:
                     _active(),
                 )
             )
-            .order_by(Memory.created_at.desc())
+            .order_by(Memory.created_at.desc(), Memory.id.desc())
             .limit(limit)
         )
         result = await self.db.execute(stmt)
@@ -483,6 +594,92 @@ class MemoryRepository:
     # =========================================================================
     # Aggregation & Stats
     # =========================================================================
+
+    async def search_part(
+        self, user_id: UUID, part: MemoryPart, words: str, *, limit: int, offset: int
+    ) -> tuple[list[Memory], int]:
+        """A page of one part's live memories that contain the words, and their exact count.
+
+        The words are read where the memory's row shows them — its text, its nuance, its
+        topic — as every search over the person's records reads them (``core.sql_search``).
+        The page is the newest first, its order ending on the primary key; the count is an
+        aggregate over the part's whole set (ADR-185). The vectors stay in the database.
+
+        Args:
+            user_id: User UUID.
+            part: The part of the memory screen.
+            words: What the person typed.
+            limit: The page size.
+            offset: How many matches the page skips.
+
+        Returns:
+            The page and the count of every match of the part.
+
+        Raises:
+            ValueError: ``words`` is blank.
+        """
+        if not words.strip():
+            raise ValueError("a blank search would match every memory")
+        matched = and_(
+            Memory.user_id == user_id,
+            _active(),
+            part_of_screen(part),
+            or_(
+                containing(Memory.content, words),
+                containing(Memory.usage_nuance, words),
+                containing(Memory.trigger_topic, words),
+            ),
+        )
+        total = await self.db.scalar(select(func.count(Memory.id)).where(matched))
+        page = await self.db.scalars(
+            _without_vectors(
+                select(Memory)
+                .where(matched)
+                .order_by(Memory.created_at.desc(), Memory.id.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+        )
+        return list(page.all()), int(total or 0)
+
+    async def count_live(self, user_id: UUID) -> MemoryCounts:
+        """The exact counts of an account's live memories, by one aggregate statement.
+
+        What the memory screen states beside the page it reads: a count shown is an
+        aggregate over the whole set, never the size of a page (ADR-185).
+
+        Args:
+            user_id: User UUID.
+
+        Returns:
+            The total, the count per category, and the count of each part of the
+            screen: the directives, the facts that last, the facts that pass.
+        """
+        rows = (
+            await self.db.execute(
+                select(Memory.category, Memory.pinned, func.count(Memory.id))
+                .where(Memory.user_id == user_id, _active())
+                .group_by(Memory.category, Memory.pinned)
+            )
+        ).all()
+        by_category: dict[str, int] = {}
+        directives = lasting = passing = 0
+        for category, pinned, held in rows:
+            by_category[category] = by_category.get(category, 0) + held
+            if category == MemoryCategory.PROCEDURAL.value:
+                # A directive is always kept, whatever its row's pin says (ADR-415).
+                directives += held
+            elif pinned:
+                lasting += held
+            else:
+                passing += held
+        return MemoryCounts(
+            total=directives + lasting + passing,
+            by_category=by_category,
+            directives=directives,
+            lasting=lasting,
+            passing=passing,
+        )
 
     async def list_for_portrait(self, user_id: UUID, *, limit: int) -> list[Memory]:
         """The live facts the portrait reads: pinned first, then the most important.
@@ -528,34 +725,16 @@ class MemoryRepository:
         result = await self.db.execute(stmt)
         return result.scalar() or 0
 
-    async def get_count_by_category(self, user_id: UUID) -> dict[str, int]:
-        """Get memory count grouped by category.
-
-        Args:
-            user_id: User UUID.
-
-        Returns:
-            Dict of category name to count.
-        """
-        stmt = (
-            select(Memory.category, func.count(Memory.id))
-            .where(Memory.user_id == user_id, _active())
-            .group_by(Memory.category)
-        )
-        result = await self.db.execute(stmt)
-        return {row[0]: row[1] for row in result.all()}
-
     # =========================================================================
-    # Phase 6: Usage Tracking
+    # Recalls (ADR-415)
     # =========================================================================
 
     async def increment_usage(self, memory_ids: list[UUID]) -> None:
-        """Bulk increment usage_count and update last_accessed_at.
+        """Count a recall: bulk increment ``usage_count`` and stamp ``last_accessed_at``.
 
-        Called by memory injection's usage tracking (fire-and-forget)
-        for memories retrieved with high relevance score.
-
-        Replaces the store.aput() pattern that rewrote the full value dict.
+        Called by the recall tracking of memory injection (fire-and-forget) for the
+        memories a search gave to the model. The stamp is what a passing fact's count
+        of days starts again from.
 
         Args:
             memory_ids: UUIDs of memories to update.
@@ -580,46 +759,10 @@ class MemoryRepository:
             count=len(memory_ids),
         )
 
-    # =========================================================================
-    # Cleanup (Scheduled Purge)
-    # =========================================================================
-
-    async def get_for_cleanup(
-        self,
-        user_id: UUID,
-        min_age_for_cleanup_days: int,
-    ) -> list[Memory]:
-        """Get memories eligible for cleanup evaluation.
-
-        Returns all non-pinned memories for a user for retention scoring.
-        The caller applies the retention algorithm (importance + recency + usage penalty).
-
-        Args:
-            user_id: User UUID.
-            min_age_for_cleanup_days: Not used for filtering here (caller handles the
-                grace period in should_purge), kept for API consistency.
-
-        Returns:
-            All non-pinned memories for the user.
-        """
-        stmt = (
-            select(Memory)
-            .where(
-                and_(
-                    Memory.user_id == user_id,
-                    Memory.pinned.is_(False),
-                    _active(),
-                )
-            )
-            .order_by(Memory.created_at.asc())
-        )
-        result = await self.db.execute(stmt)
-        return list(result.scalars().all())
-
     async def get_user_ids_with_memories(self) -> list[UUID]:
         """Get all distinct user IDs that have at least one memory.
 
-        Used by the cleanup scheduler to iterate over users.
+        Used by the consolidation scheduler to iterate over users.
 
         Returns:
             List of unique user UUIDs.
@@ -632,63 +775,111 @@ class MemoryRepository:
     # Consolidation (daily semantic deduplication)
     # =========================================================================
 
-    async def find_consolidation_pairs(
-        self,
-        user_id: UUID,
-        similarity_threshold: float,
-        limit: int,
-    ) -> list[tuple[Memory, Memory, float]]:
-        """Find near-duplicate memory pairs eligible for consolidation.
+    async def get_unchecked_for_consolidation(self, user_id: UUID) -> list[Memory]:
+        """The account's live memories the consolidation has not compared yet (ADR-405).
 
-        Performs a self-join on the memories table with pgvector cosine
-        similarity. Pairs involving a pinned memory are excluded at SQL
-        level: pinned memories are user-locked and never merged. Further
-        filters (category match, emotional weight divergence) are applied
-        by the caller in Python for clarity.
+        Created, imported, a successor, or edited since its last comparison. Oldest
+        first, so a backlog drains in order. A memory without a vector cannot be
+        compared and is left out. The vectors stay in the database: the comparison
+        reads them in SQL.
 
         Args:
             user_id: Target user UUID.
-            similarity_threshold: Minimum cosine similarity (0.0 to 1.0)
-                for a pair to qualify as a near-duplicate.
-            limit: Maximum number of pairs returned. Caps blast radius per
-                run and keeps the sort stable.
 
         Returns:
-            List of (memory_a, memory_b, similarity) tuples, ordered by
-            similarity descending. memory_a.id < memory_b.id for each pair
-            (canonical ordering to avoid evaluating (A,B) and (B,A) twice).
+            The unchecked live memories, oldest first, then by id.
         """
-        mem_a = aliased(Memory, name="mem_a")
-        mem_b = aliased(Memory, name="mem_b")
-
-        similarity_expr = 1.0 - mem_a.embedding.cosine_distance(mem_b.embedding)
-
         stmt = (
-            select(mem_a, mem_b, similarity_expr.label("similarity"))
+            select(Memory)
             .where(
-                and_(
-                    mem_a.user_id == user_id,
-                    mem_b.user_id == user_id,
-                    mem_a.id < mem_b.id,
-                    mem_a.pinned.is_(False),
-                    mem_b.pinned.is_(False),
-                    # Consolidation DESTROYS the loser of a pair, so a dictated
-                    # directive is never paired (owner arbitration 2026-09-10).
-                    mem_a.category.not_in(PROTECTED_CATEGORIES),
-                    mem_b.category.not_in(PROTECTED_CATEGORIES),
-                    mem_a.invalidated_at.is_(None),
-                    mem_b.invalidated_at.is_(None),
-                    mem_a.embedding.is_not(None),
-                    mem_b.embedding.is_not(None),
-                    similarity_expr >= similarity_threshold,
-                )
+                Memory.user_id == user_id,
+                Memory.consolidation_checked_at.is_(None),
+                Memory.embedding.is_not(None),
+                _active(),
             )
-            .order_by(similarity_expr.desc())
+            .order_by(Memory.created_at.asc(), Memory.id.asc())
+        )
+        result = await self.db.execute(_without_vectors(stmt))
+        return list(result.scalars().all())
+
+    async def find_near_duplicates(
+        self,
+        memory_id: UUID,
+        user_id: UUID,
+        similarity_threshold: float,
+        limit: int,
+    ) -> list[tuple[Memory, float]]:
+        """The account's live memories near enough to one memory to duplicate it.
+
+        The cosine similarity is EXACT: computed in SQL against the memory's own
+        vector through a join on its row, never in the HNSW index's order, whose
+        approximate scan could miss a pair and filters the account after the fact.
+
+        Args:
+            memory_id: The memory compared; it must still be live.
+            user_id: Its owner, the only account searched.
+            similarity_threshold: Minimum cosine similarity (0.0 to 1.0).
+            limit: Most pairs returned.
+
+        Returns:
+            (memory, similarity) pairs, most similar first, then by id.
+        """
+        target = aliased(Memory, name="target")
+        similarity = 1.0 - Memory.embedding.cosine_distance(target.embedding)
+        stmt = (
+            select(Memory, similarity.label("similarity"))
+            .join(
+                target,
+                and_(
+                    target.id == memory_id,
+                    target.user_id == user_id,
+                    target.invalidated_at.is_(None),
+                ),
+            )
+            .where(
+                Memory.user_id == user_id,
+                Memory.id != memory_id,
+                Memory.embedding.is_not(None),
+                _active(),
+                similarity >= similarity_threshold,
+            )
+            .order_by(similarity.desc(), Memory.id.asc())
             .limit(limit)
         )
+        result = await self.db.execute(_without_vectors(stmt))
+        return [(row[0], float(row[1])) for row in result.all()]
 
-        result = await self.db.execute(stmt)
-        return [(row[0], row[1], float(row[2])) for row in result.all()]
+    async def mark_consolidation_checked(
+        self, memory_id: UUID, user_id: UUID, seen_updated_at: datetime
+    ) -> bool:
+        """Stamp a memory compared, unless it changed since the pass read it.
+
+        A memory edited, used, merged or retired after the read keeps no stamp: the
+        next pass compares it again rather than trusting the comparison of another
+        version. ``updated_at`` is written back as it was, so a stamp never reads as
+        a change of the memory.
+
+        Args:
+            memory_id: The memory compared.
+            user_id: Its owner.
+            seen_updated_at: ``updated_at`` as the pass read it.
+
+        Returns:
+            True when the stamp was written.
+        """
+        stamped: UUID | None = await self.db.scalar(
+            update(Memory)
+            .where(
+                Memory.id == memory_id,
+                Memory.user_id == user_id,
+                Memory.updated_at == seen_updated_at,
+                _active(),
+            )
+            .values(consolidation_checked_at=func.now(), updated_at=Memory.updated_at)
+            .returning(Memory.id)
+            .execution_options(synchronize_session=False)
+        )
+        return stamped is not None
 
     # =========================================================================
     # GDPR / Bulk Operations

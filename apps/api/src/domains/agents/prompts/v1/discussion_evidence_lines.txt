@@ -26,6 +26,10 @@ sms_nuance|Sender identity is unresolved; captured/unknown dates do not prove re
 
 task_nuance|A task's reported completion is its stored status, not proof of a performed human action.
 
+calendar_organiser_nuance|The person organises this event: the organizer marked "self" is them.
+calendar_attendee_nuance|The person is invited to this event, organised by someone else: the attendee marked "self" is them, or "myResponse" gives their answer where no attendee is marked.
+
+email_sent_nuance|The person wrote and sent this message: "from" is them, "to" names the people they wrote to.
 email_answered_nuance|The mailbox marks this message as answered: the person has already replied to it, so it no longer awaits a reply from them. A message with no such mark says nothing either way.
 
 private_sessions_nuance|What the person did this week in a private workspace: counts, time and their own titles. Never what was written, said or reviewed there; not a measure of success or of how they feel.

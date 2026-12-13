@@ -13,6 +13,7 @@ read's failure, recorded while the grant was revoked, until the next sweep read.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 
@@ -22,7 +23,9 @@ from src.domains.connectors.act_refusals import (
     RECONNECT_REQUIRED,
 )
 from src.domains.mail_analysis.models import MailAnalysisItem, MailAnalysisPreferences
-from src.domains.mail_analysis.panel import Shown, counted, read_state
+from src.domains.mail_analysis.panel import Shown, counted, read_state, row_out
+from src.domains.mail_analysis.record import AnalysisRecord, RecordedLabel, seal_record
+from src.domains.mail_analysis.schemas import MailAnalysisRowOut
 from src.domains.mail_analysis.vocabulary import MailAnalysisStatus, MailCategory
 
 pytestmark = pytest.mark.unit
@@ -120,3 +123,31 @@ def test_an_analysis_that_is_off_says_nothing_of_a_read(mailbox: str) -> None:
     never = read_state(None, mailbox)  # type: ignore[arg-type]
 
     assert (off.error_code, never.error_code, never.synced_at) == (None, None, None)
+
+
+class TestTheLabelProposed:
+    """The label a sort proposed reaches the row as the Tools' door takes it (2026-12-12)."""
+
+    @staticmethod
+    def _row(record: AnalysisRecord) -> MailAnalysisRowOut:
+        row = MailAnalysisItem(
+            id=uuid4(),
+            message_id="m-1",
+            status=MailAnalysisStatus.READY,
+            received_at=datetime(2026, 11, 24, tzinfo=UTC),
+        )
+        return row_out(
+            Shown(row=row, category=MailCategory.BILLING, priority=None),
+            words=(None, seal_record(record)),
+        )
+
+    def test_a_proposed_label_is_offered_with_its_reference(self) -> None:
+        out = self._row(
+            AnalysisRecord(label=RecordedLabel(kind="folder", ref="Factures/2026", name="2026"))
+        )
+
+        assert out.label is not None
+        assert out.label.model_dump() == {"kind": "folder", "ref": "Factures/2026", "name": "2026"}
+
+    def test_a_row_with_none_offers_none(self) -> None:
+        assert self._row(AnalysisRecord()).label is None

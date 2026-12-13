@@ -51,14 +51,21 @@ class TestActiveSetFilters:
             ),
             pytest.param(lambda r: r.get_by_category(USER_ID, "identity"), id="get_by_category"),
             pytest.param(lambda r: r.get_count_for_user(USER_ID), id="get_count_for_user"),
-            pytest.param(lambda r: r.get_count_by_category(USER_ID), id="get_count_by_category"),
+            pytest.param(lambda r: r.count_live(USER_ID), id="count_live"),
+            pytest.param(
+                lambda r: r.list_strongest_first(USER_ID, limit=5), id="list_strongest_first"
+            ),
             pytest.param(
                 lambda r: r.list_mentioning_name(USER_ID, "camille", 10),
                 id="list_mentioning_name",
             ),
             pytest.param(
-                lambda r: r.find_consolidation_pairs(USER_ID, similarity_threshold=0.9, limit=10),
-                id="find_consolidation_pairs",
+                lambda r: r.get_unchecked_for_consolidation(USER_ID),
+                id="get_unchecked_for_consolidation",
+            ),
+            pytest.param(
+                lambda r: r.find_near_duplicates(uuid4(), USER_ID, 0.9, 10),
+                id="find_near_duplicates",
             ),
         ],
     )

@@ -1,37 +1,33 @@
-"""
-Scheduled task for automatic memory cleanup (Phase 6).
+"""Nightly memory cleanup: what each memory lets go of by its age (ADR-415, ADR-416).
 
-Retention formula:
-    score = weight_importance * importance + weight_recency * recency_factor
-    recency_factor = max(0, 1 - age_days / recency_decay_days)
+Three steps, each one statement over every account:
 
-Negative penalty: if usage_count == 0 and age_days > usage_penalty_age_days,
-    score *= usage_penalty_factor
-This treats usage_count strictly as a negative signal (never-activated memories
-are suspect), avoiding the false-positive bias of counting semantic retrieval
-as actual utility.
+1. the supersession trail is purged of the rows that left the active set more than
+   ``MEMORY_INVALIDATED_RETENTION_DAYS`` ago (ADR-235) — a fact that faded that long
+   ago is then gone for good;
+2. every passing fact (unpinned, no directive) nothing recalled for ITS owner's count
+   of days fades: it leaves the active set, marked ``forgotten``, and stays restorable
+   while the trail keeps it (``memories/forgetting.py``);
+3. the exchange history is emptied of what was said longer ago than ITS owner's count
+   of days (``conversations/exchange_history.py``): the weak memory has no trail, an
+   exchange erased is gone.
 
-Protected memories (never auto-deleted):
-- pinned = True (user-locked)
-- Age < min_age_for_cleanup_days (grace period, not yet eligible)
+Nothing lasting fades: a pinned memory and a directive are never read by step 2, and
+no score of use or importance decides anything.
 
-Runs daily at configured hour (default: 4 AM UTC).
-
-Phase: v1.14.0 — Migrated from LangGraph store to PostgreSQL custom
+Runs daily at the configured hour (default: 4 AM UTC), before the consolidation.
 """
 
 import time
-from datetime import UTC, datetime
-from typing import Any, Literal
+from collections import Counter
+from typing import Any
 
 import structlog
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import SCHEDULER_JOB_MEMORY_CLEANUP
-from src.domains.memories.cleanup_commands import delete_unchanged_cleanup_candidate
-from src.domains.memories.models import Memory
-from src.domains.memories.retention import should_purge
+from src.domains.conversations.exchange_history import purge_aged_exchanges
+from src.domains.memories.forgetting import forget_passing_facts
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.locks import SchedulerLock
 from src.infrastructure.observability.metrics import (
@@ -54,47 +50,19 @@ async def _purge_invalidated_trail() -> int:
         )
 
 
-async def _delete_cleanup_candidate(
-    db: AsyncSession, memory: Memory, score: float, by_category: dict[str, int]
-) -> Literal["purged", "skipped_changed", "delete_failed"]:
-    """Count only an actual deletion; a withdrawn candidate is a distinct outcome."""
-    try:
-        if not await delete_unchanged_cleanup_candidate(db, memory):
-            return "skipped_changed"
-        category = memory.category or "unknown"
-        by_category[category] = by_category.get(category, 0) + 1
-        logger.debug(
-            "memory_purged",
-            user_id=str(memory.user_id),
-            memory_id=str(memory.id),
-            category=category,
-            retention_score=round(score, 3),
-        )
-        return "purged"
-    except Exception as exc:
-        logger.warning(
-            "memory_delete_failed",
-            user_id=str(memory.user_id),
-            memory_id=str(memory.id),
-            error_type=type(exc).__name__,
-        )
-        return "delete_failed"
-
-
 async def cleanup_memories() -> dict[str, Any]:
-    """Daily memory cleanup job.
-
-    Iterates through all user memories and purges those that:
-    - Are past the grace period (MEMORY_MIN_AGE_FOR_CLEANUP_DAYS)
-    - Have a retention score < MEMORY_PURGE_THRESHOLD
-    - Are not pinned (user-locked)
+    """Purge the trail past its window, then fade the passing facts nothing recalled.
 
     Metrics:
         - background_job_duration_seconds{job_name="memory_cleanup"}
         - background_job_errors_total{job_name="memory_cleanup"}
 
     Returns:
-        Stats dict with total_checked, purged, by_category, users_processed.
+        Exact counts: ``forgotten`` (facts that faded), ``by_category``, ``accounts``
+        (accounts that lost at least one), ``trail_purged`` (rows deleted for good),
+        ``exchanges_erased`` (exchanges past their owner's count of days) and
+        ``exchange_accounts`` (accounts whose history lost at least one); or a
+        ``skipped`` status when another worker holds the job's lock.
     """
     from src.infrastructure.database.session import get_db_context
 
@@ -108,121 +76,30 @@ async def cleanup_memories() -> dict[str, Any]:
     start_time = time.perf_counter()
     job_name = "memory_cleanup"
 
-    stats: dict[str, Any] = {
-        "total_checked": 0,
-        "purged": 0,
-        "protected": 0,
-        "by_category": {},
-        "users_processed": 0,
-        "invalidated_purged": 0,
-        "skipped_changed": 0,
-        "delete_failed": 0,
-    }
-
     try:
-        now = datetime.now(UTC)
-
-        # Lot 2-B1 (ADR-235): purge the stale supersession trail first —
-        # invalidated rows past the retention window, all users, one DELETE.
-        stats["invalidated_purged"] = await _purge_invalidated_trail()
-
-        # Get config from settings
-        min_age_for_cleanup_days = settings.memory_min_age_for_cleanup_days
-        recency_decay_days = settings.memory_recency_decay_days
-        usage_penalty_age_days = settings.memory_usage_penalty_age_days
-        usage_penalty_factor = settings.memory_usage_penalty_factor
-        purge_threshold = settings.memory_purge_threshold
-        weight_importance = settings.memory_retention_weight_importance
-        weight_recency = settings.memory_retention_weight_recency
-
-        logger.info(
-            "memory_cleanup_started",
-            min_age_for_cleanup_days=min_age_for_cleanup_days,
-            recency_decay_days=recency_decay_days,
-            usage_penalty_age_days=usage_penalty_age_days,
-            usage_penalty_factor=usage_penalty_factor,
-            purge_threshold=purge_threshold,
-            weight_importance=weight_importance,
-            weight_recency=weight_recency,
-        )
-
+        # The trail first: what faded long ago leaves before today's facts join it.
+        trail_purged = await _purge_invalidated_trail()
         async with get_db_context() as db:
-            from src.domains.memories.repository import MemoryRepository
+            forgotten = await forget_passing_facts(db)
+        # Its own session, like each step: one statement, committed alone.
+        async with get_db_context() as db:
+            erased = await purge_aged_exchanges(db)
 
-            repo = MemoryRepository(db)
-
-            # Get all user IDs that have memories
-            user_ids = await repo.get_user_ids_with_memories()
-
-            logger.debug(
-                "memory_cleanup_users_found",
-                user_count=len(user_ids),
-            )
-
-            # Process each user's memories
-            for user_id in user_ids:
-                stats["users_processed"] += 1
-
-                try:
-                    # Get non-pinned memories for cleanup evaluation
-                    memories = await repo.get_for_cleanup(
-                        user_id=user_id,
-                        min_age_for_cleanup_days=min_age_for_cleanup_days,
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "memory_cleanup_user_search_failed",
-                        user_id=str(user_id),
-                        error=str(e),
-                    )
-                    continue
-
-                for memory in memories:
-                    stats["total_checked"] += 1
-
-                    should_delete, score = should_purge(
-                        memory,
-                        now,
-                        min_age_for_cleanup_days,
-                        recency_decay_days,
-                        usage_penalty_age_days,
-                        usage_penalty_factor,
-                        purge_threshold,
-                        weight_importance,
-                        weight_recency,
-                    )
-
-                    if should_delete:
-                        outcome = await _delete_cleanup_candidate(
-                            db, memory, score, stats["by_category"]
-                        )
-                        stats[outcome] += 1
-                    else:
-                        stats["protected"] += 1
-
-            await db.commit()
-
-        # Track duration
+        stats: dict[str, Any] = {
+            "forgotten": len(forgotten),
+            "by_category": dict(Counter(category for _owner, category in forgotten)),
+            "accounts": len({owner for owner, _category in forgotten}),
+            "trail_purged": trail_purged,
+            "exchanges_erased": sum(erased.values()),
+            "exchange_accounts": len(erased),
+        }
         duration = time.perf_counter() - start_time
         background_job_duration_seconds.labels(job_name=job_name).observe(duration)
-
-        logger.info(
-            "memory_cleanup_completed",
-            total_checked=stats["total_checked"],
-            purged=stats["purged"],
-            protected=stats["protected"],
-            users_processed=stats["users_processed"],
-            by_category=stats["by_category"],
-            duration_seconds=round(duration, 3),
-        )
-
+        logger.info("memory_cleanup_completed", duration_seconds=round(duration, 3), **stats)
         return stats
 
     except Exception as e:
-        # Track error
         background_job_errors_total.labels(job_name=job_name).inc()
-
-        # Track duration even on error
         duration = time.perf_counter() - start_time
         background_job_duration_seconds.labels(job_name=job_name).observe(duration)
 

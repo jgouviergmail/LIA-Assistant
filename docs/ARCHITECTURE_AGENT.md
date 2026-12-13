@@ -363,7 +363,9 @@ LLM, ni prompt à lui ([ADR-371](architecture/ADR-371-Domain-Agent-Slots-Leave-W
 Seul un agent qui mène sa propre boucle a besoin d'un builder (`graphs/{nom}_agent_builder.py`,
 sur `build_generic_agent`), d'un poste LLM et d'un **fichier versionné**
 `prompts/v1/{nom}_agent_prompt.txt` chargé par `load_prompt()` (jamais une chaîne dans le module
-Python, voir [§12](#12-système-de-prompts-versionnés)) : aujourd'hui `browser_agent` et `query_agent`.
+Python, voir [§12](#12-système-de-prompts-versionnés)) : aujourd'hui `query_agent` seul. Le navigateur
+mène sa boucle dans `browser_task_tool` (`ReactSubAgentRunner`, son poste et son prompt), sans builder
+(ADR-371, amendement 2026-12-06).
 
 ### 3.2 Créer le Manifeste de l'Agent
 
@@ -3699,7 +3701,7 @@ class StandardToolOutput:
 
 #### Mapping RegistryItemType → Clé
 
-Pour le fallback automatique, un mapping explicite gère les pluriels :
+Pour le fallback automatique, un mapping explicite gère les pluriels (`data_registry/card_keys.py` depuis le 2026-12-06) :
 
 ```python
 REGISTRY_TYPE_TO_KEY = {
@@ -3878,7 +3880,6 @@ apps/api/src/
 │   │   │   └── ...
 │   │   ├── graphs/
 │   │   │   ├── base_agent_builder.py
-│   │   │   ├── browser_agent_builder.py
 │   │   │   └── query_agent_builder.py
 │   │   ├── nodes/                   # Architecture v3
 │   │   │   ├── router_node_v3.py    # Query analysis + routing

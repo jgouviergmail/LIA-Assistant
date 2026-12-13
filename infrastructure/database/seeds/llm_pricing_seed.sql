@@ -459,6 +459,32 @@ WHERE model_name IN ('gemini-4-live', 'qwen4-max', 'qwen4-35b-a3b')
   AND model_name IN (SELECT model_name FROM _lia_inserted_models)
   AND capability_provenance = 'declared';
 
+-- How many tools each model takes (ADR-404), read on the vendors' pages and
+-- measured with paid calls on 2026-12-07 (migration fe468ff245d8 carries it to
+-- upgraded instances; a guard test holds the two lists equal). Deferred tool
+-- loading: OpenAI's Responses API from gpt-5.4, Anthropic's tool search from
+-- Claude 4.5. Eager ceiling: refused the whole ReAct catalogue, accepted 128.
+UPDATE llm_models
+SET supports_deferred_tools = true
+WHERE model_name IN (
+    'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra',
+    'gpt-6-astra', 'gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra',
+    'gpt-6.2-sol', 'claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-haiku-4-5',
+    'claude-haiku-5-5', 'claude-opus-4-5', 'claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8',
+    'claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-4-5', 'claude-sonnet-4-6', 'claude-sonnet-5',
+    'claude-sonnet-5-5'
+)
+  AND model_name IN (SELECT model_name FROM _lia_inserted_models);
+
+UPDATE llm_models
+SET max_tools = 128
+WHERE model_name IN (
+    'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini', 'gpt-5-mini', 'gpt-5-nano', 'gpt-5-pro',
+    'gpt-5.2-pro', 'gpt-5.3-codex', 'gpt-5.4-mini', 'gpt-5.6-sol', 'gpt-6-astra', 'gpt-6-luna',
+    'gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'o3', 'o3-pro'
+)
+  AND model_name IN (SELECT model_name FROM _lia_inserted_models);
+
 -- The bundle is materialised once: the model set below is read TWICE (to retire
 -- the tariffs this bundle supersedes, then to insert its own), and duplicating
 -- its rows to read them twice is how the two copies drift apart.

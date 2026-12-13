@@ -2,8 +2,9 @@
 
 An explicit choice is obeyed. « auto » is a rule, qualified on a held-out corpus
 (``scripts/agents/execution_mode_corpus.py``): the pipeline plans the turn only
-when the analysis reads no shape one plan cannot finish AND the decision provider
-judged every loop property absent. Anything else — a property present, a
+when the analysis reads no shape one plan cannot finish, no source the turn needs
+answers in fields nothing declares, AND the decision provider judged every loop
+property absent. Anything else — a property present, a
 judgement undecided, no judgement at all — goes to the loop: a complete answer
 comes before a fast one.
 
@@ -44,6 +45,9 @@ class EngineReason(StrEnum):
     REFERENCE = "reference"
     #: A calculation over what another domain returns.
     CALCULATION = "calculation"
+    #: A source the turn needs answers in fields no declaration describes: a plan passes
+    #: a field, the loop reads the answer (ADR-390 amendment 2026-12-12).
+    UNDESCRIBED_ANSWER = "undescribed_answer"
     #: The provider judged a figure must be worked out from fetched data.
     COMPUTED = "computed"
     #: The provider judged results must be checked against each other.
@@ -85,8 +89,11 @@ class EngineResolution:
     reason: EngineReason
 
 
-def _shape_reason(intelligence: QueryIntelligence) -> EngineReason | None:
-    """A shape the analysis reads that one plan cannot finish, or None."""
+def _shape_reason(
+    intelligence: QueryIntelligence, undescribed_domains: frozenset[str]
+) -> EngineReason | None:
+    """A shape the analysis reads, or a needed source answering in undeclared fields,
+    that one plan cannot finish; or None."""
     if intelligence.is_mutation_intent:
         return EngineReason.ACT
     if intelligence.for_each_detected:
@@ -101,6 +108,8 @@ def _shape_reason(intelligence: QueryIntelligence) -> EngineReason | None:
         return EngineReason.REFERENCE
     if DOMAIN_CALCULATION in intelligence.domains and len(intelligence.domains) > 1:
         return EngineReason.CALCULATION
+    if undescribed_domains.intersection(intelligence.domains):
+        return EngineReason.UNDESCRIBED_ANSWER
     return None
 
 
@@ -110,6 +119,7 @@ def resolve_engine(
     verdict: EngineReason,
     *,
     loop_enabled: bool,
+    undescribed_domains: frozenset[str] = frozenset(),
 ) -> EngineResolution:
     """The engine of a turn the router sends to planning.
 
@@ -119,6 +129,9 @@ def resolve_engine(
         verdict: The shape judgement (:data:`SHAPE_VERDICTS`); read only when
             ``requested`` is « auto ».
         loop_enabled: Whether the instance runs the loop at all.
+        undescribed_domains: The turn's domains offering a tool whose answer no
+            declaration describes (``catalogue.undescribed_domains``); read only when
+            ``requested`` is « auto ».
 
     Returns:
         The engine and its reason.
@@ -134,7 +147,7 @@ def resolve_engine(
         return EngineResolution(EXECUTION_MODE_PIPELINE, EngineReason.LOOP_DISABLED)
     if requested == EXECUTION_MODE_REACT:
         return EngineResolution(EXECUTION_MODE_REACT, EngineReason.REQUESTED)
-    shape = _shape_reason(intelligence)
+    shape = _shape_reason(intelligence, undescribed_domains)
     if shape is not None:
         return EngineResolution(EXECUTION_MODE_REACT, shape)
     if verdict is EngineReason.DIRECT:

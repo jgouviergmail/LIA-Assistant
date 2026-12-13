@@ -1087,6 +1087,10 @@ compiled = graph.compile(checkpointer=checkpointer)
 > Les Pydantic BaseModels n'ont pas besoin d'être listés (sérialisation en dicts natifs).
 > En cas d'oubli, le warning `"Deserializing unregistered type"` apparaît dans les logs
 > et deviendra une erreur bloquante dans une future version.
+> Une valeur imbriquée dans un dictionnaire ou une liste ordinaires a besoin de son entrée,
+> comme sous une dataclass : rien ne la revalide (2026-12-13, `ConnectorType` dans la
+> source d'un brouillon gardé en dictionnaire ; garde
+> `test_checkpoint_allowlist_guard.py`).
 
 ### Table Schema
 

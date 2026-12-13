@@ -52,7 +52,6 @@ PARIS = ZoneInfo("Europe/Paris")
 NOW = datetime(2026, 11, 27, 18, 0, tzinfo=UTC)
 FRIDAY, SATURDAY = date(2026, 11, 27), date(2026, 11, 28)
 TV = TvVocabulary(
-    today=FRIDAY,
     days=(FRIDAY, SATURDAY),
     channels=(
         SearchChannel(source_id="france2.fr", name="France 2"),
@@ -115,7 +114,6 @@ class TestTheGuidesFilters:
 
     def test_a_value_named_twice_is_kept_once_and_a_genre_never_hides_a_channel(self) -> None:
         vocabulary = TvVocabulary(
-            today=FRIDAY,
             channels=(SearchChannel(source_id="music.fr", name="Music"),),
             genres_available=True,
         )
@@ -129,7 +127,6 @@ class TestTheGuidesFilters:
 
     def test_lists_and_words_are_held_to_the_page_s_bounds(self) -> None:
         many = TvVocabulary(
-            today=FRIDAY,
             channels=tuple(
                 SearchChannel(source_id=f"c{i}.fr", name=f"Channel {i}")
                 for i in range(MEDIA_TV_FILTER_VALUES_MAX + 5)
@@ -172,7 +169,7 @@ class TestTheGuidesFilters:
         assert unmatched == 0
 
     def test_a_guide_without_categories_takes_no_genre_and_says_so(self) -> None:
-        bare = TvVocabulary(today=FRIDAY, days=(FRIDAY,), genres_available=False)
+        bare = TvVocabulary(days=(FRIDAY,), genres_available=False)
 
         tv, unmatched = resolve_tv(SearchFilters(genres=["documentary", "movie"]), bare)
 
@@ -285,6 +282,25 @@ class TestThePrompt:
         assert re.search(r"(?<!\{)\{[a-z_]+\}(?!\})", prompt) is None
         assert "What the person typed:\ndes films ce soir" in prompt
         assert "Today: 2026-11-27 (Friday)" in prompt
+
+    @pytest.mark.parametrize(
+        ("wall", "today", "tonight"),
+        [
+            # « Today » is the person's calendar, « tonight » the evening still running
+            # until 01:00, then the one ahead (production 2026-12-13, 02:09).
+            (datetime(2026, 12, 13, 0, 30), "2026-12-13 (Sunday)", "2026-12-12"),
+            (datetime(2026, 12, 13, 2, 9), "2026-12-13 (Sunday)", "2026-12-13"),
+            (datetime(2026, 12, 12, 21, 0), "2026-12-12 (Saturday)", "2026-12-12"),
+        ],
+    )
+    def test_today_is_the_calendar_and_tonight_the_evening_ahead(
+        self, wall: datetime, today: str, tonight: str
+    ) -> None:
+        now = wall.replace(tzinfo=PARIS).astimezone(UTC)
+        prompt = render_search_prompt("des films ce soir", "tv", TV, PARIS, now)
+
+        assert f"Today: {today}" in prompt
+        assert f"Tonight: {tonight}" in prompt.split("--- DYNAMIC CONTEXT")[1]
 
     def test_the_guide_s_vocabulary_is_listed_below_the_marker(self) -> None:
         prompt = render_search_prompt("x", "tv", TV, PARIS, NOW)

@@ -1,0 +1,97 @@
+{
+  "sql_reader_roles": [
+    "lia_ops_reader"
+  ],
+  "deny_tools": [
+    "Bash(docker volume rm *)",
+    "Bash(docker volume prune)",
+    "Bash(docker volume prune *)",
+    "Bash(docker system prune)",
+    "Bash(docker system prune *)",
+    "Bash(docker run *)",
+    "Bash(shutdown *)",
+    "Bash(poweroff)",
+    "Bash(poweroff *)",
+    "Bash(halt)",
+    "Bash(halt *)"
+  ],
+  "hard": [
+    {
+      "id": "host-power-off",
+      "pattern": "(?:^|[;&\\n(`{]\\s*|\\|\\s+)(?:sudo\\s+(?:-\\w+\\s+)*)?(?:/usr/sbin/|/sbin/)?(?:shutdown|poweroff|halt)\\b|\\bsystemctl\\b[^|;&\\n]*\\s(?:poweroff|halt|kexec|suspend|hibernate)\\b|(?:^|[;&|\\n(`{]\\s*)(?:sudo\\s+)?(?:tel)?init\\s+0\\b",
+      "why": "Powering the host off leaves nobody able to bring it back remotely. To restart the host, the one command is `sudo reboot`, under the administrator's confirmation."
+    },
+    {
+      "id": "data-volume-destroy",
+      "pattern": "\\bdocker\\s+volume\\s+(?:rm|remove|prune)\\b|\\bdocker\\s+system\\s+prune\\b|\\bdocker[\\s-]+compose\\b[^|;&\\n]*\\sdown\\b[^|;&\\n]*(?:\\s-v\\b|--volumes\\b)",
+      "why": "Removing Docker volumes destroys the instance's data."
+    },
+    {
+      "id": "container-or-image-destroy",
+      "pattern": "\\bdocker\\s+(?:container\\s+)?(?:rm|prune)\\b|\\bdocker\\s+rmi\\b|\\bdocker\\s+image\\s+(?:rm|remove|prune)\\b|\\bdocker[\\s-]+compose\\b[^|;&\\n]*\\s(?:down|rm)\\b|\\bdocker\\s+(?:builder|buildx)\\s+prune\\b|\\bdocker\\s+network\\s+(?:rm|remove|prune)\\b|\\bdocker\\s+(?:secret|config|service|stack|node|plugin|context)\\s+(?:rm|remove|prune)\\b",
+      "why": "Removing a container, an image, a network, a swarm service or the build cache is a removal: it never runs from a run. Stop, start and restart remain possible under confirmation."
+    },
+    {
+      "id": "arbitrary-container",
+      "pattern": "\\bdocker\\s+(?:container\\s+)?(?:run|create)\\b|\\bdocker(?:\\s+container|[\\s-]+compose\\b[^|;&\\n]*?)?\\s+exec\\b[^|;&\\n]*(?:--privileged\\b|(?:\\s-u|--user)[=\\s]*(?:0|root)\\b)|\\bdocker[\\s-]+compose\\b[^|;&\\n]*\\s(?:up|run|create)(?=\\s|$)|\\bdocker\\s+(?:service|stack)\\s+(?:create|deploy|update)\\b|\\bdocker\\s+plugin\\s+(?:install|create|enable|set|upgrade)\\b|\\bdocker\\s+swarm\\s+(?:init|join)\\b",
+      "why": "A new, privileged or root container is full control of the host, by whichever command creates it."
+    },
+    {
+      "id": "docker-global-option",
+      "pattern": "(?:^|[;&|\\n(`{'\\\"]\\s*)(?:sudo\\s+)?(?:\\S*/)?docker\\s+-",
+      "why": "Docker is called plainly from a run, its subcommand first: an option before it hides what runs, or points at another Docker."
+    },
+    {
+      "id": "data-write",
+      "pattern": "(?i)\\bTRUNCATE\\s+(?:TABLE\\s+)?(?:ONLY\\s+)?[\\w.\\\"]+|\\bDROP\\s+(?:TABLE|DATABASE|SCHEMA|INDEX|VIEW|ROLE|USER|GROUP|SEQUENCE|EXTENSION|FUNCTION|PROCEDURE|ROUTINE|TRIGGER|TYPE|DOMAIN|MATERIALIZED|OWNED|POLICY|RULE|TABLESPACE|PUBLICATION|SUBSCRIPTION|SERVER|FOREIGN|AGGREGATE|OPERATOR|COLLATION|CONVERSION|CAST|LANGUAGE|STATISTICS|TEXT|EVENT|TRANSFORM|ACCESS)\\b|\\bDELETE\\s+FROM\\b|\\bUPDATE\\s+(?:ONLY\\s+)?[\\w.\\\"]+(?:\\s+(?:AS\\s+)?(?!SET\\b)\\w+)?\\s+SET\\b|\\bMERGE\\s+INTO\\b|\\bALTER\\s+(?:TABLE|DATABASE|ROLE|USER|SYSTEM|SCHEMA|SEQUENCE)\\b|\\b(?:dropdb|dropuser|pg_restore|pg_resetwal|pg_resetxlog|pg_archivecleanup|pg_rewind)\\b|\\b(?:redis|valkey)-cli\\b[^|;&\\n]*\\b(?:FLUSHALL|FLUSHDB|DEL|UNLINK|SHUTDOWN|SET|MSET|HSET|HMSET|EXPIRE|PEXPIRE|EXPIREAT|PEXPIREAT|GETDEL|GETSET|GETEX|SETEX|PSETEX|SETRANGE|LSET|RENAME|RENAMENX|COPY|HDEL|HGETDEL|SREM|ZREM\\w*|LREM|LTRIM|LPOP|RPOP|BLPOP|BRPOP|LMPOP|BLMPOP|SPOP|ZPOPMIN|ZPOPMAX|BZPOPMIN|BZPOPMAX|ZMPOP|BZMPOP|XDEL|XTRIM|SWAPDB|MOVE|RESTORE|MIGRATE|REPLICAOF|SLAVEOF|DEBUG|LMOVE|BLMOVE|RPOPLPUSH|BRPOPLPUSH|SMOVE|BITOP|PFMERGE|SUNIONSTORE|SINTERSTORE|SDIFFSTORE|ZUNIONSTORE|ZINTERSTORE|ZDIFFSTORE|ZRANGESTORE|GEOSEARCHSTORE)\\b|\\b(?:redis|valkey)-cli\\b[^|;&\\n]*\\b(?:SCRIPT\\s+FLUSH|FUNCTION\\s+(?:FLUSH|DELETE)|CLUSTER\\s+(?:RESET|FLUSHSLOTS|DELSLOTS\\w*|FORGET)|XGROUP\\s+(?:DESTROY|DELCONSUMER)|ACL\\s+DELUSER|SORT\\b[^|;&\\n]*\\bSTORE|GEORADIUS\\w*\\b[^|;&\\n]*\\bSTORE(?:DIST)?)\\b|(?=[^\\n]*\\b(?:redis|valkey)-cli\\b)[^\\n]*\\b(?:FLUSHALL|FLUSHDB|SWAPDB|REPLICAOF|SLAVEOF)\\b",
+      "why": "Destroying or overwriting the instance's data cannot be undone: rows deleted, tables dropped, truncated or altered, values overwritten. A row added waits for the administrator's confirmation."
+    },
+    {
+      "id": "filesystem-destroy",
+      "pattern": "(?:^|[\\s;&|(`{'\\\"])(?:[\\w./-]*/)?(?:rm|rmdir|unlink|shred|srm|wipe|wipefs|fdisk|sfdisk|cfdisk|gdisk|sgdisk|parted|truncate|blkdiscard|mkswap|lvremove|vgremove|pvremove)(?=\\s|$)|\\bmkfs\\b|\\bdd\\b[^|;&\\n]*\\bof=|>\\s*/dev/(?:sd|nvme|mmcblk|mapper)|\\bfind\\b[^|;&\\n]*\\s-delete\\b|\\bjournalctl\\b[^|;&\\n]*\\s--vacuum-\\w+|\\bdmesg\\b[^|;&\\n]*\\s(?:-[A-Za-z]*[cC][A-Za-z]*|--clear|--read-clear)(?=\\s|$)|\\brclone\\s+(?:-\\S+\\s+)*(?:delete|deletefile|purge|rmdir|rmdirs|cleanup|dedupe)\\b|\\brestic\\b[^|;&\\n]*\\s(?:forget|prune)\\b|\\bborg\\s+(?:-\\S+\\s+)*(?:delete|prune|compact)\\b|\\bsystemctl\\b[^|;&\\n]*\\sclean\\b|\\bz(?:fs|pool)\\s+(?:-\\S+\\s+)*(?:destroy|labelclear)\\b",
+      "why": "A removal cannot be undone: a file, a directory, a backup, a disk's content, a log's history."
+    },
+    {
+      "id": "work-discard",
+      "pattern": "\\bgit\\b[^|;&\\n]*\\s(?:reset\\s+(?:[^|;&\\n]*\\s)?--hard\\b|clean\\s+(?:[^|;&\\n]*\\s)?-\\w*f|checkout\\s+(?:[^|;&\\n]*\\s)?(?:--\\s|-f\\b|--force\\b|\\.(?=\\s|$))|switch\\s+(?:[^|;&\\n]*\\s)?(?:--discard-changes\\b|-f\\b|--force\\b)|restore\\b|stash\\s+(?:drop|clear)\\b|push\\s+(?:[^|;&\\n]*\\s)?(?:-f\\b|--force\\b|--force-with-lease\\b|--delete\\b|--mirror\\b|\\+\\S)|branch\\s+(?:[^|;&\\n]*\\s)?(?:-[dD]\\b|--delete\\b)|tag\\s+(?:[^|;&\\n]*\\s)?(?:-d\\b|--delete\\b)|reflog\\s+(?:expire|delete)\\b|update-ref\\s+-d\\b|filter-(?:branch|repo)\\b|gc\\b[^|;&\\n]*\\s--prune\\b|lfs\\s+prune\\b|worktree\\s+(?:remove|prune)\\b|(?<!remote )prune(?=\\s|$))",
+      "why": "Discarding work nobody committed, rewriting a history or deleting a branch cannot be undone."
+    },
+    {
+      "id": "package-removal",
+      "pattern": "\\b(?:apt-get|apt|aptitude)\\s+(?:[^|;&\\n]*\\s)?(?:remove|purge|autoremove|autopurge|clean|autoclean)\\b|\\bdpkg\\s+(?:[^|;&\\n]*\\s)?(?:-r\\b|-P\\b|--remove\\b|--purge\\b)|\\bsnap\\s+remove\\b|\\b(?:pip3?|pipx)\\s+(?:[^|;&\\n]*\\s)?(?:uninstall|uninstall-all)\\b|\\bpip3?\\s+(?:[^|;&\\n]*\\s)?cache\\s+(?:purge|remove)\\b|\\bnpm\\s+(?:[^|;&\\n]*\\s)?(?:uninstall|remove|rm|r|un|unlink|prune)(?=\\s|$)|\\bnpm\\s+(?:[^|;&\\n]*\\s)?cache\\s+clean\\b|\\bpnpm\\s+(?:[^|;&\\n]*\\s)?(?:remove|rm|uninstall|un|prune)(?=\\s|$)|\\bpnpm\\s+(?:[^|;&\\n]*\\s)?store\\s+prune\\b|\\byarn\\s+(?:[^|;&\\n]*\\s)?(?:remove|autoclean)\\b|\\byarn\\s+(?:[^|;&\\n]*\\s)?cache\\s+clean\\b|\\b(?:yum|dnf)\\s+(?:remove|erase)\\b|\\bapk\\s+del\\b",
+      "why": "Removing a package, or emptying a package cache, is a removal: it never runs from a run. Installing one waits for the administrator's confirmation."
+    },
+    {
+      "id": "api-delete",
+      "pattern": "\\b(?:curl|wget)\\b[^|;&\\n]*(?:-X\\s*|--request[=\\s]+|--method[=\\s]+)['\"]?(?i:DELETE)\\b|\\b(?:http|https|xh)\\s+(?:-\\S+\\s+)*(?i:DELETE)\\b|/api/v1/admin/tsdb/(?:delete_series|clean_tombstones)\\b|/loki/api/v1/delete\\b",
+      "why": "Deleting through a service's API cannot be undone: a dashboard, a silence, metric series, log streams.",
+      "writes_only": true
+    },
+    {
+      "id": "network-destroy",
+      "pattern": "\\bip6?tables(?:-legacy|-nft)?\\b[^|;&\\n]*\\s(?:-F|--flush|-X|--delete-chain|-D|--delete)(?=\\s|$)|\\bnft\\s+(?:-\\S+\\s+)*(?:flush|delete|destroy)\\b|\\bip\\s+(?:-\\S+\\s+)*(?:link|l|addr|address|a|route|r|ro|rule|ru|neigh|neighbor|neighbour|n|tunnel|netns|xfrm|maddress|nexthop|vrf)\\s+(?:del|delete|flush)\\b|\\bufw\\s+(?:--\\S+\\s+)*(?:delete|reset)\\b|\\bnmcli\\b[^|;&\\n]*\\s(?:delete|del)\\b|\\bcloudflared\\b[^|;&\\n]*\\s(?:delete|cleanup|uninstall)\\b|\\bcertbot\\b[^|;&\\n]*\\s(?:delete|revoke)\\b|\\btailscale\\b[^|;&\\n]*\\slogout\\b",
+      "why": "Flushing or deleting the host's firewall rules, routes, addresses, links or network connections, or removing its tunnel, its certificates or its network identity, can cut it off, with nobody able to reach it again remotely."
+    },
+    {
+      "id": "self-tamper",
+      "pattern": "/opt/lia-ops|/var/lib/lia-ops|lia-ops-(?:gate|hook|run)\\b|\\blia_ops\\b|managed-settings|\\.local/(?:bin|share)/claude|\\.(?:bashrc|bash_profile|bash_login|profile|pam_environment)\\b|/etc/ssh/|sshd_config|\\bcrontab\\b|\\bsystemd-run\\b|\\bsystemctl\\b[^|;&\\n]*\\s(?:enable|disable|mask|unmask|edit|daemon-reload|set-default|link|preset)(?=\\s|$)|(?:^|[;&|\\n(`{]\\s*)(?:sudo\\s+)?(?:passwd|chpasswd|useradd|usermod|userdel|groupadd|gpasswd|visudo)\\b",
+      "why": "The operations kit, its state, the CLI it runs, its account, what would outlive a run and the host's access rules may be read, never changed from inside a run.",
+      "writes_only": true
+    },
+    {
+      "id": "remote-code-or-shell",
+      "pattern": "\\b(?:curl|wget)\\b[^;&\\n]*\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b|(?:^|[;&|\\n(`{]\\s*)(?:sudo\\s+)?(?:ssh|scp|sftp|rsync|nc|ncat|socat|telnet)\\s|/dev/(?:tcp|udp)/|\\bcurl\\b[^|;&\\n]*(?i:\\b(?:gopher|dict|telnet)s?://|--proto-default\\s+['\\\"]?(?:gopher|dict|telnet))",
+      "why": "Running downloaded code, or opening a shell, a raw connection or a copy to another machine, is not done from a run."
+    },
+    {
+      "id": "privilege",
+      "pattern": "(?:^|[;&\\n(`{]\\s*|\\|\\s+)sudo\\b(?!\\s+(?:-n\\s+)?(?:/usr/sbin/|/sbin/)?reboot\\s*$)|(?<![-\\w])su\\s+(?:-|\\w)|(?:^|[;&\\n(`{]\\s*|\\|\\s+)(?:pkexec|doas|run0)\\b",
+      "why": "This account has no root access but the host's reboot, typed as `sudo reboot` alone."
+    },
+    {
+      "id": "computed-program",
+      "structure": "computed-program",
+      "why": "A command whose program is computed when it runs (a variable, a substitution, code handed to eval or to a shell from its input) cannot be judged by anyone beforehand: name the program."
+    }
+  ]
+}

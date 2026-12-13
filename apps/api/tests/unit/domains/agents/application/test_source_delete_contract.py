@@ -80,10 +80,10 @@ def test_source_delete_preview_editor_actions_and_serialization_are_canonical(la
     )
     assert ApplicationActionDraftContent.model_validate(draft.model_dump(mode="json")) == draft
     labels = get_draft_preview_labels(language)
-    assert labels["application_source_delete_note"] and labels["application_field_source_to_delete"]
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
+    assert labels["application_unavailable"] not in str(rows)
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
     assert "<script>" not in html and "&lt;script&gt;" in html
     prompt = str(build_application_edit_prompt(draft.model_dump(mode="json"), "Change source"))

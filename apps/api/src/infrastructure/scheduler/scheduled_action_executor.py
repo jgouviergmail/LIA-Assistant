@@ -648,7 +648,12 @@ async def _run_pipeline(
     # told by its notice alone, never also by its text — an apology standing
     # for an answer the model did not write is in the chat (ADR-303).
     silent = action.notify_only_when_new and result.nothing_new
-    return TickEnd(text=result.text if error_msg is None else "", notice=notice, silent=silent)
+    return TickEnd(
+        text=result.text if error_msg is None else "",
+        notice=notice,
+        silent=silent,
+        run_id=run_id,
+    )
 
 
 async def _record_unserved(tick: _Tick, outcome: ScheduledRunOutcome) -> None:

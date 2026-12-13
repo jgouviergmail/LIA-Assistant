@@ -12,6 +12,7 @@ from langchain_core.messages.tool import ToolCall
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from src.core.config import get_settings
+from src.core.tool_outcome import error_code_of
 from src.domains.agents.context.runtime_context import runtime_context_if_running
 from src.domains.agents.data_registry.models import RegistryItem
 from src.domains.agents.registry.tool_read_policy import is_pure_read_tool
@@ -138,7 +139,7 @@ def read_evidence(raw_result: object) -> ReadEvidence:
         data = getattr(raw_result, "structured_data", None)
         metadata = getattr(raw_result, "metadata", None)
     if success is False:
-        return {"outcome": "failed"}
+        return {"outcome": "failed", "error_code": error_code_of(raw_result)}
     if _incomplete(data) or _incomplete(metadata):
         return {"outcome": "partial"}
     if data is not None and not data:

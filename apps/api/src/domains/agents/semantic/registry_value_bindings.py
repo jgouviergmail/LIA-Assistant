@@ -5,16 +5,24 @@ from collections.abc import Iterator, Mapping
 
 from langchain_core.runnables import RunnableConfig
 
-from src.domains.agents.data_registry.models import RegistryItem
-from src.domains.agents.registry.catalogue import OutputFieldSchema, ToolManifest
+from src.domains.agents.data_registry.models import RegistryItem, RegistryItemType
+from src.domains.agents.registry.catalogue import ToolManifest
 from src.domains.agents.semantic.argument_values import semantic_argument_values
-from src.domains.agents.semantic.manifest_semantics import available_manifest
+from src.domains.agents.semantic.card_entities import CARD_ENTITIES, card_kind
+from src.domains.agents.semantic.manifest_semantics import available_manifest, available_manifests
 from src.domains.agents.semantic.observation_clock import observation_bounds, observation_is_current
+from src.domains.agents.semantic.ontology_links import RelationPath, loaded_ontology
 from src.domains.agents.semantic.plan_proof_scope import (
     effective_registry_proofs,
     effective_source_cutoff,
     effective_source_revision,
 )
+from src.domains.agents.semantic.source_grounding import (
+    card_field_path,
+    output_relation,
+    role_value_types,
+)
+from src.domains.agents.semantic.type_registry import TypeRegistry
 from src.domains.agents.semantic.value_bindings import (
     SEMANTIC_REGISTRY_PROOFS_KEY,
     SEMANTIC_SELECTED_SOURCES_KEY,
@@ -24,18 +32,12 @@ from src.domains.agents.semantic.value_bindings import (
     SEMANTIC_VALUE_BINDINGS_KEY,
     ScalarValue,
     SemanticValueBinding,
-    binding_matches_role,
+    binding_satisfies_consumer,
     binding_scope_from_config,
     read_proof_matches,
     source_observation,
 )
 
-_ENTITY_TYPES = {
-    "CONTACT": "Contact",
-    "PLACE": "Place",
-    "LOCATION": "Place",
-    "EVENT": "CalendarEvent",
-}
 _PART = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)(\[\])?")
 
 
@@ -63,11 +65,6 @@ def _walk_leaf(
             yield from _walk_leaf(child, parts[1:], f"{field_path}[{index}]")
     elif not part[2]:
         yield from _walk_leaf(value, parts[1:], field_path)
-
-
-def _payload_path(output: OutputFieldSchema) -> tuple[str, ...]:
-    root, _, leaf = output.path.partition(".")
-    return tuple(leaf.split(".")) if root.endswith("[]") and leaf else ()
 
 
 def _unusable_paths(payload: Mapping[str, object]) -> tuple[set[str], bool]:
@@ -116,36 +113,30 @@ def _current_observation_id(
 def _observe_output(
     item_id: str,
     payload: Mapping[str, object],
-    output: OutputFieldSchema,
+    parts: tuple[str, ...],
+    relation: RelationPath,
     account_id: str,
-    entity_type: str,
     current: bool,
     observation_id: str | None,
+    subject: str | None,
 ) -> Iterator[SemanticValueBinding]:
-    role = output.semantic_role
-    parts = _payload_path(output)
-    if not role or not output.semantic_type or not parts or entity_type not in role.entity_types:
-        return
-    # A source declaration represents one fact, rather than a disjunction of predicates.
-    if len(role.predicates) != 1:
-        return
+    """Observe one grounded card field: its value, under the relation the ontology gives it."""
     invalid, complete = _unusable_paths(payload)
     for path, value in _walk_leaf(payload, parts):
-        ref = f"$registry.{item_id}.{path}"
         yield source_observation(
-            source_ref=ref,
+            source_ref=f"$registry.{item_id}.{path}",
             source_path=path,
             value=value,
             present=True,
-            semantic_type=output.semantic_type,
+            semantic_type=relation.value_type,
             account_id=account_id,
-            entity_type=entity_type,
+            entity_type=relation.entity,
             entity_ref=item_id,
-            predicate=role.predicates[0],
-            role=role.role,
+            predicate=relation.predicate,
             unusable_paths=invalid,
             observations_complete=complete and current,
             observation_id=observation_id,
+            subject=subject,
         )
 
 
@@ -159,38 +150,75 @@ def registry_source_observations(
 ) -> dict[str, SemanticValueBinding]:
     """Read actual server-owned payloads only under the current account scope.
 
-    Missing fields produce no observation. An expired or incomplete observation
-    is retained as declared evidence, which cannot justify a guard exemption.
-    Provider labels and a planner-supplied source reference never create facts.
+    A field is observed when the ontology relates its card's entity to its declared
+    type (ADR-335 amendment 2026-12-06) and some offered role-bearing parameter
+    accepts that type — nothing else could ever be bound, and an observation nobody
+    can consume would only grow the state. Missing fields produce no observation;
+    an expired or incomplete observation is retained as declared evidence, which
+    cannot justify a guard exemption. Provider labels and a planner-supplied source
+    reference never create facts.
     """
     if not account_id:
         return {}
+    consumable = role_value_types(available_manifests())
+    if not consumable:
+        return {}
+    ontology = loaded_ontology()
     observed: dict[str, SemanticValueBinding] = {}
     for item_id, value in registry.items():
-        item = _item_dict(value)
-        payload, meta = item.get("payload"), item.get("meta")
-        if not isinstance(payload, dict) or not isinstance(meta, dict):
+        card = _readable_card(item_id, value)
+        if card is None:
             continue
-        tool_name, kind = meta.get("tool_name"), item.get("type")
-        entity_type = _ENTITY_TYPES.get(kind) if isinstance(kind, str) else None
-        manifest = available_manifest(tool_name) if isinstance(tool_name, str) else None
-        if manifest is None or entity_type is None or item.get("id") != item_id:
-            continue
+        payload, meta, manifest, kind = card
         observation_id = _current_observation_id(
             item_id, meta, account_id, valid_after, revision, proofs or {}
         )
-        for output in manifest.outputs:
+        declared = CARD_ENTITIES.get(kind)
+        subject = declared.subject if declared is not None else None
+        for parts, relation in _grounded_fields(manifest, kind, consumable, ontology):
             for observation in _observe_output(
                 item_id,
                 payload,
-                output,
+                parts,
+                relation,
                 account_id,
-                entity_type,
                 observation_id is not None,
                 observation_id,
+                subject,
             ):
                 observed[observation.source_ref] = observation
     return observed
+
+
+def _readable_card(
+    item_id: str, value: object
+) -> tuple[Mapping[str, object], Mapping[str, object], ToolManifest, RegistryItemType] | None:
+    """A card the server filed under its own id, by an offered tool, of a known kind."""
+    item = _item_dict(value)
+    payload, meta = item.get("payload"), item.get("meta")
+    if not isinstance(payload, dict) or not isinstance(meta, dict):
+        return None
+    tool_name, kind = meta.get("tool_name"), card_kind(item.get("type"))
+    manifest = available_manifest(tool_name) if isinstance(tool_name, str) else None
+    if manifest is None or kind is None or item.get("id") != item_id:
+        return None
+    return payload, meta, manifest, kind
+
+
+def _grounded_fields(
+    manifest: ToolManifest,
+    kind: RegistryItemType,
+    consumable: frozenset[str],
+    ontology: TypeRegistry,
+) -> Iterator[tuple[tuple[str, ...], RelationPath]]:
+    """The fields of a ``kind`` card some consumer could take, under their ontology relation."""
+    for output in manifest.outputs:
+        located = card_field_path(output)
+        if located is None or located[0] is not kind or output.semantic_type not in consumable:
+            continue
+        relation = output_relation(output, ontology)
+        if relation is not None:
+            yield located[1], relation
 
 
 def bind_observed_arguments(
@@ -219,7 +247,9 @@ def bind_observed_arguments(
             for observed in sources.values()
             if observed.source_ref == selected
             and _candidate_matches(observed, account_id, value)
-            and binding_matches_role(observed, parameter.semantic_type, parameter.semantic_role)
+            and binding_satisfies_consumer(
+                observed, parameter.semantic_type, parameter.semantic_role
+            )
         ]
         if len(candidates) == 1:
             bindings.append(candidates[0].model_copy(update={"path": path}))
@@ -241,12 +271,16 @@ def _role_selections(
     arguments: Mapping[str, object],
     selected: Mapping[str, str],
 ) -> dict[str, str]:
-    """Only declared native situated roles impose a proof obligation on their consumer."""
+    """Only declared native situated roles impose a proof obligation on their consumer.
+
+    A selection that resolved to nothing stays selected: the guard judges it
+    (``empty_source``) instead of the tool receiving an unread ``None``.
+    """
     if manifest.mcp_origin is not None:
         return {}
     return {
         item.path: selected[item.path]
-        for item in semantic_argument_values(manifest, arguments)
+        for item in semantic_argument_values(manifest, arguments, include_null=True)
         if item.path in selected and item.parameter.semantic_role is not None
     }
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parseActivity, recentActivity, type Activity } from '../activity';
+import { CHAT_STREAM } from '@/lib/answer-origins';
 import { useEyesSignalsStore as signals } from '@/stores/eyesSignalsStore';
 
 const event = (overrides: Partial<Activity> = {}): Activity => ({
@@ -96,9 +97,9 @@ describe('execution evidence', () => {
       event({ phase: 'finished' }),
       event({ outcome: 'succeeded' }),
     ]) {
-      expect(parseActivity(value)).toBeNull();
+      expect(parseActivity(value, CHAT_STREAM)).toBeNull();
     }
-    expect(parseActivity(event())).toEqual(event());
+    expect(parseActivity(event(), CHAT_STREAM)).toEqual(event());
   });
 
   it('only accepts the active answer and ignores replay and late events', () => {

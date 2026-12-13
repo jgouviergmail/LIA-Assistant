@@ -11,7 +11,10 @@ inputs and the formula's coefficients, so the reader can reconstruct the number
 LIA actually applies:
 
     (alpha0 + positives) / (alpha0 + positives + beta0 + negatives)
-        * max(floor, 1 - decay_rate * days_since_last_mention)
+        * max(floor, 1 - decay_rate * days_since_last_sign)
+
+The two counts are a bounded memory (``evidence_cap``, published too), and the
+last sign is a mention in conversation or a thumbs-up on a notification (ADR-407).
 
 No rank, no level, no comparison with anyone. A Beta mean IS an uncertainty
 estimate, and saying "two signals, so this is a guess" is more useful to

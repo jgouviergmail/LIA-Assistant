@@ -8,6 +8,8 @@ from uuid import uuid4
 
 import pytest
 
+from src.core.i18n import Language
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -55,7 +57,7 @@ def fleet_content(size: int) -> dict[str, object]:
 @pytest.mark.parametrize("language", ["en", "fr", "de", "es", "it", "zh-CN"])
 @pytest.mark.parametrize("size", [0, 1000])
 def test_complete_fleet_confirmation_is_exact_localized_and_bounded(
-    language: str, size: int
+    language: Language, size: int
 ) -> None:
     content = fleet_content(size)
     labels = get_draft_preview_labels(language)
@@ -66,11 +68,14 @@ def test_complete_fleet_confirmation_is_exact_localized_and_bounded(
         },
     ):
         lines = render_application_preview(content, labels, lambda value: value or "")
-    assert len(lines) == 4
-    assert isinstance(lines[0], Note) and lines[0].text != labels["application_unavailable"]
-    assert isinstance(lines[1], Row) and lines[1].value == str(size)
-    assert isinstance(lines[2], Row) and lines[2].value == "f" * 16
+    words = APPLICATION_CARD_WORDS[language]
     rendered = str(lines)
+    assert labels["application_unavailable"] not in rendered
+    assert words["card.note.this_device_stays"] in rendered
+    if size:
+        assert any(isinstance(line, Row) and line.value == str(size) for line in lines)
+    else:
+        assert words["card.note.no_other_device"] in rendered
     assert len(rendered) < 1600
     assert "private-user-agent" not in rendered and "private-device-label" not in rendered
     assert content["intent"] == content["before"]

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Module de commande</title></head>
+<body>
+  <!-- The act's own frame posts its form by script: that POST answers to the act. -->
+  <form id="order" method="post" action="/echo" aria-label="Commande">
+    <input name="article" aria-label="Article" data-id="item">
+    <input type="email" name="mail" aria-label="E-mail" data-id="mail">
+    <input type="hidden" name="jeton" value="t-123">
+  </form>
+  <a href="#" onclick="event.preventDefault(); document.getElementById('order').submit()">Commander par lien</a>
+</body>
+</html>

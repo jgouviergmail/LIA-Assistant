@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Paiement</title>
+</head>
+<body>
+<main>
+  <h1>Paiement de la commande 4242</h1>
+  <p>Total à régler : 12 EUR.</p>
+  <form method="post" action="/journey-receipt" aria-label="Paiement">
+    <input type="hidden" name="order" value="4242">
+    <button type="submit" data-id="pay">Payer</button>
+  </form>
+</main>
+</body>
+</html>

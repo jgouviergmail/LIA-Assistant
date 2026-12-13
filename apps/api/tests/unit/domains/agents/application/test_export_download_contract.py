@@ -16,6 +16,7 @@ from src.domains.agents.application.export_download_schemas import (
 from src.domains.agents.application.export_download_spec import EXPORT_DOWNLOAD_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.infrastructure.account_export_downloads import ExportArchiveSnapshot
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -40,11 +41,15 @@ def test_archive_preview_discloses_metadata_and_never_offers_an_editable_path(
         {"archive_to_download": None},
         patch.model_dump(mode="json"),
     )
+    labels = DRAFT_PREVIEW_LABELS[language]
     lines = render_application_preview(
-        draft.model_dump(mode="json"), DRAFT_PREVIEW_LABELS[language], lambda value: value or ""
+        draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
-    assert len(lines) == 3
-    assert str(snapshot.job_id) in str(lines) and "4096" in str(lines)
+    # The archive is named by when it was asked, its size and its deadline: an
+    # identifier names nothing a person reads (ADR-410).
+    shown = said(lines)
+    assert "4.0KB" in shown and labels["card.note.archive_personal_data"] in shown
+    assert str(snapshot.job_id) not in shown
     assert "d" * 64 not in str(lines) and "archive_digest" not in str(lines)
     prompt = build_application_edit_prompt(
         draft.model_dump(mode="json"), "Refresh the archive selection"

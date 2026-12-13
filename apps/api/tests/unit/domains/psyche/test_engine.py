@@ -25,6 +25,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from src.domains.agents.services.answer_declarations import (
+    declared_attributes,
+    split_declarations,
+)
+from src.domains.psyche.constants import PSYCHE_EVAL_TAG_NAME
 from src.domains.psyche.engine import (
     ExpressionProfile,
     PADOverride,
@@ -33,6 +38,16 @@ from src.domains.psyche.engine import (
     PsycheAppraisal,
     PsycheEngine,
 )
+
+
+def _parse(content: str) -> tuple[PsycheAppraisal | None, str]:
+    """A self-report read the way the response node reads it: the answer's one
+    reader finds and removes it, the psyche reads what it declared."""
+    cleaned, readings = split_declarations(content)
+    attributes = declared_attributes(readings, PSYCHE_EVAL_TAG_NAME)
+    appraisal = None if attributes is None else PsycheEngine.appraisal_from_attributes(attributes)
+    return appraisal, cleaned
+
 
 # All tests in this module are pure unit tests (no DB, no async, no mocks)
 pytestmark = pytest.mark.unit
@@ -662,7 +677,7 @@ class TestFormatPromptInjection:
 
 
 class TestParsePsycheEval:
-    """Tests for PsycheEngine.parse_psyche_eval()."""
+    """A self-report found in an answer, read and removed."""
 
     def test_valid_tag_parsed(self) -> None:
         """Well-formed tag should be parsed correctly."""
@@ -671,7 +686,7 @@ class TestParsePsycheEval:
             '<psyche_eval valence="0.5" arousal="0.3" dominance="0.1"'
             ' emotion="curiosity" intensity="0.7" quality="0.8"/>'
         )
-        appraisal, cleaned = PsycheEngine.parse_psyche_eval(content)
+        appraisal, cleaned = _parse(content)
         assert appraisal is not None
         assert appraisal.valence == 0.5
         assert appraisal.arousal == 0.3
@@ -684,21 +699,21 @@ class TestParsePsycheEval:
     def test_no_tag_returns_none(self) -> None:
         """Content without tag should return (None, original)."""
         content = "Just a regular response without any tag."
-        appraisal, cleaned = PsycheEngine.parse_psyche_eval(content)
+        appraisal, cleaned = _parse(content)
         assert appraisal is None
         assert cleaned == content
 
     def test_malformed_tag_returns_none(self) -> None:
         """Malformed tag (no parseable attributes) should return None."""
         content = "Response.\n<psyche_eval />"
-        appraisal, cleaned = PsycheEngine.parse_psyche_eval(content)
+        appraisal, cleaned = _parse(content)
         assert appraisal is None
         assert "<psyche_eval" not in cleaned
 
     def test_out_of_range_values_clamped(self) -> None:
         """Out-of-range values should be clamped."""
         content = '<psyche_eval valence="5.0" arousal="-3.0" intensity="99" quality="-1"/>'
-        appraisal, _ = PsycheEngine.parse_psyche_eval(content)
+        appraisal, _ = _parse(content)
         assert appraisal is not None
         assert appraisal.valence == 1.0  # Clamped to max
         assert appraisal.arousal == 0.0  # Clamped to min for arousal
@@ -708,15 +723,83 @@ class TestParsePsycheEval:
     def test_unknown_emotion_returns_none(self) -> None:
         """Unknown emotion name should be validated to None."""
         content = '<psyche_eval valence="0.5" emotion="love" intensity="0.5" quality="0.5"/>'
-        appraisal, _ = PsycheEngine.parse_psyche_eval(content)
+        appraisal, _ = _parse(content)
         assert appraisal is not None
         assert appraisal.emotion is None  # "love" not in valid list
 
     def test_empty_content(self) -> None:
         """Empty content should return (None, '')."""
-        appraisal, cleaned = PsycheEngine.parse_psyche_eval("")
+        appraisal, cleaned = _parse("")
         assert appraisal is None
         assert cleaned == ""
+
+
+class TestAppraisalFromAttributes:
+    """The self-report's attributes become an appraisal, whatever envelope carried them.
+
+    Finding and removing the declaration is the answer's job
+    (``agents/services/answer_declarations.py``, ADR-253 amendment 2026-12-13);
+    reading what it declares is the psyche's: every value is clamped, every
+    emotion validated, every missing field given its neutral default.
+    """
+
+    def test_a_v1_self_report_is_read(self) -> None:
+        appraisal = PsycheEngine.appraisal_from_attributes(
+            {
+                "valence": "0.5",
+                "arousal": "0.3",
+                "dominance": "0.1",
+                "emotion": "curiosity",
+                "intensity": "0.7",
+                "quality": "0.8",
+            }
+        )
+        assert appraisal is not None
+        assert (appraisal.valence, appraisal.arousal, appraisal.dominance) == (0.5, 0.3, 0.1)
+        assert appraisal.emotions == [("curiosity", 0.7)]
+        assert appraisal.quality == 0.8
+
+    def test_no_attribute_is_no_appraisal(self) -> None:
+        assert PsycheEngine.appraisal_from_attributes({}) is None
+
+    def test_the_json_the_person_read_on_2026_12_13_is_read(self) -> None:
+        """Its values arrive as a repaired declaration writes them; ``quality``
+        missing takes its neutral default instead of dropping the appraisal."""
+        appraisal = PsycheEngine.appraisal_from_attributes(
+            {"valence": "0.0", "arousal": "0.3", "dominance": "-0.4", "emotions": "serenity:0.3"}
+        )
+        assert appraisal is not None
+        assert (appraisal.valence, appraisal.arousal, appraisal.dominance) == (0.0, 0.3, -0.4)
+        assert appraisal.emotions == [("serenity", 0.3)]
+        assert appraisal.quality == 0.5
+
+    def test_out_of_range_values_are_clamped(self) -> None:
+        appraisal = PsycheEngine.appraisal_from_attributes(
+            {"valence": "5.0", "arousal": "-3.0", "intensity": "99", "quality": "-1"}
+        )
+        assert appraisal is not None
+        assert (appraisal.valence, appraisal.arousal) == (1.0, 0.0)
+        assert (appraisal.intensity, appraisal.quality) == (1.0, 0.0)
+
+    def test_an_unknown_emotion_is_dropped(self) -> None:
+        appraisal = PsycheEngine.appraisal_from_attributes(
+            {"valence": "0.5", "emotion": "love", "intensity": "0.5"}
+        )
+        assert appraisal is not None and appraisal.emotion is None
+
+    def test_the_multi_emotion_format_takes_priority(self) -> None:
+        appraisal = PsycheEngine.appraisal_from_attributes(
+            {"emotions": "curiosity:0.7,amusement:0.3", "emotion": "joy", "quality": "0.8"}
+        )
+        assert appraisal is not None
+        assert appraisal.emotions == [("curiosity", 0.7), ("amusement", 0.3)]
+
+    def test_at_most_three_emotions_and_only_known_ones(self) -> None:
+        appraisal = PsycheEngine.appraisal_from_attributes(
+            {"emotions": "joy:0.7,FAKE:0.3,curiosity:0.5,amusement:0.3,pride:0.2,,:bad"}
+        )
+        assert appraisal is not None
+        assert [name for name, _ in appraisal.emotions] == ["joy", "curiosity", "amusement"]
 
 
 # =============================================================================
@@ -1638,7 +1721,7 @@ class TestMultiEmotionParsing:
 
     def test_new_multi_format(self) -> None:
         content = 'Hello <psyche_eval valence="0.5" arousal="0.3" dominance="0.1" emotions="curiosity:0.7,amusement:0.3" quality="0.8"/>'
-        appraisal, cleaned = PsycheEngine.parse_psyche_eval(content)
+        appraisal, cleaned = _parse(content)
         assert appraisal is not None
         assert len(appraisal.emotions) == 2
         assert appraisal.emotions[0] == ("curiosity", 0.7)
@@ -1648,34 +1731,34 @@ class TestMultiEmotionParsing:
 
     def test_old_format_backward_compat(self) -> None:
         content = '<psyche_eval valence="0.5" arousal="0.3" dominance="0.1" emotion="curiosity" intensity="0.7" quality="0.8"/>'
-        appraisal, _ = PsycheEngine.parse_psyche_eval(content)
+        appraisal, _ = _parse(content)
         assert appraisal is not None
         assert len(appraisal.emotions) == 1
         assert appraisal.emotions[0] == ("curiosity", 0.7)
 
     def test_more_than_three_truncated(self) -> None:
         content = '<psyche_eval emotions="joy:0.7,curiosity:0.5,amusement:0.3,pride:0.2,serenity:0.1" quality="0.5"/>'
-        appraisal, _ = PsycheEngine.parse_psyche_eval(content)
+        appraisal, _ = _parse(content)
         assert appraisal is not None
         assert len(appraisal.emotions) == 3
 
     def test_invalid_emotion_filtered(self) -> None:
         content = '<psyche_eval emotions="curiosity:0.7,FAKE:0.3" quality="0.5"/>'
-        appraisal, _ = PsycheEngine.parse_psyche_eval(content)
+        appraisal, _ = _parse(content)
         assert appraisal is not None
         assert len(appraisal.emotions) == 1
         assert appraisal.emotions[0][0] == "curiosity"
 
     def test_empty_emotions(self) -> None:
         content = '<psyche_eval valence="0.5" quality="0.5"/>'
-        appraisal, _ = PsycheEngine.parse_psyche_eval(content)
+        appraisal, _ = _parse(content)
         assert appraisal is not None
         assert len(appraisal.emotions) == 0
         assert appraisal.dominant_emotion is None
 
     def test_malformed_emotions_string(self) -> None:
         content = '<psyche_eval emotions="curiosity:0.7,,:bad" quality="0.5"/>'
-        appraisal, _ = PsycheEngine.parse_psyche_eval(content)
+        appraisal, _ = _parse(content)
         assert appraisal is not None
         assert len(appraisal.emotions) == 1
 

@@ -19,8 +19,10 @@ from src.domains.agents.application.interest_create_schemas import (
 )
 from src.domains.agents.application.interest_spec import INTEREST_CREATE_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
+from src.domains.agents.application.setting_choices import setting_choices
 from src.domains.interests.management_commands import create_managed_interest
 from src.domains.interests.schemas import InterestCreate
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -86,8 +88,11 @@ def test_localized_creation_is_complete_and_editor_cannot_mint_authority(languag
     preview = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
-    assert labels["application_interest_creation_note"] in str(preview)
-    assert "<untrusted topic>" in str(preview) and "science" in str(preview)
+    card = said(preview)
+    # The topic, and its category as the interface names it; never the minted identity.
+    assert "<untrusted topic>" in card
+    assert setting_choices()["interests.category"][language]["science"] in card
+    assert str(identity) not in card
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Change the topic")
     user = json.loads(prompt[1]["content"])
     assert user["intent"] == configuration.model_dump(mode="json")

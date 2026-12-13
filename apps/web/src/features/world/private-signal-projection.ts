@@ -17,7 +17,8 @@ export const UNKNOWN_RESOURCE: Readonly<ResourceSignal> = {
 };
 const unavailable: Readonly<ResourceSignal> = { status: 'unavailable', count: null, firstId: null };
 const rows = z.array(z.object({ id: z.uuid() })).max(1);
-const page = z.object({
+/** A native first page, as the door reads it: the aggregate, never a title or a body. */
+export const resourcePageSchema = z.object({
   total: z
     .number()
     .int()
@@ -26,16 +27,15 @@ const page = z.object({
   items: rows.optional(),
   tickets: rows.optional(),
 });
-/** Read the native first-page aggregate without carrying titles, filenames or bodies. */
-export function readResourceSignal(
-  payload: unknown,
+export type ResourcePage = z.infer<typeof resourcePageSchema>;
+/** The signal a first page read through the door gives; no page, or an inconsistent one, is none. */
+export function resourceSignalOf(
+  read: ResourcePage | null,
   collection: 'tickets' | 'items'
 ): ResourceSignal {
-  const parsed = page.safeParse(payload);
-  if (!parsed.success) return unavailable;
-  const items = parsed.data[collection];
-  if (!items || parsed.data.total > 0 !== (items.length === 1)) return unavailable;
-  return { status: 'ready', count: parsed.data.total, firstId: items[0]?.id ?? null };
+  const items = read?.[collection];
+  if (!read || !items || read.total > 0 !== (items.length === 1)) return unavailable;
+  return { status: 'ready', count: read.total, firstId: items[0]?.id ?? null };
 }
 export interface PrivateSignalInputs {
   ownerId: string;

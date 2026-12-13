@@ -95,3 +95,9 @@ Those local-model studies remain qualification or design work. Use the providers
 **LIA World** is available when the operator enables it: shared presence, private native LIA tools and text correspondence with consented translation are included. See the World section for its scope.
 
 The Simli video avatar remains experimental, opt-in and dependent on an external service; it is separate from native companions.
+
+## Why does LIA tell me a new version is available?
+
+You opened this page before LIA was last updated. A page that stays open keeps the version it was loaded with, so LIA checks when you come back to the tab and tells you when the server has moved on.
+
+Reload when it suits you: the page never reloads by itself, so what you are typing is never lost without your say. Until you do, a screen may fail to display what the newer server sends it.

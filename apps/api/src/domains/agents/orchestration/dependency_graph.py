@@ -31,7 +31,6 @@ Example:
 """
 
 import json
-import re
 from collections import defaultdict
 from copy import deepcopy
 from typing import Any
@@ -45,9 +44,11 @@ from src.core.field_names import (
     FIELD_WAVE_ID,
 )
 from src.domains.agents.orchestration.for_each_utils import (
+    PATTERN_ITEM_INDEX_IN_TEXT,
     PATTERN_ITEM_REF,
     PATTERN_PATH_SPLIT,
     extract_step_references,
+    item_reference_parameters,
     parse_for_each_reference,
 )
 from src.domains.agents.orchestration.plan_schemas import ExecutionPlan, ExecutionStep, StepType
@@ -70,7 +71,6 @@ logger = structlog.get_logger(__name__)
 _ABSENT = object()
 
 #: `$item_index` written inside a longer text (an exact value becomes the integer).
-_ITEM_INDEX_IN_TEXT = re.compile(re.escape(FOR_EACH_ITEM_INDEX_REF) + r"(?!\w)")
 
 
 def _item_value(item: object, reference: str) -> object:
@@ -127,7 +127,7 @@ def _substitute_text(text: str, item: object, item_index: int, *, native: bool) 
         return item_index
     if PATTERN_ITEM_REF.fullmatch(text):
         return _as_whole_value(_item_value(item, text), native=native)
-    text = _ITEM_INDEX_IN_TEXT.sub(str(item_index), text)
+    text = PATTERN_ITEM_INDEX_IN_TEXT.sub(str(item_index), text)
     return PATTERN_ITEM_REF.sub(lambda match: _as_text(_item_value(item, match.group(0))), text)
 
 
@@ -864,6 +864,10 @@ class DependencyGraph:
                     for_each_max=step.for_each_max,
                     on_item_error=step.on_item_error,
                     delay_between_items_ms=step.delay_between_items_ms,
+                )
+                # The guard reads the item it chains, not only its value (ADR-335).
+                expanded_step.attach_item_references(
+                    item_reference_parameters(step.parameters, step.for_each, idx)
                 )
                 expanded_steps.append(expanded_step)
 

@@ -28,6 +28,8 @@ import type {
   HitlCardKind,
   HitlChoiceOption,
   NormalizedHitlPayload,
+  StandingOffer,
+  StandingTarget,
 } from '@/types/hitl';
 
 const CARD_KINDS: readonly HitlCardKind[] = [
@@ -57,7 +59,9 @@ const SUPPORTED_ACTIONS = new Set([
 /** Actions a single card kind adds: the draft's inline edit (P1-V2), the
  * choice's « none of these » (ADR-367). */
 const KIND_ONLY_ACTIONS: Partial<Record<HitlCardKind, ReadonlySet<string>>> = {
-  draft_critique: new Set(['edit']),
+  // ADR-418: « Confirm and stop asking » exists on a draft card alone, where the
+  // server offers it with what it would grant.
+  draft_critique: new Set(['edit', 'confirm_always']),
   entity_disambiguation: new Set(['none']),
 };
 
@@ -145,12 +149,33 @@ function normalizeDraftCritique(
   const draftId = asString(request.draft_id) ?? asString(input.draft_id);
   // Without a draft id the resume cannot target the draft — no card.
   if (!draftId) return null;
+  const standingOffer = normalizeStandingOffer(request.standing_offer);
   return {
     ...base,
+    // A « stop asking » with nothing to list would grant what the person cannot read:
+    // the button goes with its offer, or not at all.
+    actions: standingOffer
+      ? base.actions
+      : base.actions.filter(option => option.action !== 'confirm_always'),
     draftId,
     draftType: asString(request.draft_type) ?? asString(input.draft_type),
     draftContent: isRecord(request.draft_content) ? request.draft_content : undefined,
+    standingOffer,
   };
+}
+
+/** The server's offer for « Confirm and stop asking » (ADR-418); anything partial is none. */
+function normalizeStandingOffer(raw: unknown): StandingOffer | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.targets)) return undefined;
+  const act = asString(raw.act);
+  const targets: StandingTarget[] = [];
+  for (const entry of raw.targets) {
+    const kind = isRecord(entry) ? asString(entry.kind) : undefined;
+    const key = isRecord(entry) ? asString(entry.key) : undefined;
+    if (!kind || !key) return undefined;
+    targets.push({ kind, key });
+  }
+  return act && targets.length > 0 ? { act, targets } : undefined;
 }
 
 function normalizeDestructiveConfirm(

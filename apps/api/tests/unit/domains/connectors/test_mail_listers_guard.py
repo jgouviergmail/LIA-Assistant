@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from src.domains.connectors.mail_listers import MAIL_LISTERS, CommandMail, Standing
+from src.domains.connectors.mail_listers import MAIL_LISTERS, Authorship, CommandMail, Standing
 
 pytestmark = pytest.mark.unit
 
@@ -204,3 +204,55 @@ class TestLiaNeverReadsItsOwnCommandMail:
     @pytest.mark.parametrize("module", _MODEL_READERS_BY_ID)
     def test_a_reader_by_id_for_a_model_leaves_them_unread(self, module: str) -> None:
         assert _COMMAND_FILTERS & _calls_of(module), f"{module} reads command e-mails"
+
+
+#: The one door that tells which message the person wrote (ADR-412).
+_AUTHORSHIP_DOOR = frozenset({"attach_mail_authorship"})
+#: Readers BY ID whose message reaches a model: the chat's mail tool by ids and the Tools'
+#: assists. (The push delta's wake reads headers for rules and watches: no model reads it.)
+_MODEL_AUTHORSHIP_READERS_BY_ID = (
+    "domains/agents/tools/emails_tools.py",
+    "domains/tool_assists/mail.py",
+)
+
+
+def _authorship_mismatch(authorship: Authorship, called: set[str]) -> bool:
+    """Whether a module's calls contradict its authorship declaration."""
+    return bool(_AUTHORSHIP_DOOR & called) != (authorship is Authorship.ANNOTATED)
+
+
+class TestEveryListerTellsWhoWroteEachMessage:
+    """A mailbox holds both sides: a model is told which one is the person's (ADR-412)."""
+
+    def test_an_annotated_lister_goes_through_the_door_and_no_other_does(self) -> None:
+        wrong = {
+            module: lister.authorship.value
+            for module, lister in MAIL_LISTERS.items()
+            if _authorship_mismatch(lister.authorship, _calls_of(module))
+        }
+        assert not wrong, f"an authorship declaration that is not what the module does: {wrong}"
+
+    def test_a_lister_that_does_not_annotate_says_why(self) -> None:
+        thin = sorted(
+            module
+            for module, lister in MAIL_LISTERS.items()
+            if lister.authorship is not Authorship.ANNOTATED
+            and len(lister.authorship_reason.split()) < 5
+        )
+        assert not thin, f"authorship reasons too thin to be checked: {thin}"
+
+    @pytest.mark.parametrize("module", _MODEL_AUTHORSHIP_READERS_BY_ID)
+    def test_a_reader_by_id_for_a_model_tells_it_too(self, module: str) -> None:
+        assert _AUTHORSHIP_DOOR & _calls_of(module), f"{module} hands a model mail unannotated"
+
+    @pytest.mark.parametrize(
+        ("authorship", "called"),
+        [
+            (Authorship.ANNOTATED, {"search_emails"}),
+            (Authorship.SENT_ONLY, {"search_emails", "attach_mail_authorship"}),
+            (Authorship.SHOWN, {"search_emails", "attach_mail_authorship"}),
+        ],
+    )
+    def test_a_false_declaration_is_refused(self, authorship: Authorship, called: set[str]) -> None:
+        """A guard that runs for no failing case guards nothing."""
+        assert _authorship_mismatch(authorship, called)

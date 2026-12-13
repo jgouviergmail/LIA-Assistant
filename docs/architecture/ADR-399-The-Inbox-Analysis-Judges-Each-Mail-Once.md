@@ -223,3 +223,54 @@ leaves the panel, its analysis kept, then comes back; another account's row unto
 and the
 hermetic journey `e2e/smoke/mail-analysis.spec.ts` (a mail deleted from the list leaves the
 analysed mails at once, 1440 and 390 px).
+
+## Amendment 2026-12-12 — the person's own label a mail belongs under
+
+Owner request: « la section "LIA" dans outil - emails -> recherche pour chaque email le label le
+plus pertinent parmi les labels existants puis un bouton proposer d'appliquer le label en
+indiquant son libellé ».
+
+### Decision
+
+1. **The sort proposes, the rule decides.** The labels (Gmail) or folders (Outlook, iCloud) the
+   person made are asked once per run that sorts a mail and kept an hour per mailbox
+   (`labels_cache`: one request for Gmail and iCloud, about ten for Outlook, which walks its
+   folders) — forgotten at once when LIA makes, renames or deletes one, every such writer held
+   to it by a guard —, read through the Tools' own reading, and
+   listed below the sort prompt's marker (at most `MAIL_ANALYSIS_LABELS_MAX`, by name; past them
+   the sort is told how many were left out). The
+   sort answers one of them or none (`MailSort.label`); `labels.OwnLabels.chosen` keeps it only
+   when it is one of theirs, folded the same, and not already on the mail. A model never names
+   a label into being. No call is added: the proposal rides on the sort.
+2. **The record keeps it as the Tools take it**: its name and its reference (a label's id, a
+   folder's path), sealed with the rest (record version 3), read back with the sort when a brief
+   is due.
+3. **The person files, through the Tools' door** (ADR-369): the panel's chip names the label —
+   « Apply the label “X” », « File in “X” » — and its press is the Tools' act: Gmail's labels act,
+   or the move into the folder (out of the inbox, out of the panel). LIA never applies it.
+4. **A label put through LIA settles the proposal.** The panel, the mailbox's labels and the
+   assistant's labels tool say it on the shared inbox-moves port (`labelled_with`); the analysis
+   rewrites the sealed record without the proposal, conditioned on the record it read, so a run
+   writing the row meanwhile is never overwritten. A label put in the provider's own screen is
+   not seen: the chip stays, and pressing it again is harmless.
+5. **The assistant reads the same proposal** (`proposed_label`, published in the manifest).
+
+### What is not done
+
+- No backfill: mails analysed before the change carry no proposal, and nothing sorts them again
+  by itself (a whole-inbox analysis, which the person asks for, does).
+- The quality of the choice was not measured on real models: the bench
+  (`task emails:analysis:measure`) costs provider calls and waits for the owner's go.
+
+### Proofs
+
+`tests/unit/domains/mail_analysis/test_labels.py` (the rule), `test_sort.py::TestTheLabel` (the
+prompt lists the labels only when some exist; the rule at settlement), `test_record.py` and
+`test_executor.py` (round trip), `tests/integration/domains/mail_analysis/test_executor_pg.py`
+(labels read once per run, none for a brief alone, the proposal kept),
+`test_service_pg.py::test_a_label_put_by_lias_hand_settles_the_label_proposed` (PostgreSQL),
+`tests/unit/domains/workbench/test_mail_folders.py` and
+`tests/unit/domains/agents/tools/test_labels_tools.py` (both doors say it),
+`tests/unit/domains/agents/emails/test_inbox_analysis_contract.py` (the assistant's leaf), and
+the hermetic journey `e2e/smoke/mail-analysis.spec.ts` (the chip, its act, the proposal settled,
+1280 light and 390 dark).

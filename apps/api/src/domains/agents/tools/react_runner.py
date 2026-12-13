@@ -35,6 +35,7 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
+from src.core.llm_config_helper import get_effective_context_window_for_slot
 from src.core.time_utils import get_prompt_datetime_formatted
 from src.domains.agents.context.runtime_context import (
     LiaRuntimeContext,
@@ -482,7 +483,12 @@ class ReactSubAgentRunner:
                 llm,
                 tools=tools,
                 system_prompt=prompt,
-                middleware=[ClosingMiddleware(trace), NativeInputMiddleware()],
+                middleware=[
+                    ClosingMiddleware(
+                        trace, window_tokens=get_effective_context_window_for_slot(self.llm_type)
+                    ),
+                    NativeInputMiddleware(),
+                ],
                 state_schema=ClosingState,
                 store=parent_store,
                 # Declared so the sub-agent's own nodes and tools read the SAME

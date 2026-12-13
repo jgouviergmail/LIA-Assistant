@@ -1,14 +1,18 @@
 """What the e-mail vocabulary says of a message, read ONE way (ADR-287).
 
-Every provider's normaliser speaks the same words (``EmailMessage``): system labels
-(Gmail natively, Graph and IMAP from their own flags and folders) and an instant in
-epoch milliseconds. Pure — no I/O, importable by any layer — so the readers of a
-message's state share one reading instead of re-typing a label or a conversion.
+Every provider's normaliser speaks the same words (``EmailMessage``): system labels and
+an instant in epoch milliseconds. Gmail labels natively. Graph and IMAP say ``UNREAD``,
+``STARRED`` and ``DRAFT`` from their flags; they say ``SENT`` only where the folder tells
+it without a request of its own (ADR-412) — a search routed to the Sent folder, an IMAP
+read of its ``\\Sent`` folder, a conversation read (ADR-379) — never on a Graph read by id
+or across every folder, where the sender's address decides (``core/mail_authorship``).
+Pure — no I/O, importable by any layer — so the readers of a message's state share one
+reading instead of re-typing a label or a conversion.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from datetime import UTC, datetime
 from typing import Final
 
@@ -35,6 +39,18 @@ def labels_of(message: Mapping[str, object]) -> tuple[str, ...]:
     if not isinstance(labels, list | tuple):
         return ()
     return tuple(label for label in labels if isinstance(label, str))
+
+
+def add_label(message: MutableMapping[str, object], label: str) -> None:
+    """Say ``label`` of a message, once, keeping the labels it already carries.
+
+    Args:
+        message: A message in the ``EmailMessage`` vocabulary, changed in place.
+        label: The label it gains.
+    """
+    labels = labels_of(message)
+    if label not in labels:
+        message["labelIds"] = [*labels, label]
 
 
 def is_unread(message: Mapping[str, object]) -> bool:
@@ -74,6 +90,7 @@ __all__ = [
     "SENT_LABEL",
     "TRASH_LABEL",
     "UNREAD_LABEL",
+    "add_label",
     "instant_of",
     "is_unread",
     "labels_of",

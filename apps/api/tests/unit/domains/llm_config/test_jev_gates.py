@@ -50,6 +50,8 @@ SHIPPED = {
         "named_in_text": "0.48",
     },
     JevUsage.NEWS_CATEGORIES: {"category": "0.30", "commercial": "0.50"},
+    # Qualified on its calibration and held-out corpora (ADR-415, 2026-12-10).
+    JevUsage.MEMORY_PIN: {"lasting": "0.35"},
 }
 
 

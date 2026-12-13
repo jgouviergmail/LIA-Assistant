@@ -5,6 +5,10 @@ import { selectionAnswerSchema, type SelectionOffer } from '../contracts';
 
 afterEach(() => vi.restoreAllMocks());
 
+/** The stream read as the assistance's own request reads it. */
+const readStream = (value: Response) =>
+  readSelectionAnswer(value, { method: 'POST', endpoint: '/tool-assists/text/selection/stream' });
+
 function response(parts: string[]) {
   const encoder = new TextEncoder();
   return new Response(
@@ -43,7 +47,7 @@ describe('selection response stream', () => {
   ])('keeps reviewable native fields through the terminal stream ($kind)', async proposal => {
     const result = { proposal, usage: null };
     await expect(
-      readSelectionAnswer(response([`data: ${JSON.stringify({ result })}\n\n`]))
+      readStream(response([`data: ${JSON.stringify({ result })}\n\n`]))
     ).resolves.toEqual(result);
   });
   it.each([
@@ -66,7 +70,7 @@ describe('selection response stream', () => {
     },
   ])('refuses a malformed native proposal before it can reach a form ($kind)', async proposal => {
     const value = response([`data: ${JSON.stringify({ result: { proposal, usage: null } })}\n\n`]);
-    await expect(readSelectionAnswer(value)).rejects.toThrow();
+    await expect(readStream(value)).rejects.toThrow();
     expect(value.body?.locked).toBe(false);
   });
   it.each([0, -2, 32, 1.5])(
@@ -82,7 +86,7 @@ describe('selection response stream', () => {
       const value = response([
         `data: ${JSON.stringify({ result: { proposal, usage: null } })}\n\n`,
       ]);
-      await expect(readSelectionAnswer(value)).rejects.toThrow();
+      await expect(readStream(value)).rejects.toThrow();
       expect(value.body?.locked).toBe(false);
     }
   );
@@ -142,11 +146,11 @@ describe('selection response stream', () => {
     new Response(null, { headers: { 'Content-Type': 'text/event-stream' } }),
     new Response('{}', { headers: { 'Content-Type': 'application/json' } }),
   ])('refuses a response that cannot carry the promised stream', async value => {
-    await expect(readSelectionAnswer(value)).rejects.toThrow('Expected an assistance stream');
+    await expect(readStream(value)).rejects.toThrow('Expected an assistance stream');
   });
   it('bounds an unfinished frame and releases the failed reader', async () => {
     const value = response(['data: ' + 'x'.repeat(1024 * 1024)]);
-    await expect(readSelectionAnswer(value)).rejects.toThrow('Assistance frame exceeds its bound');
+    await expect(readStream(value)).rejects.toThrow('Assistance frame exceeds its bound');
     expect(value.body?.locked).toBe(false);
   });
   it('refuses invalid UTF-8 without leaving the stream locked', async () => {
@@ -157,9 +161,7 @@ describe('selection response stream', () => {
       },
     });
     await expect(
-      readSelectionAnswer(
-        new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
-      )
+      readStream(new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } }))
     ).rejects.toThrow();
     expect(stream.locked).toBe(false);
   });
@@ -191,14 +193,12 @@ describe('selection response stream', () => {
     const value = { proposal: { kind: 'text', text: '你好' }, usage: null };
     const frame = `data: ${JSON.stringify({ result: value })}\n\n`;
     expect(
-      await readSelectionAnswer(response([': waiting\n\n', frame.slice(0, 17), frame.slice(17)]))
+      await readStream(response([': waiting\n\n', frame.slice(0, 17), frame.slice(17)]))
     ).toEqual(value);
   });
   it('a successful HTTP stream can still carry a typed refusal', async () => {
     await expect(
-      readSelectionAnswer(
-        response(['data: {"error":{"status":429,"detail":{"code":"assist_quota"}}}\n\n'])
-      )
+      readStream(response(['data: {"error":{"status":429,"detail":{"code":"assist_quota"}}}\n\n']))
     ).rejects.toMatchObject({ status: 429, data: { detail: { code: 'assist_quota' } } });
   });
   it('a failed transport cleanup cannot erase an explicit terminal answer', async () => {
@@ -214,9 +214,7 @@ describe('selection response stream', () => {
       },
     });
     await expect(
-      readSelectionAnswer(
-        new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
-      )
+      readStream(new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } }))
     ).resolves.toEqual(value);
     expect(stream.locked).toBe(false);
   });
@@ -225,6 +223,6 @@ describe('selection response stream', () => {
     'data: {}\n\n',
     'data: {"result":{"proposal":{"kind":"text","text":12},"usage":null}}\n\n',
   ])('refuses an incomplete or malformed answer', async frame => {
-    await expect(readSelectionAnswer(response([frame]))).rejects.toThrow();
+    await expect(readStream(response([frame]))).rejects.toThrow();
   });
 });

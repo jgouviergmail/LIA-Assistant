@@ -156,15 +156,16 @@ class TestComputeStepTimeoutImage:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("tool_name", ["claude_server_inspect_tool", "claude_server_act_tool"])
 class TestComputeStepTimeoutDevops:
-    """`claude_server_task_tool` uses a 120s floor + generic ceiling."""
+    """Both operations tools wait on a host: a 120s floor + generic ceiling."""
 
-    def test_defaults_to_devops_floor(self):
-        assert compute_step_timeout("claude_server_task_tool", None) == 120.0
+    def test_defaults_to_devops_floor(self, tool_name: str):
+        assert compute_step_timeout(tool_name, None) == 120.0
 
-    def test_floor_is_enforced(self):
+    def test_floor_is_enforced(self, tool_name: str):
         """Planner asked 10s → bumped to 120s devops floor."""
-        assert compute_step_timeout("claude_server_task_tool", 10.0) == 120.0
+        assert compute_step_timeout(tool_name, 10.0) == 120.0
 
 
 @pytest.mark.unit

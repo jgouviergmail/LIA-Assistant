@@ -4106,6 +4106,59 @@
           ],
           "title": "Semantic validation clarifications",
           "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Chained values refused because the ontology does not relate their source field to what the consuming parameter accepts (ADR-335 amendment 2026-12-06). pre_execution: the plan check rejected the plan and the planner re-planned with the fields that pass, nothing was lost. runtime: the guard refused the step at execution, the step was lost; expected 0 (alert SemanticLinkRefusedAtExecution).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 220
+          },
+          "id": 4512,
+          "options": {
+            "legend": {
+              "calcs": [
+                "sum"
+              ],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (door) (increase(semantic_link_refusals_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{door}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Chained values refused for their meaning (by door, ADR-335)",
+          "type": "timeseries"
         }
       ],
       "title": "Semantic Layer (ADR-120/121)",
@@ -4319,7 +4372,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Why each planned « auto » turn ran where it did: direct (every shape property judged absent, the pipeline), a shape the analysis reads (act, item_wise, skill, reference, calculation), a property the decision provider judged present or undecided (computed, cross_check, open_ended, named_in_text), no_decision (provider off, failed or timed out: the loop), loop_disabled (the instance runs no loop).",
+          "description": "Why each planned « auto » turn ran where it did: direct (every shape property judged absent, the pipeline), a shape the analysis reads (act, item_wise, skill, reference, calculation), a needed source whose answers no declaration describes (undescribed_answer: the loop), a property the decision provider judged present or undecided (computed, cross_check, open_ended, named_in_text), no_decision (provider off, failed or timed out: the loop), loop_disabled (the instance runs no loop).",
           "fieldConfig": {
             "defaults": {
               "decimals": 0,

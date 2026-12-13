@@ -46,6 +46,7 @@ from src.domains.agents.constants import AGENT_EMAIL, CONTEXT_DOMAIN_EMAILS
 from src.domains.agents.context import ContextTypeDefinition, ContextTypeRegistry
 from src.domains.agents.context.runtime_context import (
     LiaRuntimeContext,
+    tool_owner_identity,
 )
 from src.domains.agents.context.schemas import ContextSaveMode
 from src.domains.agents.emails.authorship import person_words_of, settle_words
@@ -106,6 +107,7 @@ from src.domains.agents.tools.runtime_helpers import (
 from src.domains.agents.tools.validation_helpers import validate_positive_int_or_default
 from src.domains.connectors.clients.email_compose import reply_recipients
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
+from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.mail_reply_states import attach_reply_states
 from src.domains.connectors.models import ConnectorType
 from src.domains.shared.sms_command_mail import without_sms_commands
@@ -416,6 +418,8 @@ class GetEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             return result
         # Where each message stands in its conversation (ADR-379): one read for the page.
         await attach_reply_states(client, result["emails"], user_timezone=user_timezone)
+        # Which messages the person wrote, sent or drafted (ADR-412): no read of its own.
+        attach_mail_authorship(result["emails"], tool_owner_identity(self.runtime))
         await self._shape_for_detail(result["emails"], user_id, detail, part, locale)
         from src.domains.agents.tools.email_card_binding import bind_email_card_accounts
 
@@ -1057,6 +1061,8 @@ class ReplyEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         # iCloud carry no Gmail header tree, and their cards used to name nobody.
         original = await client.get_message(message_id)
         require_preview_record(original, "id", message_id)
+        # Whether the person wrote it (ADR-412): their own e-mail is followed up, never answered.
+        attach_mail_authorship([original], tool_owner_identity(self.runtime))
         # The person's words, else LIA's writer's; and what they already answered (ADR-379).
         words, previous = await reply_words(
             client,

@@ -1341,274 +1341,56 @@ qu'aucun log d'endpoint n'expliquerait.
 
 ### 2. Tool Rate Limiting (Per-User Sliding Window)
 
+Chaque outil porte `@rate_limit` (politique systémique, CLAUDE.md) : une fenêtre glissante
+par outil et par compte (ou pour l'instance, `scope="global"`), aux seuils lus dans les
+réglages au moment de l'appel.
+
 #### Architecture
 
 ```mermaid
 graph TB
-    subgraph "Tool Invocation"
-        User[User Request]
-        Agent[LangGraph Agent]
-        RateCheck{Rate Limit<br/>Check}
-    end
+    Call[Appel d'outil] --> Slot{Créneau libre ?}
+    Slot -->|fenêtre partagée| Redis[(Redis<br/>tool_rate_limit:outil:compte)]
+    Slot -->|Redis injoignable| Local[Fenêtre du worker]
+    Redis -->|admis| Run[L'outil s'exécute]
+    Local -->|admis| Run
+    Redis -->|plein| Refusal[Refus avant exécution<br/>refused_before_run + retry_after_seconds]
+    Local -->|plein| Refusal
+    Refusal --> Read{Lecture pure planifiée,<br/>attente dans le budget ?}
+    Read -->|oui| Wait[Attente du créneau] --> Call
+    Read -->|non| Said[Refus dit au modèle]
 
-    subgraph "Rate Limit Tracker"
-        Tracker[In-Memory Tracker]
-        SlidingWindow[Sliding Window<br/>Algorithm]
-    end
-
-    subgraph "Decisions"
-        Allow[Allow<br/>Execute Tool]
-        Deny[Deny<br/>Return Error JSON]
-    end
-
-    subgraph "Metrics"
-        Prometheus[Prometheus<br/>agent_tool_rate_limit_hits]
-    end
-
-    User --> Agent
-    Agent --> RateCheck
-
-    RateCheck --> Tracker
-    Tracker --> SlidingWindow
-
-    SlidingWindow -->|Within Limit| Allow
-    SlidingWindow -->|Exceeded| Deny
-
-    Deny --> Prometheus
-
-    Allow --> User
-    Deny --> User
-
-    style Allow fill:#90EE90
-    style Deny fill:#FFB6C1
-    style RateCheck fill:#87CEEB
+    style Run fill:#90EE90
+    style Said fill:#FFB6C1
+    style Slot fill:#87CEEB
 ```
 
-#### Code complet annoté
+- **Une seule fenêtre pour tous les workers** (amendement 2026-12-13 de
+  l'[ADR-017](../architecture/ADR-017-Rate-Limiting-Architecture.md)) : le cycle de vie
+  installe `redis_window` au démarrage (`infrastructure/startup/caches.init_redis`), qui
+  passe par `RedisRateLimiter.acquire_slot`, un script Lua atomique qui admet et compte
+  l'appel, ou répond l'attente jusqu'au prochain créneau. Jusque-là, le décorateur
+  comptait en mémoire : une fenêtre par worker (`WEB_CONCURRENCY`), donc autant de budgets.
+- **Repli, jamais « tout admettre »** : si Redis ne répond pas, chaque worker compte dans
+  sa propre fenêtre (`tool_rate_limit_shared_window_unavailable`,
+  `redis_rate_limit_errors_total`).
+- **Pour une lecture, un refus est un « pas encore »** : il est rendu avant l'exécution de
+  l'outil, marqué `refused_before_run` avec `retry_after_seconds`, et lu par une seule
+  porte (`core/tool_outcome.refusal_wait_of`). L'exécuteur du pipeline et la boucle ReAct
+  relancent une lecture pure (manifeste `mutation_policy="read"`) dès que la fenêtre
+  libère un créneau, chaque tentative sous son propre délai d'outil, l'attente entre les
+  tentatives (`domains/agents/utils/rate_regulation.py`) ; toutes les attentes d'un appel
+  tiennent dans `TOOL_RATE_LIMIT_MAX_WAIT_SECONDS`. Au-delà, ou pour un outil qui agit,
+  le refus reste, et il est dit.
+- **Observabilité** : `agent_tool_rate_limit_hits_total` compte chaque refus ;
+  `rate_limit_exceeded` et `tool_returned_failure` sont journalisés en INFO pour ce refus,
+  un passage normal. La tentative refusée compte toujours comme un échec dans les
+  métriques d'outils.
 
-```python
-# apps/api/src/domains/agents/utils/rate_limiting.py
-
-"""
-Tool rate limiting for LangGraph agents.
-
-Provides decorators and utilities for rate limiting tool invocations to prevent
-abuse and protect external APIs (Google Contacts, Gmail, Calendar, etc.).
-
-Architecture (LangGraph v1.0.4 Best Practices):
-    - Per-user rate limits (isolated by user_id)
-    - Per-tool rate limits (different limits for different operations)
-    - Sliding window algorithm (more accurate than fixed window)
-    - Graceful degradation (returns error instead of exception)
-    - Metrics integration (track rate limit hits)
-    - Configuration via Settings (environment variables)
-"""
-
-import time
-from collections import defaultdict
-from collections.abc import Callable
-from functools import wraps
-from typing import Any
-
-import structlog
-from langchain.tools import ToolRuntime
-
-from src.domains.agents.constants import (
-    RATE_LIMIT_DEFAULT_READ_CALLS,
-    RATE_LIMIT_DEFAULT_READ_WINDOW_SECONDS,
-    RATE_LIMIT_SCOPE_USER,
-)
-from src.infrastructure.observability.metrics_agents import agent_tool_rate_limit_hits
-
-logger = structlog.get_logger(__name__)
-
-
-# In-memory rate limit tracking (per-tool, per-user)
-# Structure: {(tool_name, user_id): [(timestamp1, timestamp2, ...)]}
-_rate_limit_tracker: dict[tuple[str, str], list[float]] = defaultdict(list)
-
-
-def rate_limit(
-    max_calls: (
-        int | Callable[[], int]
-    ) = RATE_LIMIT_DEFAULT_READ_CALLS,  # 20 calls, or lambda for dynamic
-    window_seconds: (
-        int | Callable[[], int]
-    ) = RATE_LIMIT_DEFAULT_READ_WINDOW_SECONDS,  # 60 seconds, or lambda
-    scope: str = RATE_LIMIT_SCOPE_USER,  # "user"
-    error_message: str | None = None,
-) -> Callable:
-    """
-    Decorator for rate limiting tool invocations.
-
-    Implements sliding window rate limiting with per-user isolation.
-    When limit is exceeded, returns a JSON error message instead of executing the tool.
-
-    Args:
-        max_calls: Maximum number of calls allowed within the time window.
-                  Can be an int or a Callable[[], int] (lambda) for dynamic settings.
-                  Default: RATE_LIMIT_DEFAULT_READ_CALLS (20 calls).
-        window_seconds: Time window in seconds for rate limiting.
-                       Can be an int or a Callable[[], int] (lambda) for dynamic settings.
-                       Default: RATE_LIMIT_DEFAULT_READ_WINDOW_SECONDS (60 seconds).
-        scope: Rate limit scope - "user" (per-user limits) or "global" (shared).
-               Default: RATE_LIMIT_SCOPE_USER ("user", recommended for security).
-        error_message: Custom error message when rate limit exceeded.
-
-    Best Practices:
-        - Read operations: 10-20 calls/min (search, list, get)
-        - Write operations: 5-10 calls/min (create, update, delete)
-        - Expensive operations: 1-5 calls/5min (export, bulk operations)
-        - Use scope="user" for security (prevents one user from blocking others)
-
-    Error Response:
-        When rate limit is exceeded, returns JSON:
-        {
-            "error": "rate_limit_exceeded",
-            "message": "Too many requests. Please wait before trying again.",
-            "retry_after_seconds": 45,
-            "limit": "10 calls per 60 seconds"
-        }
-
-    Metrics:
-        Tracks rate limit hits via Prometheus metric:
-        - agent_tool_rate_limit_hits{tool_name, user_id_hash, scope}
-    """
-
-    def decorator(func: Callable) -> Callable:
-        tool_name = func.__name__
-
-        @wraps(func)
-        async def wrapper(*args: Any, **kwargs: Any) -> Any:
-            # Check if rate limiting is globally enabled
-            from src.core.config import get_settings
-
-            settings = get_settings()
-            if not settings.rate_limit_enabled:
-                # Rate limiting disabled - clear tracker and execute directly
-                if _rate_limit_tracker:
-                    _rate_limit_tracker.clear()
-                    logger.debug("rate_limiting_disabled_cleared_tracker")
-                return await func(*args, **kwargs)
-
-            # Resolve max_calls and window_seconds if they are callables
-            resolved_max_calls = max_calls() if callable(max_calls) else max_calls
-            resolved_window_seconds = (
-                window_seconds() if callable(window_seconds) else window_seconds
-            )
-
-            # Extract runtime parameter (ToolRuntime pattern)
-            runtime: ToolRuntime | None = kwargs.get("runtime")
-
-            if not runtime:
-                # If runtime not available, skip rate limiting (fail open)
-                logger.warning(
-                    "rate_limit_no_runtime",
-                    tool_name=tool_name,
-                    message="ToolRuntime not found, skipping rate limit check",
-                )
-                return await func(*args, **kwargs)
-
-            # Extract user_id from runtime.config
-            user_id = (runtime.config.get("configurable") or {}).get("user_id")
-
-            if not user_id:
-                # If user_id not available, skip rate limiting (fail open)
-                logger.warning(
-                    "rate_limit_no_user_id",
-                    tool_name=tool_name,
-                    message="user_id not found in config, skipping rate limit check",
-                )
-                return await func(*args, **kwargs)
-
-            # Determine rate limit key based on scope
-            if scope == "user":
-                limit_key = (tool_name, str(user_id))
-            else:  # global scope
-                limit_key = (tool_name, "__global__")
-
-            # Get current timestamp
-            now = time.time()
-
-            # Get call history for this key
-            call_history = _rate_limit_tracker[limit_key]
-
-            # Remove calls outside the time window (sliding window)
-            window_start = now - resolved_window_seconds
-            call_history[:] = [ts for ts in call_history if ts > window_start]
-
-            # Check if rate limit exceeded
-            if len(call_history) >= resolved_max_calls:
-                # Calculate retry_after (time until oldest call expires)
-                oldest_call = call_history[0]
-                retry_after_seconds = int(resolved_window_seconds - (now - oldest_call) + 1)
-
-                # Track rate limit hit in metrics
-                user_id_hash = str(hash(str(user_id)))[:8]
-                agent_tool_rate_limit_hits.labels(
-                    tool_name=tool_name,
-                    user_id_hash=user_id_hash,
-                    scope=scope,
-                ).inc()
-
-                # Log rate limit hit
-                logger.warning(
-                    "rate_limit_exceeded",
-                    tool_name=tool_name,
-                    user_id_preview=str(user_id)[:8],
-                    max_calls=resolved_max_calls,
-                    window_seconds=resolved_window_seconds,
-                    retry_after_seconds=retry_after_seconds,
-                    scope=scope,
-                )
-
-                # Return error message (graceful degradation)
-                default_message = (
-                    f"Limite de requêtes dépassée pour {tool_name}. "
-                    f"Veuillez patienter {retry_after_seconds} secondes avant de réessayer."
-                )
-
-                import json
-
-                return json.dumps(
-                    {
-                        "error": "rate_limit_exceeded",
-                        "message": error_message or default_message,
-                        "retry_after_seconds": retry_after_seconds,
-                        "limit": f"{resolved_max_calls} calls per {resolved_window_seconds} seconds",
-                        "tool_name": tool_name,
-                    },
-                    ensure_ascii=False,
-                )
-
-            # Rate limit not exceeded - record this call and execute
-            call_history.append(now)
-
-            # Execute the tool
-            return await func(*args, **kwargs)
-
-        return wrapper
-
-    return decorator
-
-
-def reset_rate_limits(tool_name: str | None = None, user_id: str | None = None) -> None:
-    """
-    Reset rate limits for debugging or admin operations.
-
-    Warning:
-        This function is intended for debugging and admin operations only.
-        Do not expose this function to end users.
-    """
-    if tool_name is None and user_id is None:
-        _rate_limit_tracker.clear()
-        logger.info("rate_limits_reset_all")
-    elif tool_name and user_id:
-        limit_key = (tool_name, str(user_id))
-        if limit_key in _rate_limit_tracker:
-            del _rate_limit_tracker[limit_key]
-            logger.info("rate_limit_reset", tool_name=tool_name, user_id_preview=str(user_id)[:8])
-```
+Sources : `apps/api/src/domains/agents/utils/rate_limiting.py` (décorateur),
+`apps/api/src/infrastructure/rate_limiting/tool_window.py` (la fenêtre et son repli),
+`apps/api/src/infrastructure/rate_limiting/redis_limiter.py` (`acquire_slot`),
+`apps/api/src/domains/agents/utils/rate_regulation.py` (rejeu borné).
 
 ### 3. Per-User Usage Limits Enforcement (v1.9.0)
 
@@ -2726,6 +2508,29 @@ async with redis_lock(lock_key, timeout=CHANNEL_MESSAGE_LOCK_TIMEOUT):
 
 ---
 
+## Le coffre, les clés d'accès externe et la sortie du navigateur
+
+- **Le coffre** ([ADR-419](../architecture/ADR-419-The-Persons-Vault.md), [VAULT](./VAULT.md)) : un second
+  chiffrement, AES-256-GCM, dont la clé est dérivée de `FERNET_KEY` par HKDF sous une étiquette versionnée ;
+  chaque scellé est lié, par ses données associées, à son compte, à son identifiant et à son champ, si bien
+  qu'un scellé déplacé ailleurs ne s'ouvre pas. Un mot de passe et une clé d'authentification sont écrits,
+  jamais relus, exportés ni journalisés ; les routes sont des entrées privées, et une requête refusée n'est
+  décrite que par son code. Seul le serveur saisit un identifiant, sur le site exact conservé, après une
+  carte ou sous l'autorisation de la personne.
+- **Les clés d'accès externe** ([ADR-420](../architecture/ADR-420-External-Access-Speaks-As-The-Person-In-Plain-Text.md),
+  [EXTERNAL_ACCESS](./EXTERNAL_ACCESS.md)) : désactivées par défaut (`EXTERNAL_ACCESS_ENABLED`) ; une clé
+  par appareil, dont le secret n'est montré qu'une fois et dont seule l'empreinte SHA-256 est conservée, à
+  l'un des trois niveaux, limitée en débit, révocable et comptée sur le compte. Le tour s'exécute au nom de
+  la personne, dans sa discussion principale et sous ses plafonds, et les mots d'un appareil ne dispensent
+  jamais d'une carte de confirmation.
+- **Le bac à sable du navigateur et sa sortie** ([ADR-059](../architecture/ADR-059-Browser-Control.md),
+  [BROWSER_CONTROL](./BROWSER_CONTROL.md)) : le Chromium de l'agent tourne dans son propre conteneur
+  (`browser`) et n'atteint le web que par son proxy de sortie (`browser-egress`, un Squid épinglé par
+  empreinte), sur des réseaux qui leur sont propres ; la garde réseau juge chaque saut sur le contexte du
+  navigateur, redirections comprises. Ce qu'une personne tape dans une page qui lui est confiée n'est
+  jamais journalisé, conservé ni montré à un modèle
+  ([ADR-403](../architecture/ADR-403-The-Person-Takes-The-Wheel-Of-The-Browser.md)).
+
 ## Ressources
 
 ### Documentation interne
@@ -2793,17 +2598,22 @@ task deps:watch
 ### SSRF Prevention
 - URL validation reuses `validate_url()` from web_fetch (DNS resolution, private IP blocking)
 - Blocked schemes: `file://`, `javascript:`, `data:`, `chrome://`, `about:`, `blob://`
-- Request interception validates **every** request the page makes — redirects, sub-resources, iframes, workers, XHR and click-driven navigations — not only the URL the agent asked for. Each destination host is resolved behind a bounded LRU+TTL verdict cache (the check performs DNS, and a content-heavy page issues hundreds of requests), and any failure **aborts** instead of forwarding: a blocked sub-resource degrades a page, a forwarded one can reach an internal service.
-- Enforcement is behind `BROWSER_SSRF_ENFORCE` and ships **report-only** (`browser_request_ssrf_report_only`): a real page also pulls CDNs, fonts and analytics, so the block rate is observed before it is trusted.
+- A network guard installed on each browser **context** (before any page opens, so a popup is judged from its first request) validates every request the pages make — sub-resources, frames, XHR, form posts, click-driven navigations, WebSockets — not only the URL the agent asked for (ADR-059 amendment 2026-12-06). Playwright shows a route only the first URL of a redirect, so a **document** is fetched one hop at a time and each `Location` is judged before the browser follows it. Each destination host is resolved behind a bounded LRU+TTL verdict cache (the check performs DNS, and a content-heavy page issues hundreds of requests), and any failure of the guard **aborts** instead of forwarding: a blocked sub-resource degrades a page, a forwarded one can reach an internal service.
+- Service workers are blocked (they answer requests out of the context's routing) and downloads are off: a document answered as a file is refused by its headers.
+- Enforcement (`BROWSER_SSRF_ENFORCE`) is on by default; `false` is report-only (`browser_request_ssrf_report_only`). Refusals are counted in `browser_requests_blocked_total{reason}`.
+- Residual, closed by isolating the browser behind egress filtering: a sub-resource's redirect hops are invisible to Playwright (a blind request, never read by the agent), and the browser resolves a name again after the check (DNS rebinding).
 
 ### Input Sanitization
 - Fill values: control characters stripped, max length enforced (10,000 chars)
 - Keyboard keys: whitelist-only (Enter, Tab, Escape, Arrow keys)
-- No credential injection: agent prompt forbids entering credentials not provided by user
+- Secret fields are never typed: a password, card or one-time-code field (`type=password`,
+  `autocomplete` `cc-*`, `current-password`, `new-password`, `one-time-code`) is refused by the
+  session, a form holding one refused whole (ADR-059 amendment 2026-12-06 c)
 
 ### Anti-Detection Trade-offs
-- Standard Chrome User-Agent (not bot-identifying) — necessary for functional browsing
-- `navigator.webdriver` flag removed — prevents basic bot detection
+- The User-Agent of desktop Chrome at the running engine's version, so it agrees with the
+  engine's client hints; `navigator.webdriver` reads `false` as in Chrome (no init script)
+- Cookie banners are refused, never accepted
 - These measures are for functionality, not for malicious scraping
 
 ### Resource Limits

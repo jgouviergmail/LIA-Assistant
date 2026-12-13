@@ -44,6 +44,7 @@ function waiting(): ApplicationCommandStatus {
             name: '<Literal destination>',
             description: null,
             is_active: true,
+            is_favorite: false,
             kind: null,
           },
           document_count: 1,

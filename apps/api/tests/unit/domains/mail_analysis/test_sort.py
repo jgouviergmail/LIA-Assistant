@@ -31,6 +31,7 @@ from src.core.constants import (
 from src.core.token_budget import count_external_tokens
 from src.domains.mail_analysis import sort
 from src.domains.mail_analysis.items import MailItem
+from src.domains.mail_analysis.labels import ChosenLabel, own_labels_of
 from src.domains.mail_analysis.mail_block import (
     AttachmentFacts,
     DocumentText,
@@ -57,6 +58,7 @@ from src.domains.mail_analysis.vocabulary import (
     MailNeed,
     MailPriority,
 )
+from src.domains.workbench.schemas.mail import MailFolder
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 
 pytestmark = pytest.mark.unit
@@ -469,3 +471,66 @@ async def test_the_call_goes_to_the_sort_s_slot_as_a_short_answer(
     rules, data = (str(message.content) for message in messages)
     assert "nature:" in rules and "Fibre Plus" not in rules and "Fibre Plus" in data
     assert (kept.nature, kept.summary) == (MailNature.ACTION, "Réponds à Paul.")
+
+
+class TestTheLabel:
+    """One of the person's own labels, or none (owner request 2026-12-12)."""
+
+    LABELS = own_labels_of(
+        [
+            MailFolder(id="Label_1", kind="user", role=None, name="Factures"),
+            MailFolder(id="Label_2", kind="user", role=None, name="Voyages"),
+        ],
+        kind="label",
+    )
+
+    def test_the_labels_are_listed_below_the_marker_only_when_there_are_some(self) -> None:
+        with_labels = render_sort_prompt(MAIL, replace(CONTEXT, labels=self.LABELS))
+        rules, data = with_labels.split(DYNAMIC_CONTEXT_MARKER, 1)
+        assert "Factures" not in rules and "- Factures\n- Voyages" in data
+        # What the field is, the rules say once; the list itself is said only when it exists.
+        assert "label:" in rules
+        bare = render_sort_prompt(MAIL, CONTEXT).split(DYNAMIC_CONTEXT_MARKER, 1)[1]
+        assert "Factures" not in bare and "labels" not in bare.lower()
+
+    def test_a_list_cut_at_its_bound_says_so(self) -> None:
+        cut = replace(self.LABELS, left_out=7)
+
+        data = render_sort_prompt(MAIL, replace(CONTEXT, labels=cut)).split(
+            DYNAMIC_CONTEXT_MARKER, 1
+        )[1]
+
+        assert "- Voyages\n" in data and "7" in data.split("- Voyages", 1)[1]
+        whole = render_sort_prompt(MAIL, replace(CONTEXT, labels=self.LABELS))
+        assert whole.split("- Voyages", 1)[1].lstrip().startswith(("Conversation", "The e-mail"))
+
+    def test_a_listed_label_is_kept_with_what_the_tools_door_takes(self) -> None:
+        kept = settle_sort(
+            MailSort(nature="billing", label="factures"),
+            MAIL,
+            today=MONDAY,
+            addressing=DIRECT,
+            labels=self.LABELS,
+        )
+        assert kept.label == ChosenLabel(kind="label", ref="Label_1", name="Factures")
+
+    @pytest.mark.parametrize("answer", ["Impôts", "", "Factures et devis"])
+    def test_a_label_the_person_never_made_is_no_proposal(self, answer: str) -> None:
+        kept = settle_sort(
+            MailSort(label=answer), MAIL, today=MONDAY, addressing=DIRECT, labels=self.LABELS
+        )
+        assert kept.label is None
+
+    def test_a_label_already_on_the_mail_is_no_proposal(self) -> None:
+        kept = settle_sort(
+            MailSort(label="Factures"),
+            MAIL,
+            today=MONDAY,
+            addressing=DIRECT,
+            labels=self.LABELS,
+            applied=("Label_1",),
+        )
+        assert kept.label is None
+
+    def test_no_label_is_proposed_where_none_was_listed(self) -> None:
+        assert _settle(MailSort(label="Factures")).label is None

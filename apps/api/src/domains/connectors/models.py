@@ -82,6 +82,9 @@ class ConnectorType(str, enum.Enum):
     ELEVENLABS_LIVE = "elevenlabs_live"
     FISHAUDIO_LIVE = "fishaudio_live"
     SIMLI = "simli"
+    # Composio: a managed platform of personal MCP servers, on the person's own key
+    # (ADR-413); its toolkits become personal MCP servers, not connectors.
+    COMPOSIO = "composio"
 
     # Legacy (deprecated - use GOOGLE_GMAIL instead)
     GMAIL = "gmail"
@@ -435,6 +438,7 @@ CONNECTOR_DISPLAY_NAMES: dict[ConnectorType, str] = {
     ConnectorType.ELEVENLABS_LIVE: "Live (ElevenLabs)",
     ConnectorType.FISHAUDIO_LIVE: "Live (Fish Audio)",
     ConnectorType.SIMLI: "Simli",
+    ConnectorType.COMPOSIO: "MCP Composio",
     ConnectorType.GMAIL: "Gmail",  # Legacy
     ConnectorType.SLACK: "Slack",
     ConnectorType.NOTION: "Notion",

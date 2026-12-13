@@ -277,6 +277,21 @@ def test_writing_growth_and_media_follow_their_answers_and_default_to_disabled()
     assert news["MEDIA_ENABLED"] == "false"
 
 
+def test_composio_and_external_access_are_opt_ins_without_an_instance_credential() -> None:
+    """Both are capability ceilings: off by default, each answer opening its own flag alone."""
+    off = derive_environment(_public(Exposure.LAN), generate_secrets())
+    assert off["COMPOSIO_ENABLED"] == off["EXTERNAL_ACCESS_ENABLED"] == "false"
+    composio = derive_environment(replace(_public(Exposure.LAN), composio=True), generate_secrets())
+    assert composio["COMPOSIO_ENABLED"] == "true"
+    assert composio["EXTERNAL_ACCESS_ENABLED"] == "false"
+    assert not any(key.startswith("COMPOSIO_API") for key in composio)
+    external = derive_environment(
+        replace(_public(Exposure.LAN), external_access=True), generate_secrets()
+    )
+    assert external["EXTERNAL_ACCESS_ENABLED"] == "true"
+    assert external["COMPOSIO_ENABLED"] == "false"
+
+
 def test_speaking_avatar_is_an_opt_in_without_an_instance_credential() -> None:
     env = derive_environment(_public(), generate_secrets())
     assert env["AVATAR_ENABLED"] == "false"
@@ -321,6 +336,8 @@ def _answer_variants() -> list[PublicAnswers]:
         replace(lan, personal_growth=True),
         replace(lan, media=True),
         replace(lan, news=True),
+        replace(lan, composio=True),
+        replace(lan, external_access=True),
         replace(lan, web_search=True),
         replace(lan, ntfy_server=True),
         replace(lan, ntfy_server=True, ntfy_ios_relay=True),

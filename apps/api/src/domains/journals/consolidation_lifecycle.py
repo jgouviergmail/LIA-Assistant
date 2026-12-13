@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.llm_config_helper import run_bound_seconds
+from src.domains.conversations.exchange_period import said_since
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
 from src.domains.journals.consolidation_controls import check_consolidation_work
 from src.domains.journals.source_state import portrait_source_state
@@ -138,8 +139,70 @@ async def finish_attempt(user_id: UUID, snapshot: ConsolidationSnapshot, status:
         await db.commit()
 
 
+def _fewer(stored: Any, current: Any) -> bool:
+    """Whether a source reads fewer rows than it did: something left it, or aged out."""
+    if not isinstance(stored, dict) or not isinstance(current, dict):
+        return False
+    for counted in ("count", "within_age"):
+        before, now = stored.get(counted), current.get(counted)
+        if isinstance(before, int) and isinstance(now, int) and now < before:
+            return True
+    related_before, related_now = stored.get("related"), current.get("related")
+    if isinstance(related_before, dict) and isinstance(related_now, dict):
+        return any(
+            _fewer(related_before[table], related_now.get(table)) for table in related_before
+        )
+    return False
+
+
+def _presses(stored: Any, current: dict[str, Any]) -> bool:
+    """Whether a change in the sources' state is settled at the next pass.
+
+    A rendering setting that changed, a source whose gate moved and a source that reads
+    fewer rows — something removed, by the person or by the source's own lifecycle, or
+    a row that aged out — must not stay in a portrait for a whole background period.
+    What a source GAINED can wait, and so can a row that changed without leaving: the
+    state cannot tell a correction from a refinement, and the person's two immediate
+    levers (the portrait's feedback, « consolidate now ») bypass the rhythm.
+
+    Args:
+        stored: The state the portrait was compiled from.
+        current: The state read now.
+
+    Returns:
+        True when the difference presses; False when the sources only gained matter.
+    """
+    if not isinstance(stored, dict) or stored.keys() != current.keys():
+        return True
+    for key, now in current.items():
+        before = stored[key]
+        if key == "_rendering":
+            if before != now:
+                return True
+            continue
+        if not isinstance(before, dict) or before.get("allowed") != now.get("allowed"):
+            return True
+        if _fewer(before, now):
+            return True
+    return False
+
+
+def _background_due(user: User) -> bool:
+    """Whether background matter may be paid for again: the period went by since a success."""
+    last = user.journal_last_consolidated_at
+    return last is None or datetime.now(UTC) - last >= timedelta(
+        hours=settings.journal_consolidation_background_hours
+    )
+
+
 async def consolidation_needed(db: AsyncSession, user: User) -> bool:
-    """Filter candidates without model calls; deletion and gate changes count."""
+    """Filter candidates without model calls; deletion and gate changes count.
+
+    Two rhythms (ADR-343 amendment 2026-12-10). A journal that changed, an attempt to
+    take again, a portrait still owed, a setting, a gate or an erasure are settled at
+    the next pass. BACKGROUND matter — what a portrait source gained, what was said
+    since the last consolidation — is paid for once in the published period.
+    """
     fresh = await db.scalar(
         select(User).where(User.id == user.id).execution_options(populate_existing=True)
     )
@@ -160,4 +223,12 @@ async def consolidation_needed(db: AsyncSession, user: User) -> bool:
         return True
     if provenance.get("portrait_pending") is True:
         return True
-    return provenance.get("source_state") != await portrait_source_state(db, user)
+    stored = provenance.get("source_state")
+    current = await portrait_source_state(db, user)
+    if stored != current and _presses(stored, current):
+        return True
+    gained = stored != current or (
+        user.journal_consolidation_with_history
+        and await said_since(db, user.id, since=user.journal_last_consolidated_at)
+    )
+    return bool(gained) and _background_due(user)

@@ -165,7 +165,11 @@ def test_location_preview_displays_complete_before_and_after_with_clear_conseque
     draft = _preference_content(
         uuid4(),
         HomeLocationPatch(home_location=None, last_known_location=None),
-        {"home_location": {"address": "Old", "lat": 4, "lon": 5}, "last_known_location": None},
+        # A position stood: clearing the home forgets it, which the card says.
+        {
+            "home_location": {"address": "Old", "lat": 4, "lon": 5},
+            "last_known_location": {"lat": 1.0, "lon": 2.0, "accuracy": 5.0},
+        },
     )
     lines = render_application_preview(
         draft.model_dump(mode="json"), get_draft_preview_labels("fr"), lambda value: value or ""

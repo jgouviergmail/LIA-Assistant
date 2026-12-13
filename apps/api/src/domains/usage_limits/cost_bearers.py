@@ -65,6 +65,14 @@ COST_FAMILIES: dict[str, CostFamily] = {
         reason="Speaking avatars run on a personal connector; no platform usage is recorded.",
         credential="ConnectorType.SIMLI",
     ),
+    "composio": CostFamily(
+        bearer=CostBearer.USER,
+        reason=(
+            "Composio runs on the key of the person's « MCP Composio » connector: the "
+            "vendor bills that account, and no platform usage is recorded (ADR-413)."
+        ),
+        credential="ConnectorType.COMPOSIO",
+    ),
     # --- The deployment's own credential ------------------------------------
     "llm": CostFamily(
         bearer=CostBearer.INSTANCE,
@@ -161,6 +169,7 @@ COST_FAMILIES: dict[str, CostFamily] = {
 #: mapping is many-to-one rather than a column per family.
 QUOTA_COLUMN_OF: dict[str, str | None] = {
     "simli": None,
+    "composio": None,
     "llm": "cycle_cost_eur",
     "tts": "cycle_cost_eur",
     "stt": "cycle_cost_eur",

@@ -17,9 +17,11 @@ from src.domains.habits.models import UserHabit
 from src.domains.heartbeat.models import HeartbeatNotification
 from src.domains.interests.models import InterestNotification
 from src.domains.journals.models import JournalEntry, JournalEntryStatus
+from src.domains.memories.models import Memory
 from src.domains.open_loops.models import OpenLoop, OpenLoopStatus
 from src.domains.scheduled_actions.models import ScheduledAction
 from src.domains.shared.display_queries import read_display_rows
+from src.domains.shared.provenance import ProvenanceOutcome, ProvenanceReference
 
 _ENDED_LOOP_STATUSES = (OpenLoopStatus.CLOSED.value, OpenLoopStatus.EXPIRED.value)
 
@@ -227,6 +229,69 @@ def scheduled_action_rows_stmt(
     )
 
 
+def _memory_columns() -> Select[tuple[Memory]]:
+    """A memory as the timeline shows it: its words and its family, never its vectors."""
+    return select(Memory).options(
+        load_only(
+            Memory.id,
+            Memory.content,
+            Memory.category,
+            Memory.created_at,
+            Memory.invalidated_at,
+            raiseload=True,
+        )
+    )
+
+
+def memories_learned_rows_stmt(
+    user_id: UUID, since: datetime, cap: int, criteria: ActivityCriteria | None = None
+) -> Select[tuple[Memory]]:
+    """Facts LIA learned from a conversation and still holds.
+
+    The extraction points every memory it creates at its conversation
+    (``provenance_references``, outcome ``origin``); what the person wrote in the
+    settings, confirmed on a card or imported carries no such pointer and is theirs.
+    """
+    learned = (
+        select(ProvenanceReference.id)
+        .where(
+            ProvenanceReference.memory_id == Memory.id,
+            ProvenanceReference.outcome == ProvenanceOutcome.ORIGIN.value,
+        )
+        .exists()
+    )
+    return _ordered(
+        _memory_columns().where(
+            Memory.user_id == user_id,
+            Memory.created_at >= since,
+            Memory.invalidated_at.is_(None),
+            learned,
+        ),
+        Memory.created_at,
+        Memory.id,
+        cap,
+        criteria,
+    )
+
+
+def memories_forgotten_rows_stmt(
+    user_id: UUID, since: datetime, cap: int, criteria: ActivityCriteria | None = None
+) -> Select[tuple[Memory]]:
+    """Passing facts that faded (ADR-415), ordered on the instant they left the active set."""
+    return _ordered(
+        _memory_columns().where(
+            Memory.user_id == user_id,
+            Memory.forgotten.is_(True),
+            Memory.invalidated_at.is_not(None),
+            Memory.invalidated_at >= since,
+        ),
+        Memory.invalidated_at,
+        Memory.id,
+        cap,
+        criteria,
+    )
+
+
 class ActivityReadRepository:
     """Cross-domain read model on a session owned by one source fetcher."""
 
@@ -314,5 +379,29 @@ class ActivityReadRepository:
             scheduled_action_rows_stmt(user_id, since, cap, criteria),
             query=criteria.q if criteria else "",
             text_of=lambda row: row.title,
+            cap=cap,
+        )
+
+    async def memories_learned_since(
+        self, user_id: UUID, since: datetime, cap: int, criteria: ActivityCriteria | None = None
+    ) -> tuple[list[Memory], int]:
+        """Read the facts LIA learned, matching their displayed words."""
+        return await read_display_rows(
+            self.db,
+            memories_learned_rows_stmt(user_id, since, cap, criteria),
+            query=criteria.q if criteria else "",
+            text_of=lambda row: row.content,
+            cap=cap,
+        )
+
+    async def memories_forgotten_since(
+        self, user_id: UUID, since: datetime, cap: int, criteria: ActivityCriteria | None = None
+    ) -> tuple[list[Memory], int]:
+        """Read the passing facts that faded, matching their displayed words."""
+        return await read_display_rows(
+            self.db,
+            memories_forgotten_rows_stmt(user_id, since, cap, criteria),
+            query=criteria.q if criteria else "",
+            text_of=lambda row: row.content,
             cap=cap,
         )

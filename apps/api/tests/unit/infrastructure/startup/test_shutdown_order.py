@@ -84,3 +84,17 @@ def test_the_scheduler_stops_after_the_drain_and_before_every_dependency_of_its_
         "close_redis",
     ):
         assert stop < lines[dependency], dependency
+
+
+def test_the_tools_shared_window_leaves_with_its_redis_client() -> None:
+    """ADR-017 amendment 2026-12-13: the lifespan installs it at startup, removes it here.
+
+    Removed once nothing still runs a tool, before the client closes: a tool called
+    later counts in its worker's own window, never reopening a client nobody closes.
+    """
+    lines = _first_lines()
+    removed = lines["use_shared_window"]
+    for still_running in ("drain_held_executions", "wait_all_background_tasks"):
+        assert lines[still_running] < removed, still_running
+    assert lines["leader_elector.shutdown"] < removed
+    assert removed < lines["close_redis"]

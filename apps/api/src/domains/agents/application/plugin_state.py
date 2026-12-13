@@ -10,7 +10,7 @@ from src.core.config import settings
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.plugin_package_models import PluginImportState
 from src.domains.agents.application.plugin_read_schemas import PluginReadItem
-from src.domains.agents.effects.digest import payload_digest
+from src.domains.agents.effects.digest import payload_digest, row_state_digest
 from src.domains.plugins.group_scope import PluginGroup, load_plugin_group
 from src.domains.plugins.removal_disk import RemovalMove, group_paths
 from src.domains.plugins.repository import UserPluginRepository
@@ -18,15 +18,7 @@ from src.domains.plugins.tree_state import tree_state
 from src.domains.skills.import_disk import read_disk_step
 
 if TYPE_CHECKING:
-    from src.domains.plugins.models import UserPlugin
     from src.domains.skills.models import Skill
-    from src.domains.user_mcp.models import UserMCPServer
-
-
-def row_digest(row: UserPlugin | Skill | UserMCPServer) -> str:
-    return payload_digest(
-        {column.key: getattr(row, column.key) for column in row.__table__.columns}
-    )
 
 
 def plugin_public_item(group: PluginGroup) -> PluginReadItem:
@@ -58,7 +50,7 @@ def skill_member_state(skill: Skill, owner_id: UUID, root: Path | None = None) -
         max_files=settings.skills_zip_max_files,
         max_bytes=settings.skills_zip_max_decompressed_kb * 1024,
     )
-    return payload_digest({"row": row_digest(skill), "files": files})
+    return payload_digest({"row": row_state_digest(skill), "files": files})
 
 
 def plugin_group_witness(
@@ -71,7 +63,7 @@ def plugin_group_witness(
         source = (Path(base) / str(owner_id) / name).absolute()
         return replacements.get(source, source)
 
-    rows = [row_digest(row) for row in (group.plugin, *group.skills, *group.servers)]
+    rows = [row_state_digest(row) for row in (group.plugin, *group.skills, *group.servers)]
     files = {
         "plugin": tree_state(
             located(settings.plugins_users_path, group.plugin.name),
@@ -114,7 +106,7 @@ async def observe_plugin_import_state(
             digest=plugin_group_witness(group, owner_id),
             root_digest=plugin_root_state(owner_id, name),
             skills={skill.name: skill_member_state(skill, owner_id) for skill in group.skills},
-            servers={server.name: row_digest(server) for server in group.servers},
+            servers={server.name: row_state_digest(server) for server in group.servers},
         )
 
     return await read_disk_step(observe)

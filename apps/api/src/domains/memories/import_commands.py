@@ -27,6 +27,7 @@ from src.domains.memories.creation_embeddings import prepare_memory_import_embed
 from src.domains.memories.import_file import ParsedMemoryImport
 from src.domains.memories.management_commands import lock_memory_actor, set_locked_memory_pin
 from src.domains.memories.models import Memory
+from src.domains.memories.protection import pin_for
 from src.domains.memories.service import MemoryService
 from src.infrastructure.observability.logging import get_logger
 
@@ -101,7 +102,9 @@ async def import_memories(
         if memory.data.content in held:
             continue
         row = await service.create_from_management(user_id, memory.data)
-        if memory.pinned is not None and row.pinned != memory.pinned:
+        # An export written before ADR-415 may hold an unpinned directive: it is
+        # imported pinned, like every directive.
+        if memory.pinned is not None and row.pinned != pin_for(row.category, memory.pinned):
             await set_locked_memory_pin(db, row, memory.pinned)
         imported += 1
     await db.commit()

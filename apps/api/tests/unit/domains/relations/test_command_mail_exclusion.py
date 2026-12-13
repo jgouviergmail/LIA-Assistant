@@ -19,6 +19,7 @@ import pytest
 from src.domains.relations.overview import fallback
 from src.domains.relations.providers.emails import _search_one
 from src.domains.shared.sms_command_mail import mint_code
+from tests.helpers.owner_identity import install_owner_identity
 
 pytestmark = pytest.mark.unit
 
@@ -64,6 +65,7 @@ async def test_the_fallback_searched_by_name_leaves_it_out(monkeypatch: pytest.M
         yield SimpleNamespace(client=client)
 
     monkeypatch.setattr(fallback, "open_category_client", door)
+    install_owner_identity(monkeypatch, fallback)
 
     found = await fallback.fetch_recent_emails(uuid4(), "Jeanne")
 

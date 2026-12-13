@@ -123,7 +123,13 @@ function Card({ row, context }: { row: MailAnalysisRow; context: RowContext }) {
       </div>
       <SenderContext row={row} lng={context.lng} />
       <RowSummary row={row} context={context} lines={6} deadline />
-      <RowProposals row={row} lng={context.lng} gestures={context.gestures} />
+      <RowProposals
+        row={row}
+        lng={context.lng}
+        gestures={context.gestures}
+        onFile={context.onFile}
+        busy={context.busy}
+      />
     </SwipeRow>
   );
 }

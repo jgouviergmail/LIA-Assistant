@@ -10,10 +10,10 @@ Created: 2025-11-22
 """
 
 import uuid
+from collections.abc import Iterator
 from unittest.mock import MagicMock
 
 import pytest
-from prometheus_client import REGISTRY
 
 from src.domains.agents.services.streaming.service import (
     StreamingService,
@@ -23,15 +23,14 @@ from src.infrastructure.observability.metrics_langgraph import (
     langgraph_streaming_chunks_total,
 )
 from tests.fixtures.conversation_cases import streaming_target
+from tests.helpers.prometheus_children import cleared_prometheus_children
 
 
 @pytest.fixture(autouse=True)
-def reset_metrics():
-    """Reset metrics before each test to ensure clean state."""
-    for collector in list(REGISTRY._collector_to_names.keys()):
-        if hasattr(collector, "_metrics"):
-            collector._metrics.clear()
-    yield
+def reset_metrics() -> Iterator[None]:
+    """Each test starts with no series, and hands the registry back as it found it."""
+    with cleared_prometheus_children():
+        yield
 
 
 class TestChunkEventTypeMapping:

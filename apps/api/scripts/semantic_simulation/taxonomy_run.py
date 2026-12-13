@@ -44,6 +44,8 @@ def _prompt(case: TaxonomyRoutingCase, menu: list[dict[str, str]]) -> str:
         user_location="Not available",
         window_size=5,
         user_query=case.query,
+        # A simulated case has no account: nothing is stated, as for one stating nothing.
+        owner_identity="",
     )
 
 

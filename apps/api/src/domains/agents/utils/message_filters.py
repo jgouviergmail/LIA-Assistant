@@ -27,12 +27,14 @@ from src.core.constants import (
     CONTEXT_PRIOR_ANSWER_UNFORMATTED_MARKER,
     CONTEXT_RESULTS_DISPLAYED_PLACEHOLDER,
 )
+from src.core.markup_detection import carries_lia_markup
 from src.core.turn_verdicts import note_verdict
 from src.domains.agents.display.plain_text import strip_html_if_markup
 from src.domains.shared.markdown_literal import read_as_markdown
 from src.infrastructure.llm.message_text import coerce_content_to_text
 from src.infrastructure.llm.message_view import model_view_content
 from src.infrastructure.llm.tool_call_blocks import CALL_BLOCK_TYPES as _CALL_BLOCK_TYPES
+from src.infrastructure.llm.tool_call_blocks import REASONING_BLOCK_TYPES, SPOKEN_BLOCK_TYPES
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_langgraph import langgraph_history_repairs_total
 
@@ -118,7 +120,7 @@ def _neutralize_assistant_formatting(content: str) -> str:
     # do not pour entire card markup back into the context window. Markdown is
     # read as the chat reads it — a value drawn as
     # « jean_dupont&#64;example.com » is an address — and stripped of its style.
-    if 'class="lia-' in content or "class='lia-" in content:
+    if carries_lia_markup(content):
         text = _prose_of_html_answer(content, neutralize=True)
     else:
         text = read_as_markdown(content, _strip_markdown_syntax)
@@ -314,6 +316,44 @@ def _extract_text_before_html(content: str) -> str:
     return content.strip()
 
 
+def _said_content(content: Any) -> Any | None:
+    """What a reply SAID, without the execution behind it; None when it said nothing.
+
+    Words (``SPOKEN_BLOCK_TYPES``, or a bare string) stay. A reasoning block stays
+    only when the block it led to is words: a provider needs a reasoning item
+    followed by what it produced, and the reasoning behind a removed call goes
+    with it. Every other block is execution traffic and goes.
+
+    Args:
+        content: A reply's content, a string or provider blocks.
+
+    Returns:
+        ``content`` itself when nothing is removed; the kept blocks, in order,
+        otherwise; None when no words remain.
+    """
+    if not isinstance(content, list):
+        return content
+    kept: list[Any] = []
+    said = False
+    leads_to_words = False
+    for block in reversed(content):
+        kind = block.get("type") if isinstance(block, dict) else None
+        if isinstance(block, str) or kind in SPOKEN_BLOCK_TYPES:
+            kept.append(block)
+            said = leads_to_words = True
+        elif kind in REASONING_BLOCK_TYPES:
+            if leads_to_words:
+                kept.append(block)
+        else:
+            leads_to_words = False
+    if not said:
+        return None
+    if len(kept) == len(content):
+        return content
+    kept.reverse()
+    return kept
+
+
 def filter_conversational_messages(messages: list[BaseMessage]) -> list[BaseMessage]:
     """
     Filter messages to keep only conversational messages (HumanMessage and AIMessage without tool_calls).
@@ -324,7 +364,13 @@ def filter_conversational_messages(messages: list[BaseMessage]) -> list[BaseMess
 
     Keeps:
     - HumanMessage (user messages)
-    - AIMessage without tool_calls (conversational responses from agents)
+    - AIMessage without tool_calls (conversational responses from agents), as what it
+      SAID: its words and the reasoning that led to them. The execution traffic a
+      provider writes into a reply — a server-side tool's use or result, a hosted
+      search, any block type no one declared — belongs to the turn that produced it
+      (ADR-404 amendment): its other half may sit in a message dropped here, and
+      replayed alone it is refused by the provider on every later turn. A reply
+      with no such block is kept by identity; one left with no words is dropped.
 
     This ensures response LLM only sees conversational history, not internal tool execution details.
     Agent results should be provided separately via agent_results parameter in prompts.
@@ -351,15 +397,24 @@ def filter_conversational_messages(messages: list[BaseMessage]) -> list[BaseMess
         Used primarily in response_node to prepare clean message history for response LLM.
     """
     conversational = []
+    projected = 0
 
     for msg in messages:
         if isinstance(msg, HumanMessage):
             # Keep all user messages
             conversational.append(msg)
         elif isinstance(msg, AIMessage):
-            # Only keep AI messages without tool calls (conversational responses)
+            # Only keep AI messages without tool calls (conversational responses),
+            # and of them only what they said.
             if not hasattr(msg, "tool_calls") or not msg.tool_calls:
-                conversational.append(msg)
+                words = _said_content(msg.content)
+                if words is msg.content:
+                    conversational.append(msg)
+                    continue
+                projected += 1
+                if words is not None:
+                    # Copy, never rebuild: ids, metadata and kwargs survive.
+                    conversational.append(msg.model_copy(update={"content": words}))
         elif isinstance(msg, SystemMessage):
             # Skip internal system markers (e.g., __PLAN_REJECTED__)
             if msg.content.startswith("__"):
@@ -371,6 +426,7 @@ def filter_conversational_messages(messages: list[BaseMessage]) -> list[BaseMess
         original_count=len(messages),
         filtered_count=len(conversational),
         removed=len(messages) - len(conversational),
+        replies_without_their_execution=projected,
     )
 
     return conversational
@@ -665,7 +721,7 @@ def _assistant_for_llm_context(msg: AIMessage, neutralize_formatting: bool) -> A
     content = coerce_content_to_text(msg.content)
     if neutralize_formatting:
         return AIMessage(content=_neutralize_assistant_formatting(content))
-    if 'class="lia-' in content or "class='lia-" in content:
+    if carries_lia_markup(content):
         prose = _prose_of_html_answer(content)
         return AIMessage(content=prose or CONTEXT_RESULTS_DISPLAYED_PLACEHOLDER)
     read = read_as_markdown(content)

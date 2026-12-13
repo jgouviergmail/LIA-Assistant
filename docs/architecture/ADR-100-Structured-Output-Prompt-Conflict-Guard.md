@@ -180,6 +180,26 @@ Shapes left as refusals: a nesting broken inside the arguments (a bracket
 missing mid-way) and a stray character inside a text, whose repair would be a
 guess.
 
+**Amendment 2026-12-07 — a sentence without its quotes, and a typed value
+written flat.** The Initiative bench ([ADR-062](ADR-062-Agent-Initiative-Phase.md),
+amendment 2026-12-07) found `deepseek-flash` refusing about a quarter of the
+evaluator's decisions whatever the prompt; probed on 16 real calls through the
+native door, 9 refused, for two mechanical reasons. Three wrote a whole
+SENTENCE without its quotes in an object value (`"suggestion": Veux-tu que je
+bloque …,`), and `quote_bare_values` quoted a lone word only when its value
+ended right after it. In an object value, the next key (`, "name":`) or the
+brace closing the object now says where a bare value ends — a comma inside it
+is text; one holding a quote, a bracket or an opening brace is left alone, and
+JSON's literals never start one. Six flattened the typed parameter value the
+planner's schema nests (`{"name": "location", "value": "Lyon", "value_type":
+"string"}` instead of `"value": {"string_value": …, "value_type": …}`):
+`ParameterItem` reads that flat spelling — or a bare value, typed as JSON types
+it — as the typed value it spells, before validation; a typed value beside
+flat fields is two spellings of one value and stays refused, and a value built
+in code is the schema's to judge. Re-probed: 16 of 16 decisions settled; on the
+shipped node, `deepseek-flash` decided right on 34 of 34 bench turns. Tests:
+`test_tool_call_rescue.py` (sentences) and `test_parameter_item_repairs.py`.
+
 ### 2. Prompt convention (root cause)
 
 Prompts consumed by native structured output MUST NOT instruct JSON-text

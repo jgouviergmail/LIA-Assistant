@@ -115,12 +115,8 @@ def manifest_fields(manifests: Iterable[ToolManifest]) -> tuple[SemanticField, .
                 "type": output.type,
                 "nullable": output.nullable,
             }
-            _annotations(
-                schema,
-                output.semantic_type,
-                output.semantic_disposition,
-                output.semantic_role,
-            )
+            # A producer field carries no role: its meaning is derived from the ontology.
+            _annotations(schema, output.semantic_type, output.semantic_disposition, None)
             rows.extend(
                 SemanticField(manifest.name, "output", "public", field)
                 for field in _fields_at(schema, output.path, manifest.name, "output", "public")
@@ -194,13 +190,7 @@ def unknown_annotations(rows: Iterable[SemanticField], known_types: set[str]) ->
 
 def _role_types(value: object) -> set[str]:
     role = semantic_role_from_value(value)
-    if role is None:
-        return set()
-    return {
-        *role.entity_types,
-        *role.accepted_types,
-        *(entity for entity, _ in role.entity_predicates),
-    }
+    return set(role.accepted_types) if role is not None else set()
 
 
 def semantic_debt(rows: Iterable[SemanticField]) -> dict[str, str]:

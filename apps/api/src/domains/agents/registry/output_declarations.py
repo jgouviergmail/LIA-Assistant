@@ -6,6 +6,7 @@ manifest readable (native semantics lot 5c). The fields produced are exactly tho
 hand-written ``OutputFieldSchema``: the planner reads the same path and type.
 """
 
+from src.core.field_names import FIELD_WHERE
 from src.domains.agents.registry.catalogue import OutputFieldSchema
 from src.domains.agents.registry.value_dispositions import (
     EXACT_COUNT,
@@ -50,7 +51,12 @@ def count_output(path: str, description: str, *, nullable: bool = False) -> Outp
 
 
 def collection_output(
-    path: str, description: str, *, kind: str = "array", nullable: bool = False
+    path: str,
+    description: str,
+    *,
+    kind: str = "array",
+    nullable: bool = False,
+    of: str | None = None,
 ) -> OutputFieldSchema:
     """A list or record whose own fields are declared one by one beside it.
 
@@ -59,6 +65,9 @@ def collection_output(
         description: What it holds.
         kind: ``array`` or ``object``.
         nullable: Whether the payload may carry null there.
+        of: The ontology class each item (or the record) is, when its fields mean
+            what that class relates (ADR-335 amendment 2026-12-06): the container is
+            typed by it instead of the plain collection disposition.
 
     Returns:
         The published container output.
@@ -68,8 +77,34 @@ def collection_output(
         type=kind,
         description=description,
         nullable=nullable,
-        semantic_disposition=RESULT_COLLECTION,
+        semantic_type=of,
+        semantic_disposition=None if of else RESULT_COLLECTION,
     )
 
 
 __all__ = ["collection_output", "count_output", "outcome_output"]
+
+
+def place_text_output(card_key: str) -> OutputFieldSchema:
+    """A card's place as ONE text, its name then its address (ADR-335 amendment).
+
+    Every card that has a place names it in the same field, filled by
+    ``core.place_text``: the one door a plan chains to reach that place, whatever the
+    provider. Its type is the ontology's « postal address or location description ».
+
+    Args:
+        card_key: The cards' key (``events``, ``places``).
+
+    Returns:
+        The published ``<card>[].where`` output.
+    """
+    return OutputFieldSchema(
+        path=f"{card_key}[].{FIELD_WHERE}",
+        type="string",
+        nullable=True,
+        description=(
+            "Where it is, as ONE text a person and a geocoder read: its name (an event's "
+            "label) then its address, each said once; absent when it names no place"
+        ),
+        semantic_type="physical_address",
+    )

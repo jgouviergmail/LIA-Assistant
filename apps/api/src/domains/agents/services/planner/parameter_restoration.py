@@ -22,6 +22,7 @@ parameters while fixing an unrelated issue, which this repair only hides.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from src.core.constants import (
@@ -116,6 +117,8 @@ def restore_and_report(
     plan: ExecutionPlan,
     existing_plan: Any,
     clarification_field: str | None = None,
+    *,
+    said: Iterable[str] = (),
 ) -> list[str]:
     """Repair fabricated parameters in place, and make the repair visible.
 
@@ -125,6 +128,8 @@ def restore_and_report(
         clarification_field: The field the user was just asked about. Its
             parameters are left untouched: the user's fresh answer outranks
             anything the previous plan carried for them.
+        said: The person's request, in every form it is held: an address they
+            wrote themself is no fabrication, and is never repaired away.
 
     Returns:
         The repaired locations as ``"step_id.parameter"``; empty when nothing
@@ -134,6 +139,7 @@ def restore_and_report(
         plan,
         existing_plan,
         _parameters_the_clarification_supersedes(clarification_field),
+        said=said,
     )
     if not restored:
         return []

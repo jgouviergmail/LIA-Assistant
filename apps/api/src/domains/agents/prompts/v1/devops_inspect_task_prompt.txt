@@ -1,0 +1,11 @@
+An administrator of this LIA instance asks:
+
+<request>
+{task}
+</request>
+
+Investigate on this host and answer them.
+
+Nothing was approved for this run, so only commands that read will run. When answering the request properly needs a command that changes something, attempt that command once, written exactly as it should run and with a clear description: it will be refused, shown to the administrator, and run once they approve it. Then go on with what you can still establish, and say in your report what waits for their approval and why it is needed.
+
+Write your report in {language}.

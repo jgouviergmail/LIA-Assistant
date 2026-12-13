@@ -12,6 +12,7 @@ doctrine: unwired capability is deleted, not kept "for later".
 
 import networkx as nx
 
+from src.core.constants import ONTOLOGY_PRIMITIVE_RANGES
 from src.domains.agents.semantic.semantic_type import SemanticType, TypeCategory
 from src.infrastructure.observability.logging import get_logger
 
@@ -219,12 +220,7 @@ class TypeRegistry:
         """
         errors: list[str] = []
         for property_name, range_name in type_def.properties.items():
-            if range_name not in self._types and range_name not in {
-                "str",
-                "float",
-                "int",
-                "bool",
-            }:
+            if range_name not in self._types and range_name not in ONTOLOGY_PRIMITIVE_RANGES:
                 errors.append(
                     f"Type '{type_def.name}' property '{property_name}' has unknown range '{range_name}'"
                 )

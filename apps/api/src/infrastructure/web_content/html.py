@@ -200,16 +200,59 @@ def _visible_words(element: HtmlElement) -> str:
     return "".join(parts)
 
 
+def _paragraph_chars(element: HtmlElement) -> int:
+    """Characters of the paragraphs an element holds: where an article's text stands."""
+    return sum(len(" ".join(paragraph.text_content().split())) for paragraph in element.iter("p"))
+
+
+def _holds_title(tree: HtmlElement, element: HtmlElement) -> bool:
+    """Whether the element holds the page's one and only <h1>."""
+    titles = list(tree.iter("h1"))
+    return len(titles) == 1 and (titles[0] is element or element in titles[0].iterancestors())
+
+
+def _designated_article(tree: HtmlElement, articles: list[HtmlElement]) -> HtmlElement | None:
+    """Of several top-level articles, the one the page's structure designates, or none.
+
+    Teaser cards are <article> elements too. The page's article holds more than half of the
+    paragraph text they hold between them; failing that, it is the only one holding the
+    page's title, with paragraphs of its own. Measured on 56 real pages (2026-12-13): every
+    page refused for several articles was resolved this way but a video page with no text.
+    """
+    counts = [_paragraph_chars(article) for article in articles]
+    total = sum(counts)
+    for article, chars in zip(articles, counts, strict=True):
+        if chars * 2 > total:
+            return article
+    holders = [article for article in articles if _holds_title(tree, article)]
+    if len(holders) == 1 and _paragraph_chars(holders[0]) > 0:
+        return holders[0]
+    return None
+
+
+def _is_the_page_article(tree: HtmlElement, article: HtmlElement) -> bool:
+    """An article stands for the page when it holds its title or most of its paragraph text.
+
+    A lone side card (a live page's context box) is no article of the page: taking it would
+    publish a fragment as the whole text.
+    """
+    if _holds_title(tree, article):
+        return True
+    page = _paragraph_chars(tree)
+    return page == 0 or _paragraph_chars(article) * 2 > page
+
+
 def _article_root(tree: HtmlElement) -> tuple[HtmlElement | None, ExtractionRefusal | None]:
     articles = [
         element
         for element in tree.iter("article")
         if not any(parent.tag == "article" for parent in element.iterancestors())
     ]
-    if len(articles) > 1:
-        return None, "ambiguous_article"
     if articles:
-        return articles[0], None
+        root = articles[0] if len(articles) == 1 else _designated_article(tree, articles)
+        if root is None or not _is_the_page_article(tree, root):
+            return None, "ambiguous_article"
+        return root, None
     # Existing readability dependency for ordinary editorial pages lacking <article>.
     # The source record still says "extracted"; this cannot establish publisher rights.
     try:

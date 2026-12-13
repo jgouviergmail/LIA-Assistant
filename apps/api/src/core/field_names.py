@@ -69,6 +69,10 @@ FIELD_LIVE_SESSION_ID = "live_session_id"
 # its figures REPLACED by the stamp (review 2026-09-20).
 FIELD_LIVE_SUMMARY = "live_summary"
 FIELD_SPOKEN_TEXT = "spoken_text"
+# Archive metadata: the message of LIA's a person's request replies to — its id, its
+# instant and a display excerpt (ADR-381 amendment 2026-12-11). The row's content
+# stays the person's words; the chat shows the excerpt on their bubble.
+FIELD_REPLY_TO = "reply_to"
 # Archive metadata: the person's note, read by the loop while the answer was being
 # written (ADR-385). A turn's fourth kind of row: a predicate over a turn's person
 # rows names it, or a note would be taken for the turn's request.
@@ -81,6 +85,9 @@ FIELD_TURN_NOTE = "turn_note"
 # stamp wrote the metadata, nothing wrote the column, and both rows of a real
 # run showed up in the chat with every test green.
 FIELD_HIDDEN = "hidden"
+# Message metadata: the person's own device a row came through (external access,
+# spec 2026-11-29): the key's grant id and its kind, never its secret.
+FIELD_EXTERNAL_ACCESS = "external_access"
 # RunnableConfig.configurable: normalized person names resolved for the turn
 # (from memory reference resolution), consumed by the runtime semantic
 # parameter guard in the parallel executor.
@@ -100,6 +107,11 @@ FIELD_MODEL_NAME = "model_name"
 FIELD_STATUS = "status"
 FIELD_ROLE = "role"
 FIELD_ERROR_CODE = "error_code"
+#: A refusal of a tool's own rate window, before the tool ran: re-running it cannot
+#: repeat an act; ``retry_after_seconds`` beside it says when (ADR-017 amendment).
+FIELD_REFUSED_BEFORE_RUN = "refused_before_run"
+#: The seconds a refused call waits before its window frees a slot.
+FIELD_RETRY_AFTER_SECONDS = "retry_after_seconds"
 
 # ADR-303: the shape a failed step takes in ``completed_steps`` is WRITTEN and
 # READ through these names. The reader that once looked for ``status`` found
@@ -152,6 +164,9 @@ FIELD_LLM_TYPE = "llm_type"
 FIELD_LLM_PROVIDER = "llm_provider"
 FIELD_PARAMETERS = "parameters"  # Tool/function parameters
 FIELD_RESULT = "result"  # Tool/agent result data
+# A stored step's words beside a result of its tool's own (ADR-074 amendment 2026-12-12):
+# reserved and internal, so no tool's data can be read as a step's words.
+FIELD_STEP_WORDS = "_step_words"
 FIELD_REACT_SYNTHESIS = "react_synthesis"  # ReAct loop's final answer (response passthrough key)
 # E-mail message body and its pagination (ADR-287): the clean text, the part
 # served, the number of parts — read by the detail levels and the digest step.
@@ -222,11 +237,23 @@ FIELD_TYPE = "type"  # Generic type field (HITL action type, etc.)
 FIELD_DRAFT_ID = "draft_id"  # Draft identifier for draft_critique HITL
 # A new request abandoning the question still pending (ADR-367 amendment)
 FIELD_ABANDON_PENDING = "abandon_pending"
+# ADR-418 — a person's grants (« stop asking before this act toward this target »):
+# what a draft card's « Stop asking… » would grant (on its action request);
+FIELD_STANDING_OFFER = "standing_offer"
+# the decision field the card's own click alone sets (confirmed AND granted);
+FIELD_STANDING_GRANT = "standing_grant"
+# the act whose grants answered a draft in a run nobody can answer (on the draft);
+FIELD_STANDING_APPROVAL = "standing_approval"
+# where the effect gate stamps those acts, by draft id, on the output that built them.
+FIELD_STANDING_APPROVALS = "standing_approvals"
 
 # Proactive Messages Metadata (interest/heartbeat notifications archived in
 # conversation_messages.message_metadata JSONB)
 FIELD_TARGET_ID = "target_id"  # Reference to the source entity (interest_id, heartbeat_id, ...)
 FIELD_FEEDBACK_ENABLED = "feedback_enabled"  # Whether feedback buttons should be shown
+# Whether the open app shows the live notification as a toast (ADR-406): stamped once, server-side,
+# in the live event and the push data, so every surface obeys the person's ONE choice.
+FIELD_TOAST = "toast"
 FIELD_FEEDBACK_SUBMITTED = "feedback_submitted"  # Persisted after user submits feedback
 FIELD_FEEDBACK_VALUE = "feedback_value"  # Feedback kind (thumbs_up/thumbs_down/block)
 
@@ -312,6 +339,9 @@ FIELD_TASK_LIST_NAME = "taskListName"
 
 # A calendar's structured physical destination, distinct from its free location label.
 FIELD_EVENT_LOCATION_ADDRESS = "location_address"
+# Where an entity is, as ONE text a person and a geocoder read: its name, then its
+# address, each said once (``core.place_text``) — an event's, a place's (ADR-335).
+FIELD_WHERE = "where"
 
 # A message's place in its conversation (ADR-379): what a mailbox itself says of a
 # message, beside the e-mail vocabulary's own fields (ADR-287). The mark a provider
@@ -519,6 +549,7 @@ __all__ = [
     "FIELD_TASK_LIST_ID",
     "FIELD_TASK_LIST_NAME",
     "FIELD_EVENT_LOCATION_ADDRESS",
+    "FIELD_WHERE",
     # A message's place in its conversation
     "FIELD_MAIL_ANSWERED",
     "FIELD_MAIL_ANSWERED_AT",

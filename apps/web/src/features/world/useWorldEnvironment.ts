@@ -4,7 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePreviewAtmosphere } from './WorldEnvironmentPreview';
 import { useAuth } from '@/hooks/useAuth';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { atmosphereAt, readWorldEnvironment, type WorldEnvironmentAnchor } from './atmosphere';
+import {
+  atmosphereAt,
+  readWorldEnvironment,
+  worldEnvironmentSchema,
+  type WorldEnvironmentAnchor,
+  type WorldEnvironmentAnswer,
+} from './atmosphere';
 
 /** Mounted within the keyed account world, independently of the native face widget. */
 export function useWorldEnvironment(ownerId: string, enabled: boolean) {
@@ -15,10 +21,11 @@ export function useWorldEnvironment(ownerId: string, enabled: boolean) {
     owner: string;
     anchor: WorldEnvironmentAnchor | null;
   } | null>(null);
-  const { refetch } = useApiQuery<unknown>('/world/environment', {
+  const { refetch } = useApiQuery<WorldEnvironmentAnswer>('/world/environment', {
     enabled: authorized,
     componentName: 'WorldEnvironment',
     deps: [ownerId],
+    decode: worldEnvironmentSchema,
     onSuccess: value => {
       const now = performance.now();
       setSnapshot({ owner: ownerId, anchor: readWorldEnvironment(value, now) });

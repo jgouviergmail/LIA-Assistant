@@ -18,6 +18,8 @@ from src.domains.activity.constants import (
     ACTIVITY_KIND_HEARTBEAT_NOTIFICATION,
     ACTIVITY_KIND_INTEREST_NOTIFICATION,
     ACTIVITY_KIND_JOURNAL_ENTRY,
+    ACTIVITY_KIND_MEMORY_FORGOTTEN,
+    ACTIVITY_KIND_MEMORY_LEARNED,
     ACTIVITY_KIND_OPEN_LOOP_CLOSED,
     ACTIVITY_KIND_OPEN_LOOP_CREATED,
     ACTIVITY_KIND_SCHEDULED_ACTION_RUN,
@@ -27,14 +29,18 @@ from src.domains.activity.fetchers import (
     ALL_SOURCE_FETCHERS,
     fetch_habits,
     fetch_heartbeat_notifications,
+    fetch_memories,
     fetch_open_loops,
     map_habit,
     map_heartbeat_notification,
     map_interest_notification,
     map_journal_entry,
+    map_memory_forgotten,
+    map_memory_learned,
     map_open_loop,
     map_scheduled_action,
 )
+from src.domains.activity.schemas import ActivityCriteria
 
 NOW = datetime(2026, 8, 19, 12, 0, 0, tzinfo=UTC)
 SINCE = NOW - timedelta(days=30)
@@ -250,6 +256,75 @@ class TestFetchers:
         # One row produced one created + one closed event.
         assert len(by_kind[ACTIVITY_KIND_OPEN_LOOP_CREATED].events) == 1
         assert len(by_kind[ACTIVITY_KIND_OPEN_LOOP_CLOSED].events) == 1
+
+
+@pytest.mark.unit
+class TestTheMemoryStreams:
+    """What LIA learned and what faded: two kinds, one fetcher, each on its own instant."""
+
+    @staticmethod
+    def _row(**over: object) -> SimpleNamespace:
+        values: dict[str, object] = {
+            "id": uuid4(),
+            "content": "A trip planned for the spring",
+            "category": "event",
+            "created_at": NOW - timedelta(days=200),
+            "invalidated_at": None,
+        }
+        return SimpleNamespace(**{**values, **over})
+
+    def test_a_learned_fact_is_dated_when_it_was_noted(self):
+        row = self._row()
+
+        event = map_memory_learned(row)
+
+        assert event.kind == ACTIVITY_KIND_MEMORY_LEARNED
+        assert (event.ref_id, event.text, event.status) == (str(row.id), row.content, "event")
+        assert event.occurred_at == row.created_at
+
+    def test_a_faded_fact_is_dated_when_it_left_not_when_it_was_noted(self):
+        row = self._row(invalidated_at=NOW)
+
+        event = map_memory_forgotten(row)
+
+        assert event.kind == ACTIVITY_KIND_MEMORY_FORGOTTEN
+        assert event.occurred_at == NOW
+        assert (event.text, event.status) == (row.content, "event")
+
+    def test_a_row_that_never_faded_is_a_contract_breach(self):
+        with pytest.raises(ValueError, match="has not faded"):
+            map_memory_forgotten(self._row())
+
+    @pytest.mark.parametrize(
+        ("asked", "read"),
+        [
+            ((), {ACTIVITY_KIND_MEMORY_LEARNED, ACTIVITY_KIND_MEMORY_FORGOTTEN}),
+            ((ACTIVITY_KIND_MEMORY_LEARNED,), {ACTIVITY_KIND_MEMORY_LEARNED}),
+            ((ACTIVITY_KIND_MEMORY_FORGOTTEN,), {ACTIVITY_KIND_MEMORY_FORGOTTEN}),
+        ],
+    )
+    async def test_only_the_asked_streams_are_read_each_with_its_own_total(self, asked, read):
+        repo = MagicMock()
+        repo.memories_learned_since = AsyncMock(return_value=([self._row()], 7))
+        repo.memories_forgotten_since = AsyncMock(return_value=([self._row(invalidated_at=NOW)], 3))
+
+        with (
+            patch("src.domains.activity.fetchers.get_db_context", new=_db_ctx()),
+            patch("src.domains.activity.fetchers.ActivityReadRepository", return_value=repo),
+        ):
+            bundles = await fetch_memories(
+                user_id=uuid4(), since=SINCE, cap=10, criteria=ActivityCriteria(kinds=asked)
+            )
+
+        by_kind = {bundle.kind: bundle for bundle in bundles}
+        assert set(by_kind) == read
+        assert repo.memories_learned_since.await_count == (ACTIVITY_KIND_MEMORY_LEARNED in read)
+        assert repo.memories_forgotten_since.await_count == (ACTIVITY_KIND_MEMORY_FORGOTTEN in read)
+        if ACTIVITY_KIND_MEMORY_LEARNED in read:
+            assert by_kind[ACTIVITY_KIND_MEMORY_LEARNED].total == 7
+            assert by_kind[ACTIVITY_KIND_MEMORY_LEARNED].truncated is True
+        if ACTIVITY_KIND_MEMORY_FORGOTTEN in read:
+            assert by_kind[ACTIVITY_KIND_MEMORY_FORGOTTEN].total == 3
 
 
 @pytest.mark.unit

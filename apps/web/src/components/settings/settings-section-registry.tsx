@@ -124,6 +124,13 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
       return <ChannelSettings lng={lng} />;
     },
   },
+  'external-access': {
+    feature: 'external-access',
+    render: async lng => {
+      const { ExternalAccessSettings } = await import('./ExternalAccessSettings');
+      return <ExternalAccessSettings lng={lng} />;
+    },
+  },
 
   // ---- Preferences / Security
   'security-auth': {
@@ -145,6 +152,34 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
     render: async () => {
       const { AccountExportSettings } = await import('./AccountExportSettings');
       return <AccountExportSettings />;
+    },
+  },
+  'act-authorizations': {
+    feature: 'security',
+    render: async lng => {
+      const { ActAuthorizationsSettings } = await import('./ActAuthorizationsSettings');
+      return <ActAuthorizationsSettings lng={lng} />;
+    },
+  },
+  'sandbox-egress': {
+    feature: 'sandbox-egress',
+    render: async lng => {
+      const { SandboxEgressSettings } = await import('./SandboxEgressSettings');
+      return <SandboxEgressSettings lng={lng} />;
+    },
+  },
+  vault: {
+    feature: 'security',
+    render: async lng => {
+      const { VaultSettings } = await import('./VaultSettings');
+      return <VaultSettings lng={lng} />;
+    },
+  },
+  'browser-sign-ins': {
+    feature: 'browser-sign-ins',
+    render: async lng => {
+      const { BrowserSignInsSettings } = await import('./BrowserSignInsSettings');
+      return <BrowserSignInsSettings lng={lng} />;
     },
   },
 
@@ -246,13 +281,6 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
     render: async lng => {
       const { MCPServersSettings } = await import('./MCPServersSettings');
       return <MCPServersSettings lng={lng} />;
-    },
-  },
-  'sandbox-egress': {
-    feature: 'sandbox-egress',
-    render: async lng => {
-      const { SandboxEgressSettings } = await import('./SandboxEgressSettings');
-      return <SandboxEgressSettings lng={lng} />;
     },
   },
   'debug-panel': {
@@ -540,6 +568,12 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
       const { default: AdminSchedulerAgendaSection } =
         await import('./AdminSchedulerAgendaSection');
       return <AdminSchedulerAgendaSection lng={lng} />;
+    },
+  },
+  'admin-operations': {
+    render: async lng => {
+      const { default: AdminOperationsSection } = await import('./AdminOperationsSection');
+      return <AdminOperationsSection lng={lng} />;
     },
   },
   'admin-public-demo-link': {

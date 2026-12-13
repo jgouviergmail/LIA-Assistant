@@ -20,6 +20,7 @@
  *    — the list fits at 320 px and scans clean while open.
  */
 import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
+import { revealAnswerActions } from '../fixtures/chat';
 import { scanPage } from '../a11y/scan';
 
 const DOC_ID = '4d7c1b2a-9e8f-4a6b-8c5d-2e1f0a9b8c7d';
@@ -168,7 +169,12 @@ test.describe('sending a file or an answer by e-mail', () => {
 
     await page.goto('/en/dashboard/chat');
     await waitForHydration(page, DOC_CARD);
-    await page.getByRole('button', { name: 'Send by e-mail', exact: true }).first().click();
+    // The answer's own action, in its toolbar: the icons fold until the bubble is selected.
+    const bubble = await revealAnswerActions(page, ANSWER);
+    await bubble
+      .locator('[data-bubble-toolbar]')
+      .getByRole('button', { name: 'Send by e-mail', exact: true })
+      .click();
 
     const dialog = page.getByRole('dialog', { name: 'Send by e-mail' });
     await expect(dialog).toBeVisible();

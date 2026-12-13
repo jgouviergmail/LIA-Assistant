@@ -1,0 +1,13 @@
+# What each dispensable act does, as the waiver reader is told it (ADR-418, C4), `act|text`
+# per line; blank lines and #-comments are ignored (ADR-284: prose never lives in a .py).
+# One line per member of `authority.acts.Act`, held complete by its test.
+
+mail|send an e-mail to the targets
+sms|send a text message (SMS) to the targets
+call|place a phone call to the target
+event|create a calendar event, inviting the targets or in the person's own calendar
+task|create a task in the person's own task list
+contact|create a contact in the person's own address book
+routine|create a routine (an action the assistant will run later, on its own)
+reminder|create a reminder for the person
+sign_in|sign in to the target site with the login the person kept in their vault

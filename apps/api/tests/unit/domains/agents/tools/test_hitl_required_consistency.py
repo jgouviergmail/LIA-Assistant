@@ -28,10 +28,10 @@ confirmed in BOTH modes needs a second mechanism — a state-changing
 ``tool_category`` (so ``tool_is_mutation()`` keeps it inside the
 ``semantic_validator_node`` safety net) or a draft-shaped return.
 
-``claude_server_task_tool`` is the worked example (FN-1): a remote-server task
-must be confirmed in both modes, and changing ``tool_category`` would have
-rerouted the semantic validator, so the tool returns a ``DEVOPS_TASK`` draft
-instead and keeps ``hitl_required=False`` like every other draft producer.
+``claude_server_act_tool`` is the worked example (FN-1, ADR-408): an action on
+a host must be confirmed in both modes, and changing ``tool_category`` would
+have rerouted the semantic validator, so the tool returns a ``DEVOPS_TASK``
+draft instead and keeps ``hitl_required=False`` like every other draft producer.
 
 This test locks the invariant so a stale/new flag fails CI instead of shipping
 a ReAct hang.

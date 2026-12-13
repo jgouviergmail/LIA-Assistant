@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Créneaux</title>
+</head>
+<body>
+<main>
+  <h1>Créneaux</h1>
+  <!-- A consultation posted: one plain field, a date. No word of the page says « search »
+       (measured on a live booking site, 2026-12-09: the old rule held it as a commitment). -->
+  <form method="post" action="/echo?slots" aria-label="Disponibilités">
+    <input name="d" aria-label="Jour" data-id="day">
+    <button data-id="show">Afficher</button>
+  </form>
+
+  <!-- The day changed by a script posting a form that has no button at all. -->
+  <form id="other-day" method="post" action="/echo?day">
+    <input type="hidden" name="dc" value="14/12/2026">
+  </form>
+  <a href="#" data-id="next-day"
+     onclick="event.preventDefault(); document.getElementById('other-day').submit()">Jour suivant</a>
+
+  <!-- An e-mail address typed in a plain text field: nothing declares it. -->
+  <form method="post" action="/echo?join" aria-label="Lettre">
+    <input name="Email" aria-label="Courriel" data-id="mail">
+    <button data-id="join">Valider</button>
+  </form>
+
+  <!-- A field that declares it takes a name. -->
+  <form method="post" action="/echo?guest" aria-label="Livre d'or">
+    <input name="n" aria-label="Signature" autocomplete="name" data-id="signature">
+    <button data-id="sign">Signer</button>
+  </form>
+
+  <!-- No form at all: a script sends what was typed, as JSON, from a plain button. -->
+  <input aria-label="Adresse de rappel" id="lead" data-id="lead">
+  <button type="button" data-id="call-back"
+          onclick="fetch('/echo?lead', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({contact: document.getElementById('lead').value})})
+                   .then(() => { document.getElementById('sent').hidden = false })">Continuer</button>
+  <p id="sent" hidden>Demande transmise</p>
+
+  <!-- What a signed-in page sends: a write, a declared read, a beacon. -->
+  <button type="button" data-id="book"
+          onclick="fetch('/echo?book', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({slot: 4})})
+                   .then(() => { document.getElementById('booked').hidden = false })">Court n° 4</button>
+  <p id="booked" hidden>Court retenu</p>
+  <button type="button" data-id="list"
+          onclick="fetch('/echo?graphql', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                   body: JSON.stringify({query: '{ slots { id } }'})})
+                   .then(() => { document.getElementById('listed').hidden = false })">Tous les courts</button>
+  <p id="listed" hidden>Courts listés</p>
+  <button type="button" data-id="count"
+          onclick="navigator.sendBeacon('/beacon', 'vu=courts');
+                   document.getElementById('counted').hidden = false">Plan du club</button>
+  <p id="counted" hidden>Plan affiché</p>
+
+  <!-- A confirmation the page asks before it sends. -->
+  <button type="button" data-id="leave"
+          onclick="if (confirm('Quitter le club ?')) fetch('/echo?leave', {method: 'POST', body: 'x=1'})">Mon adhésion</button>
+
+  <!-- A link to the next page, which loads its results by a POST of its own. -->
+  <a href="/loads-by-post" data-id="elsewhere">Autre page</a>
+
+  <!-- A payment card asked in a plain field: nothing declares it either. -->
+  <input name="creditCardNumber" aria-label="Moyen de règlement" data-id="card">
+</main>
+</body>
+</html>

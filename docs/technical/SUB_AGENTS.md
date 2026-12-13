@@ -86,7 +86,12 @@ catalogue (force-included via `NormalFilteringStrategy`).
      2026-10-13 b). The budget's end is never LangGraph's own sentence.
      Model middleware adds no graph step. A reply that still proposes a call
      without tools is refused before dispatch and reported EMPTY, retaining
-     the billed token usage and the provider's truncation verdict.
+     the billed token usage and the provider's truncation verdict. The same
+     closing pass comes earlier when the next call (system prompt, tool
+     schemas, history and one more round as large as the largest) would pass
+     `REACT_RUNNER_CONTEXT_CLOSING_FRACTION` of the slot's window, and a tool's
+     declared failure reaches the loop's model marked `status="error"` (ADR-083
+     amendment 2026-12-06).
 4. Multiple delegates with no `depends_on` → **parallel execution** (wave-based
    at the parent level).
 5. Results referenced via `$steps.step_N.analysis` for chaining (short
@@ -120,6 +125,7 @@ All settings are in `src/core/config/agents.py` and documented in
 |---------|---------|-------------|
 | `SUB_AGENTS_ENABLED` | `SUB_AGENTS_ENABLED_DEFAULT` | Feature flag — gates the entire delegation path globally |
 | `SUBAGENT_DEFAULT_MAX_ITERATIONS` | `SUBAGENT_DEFAULT_MAX_ITERATIONS_DEFAULT` | `recursion_limit` of the ReAct loop, in graph STEPS. Range 2-30 (1 can never end). N//2 model calls, the last one a closing pass without tools: 10 = 4 tool rounds + the deliverable. Bumped from 5 (2026-05-14) after observing `GraphRecursionError` when the LLM batched 4-5 parallel searches in pass 1 then ran out of budget for synthesis. |
+| `REACT_RUNNER_CONTEXT_CLOSING_FRACTION` | `REACT_RUNNER_CONTEXT_CLOSING_FRACTION_DEFAULT` | Share of the slot's context window a sub-loop's next call may take (system prompt, tool schemas, history, one more round) before the closing pass writes the answer. Shared by every sub-loop (delegation, browser, MCP task, skills). Range 0.3-0.95 (ADR-083 amendment 2026-12-06). |
 | `SUBAGENT_INSTRUCTION_MAX_TOKENS_RESOLVED` | `SUBAGENT_INSTRUCTION_MAX_TOKENS_RESOLVED_DEFAULT` | H2 cap on `instruction`, enforced by the tool in both modes (ADR-083) |
 | `SUBAGENT_TOOL_TIMEOUT_SECONDS` | 180.0 | Default timeout for a `delegate_to_sub_agent_tool` step in the parallel executor. Range 30-600. Slower reasoning models or multiple tool rounds push the wall-clock budget above the generic `MAX_TOOL_TIMEOUT_SECONDS` (120), hence a dedicated floor. |
 | `SUBAGENT_TOOL_MAX_TIMEOUT_SECONDS` | 300.0 | Hard ceiling for `delegate_to_sub_agent_tool` step timeout, even if the planner requests more. Range 60-900. Lets operators raise the sub-agent budget without touching the application-wide `MAX_TOOL_TIMEOUT_SECONDS`. |

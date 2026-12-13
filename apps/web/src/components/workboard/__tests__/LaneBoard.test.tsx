@@ -430,7 +430,8 @@ describe('below lg', () => {
     render();
 
     const header = screen.getByTestId('lane-home').querySelector('header');
-    expect(header).toHaveClass('sticky', 'top-16');
+    // Under the header AND the bars that stick below it (notices, recording, radio).
+    expect(header).toHaveClass('sticky', 'top-[calc(4rem+var(--dashboard-bars-h,0px))]');
     // On the lane's own ground, so the cards pass beneath it.
     expect(header).toHaveClass('bg-background');
   });

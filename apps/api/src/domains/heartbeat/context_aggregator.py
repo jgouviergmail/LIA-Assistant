@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 from uuid import UUID
@@ -33,17 +33,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import get_settings
-from src.core.constants import (
-    CALENDAR_WINDOW_READ_MAX,
-    HEARTBEAT_CONTENT_EXCERPT_CHARS,
-    HEARTBEAT_CONTEXT_CALENDAR_EVENTS_MAX,
-)
-from src.domains.connectors.clients.calendar_lists import read_owned_events
-from src.domains.connectors.clients.event_order import soonest_first
+from src.core.constants import HEARTBEAT_CONTENT_EXCERPT_CHARS
 from src.domains.connectors.companion_weather import publish_companion_weather
 from src.domains.connectors.service import ConnectorService
 from src.domains.conversations.activity_probe import fetch_last_seen_at
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
+from src.domains.heartbeat.calendar_context import read_calendar_events, window_of
 
 #: Fetched by ``_second_pass`` rather than the parallel gather, and read
 #: just the same.
@@ -51,7 +46,6 @@ from src.domains.heartbeat.consultations import record_source_consultations
 from src.domains.heartbeat.context_sources import (
     detect_weather_changes,
     fetch_birthdays_context,
-    fetch_departure_advice,
     fetch_focus_context,
     fetch_open_loops_context,
     fetch_recent_other_notifications,
@@ -64,6 +58,8 @@ from src.domains.heartbeat.context_sources import (
 from src.domains.heartbeat.context_sources import (
     resolve_user_tz as _resolve_user_tz,
 )
+from src.domains.heartbeat.departure import fetch_departure_advice
+from src.domains.heartbeat.engagement import reaction_of
 from src.domains.heartbeat.habit_context import fetch_habits_context
 from src.domains.heartbeat.health_context import fetch_health_signals
 from src.domains.heartbeat.mail_context import unread_mail_summaries
@@ -78,6 +74,7 @@ from src.domains.interests.models import InterestNotification, UserInterest
 from src.domains.push_channels.wake import WakePayload
 from src.domains.shared.consultation_surfaces import SourceNotOpened
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 logger = structlog.get_logger(__name__)
 
@@ -89,62 +86,6 @@ async def _journals_enabled(user: Any) -> bool:
         and get_settings().journals_enabled
         and await is_capability_enabled(PlatformCapability.JOURNALS)
     )
-
-
-def _format_event_time(dt_field: dict[str, Any] | None, user_tz: ZoneInfo) -> str:
-    """Convert a calendar event start/end dict to a human-readable local time.
-
-    Handles all three providers:
-    - Google:    {"dateTime": "2026-03-15T14:00:00+01:00"}  (offset in string)
-    - Microsoft: {"dateTime": "2026-03-15T10:00:00", "timeZone": "Europe/Paris"}
-    - Apple:     {"dateTime": "2026-03-15T15:00:00"}  (CalDAV: may be naive)
-    - All-day:   {"date": "2026-03-15"}
-
-    Naive datetimes (no offset, no timeZone field) are assumed to be in the
-    user's local timezone, which is the correct default for CalDAV servers that
-    return local times without TZID.
-
-    Returns a compact string in the user's timezone:
-    - Today's events: '15:00'
-    - Other days: '2026-03-16 09:00'
-    - All-day: '2026-03-15 (all day)'
-    - Missing data: '?'
-    """
-    if not dt_field:
-        return "?"
-
-    # All-day event
-    date_str = dt_field.get("date")
-    if date_str and not dt_field.get("dateTime"):
-        return f"{date_str} (all day)"
-
-    raw = dt_field.get("dateTime")
-    if not raw:
-        return "?"
-
-    try:
-        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-
-        # Naive datetime: use explicit timeZone field (Microsoft) or user tz (CalDAV)
-        if dt.tzinfo is None:
-            event_tz_str = dt_field.get("timeZone")
-            if event_tz_str:
-                try:
-                    event_tz = ZoneInfo(event_tz_str)
-                except KeyError, ValueError:
-                    event_tz = user_tz
-            else:
-                event_tz = user_tz
-            dt = dt.replace(tzinfo=event_tz)
-
-        local_dt = dt.astimezone(user_tz)
-        now_local = datetime.now(user_tz)
-        # Include date when the event is not today
-        if local_dt.date() != now_local.date():
-            return local_dt.strftime("%Y-%m-%d %H:%M")
-        return local_dt.strftime("%H:%M")
-    except ValueError, TypeError:
-        return str(raw)
 
 
 class ContextAggregator:
@@ -200,7 +141,7 @@ class ContextAggregator:
             HeartbeatContext with all available data.
         """
         settings = get_settings()
-        context = HeartbeatContext()
+        context = HeartbeatContext(owner_identity=await load_owner_identity(user_id))
 
         # Always compute time context (no I/O, cannot fail)
         self._compute_time_context(context, user)
@@ -473,6 +414,7 @@ class ContextAggregator:
         now_local = datetime.now(user_tz)
         context.user_local_time = now_local
         context.day_of_week = now_local.strftime("%A")
+        context.notify_window = window_of(user)
 
         hour = now_local.hour
         if hour < 12:
@@ -492,65 +434,12 @@ class ContextAggregator:
         user: Any,
         settings: Any,
     ) -> list[dict[str, Any]] | None:
-        """Fetch upcoming calendar events from the active provider (Google, Apple, or Microsoft).
-
-        Uses dynamic provider resolution to support both Google Calendar and
-        Apple Calendar. Resolves the user's preferred default calendar from
-        connector preferences.
+        """Upcoming events, read where the departure question reads them too.
 
         Returns:
-            List of event dicts or None if unavailable.
+            List of event dicts or None if unavailable (``calendar_context``).
         """
-        from src.domains.connectors.calendar_access import (
-            CalendarAccess,
-            open_active_calendar,
-        )
-
-        # Provider resolution, credentials, client and the deterministic
-        # transport close all live in ``open_active_calendar`` (C8 leak class):
-        # this surface, the briefing and the moment detector share one door.
-        async with open_active_calendar(user_id) as access:
-            if not isinstance(access, CalendarAccess):
-                return None
-
-            hours = settings.heartbeat_context_calendar_hours
-            now = datetime.now(UTC)
-            time_min = now.isoformat()
-            time_max = (now + timedelta(hours=hours)).isoformat()
-
-            # Every calendar the account owns, the default first: an invitation
-            # sits in the main calendar (``calendar_lists``, owner rule 2026-11-15).
-            owned = await read_owned_events(
-                access.client,
-                access.calendar_id,
-                [(time_min, time_max)],
-                bound=CALENDAR_WINDOW_READ_MAX,
-                fields=["id", "summary", "start", "end", "location"],
-            )
-
-            from src.domains.heartbeat.wake_context import merge_wake_events
-
-            soonest = soonest_first(owned.events)[:HEARTBEAT_CONTEXT_CALENDAR_EVENTS_MAX]
-            events = merge_wake_events(self._wake, soonest)
-            if not events:
-                return None
-
-            # Resolve user timezone for display (same source as _compute_time_context)
-            user_tz = _resolve_user_tz(user)
-
-            # Extract minimal event data for the prompt, converting times to user timezone
-            return [
-                {
-                    "summary": e.get("summary", "Untitled"),
-                    "start": _format_event_time(e.get("start"), user_tz),
-                    "end": _format_event_time(e.get("end"), user_tz),
-                    "location": e.get("location"),
-                    # Raw provider start dict (P6): the departure second pass
-                    # needs the real datetime; the prompt renderer ignores it.
-                    "start_raw": e.get("start"),
-                }
-                for e in events
-            ]
+        return await read_calendar_events(user_id, user, settings, self._wake)
 
     # ------------------------------------------------------------------
     # Weather source + change detection
@@ -802,7 +691,10 @@ class ContextAggregator:
 
         Returns:
             List of {sources_used, decision_reason, created_at, content} dicts
-            with created_at converted to the user's local timezone.
+            with created_at converted to the user's local timezone — and
+            ``reaction`` when the person made something of the notification
+            (a thumb, an answer typed while it was fresh): what they disliked
+            must reach the decision that writes the next one.
         """
         settings = get_settings()
         repo = HeartbeatNotificationRepository(db)
@@ -816,15 +708,19 @@ class ContextAggregator:
             return None
 
         user_tz = _resolve_user_tz(user)
-        return [
-            {
+        recent = []
+        for n in notifications:
+            entry = {
                 "sources_used": n.sources_used,
                 "decision_reason": n.decision_reason or "N/A",
                 "created_at": _format_utc_datetime(n.created_at, user_tz),
                 "content": (n.content or "")[:HEARTBEAT_CONTENT_EXCERPT_CHARS],
             }
-            for n in notifications
-        ]
+            reaction = reaction_of(n.user_feedback, n.replied_at, n.created_at)
+            if reaction is not None:
+                entry["reaction"] = reaction
+            recent.append(entry)
+        return recent
 
     # ------------------------------------------------------------------
     # Recent interest notifications (cross-type dedup)

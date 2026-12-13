@@ -30,6 +30,7 @@ from src.core.constants import (
     STATE_KEY_INITIATIVE_SKIPPED_REASON,
     STATE_KEY_INITIATIVE_SUGGESTION,
 )
+from src.core.context import get_request_tool_manifests
 from src.core.exchange_rhythm import effective_exchange_rhythm
 from src.core.run_config import run_id_of
 from src.domains.agents.analysis.query_intelligence import QueryIntelligence
@@ -63,6 +64,7 @@ from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.draft_sequence import draft_turn_reset
 from src.domains.agents.nodes.react_final_message import turn_start_history_repairs
 from src.domains.agents.nodes.router_tool_scoring import score_tools_for_turn
+from src.domains.agents.registry.catalogue import undescribed_domains
 from src.domains.agents.services.analysis.jev_execution_mode import judge_request_shape
 from src.domains.agents.services.engine_resolution import EngineReason, resolve_engine
 from src.domains.agents.sms.state_policy import guard_sms_state
@@ -159,12 +161,27 @@ async def _settle_turn_engine(
     if not intelligence.requires_planner():
         return executed_mode_of(context) if context is not None else requested
     loop_enabled = settings.react_agent_enabled
+    # What the turn's catalogue cannot describe of an answer (ADR-390 amendment
+    # 2026-12-12): read only where « auto » leaves a choice to make.
+    undescribed = (
+        undescribed_domains(get_request_tool_manifests())
+        if requested == EXECUTION_MODE_AUTO
+        else frozenset()
+    )
     resolution = resolve_engine(
-        requested, intelligence, EngineReason.NO_DECISION, loop_enabled=loop_enabled
+        requested,
+        intelligence,
+        EngineReason.NO_DECISION,
+        loop_enabled=loop_enabled,
+        undescribed_domains=undescribed,
     )
     if resolution.reason is EngineReason.NO_DECISION and judgement is not None:
         resolution = resolve_engine(
-            requested, intelligence, await judgement, loop_enabled=loop_enabled
+            requested,
+            intelligence,
+            await judgement,
+            loop_enabled=loop_enabled,
+            undescribed_domains=undescribed,
         )
     if context is not None:
         in_force = context.turn_engine.settle(resolution.engine)

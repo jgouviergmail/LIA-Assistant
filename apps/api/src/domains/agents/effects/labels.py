@@ -236,6 +236,9 @@ EFFECT_LABEL_BUILDERS: dict[str, LabelValuesBuilder] = {
     "draft:email_delete": _draft("subject", "message_id"),
     # A mailbox draft sent (ADR-344): whoever it reached first.
     "draft:mailbox_draft_send": _draft("to", "cc", "bcc", key="recipient"),
+    "draft:browser_commitment": _draft("label"),
+    # A sign-in with a kept login (ADR-419): the site alone, never the identifier.
+    "draft:browser_sign_in": _draft("site"),
     "draft:email_filter": _nothing,
     "draft:email_filter_delete": _nothing,
     "draft:vacation_responder": _nothing,
@@ -389,6 +392,61 @@ _WAY_VARIANTS: dict[str, _TwoWay] = {
     "set_email_read_state_tool": _TwoWay("read", on="read", off="unread"),
 }
 
+#: Confirmed application operations that go one of two ways, and where their INTENT
+#: says which (the record holding the boolean, then the boolean): the ``_<way>``
+#: variant of the operation's wording names the act — « Canal de messagerie
+#: désactivé », never « activé ou désactivé » — in the register and in the headline
+#: of the result card, which reads the register's sentence (ADR-410). The neutral
+#: wording stays for a row written before the way was said.
+_APPLICATION_WAYS: dict[str, tuple[str, _TwoWay]] = {
+    "channel_binding.update": (
+        "channel_binding",
+        _TwoWay("is_active", on="enabled", off="disabled"),
+    ),
+    "discussion_context.use": (
+        "discussion_context_use",
+        _TwoWay("usable", on="restored", off="excluded"),
+    ),
+    "generated_assets.retention.update": (
+        "asset_retention.request",
+        _TwoWay("kept", on="kept", off="released"),
+    ),
+    "memories.pin": ("memory_pin", _TwoWay("pinned", on="pinned", off="unpinned")),
+    "peer_block.update": (
+        "peer_block.request",
+        _TwoWay("blocked", on="blocked", off="unblocked"),
+    ),
+    "personal_mcp.state.update": (
+        "personal_mcp_state.request",
+        _TwoWay("enabled", on="enabled", off="disabled"),
+    ),
+    "relation_favorite.update": (
+        "relation_favorite",
+        _TwoWay("starred", on="starred", off="unstarred"),
+    ),
+    "routine_state.update": ("routine_state", _TwoWay("enabled", on="enabled", off="paused")),
+    "shared_mcp_preferences.update": (
+        "shared_mcp_server",
+        _TwoWay("enabled_for_user", on="enabled", off="disabled"),
+    ),
+    "sms_sender_block.update": (
+        "sms_sender_block",
+        _TwoWay("blocked", on="blocked", off="unblocked"),
+    ),
+}
+
+
+def _application_way(operation: str, intent: object) -> str | None:
+    """Which way a confirmed two-way operation goes, as its intent says; None otherwise."""
+    entry = _APPLICATION_WAYS.get(operation)
+    if entry is None:
+        return None
+    path, two_way = entry
+    record = intent
+    for part in path.split("."):
+        record = record.get(part) if isinstance(record, dict) else None
+    return two_way.way(record) if isinstance(record, dict) else None
+
 
 def _varied(
     tool_name: str, key: str, arguments: dict[str, Any]
@@ -424,7 +482,9 @@ def _application_label(arguments: dict[str, Any]) -> dict[str, Any] | None:
     (ADR-263 amendment 2026-12-03). The operation registry is the authority; read
     operations cannot claim an act. Native card titles can be generic, so they
     cannot distinguish the action. Nothing from title, intent, proofs or
-    before/after enters the label. A malformed payload keeps the legacy key.
+    before/after enters the label's values; the one boolean a two-way operation's
+    intent declares (``_APPLICATION_WAYS``) only chooses which of its two wordings
+    is stored. A malformed payload keeps the legacy key.
     """
     from src.domains.agents.application.operation_spec import OperationKind
     from src.domains.agents.application.registry import APPLICATION_OPERATIONS
@@ -444,10 +504,10 @@ def _application_label(arguments: dict[str, Any]) -> dict[str, Any] | None:
         return None
     if spec.kind == OperationKind.READ:
         return None
-    return {
-        "i18n_key": application_label_key(spec.tool_name),
-        "values": {"operation": spec.operation_id},
-    }
+    key = application_label_key(spec.tool_name)
+    if (way := _application_way(spec.operation_id, content.get("intent"))) is not None:
+        key = f"{key}_{way}"
+    return {"i18n_key": key, "values": {"operation": spec.operation_id}}
 
 
 def build_effect_label(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -581,7 +641,7 @@ def assert_effect_label_completeness(registry: AgentRegistry | None = None) -> N
     from src.domains.agents.registry.catalogue import ACTING_POLICIES, MCP_TOOL_NAME_PREFIX
     from src.domains.agents.services.draft_executor_types import (
         EXECUTOR_REGISTRY,
-        EXECUTORS_GATED_BY_THEIR_TOOL,
+        UNGATED_EXECUTORS,
     )
 
     missing: list[str] = []
@@ -599,7 +659,8 @@ def assert_effect_label_completeness(registry: AgentRegistry | None = None) -> N
             missing.append(name)
 
     for draft_type in EXECUTOR_REGISTRY:
-        if draft_type in EXECUTORS_GATED_BY_THEIR_TOOL:
+        # An executor that claims no effect of its own needs no label for one.
+        if draft_type in UNGATED_EXECUTORS:
             continue
         if f"{DRAFT_TOOL_PREFIX}{draft_type}" not in EFFECT_LABEL_BUILDERS:
             missing.append(f"{DRAFT_TOOL_PREFIX}{draft_type}")
@@ -626,7 +687,12 @@ def _application_operations_without_wording() -> list[str]:
         if spec.kind == OperationKind.READ:
             continue
         key = application_label_key(spec.tool_name)
+        entry = _APPLICATION_WAYS.get(spec.operation_id)
+        ways = entry[1].ways if entry is not None else ()
         missing.extend(
-            f"{key} ({language})" for language, table in EFFECT_LABELS.items() if key not in table
+            f"{worded} ({language})"
+            for worded in (key, *(f"{key}_{way}" for way in ways))
+            for language, table in EFFECT_LABELS.items()
+            if worded not in table
         )
     return missing

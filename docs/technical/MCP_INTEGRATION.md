@@ -430,7 +430,7 @@ A: The `mcp_server_health` gauge drops to 0. Tool calls to that server will fail
 A: Not in V1. Only Tools are supported. Resources and Prompts are YAGNI for now.
 
 **Q: How are MCP tool results formatted?**
-A: Text content is returned as-is. Image content shows `[Binary data]`. Multiple content parts are joined with newlines.
+A: The model reads the result's text: text content as-is (several parts joined with newlines), or the structured content as JSON. The other blocks and the result's `_meta` travel beside it (`MCPResultText`, `infrastructure/mcp/utils.py`): a picture the tool sent (an `image` block, a `resource` blob) becomes a bounded WebP the answer can show, a `resource_link` is named by its https address, and a widget receives the whole result. The pictures and videos a result names reach the answer where the response model places them (ADR-421, `docs/technical/RESPONSE.md` § « Media in the answer »).
 
 **Q: My OAuth MCP server returns 403 Forbidden on tool calls, but `list_tools` works. Why?**
 A: The OAuth token was granted without sufficient scopes. `list_tools` is metadata-only (no scope required), but `call_tool` needs actual API permissions. Edit the server, add the required OAuth scopes (e.g., `repo project read:org` for GitHub) and save — the token is withdrawn and the server awaits a new authorization — then re-authorize via "Connect via OAuth". See the "OAuth 2.1 Scopes" section above.
@@ -649,12 +649,16 @@ publishes a registration endpoint (RFC 7591) and PKCE `S256`, i.e. what
 person's own OAuth application where the vendor registers none, the authorization and
 token endpoints being discovered; or with a key or token the vendor issues, an invalid
 one placed where the catalogue says being refused (`401`/`403`); (3) for a server that
-needs no account, what its tools weigh in a prompt was read and stays moderate. Measured
+needs no account, what its tools weigh in a prompt was read and stays moderate, unless
+the owner lists a heavier one knowingly. Measured
 on 2026-11-12 against thirty-four candidates: two publish no registration endpoint (a
 client would have to be pre-registered), two publish their authorization metadata under
-an issuer PATH that LIA's discovery did not read, and one account-free server lists five
-tools weighing about seventeen thousand tokens — none of the five is listed; each can
-still be added by hand. Since 2026-11-14 the discovery reads an issuer's path as RFC 8414
+an issuer PATH that LIA's discovery did not read, and one account-free server, AllTrails,
+lists five tools weighing about seventeen thousand tokens — none of the five was listed
+then; each could still be added by hand. On 2026-12-12 the owner listed AllTrails
+knowingly: re-measured, its five tools weigh 18,202 tokens (two of them about 8,000 each;
+trivago's three weigh 7,873), and every prompt they are bound to carries them. Since
+2026-11-14 the discovery reads an issuer's path as RFC 8414
 places it (OAuth 2.1 Metadata Discovery, below): Stripe is listed, measured with dynamic
 registration and PKCE `S256`; Strava stays out, its authorization server announcing no
 PKCE method. On 2026-11-13 seventeen servers the owner's account uses were
@@ -951,6 +955,135 @@ MCP URL: https://api.githubcopilot.com/mcp/
 
 ---
 
+## Per-tool switches, product icons, contract notices and managed platforms (ADR-413)
+
+[ADR-413](../architecture/ADR-413-A-Personal-MCP-Server-May-Be-Managed-By-A-Platform.md).
+
+### One tool switched off
+
+`user_mcp_tool_disables` (`server_id` → `user_mcp_servers` CASCADE, `tool_name`, unique per
+pair): presence means off. `infrastructure/mcp/user_context.py` never registers such a tool,
+in any mode; the MCP Apps proxy refuses a call to it; the behaviour synthesis
+(`domains/user_mcp/behavior.py`) states each tool's `enabled`. Route
+`PUT /mcp/servers/{id}/tool-states`; the assistant may switch a tool off, never on. The list
+filters servers by state (« active » / « inactive »), client-side over the listing.
+
+### Product icons
+
+`domains/user_mcp/icon_lookup.py` decides, per server, the icon the card draws: a known
+server's shipped icon, the icon found for its CURRENT address (`user_mcp_server_icons`, keyed
+by an address digest, one lookup per address, a nothing-found retried after
+`MCP_SERVER_ICON_RETRY_DAYS`), or — for a platform's server — its item's logo
+(`platform_logo`). The lookup (`POST /mcp/servers/{id}/icon`, asked by the page when
+`icon_due`) reads the server's site through the public fetcher (`domains/user_mcp/icons.py`),
+re-encodes a raster as a small WebP data URI (`infrastructure/web_content/pictures.py`), and
+asks the instance search with the server's NAME only for generic hosting domains.
+
+### Contract changes
+
+`infrastructure/mcp/contract_changes.py` compares two catalogues (tools added, removed,
+re-declared by name, input schema and annotations). When a catalogue written under the SAME
+configuration fingerprint changes contract, `domains/user_mcp/contract_notices.py` arms, on
+the writing session, one notice delivered after commit through the notification registry
+(event `mcp_contract`, ADMINISTRATION group), at most once per new contract
+(`mcp:contract_notice` key, SET NX). A changed configuration (address, authentication, a
+platform server's chosen tools) is the person's own change and is never told.
+
+### Managed platforms — Composio
+
+A personal server may be managed by a platform (`managed_by` from `ManagedPlatform`,
+`managed_item`, `managed_state`, `auth_type = managed`). Each platform is declared once in
+`domains/user_mcp/platforms.PLATFORMS` (connector, capability, key header, label, logo
+template), complete at boot. Its key stays in the person's connector, read through
+`domains/user_mcp/platform_credentials.MCPPlatformAuth` (30 s hold, never logged). A server
+whose platform is unusable is left out of runs and refused by the app proxy and the test, its
+status untouched.
+
+Composio (`domains/user_mcp/composio/`):
+
+| Module | Role |
+|---|---|
+| `catalogue.py` | The person's catalogue: every page drained through `ComposioClient.list_toolkits`, cached per account (`composio:catalogue:<account>`), one filtered reading for a page, its exact total and its categories |
+| `rows.py` | The claim of a toolkit's row under the account's creation lock (one row per account and toolkit), a free name, the per-account cap |
+| `connection.py` | Connect (claim, session, then activation or the Connect Link), the return (single-use state, the vendor's word), verify, disconnect (vendor first; the row alone, said, with the connector off), tools picker, repair; a « setup » toolkit's session NAMES the project's auth config |
+| `setup.py` | A « setup » toolkit's auth config, created in the person's own project: the form read from the toolkit's description (the redirect address shown, a secret hidden), the values checked against it and sent once, never kept, logged or answered back |
+| `router.py` | `/mcp/composio/*`, under the MCP and Composio capabilities; the return is the only route without the session |
+| `erasure.py` | What LIA created at Composio, removed with an erased account (every stored key) |
+| `assistant_port.py` | The settings' flows, behind `infrastructure/mcp/composio_contract` for the assistant's operations |
+
+Routes: `GET /mcp/composio/toolkits` (query, category, state, offset, limit),
+`POST /mcp/composio/toolkits/{slug}/connect`, `GET|POST /mcp/composio/toolkits/{slug}/setup`,
+`GET /mcp/composio/callback`,
+`POST /mcp/composio/servers/{id}/verify`, `POST .../repair`, `GET|PUT .../tools`,
+`DELETE /mcp/composio/servers/{id}` (answers `vendor_cleared`). Refusals carry a closed
+`COMPOSIO_*` code (`composio/errors.py`), worded in the six languages by the page
+(`apps/web/src/lib/composio.ts`, held to the API by `test_web_contract.py`). The router is a
+`PrivateApplicationInputRoute`: a refused body answers a content-free 422 and nothing is
+cached, so a value typed in the setup form is never echoed.
+
+The assistant reads the catalogue (`get_lia_composio_toolkits_tool`) and connects,
+disconnects or chooses an app's tools through confirmed application operations
+(`composio.connect`, `composio.disconnect`, `composio.tools.update`) whose cards never carry a
+vendor link: an app still to authorize is finished from Settings › MCP servers › MCP Composio.
+
+Measured vendor facts the code rests on (2026-12-09): a session is created with
+`instant: false`, updated without `user_id`; tools are listed at `toolkit_versions=latest`
+without the deprecated ones; code 4300 is a generic refusal, so « setup required » is decided
+from the catalogue and the project's auth configs; logos are SVG on `logos.composio.dev`.
+The single-toolkit read carries `auth_config_details` but NOT the list's `no_auth` and
+`auth_schemes`, so how a toolkit connects is always read from the catalogue. A « setup »
+toolkit's session is refused (400) even with the project's config present, and created when
+it names it (`auth_configs: {toolkit: ac_…}`); `POST /api/v3.1/auth_configs`
+(`use_custom_auth`) creates one. It accepts a credential key the scheme does not name, so
+LIA refuses one itself before sending; its refusals (unknown scheme, missing secret) quote
+none of the values sent. Every field is declared `string` and none is flagged secret, and a
+name does not say it (X's `generic_id` holds a bearer token): the form types a value in clear
+only when it has a vendor default, names an address or is a known identifier
+(`setup._is_secret`), every other one hidden. Composio localizes nothing: categories and descriptions come in
+English whatever the request says.
+
+**The answer's envelope** (ADR-413 amendment 2026-12-12). Every Composio answer is
+`{"successful", "data", "error", "log_id"}`, the toolkit's own answer under `data`. The
+platform declares it (`PlatformDeclaration.result_envelope`, read through
+`platforms.result_envelope_of`), and `UserMCPToolAdapter` opens it right after the call
+(`infrastructure/mcp/result_envelope.open_envelope`): the items, the step's result, the
+ReAct data block and the media all read the toolkit's answer; `successful: false` raises the
+error a server's own failed result raises; another shape is read as sent. A server no
+platform manages declares nothing and is read byte for byte as before. A refusal is logged by
+its facts: the `user_mcp_tool_error` warning keeps the provider's status (`data.status_code`)
+and Composio's request id (`log_id`) as `vendor_status` and `vendor_request_id`
+(`result_envelope.refusal_facts`), never the error's words.
+
+**What its catalogue declares of the answers** (ADR-390 amendment 2026-12-12). Composio's
+catalogue lists each tool's `output_parameters`, which its MCP session never sends: the
+answer itself for some toolkits (AllTrails), the envelope for others, its `data` referencing
+a definition of the declaration (YouTube, Hacker News, LinkedIn) — both measured equal to the
+real answers. `result_envelope.answer_schema` follows the reference and keeps the answer's
+shape with the declaration's definitions. Connecting, choosing the tools and repairing keep,
+from the listing each already makes, those that name a field in `managed_state["answers"]`
+(`user_mcp/composio/answers.declared_answers`). They are read back
+at registration through ONE door, `platforms.declared_output_schema`: the server's own
+`outputSchema` first, the platform's next, never for the person's own server. A described
+answer gives the planner its fields — every path of it, as for a server's own `outputSchema`;
+« auto » sends a turn needing a domain with an undescribed tool to the ReAct loop
+(`undescribed_answer`). A server connected before this holds no declaration until its tools are
+chosen again or it is repaired. A declared schema, whoever declared it, is walked once per
+worker into its output fields (`semantic_schema.output_fields_from_schema`, a bounded LRU by
+schema digest, `MCP_OUTPUT_FIELDS_CACHE_MAX`): every turn registers every tool, and the walk
+of YouTube's 66 declarations alone took 49 ms of each turn's preparation before it.
+
+**The YouTube quota is Composio's.** A toolkit connected through Composio's managed OAuth app
+(`is_composio_managed: true`, YouTube's only mode) spends the provider quota of Composio's own
+Google project, shared by all its customers: `403 quotaExceeded` on channel, playlist and
+video calls for the rest of the Pacific day (reset at 09:00, Paris time), whatever LIA's own
+use (measured 2026-12-11/12). The remedy is the person's own Google OAuth app (YouTube Data
+API v3, 10,000 units a day, a search costing 100), declared as a custom auth config in their
+Composio project. LIA's session names a project config only for a toolkit Composio serves no
+app for, none for YouTube; measured on 2026-12-12, a reconnection after the owner declared
+their app nevertheless runs on it (`is_composio_managed: false`).
+
+---
+
 ## Per-Server Domain Routing (Feature 2.2)
 
 ### Problem
@@ -1109,6 +1242,13 @@ RegistryItem(
 )
 ```
 
+**Media (ADR-421).** The pictures and videos an item names (`data_registry/media.find_media`)
+ride in its display fields as `_media`, never in what a model reads. The pictures a
+structured result SENT as blocks have no item of their own: they come on one more
+`MCP_RESULT` whose payload is the call's identity alone and whose display holds them
+(`result_media.media_carrier`); its card says nothing of its own. The response model
+places every one of them in its answer (`docs/technical/RESPONSE.md` § « Media in the answer »).
+
 ### Key Design Decisions
 
 | Decision | Rationale |
@@ -1153,8 +1293,14 @@ For each item (up to MCP_MAX_STRUCTURED_ITEMS_PER_CALL):
   → RegistryItem with _mcp_structured=True + item fields spread into payload
   → FIELD_REGISTRY_ID for for_each expansion support
   ↓
-structured_data = {collection_key: [items_with_registry_id]}
+structured_data = {"result": <decoded answer>, collection_key: [items_with_registry_id]}
 ```
+
+A platform's answer is read out of its declared envelope first (ADR-413 amendment
+2026-12-12): a Composio listing's items stand under `data`, one level below what the parser
+inspects. In the pipeline, the step keeps the tool's `result` as its result, the summary
+beside it under `_step_words` (ADR-074 amendment 2026-12-12): `$steps.X.result.<path>` — the
+paths the catalogue advertises from a declared `outputSchema` — resolves against the answer.
 
 ### Configuration
 
@@ -1417,6 +1563,30 @@ Communication between the sandboxed iframe (View) and the host application uses 
 
 **Payload fields**: The `McpAppRegistryPayload` includes `tool_arguments` (original tool call arguments) in addition to `tool_result` (raw result string), enabling the bridge to send both `ui/notifications/tool-input` and `ui/notifications/tool-result` per the spec.
 
+### What a widget receives (ADR-421)
+
+A widget receives its tool's WHOLE result, as the MCP Apps specification hands it:
+`tool_result_content` (the result's content blocks) and `tool_result_meta` (its
+`_meta`), bounded together by `MCP_APP_RESULT_CONTENT_MAX_BYTES`
+(`utils.widget_result_parts`; past it, the widget gets the text alone). The bridge's
+`ui/notifications/tool-result` and every `tools/call` answer carry `content`,
+`structuredContent` (when the text is a JSON object) and `_meta`
+(`useMcpAppBridge._callToolResult`). Measured on 2026-12-11: AllTrails' map reads its
+trails' pins from `_meta`, and without it the widget was an empty grey area.
+
+The widget's frame takes the whole bubble (a bubble holding `.lia-mcp-app-widget`
+spans its column: an iframe's intrinsic 300 px squeezed the map beside a one-line
+answer), and the shell `/widget-frame.html` answers the application's COEP posture
+(`widgetFrameCoep`, `credentialless` by default; ADR-136 amendment), so a widget's CDN
+scripts served without CORP load. It also carries `Cross-Origin-Resource-Policy:
+cross-origin` (`WIDGET_FRAME_CORP`): framed sandboxed, its document is another origin to
+Firefox, which refused it under COEP without that header (measured 2026-12-12; ADR-421).
+
+A widget page too large to persist with its message is kept without its HTML
+(`html_deferred`) when its `resource_uri` is known, and read again through the
+`read-resource` proxy when the message is reopened (`useMcpAppHtml`; ADR-137
+amendment): one `read_resource` on that server per reopened message.
+
 ### Proxy Endpoints
 
 Iframe-initiated MCP calls are routed through dedicated proxy endpoints on the backend, since the sandboxed iframe cannot directly reach MCP servers.
@@ -1428,7 +1598,7 @@ Iframe-initiated MCP calls are routed through dedicated proxy endpoints on the b
 | `POST /api/v1/mcp/admin-servers/{server_key}/app/call-tool` | Admin MCP | Proxy `call_tool()` for admin MCP servers |
 | `POST /api/v1/mcp/admin-servers/{server_key}/app/read-resource` | Admin MCP | Proxy `read_resource()` for admin MCP servers |
 
-All proxy endpoints require authenticated session (BFF cookie) and enforce the same rate limiting as direct tool calls.
+All proxy endpoints require authenticated session (BFF cookie) and enforce the same rate limiting as direct tool calls. They hold no database session across the server's call (ADR-304): the session is authenticated through `get_current_active_session_for_stream`, ownership is checked on a short session (`get_db_context`) closed before the call, and a call answers the result's text, `content` and `meta` (`proxied_call_response`).
 
 ### Security
 

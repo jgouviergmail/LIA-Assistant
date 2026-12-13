@@ -17,7 +17,13 @@ import { renderWithProviders, screen } from '@/__tests__/test-utils';
 import enDict from '../../../../locales/en/translation.json';
 import frDict from '../../../../locales/fr/translation.json';
 
-const KINDS = ['event_followup'];
+/** The kinds the server publishes, in its order (`MOMENT_KIND_ORDER`). */
+const KINDS = ['event_followup', 'invitation_pending', 'absence_return'];
+
+/** The meeting follow-up's switch, named by its label (the i18n stub echoes keys). */
+function followupSwitch() {
+  return screen.getByRole('switch', { name: 'moments.kind_event_followup' });
+}
 
 describe('MomentKindSwitches', () => {
   it('offers one named switch per kind the server publishes', () => {
@@ -26,6 +32,9 @@ describe('MomentKindSwitches', () => {
     );
 
     expect(screen.getAllByRole('switch')).toHaveLength(KINDS.length);
+    for (const kind of KINDS) {
+      expect(screen.getByRole('switch', { name: `moments.kind_${kind}` })).toBeInTheDocument();
+    }
   });
 
   it('shows a kind ON when nothing is refused', () => {
@@ -33,7 +42,7 @@ describe('MomentKindSwitches', () => {
       <MomentKindSwitches allKinds={KINDS} disabledKinds={[]} updating={false} onChange={vi.fn()} />
     );
 
-    expect(screen.getByRole('switch')).toBeChecked();
+    expect(followupSwitch()).toBeChecked();
   });
 
   it('shows a refused kind OFF', () => {
@@ -46,7 +55,7 @@ describe('MomentKindSwitches', () => {
       />
     );
 
-    expect(screen.getByRole('switch')).not.toBeChecked();
+    expect(followupSwitch()).not.toBeChecked();
   });
 
   it('sends the full replacement set, never a partial diff', async () => {
@@ -60,7 +69,7 @@ describe('MomentKindSwitches', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('switch'));
+    await userEvent.click(followupSwitch());
 
     expect(onChange).toHaveBeenCalledWith(['event_followup']);
   });
@@ -76,7 +85,7 @@ describe('MomentKindSwitches', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('switch'));
+    await userEvent.click(followupSwitch());
 
     expect(onChange).toHaveBeenCalledWith([]);
   });
@@ -87,7 +96,7 @@ describe('MomentKindSwitches', () => {
       <MomentKindSwitches allKinds={KINDS} disabledKinds={[]} updating onChange={onChange} />
     );
 
-    const control = screen.getByRole('switch');
+    const control = followupSwitch();
     await userEvent.click(control);
 
     expect(onChange).not.toHaveBeenCalled();
@@ -108,11 +117,13 @@ describe('MomentKindSwitches', () => {
       />
     );
 
-    const control = screen.getByRole('switch');
+    const control = followupSwitch();
     // The note is a fact ABOUT the kind, attached by description — inside the
     // label it would read as the switch's own state.
     expect(control).toHaveAttribute('aria-describedby');
-    expect(control.getAttribute('aria-describedby')).toContain('moment-kind-event_followup');
+    expect(control.getAttribute('aria-describedby')).toContain(
+      'moment-kind-event_followup-requires'
+    );
   });
 
   it('stays quiet when every requirement is met', () => {
@@ -126,7 +137,8 @@ describe('MomentKindSwitches', () => {
       />
     );
 
-    expect(screen.getByRole('switch')).not.toHaveAttribute('aria-describedby');
+    expect(followupSwitch().getAttribute('aria-describedby')).not.toContain('-requires');
+    expect(screen.queryByText(/moments\.requires_connector/)).toBeNull();
   });
 
   it('does not require the dependencies prop — an older payload simply says nothing', () => {
@@ -134,7 +146,20 @@ describe('MomentKindSwitches', () => {
       <MomentKindSwitches allKinds={KINDS} disabledKinds={[]} updating={false} onChange={vi.fn()} />
     );
 
-    expect(screen.getByRole('switch')).not.toHaveAttribute('aria-describedby');
+    expect(followupSwitch().getAttribute('aria-describedby')).not.toContain('-requires');
+    expect(screen.queryByText(/moments\.requires_connector/)).toBeNull();
+  });
+
+  it('says under each kind what it does, and describes its switch with it', () => {
+    renderWithProviders(
+      <MomentKindSwitches allKinds={KINDS} disabledKinds={[]} updating={false} onChange={vi.fn()} />
+    );
+
+    for (const kind of KINDS) {
+      const hint = screen.getByText(`moments.kind_${kind}_help`);
+      const control = screen.getByRole('switch', { name: `moments.kind_${kind}` });
+      expect(control.getAttribute('aria-describedby')?.split(' ')).toContain(hint.id);
+    }
   });
 
   it('renders nothing at all when the deployment publishes no kind', () => {

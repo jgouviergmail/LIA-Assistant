@@ -45,6 +45,8 @@ from src.domains.workboard.contract import Finding
 from src.infrastructure.llm import get_llm
 from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 #: How the evidence is named in its envelopes.
 _ANSWER_SOURCE = "workboard run answer"
@@ -121,6 +123,7 @@ def render_judge_prompt(
     acts: Sequence[str],
     language: str,
     answers_left_out: int = 0,
+    identity: OwnerIdentity | None = None,
 ) -> str:
     """The check's prompt, its data below the marker.
 
@@ -130,11 +133,14 @@ def render_judge_prompt(
         acts: The succeeded acts of the ticket's runs, oldest first, one sentence each.
         language: The holder's language: the notes and the question are theirs.
         answers_left_out: How many older answers the ticket holds beyond ``answers``.
+        identity: Who the person is (ADR-412): « send me the report » is met by an act
+            aimed at their own address; None states nothing.
 
     Returns:
         The rendered prompt.
     """
     return read_prompt_file("workboard_contract_judge_prompt").format(
+        owner_identity=owner_identity_block(identity) if identity else "",
         evidence_max_chars=WORKBOARD_CONTRACT_NOTE_MAX_CHARS,
         question_max_chars=WORKBOARD_CONTRACT_QUESTION_MAX_CHARS,
         language_name=get_language_name(language),
@@ -190,6 +196,7 @@ async def judge_contract(
                 acts=acts,
                 language=language,
                 answers_left_out=answers_left_out,
+                identity=await load_owner_identity(user_id),
             )
         ),
         ContractJudgement,

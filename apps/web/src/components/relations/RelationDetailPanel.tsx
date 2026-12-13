@@ -90,6 +90,7 @@ import { RelationWhen } from '@/components/relations/RelationWhen';
 import { chatDraftHref, chatIntentHref } from '@/lib/chat-href';
 import { openChatDeepLink } from '@/lib/chat-deep-link';
 import {
+  useRelationFace,
   useRelationMerge,
   useRelationContext,
   useRelationDebrief,
@@ -107,6 +108,7 @@ import {
   type ContactActionGroup,
   type QuickAction,
 } from '@/lib/relations/contact-actions';
+import { contactJobLine } from '@/lib/relations/job-line';
 import { useTelephonyCallable } from '@/hooks/useTelephonyCallable';
 
 /** Items a section shows before the reader asks for more. */
@@ -724,6 +726,10 @@ function RelationHeader({
   onRefreshAll: () => void;
 }) {
   const { t } = useTranslation();
+  // The header is always on screen: the face is read at once, and shared with the card that
+  // opened it (one read for the page's life).
+  const face = useRelationFace(detail.display_name, true);
+  const jobLine = face ? contactJobLine(face.organization, face.occupation) : null;
   const starLabel = isFavorite
     ? t('relations.favorite_remove', { name: detail.display_name })
     : t('relations.favorite_add', { name: detail.display_name });
@@ -739,7 +745,7 @@ function RelationHeader({
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </button>
-        <RelationAvatar name={detail.display_name} size="lg" />
+        <RelationAvatar name={detail.display_name} size="lg" photo={face?.photo ?? null} />
         <div className="min-w-0">
           <span className="flex items-center gap-2">
             <h2 className="truncate text-xl font-bold tracking-tight">{detail.display_name}</h2>
@@ -753,6 +759,12 @@ function RelationHeader({
               </span>
             )}
           </span>
+          {/* What the person does, under who they are (owner request 2026-12-11). */}
+          {jobLine && (
+            <p className="truncate text-sm text-foreground/80" title={jobLine}>
+              {jobLine}
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">{t('relations.subtitle_detail')}</p>
         </div>
       </div>

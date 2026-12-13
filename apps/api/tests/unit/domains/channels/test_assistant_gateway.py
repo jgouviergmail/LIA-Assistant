@@ -24,7 +24,7 @@ def test_channel_cannot_fall_back_to_an_uninitialized_assistant() -> None:
 async def test_real_adapter_forwards_consents_and_resets_plain_surface_on_cancellation() -> None:
     port = import_module("src.infrastructure.channels.assistant_gateway")
     adapter = import_module("src.domains.agents.api.channel_gateway")
-    from src.domains.agents.api.run_origin import plain_surface_ctx
+    from src.domains.agents.api.run_origin import AnswerSurface, answer_surface_ctx
     from src.domains.agents.api.schemas import ChatStreamChunk
 
     actor_id = uuid4()
@@ -49,11 +49,11 @@ async def test_real_adapter_forwards_consents_and_resets_plain_surface_on_cancel
 
     async def response(**kwargs: object):
         seen.append(kwargs)
-        assert plain_surface_ctx.get() is True
+        assert answer_surface_ctx.get() is AnswerSurface.TELEGRAM
         try:
             yield ChatStreamChunk(type="token", content="Bonjour")
         finally:
-            closed.append(plain_surface_ctx.get())
+            closed.append(answer_surface_ctx.get())
 
     with (
         instruction_runtime(actor_id),
@@ -69,8 +69,8 @@ async def test_real_adapter_forwards_consents_and_resets_plain_surface_on_cancel
         stream = adapter.build_channel_gateway().stream(request)
         assert (await anext(stream)).content == "Bonjour"
         await stream.aclose()
-    assert plain_surface_ctx.get() is False
-    assert closed == [True]
+    assert answer_surface_ctx.get() is None
+    assert closed == [AnswerSurface.TELEGRAM]
     assert len(seen) == 1
     assert seen[0]["user_id"] == actor_id
     assert seen[0]["user_memory_enabled"] is False

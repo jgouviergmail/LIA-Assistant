@@ -33,6 +33,7 @@ from src.domains.agents.nodes.react_final_message import (
     turn_start_history_repairs,
     without_scratchpad,
 )
+from src.domains.agents.nodes.react_message_handoff import queued_drafts
 from src.domains.agents.nodes.react_recovery import (
     declared_unresolved,
     react_recovery_node,
@@ -419,8 +420,9 @@ class TestTheRecoveryPass:
 
 
 class TestTheDraftHandOff:
-    """A draft ends the loop without its finalize node: the turn goes to the
-    confirmation, then to the response."""
+    """A message of drafts alone ends the loop without its finalize node: the turn goes
+    to the confirmation, then to the response (ADR-288 amendment 2026-12-12: the hand-off
+    is the segment's, once the message has nothing else to run)."""
 
     def _state(self) -> dict[str, Any]:
         request = AIMessage(
@@ -428,20 +430,22 @@ class TestTheDraftHandOff:
         )
         return {"messages": [HumanMessage("q", id="h1"), request], "react_iteration": 3}
 
-    def test_the_loop_leaves_its_reasoning_behind_after_the_calls_result(self) -> None:
+    async def test_the_loop_leaves_its_reasoning_behind_after_the_calls_result(self) -> None:
         tool = ToolMessage("draft ready", tool_call_id="c1", id="t1")
+        state = self._state()
+        update = {"messages": [tool], **queued_drafts(state, "c1", [{"draft_type": "email"}])}
 
-        update = _draft_update(Executed(message=tool, drafts=[{"draft_type": "email"}]), self._state())  # type: ignore[arg-type]
+        handed_off = await react_nodes._hand_off(state, update)
 
-        assert update["messages"][0] is tool
-        replaced = update["messages"][1]
+        assert handed_off["messages"][0] is tool
+        replaced = handed_off["messages"][1]
         assert isinstance(replaced, AIMessage) and replaced.id == "a1" and replaced.content == ""
         assert [c["id"] for c in replaced.tool_calls] == ["c1"]
 
     def test_a_call_with_no_draft_leaves_the_booked_messages_alone(self) -> None:
         tool = ToolMessage("result", tool_call_id="c1", id="t1")
 
-        update = _draft_update(Executed(message=tool), self._state())  # type: ignore[arg-type]
+        update = _draft_update(CALL, Executed(message=tool), self._state())  # type: ignore[arg-type]
 
         assert "messages" not in update
 

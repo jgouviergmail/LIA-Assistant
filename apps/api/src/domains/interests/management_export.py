@@ -31,6 +31,7 @@ class InterestExportRecord(BaseModel):
     negative_signals: int
     weight: float
     last_mentioned_at: str
+    last_thumbs_up_at: str
     last_notified_at: str
     created_at: str
 
@@ -47,6 +48,7 @@ def interest_export_record(
         negative_signals=row.negative_signals,
         weight=round(repo.calculate_effective_weight(row, now=observed_at), 4),
         last_mentioned_at=row.last_mentioned_at.isoformat(),
+        last_thumbs_up_at=row.last_thumbs_up_at.isoformat() if row.last_thumbs_up_at else "",
         last_notified_at=row.last_notified_at.isoformat() if row.last_notified_at else "",
         created_at=row.created_at.isoformat(),
     )

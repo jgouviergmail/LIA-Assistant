@@ -106,16 +106,30 @@ def find_mail_folder(
         MailFolderAmbiguousError: Several folders answer to it.
         MailFolderNotFoundError: None does.
     """
-    needle = requested.strip().casefold()
-    for matches in (
-        [folder for folder in folders if folder.path.casefold() == needle],
-        [folder for folder in folders if folder.name.casefold() == needle],
-    ):
-        if len(matches) == 1:
-            return matches[0]
-        if matches:
-            raise MailFolderAmbiguousError(requested, [folder.path for folder in matches])
+    matches = mail_folders_named(folders, requested)
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        raise MailFolderAmbiguousError(requested, [folder.path for folder in matches])
     raise MailFolderNotFoundError(requested, [folder.path for folder in folders], complete=complete)
+
+
+def mail_folders_named(folders: Sequence[MailFolder], requested: str) -> list[MailFolder]:
+    """Every folder a query names: those whose path is ``requested``, else whose own name is.
+
+    A folder READ must be one (:func:`find_mail_folder`); a folder EXCLUDED is every
+    folder answering to the name, since none of them may serve the request.
+
+    Args:
+        folders: The folders the mailbox listed.
+        requested: The name or path the query gave.
+
+    Returns:
+        The folders named, in listing order; empty when none is.
+    """
+    needle = requested.strip().casefold()
+    by_path = [folder for folder in folders if folder.path.casefold() == needle]
+    return by_path or [folder for folder in folders if folder.name.casefold() == needle]
 
 
 __all__ = [
@@ -126,4 +140,5 @@ __all__ = [
     "MailFolderLookupError",
     "MailFolderNotFoundError",
     "find_mail_folder",
+    "mail_folders_named",
 ]

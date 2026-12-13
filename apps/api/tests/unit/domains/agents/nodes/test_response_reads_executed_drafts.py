@@ -240,3 +240,40 @@ class TestTheMetricsImportFirst:
         )
 
         assert done.returncode == 0, done.stderr[-1500:]
+
+
+class TestAfterAReactCallWentOn:
+    """ADR-059 (k): the loop went on after the act — its answer is live, never stale.
+
+    The tools node executed the decision and let the call that asked run its next part;
+    the loop then answered. The response composes the act's account WITH that answer:
+    the accounts alone would drop the very page the person agreed to reach.
+    """
+
+    async def test_the_loops_answer_joins_the_acts_account(self) -> None:
+        state = {
+            "executed_drafts": {"d1": _executed("d1")},
+            "react_asking_call": {"call": {"id": "j1", "name": "journey", "args": {}}},
+        }
+
+        summary, judged = await summary_with_drafts(
+            state, "Order placed: it ships on Monday.", AsyncMock(return_value=None)
+        )
+
+        assert summary == _BLANK_LINE.join(
+            [render_execution_result(_executed("d1")), "Order placed: it ships on Monday."]
+        )
+        assert judged == _executed("d1")
+
+    async def test_a_refused_act_is_told_with_what_the_loop_still_answered(self) -> None:
+        state = {
+            "executed_drafts": {"d1": _executed("d1", "cancelled")},
+            "react_asking_call": {"call": {"id": "j1", "name": "journey", "args": {}}},
+        }
+
+        summary, _judged = await summary_with_drafts(
+            state, "Nothing was ordered; tomorrow's weather is mild.", AsyncMock(return_value=None)
+        )
+
+        assert summary.endswith("Nothing was ordered; tomorrow's weather is mild.")
+        assert summary.startswith(render_execution_result(_executed("d1", "cancelled")))

@@ -4,7 +4,7 @@ Credentials, external delivery, microphone capture, deletion and autonomous
 execution permissions are deliberately outside this exception.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 CONFIRMATION_FREE_FIELDS: dict[str, frozenset[str]] = {
     "habit_settings.update": frozenset({"habits_enabled"}),
@@ -40,6 +40,9 @@ CONFIRMATION_FREE_FIELDS: dict[str, frozenset[str]] = {
             "weather_alerts_notify_end_hour",
         }
     ),
+    # The notification grid (ADR-406): each switch says how the person is told, never
+    # whether an event happens or what it does — reversible like the settings' own switch.
+    "notification_preferences.update": frozenset({"changes"}),
     "preferences.update": frozenset(
         {
             "timezone",
@@ -95,6 +98,26 @@ def requires_confirmation(operation_id: str, intent: Mapping[str, object]) -> bo
         return True
     sensitive = SENSITIVE_ENABLE_FIELDS.get(operation_id, frozenset())
     return any(intent[field] is not False for field in set(intent) & sensitive)
+
+
+def never_requires_confirmation(operation_id: str, fields: Iterable[str]) -> bool:
+    """Whether NO request of an operation can ask: every setting it names is reversible.
+
+    Such an operation draws no confirmation card, so it owes none — until a
+    setting that asks is added to it, which the card completeness assert then
+    refuses (ADR-410).
+
+    Args:
+        operation_id: The operation.
+        fields: Every setting a request of it can name (its input model's fields).
+
+    Returns:
+        True when each of them is confirmation-free and none is a sensitive switch.
+    """
+    allowed = CONFIRMATION_FREE_FIELDS.get(operation_id)
+    if allowed is None or SENSITIVE_ENABLE_FIELDS.get(operation_id):
+        return False
+    return set(fields) <= allowed
 
 
 def policy_for_call(

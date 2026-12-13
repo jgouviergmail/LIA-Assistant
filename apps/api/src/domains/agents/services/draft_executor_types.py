@@ -17,6 +17,8 @@ from uuid import UUID
 
 import structlog
 
+from src.domains.agents.drafts.models import PERSONS_OWN_ACTS
+
 logger = structlog.get_logger(__name__)
 
 # Executor signature: (draft_content, user_id, deps) -> result dict
@@ -24,6 +26,14 @@ ExecutorFn = Callable[[dict[str, Any], UUID, Any], Coroutine[Any, Any, dict[str,
 
 # Registry of executor functions per draft type, populated lazily on first use.
 EXECUTOR_REGISTRY: dict[str, ExecutorFn] = {}
+
+#: Ends what a draft held for the person's answer, given the draft's content.
+ReleaseFn = Callable[[dict[str, Any]], Coroutine[Any, Any, None]]
+
+#: What a REFUSED draft releases, by draft type. Most drafts hold nothing while they wait.
+#: A browsing act holds its page: its executor ends that hold once the act ran, and a
+#: refusal must end it too — through the same door (ADR-059 amendment (k)).
+REFUSAL_RELEASES: dict[str, ReleaseFn] = {}
 SOURCE_POLICY_ATTRIBUTE: Final = "_lia_draft_source_policy"
 
 
@@ -54,6 +64,29 @@ class DraftSourcePolicy:
 #: an exemption is declared, never inherited from a flag someone passed.
 EXECUTORS_GATED_BY_THEIR_TOOL: frozenset[str] = frozenset({"tool_call"})
 
+#: Draft executors that perform no act of LIA's: the person did something themself (they
+#: took a browser page and gave it back), and the executor only ends what waited for them.
+#: The register holds LIA's acts (ADR-263): nothing is claimed for these. Derived from the
+#: drafts' own declaration, never a second list.
+EXECUTORS_OF_THE_PERSONS_OWN_ACT: frozenset[str] = frozenset(
+    kind.value for kind in PERSONS_OWN_ACTS
+)
+
+#: Every draft executor the effect gate is NOT installed on, each for its declared reason
+#: above. Closed, asserted by a test, and read by the gate's completeness asserts.
+UNGATED_EXECUTORS: frozenset[str] = EXECUTORS_GATED_BY_THEIR_TOOL | EXECUTORS_OF_THE_PERSONS_OWN_ACT
+
+
+def register_refusal_release(draft_type: str, release_fn: ReleaseFn) -> None:
+    """Register what a refused draft of this type releases.
+
+    Args:
+        draft_type: Draft type string.
+        release_fn: Async function(draft_content); best effort — the refusal stands
+            whatever it raises.
+    """
+    REFUSAL_RELEASES[draft_type] = release_fn
+
 
 def register_executor(
     draft_type: str, executor_fn: ExecutorFn, *, source_policy: DraftSourcePolicy | None = None
@@ -70,7 +103,7 @@ def register_executor(
     # registration — one door, not a call every caller must remember.
     from src.domains.agents.effects.runtime import gated_executor
 
-    if draft_type in EXECUTORS_GATED_BY_THEIR_TOOL:
+    if draft_type in UNGATED_EXECUTORS:
         EXECUTOR_REGISTRY[draft_type] = executor_fn
     else:
         EXECUTOR_REGISTRY[draft_type] = gated_executor(draft_type, executor_fn)

@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { Bell, Smartphone, Monitor, Trash2 } from '@/lib/icons';
+import { Bell, BellRing, ListChecks, Smartphone, Monitor, Trash2 } from '@/lib/icons';
+import { FormSection } from '@/components/ui/form-section';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InfoBox } from '@/components/ui/info-box';
@@ -17,6 +18,7 @@ import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLife
 import { focusKeyProps, useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { NotificationPrompt } from '@/components/notifications/NotificationPrompt';
 import { NtfySettings } from '@/components/settings/ntfy/NtfySettings';
+import { NotificationEventSettings } from '@/components/settings/NotificationEventSettings';
 import { toast } from 'sonner';
 import { getDeviceType } from '@/lib/firebase';
 import {
@@ -132,139 +134,158 @@ function AccountNotificationSettings({
         description={t('settings.notifications.description')}
         icon={Bell}
       >
-        <div ref={contentRef} className="space-y-6">
-          {/* Status Section - Switch toggle */}
-          <div className="flex items-center justify-between p-3 rounded-lg border bg-background">
-            <div className="flex-1">
-              <Label htmlFor="notifications-switch" className="text-sm font-medium cursor-pointer">
-                {t('settings.notifications.enable_notifications')}
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                {t('settings.notifications.enable_description')}
-              </p>
-            </div>
-            <Switch
-              id="notifications-switch"
-              checked={
-                isSupported &&
-                isConfigured &&
-                permissionStatus === 'granted' &&
-                !!currentDeviceToken
-              }
-              onCheckedChange={checked => {
-                if (checked) {
-                  // Enable: show permission prompt
-                  setShowPrompt(true);
-                } else if (currentDeviceToken) {
-                  // Disable: show confirmation
-                  setShowDisableConfirm(true);
-                }
-              }}
-              busy={
-                isLoading || (!!currentDeviceToken && deletingTokenId === currentDeviceToken.id)
-              }
-              disabled={!isSupported || !isConfigured || permissionStatus === 'denied'}
-            />
-          </div>
-
-          {/* Not configured warning */}
-          {isSupported && !isConfigured && (
-            <div className="rounded-lg border border-warning/20 bg-warning/10 p-4">
-              <p className="text-sm text-warning">
-                {t('settings.notifications.not_configured_admin')}
-              </p>
-            </div>
-          )}
-
-          {/* Permission denied help */}
-          {permissionStatus === 'denied' && (
-            <InfoBox variant="error" className="p-4">
-              <p className="text-sm text-destructive">
-                {t('settings.notifications.permission_denied_help')}
-              </p>
-            </InfoBox>
-          )}
-
-          {/* Registered Devices */}
-          {permissionStatus === 'granted' && registeredTokens.length > 0 && (
-            <div className="space-y-3">
-              <h4 className="text-sm font-medium">
-                {t('settings.notifications.registered_devices')}
-              </h4>
-              <div className="space-y-2">
-                {registeredTokens.map(token => (
-                  <div
-                    key={token.id}
-                    className="flex items-center justify-between rounded-lg border bg-background p-3"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="rounded-lg bg-card p-2">
-                        <DeviceIcon type={token.device_type} />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium">
-                          {token.device_name ||
-                            t(`settings.notifications.device_${token.device_type}`)}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {token.is_active
-                            ? t('settings.notifications.device_active')
-                            : t('settings.notifications.device_inactive')}
-                        </p>
-                      </div>
-                    </div>
-
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        {/* Busy, never disabled, while its device is removed: the closing
-                            confirmation hands the focus back to this trigger. */}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={t('settings.notifications.remove_device_title')}
-                          isLoading={deletingTokenId === token.id}
-                          {...focusKeyProps('remove-device', token.id)}
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>
-                            {t('settings.notifications.remove_device_title')}
-                          </AlertDialogTitle>
-                          <AlertDialogDescription>
-                            {t('settings.notifications.remove_device_description')}
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => handleDeleteToken(token.id)}>
-                            {t('common.delete')}
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  </div>
-                ))}
+        {/* Three panels (owner request 2026-12-07): where the pushes go — this device and the
+            registered ones, ntfy — then what reaches the person for each event (ADR-406). */}
+        <div ref={contentRef} className="space-y-4">
+          <FormSection
+            surface="nested"
+            icon={Smartphone}
+            title={t('settings.notifications.registered_devices')}
+          >
+            {/* Status Section - Switch toggle */}
+            <div className="flex items-center justify-between rounded-lg border bg-card p-3">
+              <div className="flex-1">
+                <Label
+                  htmlFor="notifications-switch"
+                  className="text-sm font-medium cursor-pointer"
+                >
+                  {t('settings.notifications.enable_notifications')}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {t('settings.notifications.enable_description')}
+                </p>
               </div>
+              <Switch
+                id="notifications-switch"
+                checked={
+                  isSupported &&
+                  isConfigured &&
+                  permissionStatus === 'granted' &&
+                  !!currentDeviceToken
+                }
+                onCheckedChange={checked => {
+                  if (checked) {
+                    // Enable: show permission prompt
+                    setShowPrompt(true);
+                  } else if (currentDeviceToken) {
+                    // Disable: show confirmation
+                    setShowDisableConfirm(true);
+                  }
+                }}
+                busy={
+                  isLoading || (!!currentDeviceToken && deletingTokenId === currentDeviceToken.id)
+                }
+                disabled={!isSupported || !isConfigured || permissionStatus === 'denied'}
+              />
             </div>
-          )}
 
-          {/* No devices registered */}
-          {permissionStatus === 'granted' && registeredTokens.length === 0 && !isLoading && (
-            <EmptyState icon={Smartphone} description={t('settings.notifications.no_devices')} />
-          )}
+            {/* Not configured warning */}
+            {isSupported && !isConfigured && (
+              <div className="rounded-lg border border-warning/20 bg-warning/10 p-4">
+                <p className="text-sm text-warning">
+                  {t('settings.notifications.not_configured_admin')}
+                </p>
+              </div>
+            )}
 
-          {/* Loading state */}
-          {isLoading && (
-            <div className="flex items-center justify-center p-4">
-              <LoadingSpinner size="lg" spinnerColor="muted" />
-            </div>
-          )}
+            {/* Permission denied help */}
+            {permissionStatus === 'denied' && (
+              <InfoBox variant="error" className="p-4">
+                <p className="text-sm text-destructive">
+                  {t('settings.notifications.permission_denied_help')}
+                </p>
+              </InfoBox>
+            )}
+
+            {/* Registered Devices: the panel's title names them. */}
+            {permissionStatus === 'granted' && registeredTokens.length > 0 && (
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  {registeredTokens.map(token => (
+                    <div
+                      key={token.id}
+                      className="flex items-center justify-between rounded-lg border bg-card p-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="rounded-lg bg-background p-2">
+                          <DeviceIcon type={token.device_type} />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium">
+                            {token.device_name ||
+                              t(`settings.notifications.device_${token.device_type}`)}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {token.is_active
+                              ? t('settings.notifications.device_active')
+                              : t('settings.notifications.device_inactive')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          {/* Busy, never disabled, while its device is removed: the closing
+                            confirmation hands the focus back to this trigger. */}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t('settings.notifications.remove_device_title')}
+                            isLoading={deletingTokenId === token.id}
+                            {...focusKeyProps('remove-device', token.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>
+                              {t('settings.notifications.remove_device_title')}
+                            </AlertDialogTitle>
+                            <AlertDialogDescription>
+                              {t('settings.notifications.remove_device_description')}
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+                            <AlertDialogAction onClick={() => handleDeleteToken(token.id)}>
+                              {t('common.delete')}
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* No devices registered */}
+            {permissionStatus === 'granted' && registeredTokens.length === 0 && !isLoading && (
+              <EmptyState icon={Smartphone} description={t('settings.notifications.no_devices')} />
+            )}
+
+            {/* Loading state */}
+            {isLoading && (
+              <div className="flex items-center justify-center p-4">
+                <LoadingSpinner size="lg" spinnerColor="muted" />
+              </div>
+            )}
+          </FormSection>
 
           {/* ntfy: the same notifications, through an app that needs no Google services (ADR-391) */}
-          <NtfySettings lng={lng} />
+          <FormSection
+            surface="nested"
+            icon={BellRing}
+            title={t('settings.notifications.ntfy.title')}
+          >
+            <NtfySettings lng={lng} />
+          </FormSection>
+
+          {/* What reaches the person for each event: push, toast, banner (ADR-406). */}
+          <FormSection surface="nested" icon={ListChecks} title={t('notifications.grid.title')}>
+            <NotificationEventSettings lng={lng} />
+          </FormSection>
         </div>
       </SettingsSection>
 

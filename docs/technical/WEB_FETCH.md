@@ -182,8 +182,6 @@ Le corps n'est jamais lu par `aread()` : httpx decompresse un morceau brut entie
 | `WEB_FETCH_MAX_OUTPUT_LENGTH` | `30 000` | Taille max sortie Markdown (caracteres) |
 | `WEB_FETCH_MIN_OUTPUT_LENGTH` | `1 000` | Taille min du parametre `max_length` |
 | `WEB_FETCH_TIMEOUT_SECONDS` | `15` | Timeout requete httpx (secondes) |
-| `WEB_FETCH_RATE_LIMIT_CALLS` | `10` | Appels max par fenetre par utilisateur |
-| `WEB_FETCH_RATE_LIMIT_WINDOW` | `60` | Fenetre rate limit (secondes) |
 | `WEB_FETCH_MAX_REDIRECTS` | `5` | Redirections max (defense en profondeur) |
 | `WEB_FETCH_DEFAULT_EXTRACT_MODE` | `article` | Mode d'extraction par defaut |
 | `WEB_FETCH_USER_AGENT` | `LIA/1.0 (Web Fetch Tool)` | User-Agent HTTP |
@@ -200,6 +198,18 @@ Le corps n'est jamais lu par `aread()` : httpx decompresse un morceau brut entie
 | `WEB_SEARCH_CACHE_TTL_SECONDS` | `300` | TTL du cache pour la recherche web unifiee (5 min) |
 | `WEB_FETCH_CACHE_PREFIX` | `web_fetch` | Prefix Redis pour les cles de cache fetch |
 | `WEB_SEARCH_CACHE_PREFIX` | `web_search` | Prefix Redis pour les cles de cache search |
+
+### Variables d'environnement - Limiteur par compte
+
+Le `@rate_limit` de l'outil lit ces deux réglages à chaque appel (`core/config/agents.py`). Leur valeur se
+dimensionne pour la RAFALE d'un tour, jamais pour le volume (ADR-254) : un tour ReAct qui lit plusieurs pages ne
+doit pas être refusé par le propre limiteur de LIA (audit ReAct du 12/12/2026). Aucun quota payant n'est derrière
+cet outil, qui lit des pages publiques sans clé.
+
+| Variable | Défaut | Description |
+|----------|--------|-------------|
+| `WEB_FETCH_RATE_LIMIT_CALLS` | `WEB_FETCH_RATE_LIMIT_CALLS_DEFAULT` | Appels max par fenêtre et par compte |
+| `WEB_FETCH_RATE_LIMIT_WINDOW` | `WEB_FETCH_RATE_LIMIT_WINDOW_SECONDS_DEFAULT` | Fenêtre glissante, en secondes |
 
 ---
 
@@ -373,8 +383,13 @@ async def fetch_web_page_tool(
 
 ### Rate Limiting
 
-- **10 appels par minute** par utilisateur (`scope="user"`)
-- Implemente via le decorateur `@rate_limit` (Redis distribue)
+- Par compte (`scope="user"`), aux valeurs de `WEB_FETCH_RATE_LIMIT_CALLS` et `WEB_FETCH_RATE_LIMIT_WINDOW`
+  (voir « Variables d'environnement - Limiteur par compte »), lues à chaque appel
+- Implémenté par le décorateur `@rate_limit` (`domains/agents/utils/rate_limiting.py`) : fenêtre glissante tenue
+  EN MÉMOIRE, par processus ; chaque worker compte donc à part, ce qui reste juste pour un tour (il tourne dans un seul
+  worker)
+- Un refus est un échec `RATE_LIMIT_EXCEEDED` portant `retry_after_seconds` ; un 429 du SITE donne le même code
+  (`http_status_to_error_code`), seul l'événement `rate_limit_exceeded` du limiteur les départage
 
 ---
 

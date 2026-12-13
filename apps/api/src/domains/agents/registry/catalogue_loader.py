@@ -259,9 +259,9 @@ def initialize_catalogue(registry: AgentRegistry) -> None:
         browser_task_catalogue_manifest,
     )
 
-    # Only register the primary task tool for planner discovery.
-    # Individual tools (navigate, snapshot, click, fill, press_key) are used
-    # internally by the browser_task_tool ReAct loop — NOT by the planner.
+    # The task tool is the browser's one door. The page tools (browser_page_tools)
+    # are its loop's own: they need the session the task holds, so they have no
+    # catalogue entry and the planner never sees them (ADR-059).
     registry.register_tool_manifest(browser_task_catalogue_manifest)
 
     # Register agent manifests - Internal tools (No OAuth)
@@ -458,11 +458,13 @@ def initialize_catalogue(registry: AgentRegistry) -> None:
     # DevOps: Claude CLI remote server management (feature-flagged)
     if getattr(_get_settings(), "devops_enabled", False):
         from src.domains.agents.devops.catalogue_manifests import (
-            claude_server_task_catalogue_manifest,
+            claude_server_act_catalogue_manifest,
+            claude_server_inspect_catalogue_manifest,
         )
 
         registry.register_agent_manifest(DEVOPS_AGENT_MANIFEST)
-        registry.register_tool_manifest(claude_server_task_catalogue_manifest)
+        registry.register_tool_manifest(claude_server_inspect_catalogue_manifest)
+        registry.register_tool_manifest(claude_server_act_catalogue_manifest)
 
     # Self-diagnostics: platform telemetry read access (feature-flagged,
     # admin check at call time — devops pattern)

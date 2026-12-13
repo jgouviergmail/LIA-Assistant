@@ -27,6 +27,7 @@ from src.domains.agents.application.routine_update import (
     prepare_routine_update,
 )
 from src.domains.agents.application.routine_update_schemas import RoutineUpdateRequest
+from src.domains.agents.drafts.card_spec import Row
 from src.domains.agents.effects.runtime import ClaimTicket
 from src.domains.agents.services import draft_executor
 from src.domains.agents.tools.application_routine_tools import update_lia_routine_tool
@@ -189,7 +190,10 @@ async def test_native_update_requires_exact_hitl_and_rolls_back_a_late_withdrawa
             lines = render_application_preview(
                 content, DRAFT_PREVIEW_LABELS[language], lambda value: value or ""
             )
-            assert len(lines) == 4 and "configuration_digest" not in str(lines)
+            # The card names the routine by the name the person reads (ADR-410), in every language.
+            said = [line.value for line in lines if isinstance(line, Row)]
+            assert said and said[0].endswith(new_title)
+            assert "configuration_digest" not in str(lines)
         assert "configuration_digest" not in str(
             build_application_edit_prompt(content, "Rename it")
         )

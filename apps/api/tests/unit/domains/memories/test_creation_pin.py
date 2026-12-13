@@ -1,5 +1,14 @@
-"""Standing instructions are pinned before their creation is persisted."""
+"""A memory is pinned at creation unless its caller says otherwise, and maintenance
+never reverses a pin (ADR-405, ADR-415).
 
+The pin protects a memory from forgetting and from nothing else. The constructor pins
+what nobody judged; the extraction passes the pin its judgement read (ADR-415). A
+correction files a successor that keeps its predecessor's pin: a person who unpinned a
+fact to let it fade still has it unpinned after LIA corrects it, and a pinned fact
+stays pinned through every correction.
+"""
+
+from contextlib import AbstractContextManager
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -27,27 +36,45 @@ def service(monkeypatch: pytest.MonkeyPatch) -> tuple[MemoryService, AsyncMock]:
     return result, create
 
 
+def _no_embedding() -> AbstractContextManager[AsyncMock]:
+    return patch(
+        "src.domains.memories.service._generate_dual_embeddings",
+        new=AsyncMock(return_value=(None, None)),
+    )
+
+
 @pytest.mark.parametrize("category", list(MemoryCategory))
-async def test_creation_pins_only_standing_instructions(
+async def test_every_category_is_pinned_at_creation(
     service: tuple[MemoryService, AsyncMock], category: MemoryCategory
 ) -> None:
     memory_service, create = service
-    with patch(
-        "src.domains.memories.service._generate_dual_embeddings",
-        new=AsyncMock(return_value=(None, None)),
-    ):
+    with _no_embedding():
         memory = await memory_service.create_memory(
             user_id=uuid4(), content="A durable memory", category=category.value
         )
 
-    assert memory.pinned is (category is MemoryCategory.PROCEDURAL)
+    assert memory.pinned is True
     assert memory.category == category.value
     assert memory.char_count == len(memory.content)
     create.assert_awaited_once_with(memory)
 
 
-async def test_reclassification_creates_a_pinned_successor(
+async def test_a_creation_may_state_its_own_pin(
     service: tuple[MemoryService, AsyncMock],
+) -> None:
+    """The door a correction uses to carry its predecessor's pin."""
+    memory_service, _create = service
+    with _no_embedding():
+        memory = await memory_service.create_memory(
+            user_id=uuid4(), content="A fading fact", category="personal", pinned=False
+        )
+
+    assert memory.pinned is False
+
+
+@pytest.mark.parametrize("pinned", [True, False])
+async def test_a_correction_keeps_its_predecessors_pin(
+    service: tuple[MemoryService, AsyncMock], pinned: bool
 ) -> None:
     memory_service, _create = service
     old = Memory(
@@ -55,37 +82,31 @@ async def test_reclassification_creates_a_pinned_successor(
         user_id=uuid4(),
         content="Answer briefly",
         category=MemoryCategory.PREFERENCE.value,
-        pinned=False,
+        pinned=pinned,
         emotional_weight=0,
         trigger_topic="",
         usage_nuance="",
         importance=0.7,
     )
-    with patch(
-        "src.domains.memories.service._generate_dual_embeddings",
-        new=AsyncMock(return_value=(None, None)),
-    ):
+    # Between facts: a correction that makes a directive pins it (ADR-415), which
+    # test_directives_always_pinned.py holds.
+    with _no_embedding():
         successor = await memory_service.supersede_with_update(
-            old, category=MemoryCategory.PROCEDURAL.value
+            old, category=MemoryCategory.PATTERN.value
         )
 
-    assert successor.pinned is True
-    assert old.pinned is False
+    assert successor.pinned is pinned
+    assert successor.category == MemoryCategory.PATTERN.value
+    assert old.pinned is pinned
     assert old.superseded_by_id == successor.id
     assert old.invalidated_at is not None
 
-    with pytest.raises(ValueError, match="pinned"):
-        await memory_service.supersede_with_update(successor, content="Another instruction")
 
-
-async def test_manual_edit_keeps_a_created_rule_pinned(
+async def test_manual_edit_keeps_the_pin(
     service: tuple[MemoryService, AsyncMock],
 ) -> None:
     memory_service, _create = service
-    with patch(
-        "src.domains.memories.service._generate_dual_embeddings",
-        new=AsyncMock(return_value=(None, None)),
-    ):
+    with _no_embedding():
         rule = await memory_service.create_memory(
             user_id=uuid4(), content="Answer briefly", category=MemoryCategory.PROCEDURAL.value
         )

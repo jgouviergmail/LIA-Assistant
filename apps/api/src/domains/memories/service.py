@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domains.memories.models import Memory
 from src.domains.memories.prepared_embeddings import MemoryEmbedder
-from src.domains.memories.protection import initial_memory_pin, is_protected_from_deletion
+from src.domains.memories.protection import PINNED_AT_CREATION, pin_for
 from src.domains.memories.repository import MemoryRepository
 from src.domains.memories.schemas import MemoryCreate, MemoryStored, MemoryUpdate
 from src.infrastructure.observability.logging import get_logger
@@ -219,11 +219,14 @@ class MemoryService:
         context_biometric: dict[str, Any] | None = None,
         *,
         memory_id: UUID | None = None,
+        pinned: bool = PINNED_AT_CREATION,
     ) -> Memory:
         """Create a new memory with auto-generated embedding.
 
-        Standing instructions are pinned at creation, including successors
-        reclassified as procedural. Other categories start unpinned.
+        The only constructor of a memory row: every creation is pinned unless its
+        caller carries a pin of its own (a correction keeps its predecessor's, the
+        extraction passes what its judgement read), and a directive is pinned whatever
+        the caller carries (ADR-415).
 
         Args:
             user_id: Owner user UUID.
@@ -237,6 +240,8 @@ class MemoryService:
                 Only supplied by the memory extractor when the user has
                 opted into Health Metrics assistant integrations AND the
                 memory carries a significant emotional weight.
+            memory_id: The identity the caller decided, or None for a new one.
+            pinned: The creation pin (ADR-405); a correction passes its predecessor's.
 
         Returns:
             Created Memory with embedding.
@@ -253,7 +258,7 @@ class MemoryService:
             user_id=user_id,
             content=content,
             category=category,
-            pinned=initial_memory_pin(category),
+            pinned=pin_for(category, pinned),
             emotional_weight=emotional_weight,
             trigger_topic=trigger_topic,
             usage_nuance=usage_nuance,
@@ -287,28 +292,16 @@ class MemoryService:
 
         The row leaves the active set (``invalidated_at``) but keeps
         existing — automated corrections never destroy history. Manual
-        API deletion keeps its hard-delete semantics elsewhere.
+        API deletion keeps its hard-delete semantics elsewhere. A pinned
+        memory or a directive is retired like any other: the pin protects
+        from forgetting only (ADR-405).
 
         Args:
             memory: The fact to invalidate.
 
         Returns:
             The invalidated memory.
-
-        Raises:
-            ValueError: On a pinned (user-locked) memory, or on a dictated
-                directive (``protection.PROTECTED_CATEGORIES``) — callers must
-                skip them; reaching here is a contract breach. A directive
-                leaves the active set only WITH a successor, which is
-                :meth:`supersede_with_update`, never this.
         """
-        if memory.pinned:
-            raise ValueError(f"memory {memory.id} is pinned (user-locked)")
-        if is_protected_from_deletion(memory.category):
-            raise ValueError(
-                f"memory {memory.id} is a dictated directive "
-                f"({memory.category}) — correct it, never retire it alone"
-            )
         memory.invalidated_at = datetime.now(UTC)
         updated = await self.repo.update(memory)
         logger.info(
@@ -347,14 +340,12 @@ class MemoryService:
             importance: New importance (None inherits).
 
         Returns:
-            The successor memory.
+            The successor memory, carrying the superseded row's pin (ADR-405).
 
         Raises:
-            ValueError: On a pinned memory (user-locked) or an already
-                invalidated one (stale write) — both are contract breaches.
+            ValueError: On an already invalidated memory (stale write) — a
+                contract breach.
         """
-        if memory.pinned:
-            raise ValueError(f"memory {memory.id} is pinned (user-locked)")
         if memory.invalidated_at is not None:
             raise ValueError(f"memory {memory.id} is already invalidated (stale write)")
         successor = await self.create_memory(
@@ -367,6 +358,7 @@ class MemoryService:
             trigger_topic=(trigger_topic if trigger_topic is not None else memory.trigger_topic),
             usage_nuance=usage_nuance if usage_nuance is not None else memory.usage_nuance,
             importance=importance if importance is not None else memory.importance,
+            pinned=memory.pinned,
         )
         memory.invalidated_at = datetime.now(UTC)
         memory.superseded_by_id = successor.id
@@ -420,6 +412,8 @@ class MemoryService:
             Updated Memory.
         """
         texts = embedding_texts(memory, content, trigger_topic)
+        # What the consolidation compares: an edit of it is another candidate (ADR-405).
+        compared = (memory.content, memory.category, memory.emotional_weight)
 
         if content is not None and content != memory.content:
             memory.content = content
@@ -427,6 +421,8 @@ class MemoryService:
 
         if category is not None:
             memory.category = category
+            # A fact edited into a directive takes the pin every directive holds.
+            memory.pinned = pin_for(category, memory.pinned)
 
         if emotional_weight is not None:
             memory.emotional_weight = emotional_weight
@@ -444,6 +440,9 @@ class MemoryService:
             memory.embedding, memory.keyword_embedding = await (
                 self._embedder or _generate_dual_embeddings
             )(*texts)
+
+        if (memory.content, memory.category, memory.emotional_weight) != compared:
+            memory.consolidation_checked_at = None
 
         updated = await self.repo.update(memory)
 

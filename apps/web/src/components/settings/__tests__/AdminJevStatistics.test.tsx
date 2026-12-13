@@ -81,6 +81,29 @@ function observerStatus(): JevUsageStatus {
   };
 }
 
+function pinStatus(): JevUsageStatus {
+  return {
+    usage: 'memory_pin',
+    label_key: 'settings.admin.jev.usages.memory_pin',
+    llm_type: 'jev_memory_pin',
+    enabled: true,
+    effective: true,
+    readiness: 'ready',
+    qualified: true,
+    gates: [
+      {
+        key: 'lasting',
+        kind: 'probability',
+        scope: 'each',
+        default: 0.35,
+        minimum: 0,
+        maximum: 1,
+        value: 0.35,
+      },
+    ],
+  };
+}
+
 function buckets(entries: Record<number, number>): number[] {
   const list = new Array<number>(101).fill(0);
   for (const [bucket, count] of Object.entries(entries)) list[Number(bucket)] = count;
@@ -162,6 +185,26 @@ describe('JEV statistics', () => {
     await user.click(await screen.findByText(/settings\.admin\.jev\.thresholds\.toggle/));
     await user.click(await screen.findByText(`${PREFIX}.distribution`));
     expect(screen.getByRole('figure', { name: `${PREFIX}.chartConfidence` })).toBeInTheDocument();
+  });
+
+  it('reads a probability gate in its own words: both sides decide, nothing hands back', async () => {
+    const lasting: JevGateStatistics = {
+      key: 'lasting',
+      kind: 'probability',
+      threshold: 0.35,
+      buckets: buckets({ 6: 1, 34: 1, 35: 1, 95: 1 }),
+    };
+    serve([pinStatus()], [usageStatistics({ usage: 'memory_pin', gates: [lasting] })]);
+    const { user } = renderWithProviders(<AdminJevSection lng="en" />);
+    await user.click(await screen.findByText(/settings\.admin\.jev\.thresholds\.toggle/));
+    // Buckets 35 and 95 reach the 0.35 threshold: the condition holds for two of four.
+    expect(
+      await screen.findByText(/statistics\.shareProbability \{.*"share":"50%"/)
+    ).toBeInTheDocument();
+    expect(screen.getByText('settings.admin.jev.thresholds.probabilityHelp')).toBeInTheDocument();
+    expect(screen.queryByText('settings.admin.jev.thresholds.marginHelp')).not.toBeInTheDocument();
+    await user.click(await screen.findByText(`${PREFIX}.distribution`));
+    expect(screen.getByRole('figure', { name: `${PREFIX}.chartProbability` })).toBeInTheDocument();
   });
 
   it('says a window without decision has none, and names the outcome figure when it has', async () => {

@@ -18,6 +18,7 @@ ROOT = repo_root_or_skip()
 VERSIONS = ROOT / "apps/api/alembic/versions"
 REPAIR = VERSIONS / "2026_10_16_0900-b62a8d193f04_repair_personality_traits_seed.py"
 ORIGINAL = VERSIONS / "2026_04_01_0003-assign_big_five_traits_to_personalities.py"
+REBEL = VERSIONS / "2026_12_12_0500-4d4dc839e9a2_rebel_personality.py"
 SEED = ROOT / "infrastructure/database/seeds/personalities_seed.sql"
 VERIFY = ROOT / "infrastructure/database/seeds/verify_reference_seeds.sql"
 TRAITS = (
@@ -57,6 +58,14 @@ def _load(path: Path) -> ModuleType:
 CANONICAL = {
     code: (UUID(row[0]), tuple(row[1:]))
     for code, row in zip(CODES, _load(ORIGINAL).PERSONALITY_TRAITS, strict=True)
+}
+# Every profile as the migration that published it: the first fourteen, then the « Rebel ».
+PUBLISHED = {
+    **CANONICAL,
+    "rebel": (
+        UUID(_load(REBEL).PERSONALITY_TRAITS[0][0]),
+        tuple(_load(REBEL).PERSONALITY_TRAITS[0][1:]),
+    ),
 }
 CURRENT_ANTAGONIST_ID = UUID("61178ee5-76e1-4984-a983-0f451dc74305")
 
@@ -162,10 +171,10 @@ def _seed_rows():
         engine.dispose()
 
 
-@pytest.mark.parametrize("code", CODES)
+@pytest.mark.parametrize("code", (*CODES, "rebel"))
 def test_fresh_seed_retains_last_published_traits_and_pad_values(code):
     row = _seed_rows()[code]
-    identifier, expected = CANONICAL[code]
+    identifier, expected = PUBLISHED[code]
     assert UUID(row["id"]) == (CURRENT_ANTAGONIST_ID if code == "antagonist" else identifier)
     assert tuple(row[name] for name in (*TRAITS, *PADS)) == expected
 
@@ -279,7 +288,7 @@ def test_upgrade_handles_both_published_antagonist_stock_identities(
 )
 def test_seed_verifier_rejects_missing_invalid_or_unnamed_profiles(column, value):
     body = VERIFY.read_text(encoding="utf-8")
-    match = re.search(r"-- OCEAN/PAD profiles(?P<query>.*?)IF c <> 14 THEN", body, re.S)
+    match = re.search(r"-- OCEAN/PAD profiles(?P<query>.*?)IF c <> 15 THEN", body, re.S)
     assert match is not None, "seed verification must validate the named OCEAN profiles"
     query = match.group("query").strip().replace(" INTO c", "").rstrip(";")
     engine = sa.create_engine("sqlite://")
@@ -287,7 +296,7 @@ def test_seed_verifier_rejects_missing_invalid_or_unnamed_profiles(column, value
         with engine.begin() as connection:
             columns = "code TEXT," + ",".join(f"{name} FLOAT" for name in (*TRAITS, *PADS))
             connection.exec_driver_sql(f"CREATE TABLE personalities ({columns})")
-            for code, (_, values) in CANONICAL.items():
+            for code, (_, values) in PUBLISHED.items():
                 record = dict(zip(("code", *TRAITS, *PADS), (code, *values), strict=True))
                 connection.execute(
                     sa.text(
@@ -299,12 +308,12 @@ def test_seed_verifier_rejects_missing_invalid_or_unnamed_profiles(column, value
                     ),
                     record,
                 )
-            assert connection.exec_driver_sql(query).scalar_one() == 14
+            assert connection.exec_driver_sql(query).scalar_one() == 15
             connection.execute(
                 sa.text(f"UPDATE personalities SET {column}=:value WHERE code='cynic'"),
                 {"value": value},
             )
-            assert connection.exec_driver_sql(query).scalar_one() == 13
+            assert connection.exec_driver_sql(query).scalar_one() == 14
     finally:
         engine.dispose()
 

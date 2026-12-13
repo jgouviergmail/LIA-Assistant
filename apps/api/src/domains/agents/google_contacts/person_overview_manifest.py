@@ -98,10 +98,22 @@ get_person_overview_catalogue_manifest = ToolManifest(
             semantic_type="email_address",
         ),
         OutputFieldSchema(
+            path="contact.emails[]",
+            type="string",
+            description="One bare email address of the contact",
+            semantic_type="email_address",
+        ),
+        OutputFieldSchema(
             path="contact.addresses",
             type="array",
             nullable=True,
             description="Bare postal addresses",
+            semantic_type="physical_address",
+        ),
+        OutputFieldSchema(
+            path="contact.addresses[]",
+            type="string",
+            description="One bare postal address",
             semantic_type="physical_address",
         ),
         OutputFieldSchema(
@@ -214,7 +226,7 @@ get_person_overview_catalogue_manifest = ToolManifest(
                 "dates, messaging handles. A block the address book does not "
                 "hold is ABSENT from the object — never report it as empty."
             ),
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="Contact",
         ),
         OutputFieldSchema(
             path="open_commitments",

@@ -2,8 +2,9 @@
 
 /**
  * The home page's comparison, staged as an arena: LIA faces ONE challenger at
- * a time (OpenClaw, Hermes Agent or Meta Muse; a four-way table was
- * unreadable, owner 2026-11-15). Three challenger tiles pick the duel, the
+ * a time (OpenClaw, Hermes Agent, Meta Muse, OpenAI dots or Claude Duet; a
+ * four-way table was unreadable, owner 2026-11-15, and the two newcomers joined
+ * on 2026-12-13). Five challenger tiles pick the duel, the
  * stage sets the two side by side around a « VS », and the six criteria say
  * everything at once — each contender's status in words, its head line, its
  * punchline and its facts. No reading filter and no fold (owner, 2026-11-15:
@@ -66,6 +67,8 @@ const METERS: Readonly<Record<ContenderId, { icon: LucideIcon; tone: string }>> 
   openclaw: { icon: Flame, tone: 'border-warning/40 bg-warning/10 text-warning' },
   hermes: { icon: Flame, tone: 'border-warning/40 bg-warning/10 text-warning' },
   muse: { icon: Gift, tone: 'border-destructive/40 bg-destructive/10 text-destructive' },
+  dots: { icon: Flame, tone: 'border-warning/40 bg-warning/10 text-warning' },
+  duet: { icon: Flame, tone: 'border-warning/40 bg-warning/10 text-warning' },
 };
 
 const CRITERION_ICONS: Readonly<Record<CriterionId, LucideIcon>> = {
@@ -115,11 +118,18 @@ export function ComparisonExplorer({ readOn }: { readOn: string }) {
         >
           {t(`${COMPARISON}.view_label`)}
         </p>
-        {/* One line at every width: three equal tiles on a phone (at 320 px the pills ask 360 px
-            of a 288-px row), the pills from `sm`. */}
-        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:justify-center">
-          {COMPETITOR_IDS.map(id => (
-            <ChallengerTile key={id} id={id} active={rival === id} onSelect={() => setRival(id)} />
+        {/* Five tiles: on a phone three then two, each a third of the row, the last two centred
+            under the first three (at 320 px five pills ask more than a 288-px row); the pills
+            from `sm`, wrapping where the row is too narrow. */}
+        <div className="grid grid-cols-6 gap-2 sm:flex sm:flex-wrap sm:justify-center">
+          {COMPETITOR_IDS.map((id, index) => (
+            <ChallengerTile
+              key={id}
+              id={id}
+              active={rival === id}
+              onSelect={() => setRival(id)}
+              className={cn('col-span-2', index === 3 && 'col-start-2')}
+            />
           ))}
         </div>
       </div>
@@ -236,10 +246,12 @@ function ChallengerTile({
   id,
   active,
   onSelect,
+  className,
 }: {
   id: CompetitorId;
   active: boolean;
   onSelect: () => void;
+  className?: string;
 }) {
   return (
     <button
@@ -248,6 +260,7 @@ function ChallengerTile({
       onClick={onSelect}
       className={cn(
         'flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:py-0 sm:text-sm',
+        className,
         active
           ? 'border-primary/50 bg-primary/10 text-primary'
           : 'border-border/70 bg-background/80 text-foreground hover:border-primary/40 hover:bg-primary/5'

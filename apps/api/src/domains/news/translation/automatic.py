@@ -49,6 +49,7 @@ from src.domains.news.models import (
 )
 from src.domains.news.retention import live_article_for
 from src.domains.news.translation.models import NewsTranslation
+from src.domains.news.translation.retry_policy import offered_again
 from src.domains.news.translation.schemas import NewsContentRef, NewsReadContext, TranslationPart
 from src.domains.news.translation.service import ensure_original, ensure_translation
 from src.domains.users.models import User
@@ -94,12 +95,19 @@ def _unprepared[Row: tuple[object, ...]](
     Returns:
         The statement joined to the readers' subscriptions and bounded to what is unprepared.
     """
+    # A projection holds its article unless it is a refusal offered again (`retry_policy`).
     translated = exists().where(
         NewsTranslation.user_id == User.id,
         NewsTranslation.revision_id == NewsArticle.current_revision_id,
         NewsTranslation.language == language,
         NewsTranslation.part == TranslationPart.METADATA,
         NewsTranslation.policy == NEWS_TRANSLATION_POLICY,
+        ~offered_again(
+            NewsTranslation.state,
+            NewsTranslation.retry_at,
+            NewsTranslation.rules_version,
+            now=now,
+        ),
     )
     hidden = exists().where(
         NewsArticleState.user_id == User.id,

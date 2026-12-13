@@ -118,7 +118,7 @@ class TestParityWithThePipeline:
     """The per-family timeout policy must have TWO callers, not two copies."""
 
     def test_react_bounds_tool_execution_with_the_shared_policy(self) -> None:
-        source = inspect.getsource(react_nodes._execute_react_calls)
+        source = inspect.getsource(react_nodes._call_ports)
 
         assert "compute_step_timeout" in source, (
             "the pipeline bounds every tool family and ReAct bounded none; "

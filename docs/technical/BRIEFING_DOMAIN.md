@@ -23,7 +23,7 @@ apps/api/src/domains/briefing/
 ├── constants.py         TTLs, internal limits, error codes, prompt names
 ├── exceptions.py        ConnectorNotConfiguredError, ConnectorAccessError
 ├── schemas.py           Pydantic v2 models (CardStatus, *Data, BriefingResponse)
-├── companion.py         Minimal, fresh weather projection for the expressive avatar
+├── companion.py         Minimal, fresh weather projection and kept sun for the expressive avatar
 ├── formatters.py        Pure functions: raw API/DB → UI strings
 ├── fetchers.py          One async fetcher per source (testable in isolation)
 ├── workboard_card.py    The Workboard card's fetcher (ADR-276), a local read
@@ -61,6 +61,20 @@ location/description/forecast fields. Cache absence or Redis failure returns
 `weather: null`; visiting the chat cannot incur a weather-provider request. The avatar's
 ephemeral frontend lifecycle and animation priorities are documented in
 [ADR-294](../architecture/ADR-294-A-Face-That-Never-Plays-The-Same-Twice.md).
+
+The answer also carries `sun`: the days of sunrise and sunset at the person's place the
+face's night follows (ADR-294, follow-up of 2026-12-11) — the day that set within the last
+day, the one whose light is under way or next, and the next, at most
+`COMPANION_SUN_SHOWN_DAYS`. Never a fetch either: every read of the provider's days at the
+person's own place (the card, the weather page, the agenda's days, the chat's own-place
+weather and forecast) offers them through ONE door,
+[`connectors/companion_sun`](../../apps/api/src/domains/connectors/companion_sun.py)
+(`publish_companion_sun`, held by the same guard), the sun BEFORE the weather so the
+weather's signal brings an open page both. They are kept, newer read first, until a day has
+passed since the last kept sunset (one read of ten days covers ten nights). A hidden weather
+card hides the weather, never the sun: the face's night is no condition it plays. No kept
+sun returns `sun: []`, and the face keeps the account clock's civil bands. The world's
+`GET /api/v1/world/environment` carries the same sun.
 
 | Env var | Default | Bounds | Effect |
 |---------|---------|--------|--------|

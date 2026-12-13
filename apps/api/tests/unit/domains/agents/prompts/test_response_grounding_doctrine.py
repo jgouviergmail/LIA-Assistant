@@ -65,6 +65,37 @@ def test_missing_tool_data_must_be_admitted_not_filled_in() -> None:
     assert "temperatures" in authority
 
 
+def _authority() -> str:
+    prompt = load_prompt("response_system_prompt_base")
+    return prompt.split("<DataAuthority>", 1)[1].split("</DataAuthority>", 1)[0]
+
+
+def test_the_persons_memories_and_documents_are_citable_sources() -> None:
+    """Prod 2026-12-07: a date read in a memory and a document was disowned.
+
+    The enumeration of where a value may come from named neither the person's
+    memories nor their documents, the two blocks that carried it.
+    """
+    authority = _authority()
+    assert "<PsychologicalProfile>" in authority
+    assert "<UserDocuments>" in authority
+
+
+def test_an_earlier_answer_is_not_disowned_for_want_of_a_visible_source() -> None:
+    """Prod 2026-12-07: a question was answered with a date and its source; one turn
+    later, the source no longer retrieved, the model declared that date invented,
+    and every following turn built on the retraction.
+
+    The sentence demanding a TOOL RESULT for every claim contradicted the one
+    admitting an earlier message as a source; the earlier value now stands until
+    current data contradicts it.
+    """
+    authority = _authority()
+    assert "if no tool result covers it" not in authority
+    assert "Correct it ONLY when current data contradicts it" in authority
+    assert "never declare the value invented or unfounded" in authority
+
+
 def test_recent_entities_section_absent_when_nothing_to_ground() -> None:
     """No content -> no emitted <RecentEntities> section (wasted tokens, confusing).
 

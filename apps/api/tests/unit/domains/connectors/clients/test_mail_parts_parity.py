@@ -32,6 +32,19 @@ from tests.unit.domains.connectors.clients.imap_fakes import FakeImap
 
 pytestmark = pytest.mark.unit
 
+
+@pytest.fixture(autouse=True)
+def _outlook_without_a_mail_cache() -> Iterator[None]:
+    """These tests read the requests Outlook sends with no cache to share them through: pinned,
+    since a loopback Redis is reachable on a workstation and not in CI. The shared reads have
+    their own tests (``test_outlook_message_reads.py``, ADR-414)."""
+    with patch(
+        "src.domains.connectors.clients.microsoft_outlook_client.get_redis_cache",
+        AsyncMock(side_effect=ConnectionError("no mail cache in these tests")),
+    ):
+        yield
+
+
 APPLE = "src.domains.connectors.clients.apple_email_client"
 APPLE_HTML = "src.domains.connectors.clients.apple_mail_html"
 PNG = b"\x89PNG\r\n\x1a\n"

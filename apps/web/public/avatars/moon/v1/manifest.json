@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "total_bytes": 18862,
+  "source": "The context pack's night crescent (avatars/context/v1/night.webp) enlarged by scripts/assets/moon_backdrop_art.py, its outline redrawn crisp; it stands behind the companion",
+  "artwork": {
+    "moon": {
+      "file": "moon.png",
+      "sha256": "f58ced429b498d766b00c9100165aba334c9242ed42ff4a47cd5e96146d15a9d",
+      "prompt_sha256": "4fd4bc02ed4bfc991a2c88767832e045cd6ebe9608e2f403d9934b00d04aed79"
+    }
+  },
+  "assets": {
+    "moon": {
+      "width": 512,
+      "height": 512,
+      "bytes": 18862,
+      "sha256": "6a530a446f8d590c2036ac9a9952a059671c194bdc050783b508be0a02755f99",
+      "alpha": true
+    }
+  },
+  "delivery": {
+    "codec": "WebP",
+    "quality": 94,
+    "animation": false
+  }
+}

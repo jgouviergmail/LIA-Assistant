@@ -6,7 +6,7 @@ JOURNAL_SETTINGS_COPY: dict[Language, tuple[str, str, str, str, str, str, str, s
     "fr": (
         "Activer les journaux",
         "Consolidation en arrière-plan",
-        "Utiliser l’historique des conversations",
+        "Lire l’historique des échanges",
         "Budget total (caractères)",
         "Budget du contexte (caractères)",
         "Taille maximale d’une entrée",
@@ -16,7 +16,7 @@ JOURNAL_SETTINGS_COPY: dict[Language, tuple[str, str, str, str, str, str, str, s
     "en": (
         "Enable journals",
         "Background consolidation",
-        "Use conversation history",
+        "Read the exchange history",
         "Total budget (characters)",
         "Context budget (characters)",
         "Maximum entry size",
@@ -26,7 +26,7 @@ JOURNAL_SETTINGS_COPY: dict[Language, tuple[str, str, str, str, str, str, str, s
     "de": (
         "Journale aktivieren",
         "Konsolidierung im Hintergrund",
-        "Gesprächsverlauf verwenden",
+        "Gesprächsarchiv lesen",
         "Gesamtbudget (Zeichen)",
         "Kontextbudget (Zeichen)",
         "Maximale Eintragsgröße",
@@ -36,7 +36,7 @@ JOURNAL_SETTINGS_COPY: dict[Language, tuple[str, str, str, str, str, str, str, s
     "es": (
         "Activar diarios",
         "Consolidación en segundo plano",
-        "Usar el historial de conversaciones",
+        "Leer el historial de intercambios",
         "Presupuesto total (caracteres)",
         "Presupuesto del contexto (caracteres)",
         "Tamaño máximo de entrada",
@@ -46,7 +46,7 @@ JOURNAL_SETTINGS_COPY: dict[Language, tuple[str, str, str, str, str, str, str, s
     "it": (
         "Attivare i diari",
         "Consolidamento in background",
-        "Usare la cronologia delle conversazioni",
+        "Leggere la cronologia degli scambi",
         "Budget totale (caratteri)",
         "Budget del contesto (caratteri)",
         "Dimensione massima della voce",
@@ -56,7 +56,7 @@ JOURNAL_SETTINGS_COPY: dict[Language, tuple[str, str, str, str, str, str, str, s
     "zh-CN": (
         "启用日志",
         "后台整合",
-        "使用对话历史",
+        "读取交流记录",
         "总预算（字符）",
         "上下文预算（字符）",
         "单条日志最大长度",

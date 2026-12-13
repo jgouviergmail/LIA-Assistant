@@ -31,7 +31,6 @@ from pydantic import ConfigDict, Field
 from src.core.constants import (
     SHEETS_READ_DEFAULT_MAX_ROWS,
     SHEETS_READ_MAX_ROWS,
-    SHEETS_WRITE_MAX_ROWS,
     WORKSPACE_DOC_APPEND_MAX_CHARS,
 )
 from src.core.i18n import resolve_language
@@ -40,6 +39,7 @@ from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.draft_source import SOURCE_TARGET_FIELD, SourceTarget, SourceTargetFields
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.service import DraftService
+from src.domains.agents.drive.write_checks import checked_write
 from src.domains.agents.registry.read_offset import READ_OFFSET_DESCRIPTION
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.decorators import connector_tool
@@ -411,29 +411,6 @@ class WriteSpreadsheetTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
         """Initialize write spreadsheet tool."""
         super().__init__(tool_name="write_spreadsheet_tool", operation="write")
 
-    @staticmethod
-    def _validate_write_request(
-        mode: str, a1_range: str, raw_values: Any
-    ) -> tuple[list[list[str]] | None, str | None]:
-        """(normalized values, None) or (None, error code).
-
-        Unrepairable inputs stay real errors the LLM must resolve; the row
-        cap is a bound the manifest publishes, so exceeding it is a claim
-        mismatch, not something to silently truncate (data would be lost).
-        """
-        if mode not in ("append", "update"):
-            return None, "invalid_mode"
-        if mode == "update" and not a1_range:
-            return None, "range_required_for_update"
-        values = [
-            [str(cell) for cell in row] for row in (raw_values or []) if isinstance(row, list)
-        ]
-        if not values:
-            return None, "values_required"
-        if len(values) > SHEETS_WRITE_MAX_ROWS:
-            return None, "too_many_rows"
-        return values, None
-
     async def execute_api_call(
         self,
         client: GoogleDriveClient | MicrosoftOneDriveClient,
@@ -446,7 +423,8 @@ class WriteSpreadsheetTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
         mode: str = str(kwargs.get("mode") or "append").strip().lower()
         a1_range: str = str(kwargs.get("a1_range") or "").strip()
 
-        values, error = self._validate_write_request(mode, a1_range, kwargs.get("values"))
+        # Refused before any read: a card never shows a write its tool cannot run.
+        values, error = checked_write(mode, a1_range, kwargs.get("values"))
         if error is not None or values is None:
             return {"success": False, "error": error}
 

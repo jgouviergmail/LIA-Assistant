@@ -26,6 +26,7 @@ from src.core.i18n import resolve_language
 from src.core.i18n_api_messages import APIMessages
 from src.core.i18n_hitl import HitlMessages
 from src.core.i18n_types import Language
+from src.core.tool_outcome import step_words
 from src.domains.agents.constants import AgentResultStatus
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.profiling import profile_performance
@@ -337,13 +338,14 @@ def _step_messages(item: dict[str, Any]) -> list[str]:
                 expertise=str(item.get("expertise") or "expert"),
             )
         ]
-    # UnifiedToolOutput.action_success stores the confirmation under "result";
-    # a FOR_EACH aggregation stores one per iteration.
-    result_msg = item.get("result")
-    if isinstance(result_msg, str):
-        return [result_msg]
-    if isinstance(result_msg, list):
-        return [msg for msg in result_msg if isinstance(msg, str)]
+    # A step's words: under "result" for a tool without a result of its own (an
+    # action's confirmation), beside its own result for one that publishes it
+    # (ADR-074 amendment 2026-12-12); a FOR_EACH aggregation keeps one per iteration.
+    words = step_words(item)
+    if isinstance(words, str):
+        return [words]
+    if isinstance(words, list):
+        return [msg for msg in words if isinstance(msg, str)]
     return []
 
 

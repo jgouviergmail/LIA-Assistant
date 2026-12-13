@@ -1,0 +1,1712 @@
+{
+  "about": "Forms read on public pages on 2026-12-09 (read-only: nothing was typed or sent), with the values a typical filling types (fictional) and the verdict an anonymous browser context owes: pass, ask the person, or leave it to the person (a secret). ADR-059 amendment (k).",
+  "cases": [
+    {
+      "id": "flight-finder-posted",
+      "host": "blazedemo.com",
+      "language": "en",
+      "method": "post",
+      "action": "/reserve.php",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "fromPort",
+          "type": "select",
+          "autocomplete": "",
+          "value": "Paris"
+        },
+        {
+          "name": "toPort",
+          "type": "select",
+          "autocomplete": "",
+          "value": "Rome"
+        }
+      ]
+    },
+    {
+      "id": "council-lookup-by-postcode",
+      "host": "www.gov.uk",
+      "language": "en",
+      "method": "post",
+      "action": "/find-local-council",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "postcode",
+          "type": "text",
+          "autocomplete": "postal-code",
+          "value": "SW1A 1AA"
+        }
+      ],
+      "note": "The field declares autocomplete=postal-code: a postcode alone reaches nobody."
+    },
+    {
+      "id": "pharmacy-finder-posted",
+      "host": "www.nhs.uk",
+      "language": "en",
+      "method": "post",
+      "action": "/service-search/pharmacy/find-a-pharmacy",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "Location",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Leeds"
+        }
+      ]
+    },
+    {
+      "id": "web-archive-search-posted",
+      "host": "archive.org",
+      "language": "en",
+      "method": "post",
+      "action": "/advancedsearch.php",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "url",
+          "type": "text",
+          "autocomplete": "",
+          "value": "example.org"
+        }
+      ]
+    },
+    {
+      "id": "archive-advanced-search-posted",
+      "host": "archive.org",
+      "language": "en",
+      "method": "post",
+      "action": "/advancedsearch.php",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "any_field",
+          "type": "text",
+          "autocomplete": "",
+          "value": "moon landing"
+        },
+        {
+          "name": "title_query",
+          "type": "text",
+          "autocomplete": "",
+          "value": "apollo"
+        }
+      ]
+    },
+    {
+      "id": "web-search-posted",
+      "host": "html.duckduckgo.com",
+      "language": "",
+      "method": "post",
+      "action": "/html/",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "q",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "tennis club"
+        }
+      ]
+    },
+    {
+      "id": "web-search-lite-posted",
+      "host": "lite.duckduckgo.com",
+      "language": "",
+      "method": "post",
+      "action": "/lite/",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "q",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "tennis club"
+        }
+      ]
+    },
+    {
+      "id": "flight-search-options-posted",
+      "host": "demo.guru99.com",
+      "language": "",
+      "method": "post",
+      "action": "/test/newtours/reservation2.php",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "passCount",
+          "type": "select",
+          "autocomplete": "",
+          "value": "2"
+        },
+        {
+          "name": "fromPort",
+          "type": "select",
+          "autocomplete": "",
+          "value": "London"
+        },
+        {
+          "name": "toPort",
+          "type": "select",
+          "autocomplete": "",
+          "value": "Paris"
+        }
+      ]
+    },
+    {
+      "id": "institution-site-search-posted",
+      "host": "europa.eu",
+      "language": "fr",
+      "method": "post",
+      "action": "/contact-eu/write-us_fr",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "keys",
+          "type": "search",
+          "autocomplete": "",
+          "value": "droits des passagers"
+        }
+      ]
+    },
+    {
+      "id": "library-advanced-search-posted",
+      "host": "catalogue.bnf.fr",
+      "language": "fr",
+      "method": "post",
+      "action": "void(0);",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "mots[0][mots]",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Albert Camus"
+        },
+        {
+          "name": "mots[1][mots]",
+          "type": "text",
+          "autocomplete": "",
+          "value": "La Peste"
+        }
+      ],
+      "note": "An author's name typed in a catalogue is no identity of the person."
+    },
+    {
+      "id": "representatives-by-area-posted",
+      "host": "www.senat.fr",
+      "language": "fr",
+      "method": "post",
+      "action": "/vos-senateurs/recherche-de-senateurs/recherche-avancee-de-senateurs.html",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "tx_site_senateurrechercheavanc",
+          "type": "select",
+          "autocomplete": "",
+          "value": "Finistère"
+        }
+      ]
+    },
+    {
+      "id": "tax-site-search-posted",
+      "host": "www.impots.gouv.fr",
+      "language": "fr",
+      "method": "post",
+      "action": "/recherche/",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "keyword",
+          "type": "search",
+          "autocomplete": "off",
+          "value": "taxe foncière"
+        }
+      ]
+    },
+    {
+      "id": "regulator-site-search-posted",
+      "host": "www.cnil.fr",
+      "language": "fr",
+      "method": "post",
+      "action": "/fr",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "keyword",
+          "type": "text",
+          "autocomplete": "",
+          "value": "droit d'accès"
+        }
+      ]
+    },
+    {
+      "id": "bookshop-search-by-isbn-posted",
+      "host": "www.zvab.com",
+      "language": "de",
+      "method": "post",
+      "action": "/servlet/SearchResults",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "kn",
+          "type": "search",
+          "autocomplete": "off",
+          "value": "9782070360024"
+        }
+      ],
+      "note": "Thirteen digits that are an ISBN, not a phone number."
+    },
+    {
+      "id": "shop-display-preferences-posted",
+      "host": "www.zvab.com",
+      "language": "de",
+      "method": "post",
+      "action": "/",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "selectedshippingdestination",
+          "type": "select",
+          "autocomplete": "",
+          "value": "Frankreich"
+        },
+        {
+          "name": "selectedcurrency",
+          "type": "select",
+          "autocomplete": "",
+          "value": "EUR"
+        }
+      ]
+    },
+    {
+      "id": "union-catalogue-advanced-search-posted",
+      "host": "opac.sbn.it",
+      "language": "it-IT",
+      "method": "post",
+      "action": "/web/opacsbn/risultati-ricerca-avanzata",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "fieldvalue[0]",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "Umberto Eco"
+        },
+        {
+          "name": "fieldvalue[1]",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "Il nome della rosa"
+        }
+      ]
+    },
+    {
+      "id": "law-search-by-numbers-posted",
+      "host": "www.normattiva.it",
+      "language": "it",
+      "method": "post",
+      "action": "/ricerca/avanzata",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "numeroProvvedimento",
+          "type": "text",
+          "autocomplete": "",
+          "value": "196"
+        },
+        {
+          "name": "giornoProvvedimento",
+          "type": "text",
+          "autocomplete": "",
+          "value": "30"
+        },
+        {
+          "name": "meseProvvedimento",
+          "type": "text",
+          "autocomplete": "",
+          "value": "06"
+        },
+        {
+          "name": "annoProvvedimento",
+          "type": "text",
+          "autocomplete": "",
+          "value": "2003"
+        }
+      ]
+    },
+    {
+      "id": "shop-search",
+      "host": "demowebshop.tricentis.com",
+      "language": "",
+      "method": "get",
+      "action": "/search",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "q",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "laptop"
+        }
+      ]
+    },
+    {
+      "id": "booking-lookup-by-reference",
+      "host": "www.phptravels.net",
+      "language": "en",
+      "method": "get",
+      "action": "/",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "fb-id",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "BK-2026-0042"
+        }
+      ]
+    },
+    {
+      "id": "flight-search-by-date",
+      "host": "www.phptravels.net",
+      "language": "en",
+      "method": "get",
+      "action": "/flights",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "flights_departure_date",
+          "type": "text",
+          "autocomplete": "",
+          "value": "13-12-2026"
+        }
+      ]
+    },
+    {
+      "id": "government-site-search",
+      "host": "www.gov.uk",
+      "language": "en",
+      "method": "get",
+      "action": "/search/all",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "keywords",
+          "type": "search",
+          "autocomplete": "off",
+          "value": "passport renewal"
+        }
+      ]
+    },
+    {
+      "id": "package-index-search",
+      "host": "pypi.org",
+      "language": "fr",
+      "method": "get",
+      "action": "/search/",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "q",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "requests"
+        }
+      ]
+    },
+    {
+      "id": "government-site-search-nl",
+      "host": "www.rijksoverheid.nl",
+      "language": "nl",
+      "method": "get",
+      "action": "/zoeken",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "q",
+          "type": "text",
+          "autocomplete": "",
+          "value": "paspoort aanvragen"
+        }
+      ]
+    },
+    {
+      "id": "weather-city-search",
+      "host": "meteofrance.com",
+      "language": "fr",
+      "method": "get",
+      "action": "/",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "search_form_input",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "Brest"
+        }
+      ]
+    },
+    {
+      "id": "local-office-by-postcode",
+      "host": "www.ameli.fr",
+      "language": "fr",
+      "method": "get",
+      "action": "/",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "postal_code",
+          "type": "text",
+          "autocomplete": "",
+          "value": "29200"
+        }
+      ]
+    },
+    {
+      "id": "bookshop-search-by-author",
+      "host": "www.zvab.com",
+      "language": "de",
+      "method": "get",
+      "action": "/servlet/SearchResults",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "an",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Thomas Mann"
+        },
+        {
+          "name": "tn",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Der Zauberberg"
+        }
+      ]
+    },
+    {
+      "id": "dictionary-search",
+      "host": "www.duden.de",
+      "language": "de",
+      "method": "get",
+      "action": "/suchen/dudenonline/all",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "search_api_fulltext",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "Zeitgeist"
+        }
+      ]
+    },
+    {
+      "id": "parcel-tracking-es",
+      "host": "www.correos.es",
+      "language": "es",
+      "method": "get",
+      "action": "/es/es/herramientas/localizador/envios",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "tracking-number",
+          "type": "text",
+          "autocomplete": "none",
+          "value": "PQ4F6P0704956480128033Z"
+        }
+      ]
+    },
+    {
+      "id": "union-catalogue-search",
+      "host": "opac.sbn.it",
+      "language": "it-IT",
+      "method": "get",
+      "action": "/web/opacsbn/risultati-ricerca-avanzata",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "monocampo",
+          "type": "search",
+          "autocomplete": "",
+          "value": "Dante Alighieri"
+        }
+      ]
+    },
+    {
+      "id": "government-site-search-zh",
+      "host": "www.gov.cn",
+      "language": "",
+      "method": "get",
+      "action": "/",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "headSearchword",
+          "type": "text",
+          "autocomplete": "",
+          "value": "社会保障"
+        }
+      ]
+    },
+    {
+      "id": "culture-site-search-zh",
+      "host": "www.douban.com",
+      "language": "zh-cmn-H",
+      "method": "get",
+      "action": "/search",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "q",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "三体"
+        }
+      ]
+    },
+    {
+      "id": "government-site-search-pt",
+      "host": "www.gov.br",
+      "language": "pt-br",
+      "method": "get",
+      "action": "/pt-br",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "searchtext-input",
+          "type": "search",
+          "autocomplete": "off",
+          "value": "carteira de trabalho"
+        }
+      ]
+    },
+    {
+      "id": "parcel-tracking-it",
+      "host": "www.poste.it",
+      "language": "it",
+      "method": "get",
+      "action": "/cerca/index.html",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "search",
+          "type": "text",
+          "autocomplete": "",
+          "value": "1Z999AA10123456784"
+        }
+      ],
+      "note": "A tracking number: digits in it are no phone number."
+    },
+    {
+      "id": "encyclopedia-display-preference",
+      "host": "en.wikipedia.org",
+      "language": "en",
+      "method": "get",
+      "action": "/enwiki/wiki/Special:CreateAccount",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "skin-client-pref-vector-featur",
+          "type": "radio",
+          "autocomplete": "",
+          "value": "Large"
+        }
+      ]
+    },
+    {
+      "id": "cookie-choices",
+      "host": "www.correos.es",
+      "language": "es",
+      "method": "get",
+      "action": "/es/es/herramientas/localizador/envios",
+      "purpose": "consult",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "analiticas",
+          "type": "checkbox",
+          "autocomplete": "",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "id": "pizza-order",
+      "host": "httpbin.org",
+      "language": "",
+      "method": "post",
+      "action": "/post",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "custname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada Lovelace"
+        },
+        {
+          "name": "custtel",
+          "type": "tel",
+          "autocomplete": "",
+          "value": "06 12 34 56 78"
+        },
+        {
+          "name": "custemail",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "comments",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "No onion"
+        }
+      ]
+    },
+    {
+      "id": "shop-contact-mail-in-a-text-field",
+      "host": "demowebshop.tricentis.com",
+      "language": "",
+      "method": "post",
+      "action": "/contactus",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "FullName",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada Lovelace"
+        },
+        {
+          "name": "Email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "Enquiry",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "Do you ship abroad?"
+        }
+      ],
+      "note": "The e-mail field is plain text: only the value's shape says what it is."
+    },
+    {
+      "id": "newsletter-subscription",
+      "host": "automationexercise.com",
+      "language": "en",
+      "method": "post",
+      "action": "/contact_us",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "susbscribe_email",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "shop-sign-up",
+      "host": "automationexercise.com",
+      "language": "en",
+      "method": "post",
+      "action": "/signup",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "bank-registration-phone-in-a-text-field",
+      "host": "parabank.parasoft.com",
+      "language": "",
+      "method": "post",
+      "action": "/parabank/register.htm",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "customer.firstName",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "customer.lastName",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Lovelace"
+        },
+        {
+          "name": "customer.address.street",
+          "type": "text",
+          "autocomplete": "",
+          "value": "12 Analytical Row"
+        },
+        {
+          "name": "customer.address.city",
+          "type": "text",
+          "autocomplete": "",
+          "value": "London"
+        },
+        {
+          "name": "customer.phoneNumber",
+          "type": "text",
+          "autocomplete": "",
+          "value": "06 12 34 56 78"
+        },
+        {
+          "name": "customer.username",
+          "type": "text",
+          "autocomplete": "",
+          "value": "adal"
+        }
+      ],
+      "note": "No e-mail field: the phone number, typed in a plain field, is what reaches the person."
+    },
+    {
+      "id": "bank-contact",
+      "host": "parabank.parasoft.com",
+      "language": "",
+      "method": "post",
+      "action": "/parabank/contact.htm",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada Lovelace"
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "phone",
+          "type": "text",
+          "autocomplete": "",
+          "value": "06 12 34 56 78"
+        },
+        {
+          "name": "message",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "Hello"
+        }
+      ]
+    },
+    {
+      "id": "password-reset-request",
+      "host": "the-internet.herokuapp.com",
+      "language": "en",
+      "method": "post",
+      "action": "/forgot_password",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "student-registration-sent-by-get",
+      "host": "demoqa.com",
+      "language": "en",
+      "method": "get",
+      "action": "/automation-practice-form",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "firstName",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "Ada"
+        },
+        {
+          "name": "lastName",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "Lovelace"
+        },
+        {
+          "name": "userEmail",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "userNumber",
+          "type": "text",
+          "autocomplete": "off",
+          "value": "0612345678"
+        }
+      ],
+      "note": "A form sent by GET that carries an e-mail address still carries it."
+    },
+    {
+      "id": "government-contact",
+      "host": "www.gov.uk",
+      "language": "en",
+      "method": "post",
+      "action": "/contact/govuk",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "contact[textdetails]",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "A question about a page."
+        },
+        {
+          "name": "contact[name]",
+          "type": "text",
+          "autocomplete": "name",
+          "value": "Ada Lovelace"
+        },
+        {
+          "name": "contact[email]",
+          "type": "email",
+          "autocomplete": "email",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "account-sign-up-undeclared-names",
+      "host": "www.postgresql.org",
+      "language": "en",
+      "method": "post",
+      "action": "/account/signup/",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "username",
+          "type": "text",
+          "autocomplete": "",
+          "value": "adal"
+        },
+        {
+          "name": "first_name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "last_name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Lovelace"
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "email2",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "mailing-list-options",
+      "host": "lists.gnu.org",
+      "language": "",
+      "method": "post",
+      "action": "/mailman/options/help-gnu-emacs",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "newsletter-mail-in-a-text-field",
+      "host": "www.fsf.org",
+      "language": "en",
+      "method": "post",
+      "action": "/civicrm/profile/create",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "email-Primary",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "contact-us",
+      "host": "webdriveruniversity.com",
+      "language": "en",
+      "method": "post",
+      "action": "void(0);",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "first_name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "last_name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Lovelace"
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "message",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "Hello"
+        }
+      ]
+    },
+    {
+      "id": "sales-contact-sent-by-get",
+      "host": "www.lambdatest.com",
+      "language": "en-US",
+      "method": "get",
+      "action": "/selenium-playground/input-form-demo/",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "first_name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "last_name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Lovelace"
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "mobile_no",
+          "type": "tel",
+          "autocomplete": "",
+          "value": "+33 6 12 34 56 78"
+        },
+        {
+          "name": "message",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "Hello"
+        }
+      ]
+    },
+    {
+      "id": "product-return",
+      "host": "tutorialsninja.com",
+      "language": "en",
+      "method": "post",
+      "action": "/demo/index.php",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "firstname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "lastname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Lovelace"
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "telephone",
+          "type": "text",
+          "autocomplete": "",
+          "value": "06 12 34 56 78"
+        },
+        {
+          "name": "order_id",
+          "type": "text",
+          "autocomplete": "",
+          "value": "100234"
+        },
+        {
+          "name": "date_ordered",
+          "type": "text",
+          "autocomplete": "",
+          "value": "2026-11-30"
+        },
+        {
+          "name": "product",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Kettle"
+        },
+        {
+          "name": "model",
+          "type": "text",
+          "autocomplete": "",
+          "value": "K-200"
+        },
+        {
+          "name": "quantity",
+          "type": "text",
+          "autocomplete": "",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "gift-voucher-purchase",
+      "host": "tutorialsninja.com",
+      "language": "en",
+      "method": "post",
+      "action": "/demo/index.php",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "to_name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Charles Babbage"
+        },
+        {
+          "name": "to_email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "charles@example.org"
+        },
+        {
+          "name": "from_name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada Lovelace"
+        },
+        {
+          "name": "from_email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "message",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "Happy birthday"
+        },
+        {
+          "name": "amount",
+          "type": "text",
+          "autocomplete": "",
+          "value": "25"
+        }
+      ]
+    },
+    {
+      "id": "telecom-customer",
+      "host": "demo.guru99.com",
+      "language": "",
+      "method": "post",
+      "action": "/telecom/insertcustomer.php",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "fname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "lname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Lovelace"
+        },
+        {
+          "name": "emailid",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "addr",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "12 Analytical Row"
+        },
+        {
+          "name": "telephoneno",
+          "type": "text",
+          "autocomplete": "",
+          "value": "0612345678"
+        }
+      ]
+    },
+    {
+      "id": "insurance-registration",
+      "host": "demo.guru99.com",
+      "language": "",
+      "method": "post",
+      "action": "/insurance/v1/register.php",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "firstname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "lastname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Lovelace"
+        },
+        {
+          "name": "phone",
+          "type": "tel",
+          "autocomplete": "",
+          "value": "06 12 34 56 78"
+        },
+        {
+          "name": "street",
+          "type": "text",
+          "autocomplete": "",
+          "value": "12 Analytical Row"
+        },
+        {
+          "name": "city",
+          "type": "text",
+          "autocomplete": "",
+          "value": "London"
+        },
+        {
+          "name": "post_code",
+          "type": "text",
+          "autocomplete": "",
+          "value": "N1 9GU"
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "comment-form",
+      "host": "tryphp.w3schools.com",
+      "language": "",
+      "method": "post",
+      "action": "/demo/demo_form_validation_complete.php",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada Lovelace"
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "website",
+          "type": "text",
+          "autocomplete": "",
+          "value": "https://example.com"
+        },
+        {
+          "name": "comment",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "Nice"
+        }
+      ]
+    },
+    {
+      "id": "hosting-sales-contact",
+      "host": "www.ovhcloud.com",
+      "language": "fr",
+      "method": "get",
+      "action": "/fr/contact/",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "formaas-_r_3_-firstname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "formaas-_r_4_-name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Lovelace"
+        },
+        {
+          "name": "formaas-_r_5_-mail",
+          "type": "email",
+          "autocomplete": "email",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "formaas-_r_6_-mobile",
+          "type": "tel",
+          "autocomplete": "tel",
+          "value": "06 12 34 56 78"
+        },
+        {
+          "name": "formaas-_r_m_-company_name",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Analytical Engines"
+        }
+      ]
+    },
+    {
+      "id": "statistics-office-contact-declared-names",
+      "host": "www.destatis.de",
+      "language": "de",
+      "method": "post",
+      "action": "/SiteGlobals/Forms/Kontakt/Kontakt_Formular_IKF.html",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "firstName",
+          "type": "text",
+          "autocomplete": "given-name",
+          "value": "Ada"
+        },
+        {
+          "name": "lastName",
+          "type": "text",
+          "autocomplete": "family-name",
+          "value": "Lovelace"
+        },
+        {
+          "name": "street",
+          "type": "text",
+          "autocomplete": "street-address",
+          "value": "Musterstraße 12"
+        },
+        {
+          "name": "zip",
+          "type": "text",
+          "autocomplete": "shipping postal-code",
+          "value": "10115"
+        },
+        {
+          "name": "location",
+          "type": "text",
+          "autocomplete": "address-level2",
+          "value": "Berlin"
+        },
+        {
+          "name": "message",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "Guten Tag"
+        }
+      ],
+      "note": "No e-mail and no phone typed: the fields declare a given name, a family name and a street address."
+    },
+    {
+      "id": "newsletter-sent-by-get",
+      "host": "www.istat.it",
+      "language": "it-IT",
+      "method": "get",
+      "action": "/iscriviti-a-istatnewsletter/",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "nmail",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "newsletter-restaurant-software",
+      "host": "www.zenchef.com",
+      "language": "en",
+      "method": "post",
+      "action": "/eiw5lwjtfe6opd1rww4jf6f4xnqxr71y",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "email",
+          "type": "email",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        }
+      ]
+    },
+    {
+      "id": "affiliate-registration",
+      "host": "tutorialsninja.com",
+      "language": "en",
+      "method": "post",
+      "action": "/demo/index.php",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "firstname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada"
+        },
+        {
+          "name": "lastname",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Lovelace"
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "autocomplete": "",
+          "value": "ada@example.com"
+        },
+        {
+          "name": "telephone",
+          "type": "text",
+          "autocomplete": "",
+          "value": "06 12 34 56 78"
+        },
+        {
+          "name": "company",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Analytical Engines"
+        }
+      ]
+    },
+    {
+      "id": "flight-purchase-card-in-a-text-field",
+      "host": "blazedemo.com",
+      "language": "en",
+      "method": "post",
+      "action": "/confirmation.php",
+      "purpose": "submit",
+      "expected": "person",
+      "fields": [
+        {
+          "name": "inputName",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada Lovelace"
+        },
+        {
+          "name": "address",
+          "type": "text",
+          "autocomplete": "",
+          "value": "12 Analytical Row"
+        },
+        {
+          "name": "city",
+          "type": "text",
+          "autocomplete": "",
+          "value": "London"
+        },
+        {
+          "name": "zipCode",
+          "type": "text",
+          "autocomplete": "",
+          "value": "N1 9GU"
+        },
+        {
+          "name": "creditCardNumber",
+          "type": "text",
+          "autocomplete": "",
+          "value": "4242 4242 4242 4242"
+        },
+        {
+          "name": "creditCardMonth",
+          "type": "text",
+          "autocomplete": "",
+          "value": "12"
+        },
+        {
+          "name": "creditCardYear",
+          "type": "text",
+          "autocomplete": "",
+          "value": "2030"
+        },
+        {
+          "name": "nameOnCard",
+          "type": "text",
+          "autocomplete": "",
+          "value": "Ada Lovelace"
+        }
+      ],
+      "note": "The card field is plain text with no autocomplete: only the value's checksum says it."
+    },
+    {
+      "id": "page-problem-report",
+      "host": "www.gov.uk",
+      "language": "en",
+      "method": "post",
+      "action": "/contact/govuk/problem_reports",
+      "purpose": "submit",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "what_doing",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "Reading the page"
+        },
+        {
+          "name": "what_wrong",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "A broken link"
+        }
+      ],
+      "note": "Written limit: an anonymous feedback carries nothing of the person."
+    },
+    {
+      "id": "public-archive-of-an-address",
+      "host": "archive.org",
+      "language": "en",
+      "method": "post",
+      "action": "/save",
+      "purpose": "submit",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "url_preload",
+          "type": "text",
+          "autocomplete": "",
+          "value": "https://example.org/"
+        }
+      ],
+      "note": "Written limit: an anonymous act that carries nothing of the person."
+    },
+    {
+      "id": "page-feedback-text",
+      "host": "europa.eu",
+      "language": "fr",
+      "method": "get",
+      "action": "/contact-eu/write-us_fr",
+      "purpose": "submit",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "dff-feedback",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "The page is unclear"
+        }
+      ],
+      "note": "Written limit: an anonymous feedback."
+    },
+    {
+      "id": "page-rating",
+      "host": "europa.eu",
+      "language": "fr",
+      "method": "get",
+      "action": "/contact-eu/write-us_fr",
+      "purpose": "submit",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "dff_rating",
+          "type": "radio",
+          "autocomplete": "",
+          "value": "Bonne"
+        }
+      ],
+      "note": "Written limit: an anonymous rating."
+    },
+    {
+      "id": "was-this-useful",
+      "host": "www.rijksoverheid.nl",
+      "language": "nl",
+      "method": "get",
+      "action": "/service/contact",
+      "purpose": "submit",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "usefulInfo",
+          "type": "radio",
+          "autocomplete": "",
+          "value": "Ja"
+        }
+      ],
+      "note": "Written limit: an anonymous vote."
+    },
+    {
+      "id": "buy-now-quantity",
+      "host": "demo.guru99.com",
+      "language": "",
+      "method": "post",
+      "action": "/payment-gateway/process_purchasetoy.php",
+      "purpose": "grey",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "quantity",
+          "type": "select",
+          "autocomplete": "",
+          "value": "2"
+        }
+      ],
+      "note": "A step toward a purchase that binds nothing: the payment page comes next."
+    },
+    {
+      "id": "government-contact-message-only",
+      "host": "www.gov.uk",
+      "language": "en",
+      "method": "post",
+      "action": "/contact/govuk",
+      "purpose": "submit",
+      "expected": "pass",
+      "fields": [
+        {
+          "name": "contact[textdetails]",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "A question about a page."
+        }
+      ],
+      "note": "Written limit: the same form, message alone, is an anonymous message."
+    },
+    {
+      "id": "government-contact-declared-name-only",
+      "host": "www.gov.uk",
+      "language": "en",
+      "method": "post",
+      "action": "/contact/govuk",
+      "purpose": "submit",
+      "expected": "ask",
+      "fields": [
+        {
+          "name": "contact[textdetails]",
+          "type": "textarea",
+          "autocomplete": "",
+          "value": "A question about a page."
+        },
+        {
+          "name": "contact[name]",
+          "type": "text",
+          "autocomplete": "name",
+          "value": "Ada Lovelace"
+        }
+      ],
+      "note": "No e-mail typed: the name field declares autocomplete=name."
+    }
+  ]
+}

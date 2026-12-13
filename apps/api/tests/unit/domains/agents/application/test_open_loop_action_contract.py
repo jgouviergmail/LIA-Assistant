@@ -24,6 +24,7 @@ from src.domains.agents.application.open_loop_spec import (
     OPEN_LOOP_UPDATE_OPERATION,
 )
 from src.domains.agents.application.prompts import build_application_edit_prompt
+from src.domains.agents.application.setting_choices import setting_choices
 from src.domains.open_loops.management_commands import OpenLoopSnapshot, changed_open_loop
 from src.domains.open_loops.schemas import CloseLoopRequest, OpenLoopResponse, UpdateLoopRequest
 
@@ -120,11 +121,10 @@ def test_complete_localized_confirmation_and_editor_keep_authority_server_owned(
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert (
-        labels["application_open_loop_note"] in preview
-        and "Source promise" in preview
-        and "Alex" in preview
-    )
+    # The commitment, its other party — and, for a closure, how it ends.
+    assert "Source promise" in preview and "Alex" in preview
+    if operation == "close":
+        assert setting_choices()["open_loops.closure"][language]["dismissed"] in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Change the proposal")
     editable = json.loads(prompt[1]["content"])["intent"]
     assert editable["loop_id"] == str(expected.id)

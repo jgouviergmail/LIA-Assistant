@@ -49,6 +49,7 @@ from src.domains.shared.discussion_sources import (
     SourceKey,
     SourceSnapshot,
 )
+from src.infrastructure.owner_identity_reader import read_owner_identity
 
 
 class ContextReader(DiscussionPolicyRepository):
@@ -109,7 +110,9 @@ class ContextReader(DiscussionPolicyRepository):
         owner = await self._owner(owner_id)
         preference = await self._preference(owner_id)
         return interpretation_signature(
-            policy_value(preference, owner), normalize_language(owner.language)
+            policy_value(preference, owner),
+            normalize_language(owner.language),
+            identity=await read_owner_identity(self.db, owner_id),
         )
 
     async def _state(self, owner_id: UUID, *, lock: bool = False) -> ContextStateRecord:

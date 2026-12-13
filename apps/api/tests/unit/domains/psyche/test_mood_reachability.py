@@ -3,7 +3,7 @@
 Three guard families that turn the desired psyche properties into permanently
 verified rules instead of hand-tuned numbers:
 
-1. Golden characterization — the resting PAD of the 14 catalogue personalities
+1. Golden characterization — the resting PAD of the 15 catalogue personalities
    under the RAW mapping (damping only, center pinned to 0.0) is frozen as
    literals. Any change to the baseline dynamics (Mehrabian coefficients,
    damping semantics, override blend) breaks this test loudly. A companion
@@ -19,8 +19,8 @@ verified rules instead of hand-tuned numbers:
    the single-mood monopoly. This is the end-to-end oracle ADR-068/ADR-104
    never had.
 
-The personality catalogue is loaded from the seeding migration via importlib —
-single source of truth, no duplicated table (Systemic Rules: registries).
+The personality catalogue is loaded via importlib from the migrations that published
+it — single source of truth, no duplicated table (Systemic Rules: registries).
 
 Pure engine, no LLM, no DB. The appraisal stream is scripted; production
 magnitudes are measured separately by ``apps/api/scripts/measure_psyche.py``.
@@ -55,39 +55,41 @@ pytestmark = pytest.mark.unit
 # catalogue), kept at the more conservative 0.20 for character fidelity.
 RECOMMENDED_CENTER = 0.20
 
-_MIGRATION_PATH = (
-    Path(__file__).parents[4]
-    / "alembic"
-    / "versions"
-    / "2026_04_01_0003-assign_big_five_traits_to_personalities.py"
+_VERSIONS = Path(__file__).parents[4] / "alembic" / "versions"
+# The seeding migration of the first fourteen, then each migration that added one since:
+# every profile is read where it was published (ADR-142 amendment 2026-12-12).
+_MIGRATION_PATHS = (
+    _VERSIONS / "2026_04_01_0003-assign_big_five_traits_to_personalities.py",
+    _VERSIONS / "2026_12_12_0500-4d4dc839e9a2_rebel_personality.py",
 )
 
 
 def _load_catalogue() -> list[tuple[str, PersonalityTraits, PADOverride | None]]:
-    """Load the 14-personality catalogue from the seeding migration.
+    """Load the 15-personality catalogue from the migrations that published it.
 
-    Importing the module executes only its top-level statements (imports and
+    Importing a module executes only its top-level statements (imports and
     the ``PERSONALITY_TRAITS`` literal) — ``upgrade()`` is never called.
 
     Returns:
         List of (personality_id, traits, optional PAD override).
     """
-    spec = importlib.util.spec_from_file_location("psyche_traits_migration", _MIGRATION_PATH)
-    assert spec is not None and spec.loader is not None, f"cannot load {_MIGRATION_PATH}"
-    module = importlib.util.module_from_spec(spec)
-    # Canonical importlib recipe: register before exec so anything resolving
-    # the module via sys.modules (e.g. dataclasses) finds it.
-    sys.modules["psyche_traits_migration"] = module
-    spec.loader.exec_module(module)
-
     catalogue: list[tuple[str, PersonalityTraits, PADOverride | None]] = []
-    for pid, o, c, e, a, n, pad_p, pad_a, pad_d in module.PERSONALITY_TRAITS:
-        override = (
-            PADOverride(pleasure=pad_p, arousal=pad_a, dominance=pad_d)
-            if any(x is not None for x in (pad_p, pad_a, pad_d))
-            else None
-        )
-        catalogue.append((str(pid), PersonalityTraits(o, c, e, a, n), override))
+    for index, path in enumerate(_MIGRATION_PATHS):
+        name = f"psyche_traits_migration_{index}"
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec is not None and spec.loader is not None, f"cannot load {path}"
+        module = importlib.util.module_from_spec(spec)
+        # Canonical importlib recipe: register before exec so anything resolving
+        # the module via sys.modules (e.g. dataclasses) finds it.
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        for pid, o, c, e, a, n, pad_p, pad_a, pad_d in module.PERSONALITY_TRAITS:
+            override = (
+                PADOverride(pleasure=pad_p, arousal=pad_a, dominance=pad_d)
+                if any(x is not None for x in (pad_p, pad_a, pad_d))
+                else None
+            )
+            catalogue.append((str(pid), PersonalityTraits(o, c, e, a, n), override))
     return catalogue
 
 
@@ -136,6 +138,14 @@ _GOLDEN_RESTING: dict[str, tuple[float, float, float]] = {
     "cea2a505-c932-4834-93e4-9d8f6e76b1dd": (0.16237500000000005, 0.11283750000000001, 0.3495),
     "ef2ec97b-cffc-4c3c-a4ae-1381670b701f": (0.08617499999999999, -0.030374999999999985, 0.27525),
     "8d3c8cac-8f69-443e-9dfe-15e883a7c1b8": (-0.00900000000000005, 0.019125000000000017, 0.242625),
+    # Rebelle (2026-12-12, second version the same day: a game the person chose, more rebel
+    # than assistant): least agreeable of the catalogue, quicker to bristle, a higher arousal
+    # override for the provocation's energy (ADR-142 amendment 2026-12-12).
+    "af2ea8de-7cbf-4792-b6cb-b3cf5e03ce15": (
+        -0.028875000000000026,
+        0.15885000000000002,
+        0.27525,
+    ),
 }
 
 
@@ -164,9 +174,9 @@ class TestGoldenNoOp:
         )
 
     def test_catalogue_resting_points_match_goldens(self) -> None:
-        """Resting PAD of all 14 personalities is frozen (abs tol 1e-9)."""
+        """Resting PAD of all 15 personalities is frozen (abs tol 1e-9)."""
         catalogue = _load_catalogue()
-        assert len(catalogue) == 14, "catalogue size changed — regenerate goldens + ADR"
+        assert len(catalogue) == 15, "catalogue size changed — regenerate goldens + ADR"
         resting = _resting(catalogue, dominance_center=0.0)
         for pid, (gp, ga, gd) in _GOLDEN_RESTING.items():
             pad = resting[pid]
@@ -201,8 +211,9 @@ class TestCatalogueStraddle:
         resting = _resting(_load_catalogue(), dominance_center=RECOMMENDED_CENTER)
         below = sum(1 for pad in resting.values() if pad.dominance < 0.0)
         above = sum(1 for pad in resting.values() if pad.dominance > 0.0)
-        assert below >= 5, f"only {below}/14 personalities rest D<0 — center too weak"
-        assert above >= 5, f"only {above}/14 personalities rest D>0 — center too strong"
+        total = len(resting)
+        assert below >= 5, f"only {below}/{total} personalities rest D<0 — center too weak"
+        assert above >= 5, f"only {above}/{total} personalities rest D>0 — center too strong"
 
     def test_ordering_exactly_preserved(self) -> None:
         """The translation must not reorder personalities on the D axis."""

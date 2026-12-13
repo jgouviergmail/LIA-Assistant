@@ -14,6 +14,10 @@ stored vocabulary stays unique; this is a projection, in the same sense the
 Everything here is arithmetic. What a model does with a sentence is measured
 separately (`scripts/recurrence/measure_transcription.py`), because that half
 needs a provider key and this half must never.
+
+The projection reads both ways: :func:`parameters_from_recurrence` says a stored
+recurrence back in the spoken vocabulary, for a model asked to CHANGE a schedule
+it must first read. Its oracle is the round trip over the transcription corpus.
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from datetime import date
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -411,6 +416,62 @@ def recurrence_from_parameters(
         )
     except ValidationError as exc:
         raise RecurrenceError(_readable(exc)) from exc
+
+
+def _clock(moment: TimeOfDay) -> str:
+    """A moment as it is spoken: `HH:MM` on a 24-hour clock."""
+    return f"{moment.hour:02d}:{moment.minute:02d}"
+
+
+def _spoken_times(times: DailyTimes) -> dict[str, Any]:
+    """The moments of a served day, in whichever of the two ways the spec holds them."""
+    if times.mode == "every" and times.start is not None and times.end is not None:
+        return {
+            "every_minutes": times.step_minutes,
+            "window_start": _clock(times.start),
+            "window_end": _clock(times.end),
+        }
+    return {"times": [_clock(moment) for moment in times.at]}
+
+
+def _spoken_end(end: SeriesEnd) -> dict[str, Any]:
+    """Where the series stops, when it does."""
+    if end.kind == "on_date" and end.on_date is not None:
+        return {"until_date": end.on_date.isoformat()}
+    if end.kind == "after_count" and end.after_count is not None:
+        return {"max_occurrences": end.after_count}
+    return {}
+
+
+def parameters_from_recurrence(spec: RecurrenceSpec) -> dict[str, Any]:
+    """A recurrence said back in the spoken vocabulary: the inverse of the translation.
+
+    Only what the recurrence holds is said — a selector it does not carry, an end it
+    does not have and a step it does not use are left out, as a person would leave
+    them out. The day the series starts is ALWAYS said: the phase of « every other
+    week » lives in it, and an edit that left it out would move it to the day it is read.
+
+    Args:
+        spec: The stored recurrence.
+
+    Returns:
+        Keyword arguments of :func:`recurrence_from_parameters` (all but ``today``),
+        as plain JSON values: dictated again, they are the same recurrence.
+    """
+    selectors: dict[str, Any] = {
+        "repeat_every": spec.interval if spec.interval != 1 else None,
+        "weekdays": list(spec.byweekday),
+        "month_days": list(spec.bymonthday),
+        "months": list(spec.bymonth),
+        "nth_weekday": ":".join(str(part) for part in spec.nth_weekday or ()),
+    }
+    return {
+        "repeat": spec.freq,
+        "starting_on": spec.anchor_date.isoformat(),
+        **{name: value for name, value in selectors.items() if value},
+        **_spoken_times(spec.times),
+        **_spoken_end(spec.end),
+    }
 
 
 def cast_freq(repeat: str) -> RecurrenceFreq:

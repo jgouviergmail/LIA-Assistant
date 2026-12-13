@@ -23,6 +23,7 @@ from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.agents.application.result_projection import public_application_values
 from src.domains.agents.tools.application_memory_tools import set_lia_memory_pin_tool
 from src.domains.memories.schemas import MemoryUpdate
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -80,8 +81,12 @@ def test_exact_preview_is_localized_and_editor_never_receives_private_snapshot(
     preview = render_application_preview(
         draft.model_dump(mode="json"), get_draft_preview_labels(language), lambda value: value or ""
     )
-    assert len(preview) == 3 and expected.content in str(preview)
-    assert private_digest not in str(preview) and "configuration_digest" not in str(preview)
+    card = said(preview)
+    labels = get_draft_preview_labels(language)
+    # The exact memory, and the pin read old then new in the card's own words.
+    assert expected.content in card
+    assert f"{labels['card.choice.pin.false']} → {labels['card.choice.pin.true']}" in card
+    assert private_digest not in card and str(expected.id) not in card
     messages = build_application_edit_prompt(draft.model_dump(mode="json"), "Unpin instead")
     assert private_digest not in str(messages) and expected.content not in str(messages)
     assert public_application_values(draft) == {"memory_id": str(expected.id), "pinned": True}

@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -56,11 +57,8 @@ def test_invitation_public_preview_and_editor_hide_proofs(language):
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda v: v or "")
     )
-    assert (
-        labels["application_peer_request_note"] in preview
-        and "accepted" in preview
-        and "Alice" in preview
-    )
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.note.crossed_invitation"] in preview and "Alice" in preview
     assert "state_digest" not in preview and "a" * 64 not in preview
     editor = build_application_edit_prompt(draft.model_dump(mode="json"), "Invite someone else")
     assert json.loads(editor[1]["content"])["intent"] == selected.request.model_dump(mode="json")

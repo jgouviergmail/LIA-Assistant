@@ -150,6 +150,8 @@ The people listed above are OTHER USERS of this assistant that the user is conne
 
 **Rule:** when the query asks about the availability, schedule, agenda, free/busy time or tasks OF ONE OF THE PEOPLE LISTED ABOVE, `primary_domain` MUST be `peer`. Reading the user's OWN calendar (`event`) or address book (`contact`) cannot answer that question — routing there yields a confidently wrong "nothing is configured" reply. Add `event` as a SECONDARY domain only when the user's own schedule is part of the same question ("suis-je libre demain pour voir X ?"). A name that is NOT in this list is an ordinary contact — route it as usual.
 
+{owner_identity}
+
 ## USER CONTEXT
 - Date/Time: {current_datetime}
 - Position: {user_location}

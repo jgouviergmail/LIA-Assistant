@@ -118,6 +118,33 @@ describe('UsagePreferencesSettings', () => {
     expect(frequent).not.toHaveAttribute('aria-disabled');
   });
 
+  it('withdraws frequent exchanges when the ReAct model cannot take every tool, and says why', async () => {
+    // ADR-404: the API publishes the capacity; the effective rhythm is then occasional.
+    useAuth.mockReturnValue(
+      authed({ exchange_rhythm: 'occasional', frequent_exchanges_available: false })
+    );
+    const { user } = renderWithProviders(<UsagePreferencesSettings lng="en" />);
+    const frequent = screen.getByRole('radio', { name: OPTION('frequent') });
+
+    expect(frequent).toBeDisabled();
+    expect(frequent).toHaveAccessibleDescription(
+      `${PREFIX}.options.frequent.description ${PREFIX}.options.frequent.unavailable`
+    );
+    expect(screen.getByRole('radio', { name: OPTION('occasional') })).toBeChecked();
+    expect(screen.getByRole('radio', { name: OPTION('occasional') })).toBeEnabled();
+
+    await user.click(frequent);
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('offers both rhythms when the API says nothing of the capacity', () => {
+    useAuth.mockReturnValue(authed({ exchange_rhythm: 'occasional' }));
+    renderWithProviders(<UsagePreferencesSettings lng="en" />);
+
+    expect(screen.getByRole('radio', { name: OPTION('frequent') })).toBeEnabled();
+    expect(screen.queryByText(`${PREFIX}.options.frequent.unavailable`)).not.toBeInTheDocument();
+  });
+
   it('stays disabled without an account: there is nothing to choose for', () => {
     useAuth.mockReturnValue({ user: null, refreshUser: vi.fn() });
     renderWithProviders(<UsagePreferencesSettings lng="en" />);

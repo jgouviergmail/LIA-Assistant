@@ -38,7 +38,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import suppress
 
 from src.core.constants import REDIS_CHANNEL_CACHE_INVALIDATION
@@ -51,6 +51,11 @@ logger = get_logger(__name__)
 # Type alias for reload handlers: async callables with no arguments.
 # Each handler is responsible for obtaining its own DB session, settings, etc.
 ReloadHandler = Callable[[], Awaitable[None]]
+
+#: The channel's other messages, which reload no cache: kind → handler (a worker's
+#: browser pool hears « let this session's context go », ADR-059 amendment (i)).
+MessageHandler = Callable[[Mapping[str, object]], Awaitable[None]]
+_kinds: dict[str, MessageHandler] = {}
 
 # Module-level registry: cache_name → reload handler.
 # Populated at startup via register_cache(). Read by the subscriber.
@@ -67,6 +72,40 @@ def register_cache(cache_name: str, reload_handler: ReloadHandler) -> None:
     """
     _registry[cache_name] = reload_handler
     logger.info("cache_invalidation_handler_registered", cache_name=cache_name)
+
+
+def register_message_kind(kind: str, handler: MessageHandler) -> None:
+    """Hear the channel's messages of ``kind`` (one handler per kind: the last one wins).
+
+    Args:
+        kind: The ``kind`` field the messages carry.
+        handler: Awaited with the whole message, in the subscriber's loop: it bounds itself.
+    """
+    _kinds[kind] = handler
+
+
+def unregister_message_kind(kind: str, handler: MessageHandler) -> None:
+    """Stop hearing ``kind`` if ``handler`` is still the one registered (its owner closed)."""
+    if _kinds.get(kind) == handler:
+        del _kinds[kind]
+
+
+async def publish_message(kind: str, fields: Mapping[str, object]) -> int:
+    """Publish a message of ``kind`` to every worker's subscriber.
+
+    Args:
+        kind: The kind its handlers registered.
+        fields: Its JSON-serialisable fields.
+
+    Returns:
+        How many subscribers received it.
+
+    Raises:
+        redis.exceptions.RedisError: Redis is unreachable (the caller decides).
+    """
+    redis = await get_redis_cache()
+    payload = json.dumps({**fields, "kind": kind})
+    return int(await redis.publish(REDIS_CHANNEL_CACHE_INVALIDATION, payload))
 
 
 async def publish_cache_invalidation(cache_name: str) -> None:
@@ -148,12 +187,26 @@ def verify_registry_completeness() -> None:
         )
 
 
+async def _run_kind_handler(handler: MessageHandler, message: Mapping[str, object]) -> None:
+    """Run one kind's handler: its failure is said, never the subscriber's end."""
+    try:
+        await handler(message)
+    except Exception:
+        logger.warning(
+            "channel_message_handler_failed", kind=str(message.get("kind")), exc_info=True
+        )
+
+
 async def _handle_message(data: str) -> None:
     """Parse and dispatch a single invalidation message."""
     try:
         payload = json.loads(data)
         if isinstance(payload, dict) and payload.get("kind") == "observation_wake":
             wake_observers()
+            return
+        kind_handler = _kinds.get(str(payload.get("kind"))) if isinstance(payload, dict) else None
+        if kind_handler is not None:
+            await _run_kind_handler(kind_handler, payload)
             return
         cache_name: str = payload["cache_name"]
         publisher_pid: int = payload["publisher_pid"]

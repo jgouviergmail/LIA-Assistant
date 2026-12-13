@@ -15,11 +15,10 @@
  * shrink-only complexity ratchet.
  */
 
-import { useReminderSnoozeAction } from '@/hooks/useReminderSnoozeAction';
+import { useNotificationToasts, type PlaceNotification } from '@/hooks/useNotificationToasts';
 import { useSmsReceivedToast } from '@/hooks/useSmsReceivedToast';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
 
 import type { ConversationPage, ConversationTotals } from '@/hooks/useConversation';
 import { useConversationSync } from '@/hooks/useConversationSync';
@@ -29,36 +28,10 @@ import {
   type Notification,
 } from '@/hooks/useNotifications';
 import { notificationElsewhere } from '@/lib/notification-discussion';
-import { NOTIFICATION_PREVIEW_MAX_LENGTH, toPlainPreview } from '@/lib/notification-preview';
 import type { Message } from '@/types/chat';
 import type { ConversationSelection } from '@/types/conversation';
 import { conversationScopeKey } from '@/lib/conversation-selection';
 import type { ReminderSnoozeOffer } from '@/lib/reminder-firing';
-
-/**
- * Toast title + tint for a proactive push.
- * Peer notifications (Lot 7) reuse their chat-bubble tint so they read as
- * "peer" at a glance; interests title with their topic; the rest stays generic.
- * NOTE: decision_reason is internal English LLM reasoning — NOT user-facing.
- *
- * @param metadata - The notification's metadata.
- * @returns The toast's title and class.
- */
-export function proactiveToastPresentation(metadata?: Record<string, unknown>): {
-  message: string;
-  className: string | undefined;
-} {
-  if (metadata?.type === 'proactive_discussion')
-    return { message: '💬 LIA', className: '!bg-primary/10 !border-primary/25' };
-  const isPeer =
-    typeof metadata?.type === 'string' && (metadata.type as string).startsWith('proactive_peer');
-  const peerName = (metadata?.sender_name ?? metadata?.peer_name) as string | undefined;
-  const topic = metadata?.interest_topic as string | undefined;
-  return {
-    message: isPeer ? `🤝 ${peerName || 'Info'}` : topic ? `💡 ${topic}` : '💡 Info',
-    className: isPeer ? '!bg-primary/10 !border-primary/25' : undefined,
-  };
-}
 
 /**
  * Whether a thread signal is about the discussion this view shows. The
@@ -145,9 +118,6 @@ export interface UseChatServerSyncOptions {
 
 const ignoreThreadSignal = (): void => undefined;
 
-/** A reminder's toast that offers a « later » stays long enough to be pressed. */
-const REMINDER_TOAST_WITH_ACTION_MS = 10_000;
-
 export function useChatServerSync(options: UseChatServerSyncOptions): void {
   const {
     owner,
@@ -209,7 +179,6 @@ export function useChatServerSync(options: UseChatServerSyncOptions): void {
   });
 
   const onSmsReceived = useSmsReceivedToast(owner?.id);
-  const reminderSnoozeAction = useReminderSnoozeAction(owner?.timezone ?? undefined);
   const readSyncedPage = useCallback(async () => {
     const page = await readNewestPage();
     void hydratePendingHitl();
@@ -264,7 +233,7 @@ export function useChatServerSync(options: UseChatServerSyncOptions): void {
    * Main included, for one naming no discussion seen from an annex — and
    * offers to open it where leaving is allowed when the toast shows.
    */
-  const placed = useCallback(
+  const placed = useCallback<PlaceNotification>(
     (metadata: Record<string, unknown> | undefined, description: string | undefined) => {
       const screen = screenRef.current;
       const where = notificationElsewhere(metadata, {
@@ -295,60 +264,36 @@ export function useChatServerSync(options: UseChatServerSyncOptions): void {
     []
   );
 
+  // Every toast is the door's (ADR-406); here, a notification also brings the thread in step.
+  const toasts = useNotificationToasts(placed, owner?.timezone ?? undefined);
   const handleReminder = useCallback(
-    (content: string, _reminderId: string, offer?: ReminderSnoozeOffer) => {
-      // Flattened for the toast only: the thread renders the archived row,
-      // in Main — named when an annex is on screen. There, the toast opens
-      // Main, whose bubble offers every « later »; on Main itself it offers
-      // the short one (ADR-268 amendment 2026-11-16), and stays long enough
-      // to be pressed.
-      const where = placed(undefined, undefined);
-      const snooze = where.action ? undefined : reminderSnoozeAction(offer);
-      toast.info(toPlainPreview(content), {
-        duration: snooze ? REMINDER_TOAST_WITH_ACTION_MS : 5000,
-        ...where,
-        ...(snooze ? { action: snooze } : {}),
-      });
+    (content: string, reminderId: string, offer?: ReminderSnoozeOffer, shown?: boolean) => {
+      toasts.reminder(content, reminderId, offer, shown);
       syncNotification();
     },
-    [syncNotification, placed, reminderSnoozeAction]
+    [syncNotification, toasts]
   );
 
   const handleProactiveNotification = useCallback(
-    (content: string, _targetId: string, metadata?: Record<string, unknown>) => {
-      if (metadata?.sensitive_in_app_only === true) {
-        syncNotification(metadata);
-        return;
-      }
-      if (metadata?.event === 'live_relay') {
-        // The relayed turn of a DIRECT live session settled (ADR-301): its rows
-        // and the rewritten closing card are in the thread.
-        toast.info(content, { duration: 5000, ...placed(metadata, undefined) });
-      } else {
-        const presentation = proactiveToastPresentation(metadata);
-        toast.info(presentation.message, {
-          duration: 5000,
-          className: presentation.className,
-          ...placed(metadata, toPlainPreview(content, NOTIFICATION_PREVIEW_MAX_LENGTH)),
-        });
-      }
+    (content: string, targetId: string, metadata?: Record<string, unknown>, shown?: boolean) => {
+      toasts.proactive(content, targetId, metadata, shown);
       syncNotification(metadata);
     },
-    [syncNotification, placed]
+    [syncNotification, toasts]
   );
 
-  // A routine's event carries a truncated preview for the toast; the full
-  // result is the row the run archived — in the annex a run asked there
-  // answered in, which the event then names.
   const handleScheduledAction = useCallback(
-    (content: string, _actionId: string, title: string, metadata?: Record<string, unknown>) => {
-      toast.info(title, {
-        duration: 5000,
-        ...placed(metadata, toPlainPreview(content, NOTIFICATION_PREVIEW_MAX_LENGTH)),
-      });
+    (
+      content: string,
+      actionId: string,
+      title: string,
+      metadata?: Record<string, unknown>,
+      shown?: boolean
+    ) => {
+      toasts.scheduled(content, actionId, title, metadata, shown);
       syncNotification(metadata);
     },
-    [syncNotification, placed]
+    [syncNotification, toasts]
   );
 
   const handleConversationEvent = useCallback(

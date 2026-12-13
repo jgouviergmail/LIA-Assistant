@@ -37,6 +37,21 @@ from src.infrastructure.scheduler.scheduled_action_executor import execute_singl
 from src.infrastructure.scheduler.scheduled_action_notices import RoutineNotice
 from tests.fixtures.instruction_runtime import instruction_runtime
 
+
+@pytest.fixture(autouse=True)
+def _routine_channels(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The owner's switches for a routine (ADR-406), read without a database: all on."""
+    from src.domains.notifications.preferences import ChannelChoice
+    from src.domains.shared.notification_events import NotificationEvent
+    from src.infrastructure.proactive.channel_decisions import NotificationChannels
+    from src.infrastructure.scheduler import scheduled_action_notices
+
+    async def decide(user_id: Any, event: NotificationEvent) -> NotificationChannels:
+        return NotificationChannels(event, ChannelChoice(push=True, toast=True, banner=True))
+
+    monkeypatch.setattr(scheduled_action_notices, "decide_channels_now", decide)
+
+
 #: The harness routine is due at 06:00Z (08:00 Paris); the tick starts 5 s later.
 NOW = datetime(2026, 8, 3, 6, 0, 5, tzinfo=UTC)
 

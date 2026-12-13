@@ -37,6 +37,8 @@ export interface User {
   execution_mode: string;
   /** Effective exchange rhythm (ADR-311): the person's choice, else the instance default. */
   exchange_rhythm?: ExchangeRhythm;
+  /** Whether frequent exchanges can be chosen: the ReAct model takes every tool (ADR-404). */
+  frequent_exchanges_available?: boolean;
   voice_enabled: boolean;
   speaking_avatar_enabled?: boolean;
   voice_mode_enabled: boolean;

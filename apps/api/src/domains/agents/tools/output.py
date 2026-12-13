@@ -74,81 +74,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
+from src.domains.agents.data_registry.card_keys import REGISTRY_TYPE_TO_KEY
 from src.domains.agents.data_registry.merge import merge_registry_items
-from src.domains.agents.data_registry.models import RegistryItem, RegistryItemType
-from src.domains.agents.media.work_identity import WORK_VOCABULARY
-
-# =============================================================================
-# INTELLIPLANNER B+ - Registry Type to Key Mapping
-# =============================================================================
-# Unified naming convention (v3.2):
-# - domain = singular entity name (contact, email, event, weather, etc.)
-# - result_key = domain + "s" (contacts, emails, events, weathers, etc.)
-# - All keys follow the same pattern for consistency
-
-REGISTRY_TYPE_TO_KEY: dict[RegistryItemType, str] = {
-    RegistryItemType.CONTACT: "contacts",
-    RegistryItemType.EMAIL: "emails",
-    RegistryItemType.SMS: "sms_messages",
-    RegistryItemType.EVENT: "events",
-    RegistryItemType.CALENDAR: "calendars",
-    RegistryItemType.TASK: "tasks",
-    RegistryItemType.FILE: "files",
-    RegistryItemType.PLACE: "places",
-    RegistryItemType.LOCATION: "locations",  # GPS position (get_current_location_tool)
-    RegistryItemType.ROUTE: "routes",  # Google Routes directions
-    RegistryItemType.WEATHER: "weathers",  # domain + "s" pattern
-    RegistryItemType.WIKIPEDIA_ARTICLE: "wikipedias",  # domain + "s" pattern
-    RegistryItemType.SEARCH_RESULT: "perplexitys",  # domain + "s" pattern (perplexity search)
-    RegistryItemType.WEB_SEARCH: "web_searchs",  # Unified triple source search
-    RegistryItemType.REMINDER: "reminders",  # User reminders (internal)
-    RegistryItemType.WEB_PAGE: "web_fetchs",  # domain + "s" pattern (evolution F1)
-    RegistryItemType.MCP_RESULT: "mcps",  # domain + "s" pattern (evolution F2.3)
-    RegistryItemType.MCP_APP: "mcp_apps",  # MCP interactive widgets (evolution F2.5)
-    RegistryItemType.SKILL_APP: "skill_apps",  # Skill rich outputs (frame/image widgets)
-    RegistryItemType.PAGE_APP: "page_apps",  # Interactive pages (ADR-370)
-    RegistryItemType.DRAFT: "drafts",
-    RegistryItemType.CHART: "charts",
-    RegistryItemType.NOTE: "notes",
-    RegistryItemType.CALENDAR_SLOT: "slots",
-    RegistryItemType.HUE_LIGHT: "hues",  # Philips Hue smart lights
-    RegistryItemType.TICKET: "tickets",  # Workboard tickets (ADR-276)
-    RegistryItemType.BROADCAST: "broadcasts",  # TV broadcasts (Media)
-    RegistryItemType.NEWS_ARTICLE: "news_articles",  # Owned immutable News references
-    **{value.item_type: value.result_key for value in WORK_VOCABULARY.values()},
-    RegistryItemType.BROWSER_PAGE: "browsers",  # Browser page snapshot (evolution F7)
-}
-
-
-def assert_registry_key_completeness(table: dict[RegistryItemType, str] | None = None) -> None:
-    """Assert every ``RegistryItemType`` declares the key its payload is filed under.
-
-    ADR-085 doctrine. The readers below fall back to ``value.lower() + "s"`` for
-    an undeclared type, and a fallback is exactly what hides the omission:
-    measured 2026-09-10, ``BROWSER_PAGE`` was missing and the fallback filed
-    its payload under ``browser_pages`` while ``DOMAIN_REGISTRY`` and
-    ``TYPE_TO_DOMAIN_MAP`` both declare ``browsers`` — so a plan referencing
-    ``$steps.step_N.browsers`` resolved to nothing, in silence.
-
-    Called from ``run_failfast_validations`` (startup) so a missing entry
-    refuses to boot, and from a unit test so CI catches it before merge.
-
-    Args:
-        table: The mapping to check; the shipped one by default (tests inject).
-
-    Raises:
-        AssertionError: If any ``RegistryItemType`` is missing, listing them.
-    """
-    checked = REGISTRY_TYPE_TO_KEY if table is None else table
-    missing = {item_type for item_type in RegistryItemType if item_type not in checked}
-    if missing:
-        names = ", ".join(sorted(item_type.value for item_type in missing))
-        raise AssertionError(
-            f"REGISTRY_TYPE_TO_KEY is missing {len(missing)} RegistryItemType(s): "
-            f"{names}. Every registry type must declare the plural key its payload "
-            "is filed under, and it must be the one the domain taxonomy declares — "
-            "see src/domains/agents/tools/output.py."
-        )
+from src.domains.agents.data_registry.models import RegistryItem
 
 
 class StandardToolOutput(BaseModel):

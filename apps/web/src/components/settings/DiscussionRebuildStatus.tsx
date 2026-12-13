@@ -4,12 +4,7 @@ import { Loader2 } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import { rebuildBlockedReason } from '@/lib/discussion-context';
 import type { Language } from '@/i18n/settings';
-import {
-  discussionActivitySchema,
-  discussionSettingsSchema,
-  type DiscussionActivity,
-  type DiscussionSettings,
-} from '@/types/proactive-discussions';
+import type { DiscussionActivity, DiscussionSettings } from '@/types/proactive-discussions';
 
 /** The first reason a requested rebuild cannot start, read from what the server published. */
 function rebuildMessage(
@@ -38,11 +33,10 @@ export function DiscussionRebuildStatus({
   requested: boolean;
 }) {
   const { t } = useTranslation(lng);
-  const parsed = discussionSettingsSchema.safeParse(settings);
-  if (!parsed.success) return requested ? <p role="status">{t('discussions.load_error')}</p> : null;
-  const current = discussionActivitySchema.safeParse(activity);
-  const state = current.success ? current.data : undefined;
-  const message = rebuildMessage(parsed.data, state, requested);
+  // Without the settings nothing says whether a requested rebuild can start.
+  if (!settings)
+    return requested ? <p role="status">{t('discussions.operation_unconfirmed')}</p> : null;
+  const message = rebuildMessage(settings, activity, requested);
   if (!message) return null;
   return (
     <p role="status" className="flex items-start gap-2 text-sm">

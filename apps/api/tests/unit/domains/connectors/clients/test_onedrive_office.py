@@ -128,7 +128,7 @@ class TestWhatAWriteIsToldBeforeTheCard:
         assert await OneDriveSpreadsheets(_drive("b.xlsx", None)).write_refusal("", [["1"]]) is None
 
     @pytest.mark.parametrize(
-        "address", ["B", "2", "A1:B", "Feuil!A1", "A1')/x", "A1;B2", "A0", "ABCD1"]
+        "address", ["B", "2", "A1:B", "Feuil!A1", "A1')/x", "A1;B2", "A0", "ABCD1", "B2:A1"]
     )
     async def test_what_is_no_plain_range_is_refused(self, address: str) -> None:
         sheets = OneDriveSpreadsheets(_drive("b.xlsx", None))

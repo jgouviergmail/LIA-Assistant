@@ -18,12 +18,14 @@ export type VolumeGraphics = Pick<
   | 'TEXTURE_2D'
   | 'TEXTURE0'
   | 'RGBA'
+  | 'UNPACK_PREMULTIPLY_ALPHA_WEBGL'
   | 'UNSIGNED_BYTE'
   | 'TEXTURE_MIN_FILTER'
   | 'TEXTURE_MAG_FILTER'
   | 'TEXTURE_WRAP_S'
   | 'TEXTURE_WRAP_T'
   | 'LINEAR'
+  | 'LINEAR_MIPMAP_LINEAR'
   | 'REPEAT'
   | 'CLAMP_TO_EDGE'
   | 'BLEND'
@@ -58,7 +60,9 @@ export type VolumeGraphics = Pick<
   | 'bindTexture'
   | 'activeTexture'
   | 'texImage2D'
+  | 'pixelStorei'
   | 'texParameteri'
+  | 'generateMipmap'
   | 'enable'
   | 'blendFunc'
   | 'depthFunc'
@@ -77,6 +81,21 @@ export type VolumeGraphics = Pick<
 export interface MeshDrape {
   shear: number;
   seamY: number;
+}
+
+/** A run of the mesh's indices: one part drawn under its own depth state. */
+export interface MeshRange {
+  first: number;
+  count: number;
+}
+
+const isPowerOfTwo = (value: number) => value > 0 && (value & (value - 1)) === 0;
+/** A source's pixel size, an image's natural one when it has it. */
+function sourceSize(image: TexImageSource): [number, number] {
+  if ('naturalWidth' in image) return [image.naturalWidth, image.naturalHeight];
+  if ('displayWidth' in image) return [image.displayWidth, image.displayHeight];
+  if ('videoWidth' in image) return [image.videoWidth, image.videoHeight];
+  return [image.width, image.height];
 }
 
 // Ambient, key, sheen and highlight exponent. Fill takes the remaining
@@ -114,7 +133,7 @@ precision mediump float;
 uniform sampler2D u_texture,u_fringe;
 uniform vec2 u_light,u_alpha_transfer;
 uniform vec4 u_surface;
-uniform float u_alpha_cutoff,u_opacity,u_case;
+uniform float u_alpha_cutoff,u_opacity,u_case,u_premultiplied;
 varying vec2 v_uv;
 varying vec3 v_normal,v_original,v_material;
 float light(vec3 n){
@@ -127,6 +146,9 @@ float sheen(vec3 n){
 }
 void main(){
   vec4 tex=texture2D(u_texture,v_uv);
+  // A mipmapped drawing is stored premultiplied, so its levels average colour by
+  // coverage: its straight colour is read back before the material's light.
+  tex.rgb/=mix(1.,max(tex.a,.0001),u_premultiplied);
   tex.a=clamp(tex.a*u_alpha_transfer.x+u_alpha_transfer.y,0.,1.);
   if(v_material.x>.5){
     float alpha=min(tex.a,texture2D(u_fringe,v_uv).a);
@@ -220,7 +242,8 @@ export function createMeshGpu(
     alphaUniform = gl.getUniformLocation(program, 'u_alpha_transfer'),
     alphaCutoffUniform = gl.getUniformLocation(program, 'u_alpha_cutoff'),
     extentUniform = gl.getUniformLocation(program, 'u_extent'),
-    caseUniform = gl.getUniformLocation(program, 'u_case');
+    caseUniform = gl.getUniformLocation(program, 'u_case'),
+    premultipliedUniform = gl.getUniformLocation(program, 'u_premultiplied');
   const poseValues = new Float32Array(2),
     drapeValues = new Float32Array(2),
     lightValues = new Float32Array(2);
@@ -228,18 +251,98 @@ export function createMeshGpu(
   const alphaValues = new Float32Array([alpha.slope, alpha.intercept]);
   let active = true,
     ready = false,
-    masked = false;
+    masked = false,
+    premultiplied = false;
   let fringeTexture: WebGLTexture | null = null;
-  const uploadTexture = (target: WebGLTexture, image: TexImageSource, tiled: boolean) => {
+  const uploadTexture = (
+    target: WebGLTexture,
+    image: TexImageSource,
+    tiled: boolean,
+    mipmapped = false
+  ) => {
+    // WebGL 1 mipmaps a power-of-two texture only; any other keeps one level.
+    const [width, height] = sourceSize(image);
+    const levels = mipmapped && isPowerOfTwo(width) && isPowerOfTwo(height);
     gl.bindTexture(gl.TEXTURE_2D, target);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      levels ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR
+    );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, tiled ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, tiled ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    // Straight alpha would let the colour of transparent texels bleed into every
+    // edge of the smaller levels (a washed-out outline): levels are made from
+    // premultiplied texels, and the shader reads the straight colour back.
+    if (levels) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    if (levels) {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    return levels;
+  };
+  const whole: MeshRange = { first: 0, count: mesh.indices.length };
+  /** The draw itself, of the whole mesh or of one run of its indices. */
+  const render = (
+    pose: VolumePose,
+    warm: number,
+    cool: number,
+    opacity: number,
+    limbs: Readonly<ChannelValues> | undefined,
+    drape: MeshDrape | undefined,
+    range: MeshRange
+  ) => {
+    if (!active || !ready) return false;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    for (const attribute of locations) {
+      if (attribute.location < 0) continue;
+      gl.enableVertexAttribArray(attribute.location);
+      gl.vertexAttribPointer(
+        attribute.location,
+        attribute.count,
+        gl.FLOAT,
+        false,
+        32,
+        attribute.offset
+      );
+    }
+    gl.uniform4fv(surfaceUniform, MATERIALS[material]);
+    limbGpu.draw(limbs);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(textureUniform, 0);
+    if (masked) {
+      gl.activeTexture(gl.TEXTURE0 + 1);
+      gl.bindTexture(gl.TEXTURE_2D, fringeTexture);
+    }
+    gl.uniform1i(fringeUniform, masked ? 1 : 0);
+    poseValues[0] = pose.yaw;
+    poseValues[1] = pose.pitch;
+    drapeValues[0] = drape?.shear ?? 0;
+    drapeValues[1] = drape?.seamY ?? 0;
+    lightValues[0] = warm;
+    lightValues[1] = cool;
+    gl.uniform2fv(poseUniform, poseValues);
+    gl.uniform2fv(drapeUniform, drapeValues);
+    gl.uniform2fv(lightUniform, lightValues);
+    gl.uniform2fv(alphaUniform, alphaValues);
+    gl.uniform1f(alphaCutoffUniform, alpha.cutoff);
+    gl.uniform1f(opacityUniform, opacity);
+    gl.uniform1f(extentUniform, extent);
+    gl.uniform1f(caseUniform, Number(solidCase));
+    gl.uniform1f(premultipliedUniform, Number(premultiplied));
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    // An index is two bytes: a range's offset is counted in bytes.
+    gl.drawElements(gl.TRIANGLES, range.count, gl.UNSIGNED_SHORT, range.first * 2);
+    return true;
   };
   return {
-    upload(image: TexImageSource, fringe?: TexImageSource) {
+    /** `mipmapped`: a drawing shown far smaller than its pixels keeps its edges. */
+    upload(image: TexImageSource, fringe?: TexImageSource, mipmapped = false) {
       if (!active) return;
       masked = false;
       if (fringe) {
@@ -253,7 +356,7 @@ export function createMeshGpu(
         masked = true;
       }
       gl.activeTexture(gl.TEXTURE0);
-      uploadTexture(texture, image, repeat);
+      premultiplied = uploadTexture(texture, image, repeat, mipmapped);
       ready = true;
     },
     draw(
@@ -264,49 +367,11 @@ export function createMeshGpu(
       limbs?: Readonly<ChannelValues>,
       drape?: MeshDrape
     ) {
-      if (!active || !ready) return false;
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-      for (const attribute of locations) {
-        if (attribute.location < 0) continue;
-        gl.enableVertexAttribArray(attribute.location);
-        gl.vertexAttribPointer(
-          attribute.location,
-          attribute.count,
-          gl.FLOAT,
-          false,
-          32,
-          attribute.offset
-        );
-      }
-      gl.uniform4fv(surfaceUniform, MATERIALS[material]);
-      limbGpu.draw(limbs);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.uniform1i(textureUniform, 0);
-      if (masked) {
-        gl.activeTexture(gl.TEXTURE0 + 1);
-        gl.bindTexture(gl.TEXTURE_2D, fringeTexture);
-      }
-      gl.uniform1i(fringeUniform, masked ? 1 : 0);
-      poseValues[0] = pose.yaw;
-      poseValues[1] = pose.pitch;
-      drapeValues[0] = drape?.shear ?? 0;
-      drapeValues[1] = drape?.seamY ?? 0;
-      lightValues[0] = warm;
-      lightValues[1] = cool;
-      gl.uniform2fv(poseUniform, poseValues);
-      gl.uniform2fv(drapeUniform, drapeValues);
-      gl.uniform2fv(lightUniform, lightValues);
-      gl.uniform2fv(alphaUniform, alphaValues);
-      gl.uniform1f(alphaCutoffUniform, alpha.cutoff);
-      gl.uniform1f(opacityUniform, opacity);
-      gl.uniform1f(extentUniform, extent);
-      gl.uniform1f(caseUniform, Number(solidCase));
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_SHORT, 0);
-      return true;
+      return render(pose, warm, cool, opacity, limbs, drape, whole);
+    },
+    /** One run of the indices, under the depth state its caller set (the crown's halves). */
+    drawRange(range: MeshRange, pose: VolumePose, warm: number, cool: number, opacity: number) {
+      return render(pose, warm, cool, opacity, undefined, undefined, range);
     },
     dispose() {
       if (!active) return;

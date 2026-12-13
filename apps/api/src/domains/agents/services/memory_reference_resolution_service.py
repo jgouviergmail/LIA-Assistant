@@ -49,10 +49,12 @@ from langchain_core.runnables import RunnableConfig
 
 from src.core.config import get_settings
 from src.core.llm_config_helper import llm_call_timeout_seconds
+from src.domains.agents.context.runtime_context import runtime_owner_identity
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.infrastructure.llm import get_llm
 from src.infrastructure.llm.invoke_helpers import enrich_config_with_node_metadata
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.owner_identity import owner_identity_block
 
 logger = get_logger(__name__)
 
@@ -348,6 +350,7 @@ class MemoryReferenceResolutionService:
         # Load and format the new unified prompt
         prompt_template = load_prompt("memory_reference_resolution_prompt", version="v1")
         full_prompt = prompt_template.format(
+            owner_identity=owner_identity_block(runtime_owner_identity()),
             memory_facts=memory_facts[:1000],
             query=query,
         )

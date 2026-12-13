@@ -80,6 +80,12 @@
       "stack": ["Telegram", "python-telegram-bot"],
       "src": "af11d59eaa52"
     },
+    "t.external_access": {
+      "name": "外部访问",
+      "role": "设备的个人密钥及其打开的纯文本入口：创建、轮换、级别与“简洁回答”选项、撤销；只存储密钥的 SHA-256 摘要，且密钥只能指向其所属账户的访问授权（复合外键）。",
+      "stack": ["FastAPI", "PostgreSQL", "SHA-256"],
+      "src": "aeb3bd366b43"
+    },
     "t.edge": {
       "name": "隧道、CSP 与限流",
       "role": "无需开放入站端口即可对外提供服务，规定浏览器可以加载哪些内容，按调用方限制速率，并且只在一处读取调用方的地址。",
@@ -285,6 +291,17 @@
       "role": "送达浏览器或手机，无论有没有 Google 服务；在 iOS 上，中继只传送一个不透明的标识符和一句不含内容的话。",
       "stack": ["Firebase Cloud Messaging", "iOS 唤醒中继", "Web Push", "ntfy"],
       "src": "8dab9d58d4e3"
+    },
+    "t.operations": {
+      "name": "主机运维",
+      "role": "Claude CLI 在主机上运行，受一套由 LIA 提供、归 root 所有的套件约束：唯一入口是一条强制 SSH 命令，钩子拒绝硬性清单，只放行已批准命令的确切文本。每次运行都是一条持久记录，由跟进它的工作进程或领导者的巡检根据主机的裁定来结束，其结果只告知一次。",
+      "stack": [
+        "Python 主机套件，仅用标准库",
+        "强制命令 SSH，固定主机密钥",
+        "持久运行记录，由 PostgreSQL 证明的认领",
+        "Claude Code CLI"
+      ],
+      "src": "522149ab6bf0"
     },
     "t.scheduler": {
       "name": "单一领导者调度器",

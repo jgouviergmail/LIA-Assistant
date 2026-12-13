@@ -28,7 +28,7 @@ import type {
   ProviderModelsMetadata,
 } from '../../src/types/llm-config';
 import { psycheEfficacyProfile } from '../fixtures/psyche-efficacy';
-import { surfaceMemoryLimits } from '../fixtures/settings-surfaces';
+import { memoryLifetimeRoutes, surfaceMemoryLimits } from '../fixtures/settings-surfaces';
 import { MAIL_ANALYSIS_NAMES, mailAnalysisRoutes } from './mail-analysis-screenshot-data';
 import { WEATHER_NAMES, weatherScreenshotRoutes } from './weather-screenshot-data';
 import { HEALTH_NAMES, healthScreenshotRoutes } from './health-screenshot-data';
@@ -215,11 +215,14 @@ export const EXTENDED_MEMORIES: MemoryListResponse = {
     usage_count: 8 + index * 3,
     created_at: '2026-10-09T15:00:00Z',
     updated_at: PROOF_TIME,
-    purge_risk: index < 2 ? 'protected' : 'safe',
-    retention_score: 0.9,
+    // What the API computes: a pinned memory lasts, an unpinned one fades 180 days
+    // after its last recall (here, never recalled since it was noted).
+    fades_at: index < 2 ? null : '2027-04-07T15:00:00Z',
   })),
   total: memoryExamples.length,
   by_category: { procedural: 2, preference: 2, relationship: 1, event: 1, personal: 1, pattern: 1 },
+  // The exact size of each part of the screen: the two rules are pinned, every fact passes.
+  parts: { directives: 2, lasting: 0, passing: 6 },
   limits: surfaceMemoryLimits,
 };
 
@@ -453,7 +456,7 @@ export const EXTENDED_ROUTINES: ScheduledActionListResponse = {
   recurrence_limits: { max_times_per_day: 12, min_step_minutes: 15, max_series_count: 500 },
 };
 export const EXTENDED_WEEK: ScheduledActionWeekResponse = {
-  actions: ROUTINES.map((action, index) => ({
+  actions: ROUTINES.map(action => ({
     id: action.id,
     timezone: action.user_timezone,
     week_start: '2026-10-12',
@@ -1066,6 +1069,7 @@ export function extendedScreenshotRoutes(
       },
     },
     { url: '**/api/v1/memories', json: EXTENDED_MEMORIES },
+    ...memoryLifetimeRoutes,
     { url: '**/api/v1/journals', json: EXTENDED_JOURNAL },
     { url: '**/api/v1/journals/settings', json: EXTENDED_JOURNAL_SETTINGS },
     { url: '**/api/v1/journals/portrait', json: EXTENDED_PORTRAIT },

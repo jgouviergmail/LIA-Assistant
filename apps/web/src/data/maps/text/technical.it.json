@@ -80,6 +80,12 @@
       "stack": ["Telegram", "python-telegram-bot"],
       "src": "af11d59eaa52"
     },
+    "t.external_access": {
+      "name": "Accesso esterno",
+      "role": "Le chiavi personali dei dispositivi e la porta in testo semplice che aprono: creazione, rotazione, livello e opzione «risposte concise», revoca; si conserva solo l'impronta SHA-256 di un segreto, e una chiave può puntare solo a un accesso del proprio account (chiave esterna composta).",
+      "stack": ["FastAPI", "PostgreSQL", "SHA-256"],
+      "src": "aeb3bd366b43"
+    },
     "t.edge": {
       "name": "Tunnel, CSP e rate limiting",
       "role": "Esporre il servizio senza porte in ingresso, stabilire cosa il browser può caricare, limitare il traffico per chiamante, e leggere l'indirizzo del chiamante in un solo punto.",
@@ -305,6 +311,17 @@
       "role": "Raggiungere un browser o un telefono, con o senza i servizi Google; su iOS, un relè trasporta solo un identificativo opaco e una frase senza contenuto.",
       "stack": ["Firebase Cloud Messaging", "Relè di sveglia iOS", "Web Push", "ntfy"],
       "src": "8dab9d58d4e3"
+    },
+    "t.operations": {
+      "name": "Operazioni sull'host",
+      "role": "La CLI di Claude viene eseguita sull'host sotto un kit che LIA fornisce e che appartiene a root: un comando SSH forzato come unico ingresso, un hook che rifiuta la lista rigida e lascia passare solo il testo esatto dei comandi approvati. Ogni esecuzione è una riga durevole, chiusa in base al verdetto dell'host dal worker che la segue o dal passaggio del leader, e il suo esito viene comunicato una sola volta.",
+      "stack": [
+        "Kit dell'host in Python, sola libreria standard",
+        "SSH a comando forzato, chiave dell'host fissata",
+        "Esecuzioni durevoli, rivendicazione attestata da PostgreSQL",
+        "Claude Code CLI"
+      ],
+      "src": "522149ab6bf0"
     },
     "t.scheduler": {
       "name": "Scheduler a leader unico",

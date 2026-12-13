@@ -11,9 +11,17 @@ from sqlalchemy.exc import SQLAlchemyError
 from src.core.exceptions import AuthorizationError, ResourceNotFoundError
 from src.domains.agents.application.availability import application_access_error_code
 from src.domains.agents.application.command_repository import save_command
+from src.domains.agents.application.native_tool_preparation import prepare_native_tool
 from src.domains.agents.application.notification_operations import (
     prepare_notification_device_removal,
     read_notification_devices,
+)
+from src.domains.agents.application.notification_preference_schemas import (
+    NotificationPreferencesPatch,
+)
+from src.domains.agents.application.notification_preferences import (
+    prepare_notification_preferences,
+    read_notification_preferences,
 )
 from src.domains.agents.application.notification_schemas import (
     NotificationDeviceRemoveRequest,
@@ -134,3 +142,61 @@ async def remove_lia_notification_device_tool(
             error_code=application_access_error_code(exc),
         )
     return output
+
+
+@read_tool(name="get_lia_notification_preferences", agent_name="setting_agent")
+async def get_lia_notification_preferences_tool(
+    runtime: Annotated[ToolRuntime[LiaRuntimeContext, object] | None, InjectedToolArg] = None,
+) -> UnifiedToolOutput:
+    """Read how the person is told about each event (ADR-406), without changing anything.
+
+    Args:
+        runtime: Injected authenticated account context.
+
+    Returns:
+        The grid: every event the account receives, its push, toast and banner.
+    """
+    actor = validate_runtime_config(runtime, "get_lia_notification_preferences_tool")
+    if isinstance(actor, UnifiedToolOutput):
+        return actor
+    try:
+        async with get_db_context() as db:
+            grid = await read_notification_preferences(db, UUID(actor.user_id))
+    except AuthorizationError as error:
+        return UnifiedToolOutput.failure(
+            message="Notification settings unavailable.",
+            error_code=application_access_error_code(error),
+        )
+    except SQLAlchemyError:
+        return UnifiedToolOutput.failure(
+            message="Notification settings temporarily unavailable.",
+            error_code=ToolErrorCode.DEPENDENCY_ERROR,
+        )
+    return UnifiedToolOutput.data_success(
+        message="Observed the notification grid; nothing was changed or sent.",
+        structured_data=grid.model_dump(mode="json"),
+    )
+
+
+@write_tool(name="update_lia_notification_preferences", agent_name="setting_agent")
+async def update_lia_notification_preferences_tool(
+    patch: NotificationPreferencesPatch,
+    runtime: Annotated[ToolRuntime[LiaRuntimeContext, object] | None, InjectedToolArg] = None,
+) -> UnifiedToolOutput:
+    """Switch the named channels of the named events (reversible, applied directly).
+
+    Args:
+        patch: Only the switches to change, each event channel once.
+        runtime: Injected authenticated account context.
+
+    Returns:
+        The saved switches, or why nothing was saved.
+    """
+    return await prepare_native_tool(
+        patch,
+        runtime,
+        name="update_lia_notification_preferences_tool",
+        model=NotificationPreferencesPatch,
+        prepare=prepare_notification_preferences,
+        sessions=get_db_context,
+    )

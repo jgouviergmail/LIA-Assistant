@@ -9,7 +9,6 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { DiscussionPurgeDialog, type DiscussionPurgeReview } from './DiscussionPurgeDialog';
-import { discussionContextSchema } from '@/types/proactive-discussions';
 import { contextUsability } from '@/lib/discussion-context';
 import { rebuildInFlight, type useProactiveDiscussions } from '@/hooks/useProactiveDiscussions';
 import { DiscussionContextFilters } from './DiscussionContextFilters';
@@ -24,11 +23,7 @@ function ContextLoading({ lng, controls }: { lng: Language; controls: Discussion
   const { t } = useTranslation(lng);
   return (
     <p role="status">
-      {t(
-        controls.context.error || controls.context.data
-          ? 'discussions.load_error'
-          : 'common.loading'
-      )}
+      {t(controls.context.error ? 'discussions.context_read_error' : 'common.loading')}
     </p>
   );
 }
@@ -46,8 +41,7 @@ export function DiscussionContextStatus({
   controls: DiscussionControlsState;
 }) {
   const { t } = useTranslation(lng);
-  const parsed = discussionContextSchema.safeParse(controls.context.data);
-  const data = parsed.success ? parsed.data : undefined;
+  const data = controls.context.data;
   if (!data) return <ContextLoading lng={lng} controls={controls} />;
   // A second request would only re-wake the run already serving the first one.
   const rebuilding = data.refresh_requested || rebuildInFlight(controls.activity.data);
@@ -99,8 +93,7 @@ export function DiscussionContext({
   const previewToken = useRef(0);
   const purgeAllButton = useRef<HTMLButtonElement>(null);
   const purgeTrigger = useRef<HTMLButtonElement | null>(null);
-  const parsed = discussionContextSchema.safeParse(controls.context.data);
-  const data = parsed.success ? parsed.data : undefined;
+  const data = controls.context.data;
   if (!data) return <ContextLoading lng={lng} controls={controls} />;
   const shown = new Set(data.items.map(item => item.id));
   const reviewedEpoch = data.context_epoch;

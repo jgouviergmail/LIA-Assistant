@@ -53,6 +53,10 @@ EXPECTED_CAPABILITIES: frozenset[str] = frozenset(
         "browser",
         "skills",
         "mcp",
+        # ADR-413 — Composio, a managed platform of personal MCP servers on the
+        # person's own key: a new vendor reached on their behalf, so an operator must be
+        # able to close it while the connector and the servers stay recorded.
+        "composio",
         "telephony",
         "meetings",
         # Personal phone ingestion and its private SMS archive have an explicit operator ceiling.
@@ -79,6 +83,8 @@ EXPECTED_CAPABILITIES: frozenset[str] = frozenset(
         "channels",
         # ADR-391 — notifications through a server the person subscribes to.
         "ntfy",
+        # Spec 2026-11-29 — the person's own devices talk to LIA in plain text.
+        "external_access",
         "open_loops",
         "memory",
         "interests",

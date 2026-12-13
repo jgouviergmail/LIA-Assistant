@@ -50,9 +50,9 @@ def test_keep_preview_checkpoint_editing_and_action_identity_are_exact(language)
         conversation_id=uuid4(),
         answered_at=datetime.now(UTC),
         answer_preview="<script>literal</script>",
-        request_preview="Actual request",
+        request_preview="<script>Actual request</script>",
         answer_chars=100_000,
-        request_chars=14,
+        request_chars=31,
         existing_id=None,
         kept_count=1,
         max_per_user=100,
@@ -67,15 +67,14 @@ def test_keep_preview_checkpoint_editing_and_action_identity_are_exact(language)
     )
     assert ApplicationActionDraftContent.model_validate(draft.model_dump(mode="json")) == draft
     labels = get_draft_preview_labels(language)
-    assert (
-        labels["application_bookmark_keep_note"]
-        and labels["application_field_saved_answer_to_keep"]
-    )
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
-    assert "<script>" not in html and "&lt;script&gt;" in html
+    # The person's request is drawn literally, escaped; the answer is LIA's
+    # Markdown read as its words (ADR-410), so a script in it never reaches the card.
+    assert "<script>" not in html and "&lt;script&gt;Actual request" in html
+    assert "literal" not in html
     prompt = str(
         build_application_edit_prompt(draft.model_dump(mode="json"), "Save the same answer")
     )

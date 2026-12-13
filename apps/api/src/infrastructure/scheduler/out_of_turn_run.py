@@ -41,7 +41,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Any, assert_never
+from typing import TYPE_CHECKING, Any, assert_never
 from uuid import UUID
 
 import structlog
@@ -59,13 +59,16 @@ from src.core.conversation_execution import (
     RunEnd,
 )
 from src.core.conversation_selection import ConversationSelection
+from src.core.hitl_question import AskedDraft, drafts_asked
 from src.core.i18n import language_scope, normalize_language
 from src.core.llm_config_helper import run_bound_seconds
 from src.core.run_authority import current_run_authority, run_authority_scope
+from src.core.stream_codes import RUN_STOPPED_ERROR_CODE
 from src.core.user_display import resolve_user_display_name
 from src.domains.agents.api.internal_admission import internal_turn
 from src.domains.agents.api.run_origin import RunOrigin, out_of_turn_origin_ctx
 from src.domains.agents.api.trigger_note import shown_request_scope, with_trigger_note
+from src.domains.agents.api.turn_stop import StopWatch, settle_stop
 from src.domains.agents.effects.replay_guard import run_may_have_acted as _run_acted
 from src.domains.agents.services.hitl.protocols import HitlInteractionType
 from src.domains.agents.services.nothing_new import DONE_KEY as NOTHING_NEW_DONE_KEY
@@ -74,6 +77,9 @@ from src.domains.agents.services.streaming.latency_sli import awaited_by_a_perso
 from src.domains.agents.services.unanswered import DONE_KEY as UNANSWERED_DONE_KEY
 from src.domains.agents.services.unanswered import FAILURE_CODE as UNANSWERED_FAILURE_CODE
 from src.domains.shared.mcp_preapproval import MCPPreapproval, mcp_preapproval_scope
+
+if TYPE_CHECKING:
+    from src.domains.agents.api.schemas import BrowserContext
 
 logger = structlog.get_logger(__name__)
 
@@ -241,6 +247,12 @@ class StreamRequest:
             calls it received — read by the model after ``prompt`` and never
             archived as the person's words (``agents/api/trigger_note``); None
             when nothing did.
+        browser_context: Where the person is, when the device that sent the
+            prompt shared it for this message (external access): read by the
+            location tools as a browser's position is; None otherwise.
+        cancellable: Whether the chat's Stop may end this run. A turn a person
+            started from their own device is theirs to stop; a routine, a
+            ticket and a voice delegation are reserved unstoppable as before.
         session_id: Base session id; each attempt derives its own from it.
         language: Backend-canonical language code.
         timezone: IANA zone.
@@ -329,6 +341,8 @@ class StreamRequest:
     resume_pending: bool = False
     admission: RunAdmission | None = None
     trigger_note: str | None = None
+    browser_context: BrowserContext | None = None
+    cancellable: bool = False
 
 
 @dataclass(frozen=True)
@@ -343,11 +357,15 @@ class TurnInterrupt:
         draft: On a draft critique, what must be confirmed — ``draft_id``,
             ``draft_type``, ``draft_content`` and ``tool_name``, exactly what
             the chat's card would have shown. None for any other question.
+        drafts: Every draft the question asks to confirm now (``drafts_asked``):
+            what a device asking for concise answers is told waits (external
+            access). Empty for a question that names no draft.
     """
 
     kind: str
     question: str
     draft: dict[str, Any] | None = None
+    drafts: tuple[AskedDraft, ...] = ()
 
 
 def interrupt_log_facts(interrupt: TurnInterrupt | None) -> dict[str, str | None]:
@@ -544,6 +562,7 @@ async def _drive_admitted(
         run_id=request.run_id,
         language=request.language,
         answer_pending=request.resume_pending,
+        cancellable=request.cancellable,
     ) as prepared:
         if prepared.pending_question:
             _declare_end(RunOutcome.PENDING_QUESTION)
@@ -564,9 +583,43 @@ async def _drive_admitted(
             # stays occupied until it completes or its cancellation is joined.
             with run_authority_scope(None):
                 await before_run()
-        result = await _attempt_until_settled(request)
+        result = await (
+            _attempt_watched(request) if request.cancellable else _attempt_until_settled(request)
+        )
         _declare_end(result.outcome)
         return result
+
+
+async def _attempt_watched(request: StreamRequest) -> RunResult:
+    """Drive the attempts under the chat's Stop: a stop it honours settles the run as stopped.
+
+    Args:
+        request: An admitted, stoppable instruction.
+
+    Returns:
+        The attempts' result, or a FAILED one carrying ``RUN_STOPPED_ERROR_CODE``
+        when the person stopped it; any other cancellation propagates.
+    """
+    from src.infrastructure.cache.redis import get_redis_cache
+
+    admission = request.admission
+    assert admission is not None, "an admitted run carries its admission"
+    redis = await get_redis_cache()
+    watch = StopWatch(redis, admission.stream_id)
+    try:
+        async with watch.armed():
+            return await _attempt_until_settled(request)
+    except asyncio.CancelledError:
+        if not watch.honoured():
+            raise
+        await settle_stop(redis, admission)
+        return _settled(
+            request,
+            RunOutcome.FAILED,
+            attempt=1,
+            error="stopped",
+            error_code=RUN_STOPPED_ERROR_CODE,
+        )
 
 
 def _declare_end(outcome: RunOutcome) -> None:
@@ -777,6 +830,7 @@ async def _one_attempt(request: StreamRequest, attempt: int) -> _StreamReader:
         spoken_text=request.spoken_text,
         target=request.admission.target if request.admission is not None else None,
         admission=request.admission,
+        browser_context=request.browser_context,
     )
     async with aclosing(stream):
         async for chunk in stream:
@@ -995,7 +1049,9 @@ def _interrupt_of(action: Mapping[str, Any] | None, question: str) -> TurnInterr
                 for item in batch
                 if isinstance(item, Mapping)
             ]
-    return TurnInterrupt(kind=kind, question=question.strip(), draft=draft)
+    return TurnInterrupt(
+        kind=kind, question=question.strip(), draft=draft, drafts=drafts_asked(request)
+    )
 
 
 def _settled(

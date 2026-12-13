@@ -146,6 +146,7 @@ export const feedPage: NewsPageData = {
   total: 148,
   unread: 81,
   unsearchable: 0,
+  untranslatable: 0,
   unlabelled: 0,
   set_aside: 0,
   by_source: Object.fromEntries(SOURCES.map(([id]) => [id, 37])),

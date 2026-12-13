@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -55,7 +56,8 @@ def test_favorite_preview_and_editor_show_only_the_approved_display_state(langua
     rendered = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_relation_favorite_note"] in rendered and "Alice" in rendered
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.label.favorite"] in rendered and "Alice" in rendered
     assert "scope_digest" not in rendered
     editor = build_application_edit_prompt(draft.model_dump(mode="json"), "Star Bob instead")
     assert json.loads(editor[1]["content"])["intent"] == {"name": "Alice", "starred": False}

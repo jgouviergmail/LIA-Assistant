@@ -18,36 +18,20 @@ from tests.helpers.runtime_context import make_tool_runtime
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.parametrize("language", ["fr", "en", "de", "es", "it", "zh-CN"])
-def test_confirmation_displays_refusals_and_overnight_hours_in_every_locale(language: str) -> None:
-    from src.core.i18n_drafts import get_draft_preview_labels
-    from src.domains.agents.application.draft_rendering import render_application_preview
+def test_heartbeat_preferences_apply_without_a_confirmation_card() -> None:
+    """Every heartbeat setting is reversible: no request asks, so none draws a card (ADR-410)."""
+    from src.domains.agents.application.cards.registry import OPERATION_VIEWS
+    from src.domains.agents.application.confirmation_policy import never_requires_confirmation
     from src.domains.agents.application.heartbeat_schemas import HeartbeatPreferencePatch
     from src.domains.agents.application.preparation import _preference_content
-    from src.domains.agents.drafts.card_spec import Note, Row
 
-    patch = HeartbeatPreferencePatch(
-        heartbeat_disabled_sources=["emails"],
-        heartbeat_notify_start_hour=22,
-        heartbeat_notify_end_hour=6,
-    )
     draft = _preference_content(
         uuid4(),
-        patch,
-        {
-            "heartbeat_disabled_sources": ["calendar"],
-            "heartbeat_notify_start_hour": 8,
-            "heartbeat_notify_end_hour": 20,
-        },
+        HeartbeatPreferencePatch(heartbeat_notify_start_hour=22),
+        {"heartbeat_notify_start_hour": 8},
     )
-    lines = render_application_preview(
-        draft.model_dump(mode="json"), get_draft_preview_labels(language), lambda value: value or ""
-    )
-    assert not any(isinstance(line, Note) for line in lines)
-    rows = [line for line in lines if isinstance(line, Row)]
-    assert len(rows) == 4
-    text = str(rows)
-    assert all(value in text for value in ("calendar", "emails", "22", "6"))
+    assert never_requires_confirmation(draft.operation_id, HeartbeatPreferencePatch.model_fields)
+    assert draft.operation_id not in OPERATION_VIEWS
 
 
 def test_pipeline_and_react_offer_the_same_closed_heartbeat_patch() -> None:

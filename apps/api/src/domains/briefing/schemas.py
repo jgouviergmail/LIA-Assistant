@@ -23,6 +23,7 @@ from src.core.content_classification import EmailClassification, EventClassifica
 # surfaces come to report a cost differently). Every caller here, and
 # the OpenAPI schema name, are unchanged.
 from src.core.llm_usage import LLMUsage
+from src.core.mail_authorship import MailAuthorship
 from src.core.mail_reply_state import ReplyState
 from src.domains.briefing.constants import SECTION_NAMES
 
@@ -375,6 +376,11 @@ class MailItem(BaseModel):
     reply_state: ReplyState | None = Field(
         default=None,
         description="Where the mail stands in its conversation, when the mailbox could tell.",
+    )
+    # A mail the person wrote (a note to themself in their inbox) is never told as one
+    # someone sent them (ADR-412).
+    mail_authorship: MailAuthorship | None = Field(
+        default=None, description="Whether the person wrote the mail; None when someone else did."
     )
     received_local: str = Field(..., description="Pre-formatted local received time")
     # The message's identity (ADR-322): `received_local` rewrites itself as the

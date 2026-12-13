@@ -553,7 +553,7 @@ export function RadioBannerSlot({ lng }: { lng: Language }) {
     <div
       ref={wrapperRef}
       className="sticky z-40 rounded-lg bg-background bg-clip-content pb-3"
-      style={{ top: 'calc(4rem + var(--meeting-banner-h, 0px))' }}
+      style={{ top: 'calc(4rem + var(--notice-banner-h, 0px) + var(--meeting-banner-h, 0px))' }}
     >
       <RadioBanner lng={lng} onDismiss={() => setDismissed(view)} />
     </div>

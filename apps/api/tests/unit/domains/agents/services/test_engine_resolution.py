@@ -132,3 +132,59 @@ class TestTheVerdictDecidesTheRest:
         """A caller handing the resolver what is not a verdict is a programming error."""
         with pytest.raises(ValueError):
             _resolve("auto", _planned(), reason)
+
+
+class TestAnAnswerNoDeclarationDescribes:
+    """ADR-390 amendment 2026-12-12: a plan passes a FIELD, and an answer no declaration
+    describes names none — measured on dev: a pipeline put a channel's NAME where its id
+    went and answered « no video ». Whatever manages the server, the rule is the same."""
+
+    def test_a_needed_source_whose_answers_no_declaration_describes_goes_to_the_loop(
+        self,
+    ) -> None:
+        resolution = resolve_engine(
+            "auto",
+            _planned(domains=["mcp_videos"]),
+            EngineReason.DIRECT,
+            loop_enabled=True,
+            undescribed_domains=frozenset({"mcp_videos"}),
+        )
+
+        assert (resolution.engine, resolution.reason) == (
+            "react",
+            EngineReason.UNDESCRIBED_ANSWER,
+        )
+
+    def test_such_a_source_the_turn_does_not_need_changes_nothing(self) -> None:
+        resolution = resolve_engine(
+            "auto",
+            _planned(domains=["mcp_videos"]),
+            EngineReason.DIRECT,
+            loop_enabled=True,
+            undescribed_domains=frozenset({"mcp_elsewhere"}),
+        )
+
+        assert (resolution.engine, resolution.reason) == ("pipeline", EngineReason.DIRECT)
+
+    @pytest.mark.parametrize("requested", ["pipeline", "react"])
+    def test_an_explicit_choice_is_still_obeyed(self, requested: str) -> None:
+        resolution = resolve_engine(
+            requested,
+            _planned(domains=["mcp_videos"]),
+            EngineReason.DIRECT,
+            loop_enabled=True,
+            undescribed_domains=frozenset({"mcp_videos"}),
+        )
+
+        assert (resolution.engine, resolution.reason) == (requested, EngineReason.REQUESTED)
+
+    def test_the_loop_switched_off_still_plans_in_the_pipeline(self) -> None:
+        resolution = resolve_engine(
+            "auto",
+            _planned(domains=["mcp_videos"]),
+            EngineReason.DIRECT,
+            loop_enabled=False,
+            undescribed_domains=frozenset({"mcp_videos"}),
+        )
+
+        assert (resolution.engine, resolution.reason) == ("pipeline", EngineReason.LOOP_DISABLED)

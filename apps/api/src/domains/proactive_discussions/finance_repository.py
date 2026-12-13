@@ -7,7 +7,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import Field
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, ScalarSelect, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from src.domains.proactive_discussions.finance_models import (
@@ -54,11 +54,14 @@ def _amount(value: Decimal) -> Decimal:
 
 @dataclass(frozen=True)
 class BudgetAvailability:
-    """Today's allowance as the reservation reads it, without taking any lock.
+    """Today's allowance for the NEXT run, as the reservation reads it, without any lock.
 
     Booleans only, on purpose: a person is told THAT a ceiling stops a run, never
     by how much, and never what the other accounts spent. A run starts only when
-    the run ceiling and both days can each hold its first call's bound.
+    the run ceiling and both days can each hold its first call's bound — once the
+    runs in flight have settled, since a run holds its whole allowance while it works
+    and gives back what it did not issue (measured 2026-12-12: read as spent, that
+    hold said « your day's ceiling is reached » during every rebuild).
     """
 
     run_insufficient: bool
@@ -286,7 +289,12 @@ class SpendRepository(DiscussionRepository):
         now: datetime,
         minimum: Decimal = Decimal(0),
     ) -> BudgetAvailability:
-        """Whether a run could start today, by the reservation's own predicate.
+        """Whether a next run could start today, by the reservation's own predicate.
+
+        The day is read as it stands once the runs in flight settle: a ``held``
+        reservation weighs what it has issued to calls — what may already be billed —
+        and its unissued rest, which its settlement releases, weighs nothing. An
+        ``uncertain`` one keeps weighing what it could not reconcile, as its bucket does.
 
         Args:
             owner: The account asking.
@@ -299,17 +307,40 @@ class SpendRepository(DiscussionRepository):
             and when the days renew.
         """
         day = now.astimezone(UTC).date()
-        used = {
-            bucket.scope_key: bucket.spent_usd + bucket.held_usd
-            for bucket in await self.db.scalars(
-                select(DiscussionBudgetBucket).where(
-                    DiscussionBudgetBucket.day == day,
-                    DiscussionBudgetBucket.scope_key.in_(("instance", f"owner:{owner}")),
+        bucket, reservation = DiscussionBudgetBucket, DiscussionSpendReservation
+        unissued = reservation.estimate_usd - reservation.issued_usd
+
+        def used(scope: str) -> ScalarSelect[Decimal]:
+            return (
+                select(func.coalesce(func.sum(bucket.spent_usd + bucket.held_usd), 0))
+                .where(bucket.day == day, bucket.scope_key == scope)
+                .scalar_subquery()
+            )
+
+        def released(*narrowing: ColumnElement[bool]) -> ScalarSelect[Decimal]:
+            return (
+                select(func.coalesce(func.sum(unissued), 0))
+                .where(reservation.day == day, reservation.state == "held", *narrowing)
+                .scalar_subquery()
+            )
+
+        # ONE statement, so ONE snapshot: read apart, a run settling or reserving between
+        # the buckets and its own row would subtract a hold the buckets no longer (or not
+        # yet) carry.
+        instance_used, owner_used, instance_back, owner_back = (
+            await self.db.execute(
+                select(
+                    used("instance"),
+                    used(f"owner:{owner}"),
+                    released(),
+                    released(reservation.user_id == owner),
                 )
             )
-        }
-        owner_room = max(Decimal(0), limits.owner_daily - used.get(f"owner:{owner}", Decimal(0)))
-        instance_room = max(Decimal(0), limits.instance_daily - used.get("instance", Decimal(0)))
+        ).one()
+        owner_room = limits.owner_daily - max(Decimal(0), Decimal(owner_used - owner_back))
+        instance_room = limits.instance_daily - max(
+            Decimal(0), Decimal(instance_used - instance_back)
+        )
         floor = _amount(minimum)
         return BudgetAvailability(
             run_insufficient=limits.run_max < floor,

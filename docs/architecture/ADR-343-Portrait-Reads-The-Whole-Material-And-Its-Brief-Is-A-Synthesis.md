@@ -377,3 +377,97 @@ synthesis is complete; and nothing ships before a measured simulation.
   2026-10-12 c — isolating each write waits for a case); and `rhythm` still walks
   through dated slots in one run of three after two prompt levers — a third
   lever is measured before it is trusted, never assumed.
+
+## Amendment 2026-12-10 — a new day is not a change in a source
+
+§ 9 left « the debriefs' daily expiry » as it was: the debriefs' identity carried the
+person's LOCAL DAY, so it moved every midnight whatever the source held. Measured on a
+development database of six accounts with a portrait (read-only, keys and counts): the
+date was a difference for all six, and the ONLY one for three of them — a consolidation
+paid every day by an account in which nothing had moved. In production the slot ran 165
+times in thirty days for one maintenance action in a week's twenty-nine passes.
+
+### Decision
+
+1. **A source that reads its rows only while they are young declares the age**
+   (`AgeWindow` on its `FreshnessProbe`: the local-date column and the published age).
+   Its identity then counts the rows STILL WITHIN that age (`within_age`), beside the
+   age itself. It moves the day a row ages out — what the source reads did change — and
+   never with the date alone. The debriefs declare `generated_for` and
+   `relation_debrief_injection_max_age_days`; `expires_daily` and the `local_day` it
+   wrote are gone, and `source_state.py` no longer names another domain's setting.
+2. **One passage is paid for the change of shape.** A portrait compiled before this
+   amendment stored `local_day`: its state differs once from the one read now, it reads
+   as stale and is compiled again at its next eligible pass, then stays quiet.
+
+### Rejected
+
+- **Keeping the day for accounts that hold a debrief.** A debrief far older than the
+  published age would still move the identity every midnight; the count of rows within
+  the age moves exactly when the reader's own bound does.
+- **Reading the stored state leniently to spare the one passage.** Two shapes compared
+  through a tolerance is a second definition of « unchanged »; one paid passage per
+  portrait ends the old shape.
+
+### Proofs
+
+- `apps/api/tests/integration/test_journal_source_semantics.py` — on PostgreSQL, the
+  clock injected: the identity is the same every day a debrief stays within the age and
+  differs the day it ages out; an account with no debrief keeps one identity whatever
+  the day; `consolidation_needed` answers no for a new day alone, and yes once a debrief
+  aged out. The three were red before the change.
+- Left open, in writing: the rhythm at which a change in a source's CONTENT is paid for
+  (interest signals, the nightly habit profile) is unchanged — the consolidation's
+  cooldown bounds it; it is settled with the reading of the exchange history
+  (ADR-416), which brings the same question. Settled below.
+
+### Second part — two rhythms (same day)
+
+What the person and LIA said is read by the consolidation since the same day (ADR-416
+amendment 2026-12-10): a new message would have been, like a new interest signal, a
+reason to pay a consolidation at the next pass — every few hours for an account that
+talks every day, for matter a step back gains nothing from re-reading so often.
+
+3. **Two rhythms, one predicate** (`consolidation_lifecycle.consolidation_needed`).
+   Settled at the NEXT paced pass: a journal that changed, an attempt to take again, a
+   portrait still owed, and a change in the sources that presses (`_presses`): a
+   rendering setting, a gate that moved, a source that appeared or went away, a source
+   that reads FEWER rows — something removed (by the person or by the source's own
+   lifecycle) or a row that aged out of its window. What was removed must not stay in a
+   portrait for a whole period. BACKGROUND matter — what a source GAINED, a row that
+   changed without leaving its source, and what was said since the last consolidation
+   (`conversations/exchange_period.said_since`) — is paid for at most once per
+   `JOURNAL_CONSOLIDATION_BACKGROUND_HOURS`, counted from the last successful
+   consolidation; an account never consolidated has no period to wait.
+4. **A routine's turn is no matter.** What a routine replayed (its instruction and the
+   answer of its run) is left out of the block the consolidation reads AND of what buys
+   one: an automatism that ran is nothing to step back from.
+5. **The person's levers bypass both.** The portrait's feedback and « Consolider
+   maintenant » run at once; a row the person corrected without removing it reaches the
+   portrait at the next background pass, or at once through those levers — the state
+   cannot tell a correction from a refinement, and guessing it would be a second
+   definition of « change ».
+
+#### Rejected (second part)
+
+- **One rhythm for everything (the cooldown).** It pays every few hours for what was
+  said by an account that talks every day.
+- **One rhythm for everything (the period).** An erasure or a closed gate would stay in
+  the portrait for a whole period: what the person removed is settled at once.
+- **A count of new exchanges as the threshold.** A number of messages says nothing of
+  their matter, and is a tuning knob nobody can measure against.
+
+#### Proofs (second part)
+
+- `apps/api/tests/unit/domains/journals/test_consolidation_rhythm.py` — the decision
+  table of `_presses`, whole: what presses, what waits, a stored state that cannot be
+  compared.
+- `apps/api/tests/integration/test_journal_source_semantics.py` — on PostgreSQL: what a
+  source gained waits for the period; what it lost, a closed gate, a rendering setting,
+  a journal change are settled at the next pass; a first consolidation does not wait;
+  what was said since is read once per period, never for an account that does not
+  have it read or keeps no history, never for a routine's turn alone.
+- `apps/api/tests/integration/domains/journals/test_consolidation_lifecycle.py` — the
+  scheduler's query nominates an account that only talked, once it lets its exchanges
+  be read, and never for words the last consolidation read or another account said.
+- Mutations of the admission played against those tests, each red as aimed.

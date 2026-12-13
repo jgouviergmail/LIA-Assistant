@@ -1,6 +1,7 @@
 /** One ephemeral viewer. All continuation doors check lifetime before inspecting their payload. */
 import { z } from '@/lib/zod';
 import { apiClient } from '@/lib/api-client';
+import { readAnswer } from '@/lib/server-answer';
 import { observationRefused } from './access';
 import { generateUUID } from '@/lib/utils';
 import { ObservationEventSchema, type ObservationEvent, type ObservationScope } from './contract';
@@ -142,16 +143,14 @@ class Viewer {
     ]);
     signal.throwIfAborted();
     try {
-      const response = await apiClient.getResponse(
-        `${ENDPOINT}/${this.lease.id}/runs/${encodeURIComponent(runId)}`,
-        {
-          headers: this.headers,
-          signal,
-          timeout: null,
-          cache: 'no-store',
-        }
-      );
-      return await readHistory(response, runId, signal);
+      const endpoint = `${ENDPOINT}/${this.lease.id}/runs/${encodeURIComponent(runId)}`;
+      const response = await apiClient.getResponse(endpoint, {
+        headers: this.headers,
+        signal,
+        timeout: null,
+        cache: 'no-store',
+      });
+      return await readHistory(response, runId, signal, { method: 'GET', endpoint });
     } catch (error) {
       if (observationRefused(error)) this.fail(error);
       throw error;
@@ -218,7 +217,7 @@ class Viewer {
         }
       );
       if (!this.live) return;
-      this.lease = Reservation.parse(reservation);
+      this.lease = readAnswer(Reservation, reservation, { method: 'POST', endpoint: ENDPOINT });
       if (!sameScope(this.scope, this.lease)) throw new Error('Observation scope mismatch');
       this.timer = setTimeout(() => this.fail(), CONTROL_TIMEOUT);
       const response = await apiClient.getResponse(`${ENDPOINT}/${this.lease.id}/events`, {

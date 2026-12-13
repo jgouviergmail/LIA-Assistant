@@ -3,18 +3,22 @@
 One public, IP-rate-limited endpoint with OPTIONAL session auth:
 authenticated callers may send every client event; anonymous callers are
 restricted to the pre-signup funnel subset (arbitration a) and their rows
-store counts only (``user_id NULL``, no IP, no fingerprint). Search and Web
-Vitals items feed bounded Prometheus families and never touch the database.
-Invalid-for-context items are dropped silently — telemetry must never
-degrade the UX.
+store counts only (``user_id NULL``, no IP, no fingerprint). Search, Web
+Vitals and timing items feed bounded Prometheus families and never touch the
+database. A refused answer — a request that succeeded and that the page's own
+schema did not accept — is counted for a session only, under the server's own
+route template. Invalid-for-context items are dropped silently — telemetry must
+never degrade the UX.
 """
 
 from datetime import datetime
+from uuid import UUID
 
 import structlog
 from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.applications import Starlette
 
 from src.core.client_ip import resolve_client_ip
 from src.core.client_metadata import parse_user_agent
@@ -24,6 +28,7 @@ from src.core.session_dependencies import get_current_active_session, get_option
 from src.domains.product.constants import (
     ANONYMOUS_EVENT_TYPES,
     CLIENT_TIMING_METRICS,
+    MAX_ANSWER_REFUSALS_PER_BATCH,
     WEB_VITAL_RATIO_METRICS,
     WEB_VITAL_SECONDS_METRICS,
     ProductEventType,
@@ -37,6 +42,9 @@ logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/product", tags=["product"])
 
 RATE_LIMIT_PRODUCT_EVENTS_PER_MINUTE = 60
+
+#: The item kinds that feed a Prometheus family and never touch the database.
+_PROMETHEUS_KINDS = frozenset({"search", "vital", "timing"})
 
 
 async def _rate_limit_product_events(request: Request) -> None:
@@ -118,11 +126,95 @@ def _observe_prometheus_item(item: ClientEventItem, device_class: str) -> bool:
     return True
 
 
+def _file_refusals(items: list[ClientEventItem], app: Starlette, *, authenticated: bool) -> int:
+    """Count the refused answers a signed-in page reports, each under the server's own route.
+
+    A refusal names the request whose 2xx answer the page's schema did not accept.
+    The path it names is resolved to the template the application serves it under:
+    an unknown path, a method the route does not serve or an incomplete report is
+    dropped, so no word a page wrote reaches the counter or the log line.
+
+    Args:
+        items: The batch's refusal items.
+        app: The application, whose routes say what a path is.
+        authenticated: Whether a session sent the batch; an anonymous refusal is dropped.
+
+    Returns:
+        How many were filed; the others are dropped, those past the batch bound included.
+    """
+    from src.infrastructure.observability.metrics import served_template_reader
+    from src.infrastructure.observability.metrics_product import product_answer_refusals_total
+
+    if not authenticated or not items:
+        return 0
+    template_of = served_template_reader(app)
+    filed = 0
+    for item in items[:MAX_ANSWER_REFUSALS_PER_BATCH]:
+        if item.method is None or item.path is None or item.code is None:
+            continue
+        endpoint = template_of(item.method, item.path)
+        if endpoint is None:
+            continue
+        product_answer_refusals_total.inc()
+        # The reader of a nested part is said only when the page named one.
+        reader = {"part": item.part} if item.part else {}
+        logger.warning(
+            "web_answer_refused", method=item.method, endpoint=endpoint, code=item.code, **reader
+        )
+        filed += 1
+    return filed
+
+
+def _permitted_events(items: list[ClientEventItem], authenticated: bool) -> list[ProductEventType]:
+    """The funnel events this caller may record.
+
+    Args:
+        items: The batch's funnel items.
+        authenticated: Whether a session sent the batch.
+
+    Returns:
+        Every named event for a session; the pre-signup subset
+        (``ANONYMOUS_EVENT_TYPES``) for an anonymous caller.
+    """
+    events = [ProductEventType(item.event_type) for item in items if item.event_type is not None]
+    return [event for event in events if authenticated or event in ANONYMOUS_EVENT_TYPES]
+
+
+async def _record_events(events: list[ProductEventType], user_id: UUID | None) -> int:
+    """Record funnel events in one transaction, then count them.
+
+    Args:
+        events: The events to record.
+        user_id: The session's account, or None for an anonymous caller.
+
+    Returns:
+        How many were recorded.
+    """
+    from src.domains.product.repository import ProductRepository
+    from src.infrastructure.database import get_db_context
+    from src.infrastructure.observability.metrics_product import product_client_events_total
+
+    if not events:
+        return 0
+    async with get_db_context() as db:
+        repo = ProductRepository(db)
+        for event_type in events:
+            await repo.record_event(
+                user_id=user_id, event_type=event_type, run_id=None, channel="web"
+            )
+        await db.commit()
+    # Counter increments AFTER the commit (rollup rule): an aborted
+    # transaction must not leave phantom event increments in Prometheus.
+    for event_type in events:
+        product_client_events_total.labels(event_type=event_type.value, channel="web").inc()
+    return len(events)
+
+
 @router.post(
     "/events",
     response_model=ClientEventAck,
     status_code=status.HTTP_202_ACCEPTED,
-    summary="Ingest bounded client telemetry (funnel, search, Web Vitals)",
+    summary="Ingest bounded client telemetry (funnel, search, Web Vitals, timings, refused answers)",
 )
 async def ingest_client_events(
     request: Request,
@@ -133,8 +225,9 @@ async def ingest_client_events(
     """Accept a telemetry batch; drop unauthorized items silently.
 
     Anonymous callers may only send the pre-signup funnel subset
-    (``ANONYMOUS_EVENT_TYPES``) plus search/vitals; everything else needs a
-    session. Never raises for content reasons (schema validation aside).
+    (``ANONYMOUS_EVENT_TYPES``) plus search/vitals/timings; everything else,
+    refused answers included, needs a session. Never raises for content reasons
+    (schema validation aside).
 
     Args:
         request: Incoming request (bounded UA reduction, ADR-144).
@@ -145,58 +238,26 @@ async def ingest_client_events(
     Returns:
         Accepted/dropped counts.
     """
-    from src.domains.product.repository import ProductRepository
-    from src.infrastructure.database import get_db_context
-    from src.infrastructure.observability.metrics_product import (
-        product_client_events_total,
-    )
-
     _, os_family = parse_user_agent(request.headers.get("user-agent"))
     device_class = derive_device_class(os_family)
     user_id = current_user.id if current_user is not None else None
+    authenticated = user_id is not None
 
-    accepted = 0
-    dropped = 0
-    db_events: list[ProductEventType] = []
-    for item in batch.events:
-        if item.kind in ("search", "vital", "timing"):
-            if _observe_prometheus_item(item, device_class):
-                accepted += 1
-            else:
-                dropped += 1
-            continue
-        if item.event_type is None:
-            dropped += 1
-            continue
-        event_type = ProductEventType(item.event_type)
-        if user_id is None and event_type not in ANONYMOUS_EVENT_TYPES:
-            dropped += 1
-            continue
-        db_events.append(event_type)
-
-    if db_events:
-        async with get_db_context() as db:
-            repo = ProductRepository(db)
-            for event_type in db_events:
-                await repo.record_event(
-                    user_id=user_id,
-                    event_type=event_type,
-                    run_id=None,
-                    channel="web",
-                )
-            await db.commit()
-        # Counter increments AFTER the commit (rollup rule): an aborted
-        # transaction must not leave phantom event increments in Prometheus.
-        for event_type in db_events:
-            product_client_events_total.labels(event_type=event_type.value, channel="web").inc()
-            accepted += 1
+    # Every item belongs to exactly one family: what a family does not take is dropped.
+    refusals = [item for item in batch.events if item.kind == "refusal"]
+    measures = [item for item in batch.events if item.kind in _PROMETHEUS_KINDS]
+    funnel = [item for item in batch.events if item.kind == "event"]
+    accepted = _file_refusals(refusals, request.app, authenticated=authenticated)
+    accepted += sum(_observe_prometheus_item(item, device_class) for item in measures)
+    accepted += await _record_events(_permitted_events(funnel, authenticated), user_id)
+    dropped = len(batch.events) - accepted
 
     # Counts only at INFO (PII rule) — item contents never logged.
     logger.debug(
         "product_client_events_ingested",
         accepted=accepted,
         dropped=dropped,
-        authenticated=user_id is not None,
+        authenticated=authenticated,
     )
     return ClientEventAck(accepted=accepted, dropped=dropped)
 

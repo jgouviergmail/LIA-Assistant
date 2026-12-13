@@ -309,7 +309,8 @@ la barrière d'effet lit la politique, pas la catégorie.
   raison pour laquelle il ne change aucune donnée de la personne : téléchargements,
   exports et test de connexion (11), contexte propre à LIA (`set_current_item`,
   `activate_skill_tool`), et les deux exceptions de la décision C que le validateur doit
-  laisser passer (`run_python_tool`, `claude_server_task_tool`). Un test refuse une
+  laisser passer (`run_python_tool`, `claude_server_act_tool` — `claude_server_task_tool`
+  jusqu'à l'ADR-408). Un test refuse une
   entrée périmée.
 - Les portes ne changent pas : `tool_is_mutation`, `is_read_only_tool` et
   `is_pure_read_tool` gardent leur sens ; ce sont les déclarations qui deviennent vraies.

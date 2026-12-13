@@ -13,17 +13,19 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import Any, Literal, get_args
 from uuid import UUID
 
 import structlog
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from src.core.llm_usage import LLMBillingRecord
 from src.domains.heartbeat.context_prompt import render_context
 from src.domains.heartbeat.sms_context import repair_sms_ids
 from src.domains.sms.summary import SmsSignal
 from src.infrastructure.llm.output_schema import OutputSchema
+from src.infrastructure.owner_identity import OwnerIdentity
 
 logger = structlog.get_logger(__name__)
 
@@ -82,6 +84,58 @@ def _canonical_source_label(raw: object) -> str | None:
     return label if label in _SOURCE_LABELS else None
 
 
+HeartbeatSkipReason = Literal[
+    "none",
+    "nothing_notable",
+    "low_value",
+    "already_covered",
+    "bad_timing",
+]
+"""The ground of a skip, as the model may name it — and ``none`` for a notification.
+
+Every silence used to keep only the LENGTH of its free-text reason, so nothing
+could tell less noise from lost information when the prompt or the slot's model
+changed (2026-12-08: the share of decisions that notified went from 25 % to 6 %
+in two months on one instance, unexplained). Four grounds, one per question an
+operator asks: was there nothing, was it too weak, was it already said, was it
+the wrong moment. Published as the schema's enum and stated in the prompt; what
+comes back is held to it by REPAIR, like the source labels."""
+
+_SKIP_REASONS: frozenset[str] = frozenset(get_args(HeartbeatSkipReason))
+
+
+class HeartbeatOutcome(StrEnum):
+    """What became of one heartbeat decision — the closed vocabulary its counter reads.
+
+    Every way out of ``HeartbeatProactiveTask.select_target`` is exactly one
+    member, so the share of decisions that notified is a ratio of ONE series
+    (``heartbeat_decisions_total``). The grounds the model names carry the
+    values of :data:`HeartbeatSkipReason`; the others are decided by the code
+    and never offered to the model.
+    """
+
+    NOTIFY = "notify"
+    NOTHING_NOTABLE = "nothing_notable"
+    LOW_VALUE = "low_value"
+    ALREADY_COVERED = "already_covered"
+    BAD_TIMING = "bad_timing"
+    #: The model skipped and named no ground the list knows.
+    UNSPECIFIED = "unspecified"
+    #: The model notified and rated its own notification « low ».
+    LOW_PRIORITY_WITHHELD = "low_priority_withheld"
+    #: The person was writing to LIA: the pass was admitted for the departure
+    #: advice alone, and the notification did not tell it.
+    WITHHELD_WHILE_WRITING = "withheld_while_writing"
+    #: What the decision rested on changed, or was not the model's to use.
+    SOURCE_WITHDRAWN = "source_withdrawn"
+    #: Nothing was aggregated that a decision could rest on: no model call.
+    NO_CONTEXT = "no_context"
+    #: The account has been away for too long: no model call.
+    INACTIVE = "inactive"
+    #: The decision could not be taken — never a silence.
+    FAILED = "failed"
+
+
 class HeartbeatDecision(OutputSchema):
     """Structured output from LLM decision phase.
 
@@ -95,6 +149,13 @@ class HeartbeatDecision(OutputSchema):
     )
     reason: str = Field(
         description="Why this decision was made (kept with the notification when one is sent)"
+    )
+    skip_reason: HeartbeatSkipReason = Field(
+        default="none",
+        description=(
+            "When action=skip, the ONE ground of the skip (exact value); "
+            "'none' when action=notify."
+        ),
     )
     message_draft: str | None = Field(
         None,
@@ -123,6 +184,85 @@ class HeartbeatDecision(OutputSchema):
         default_factory=list,
         description="Exact offered SMS IDs actually used for that useful fact; empty otherwise.",
     )
+
+    #: Set only by :meth:`withheld`: the skip is the code's, and which one.
+    _withheld_as: HeartbeatOutcome | None = PrivateAttr(default=None)
+
+    @classmethod
+    def withheld(cls, reason: str, outcome: HeartbeatOutcome) -> HeartbeatDecision:
+        """A skip the CODE decided, saying which — never the model's own silence.
+
+        Args:
+            reason: Why, in technical English; read by no model.
+            outcome: What the counter files this skip under.
+
+        Returns:
+            The skip decision, carrying its outcome.
+        """
+        decision = cls(action="skip", reason=reason)
+        decision._withheld_as = outcome
+        return decision
+
+    @property
+    def outcome(self) -> HeartbeatOutcome:
+        """What became of this decision, on the vocabulary the counter reads.
+
+        The action decides: a notification is a notification whatever ground it
+        also wrote, and a skip that names none is ``unspecified`` rather than
+        guessed.
+        """
+        if self._withheld_as is not None:
+            return self._withheld_as
+        if self.action == "notify":
+            return HeartbeatOutcome.NOTIFY
+        if self.skip_reason == "none":
+            return HeartbeatOutcome.UNSPECIFIED
+        return HeartbeatOutcome(self.skip_reason)
+
+    @field_validator("skip_reason", mode="before")
+    @classmethod
+    def keep_a_known_skip_reason(cls, value: object) -> str:
+        """Repair the ground's spelling; read anything outside the list as ``none``.
+
+        The ground annotates a decision already paid for: a word outside the
+        vocabulary must never cost it (the source labels' own rule).
+
+        Args:
+            value: What the model wrote for the field.
+
+        Returns:
+            A member of :data:`HeartbeatSkipReason`.
+        """
+        if not isinstance(value, str):
+            return "none"
+        spelled = "_".join(value.replace("-", " ").split()).lower()
+        return spelled if spelled in _SKIP_REASONS else "none"
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_an_unwritten_notification_priority_as_medium(cls, data: Any) -> Any:
+        """Never read a priority the model did not write as its own « low ».
+
+        A function declared to a permissive decoder may leave a defaulted field
+        out (``output_schema``), and the default exists for a skip, where the
+        priority says nothing. On a notification it would read as a « low »
+        rating, which the decision door withholds
+        (:func:`withhold_low_priority`): the send would be lost to an omission.
+        « medium » is the lowest rating a notification may carry.
+
+        Args:
+            data: What the model wrote, before any field is read.
+
+        Returns:
+            The same answer, its unwritten priority settled; anything but a
+            mapping is returned unchanged, so a wrong type stays an error.
+        """
+        if not isinstance(data, dict) or data.get("priority") is not None:
+            return data
+        settled = {key: value for key, value in data.items() if key != "priority"}
+        if settled.get("action") == "notify":
+            settled["priority"] = "medium"
+        return settled
 
     @field_validator("sms_message_ids", mode="before")
     @classmethod
@@ -171,6 +311,31 @@ class HeartbeatDecision(OutputSchema):
         return self
 
 
+#: Why a withheld notification was skipped: technical English, read by no model.
+_LOW_PRIORITY_WITHHELD = "The decision rated its own notification low priority: withheld."
+
+
+def withhold_low_priority(decision: HeartbeatDecision) -> HeartbeatDecision:
+    """Turn a notification its own author rated « low » into a skip.
+
+    The decision prompt publishes the rule twice — a signal that only qualifies
+    as « low » does not notify, and a notification is « medium » or « high » —
+    so the code holds it (ADR-284): what the model judged not worth an
+    interruption is not sent on the strength of its ``action`` alone.
+
+    Args:
+        decision: What the model decided.
+
+    Returns:
+        The decision as it was, or a skip in its place.
+    """
+    if decision.action != "notify" or decision.priority != "low":
+        return decision
+    return HeartbeatDecision.withheld(
+        _LOW_PRIORITY_WITHHELD, HeartbeatOutcome.LOW_PRIORITY_WITHHELD
+    )
+
+
 # ---------------------------------------------------------------------------
 # Context Aggregation
 # ---------------------------------------------------------------------------
@@ -203,6 +368,13 @@ class HeartbeatContext:
     # Why the decision is being taken at THIS instant (ADR-281). Not a
     # fetched source: the sweep places it, exactly like ``wake_trigger``.
     moment: Any | None = None
+    # The person is writing to LIA, and the pass was admitted past the activity
+    # cooldown for the departure advice alone (``proactive/admission``): told to
+    # the decision, and held by the decision door.
+    departure_only: bool = False
+    # Who the person is (ADR-412): told to the decision and to the writing, which read
+    # the person's own mail and agenda. Not a fetched source: read with the context.
+    owner_identity: OwnerIdentity = field(default_factory=OwnerIdentity.empty)
 
     # Calendar
     calendar_events: list[dict[str, Any]] | None = None
@@ -276,6 +448,9 @@ class HeartbeatContext:
     user_local_time: datetime | None = None
     day_of_week: str | None = None
     time_of_day: str | None = None  # morning | afternoon | evening
+    # The person's own window (first hour inclusive, last hour exclusive), as
+    # the eligibility check enforces it: the decision is told, never guesses.
+    notify_window: tuple[int, int] | None = None
 
     # Recent notification history (anti-redundancy cross-type)
     recent_heartbeats: list[dict[str, str]] | None = None
@@ -323,7 +498,9 @@ class HeartbeatContext:
 
         Renders the CONTENT the user actually received (ADR-135) rather than
         sources + decision reason: topic-level anti-repetition needs to see
-        what was said, not which source said it.
+        what was said, not which source said it. A notification the person
+        reacted to says so (``liked``, ``disliked``, ``answered``): silence is
+        never shown as a verdict.
         """
         if not self.recent_heartbeats:
             return None
@@ -331,7 +508,10 @@ class HeartbeatContext:
         for hb in self.recent_heartbeats:
             sent_at = hb.get("created_at", "?")
             content = hb.get("content") or hb.get("decision_reason") or "?"
-            lines.append(f"  - [{sent_at}] {content}")
+            reaction = hb.get("reaction")
+            lines.append(
+                f"  - [{sent_at}] {content}" + (f" (user reaction: {reaction})" if reaction else "")
+            )
         return "\n".join(lines)
 
     @property

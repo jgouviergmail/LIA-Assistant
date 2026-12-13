@@ -486,3 +486,60 @@ def test_invalid_call_arguments_are_what_the_error_carries_for_diagnosis() -> No
     assert invalid_call_arguments(_invalid(_MEASURED_ARGS)) == _MEASURED_ARGS
     assert invalid_call_arguments(_message(None)) == ""
     assert invalid_call_arguments(None) == ""
+
+
+# Measured 2026-12-07 (deepseek-flash, Initiative bench, 3 of 16 calls): a whole sentence
+# written without its quotes in an object value, the rest of the call well formed.
+_MEASURED_PHRASE_ARGS = (
+    '{"reasoning": "Le trajet part à 6h32.", "should_act": true, '
+    '"suggestion": Veux-tu que je bloque 6h20–7h dans ton agenda pour ce trajet ?, '
+    '"followup_suggestions": ["Météo à Lyon demain matin"], "motivation": "Ton départ est tôt."}'
+)
+
+
+class _Decision(BaseModel):
+    reasoning: str
+    should_act: bool
+    suggestion: str | None = None
+    followup_suggestions: list[str] = Field(default_factory=list)
+    motivation: str | None = None
+
+
+def test_a_bare_sentence_in_an_object_value_is_quoted_up_to_the_next_key() -> None:
+    repaired, count = quote_bare_values(_MEASURED_PHRASE_ARGS)
+    assert count == 1
+    payload = json.loads(repaired)
+    assert payload["suggestion"] == "Veux-tu que je bloque 6h20–7h dans ton agenda pour ce trajet ?"
+    assert payload["followup_suggestions"] == ["Météo à Lyon demain matin"]
+    assert payload["motivation"] == "Ton départ est tôt."
+
+
+def test_a_comma_inside_the_sentence_is_text_only_a_next_key_ends_it() -> None:
+    repaired, count = quote_bare_values('{"s": Oui, bien sûr, demain, "t": "u"}')
+    assert count == 1
+    assert json.loads(repaired) == {"s": "Oui, bien sûr, demain", "t": "u"}
+
+
+def test_a_bare_sentence_closing_its_object_ends_at_the_brace() -> None:
+    repaired, count = quote_bare_values('{"a": "x", "b": Bonjour le monde }')
+    assert count == 1
+    assert json.loads(repaired) == {"a": "x", "b": "Bonjour le monde"}
+
+
+def test_a_sentence_holding_a_quote_or_a_bracket_is_left_alone() -> None:
+    """Where it ends could not be told: the parser's verdict is kept."""
+    for text in ('{"s": Il a dit "oui" hier, "t": 1}', '{"s": voir [la liste], "t": 1}'):
+        assert quote_bare_values(text) == (text, 0)
+
+
+def test_a_sentence_in_an_array_is_left_alone() -> None:
+    """In a list a comma separates items: a phrase's end could not be told."""
+    text = '{"d": [Bonjour le monde, "y"]}'
+    assert quote_bare_values(text) == (text, 0)
+
+
+def test_rescue_invalid_tool_call_repairs_the_measured_sentence() -> None:
+    instance, repairs = rescue_invalid_tool_call(_invalid(_MEASURED_PHRASE_ARGS), _Decision)
+    assert instance is not None and repairs == CallRepair(quoted=1)
+    assert instance.suggestion is not None and instance.suggestion.startswith("Veux-tu que je")
+    assert instance.followup_suggestions == ["Météo à Lyon demain matin"]

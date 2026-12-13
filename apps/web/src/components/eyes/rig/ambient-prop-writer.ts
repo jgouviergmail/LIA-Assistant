@@ -1,6 +1,10 @@
 /** Asset selectors follow painted channels, including their native crossfade. */
 import type { ChannelValues } from './channels';
 
+/** The weight above which a prop is announced, so shown: the native garments
+ * (the scarf, the frost crown) allocate and draw on the same threshold. */
+export const WEATHER_PROP_SHOWN = 0.02;
+
 const PROPS = {
   rain: 'weatherRain',
   storm: 'weatherStorm',
@@ -27,7 +31,7 @@ export function createAmbientPropWriter(root: HTMLElement) {
       if (!active) return;
       let mask = 0;
       for (let index = 0; index < entries.length; index++)
-        if (values[entries[index][1]] > 0.02) mask |= 1 << index;
+        if (values[entries[index][1]] > WEATHER_PROP_SHOWN) mask |= 1 << index;
       if (mask === previous) return;
       previous = mask;
       const next = entries

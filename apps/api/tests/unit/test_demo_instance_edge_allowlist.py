@@ -63,6 +63,10 @@ EXPECTED_ALLOWED = {
     "/api/v1/psyche/*",
     "/api/v1/journals*",
     "/api/v1/memories*",
+    # ADR-416: the visitor's own exchange history (its switch, its count of days, its
+    # size, its erasure) — the block of the memory screen beside the lifetimes; every
+    # statement is scoped to the authenticated account and no model is called.
+    "/api/v1/exchange-history*",
     # ADR-383: what LIA learned of how the visitor writes — their own row, beside
     # their memories; nothing is learned without a connected mailbox.
     "/api/v1/writing-style*",
@@ -70,6 +74,14 @@ EXPECTED_ALLOWED = {
     # same class as memories and journals, and the settings surface that reads
     # it is part of the real product the demonstrator shows.
     "/api/v1/effects*",
+    # ADR-418: the visitor's own permissions screen. The template switches the
+    # permissions off (ACT_AUTHORIZATIONS_ENABLED=false): the page says so, a typed
+    # grant is refused, and every card still asks — shown as the product draws it.
+    "/api/v1/act-authorizations*",
+    # ADR-419: the visitor's own vault screen. The template switches the vault off
+    # (VAULT_ENABLED=false): the page says so and a typed login is refused — no
+    # visitor's password is ever kept on the demonstrator.
+    "/api/v1/vault*",
     # The visitor's own timeline of what LIA did proactively — read-only,
     # the same class as the register above.
     "/api/v1/activity/*",

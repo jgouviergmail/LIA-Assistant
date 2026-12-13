@@ -17,6 +17,7 @@ from src.core.constants import (
     CONVERSATION_HISTORY_CURSOR_MAX_LENGTH,
     CONVERSATION_SEARCH_MAX_LENGTH,
     CONVERSATION_SEARCH_MIN_LENGTH,
+    NOT_BLANK_PATTERN,
     RATE_LIMIT_CONVERSATION_EXPORT_PER_MINUTE,
 )
 from src.core.conversation_selection import ConversationSelection
@@ -290,7 +291,9 @@ async def get_conversation_messages(
     summary="Search every discussion",
     description=(
         "Find the words in every discussion of the account, Main and secondary ones, "
-        "newest first. Same matching as the history search; only what the chat shows."
+        "newest first, and in what the exchange history kept of a discussion reset or "
+        "deleted since (`in_discussion` false, ADR-417). Same matching as the history "
+        "search; never a run's hidden brief."
     ),
 )
 async def search_discussion_messages(
@@ -298,6 +301,7 @@ async def search_discussion_messages(
         ...,
         min_length=CONVERSATION_SEARCH_MIN_LENGTH,
         max_length=CONVERSATION_SEARCH_MAX_LENGTH,
+        pattern=NOT_BLANK_PATTERN,
         description="Words to find (case- and accent-insensitive; wildcards are literals)",
     ),
     limit: int = Query(

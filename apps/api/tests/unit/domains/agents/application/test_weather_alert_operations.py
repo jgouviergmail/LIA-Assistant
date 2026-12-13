@@ -16,7 +16,7 @@ from src.core.i18n_types import Language
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.confirmation_policy import requires_confirmation
 from src.domains.agents.application.draft_rendering import render_application_preview
-from src.domains.agents.application.weather_alert_rendering import rule_line
+from src.domains.agents.application.setting_choices import setting_choices
 from src.domains.agents.application.weather_alert_schemas import (
     WeatherAlertPreferencesPatch,
     WeatherAlertRuleChanges,
@@ -44,6 +44,9 @@ from src.domains.weather_alerts.vocabulary import (
 pytestmark = pytest.mark.unit
 
 LANGUAGES: tuple[Language, ...] = ("fr", "en", "es", "de", "it", "zh-CN")
+#: The settings screen's vocabularies of a rule (``scripts/application_setting_choices.py``).
+_METRIC, _WINDOW = "weather_alerts.metric", "weather_alerts.window"
+_PLACE, _SEVERITY = "weather_alerts.place", "weather_alerts.severity"
 
 
 def _frost(**overrides: object) -> WeatherAlertRuleConfiguration:
@@ -126,6 +129,34 @@ class TestInputs:
 
 class TestCards:
     def test_a_creation_card_states_the_rule_in_words(self) -> None:
+        identity = uuid4()
+        patch = WeatherAlertRuleCreatePatch(
+            weather_alert_rule_to_create=WeatherAlertRuleCreation(
+                id=identity, configuration=_frost()
+            )
+        )
+        draft = build_action_content(
+            uuid4(),
+            WEATHER_ALERT_RULE_CREATE_OPERATION,
+            patch,
+            {"weather_alert_rule_to_create": None},
+            patch.model_dump(mode="json", exclude_unset=True),
+            command_id=identity,
+        )
+        lines = render_application_preview(
+            draft.model_dump(mode="json"), get_draft_preview_labels("fr"), _fmt
+        )
+        rows = [(line.label, line.value) for line in lines if isinstance(line, Row)]
+        assert rows == [
+            ("Nom", "Gel matinal"),
+            ("Condition", "Température ≤ 0°C"),
+            ("Quand", "Dans les 24 heures"),
+            ("Où", "Tous mes lieux"),
+            ("Niveau d’alerte", "Avertissement"),
+        ]
+
+    def test_a_creation_that_is_not_the_commands_own_rule_is_unavailable(self) -> None:
+        """The executor refuses a rule whose identity is not the command's: so does the card."""
         patch = WeatherAlertRuleCreatePatch(
             weather_alert_rule_to_create=WeatherAlertRuleCreation(
                 id=uuid4(), configuration=_frost()
@@ -138,15 +169,9 @@ class TestCards:
             {"weather_alert_rule_to_create": None},
             patch.model_dump(mode="json", exclude_unset=True),
         )
-        lines = render_application_preview(
-            draft.model_dump(mode="json"), get_draft_preview_labels("fr"), _fmt
-        )
-        rows = [line.value for line in lines if isinstance(line, Row)]
-        assert (
-            "Gel matinal · Température ≤ 0°C · dans les 24 heures · tous mes lieux · avertissement"
-            in rows
-        )
-        assert any(isinstance(line, Note) for line in lines)
+        labels = get_draft_preview_labels("fr")
+        lines = render_application_preview(draft.model_dump(mode="json"), labels, _fmt)
+        assert lines == [Note(text=labels["application_unavailable"])]
 
     def test_an_update_card_shows_the_rule_before_and_after(self) -> None:
         before = _snapshot()
@@ -164,11 +189,12 @@ class TestCards:
         lines = render_application_preview(
             draft.model_dump(mode="json"), get_draft_preview_labels("en"), _fmt
         )
-        change = next(
-            str(line.value) for line in lines if isinstance(line, Row) and line.label == "Rule"
-        )
-        assert "Temperature ≤ 0°C" in change and "Temperature ≤ -3°C" in change
-        assert change.endswith("paused")
+        rows = [(line.label, line.value) for line in lines if isinstance(line, Row)]
+        assert rows == [
+            ("Name", "Gel matinal"),
+            ("Condition", "Temperature ≤ 0°C → Temperature ≤ -3°C"),
+            ("Status", "Active → Paused"),
+        ]
 
     def test_a_deletion_card_names_the_rule_and_says_its_history_stays(self) -> None:
         patch = WeatherAlertRuleDeletePatch(weather_alert_rule_to_delete=_snapshot())
@@ -181,7 +207,9 @@ class TestCards:
         )
         labels = get_draft_preview_labels("de")
         lines = render_application_preview(draft.model_dump(mode="json"), labels, _fmt)
-        assert Note(text=labels["application_weather_alert_rule_delete_note"]) in lines
+        assert labels["card.note.alert_history_kept"] in [
+            line.text for line in lines if isinstance(line, Note)
+        ]
         assert any(isinstance(line, Row) and "Gel matinal" in str(line.value) for line in lines)
 
     def test_a_card_whose_before_was_tampered_with_says_it_is_unavailable(self) -> None:
@@ -199,21 +227,49 @@ class TestCards:
         ]
 
     @pytest.mark.parametrize("language", LANGUAGES)
-    def test_every_rule_reads_in_every_language(self, language: Language) -> None:
+    def test_every_rule_reads_in_the_screens_words(self, language: Language) -> None:
+        """Every measure, moment, place and level a rule can hold reads as the settings screen
+        names it (ADR-410): the interface's own words, projected from its translations
+        (``setting_choices``, held to the screen by ``test_setting_choice_source_guard``),
+        never a copy of them."""
         labels = get_draft_preview_labels(language)
+        screen = setting_choices()
+        metrics, windows = screen[_METRIC][language], screen[_WINDOW][language]
+        places, severities = screen[_PLACE][language], screen[_SEVERITY][language]
         for metric in AlertMetric:
             for window in AlertWindow:
                 for place in AlertPlace:
                     for severity in AlertSeverity:
-                        line = rule_line(
-                            _frost(
-                                metric=metric.value,
-                                threshold=METRIC_SPECS[metric].minimum,
-                                window=window.value,
-                                place=place.value,
-                                severity=severity.value,
-                                enabled=False,
-                            ),
-                            labels,
+                        rule = _frost(
+                            metric=metric.value,
+                            threshold=METRIC_SPECS[metric].minimum,
+                            window=window.value,
+                            place=place.value,
+                            severity=severity.value,
+                            enabled=False,
                         )
-                        assert line.startswith("Gel matinal · ") and line.count(" · ") == 5
+                        rows = self._creation_rows(rule, labels)
+                        assert rows[0] == "Gel matinal" and len(rows) == 5
+                        assert rows[1].startswith(f"{metrics[metric.value]} ")
+                        assert rows[2:] == [
+                            windows[window.value],
+                            places[place.value],
+                            severities[severity.value],
+                        ]
+
+    @staticmethod
+    def _creation_rows(rule: WeatherAlertRuleConfiguration, labels: dict[str, str]) -> list[str]:
+        identity = uuid4()
+        patch = WeatherAlertRuleCreatePatch(
+            weather_alert_rule_to_create=WeatherAlertRuleCreation(id=identity, configuration=rule)
+        )
+        draft = build_action_content(
+            uuid4(),
+            WEATHER_ALERT_RULE_CREATE_OPERATION,
+            patch,
+            {"weather_alert_rule_to_create": None},
+            patch.model_dump(mode="json", exclude_unset=True),
+            command_id=identity,
+        )
+        lines = render_application_preview(draft.model_dump(mode="json"), labels, _fmt)
+        return [str(line.value) for line in lines if isinstance(line, Row)]

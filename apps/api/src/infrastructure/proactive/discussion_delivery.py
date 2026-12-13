@@ -10,14 +10,17 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.constants import CHAT_DISCUSSION_LINK_TEMPLATE
 from src.core.exceptions import AuthorizationError
+from src.core.field_names import FIELD_TOAST
 from src.core.notification_privacy import (
     PRIVATE_NOTIFICATION_MARKER,
     NotificationPrivacy,
     notification_preview,
 )
+from src.domains.agents.display.plain_text import plain_text_for_notification
 from src.domains.feature_switches.guard import require_capability_fresh
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.notifications.ntfy_delivery import push_to_ntfy
+from src.domains.notifications.preferences import push_data_flag
 from src.domains.notifications.service import FCMNotificationService, FCMSendResult
 from src.domains.proactive_discussions.models import DiscussionOutbox
 from src.domains.proactive_discussions.outbox_repository import (
@@ -25,13 +28,12 @@ from src.domains.proactive_discussions.outbox_repository import (
     DiscussionOutboxRepository,
 )
 from src.domains.shared.consultation_sink import consultation_collector
+from src.domains.shared.notification_events import NotificationEvent
 from src.infrastructure.cache.user_channel import publish_to_user
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.proactive.channel_decisions import decide_channels_now
 from src.infrastructure.proactive.discussion_delivery_authority import delivery_sources_permitted
-from src.infrastructure.proactive.notification import (
-    plain_text_for_notification,
-    send_notification_to_channels,
-)
+from src.infrastructure.proactive.notification import send_notification_to_channels
 
 logger = structlog.get_logger(__name__)
 
@@ -89,6 +91,8 @@ async def dispatch_discussion(owner: UUID, opening_id: UUID) -> bool:
     try:
         if not await _may_send(envelope):
             return False
+        # The person's switches for LIA's openings (ADR-406), read fresh.
+        channels = await decide_channels_now(owner, NotificationEvent.DISCUSSION)
         accepted = bool(
             await publish_to_user(
                 owner,
@@ -104,23 +108,12 @@ async def dispatch_discussion(owner: UUID, opening_id: UUID) -> bool:
                         "feedback_enabled": False,
                         "message_id": str(envelope.message_id),
                     },
+                    FIELD_TOAST: channels.toast,
                 },
             )
         )
-        accepted = await _send_pushes(envelope) or accepted
-        if settings.channels_enabled and not envelope.sensitive and await _may_send(envelope):
-            accepted = (
-                bool(
-                    await send_notification_to_channels(
-                        owner,
-                        "LIA",
-                        envelope.text,
-                        "proactive_discussion",
-                        str(envelope.opening_id),
-                    )
-                )
-                or accepted
-            )
+        if channels.push_allowed():
+            accepted = await _send_outside(envelope, toast=channels.toast) or accepted
         return accepted
     except BaseException:
         uncertain = True
@@ -169,7 +162,30 @@ async def dispatch_pending_discussions() -> None:
             )
 
 
-async def _send_pushes(envelope: DiscussionDelivery) -> bool:
+async def _send_outside(envelope: DiscussionDelivery, *, toast: bool) -> bool:
+    """The push, then the external channels — a private opening never reaches one.
+
+    Args:
+        envelope: The opening being delivered.
+        toast: Whether an open app shows the push as a toast (ADR-406).
+
+    Returns:
+        True when at least one device, topic or channel accepted the opening.
+    """
+    accepted = await _send_pushes(envelope, toast=toast)
+    if settings.channels_enabled and not envelope.sensitive and await _may_send(envelope):
+        sent = await send_notification_to_channels(
+            envelope.owner_id,
+            "LIA",
+            envelope.text,
+            "proactive_discussion",
+            str(envelope.opening_id),
+        )
+        accepted = bool(sent) or accepted
+    return accepted
+
+
+async def _send_pushes(envelope: DiscussionDelivery, *, toast: bool) -> bool:
     """Every device, then every ntfy topic, with what the push shows.
 
     Returns:
@@ -181,12 +197,14 @@ async def _send_pushes(envelope: DiscussionDelivery) -> bool:
     title, body = notification_preview(
         privacy, envelope.language, "LIA", plain_text_for_notification(envelope.text)[:150]
     )
-    devices = await _push_to_devices(envelope, title, body)
+    devices = await _push_to_devices(envelope, title, body, toast=toast)
     topics = await _publish_to_ntfy(envelope, title, body, privacy)
     return devices or topics
 
 
-async def _push_to_devices(envelope: DiscussionDelivery, title: str, body: str) -> bool:
+async def _push_to_devices(
+    envelope: DiscussionDelivery, title: str, body: str, *, toast: bool
+) -> bool:
     """Each device while the opening may still go out, every status written after."""
     async with get_db_context() as db:
         service = FCMNotificationService(db)
@@ -210,6 +228,7 @@ async def _push_to_devices(envelope: DiscussionDelivery, title: str, body: str) 
                 "run_id": str(envelope.run_id),
                 "feedback_enabled": "false",
                 PRIVATE_NOTIFICATION_MARKER: "true" if envelope.sensitive else "false",
+                FIELD_TOAST: push_data_flag(toast),
                 "click_action": "OPEN_CHAT",
             },
         )

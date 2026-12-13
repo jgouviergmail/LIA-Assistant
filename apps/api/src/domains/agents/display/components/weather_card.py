@@ -167,6 +167,12 @@ class WeatherCard(BaseComponent):
         "50": (Icons.FOGGY, "foggy"),
     }
 
+    #: The visuals the tables above do not hold: the provider's own night codes
+    #: (« 01n », « 02n ») and a reading nobody can classify.
+    CLEAR_NIGHT_VISUAL: tuple[str, str] = (Icons.CLEAR_NIGHT, "clear-night")
+    PARTLY_CLOUDY_NIGHT_VISUAL: tuple[str, str] = (Icons.PARTLY_CLOUDY_NIGHT, "partly-cloudy-night")
+    DEFAULT_VISUAL: tuple[str, str] = (Icons.CLOUDY, "default")
+
     def prepare_items(self, items: Sequence[object], ctx: RenderContext) -> list[object]:
         return prepare_weather_items(items)
 
@@ -531,15 +537,15 @@ class WeatherCard(BaseComponent):
         # OWM groups squalls and tornadoes under 50; Google WINDY also maps to
         # 50. The canonical main condition distinguishes them from fog/haze.
         if main == "squall":
-            return Icons.WIND, "windy"
+            return self.WEATHER_ICONS["windy"]
         if main == "tornado":
-            return Icons.STORMY, "tornado"
+            return self.WEATHER_ICONS["tornado"]
         code = scalar_text(data.get("icon")).strip().lower()
         if re.fullmatch(r"\d{2}[dn]", code) and code[:2] in self.PROVIDER_ICONS:
             if code == "01n":
-                return Icons.CLEAR_NIGHT, "clear-night"
+                return self.CLEAR_NIGHT_VISUAL
             if code == "02n":
-                return Icons.PARTLY_CLOUDY_NIGHT, "partly-cloudy-night"
+                return self.PARTLY_CLOUDY_NIGHT_VISUAL
             return self.PROVIDER_ICONS[code[:2]]
         if main in self.WEATHER_ICONS:
             return self.WEATHER_ICONS[main]
@@ -548,7 +554,7 @@ class WeatherCard(BaseComponent):
     def _get_weather_visual(self, description: str) -> tuple[str, str]:
         """Get icon name and CSS class for weather description."""
         if not description:
-            return Icons.CLOUDY, "default"
+            return self.DEFAULT_VISUAL
 
         desc_lower = description.lower()
 
@@ -561,19 +567,18 @@ class WeatherCard(BaseComponent):
         if any(
             word in desc_lower for word in ("thunder", "orage", "lightning", "tornado", "hurricane")
         ):
-            return Icons.STORMY, "stormy"
+            return self.WEATHER_ICONS["thunderstorm"]
         if any(
             word in desc_lower
             for word in ("snow", "neige", "sleet", "freezing rain", "blizzard", "flurries")
         ):
-            return Icons.SNOWY, "snowy"
+            return self.WEATHER_ICONS["snow"]
         # Prefer a qualified condition (e.g. mostly cloudy) over a generic word.
         for key in sorted(self.WEATHER_ICONS, key=len, reverse=True):
             if key in desc_lower:
                 return self.WEATHER_ICONS[key]
 
-        # Default
-        return Icons.CLOUDY, "default"
+        return self.DEFAULT_VISUAL
 
     def _pollen_row(self, data: dict[str, Any], language: str) -> str:
         """In-season pollen line (shared renderer)."""
@@ -597,3 +602,19 @@ class WeatherCard(BaseComponent):
         no provider category — the enrichment always ships one.
         """
         return air_quality_text(data, language, fallback_label=aqi_band)
+
+
+#: Every condition class a weather card can carry (``lia-weather--<class>``). The
+#: sheet gives each its colour (``--lia-weather-condition-color``), read by the
+#: card's wash and its glyph's disc (ADR-332 amendment of 2026-12-12): a guard
+#: holds the sheet's colour table equal to this set, both ways.
+WEATHER_CONDITION_CLASSES: frozenset[str] = frozenset(
+    condition
+    for _icon, condition in (
+        *WeatherCard.WEATHER_ICONS.values(),
+        *WeatherCard.PROVIDER_ICONS.values(),
+        WeatherCard.CLEAR_NIGHT_VISUAL,
+        WeatherCard.PARTLY_CLOUDY_NIGHT_VISUAL,
+        WeatherCard.DEFAULT_VISUAL,
+    )
+)

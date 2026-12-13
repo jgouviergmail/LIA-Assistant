@@ -225,23 +225,23 @@ def test_email_send_shows_recipient_and_subject() -> None:
     """A send email row shows "Email à {to}{separator}{subject}" (recipient + subject)."""
     row = format_hitl_item_preview(
         draft_type=DraftType.EMAIL.value,
-        content={"to": "matheo@example.com", "subject": "Je t'aime"},
+        content={"to": "sam@example.com", "subject": "Dîner vendredi"},
         language="fr",
     )
     assert row is not None
-    assert read_as_markdown(row).startswith(f"📧 Email à matheo@example.com{_SEP}Je t'aime"), row
+    assert read_as_markdown(row).startswith(f"📧 Email à sam@example.com{_SEP}Dîner vendredi"), row
 
 
 def test_email_send_two_recipients_are_distinguishable() -> None:
     """Two emails with the same subject render as DISTINCT rows (the bug's core)."""
-    matheo = format_hitl_item_preview(
-        DraftType.EMAIL.value, {"to": "matheo@example.com", "subject": "Je t'aime"}, language="fr"
+    sam = format_hitl_item_preview(
+        DraftType.EMAIL.value, {"to": "sam@example.com", "subject": "Dîner vendredi"}, language="fr"
     )
     hua = format_hitl_item_preview(
-        DraftType.EMAIL.value, {"to": "hua@example.com", "subject": "Je t'aime"}, language="fr"
+        DraftType.EMAIL.value, {"to": "hua@example.com", "subject": "Dîner vendredi"}, language="fr"
     )
-    assert matheo != hua, "Rows must differ by recipient"
-    assert "matheo@example.com" in read_as_markdown(matheo or "")
+    assert sam != hua, "Rows must differ by recipient"
+    assert "sam@example.com" in read_as_markdown(sam or "")
     assert "hua@example.com" in read_as_markdown(hua or "")
 
 

@@ -111,7 +111,7 @@ class TestTheExecutorExemptionIsHonouredAndBounded:
         )
         from src.domains.agents.services.draft_executor_types import (
             EXECUTOR_REGISTRY,
-            EXECUTORS_GATED_BY_THEIR_TOOL,
+            UNGATED_EXECUTORS,
         )
 
         EXECUTOR_REGISTRY.clear()
@@ -122,5 +122,7 @@ class TestTheExecutorExemptionIsHonouredAndBounded:
             for draft_type, executor in EXECUTOR_REGISTRY.items()
             if not getattr(executor, EFFECT_GATED_ATTR, False)
         )
-        assert ungated == sorted(EXECUTORS_GATED_BY_THEIR_TOOL)
+        # Exactly the declared exemptions: the replayed tool call, whose tool claims, and
+        # the page the person took themself, which is no act of LIA's (ADR-403).
+        assert ungated == sorted(UNGATED_EXECUTORS) == ["browser_takeover", "tool_call"]
         assert len(EXECUTOR_REGISTRY) > 15, "anti-vacuity: the registry must be populated"

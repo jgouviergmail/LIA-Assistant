@@ -91,6 +91,11 @@ function GateRow({ lng, usage, gate, statistics, busy, onCommit }: GateRowProps)
       {gate.kind === 'margin' && (
         <p className="text-xs leading-relaxed text-muted-foreground">{t(`${PREFIX}.marginHelp`)}</p>
       )}
+      {gate.kind === 'probability' && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(`${PREFIX}.probabilityHelp`)}
+        </p>
+      )}
       {gate.scope === 'all' && (
         <p className="text-xs leading-relaxed text-muted-foreground">{t(`${PREFIX}.scopeAll`)}</p>
       )}

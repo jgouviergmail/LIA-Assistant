@@ -68,11 +68,13 @@ from src.domains.agents.weather.catalogue_manifests import (
     FORECAST_DATE_DESCRIPTION,
     FORECAST_DAYS_DESCRIPTION,
     HOURLY_HOURS_DESCRIPTION,
+    LOCATION_DESCRIPTION,
     UNITS_DESCRIPTION,
 )
 from src.domains.connectors.clients.google_weather_client import GoogleWeatherClient
 from src.domains.connectors.clients.google_weather_projection import today_summary
 from src.domains.connectors.clients.weather_normalization import BLOCK_HOURS
+from src.domains.connectors.companion_sun import publish_companion_sun
 from src.domains.connectors.companion_weather import publish_companion_weather
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.official_alerts import read_official_alerts, unavailable_or
@@ -186,7 +188,9 @@ class GetCurrentWeatherTool(ConnectorTool[GoogleWeatherClient]):
             quiet={1, 2},
         )
         if own_place:
-            # The person's place, read now: the companion shows it too (ADR-294).
+            # The person's place, read now: the companion shows it too (ADR-294) — its
+            # sun first, so the weather's signal brings the open page both.
+            await publish_companion_sun(user_id, days)
             await publish_companion_weather(user_id, weather)
 
         # The language rides along in the result so the sync formatter can
@@ -284,7 +288,7 @@ class GetWeatherForecastTool(ConnectorTool[GoogleWeatherClient]):
         )
         if isinstance(point, dict):
             return point
-        lat, lon, resolved_name, country, _own_place = point
+        lat, lon, resolved_name, country, own_place = point
 
         summaries, alerts = settled_or_raise(
             await asyncio.gather(
@@ -294,6 +298,10 @@ class GetWeatherForecastTool(ConnectorTool[GoogleWeatherClient]):
             ),
             quiet={1},
         )
+        if own_place:
+            # The days of the person's place carry its sun: the companion's night follows
+            # it (ADR-294, follow-up of 2026-12-11).
+            await publish_companion_sun(user_id, summaries)
         # Format filtering by target date (not by index offset): before 07:00
         # the provider's first day is still the previous date.
         formatted = _format_forecast_response(
@@ -506,7 +514,7 @@ _get_hourly_forecast_tool_impl = GetHourlyForecastTool(
 async def get_current_weather_tool(
     location: Annotated[
         str | None,
-        "City name (e.g., 'Paris', 'New York') or 'auto' for automatic geolocation",
+        LOCATION_DESCRIPTION,
     ] = None,
     user_message: Annotated[
         str,
@@ -534,7 +542,7 @@ async def get_current_weather_tool(
     - The official alerts in force or announced within 24 hours
 
     Args:
-        location: City name (e.g., 'Paris', 'London,UK') or 'auto' for automatic location
+        location: A city or a postal address; empty for the user's own position
         user_message: Original user message for location phrase detection
         units: 'metric' for Celsius, 'imperial' for Fahrenheit (default: metric)
         runtime: Tool runtime (injected)
@@ -544,7 +552,7 @@ async def get_current_weather_tool(
 
     Examples:
         - get_current_weather("Paris")
-        - get_current_weather(location="auto", user_message="weather at home")
+        - get_current_weather(location="", user_message="weather at home")
         - get_current_weather("Chicago", units="imperial")
     """
     return await _get_current_weather_tool_impl.execute(
@@ -564,7 +572,7 @@ async def get_current_weather_tool(
 async def get_weather_forecast_tool(
     location: Annotated[
         str | None,
-        "City name (e.g., 'Paris', 'New York') or 'auto' for automatic geolocation",
+        LOCATION_DESCRIPTION,
     ] = None,
     user_message: Annotated[
         str,
@@ -587,7 +595,7 @@ async def get_weather_forecast_tool(
     - The official alerts in force or announced over the window
 
     Args:
-        location: City name (e.g., 'Paris', 'London,UK') or 'auto' for automatic location
+        location: A city or a postal address; empty for the user's own position
         user_message: Original user message for location phrase detection
         date: Target day, an ISO date or datetime (FORECAST_DATE_DESCRIPTION); a
             value the tool cannot read is refused, never read as today (ADR-310).
@@ -601,7 +609,7 @@ async def get_weather_forecast_tool(
 
     Examples:
         - get_weather_forecast("Paris", days=3)
-        - get_weather_forecast(location="auto", user_message="forecast at home", days=5)
+        - get_weather_forecast(location="", user_message="forecast at home", days=5)
     """
     return await _get_weather_forecast_tool_impl.execute(
         runtime,
@@ -622,7 +630,7 @@ async def get_weather_forecast_tool(
 async def get_hourly_forecast_tool(
     location: Annotated[
         str | None,
-        "City name (e.g., 'Paris', 'New York') or 'auto' for automatic geolocation",
+        LOCATION_DESCRIPTION,
     ] = None,
     user_message: Annotated[
         str,
@@ -654,7 +662,7 @@ async def get_hourly_forecast_tool(
     - The official alerts of the period covered
 
     Args:
-        location: City name (e.g., 'Paris', 'London,UK') or 'auto' for automatic location
+        location: A city or a postal address; empty for the user's own position
         user_message: Original user message for location phrase detection
         date: Target day, an ISO date or datetime (FORECAST_DATE_DESCRIPTION); when
             given, only that day's 3-hour blocks are returned. Past the forecast window an
@@ -669,7 +677,7 @@ async def get_hourly_forecast_tool(
     Examples:
         - get_hourly_forecast("Paris", hours=12)
         - get_hourly_forecast("Paris", date="2026-07-25")  # that day's 3-hour blocks
-        - get_hourly_forecast(location="auto", user_message="hourly weather at home")
+        - get_hourly_forecast(location="", user_message="hourly weather at home")
     """
     return await _get_hourly_forecast_tool_impl.execute(
         runtime,

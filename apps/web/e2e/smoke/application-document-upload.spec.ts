@@ -24,7 +24,7 @@ for (const { width, lost } of [{ width: 1280, lost: false }, { width: 320, lost:
         schema_version: 1, command_id: command, operation_id: 'knowledge_document.upload', phase: accepted ? 'committed' : 'waiting',
         expires_at: expires, interaction: accepted ? null : interaction, outcome: accepted ? receipt : {
           success: false, phase: 'waiting', committed: false, no_op: false, error_code: null, interaction,
-          values: { document_to_upload: { space: { id: space, name: 'Corpus personnel', description: null, is_active: true, kind: null },
+          values: { document_to_upload: { space: { id: space, name: 'Corpus personnel', description: null, is_active: true, is_favorite: false, kind: null },
             document_count: 1, max_documents: 200, max_file_size_bytes: 20 * 1024 * 1024, allowed_content_types: ['text/plain'],
             browser_file_confirmation_required: true, indexing_requested: true, indexing_cost_may_apply: true } },
         },

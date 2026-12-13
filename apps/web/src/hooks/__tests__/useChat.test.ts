@@ -415,10 +415,9 @@ describe('useChat — nominal send/stream/done cycle', () => {
     const { result } = renderHook(() => useChat());
 
     await act(async () => {
-      await result.current.sendMessage(
-        'vocal',
-        ['att-1'],
-        [
+      await result.current.sendMessage('vocal', {
+        attachmentIds: ['att-1'],
+        attachmentsMeta: [
           {
             id: 'att-1',
             filename: 'photo.jpg',
@@ -427,13 +426,13 @@ describe('useChat — nominal send/stream/done cycle', () => {
             content_type: 'image',
           },
         ],
-        {
+        sttMeta: {
           stt_provider: 'elevenlabs',
           stt_cost_usd: 0.002,
           stt_cost_eur: 0.0018,
           stt_audio_duration_seconds: 3.2,
-        }
-      );
+        },
+      });
     });
 
     const request = h.streamChat.mock.calls[0][0] as Record<string, unknown>;
@@ -456,15 +455,9 @@ describe('useChat — nominal send/stream/done cycle', () => {
     const { result } = renderHook(() => useChat());
 
     await act(async () => {
-      await result.current.sendMessage(
-        'What is on my agenda tomorrow?',
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { live_session_id: 'a'.repeat(32), spoken_text: 'what do I have tomorrow' }
-      );
+      await result.current.sendMessage('What is on my agenda tomorrow?', {
+        liveMeta: { live_session_id: 'a'.repeat(32), spoken_text: 'what do I have tomorrow' },
+      });
     });
 
     const request = h.streamChat.mock.calls[0][0] as Record<string, unknown>;
@@ -499,10 +492,8 @@ describe('useChat — nominal send/stream/done cycle', () => {
     const { result } = renderHook(() => useChat());
 
     await act(async () => {
-      await result.current.sendMessage('vocal', undefined, undefined, {
-        stt_provider: 'elevenlabs',
-        stt_cost_usd: null,
-        stt_cost_eur: null,
+      await result.current.sendMessage('vocal', {
+        sttMeta: { stt_provider: 'elevenlabs', stt_cost_usd: null, stt_cost_eur: null },
       });
     });
 
@@ -1134,6 +1125,76 @@ describe('useChat — background-run reattachment (ADR-117 Lot 2)', () => {
     expect(h.reattachStream.mock.calls[0][0]).toBe('stream-3');
   });
 
+  it('never rejoins a run whose stream this page saw end', async () => {
+    // Measured on a real instance: the question of a confirmation was archived,
+    // its signal reached the page, and the run — over here, still closing on
+    // the server — was reported resumable: the page subscribed and got a 404.
+    scriptStream([
+      { ...ROUTER_CHUNK, metadata: { ...ROUTER_CHUNK.metadata, stream_id: 'run-1' } },
+      token('answer'),
+      done(),
+    ]);
+    const { result } = renderHook(() => useChat());
+    await act(async () => {
+      await result.current.sendMessage('hello');
+    });
+    h.fetchActiveRun.mockResolvedValueOnce({ active: true, stream_id: 'run-1', can_resume: true });
+
+    let resumed = true;
+    await act(async () => {
+      resumed = await result.current.checkAndResumeActiveRun();
+    });
+
+    expect(resumed).toBe(false);
+    expect(h.reattachStream).not.toHaveBeenCalled();
+  });
+
+  it('still joins ANOTHER run after one ended here', async () => {
+    scriptStream([
+      { ...ROUTER_CHUNK, metadata: { ...ROUTER_CHUNK.metadata, stream_id: 'run-1' } },
+      done(),
+    ]);
+    scriptReattach([token('from elsewhere')], [done()]);
+    const { result } = renderHook(() => useChat());
+    await act(async () => {
+      await result.current.sendMessage('hello');
+    });
+    h.fetchActiveRun.mockResolvedValueOnce({ active: true, stream_id: 'run-2', can_resume: true });
+
+    let resumed = false;
+    await act(async () => {
+      resumed = await result.current.checkAndResumeActiveRun();
+    });
+    await act(async () => {});
+
+    expect(resumed).toBe(true);
+    expect(h.reattachStream.mock.calls[0][0]).toBe('run-2');
+  });
+
+  it('a stream that broke before its end stays rejoinable', async () => {
+    h.streamChat.mockImplementation(
+      async (_req: unknown, onChunk: OnChunk, onError: OnError, _onDone: OnDone) => {
+        onChunk({ ...ROUTER_CHUNK, metadata: { ...ROUTER_CHUNK.metadata, stream_id: 'run-1' } });
+        onError(new Error('socket closed'));
+      }
+    );
+    scriptReattach([token('rest of the answer')], [done()]);
+    const { result } = renderHook(() => useChat());
+    await act(async () => {
+      await result.current.sendMessage('hello');
+    });
+    h.fetchActiveRun.mockResolvedValueOnce({ active: true, stream_id: 'run-1', can_resume: true });
+
+    let resumed = false;
+    await act(async () => {
+      resumed = await result.current.checkAndResumeActiveRun();
+    });
+    await act(async () => {});
+
+    expect(resumed).toBe(true);
+    expect(h.reattachStream.mock.calls[0][0]).toBe('run-1');
+  });
+
   it('HTTP 409 on send reattaches to the in-flight run instead of erroring', async () => {
     h.streamChat.mockImplementation(
       async (_req: unknown, _onChunk: OnChunk, onError: OnError, _onDone: OnDone) => {
@@ -1242,7 +1303,7 @@ describe('useChat — words a busy account refused wait their turn (ADR-384)', (
     act(() => result.current.registerBusyRefusal(handler));
 
     await act(async () => {
-      await result.current.sendMessage('with a photo', ['att-1']);
+      await result.current.sendMessage('with a photo', { attachmentIds: ['att-1'] });
     });
     await act(async () => {});
 
@@ -1352,14 +1413,9 @@ describe('useChat — HITL approval card decisions (Lot 1 P1-V1)', () => {
     const { result } = renderHook(() => useChat());
 
     await act(async () => {
-      await result.current.sendMessage(
-        'Fais-moi un point 360° sur Paul Martin',
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        { capability: 'person_overview', subject: 'Paul Martin' }
-      );
+      await result.current.sendMessage('Fais-moi un point 360° sur Paul Martin', {
+        directive: { capability: 'person_overview', subject: 'Paul Martin' },
+      });
     });
 
     const request = h.streamChat.mock.calls[0][0] as { directive?: Record<string, unknown> };
@@ -1762,5 +1818,52 @@ describe('useChat — pending HITL rehydration (Lot 1 P1-V1)', () => {
     });
 
     expect(result.current.hitl.status).toBe('none');
+  });
+});
+
+describe('useChat — a reply names the message it answers (ADR-381 amendment 2026-12-11)', () => {
+  it('sends the reference beside the words and shows the quote at once', async () => {
+    scriptStream([token('answer'), done()]);
+    const { result } = renderHook(() => useChat());
+    const reply = { message_id: '00000000-0000-4000-8000-0000000000a1', excerpt: 'Tu as prévu ?' };
+    await act(async () => {
+      await result.current.sendMessage('oui, ce soir', { reply });
+    });
+    const request = h.streamChat.mock.calls[0][0];
+    expect(request.message).toBe('oui, ce soir');
+    expect(request.context.reply_to).toEqual({ version: 1, message_id: reply.message_id });
+    const sent = result.current.messages.find(message => message.role === 'user');
+    expect(sent?.content).toBe('oui, ce soir');
+    expect(sent?.metadata?.reply_to).toEqual({ version: 1, ...reply });
+  });
+
+  it('says once that the send left, before its stream opens', async () => {
+    scriptStream([token('answer'), done()]);
+    const { result } = renderHook(() => useChat());
+    const reply = { message_id: '00000000-0000-4000-8000-0000000000a1', excerpt: 'Tu as prévu ?' };
+    const onDeparture = vi.fn(() => {
+      // The band goes in the render that draws the bubble: never after the answer.
+      expect(h.streamChat).not.toHaveBeenCalled();
+    });
+    await act(async () => {
+      await result.current.sendMessage('oui, ce soir', { reply, onDeparture });
+    });
+    expect(onDeparture).toHaveBeenCalledTimes(1);
+    expect(h.streamChat).toHaveBeenCalledTimes(1);
+    expect(result.current.messages.filter(message => message.role === 'user')).toHaveLength(1);
+  });
+
+  it('never says a send that could not leave departed', async () => {
+    h.user = null;
+    const { result } = renderHook(() => useChat());
+    const onDeparture = vi.fn();
+    await act(async () => {
+      await result.current.sendMessage('oui', {
+        reply: { message_id: '00000000-0000-4000-8000-0000000000a1', excerpt: 'Tu as prévu ?' },
+        onDeparture,
+      });
+    });
+    expect(onDeparture).not.toHaveBeenCalled();
+    expect(h.streamChat).not.toHaveBeenCalled();
   });
 });

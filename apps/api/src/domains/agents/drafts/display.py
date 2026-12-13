@@ -131,7 +131,9 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
         item_secondary_datetime_key=None,
         detail_fields=(),
         noun_key="action",
-        verb_past_key="updated",
+        # A lot of application operations mixes creations, changes and removals
+        # (146 operations under this one type): its count says « executed ».
+        verb_past_key="executed",
     ),
     # ------------------------------------------------------------------ Email
     DraftType.EMAIL: DraftDisplayConfig(
@@ -196,6 +198,44 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
         noun_key="email",
         verb_past_key="sent",
         item_recipient_field="to",
+    ),
+    # A form the browser agent would send: the person confirms that one act (ADR-059).
+    DraftType.BROWSER_COMMITMENT: DraftDisplayConfig(
+        emoji="🌐",
+        icon=Icons.PUBLIC,
+        item_label_fields=("label",),
+        item_secondary_datetime_key=None,
+        detail_fields=(
+            DraftDisplayField("site", "🌐", "site"),
+            DraftDisplayField("label", "🖱", "control"),
+        ),
+        noun_key="action",
+        verb_past_key="executed",
+    ),
+    # A page the browser agent handed to the person: they act on it themself, then give it
+    # back and the task goes on (ADR-403). Named by its site, never by the page's address.
+    DraftType.BROWSER_TAKEOVER: DraftDisplayConfig(
+        emoji="🖐",
+        icon=Icons.PERSON,
+        item_label_fields=("site",),
+        item_secondary_datetime_key=None,
+        detail_fields=(DraftDisplayField("site", "🌐", "site"),),
+        noun_key="action",
+        verb_past_key="executed",
+    ),
+    # LIA signs in with a login the person kept (ADR-419): the site and the identifier it
+    # signs in as — never the password, which no draft holds.
+    DraftType.BROWSER_SIGN_IN: DraftDisplayConfig(
+        emoji="🔑",
+        icon=Icons.KEY,
+        item_label_fields=("site",),
+        item_secondary_datetime_key=None,
+        detail_fields=(
+            DraftDisplayField("site", "🌐", "site"),
+            DraftDisplayField("identifier", "👤", "identifier"),
+        ),
+        noun_key="action",
+        verb_past_key="executed",
     ),
     DraftType.EMAIL_DELETE: DraftDisplayConfig(
         emoji="\U0001f5d1️\U0001f4e7",  # 🗑️📧
@@ -438,9 +478,10 @@ DRAFT_DISPLAY_REGISTRY: dict[DraftType, DraftDisplayConfig] = {
         verb_past_key="handed",
     ),
     # ----------------------------------------------------------------- DevOps
-    # FN-1: every remote-server task is confirmed before it runs. The draft IS
-    # the confirmation — the tool builds it, `execute_devops_task_draft` runs
-    # the task only once the user has approved.
+    # ADR-408: an ACTION on a host is confirmed before it runs (an inspection
+    # asks nothing: it can only read). The draft IS the confirmation —
+    # `claude_server_act_tool` builds it with the exact commands, and
+    # `execute_devops_task_draft` runs them only once the administrator approved.
     DraftType.DEVOPS_TASK: DraftDisplayConfig(
         emoji="🖥",  # 🖥
         icon=Icons.CODE,

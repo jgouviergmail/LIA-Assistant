@@ -40,7 +40,8 @@ const RAIL = {
           state: 'ready',
           provider: 'google_gmail',
           features: ['mark_read', 'attachments', 'attachment_filter', 'labels'],
-          bounds: { search_max_chars: 500 },
+          // As the server publishes it: how many figures one read may name (ADR-414).
+          bounds: { search_max_chars: 500, counts_folders_max: 40 },
         }
       : { tool, state: 'not_connected', provider: null, features: [], bounds: {} }
   ),
@@ -142,7 +143,7 @@ async function playTheApi(
     { url: '**/api/v1/workbench', json: RAIL },
     { url: /\/api\/v1\/workbench\/mail\/folders$/, json: FOLDERS },
     {
-      url: /\/api\/v1\/workbench\/mail\/counts$/,
+      url: /\/api\/v1\/workbench\/mail\/counts(\?.*)?$/,
       method: 'GET',
       json: { counts: {}, truncated: false },
     },

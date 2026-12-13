@@ -137,7 +137,7 @@ To protect your data, anything that reaches someone else or cannot be undone in 
 3. You see a **card** with every field (recipient, subject, body…)
 4. Three options:
    • ✅ **Approve**: the action is executed
-   • ✏️ **Edit**: correct the draft
+   • ✏️ **Edit**: correct the draft, when its content can be changed (an e-mail, an event, a contact, a task, a file share, an SMS, a routine, an auto-reply, a mail filter, the text or the rows written to a document, a call's objective); a deletion or a web form is confirmed or cancelled as it stands. When LIA cannot apply your change, it says so and keeps the card
    • ❌ **Cancel**: nothing is done
 
 **📋 Actions concerned:**

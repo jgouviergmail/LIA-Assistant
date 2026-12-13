@@ -422,6 +422,52 @@ def _template_before_routing(served: _ServedRoutes, scope: Scope) -> str:
     return partial or "unmatched"
 
 
+def _socket_routes(app: Starlette) -> tuple[_ServedRoute, ...]:
+    """Every WebSocket route, served under its handshake's method: a GET.
+
+    The middleware never sees a socket (``_served_routes`` leaves them out), but a page
+    reports a frame it could not read under the socket that sent it (ADR-411).
+    """
+    sockets: list[_ServedRoute] = []
+    for context in iter_route_contexts(app.routes):
+        if not context.path or not isinstance(context.original_route, WebSocketRoute):
+            continue
+        path_regex = getattr(context, "path_regex", None)
+        if isinstance(path_regex, re.Pattern):
+            sockets.append(_ServedRoute(path_regex, frozenset({"GET"}), context.path))
+    return tuple(sockets)
+
+
+def served_template_reader(app: Starlette) -> Callable[[str, str], str | None]:
+    """Read the application's routes once, to file paths a CLIENT reports.
+
+    The middleware labels what routing is about to serve, wrong method and unknown
+    path included. A reported path is another matter: only a route that matches it
+    AND serves the method answers, so that what reaches a counter or a log line is
+    the server's own template, never a word a client wrote. A WebSocket route
+    answers a GET, the request that opens it.
+
+    Args:
+        app: The application.
+
+    Returns:
+        A reader answering the template ``method path`` is served under (the
+        query left out), or ``None`` when the application serves no such request.
+    """
+    matchers = _served_routes(app).matchers + _socket_routes(app)
+
+    def template_of(method: str, path: str) -> str | None:
+        route_path = path.partition("?")[0]
+        for route in matchers:
+            if route.path_regex.match(route_path) and (
+                route.methods is None or method in route.methods
+            ):
+                return route.template
+        return None
+
+    return template_of
+
+
 class PrometheusMiddleware(BaseHTTPMiddleware):
     """Middleware to collect Prometheus metrics for HTTP requests."""
 

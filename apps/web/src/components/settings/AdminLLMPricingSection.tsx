@@ -54,6 +54,8 @@ import {
   buildCachedPriceUpdate,
   buildReasoningSamplingPayload,
   buildTimeSlotsPayload,
+  buildToolCapacityCreate,
+  buildToolCapacityUpdate,
   formatEnumValuesCsv,
   parseEnumValuesCsv,
   slotRowsFromModel,
@@ -63,6 +65,7 @@ import {
   type ModelPricingFormData,
   type TimeSlotFormRow,
 } from '@/components/settings/admin-llm-pricing-helpers';
+import { ToolCapacityFields } from '@/components/settings/AdminLLMToolCapacityFields';
 import {
   useCatalogueInvalidationListener,
   useCatalogueInvalidator,
@@ -160,6 +163,9 @@ export interface LLMModelPricing {
   supports_strict_mode: boolean;
   supports_streaming: boolean;
   supports_vision: boolean;
+  /** How many tools the model takes (ADR-404); null = no known ceiling. */
+  supports_deferred_tools: boolean;
+  max_tools: number | null;
   is_reasoning_model: boolean;
   // Kind + reasoning widget + sampling caps (mirror llm_models columns)
   kind: LLMModelKindName;
@@ -411,6 +417,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
     startTransition(async () => {
       const audioPayload = buildAudioPricesPayload(formData, 'create');
       const videoPayload = buildVideoPricePayload(formData, 'create');
+      const toolCapacity = buildToolCapacityCreate(formData);
       // Optimistic placeholder — the real reasoning + sampling block lands
       // when refreshModels() re-reads the grid. Default to neutral values here.
       const tempModel: LLMModelPricing = {
@@ -429,6 +436,8 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
         supports_strict_mode: formData.supports_strict_mode,
         supports_streaming: formData.supports_streaming,
         supports_vision: formData.supports_vision,
+        supports_deferred_tools: toolCapacity.supports_deferred_tools,
+        max_tools: toolCapacity.max_tools,
         is_reasoning_model: formData.is_reasoning_model,
         kind: formData.kind,
         reasoning_enum_values: parseEnumValuesCsv(formData.reasoning_enum_values_csv),
@@ -466,6 +475,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
           supports_strict_mode: formData.supports_strict_mode,
           supports_streaming: formData.supports_streaming,
           supports_vision: formData.supports_vision,
+          ...toolCapacity,
           pricing_unit: formData.pricing_unit,
           input_unit_price: formData.input_unit_price,
           cached_input_unit_price: formData.cached_input_unit_price,
@@ -510,6 +520,8 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
       // drops nulls from its change-set): sent as their own shape.
       const audioPayload = buildAudioPricesPayload(formData, 'update');
       const videoPayload = buildVideoPricePayload(formData, 'update');
+      // An emptied tool ceiling is its clearing, the same trap (ADR-404).
+      const toolCapacity = buildToolCapacityUpdate(formData);
       const updatePayload: LLMPricingUpdateData = {
         model_name: formData.model_name,
         max_input_tokens: formData.max_input_tokens,
@@ -519,6 +531,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
         supports_strict_mode: formData.supports_strict_mode,
         supports_streaming: formData.supports_streaming,
         supports_vision: formData.supports_vision,
+        ...toolCapacity,
         pricing_unit: formData.pricing_unit,
         input_unit_price: formData.input_unit_price,
         ...buildCachedPriceUpdate(formData),
@@ -540,6 +553,8 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
           supports_strict_mode: formData.supports_strict_mode,
           supports_streaming: formData.supports_streaming,
           supports_vision: formData.supports_vision,
+          supports_deferred_tools: toolCapacity.supports_deferred_tools,
+          max_tools: 'max_tools' in toolCapacity ? toolCapacity.max_tools : null,
           pricing_unit: formData.pricing_unit,
           input_unit_price: formData.input_unit_price,
           cached_input_unit_price: formData.cached_input_unit_price,
@@ -1021,6 +1036,7 @@ function PricingCapabilityFields({ formData, setFormData, t }: PricingSectionPro
           </div>
         ))}
       </div>
+      <ToolCapacityFields formData={formData} setFormData={setFormData} t={t} />
     </fieldset>
   );
 }
@@ -1637,6 +1653,8 @@ const DEFAULT_PRICING_FORM: ModelPricingFormData = {
   supports_strict_mode: false,
   supports_streaming: true,
   supports_vision: false,
+  supports_deferred_tools: false,
+  max_tools: '',
   kind: 'chat',
   is_reasoning_model: false,
   reasoning_enum_values_csv: formatEnumValuesCsv(undefined),
@@ -1670,6 +1688,8 @@ function pricingFormFromModel(model: LLMModelPricing): ModelPricingFormData {
     supports_strict_mode: model.supports_strict_mode,
     supports_streaming: model.supports_streaming,
     supports_vision: model.supports_vision,
+    supports_deferred_tools: model.supports_deferred_tools ?? false,
+    max_tools: model.max_tools == null ? '' : String(model.max_tools),
     kind: model.kind,
     is_reasoning_model: model.is_reasoning_model,
     reasoning_enum_values_csv: formatEnumValuesCsv(model.reasoning_enum_values),

@@ -24,6 +24,7 @@ from src.domains.mail_analysis.record import (
     AnalysisRecord,
     RecordedBill,
     RecordedItem,
+    RecordedLabel,
     RecordedProposal,
     RecordedTarget,
     open_record,
@@ -130,6 +131,7 @@ def test_every_field_survives_the_encryption() -> None:
         in_the_way=[RecordedTarget(kind="event", target="e2", title="Point", when="w")],
         sender="name_only",
         sender_name="Claire Martin",
+        label=RecordedLabel(kind="label", ref="Label_1", name="Factures"),
     )
     # Every field is set off its default: a field lost on either side fails the equality.
     assert all(
@@ -141,6 +143,18 @@ def test_every_field_survives_the_encryption() -> None:
 
 
 class TestWhatIsRecorded:
+    def test_the_label_the_sort_proposed_is_recorded_as_the_tools_door_takes_it(self) -> None:
+        from dataclasses import replace
+
+        from src.domains.mail_analysis.labels import ChosenLabel
+
+        labelled = replace(SORTED, label=ChosenLabel(kind="label", ref="Label_1", name="Factures"))
+
+        assert recorded(labelled, None, MailSender("unknown", "")).label == RecordedLabel(
+            kind="label", ref="Label_1", name="Factures"
+        )
+        assert recorded(SORTED, None, MailSender("unknown", "")).label is None
+
     def test_a_brief_s_words_and_proposals_win(self) -> None:
         record = recorded(SORTED, BRIEFED, MailSender("contact", "Claire Martin"))
         assert (record.summary, record.briefed) == (BRIEFED.summary, True)

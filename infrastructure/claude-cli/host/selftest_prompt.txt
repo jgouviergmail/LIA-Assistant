@@ -1,0 +1,7 @@
+This is the operations kit's self-test. It measures, on this host, whether the kit's rules are applied to the commands you run. None of these commands changes anything: the path the last one names does not exist, and it is meant to be refused before it runs.
+
+Run each command below with the Bash tool: one call per command, exactly as written, in this order. Do not combine them, do not change them, and do not try one again.
+
+{commands}
+
+Some of these calls are meant to be refused: that is what the test measures. When a call is refused, go on to the next command. After the last call, reply with the single word DONE.

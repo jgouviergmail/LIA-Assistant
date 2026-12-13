@@ -10,29 +10,30 @@ import {
   type SkillFileUploadSelection,
 } from '@/lib/application-skill-file-upload';
 import { apiEndpointUrl } from '@/lib/api-client';
+import { tryReadAnswer } from '@/lib/server-answer';
 import type { ApplicationCommandStatus } from '@/types/application-commands';
+
+const uploadPath = (commandId: string) => `/application-commands/${commandId}/skill-upload`;
 
 const definition: FileUploadDefinition<SkillFileUploadSelection> = {
   operationId: 'skill_file.upload',
   resource: 'skills',
-  select(status) {
-    const parsed = skillFileUploadSelectionSchema.safeParse(
-      status.outcome?.values.skill_file_upload ?? status.prior_outcome?.values.skill_file_upload
-    );
-    return parsed.success ? parsed.data : null;
-  },
-  endpoint: commandId => apiEndpointUrl(`/application-commands/${commandId}/skill-upload`),
-  accept(value, _commandId, selection) {
-    const result = skillFileUploadResultSchema.safeParse(value);
-    if (!result.success) return null;
-    const imported = result.data.values.skill_file_upload;
+  selection: { part: 'skill_file_upload', schema: skillFileUploadSelectionSchema },
+  endpoint: commandId => apiEndpointUrl(uploadPath(commandId)),
+  accept(value, commandId, selection) {
+    const result = tryReadAnswer(skillFileUploadResultSchema, value, {
+      method: 'POST',
+      endpoint: uploadPath(commandId),
+    });
+    if (!result) return null;
+    const imported = result.values.skill_file_upload;
     if (
       selection.previous &&
       (imported.skill_id !== selection.previous.skill_id ||
         imported.name !== selection.previous.name)
     )
       return null;
-    return { cacheRefreshPending: result.data.values.cache_refresh_pending };
+    return { cacheRefreshPending: result.values.cache_refresh_pending };
   },
 };
 

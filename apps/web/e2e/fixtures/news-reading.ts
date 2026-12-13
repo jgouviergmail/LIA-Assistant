@@ -56,6 +56,7 @@ export const readingPage: NewsPageData = {
   total: 1,
   unread: 1,
   unsearchable: 0,
+  untranslatable: 0,
   unlabelled: 0,
   set_aside: 0,
   by_source: { [newsSource.id]: 1 },

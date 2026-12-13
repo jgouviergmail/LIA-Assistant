@@ -25,6 +25,7 @@ import {
   actOfDrop,
   conversationAnchor,
   draggedIds,
+  figuresMoved,
   isPlace,
   lineMembers,
   mailLines,
@@ -572,9 +573,13 @@ describe('what a line stands for', () => {
 
 describe('conversationAnchor', () => {
   const rows = [summary('m1', 't1'), summary('m2', 't1')];
+  // The message read from, with its thread: named with it, the provider is never asked the
+  // message again to learn it (ADR-414).
+  const m1 = { id: 'm1', thread: 't1' };
+  const landed = (id: string, thread = 't1') => ({ id, thread_id: thread });
 
-  it('starts from the message once it landed', () => {
-    expect(conversationAnchor(null, undefined, true, 'm1')).toBe('m1');
+  it('starts from the message once it landed, with its thread', () => {
+    expect(conversationAnchor(null, undefined, true, landed('m1'))).toEqual(m1);
   });
 
   it('waits for the message to land', () => {
@@ -582,27 +587,39 @@ describe('conversationAnchor', () => {
   });
 
   it('holds while the person walks what was read', () => {
-    expect(conversationAnchor('m1', rows, true, 'm2')).toBe('m1');
+    expect(conversationAnchor(m1, rows, true, landed('m2'))).toBe(m1);
   });
 
   it('holds while the next message is on its way', () => {
-    expect(conversationAnchor('m1', rows, true, undefined)).toBe('m1');
+    expect(conversationAnchor(m1, rows, true, undefined)).toBe(m1);
   });
 
-  it('leaves for a message outside it', () => {
-    expect(conversationAnchor('m1', rows, true, 'm9')).toBe('m9');
+  it('leaves for a message outside it, taking that message’s thread', () => {
+    expect(conversationAnchor(m1, rows, true, landed('m9', 't9'))).toEqual({
+      id: 'm9',
+      thread: 't9',
+    });
   });
 
   it('leaves a read still under way for the message that replaced it', () => {
-    expect(conversationAnchor('m1', undefined, true, 'm2')).toBe('m2');
+    expect(conversationAnchor(m1, undefined, true, landed('m2'))).toEqual({
+      id: 'm2',
+      thread: 't1',
+    });
   });
 
-  it('stays on a message its own conversation leaves out', () => {
-    expect(conversationAnchor('d1', rows, true, 'd1')).toBe('d1');
+  it('stays on a message its own conversation leaves out, the same anchor kept', () => {
+    // The very same object: a new one equal to it would set the state again on every render.
+    const draft = { id: 'd1', thread: 'd1' };
+    expect(conversationAnchor(draft, rows, true, landed('d1', 'd1'))).toBe(draft);
+  });
+
+  it('keeps the same anchor while its read is under way', () => {
+    expect(conversationAnchor(m1, undefined, true, landed('m1'))).toBe(m1);
   });
 
   it('lets go when the reader closes', () => {
-    expect(conversationAnchor('m1', rows, false, undefined)).toBeNull();
+    expect(conversationAnchor(m1, rows, false, undefined)).toBeNull();
   });
 });
 
@@ -679,5 +696,116 @@ describe('the list density, a per-device preference', () => {
 
     expect(readMailDensity()).toBe('comfortable');
     expect(() => writeMailDensity('compact')).not.toThrow();
+  });
+});
+
+describe('figuresMoved', () => {
+  const DRAWN = { 'system:inbox': 4, 'system:spam': 1, Label_7: 2, Label_9: 0, Projets: 3 };
+  const BOUND = 40;
+
+  it('asks where the mails were, where they went and the labels they carry — no other', () => {
+    const moved = [summary('m1', 't1', { label_ids: ['Label_7'] }), summary('m2', 't2')];
+
+    const figures = figuresMoved(
+      { from: 'system:inbox', to: 'system:spam', rows: moved },
+      true,
+      DRAWN,
+      BOUND
+    );
+
+    expect([...(figures ?? [])].sort()).toEqual(['Label_7', 'system:inbox', 'system:spam']);
+  });
+
+  it('never asks a place the pane draws no figure for', () => {
+    const figures = figuresMoved(
+      { from: 'system:inbox', to: 'system:trash', rows: [summary('m1', 't1')] },
+      false,
+      DRAWN,
+      BOUND
+    );
+
+    expect(figures).toEqual(['system:inbox']);
+  });
+
+  it('on a mailbox of labels, a message listed under a label may sit in the inbox too', () => {
+    // Its row names its own labels, never the inbox nor the spam it may also sit in.
+    const moved = [summary('m1', 't1', { label_ids: ['Label_7'] })];
+
+    const figures = figuresMoved(
+      { from: 'Label_7', to: 'system:trash', rows: moved },
+      true,
+      DRAWN,
+      BOUND
+    );
+
+    expect([...(figures ?? [])].sort()).toEqual(['Label_7', 'system:inbox', 'system:spam']);
+  });
+
+  it('on a mailbox of folders, a message sits in one place: the two of the move', () => {
+    const figures = figuresMoved(
+      { from: 'Projets', to: 'system:inbox', rows: [summary('m1', 't1')] },
+      false,
+      DRAWN,
+      BOUND
+    );
+
+    expect([...(figures ?? [])].sort()).toEqual(['Projets', 'system:inbox']);
+  });
+
+  it('from a view of a mailbox of labels, the inbox and the spam are where a row may sit', () => {
+    const moved = [summary('m1', 't1', { label_ids: ['Label_9'] })];
+
+    const figures = figuresMoved(
+      { from: 'system:starred', to: 'system:trash', rows: moved },
+      true,
+      DRAWN,
+      BOUND
+    );
+
+    expect([...(figures ?? [])].sort()).toEqual(['Label_9', 'system:inbox', 'system:spam']);
+  });
+
+  it('reads every figure when the move cannot say which it changed', () => {
+    const row = [summary('m1', 't1')];
+    const view = { from: 'system:starred', to: 'system:trash', rows: row };
+
+    // A view of a mailbox of folders lists messages of any folder.
+    expect(figuresMoved(view, false, DRAWN, BOUND)).toBeNull();
+    // A message the listing does not show says nothing of where it was.
+    expect(
+      figuresMoved({ ...view, from: 'system:inbox', rows: null }, true, DRAWN, BOUND)
+    ).toBeNull();
+    // Nothing read yet: there is nothing to merge into.
+    expect(figuresMoved({ ...view, from: 'system:inbox' }, true, undefined, BOUND)).toBeNull();
+  });
+
+  it('reads every figure past the bound the counts route names by', () => {
+    const moved = [summary('m1', 't1', { label_ids: ['Label_7', 'Label_9'] })];
+
+    const figures = figuresMoved({ from: 'system:inbox', to: null, rows: moved }, true, DRAWN, 2);
+
+    expect(figures).toBeNull();
+  });
+
+  it('asks nothing when the act moved no message', () => {
+    const figures = figuresMoved(
+      { from: 'system:inbox', to: 'system:spam', rows: [] },
+      true,
+      DRAWN,
+      BOUND
+    );
+
+    expect(figures).toEqual([]);
+  });
+
+  it('asks nothing when nothing the pane draws could have moved', () => {
+    const figures = figuresMoved(
+      { from: 'system:trash', to: null, rows: [summary('m1', 't1')] },
+      false,
+      DRAWN,
+      BOUND
+    );
+
+    expect(figures).toEqual([]);
   });
 });

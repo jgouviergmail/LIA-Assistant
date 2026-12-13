@@ -143,3 +143,13 @@ Audit AC-006, mesuré avant toute correction par la garde inverse qu'il ajoute
    étaient lus, dont sept dormants, si bien qu'une métrique vue seulement par une
    règle qui ne s'évalue jamais aurait compté comme câblée (aucune ne l'était,
    mesuré).
+
+## Amendement 2026-12-13 — une Web Vital part à la borne, un LCP peint après masquage ne part pas
+
+Production, sept jours : 13 lots de `/product/events` refusés en entier (`value` ≤ 120, erreur
+`less_than_equal`), parce qu'un LCP dépassait la borne et que le CLS du même lot partait avec
+lui. Deux règles : `trackVitals` envoie une mesure au-delà de la borne À la borne (comme les
+timings) et n'envoie jamais une valeur négative ; `TelemetryBootstrap` ne retient un LCP que
+peint avant le premier masquage de la page, la règle de web-vitals — une page ouverte dans un
+onglet d'arrière-plan peignait en s'affichant enfin, compté depuis sa navigation (tests
+`product-telemetry.test.ts`, `TelemetryBootstrap.test.tsx`).

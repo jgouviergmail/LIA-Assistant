@@ -11,10 +11,12 @@
  *   illustration in a gutter of its own; a phone has no room for a gutter: the
  *   illustration stands on the card's edge with the title on its right, the
  *   lines below back on that edge (owner requests 2026-11-24 and 2026-11-25);
- * - a weather card's reading and its place stand side by side as ONE centred
- *   pair, no decorative sky beside them (owner request 2026-11-20); a phone
- *   reads it from top to bottom: when, where (the card's title), the sky now,
- *   its readings in tight lines, then the air (owner request 2026-11-24).
+ * - a wide weather card reads as a BAND: when, where (the card's title) and the
+ *   sky now at its start, one under the other, its readings as tiles in one row
+ *   under it (owner request 2026-12-06, the centred pair of 2026-11-20 having
+ *   left the card « très vide »); no decorative sky; a phone reads it from top
+ *   to bottom: when, where, the sky now, its readings in tight lines, then the
+ *   air (owner request 2026-11-24).
  * Hermetic: mocked history, the photo is an SVG served by the route.
  */
 import { readFileSync } from 'node:fs';
@@ -239,31 +241,39 @@ for (const sample of [
     expect(edges.illustration.right).toBeLessThan(edges.title);
     if (!wide) expect(edges.level).toBeLessThanOrEqual(1.5);
 
-    // The reading and its place: one centred pair when wide, no sky beside them.
+    // The reading and its place: a band when wide, no sky drawn beside them.
     await expect(page.locator('.lia-weather__scene')).toHaveCount(0);
     const layouts = page.locator('.lia-weather__layout');
     await expect(layouts).toHaveCount(2);
     if (wide) {
       for (const layout of await layouts.all()) {
-        const placed = await layout.evaluate(node => {
-          const panel = node.getBoundingClientRect();
-          const style = getComputedStyle(node);
-          const inner = {
-            left: panel.left + Number.parseFloat(style.paddingLeft),
-            right: panel.right - Number.parseFloat(style.paddingRight),
-          };
-          const left = node.querySelector('.lia-weather__left')!.getBoundingClientRect();
-          const right = node.querySelector('.lia-weather__right')!.getBoundingClientRect();
+        const band = await layout.evaluate(node => {
+          const start =
+            node.getBoundingClientRect().left +
+            Number.parseFloat(getComputedStyle(node).paddingLeft);
+          const lines = [
+            '.lia-weather__date',
+            '.lia-weather__city',
+            ':scope > .lia-weather__left',
+          ].map(selector => node.querySelector(selector)!.getBoundingClientRect());
+          const card = node.closest('.lia-card')!;
+          const tiles = [...card.querySelectorAll(':scope > .lia-weather__stats > *')].map(tile =>
+            tile.getBoundingClientRect()
+          );
           return {
-            sideBySide: right.left >= left.right,
-            before: left.left - inner.left,
-            after: inner.right - right.right,
+            starts: lines.map(line => line.left - start),
+            tops: lines.map(line => line.top),
+            tileTops: tiles.map(tile => tile.top),
           };
         });
-        expect(placed.sideBySide).toBe(true);
-        // Centred: the same room on each side of the pair.
-        expect(Math.abs(placed.before - placed.after)).toBeLessThanOrEqual(2);
-        expect(placed.before).toBeGreaterThan(24);
+        // When, where and the sky now stand at the band's start, one under the other.
+        for (const start of band.starts) expect(Math.abs(start)).toBeLessThanOrEqual(1);
+        for (let index = 1; index < band.tops.length; index++)
+          expect(band.tops[index]).toBeGreaterThan(band.tops[index - 1]);
+        // Its readings: three tiles in one row under the band.
+        expect(band.tileTops.length).toBe(3);
+        for (const top of band.tileTops)
+          expect(Math.abs(top - band.tileTops[0])).toBeLessThanOrEqual(1);
       }
     }
     if (!wide) {

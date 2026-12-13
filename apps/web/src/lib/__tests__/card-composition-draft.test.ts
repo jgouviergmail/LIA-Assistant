@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { encodeCompositionDraft, decodeCompositionDraft } from '../card-composition-draft';
+import {
+  encodeCompositionDraft,
+  encodeReplyDraft,
+  decodeCompositionDraft,
+} from '../card-composition-draft';
 import type { CardCompositionDraft } from '@/types/card-actions';
 
 const draft: CardCompositionDraft = {
@@ -27,6 +31,19 @@ describe('atomic per-user composition draft storage', () => {
     const stored = encodeCompositionDraft(draft.text, draft);
     expect(decodeCompositionDraft(stored.replace('"version":1', '"version":2'))).toEqual({});
     expect(decodeCompositionDraft(stored.slice(0, -1))).toEqual({});
+  });
+  it('round trips a reply beside the typed words, its id kept out of the text', () => {
+    const reply = { message_id: '00000000-0000-4000-8000-0000000000a1', excerpt: 'Tu as prévu ?' };
+    const stored = encodeReplyDraft('oui, ce soir', reply);
+    expect(decodeCompositionDraft(stored)).toEqual({ text: 'oui, ce soir', reply });
+    expect(decodeCompositionDraft(stored).text).not.toContain(reply.message_id);
+  });
+  it('refuses a malformed reply draft', () => {
+    const reply = { message_id: '00000000-0000-4000-8000-0000000000a1', excerpt: 'Tu as prévu ?' };
+    const stored = encodeReplyDraft('oui', reply);
+    expect(decodeCompositionDraft(stored.replace(reply.message_id, 'forged'))).toEqual({});
+    expect(decodeCompositionDraft(stored.slice(0, -1))).toEqual({});
+    expect(decodeCompositionDraft(encodeReplyDraft('   ', reply))).toEqual({});
   });
   it('preserves the backend limit of 200 Unicode characters in an emoji subject', () => {
     const unicode = { ...draft, label: '🚀'.repeat(200) };

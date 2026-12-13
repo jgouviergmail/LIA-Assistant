@@ -41,11 +41,12 @@ if TYPE_CHECKING:
 logger = structlog.get_logger(__name__)
 
 #: Everything the address book holds about the person, but its photo: that one
-#: has its own door (``fetch_contact_photo``), shown on the person's own screen
-#: only (owner decision 2026-12-05), never carried in the card's payload, its
-#: cache or a prompt. Parity is uneven and the card says so by omission: the
-#: first block is normalized by all three providers, the second exists only on
-#: Google.
+#: travels by the face's door (``fetch_contact_face``), shown on the person's own
+#: screen only (owner decision 2026-12-05), never carried in the card's payload,
+#: its cache or a prompt. The face reads THIS search, so the card and the face
+#: of one person share the provider's cached answer. Parity is uneven and the
+#: card says so by omission: the first block is normalized by all three
+#: providers, the second exists only on Google.
 _CARD_FIELDS = [
     "names",
     "nicknames",
@@ -317,16 +318,32 @@ class RelationPhoto:
     mime_type: str
 
 
-async def fetch_contact_photo(
-    user_id: UUID, *, target_key: str, search_name: str
-) -> RelationPhoto | None:
-    """The photo the address book holds of ONE relationship (owner request 2026-12-05).
+@dataclass(frozen=True, slots=True)
+class RelationFace:
+    """What a relationship's card shows of its contact: the job line and the photo.
 
-    The same verified match as the card — the provider's search is a hint, the folded name
-    decides, so no one else's face is ever shown under this name — then the photo its provider
-    holds for that record: Google's own silhouette is none, an Apple card's inline image is read,
-    never what it points at. The address book is the person's own: the photo goes to their own
-    screen, never into the card's payload or its cache.
+    Attributes:
+        organization: The first organization the address book names, if any.
+        occupation: The job title, from whichever field the provider filled.
+        photo: The photo its provider holds, None when it holds none.
+    """
+
+    organization: str | None
+    occupation: str | None
+    photo: RelationPhoto | None
+
+
+async def fetch_contact_face(
+    user_id: UUID, *, target_key: str, search_name: str
+) -> RelationFace | None:
+    """The face the address book holds of ONE relationship (owner requests 2026-12-05, 2026-12-11).
+
+    The same verified match as the card, through the SAME search (the provider's cache answers
+    the card and the face of one person once) — the provider's search is a hint, the folded name
+    decides, so no one else's face or job is ever shown under this name. Then the photo its
+    provider holds for that record: Google's own silhouette is none, an Apple card's inline image
+    is read, never what it points at. The address book is the person's own: the face goes to
+    their own screen, never into the card's payload, its cache or a prompt.
 
     Args:
         user_id: Owner of the address book.
@@ -334,7 +351,7 @@ async def fetch_contact_photo(
         search_name: Spelling handed to the provider search (a hint only).
 
     Returns:
-        The photo, or None when nobody holds that identity or the record holds no photo.
+        The face, or None when nobody holds that identity.
 
     Raises:
         ProviderNotConfigured: When no contacts connector is usable.
@@ -345,10 +362,16 @@ async def fetch_contact_photo(
         person = await _matched_person(
             opened.client, target_key=target_key, search_name=search_name
         )
-        resource = str(person.get("resourceName") or "") if person else ""
-        if not resource:
+        if person is None:
             return None
-        photo = await opened.client.get_contact_photo(resource)
-    if photo is None:
-        return None
-    return RelationPhoto(data=bytes(photo.data), mime_type=str(photo.mime_type))
+        resource = str(person.get("resourceName") or "")
+        photo = await opened.client.get_contact_photo(resource) if resource else None
+    return RelationFace(
+        organization=_organization(person),
+        occupation=_occupation(person),
+        photo=(
+            RelationPhoto(data=bytes(photo.data), mime_type=str(photo.mime_type))
+            if photo is not None
+            else None
+        ),
+    )

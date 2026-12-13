@@ -9,6 +9,7 @@ import type {
   MCPStrategyPreview,
   MCPToolChoice,
   MCPToolConfirmationRequest,
+  MCPToolStateRequest,
 } from '@/lib/mcp-behavior';
 
 const ENDPOINT = '/mcp/servers';
@@ -83,4 +84,22 @@ export function useMCPToolChoice() {
     [putToolChoice]
   );
   return { setToolChoice };
+}
+
+/**
+ * One tool switched off or back on, written alone: two tools switched in two tabs never
+ * overwrite each other. Answers with the server's new synthesis.
+ */
+export function useMCPToolState() {
+  const { mutate: putToolState } = useApiMutation<MCPToolStateRequest, MCPServerBehavior>({
+    method: 'PUT',
+    componentName: 'MCPToolState',
+    retainResponse: false,
+  });
+  const setToolState = useCallback(
+    (serverId: string, toolName: string, enabled: boolean) =>
+      putToolState(`${ENDPOINT}/${serverId}/tool-states`, { tool_name: toolName, enabled }),
+    [putToolState]
+  );
+  return { setToolState };
 }

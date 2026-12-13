@@ -30,6 +30,7 @@ from src.domains.conversations.cleanup_models import ConversationOperation
 from src.domains.conversations.cleanup_port import runtime_cleanup
 from src.domains.conversations.cleanup_runner import ConversationCleanupRunner
 from src.domains.rag_spaces.file_repository import RAGFileRepository
+from src.domains.user_mcp.platform_erasure import erase_platform_accounts
 from src.domains.users.file_writers import attested_writer_boots, release_dead_file_writers
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.database.worker_liveness import (
@@ -53,6 +54,10 @@ class NativeAccountCleanup:
         await recover_orphaned_execution(owner)
         await release_dead_live_work(owner)
         await release_dead_file_work(owner)
+
+    async def erase_platform_accounts(self, owner: UUID) -> None:
+        """What LIA created at each managed platform for the person, erased at the vendor."""
+        await erase_platform_accounts(owner)
 
     async def cleanup_page(self, sessions: async_sessionmaker[AsyncSession], owner: UUID) -> int:
         """Attempt a bounded page; scheduling, not this request, owns eventual retries."""

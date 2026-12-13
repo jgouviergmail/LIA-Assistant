@@ -19,9 +19,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.domains.push_channels.wake import WakePayload
+from src.infrastructure.proactive.runner import RunnerStats
 from src.infrastructure.scheduler import heartbeat_wake_sweep as sweep
 
 pytestmark = pytest.mark.unit
+
+
+def _stats(**fields: object) -> RunnerStats:
+    """The REAL RunnerStats: a duck-typed double answers a field that does not exist."""
+    stats = RunnerStats()
+    for name, value in fields.items():
+        setattr(stats, name, value)
+    return stats
 
 
 def _payload(provider: str = "google_gmail", age_seconds: int = 30) -> WakePayload:
@@ -165,7 +174,7 @@ class TestServeOne:
 class TestServeHeartbeat:
     async def test_the_runner_targets_the_user_under_the_heartbeat_checker(self) -> None:
         payload = _payload("google_gmail")
-        stats = SimpleNamespace(success=1, skip_reasons={})
+        stats = _stats(success=1)
         with (
             patch(
                 "src.infrastructure.proactive.runner.execute_proactive_task",
@@ -185,8 +194,11 @@ class TestServeHeartbeat:
     async def test_outcomes_follow_the_runner_stats(self) -> None:
         payload = _payload()
         for stats, expected in (
-            (SimpleNamespace(success=0, skip_reasons={"no_target": 1}), "no_target"),
-            (SimpleNamespace(success=0, skip_reasons={"outside_time_window": 1}), "ineligible"),
+            (_stats(skip_reasons={"no_target": 1}), "no_target"),
+            (_stats(skip_reasons={"outside_time_window": 1}), "ineligible"),
+            # A decision that could not be taken is an error, never an account
+            # that was not eligible nor a model that chose silence (ADR-303).
+            (_stats(failed=1, failure_reasons={"selection_failed": 1}), "error"),
         ):
             with (
                 patch(

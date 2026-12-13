@@ -11,6 +11,7 @@ import { DISCUSSION_JUMP_TTL_MS } from '@/lib/constants';
 import {
   resetDiscussionJumpForTests,
   requestDiscussionJump,
+  subscribeDiscussionJumps,
   takeDiscussionJump,
 } from '@/lib/discussion-jump';
 
@@ -39,6 +40,17 @@ describe('the jump to another discussion', () => {
     expect(takeDiscussionJump('annex-1', 1_000 + DISCUSSION_JUMP_TTL_MS + 1)).toBeNull();
     // Taken stale, it is gone for good.
     expect(takeDiscussionJump('annex-1', 1_000)).toBeNull();
+  });
+
+  it('is heard by the views on screen until they stop listening', () => {
+    const heard: string[] = [];
+    const stop = subscribeDiscussionJumps(() => heard.push('jump'));
+
+    requestDiscussionJump(JUMP, 1_000);
+    stop();
+    requestDiscussionJump(JUMP, 1_100);
+
+    expect(heard).toEqual(['jump']);
   });
 
   it('is replaced by the next one asked', () => {

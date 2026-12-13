@@ -219,3 +219,70 @@ jamais fermée : elle est rendue telle quelle, des deux côtés, et rien du HTML
 suit n'est avalé. Chaque caractère reste lu un nombre borné de fois (ADR-326 ;
 témoin « a closing tag never ended » dans `test_machine_tags.py`). La constante
 `RELEVANT_IDS_CLOSING`, devenue sans lecteur, est supprimée.
+
+## Amendement 2026-12-13 — une déclaration se lit quelle que soit son enveloppe
+
+Mesuré les 11 et 13 décembre (Docker dev, historique des échanges, Loki) : le modèle
+de réponse a écrit trois fois son auto-évaluation dans une enveloppe qu'aucun
+nettoyeur ne connaissait : `psyche_eval valence="…" … quality="…"/>` sans son `<`,
+deux fois le 11, puis un objet JSON
+`{"valence":0.0,"arousal":0.3,"dominance":-0.4,"emotions":"serenity:0.3"}` le 13.
+Les longueurs le prouvent : sur la réponse du 13 (1 802 caractères), le flux a
+retiré exactement `<relevant_ids>…</relevant_ids>` (126) et `<lia_tone …/>` (60), et
+il n'y avait aucun `<psyche_eval`. Reconnue par sa seule ouverture exacte,
+l'auto-évaluation a été affichée, archivée dans le message et dans l'historique des
+échanges ; la voix du mode chat l'aurait prononcée, et l'appraisal du tour était
+perdu. C'était chaque fois la déclaration placée entre la réponse et la balise du
+ton, alors que les deux consignes réclamaient chacune « la dernière ligne ».
+
+Rejouer les vrais nettoyeurs a montré trois autres failles du nettoyeur psyché, le
+seul sans balayage de secours : un `/` dans une valeur laissait la balise dans la
+réponse stockée alors que le flux la retirait ; une balise sans `/` avalait la
+balise du ton qui la suivait (la regex `[^/]*?` courait jusqu'au `/>` suivant) ;
+`<psyche_eval>{…}</psyche_eval>` fuyait des deux côtés.
+
+L'invariant « un marqueur malformé est nettoyé quand même » vaut désormais quelle
+que soit la partie déformée, pour toutes les déclarations de fin, depuis UN registre
+(`apps/api/src/domains/agents/services/answer_declarations.py`,
+`ANSWER_DECLARATIONS` : nom, vocabulaire d'attributs, forme) :
+
+- **une balise bien ouverte** se lit et se retire de son ouverture au premier `>`,
+  ou jusqu'à la fin : la portée que le flux retirait déjà. Les trois regex par
+  balise disparaissent ;
+- **une enveloppe déformée** se lit sur une ligne de FIN de réponse, suivie
+  seulement de lignes vides et d'autres déclarations, qui n'est RIEN d'autre
+  qu'une déclaration : une enveloppe facultative (`<`, `{`, `[`), éventuellement
+  le nom, et des paires clé-valeur prises dans le vocabulaire d'une seule
+  déclaration (au moins deux sans le nom), dans toute syntaxe courante, JSON
+  compris. Des balises fermantes en tête de ligne restent dans la réponse. Une
+  ligne portant d'autres mots, une ligne au milieu de la réponse, un bloc de code
+  ou un JSON dont une clé est inconnue sont de la prose, jamais touchée.
+
+Le flux lit chaque début de ligne avec la sonde même du contenu stocké
+(`LineProbe`, `streaming/declaration_lines.py`). Une ligne dont le premier mot ne
+peut pas ouvrir une déclaration passe aussitôt ; sinon elle est retenue jusqu'à sa
+fin, puis lue entière. Une déclaration reste retenue tant que seules des
+déclarations ou des lignes vides la suivent : libérée si un texte visible vient
+après, abandonnée en fin de réponse. La ligne est bornée
+(`ANSWER_DECLARATION_LINE_MAX_CHARS`), la sonde aussi
+(`ANSWER_DECLARATION_PROBE_MAX_CHARS`), et la lecture reste linéaire (ADR-326).
+
+Une seule porte côté nœud (`take_answer_declarations` et
+`inject_answer_declarations`, dans `answer_annotations.py`). Chaque déclaration est
+retirée que sa fonctionnalité soit active ou non, et lue seulement quand elle l'est.
+Une réparation est journalisée (`answer_declaration_repaired`, avec la déclaration
+et la forme) ; ce qui RESSEMBLE encore à une déclaration en fin de réponse est
+signalé (`answer_declaration_suspected`), jamais retiré. « Rien de nouveau » ne
+compte que sous sa balise complète : une enveloppe réparée est retirée et ne déclare
+rien, car le doute notifie.
+
+Chaque consigne dit ce que sa déclaration signifie ; une seule règle dit où elles
+vont (`answer_declarations_placement.txt`), dans l'ordre du registre, pour les
+seules déclarations demandées au tour. Son effet sur la fréquence des enveloppes
+déformées n'est pas mesuré : la garantie vient du lecteur, pas du prompt.
+
+Limite assumée : une ligne qui s'ouvre sur le balisage de la réponse elle-même
+(`<div …>…</div>{…}`) appartient à la réponse, quoi qui la termine. La couper
+risquerait le texte d'une personne ; elle est signalée. Témoins :
+`test_answer_declarations.py`, `test_machine_tags.py` (chaque découpage, voix,
+accord flux/texte stocké, linéarité) et `test_answer_annotations.py`.

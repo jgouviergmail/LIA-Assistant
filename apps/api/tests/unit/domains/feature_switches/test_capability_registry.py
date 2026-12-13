@@ -37,10 +37,10 @@ import pytest
 from src.domains.feature_switches.registry import (
     CAPABILITY_SPECS,
     PlatformCapability,
-    assert_capability_agents_exist,
     disabled_capabilities,
     is_capability_enabled,
 )
+from src.domains.feature_switches.registry_checks import assert_capability_agents_exist
 from src.domains.system_settings.models import SystemSettingKey
 from src.domains.system_settings.registry import SETTING_SPECS
 

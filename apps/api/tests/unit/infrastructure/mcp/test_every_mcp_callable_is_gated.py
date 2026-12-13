@@ -82,6 +82,7 @@ def _context(*, hitl: bool) -> UserMCPToolsContext:
         timeout_seconds=30,
         domain_description="Personal notes",
         auth_type="none",
+        managed_by=None,
         react_expand_iterative=None,
     )
     entry = SimpleNamespace(

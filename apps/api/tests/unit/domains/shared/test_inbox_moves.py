@@ -21,6 +21,7 @@ from src.domains.shared.inbox_moves import (
     install_inbox_listener,
     moved_to,
     note_inbox_moves,
+    relabelled,
 )
 
 # The seam starts mute in a unit test and is put back after it (``tests/unit/conftest``).
@@ -99,3 +100,28 @@ class TestTheSeamNeverFailsTheAct:
 
         assert "inbox_moves_not_noted" in caplog.text
         assert "database unreachable" not in caplog.text
+
+
+class TestTheLabelsChanged:
+    """A label or folder of the person's own made, renamed or deleted through LIA (2026-12-12).
+
+    The analysis keeps their listing an hour per mailbox: an act of LIA's on them says so here,
+    and the listing is read again at the next sort, never a deleted label proposed meanwhile.
+    """
+
+    def test_it_names_the_mailbox_and_no_mail(self) -> None:
+        assert relabelled(USER, CLIENT) == InboxMoves(
+            USER, "microsoft_outlook", BINDING, labels_changed=True
+        )
+
+    async def test_it_is_said_though_no_mail_moved(self) -> None:
+        heard: list[InboxMoves] = []
+
+        async def listener(moves: InboxMoves) -> None:
+            heard.append(moves)
+
+        install_inbox_listener(listener)
+
+        await note_inbox_moves(relabelled(USER, CLIENT))
+
+        assert heard == [relabelled(USER, CLIENT)]

@@ -52,6 +52,8 @@ from src.infrastructure.llm.usage_metadata import (
 from src.infrastructure.observability.metrics_briefing import (
     briefing_llm_invocations_total,
 )
+from src.infrastructure.owner_identity import owner_identity_block
+from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.proactive.tracking import (
     capture_spend_on_failure,
     track_proactive_tokens,
@@ -113,6 +115,7 @@ async def generate_greeting(
         rendered += "\n" + prompt_sms.brief
         if practice:
             rendered += "\n" + practice
+        rendered += await _identity(user)
         if not await sms_signal_current(prompt_sms.signal):
             return fallback_greeting(user, user_tz, language), None
         text, usage = await _invoke_and_track(
@@ -181,6 +184,7 @@ async def generate_synthesis(
         rendered += "\n" + sms_text
         if practice:
             rendered += "\n" + practice
+        rendered += await _identity(user)
         if not await sms_signal_current(prompt_sms.signal):
             return None, None
         text, usage = await _invoke_and_track(
@@ -373,6 +377,16 @@ async def _invoke_and_track(
                 billing_records=billing_records,
             )
         return text, usage
+
+
+async def _identity(user: User) -> str:
+    """Who the person is (ADR-412), as a section after the day's cards; empty when unknown.
+
+    The cards are the person's own mail and agenda: an event they organise, a note they
+    mailed themself, read knowing whose.
+    """
+    told = owner_identity_block(await load_owner_identity(user.id))
+    return f"\n\n{told}" if told else ""
 
 
 def _resolve_display_name(user: User) -> str:

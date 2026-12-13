@@ -80,6 +80,25 @@ def _structured_body(
     return title_html, content + mcp_fields(data, used, snapshot, ctx)
 
 
+def _receipt(
+    data: Mapping[str, object], content: str, snapshot: MCPDisplaySnapshot, ctx: RenderContext
+) -> str:
+    """The folded server response; none for a media carrier, which holds no response.
+
+    A carrier (``infrastructure/mcp/result_media.media_carrier``) holds the call's identity
+    and its media alone, and its media are drawn where the answer places them
+    (``display/answer_media``): an empty fold would promise a response the card cannot show.
+    """
+    if data.get("_mcp_structured") is not True and "result" not in data:
+        return ""
+    result = render_collapsible(
+        trigger_text=card_label("mcp_result", ctx.language),
+        content_html=content,
+        with_separator=False,
+    )
+    return f'<div class="lia-mcp__receipt">{snapshot.notice()}{result}</div>'
+
+
 class McpResultCard(BaseComponent):
     """Source identity comes from application metadata; external fields stay data."""
 
@@ -104,14 +123,9 @@ class McpResultCard(BaseComponent):
             title = render_linked_title(snapshot.text(tool.replace("_", " ").title() or "MCP"), "")
             content = mcp_raw(data.get("result", ""), snapshot, ctx)
         top = render_card_top("extension", "teal", title, badges_html=badge)
-        result = render_collapsible(
-            trigger_text=card_label("mcp_result", ctx.language),
-            content_html=content,
-            with_separator=False,
-        )
         html = (
             f'<div class="lia-card lia-mcp {self._nested_class(ctx)}">{top}{metadata}'
-            f'<div class="lia-mcp__receipt">{snapshot.notice()}{result}</div></div>'
+            f"{_receipt(data, content, snapshot, ctx)}</div>"
         )
         return (
             wrap_with_response(

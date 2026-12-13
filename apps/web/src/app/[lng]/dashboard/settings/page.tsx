@@ -33,6 +33,11 @@ import { useLanguageParam } from '@/hooks/useLanguageParam';
 import { useSearchParams } from 'next/navigation';
 import { CONNECTOR_LABELS, isValidConnectorType } from '@/constants/connectors';
 import {
+  COMPOSIO_RETURN_PARAM,
+  COMPOSIO_RETURN_TOOLKIT_PARAM,
+  composioReturnNotice,
+} from '@/lib/composio';
+import {
   MCP_OAUTH_TOAST,
   resolveMcpOAuthOutcome,
   resumeApplicationMCPOAuthReturn,
@@ -66,10 +71,18 @@ function writeSectionParam(token: SettingsSectionToken | null): void {
   window.history.replaceState({}, '', url.toString());
 }
 
-function showBulkReconnectOutcome(
-  params: { get(name: string): string | null },
-  t: ReturnType<typeof useTranslation>['t']
-): boolean {
+type Translate = ReturnType<typeof useTranslation>['t'];
+type ReturnParams = { get(name: string): string | null };
+type LandSection = (token: SettingsSectionToken) => void;
+
+/** Drop these query parameters from the address, without a navigation. */
+function clearParams(...names: string[]): void {
+  const url = new URL(window.location.href);
+  for (const name of names) url.searchParams.delete(name);
+  window.history.replaceState({}, '', url.toString());
+}
+
+function showBulkReconnectOutcome(params: ReturnParams, t: Translate): boolean {
   const provider = params.get('oauth_bulk_provider');
   const mode = params.get('oauth_bulk_mode') ?? 'reconnect';
   const activatedText = params.get('oauth_bulk_activated');
@@ -94,29 +107,116 @@ function showBulkReconnectOutcome(
   } else {
     toast.success(t(`settings.connectors.${messageFamily}.success`, { count: activated }));
   }
-  const url = new URL(window.location.href);
-  url.searchParams.delete('oauth_bulk_provider');
-  url.searchParams.delete('oauth_bulk_activated');
-  url.searchParams.delete('oauth_bulk_denied');
-  url.searchParams.delete('oauth_bulk_mode');
-  window.history.replaceState({}, '', url.toString());
+  clearParams(
+    'oauth_bulk_provider',
+    'oauth_bulk_activated',
+    'oauth_bulk_denied',
+    'oauth_bulk_mode'
+  );
   return true;
 }
 
-function showConnectorOAuthError(error: string, t: ReturnType<typeof useTranslation>['t']): void {
+/** Say how a Composio Connect Link's return went (ADR-413); `section` lands the MCP pane. */
+function showComposioReturn(params: ReturnParams, t: Translate): boolean {
+  const notice = composioReturnNotice(params);
+  if (!notice) return false;
+  toast[notice.kind](t(notice.key, { toolkit: notice.toolkit }));
+  clearParams(COMPOSIO_RETURN_PARAM, COMPOSIO_RETURN_TOOLKIT_PARAM);
+  return true;
+}
+
+/** The connector authorization errors a message names; any other reads « default ». */
+const CONNECTOR_OAUTH_ERRORS: readonly string[] = [
+  'invalid_state',
+  'connector_disabled',
+  'code_exchange_failed',
+];
+
+function connectorOAuthErrorKey(error: string): string {
+  return `settings.connectors.oauth_errors.${
+    CONNECTOR_OAUTH_ERRORS.includes(error) ? error : 'default'
+  }`;
+}
+
+function showConnectorOAuthError(error: string, t: Translate): void {
   const key =
     error === 'account_mismatch'
       ? 'settings.connectors.bulk_reconnect.account_mismatch'
-      : `settings.connectors.oauth_errors.${
-          ['invalid_state', 'connector_disabled', 'code_exchange_failed'].includes(error)
-            ? error
-            : 'default'
-        }`;
+      : connectorOAuthErrorKey(error);
   toast.error(t(key));
-  const url = new URL(window.location.href);
-  url.searchParams.delete('connector_error');
-  window.history.replaceState({}, '', url.toString());
+  clearParams('connector_error');
 }
+
+/**
+ * A return this page announces: it recognises its own parameters, says the outcome
+ * once, cleans them, and may land a section. False: not its return.
+ */
+type ReturnAnnouncer = (params: ReturnParams, t: Translate, land: LandSection) => boolean;
+
+function announceBulkReconnect(params: ReturnParams, t: Translate, land: LandSection): boolean {
+  if (!showBulkReconnectOutcome(params, t)) return false;
+  land('connectors');
+  return true;
+}
+
+function announceConnectorError(params: ReturnParams, t: Translate, land: LandSection): boolean {
+  const error = params.get('connector_error');
+  if (!error) return false;
+  showConnectorOAuthError(error, t);
+  land('connectors');
+  return true;
+}
+
+function announceConnectorAdded(params: ReturnParams, t: Translate, land: LandSection): boolean {
+  const connectorType = params.get('connector_type');
+  if (params.get('connector_added') !== 'true' || !connectorType) return false;
+  // Get connector display name from centralized constants
+  // Handle legacy google_gmail -> gmail mapping
+  const normalizedType = connectorType === 'google_gmail' ? 'gmail' : connectorType;
+  const displayName = isValidConnectorType(normalizedType)
+    ? CONNECTOR_LABELS[normalizedType]
+    : t('settings.connectors.unknown_connector');
+  toast.success(t('settings.connectors.connected_success', { name: displayName }));
+  clearParams('connector_added', 'connector_type', 'connector_id');
+  // Land on the connectors pane (no page reload — the section refetches).
+  land('connectors');
+  return true;
+}
+
+/** A personal MCP server's authorization (evolution F2.1). */
+function announceMcpOAuth(params: ReturnParams, t: Translate): boolean {
+  const outcome = resolveMcpOAuthOutcome(params.get('mcp_oauth'));
+  if (!outcome) return false;
+  const { kind, key } = MCP_OAUTH_TOAST[outcome];
+  // A message naming the remedy names the button that offers it.
+  toast[kind](t(key, { action: t('settings.mcp.connect_oauth') }));
+  clearParams('mcp_oauth', 'server_id', 'application_command_id', 'error');
+  resumeApplicationMCPOAuthReturn(outcome, params.get('application_command_id'));
+  return true;
+}
+
+/** A connector authorization's error, named by no family of its own. */
+function announceAuthorizationError(params: ReturnParams, t: Translate): boolean {
+  const error = params.get('error');
+  if (!error) return false;
+  toast.error(t(connectorOAuthErrorKey(error)));
+  clearParams('error');
+  return true;
+}
+
+/**
+ * In order, the first that recognises its parameters wins (one toast per arrival). A
+ * return naming its family comes before the anonymous `error`: a personal MCP server's
+ * failed authorization carries one too (`mcp_oauth=error&error=oauth_failed`).
+ */
+const RETURN_ANNOUNCERS: readonly ReturnAnnouncer[] = [
+  announceBulkReconnect,
+  announceConnectorError,
+  announceConnectorAdded,
+  showComposioReturn,
+  announceMcpOAuth,
+  announceAuthorizationError,
+];
 
 export default function SettingsPage({ params }: SettingsPageProps) {
   const { user } = useAuth();
@@ -189,79 +289,17 @@ export default function SettingsPage({ params }: SettingsPageProps) {
     if (section && !isSettingsSectionToken(section)) writeSectionParam(null);
   }, [searchParams]);
 
-  // OAuth callback toasts (connectors + MCP), verbatim behaviour of the
-  // accordion page — landing on the connectors section is now a pane
-  // selection instead of a tab + accordion expansion.
+  // Authorization return toasts (connectors, Composio, MCP): one per arrival; landing
+  // on the connectors section is a pane selection.
   React.useEffect(() => {
-    const connectorAdded = searchParams.get('connector_added');
-    const connectorType = searchParams.get('connector_type');
-    const error = searchParams.get('error');
-    const connectorError = searchParams.get('connector_error');
-    if (!oauthToastShownRef.current && showBulkReconnectOutcome(searchParams, t)) {
-      oauthToastShownRef.current = true;
-      setActive('connectors');
-      writeSectionParam('connectors');
-    } else if (connectorError && !oauthToastShownRef.current) {
-      oauthToastShownRef.current = true;
-      showConnectorOAuthError(connectorError, t);
-      setActive('connectors');
-      writeSectionParam('connectors');
-    } else if (connectorAdded === 'true' && connectorType && !oauthToastShownRef.current) {
-      // Mark toast as shown to prevent duplicates
-      oauthToastShownRef.current = true;
-
-      // Get connector display name from centralized constants
-      // Handle legacy google_gmail -> gmail mapping
-      const normalizedType = connectorType === 'google_gmail' ? 'gmail' : connectorType;
-      const displayName = isValidConnectorType(normalizedType)
-        ? CONNECTOR_LABELS[normalizedType]
-        : t('settings.connectors.unknown_connector');
-      toast.success(t('settings.connectors.connected_success', { name: displayName }));
-
-      // Clean URL params without page reload
-      const url = new URL(window.location.href);
-      url.searchParams.delete('connector_added');
-      url.searchParams.delete('connector_type');
-      url.searchParams.delete('connector_id');
-      window.history.replaceState({}, '', url.toString());
-
-      // Land on the connectors pane (no page reload — the section refetches).
-      setActive('connectors');
-      writeSectionParam('connectors');
-    } else if (error && !oauthToastShownRef.current) {
-      // Mark toast as shown to prevent duplicates
-      oauthToastShownRef.current = true;
-
-      // Get error message from i18n with fallback to default
-      const errorKey = ['invalid_state', 'code_exchange_failed', 'connector_disabled'].includes(
-        error
-      )
-        ? error
-        : 'default';
-      toast.error(t(`settings.connectors.oauth_errors.${errorKey}`));
-
-      // Clean error param
-      const url = new URL(window.location.href);
-      url.searchParams.delete('error');
-      window.history.replaceState({}, '', url.toString());
-    }
-
-    // Handle MCP OAuth callback (evolution F2.1)
-    const mcpOAuthOutcome = resolveMcpOAuthOutcome(searchParams.get('mcp_oauth'));
-    if (mcpOAuthOutcome && !oauthToastShownRef.current) {
-      oauthToastShownRef.current = true;
-      const { kind, key } = MCP_OAUTH_TOAST[mcpOAuthOutcome];
-      // A message naming the remedy names the button that offers it.
-      toast[kind](t(key, { action: t('settings.mcp.connect_oauth') }));
-      // Clean URL params
-      const url = new URL(window.location.href);
-      url.searchParams.delete('mcp_oauth');
-      url.searchParams.delete('server_id');
-      url.searchParams.delete('application_command_id');
-      url.searchParams.delete('error');
-      window.history.replaceState({}, '', url.toString());
-      resumeApplicationMCPOAuthReturn(mcpOAuthOutcome, searchParams.get('application_command_id'));
-    }
+    if (oauthToastShownRef.current) return;
+    const land: LandSection = token => {
+      setActive(token);
+      writeSectionParam(token);
+    };
+    oauthToastShownRef.current = RETURN_ANNOUNCERS.some(announce =>
+      announce(searchParams, t, land)
+    );
   }, [searchParams, t]);
 
   if (!user) return null;
@@ -283,7 +321,7 @@ export default function SettingsPage({ params }: SettingsPageProps) {
       <div className="lg:flex lg:gap-8">
         {/* The rail — the landing screen below `lg`, a sticky sidebar above. */}
         <aside ref={railRef} className={cn('lg:w-64 lg:shrink-0', active && 'hidden lg:block')}>
-          <div className="space-y-4 lg:sticky lg:top-[calc(5rem+var(--meeting-banner-h,0px)+var(--radio-banner-h,0px))] lg:max-h-[calc(100dvh-6rem-var(--meeting-banner-h,0px)-var(--radio-banner-h,0px))] lg:overflow-y-auto lg:pb-4 lg:pr-1">
+          <div className="space-y-4 lg:sticky lg:top-[calc(5rem+var(--dashboard-bars-h,0px))] lg:max-h-[calc(100dvh-6rem-var(--dashboard-bars-h,0px))] lg:overflow-y-auto lg:pb-4 lg:pr-1">
             <SettingsSearch
               lng={lng}
               availability={availability}

@@ -163,6 +163,28 @@ describe('ui/notifications/initialized', () => {
     await postedCount(harness, 2);
     const [result] = harness.postMessage.mock.calls[1];
     expect(result.params.structuredContent).toBeUndefined();
+    // Nothing beside the words: no `_meta` is invented.
+    expect(result.params).not.toHaveProperty('_meta');
+  });
+
+  it('hands the widget the whole result: its content blocks and its _meta', async () => {
+    // AllTrails' map reads its pins from the result's _meta (owner request 2026-12-11).
+    const content = [
+      { type: 'text', text: '{"trails": []}' },
+      { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' },
+    ];
+    harness = mountBridge({
+      ...PAYLOAD,
+      tool_result: '{"trails": []}',
+      tool_result_content: content,
+      tool_result_meta: { pins: { '10445054': [6.87, 45.91] } },
+    });
+    dispatch(harness, { jsonrpc: '2.0', method: 'ui/notifications/initialized' });
+    await postedCount(harness, 2);
+    const [result] = harness.postMessage.mock.calls[1];
+    expect(result.params.content).toEqual(content);
+    expect(result.params.structuredContent).toEqual({ trails: [] });
+    expect(result.params._meta).toEqual({ pins: { '10445054': [6.87, 45.91] } });
   });
 
   it('routes Excalidraw create_view through progressive tool-input-partial', async () => {
@@ -239,6 +261,25 @@ describe('tools/call', () => {
     expect(response.id).toBe(3);
     expect(response.result.content).toEqual([{ type: 'text', text: '{"x": 2}' }]);
     expect(response.result.structuredContent).toEqual({ x: 2 });
+    expect(response.result).not.toHaveProperty('_meta');
+  });
+
+  it("answers a widget's own call with the content and _meta the server sent", async () => {
+    const content = [{ type: 'text', text: '{"trail": 1}' }];
+    mcpAppCallTool.mockResolvedValue({
+      success: true,
+      result: '{"trail": 1}',
+      content,
+      meta: { pins: { '1': [6.8, 45.9] } },
+    });
+    harness = mountBridge();
+    dispatch(harness, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'details' } });
+    await postedCount(harness, 1);
+
+    const response = harness.postMessage.mock.calls[0][0];
+    expect(response.result.content).toEqual(content);
+    expect(response.result.structuredContent).toEqual({ trail: 1 });
+    expect(response.result._meta).toEqual({ pins: { '1': [6.8, 45.9] } });
   });
 
   it('maps an API failure to an isError tool result (not a JSON-RPC error)', async () => {

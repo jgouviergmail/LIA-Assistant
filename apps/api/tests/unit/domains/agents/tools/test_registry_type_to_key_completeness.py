@@ -10,11 +10,12 @@ declared authorities — ``DOMAIN_REGISTRY`` and ``TYPE_TO_DOMAIN_MAP`` — say
 
 import pytest
 
-from src.domains.agents.data_registry.models import RegistryItemType
-from src.domains.agents.tools.output import (
+from src.domains.agents.data_registry.card_keys import (
     REGISTRY_TYPE_TO_KEY,
     assert_registry_key_completeness,
+    card_kind_for_key,
 )
+from src.domains.agents.data_registry.models import RegistryItemType
 from src.domains.agents.utils.type_domain_mapping import TYPE_TO_DOMAIN_MAP
 
 
@@ -50,3 +51,17 @@ def test_no_type_is_filed_under_a_key_the_taxonomy_contradicts() -> None:
         and REGISTRY_TYPE_TO_KEY[item_type] != TYPE_TO_DOMAIN_MAP[item_type.value][1]
     }
     assert disagreements == {}, f"filed under a key the taxonomy contradicts: {disagreements}"
+
+
+def test_a_key_names_exactly_one_card_kind() -> None:
+    """The semantic layer reads a card's kind from the key its fields are declared under."""
+    assert card_kind_for_key("contacts") is RegistryItemType.CONTACT
+    assert card_kind_for_key("locations") is RegistryItemType.LOCATION
+    assert card_kind_for_key("not_a_key") is None
+
+
+def test_two_kinds_filed_under_one_key_are_refused() -> None:
+    """A shared key would make a card's kind unreadable from the key."""
+    shared = {**REGISTRY_TYPE_TO_KEY, RegistryItemType.LOCATION: "places"}
+    with pytest.raises(AssertionError, match="places"):
+        assert_registry_key_completeness(shared)

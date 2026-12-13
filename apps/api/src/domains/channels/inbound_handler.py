@@ -20,11 +20,10 @@ from uuid import UUID
 from src.core.constants import CHANNEL_TYPE_TELEGRAM, TELEGRAM_TYPING_INTERVAL_SECONDS
 from src.core.conversation_execution import ConversationBusy
 from src.core.field_names import (
-    FIELD_ACTION_REQUESTS,
     FIELD_ERROR_CODE,
     FIELD_RUN_ID,
-    FIELD_TYPE,
 )
+from src.core.hitl_question import interaction_type_of
 from src.core.stream_codes import RUN_STOPPED_ERROR_CODE
 from src.domains.channels.abstractions import ChannelInboundMessage
 from src.domains.channels.channel_files import (
@@ -57,8 +56,6 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
-#: The interaction type of a question whose metadata names none.
-_UNKNOWN_INTERACTION = "unknown"
 #: The key under which the engine's HITL chunks name the question
 #: (``hitl_{conversation_id}_{interrupt_id}``).
 _QUESTION_MESSAGE_ID = "message_id"
@@ -110,28 +107,6 @@ def _resumed_run(
         by_button=by_button,
     )
     return original_run_id
-
-
-def interaction_type_of(hitl_metadata: Mapping[str, Any]) -> str:
-    """The interaction a pending question is, as the HITL interactions WRITE it.
-
-    Every interaction names itself in its first action request
-    (``action_requests[0]["type"]``: ``draft_critique``,
-    ``for_each_confirmation``…). A top-level ``type`` was read here and written
-    by no interaction, so every question drew Approve / Reject — a clarification
-    included — and the questions metric counted each as a plan approval
-    (review 12).
-
-    Args:
-        hitl_metadata: The ``hitl_interrupt_metadata`` chunk's metadata.
-
-    Returns:
-        The interaction type, or ``unknown`` when the metadata names none.
-    """
-    requests = hitl_metadata.get(FIELD_ACTION_REQUESTS)
-    first = requests[0] if isinstance(requests, list) and requests else None
-    kind = first.get(FIELD_TYPE) if isinstance(first, Mapping) else None
-    return kind if isinstance(kind, str) and kind else _UNKNOWN_INTERACTION
 
 
 def _text_of(value: Any) -> str:

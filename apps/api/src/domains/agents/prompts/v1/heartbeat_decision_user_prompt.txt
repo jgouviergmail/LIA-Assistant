@@ -1,7 +1,7 @@
 CURRENT CONTEXT:
 {context}
 
-RECENT HEARTBEAT NOTIFICATIONS (contents shown — never repeat their topics, activities or products):
+RECENT HEARTBEAT NOTIFICATIONS (contents shown, with the user's reaction when they gave one — never repeat their topics, activities or products):
 {recent_heartbeats}
 
 RECENT INTEREST NOTIFICATIONS (avoid overlapping topics):

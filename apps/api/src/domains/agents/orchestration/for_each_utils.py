@@ -18,7 +18,7 @@ Created: 2026-01-19
 import re
 from typing import TYPE_CHECKING, Any
 
-from src.core.constants import FOR_EACH_ITEM_REF
+from src.core.constants import FOR_EACH_ITEM_INDEX_REF, FOR_EACH_ITEM_REF
 
 if TYPE_CHECKING:
     from src.domains.agents.orchestration.plan_schemas import ExecutionStep
@@ -55,6 +55,9 @@ PATTERN_JINJA_STEPS = re.compile(r"(?<!\$)(?:{{|{%)[^}]*steps\.(\w+)(?:\.|\[)")
 # Matches: $item, $item.field, $item.field.subfield, $item[0], $item.field[0].sub
 PATTERN_ITEM_REF = re.compile(rf"{re.escape(FOR_EACH_ITEM_REF)}(?:\.[\w\[\]]+)*")
 
+# ``$item_index`` inside a text: replaced by the item's position BEFORE any ``$item``.
+PATTERN_ITEM_INDEX_IN_TEXT = re.compile(re.escape(FOR_EACH_ITEM_INDEX_REF) + r"(?!\w)")
+
 # Pattern for splitting path segments in $item.field.subfield references
 # Splits on: . (dot), [ (open bracket), ] (close bracket)
 PATTERN_PATH_SPLIT = re.compile(r"\.|\[|\]")
@@ -89,6 +92,55 @@ def parse_for_each_reference(for_each_ref: str) -> tuple[str | None, str | None]
     if not match:
         return None, None
     return match.group(1), match.group(2)
+
+
+def item_reference_parameters(
+    parameters: dict[str, Any], for_each: str | None, index: int
+) -> dict[str, Any] | None:
+    """The parameters with each ``$item`` reference made concrete for one item.
+
+    ADR-335 amendment 2026-12-06. ``$item.where`` of the third item of
+    ``$steps.step_1.events`` becomes ``$steps.step_1.events[2].where``: the
+    reference the item's value is read from, so the semantic guard selects the item's
+    card and judges it as a direct reference. A text embedding ``$item`` keeps its
+    words, each embedded reference parenthesized — the resolver's embedded form —
+    so its meaning is judged like any embedded reference (``value_sites``).
+
+    Args:
+        parameters: The FOR_EACH step's parameters, as written.
+        for_each: The iterated reference (``$steps.step_1.events``).
+        index: The item's position in the iterated list.
+
+    Returns:
+        The parameters with concrete references, or None when the iterated reference
+        is not a plain step path.
+    """
+    step_id, field_path = parse_for_each_reference(for_each or "")
+    if step_id is None or field_path is None:
+        return None
+    base = f"$steps.{step_id}.{field_path}[{index}]"
+    return {name: _item_concrete(value, base, index) for name, value in parameters.items()}
+
+
+def _item_concrete(value: Any, base: str, index: int) -> Any:
+    """One parameter value with its ``$item`` references read at ``base``."""
+    if isinstance(value, dict):
+        return {key: _item_concrete(child, base, index) for key, child in value.items()}
+    if isinstance(value, list):
+        return [_item_concrete(child, base, index) for child in value]
+    return _item_text(value, base, index) if isinstance(value, str) else value
+
+
+def _item_text(text: str, base: str, index: int) -> object:
+    """A text in the expansion's own order (``dependency_graph._substitute_text``)."""
+    if text == FOR_EACH_ITEM_INDEX_REF:
+        return index
+    if PATTERN_ITEM_REF.fullmatch(text):
+        return base + text[len(FOR_EACH_ITEM_REF) :]
+    text = PATTERN_ITEM_INDEX_IN_TEXT.sub(str(index), text)
+    return PATTERN_ITEM_REF.sub(
+        lambda match: f"({base}{match.group(0)[len(FOR_EACH_ITEM_REF) :]})", text
+    )
 
 
 def get_for_each_provider_step_id(for_each_ref: str) -> str | None:

@@ -112,12 +112,17 @@ def test_personal_mcp_fields_have_explicit_public_or_private_policy():
         "next_tool_offset",
     }
     # The assistant inventory deliberately omits UI-only sender and recipient
-    # identities: who shared it, and who it was shared with.
+    # identities: who shared it, and who it was shared with — and the page's icon and a
+    # platform's logo (ADR-413), which would cost tokens and say nothing.
     assert set(UserMCPServerResponse.model_fields) == native | {
         "url",
         "last_error",
         "shared_origin",
         "shared_with",
+        "icon",
+        "known_icon",
+        "icon_due",
+        "platform_logo",
     }
     assert set(MCPDiscoveredToolResponse.model_fields) == set(PersonalMCPToolItem.model_fields) | {
         "input_schema"

@@ -22,10 +22,15 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.consumer_roles import (
+    CHAIN_A_PLACE,
+    PLACE,
+    PLACE_LIST_ITEMS,
+    PLACE_OR_OWN_POSITION,
+)
 from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.registry.value_dispositions import (
     BEHAVIOUR_SWITCH,
-    RESULT_COLLECTION,
 )
 
 # ============================================================================
@@ -101,15 +106,19 @@ get_route_catalogue_manifest = ToolManifest(
             name="destination",
             type="string",
             required=True,
-            description="Physical address, place name, or coordinates. MUST be an address, NOT a person's name. For directions to a person, first get their address from contacts.",
-            semantic_type="physical_address",  # Tells LLM: needs address, not person name
+            description="Physical address, place name, or coordinates. MUST be an address, NOT a person's name. For directions to a person, first get their address from contacts. "
+            + CHAIN_A_PLACE,
+            semantic_type="physical_address",
+            semantic_role=PLACE,
         ),
         ParameterSchema(
             name="origin",
             type="string",
             required=False,
-            description="Starting point (physical address or coordinates). If empty or 'auto', uses current location or home. Default: auto.",
+            description="Starting point (physical address or coordinates). If empty or 'auto', uses current location or home. Default: auto. "
+            + CHAIN_A_PLACE,
             semantic_type="physical_address",
+            semantic_role=PLACE_OR_OWN_POSITION,
         ),
         ParameterSchema(
             name="travel_mode",
@@ -164,13 +173,17 @@ get_route_catalogue_manifest = ToolManifest(
         ParameterSchema(
             name="waypoints",
             type="array",
+            # Judged as a whole (a ``[*]`` reference): the tool takes ``list | None``, whose
+            # items sit under a union branch a manifest item cannot mirror (ADR-335, 16).
             schema={
                 "type": "array",
                 "items": {"type": "string", "x-semantic-type": "physical_address"},
             },
             required=False,
-            description=f"Intermediate stops (max {settings.routes_max_waypoints} nonempty stops after trimming). Example: ['Dijon', 'Mâcon'].",
-            semantic_type="physical_address",  # Guarded + parity with get_route_matrix
+            description=f"Intermediate stops (max {settings.routes_max_waypoints} nonempty stops after trimming). Example: ['Dijon', 'Mâcon']. "
+            + CHAIN_A_PLACE,
+            semantic_type="physical_address",
+            semantic_role=PLACE,
         ),
         ParameterSchema(
             name="optimize_waypoints",
@@ -185,7 +198,7 @@ get_route_catalogue_manifest = ToolManifest(
             path="route",
             type="object",
             description="Route information",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="Route",
         ),
         OutputFieldSchema(
             path="route.origin",
@@ -337,6 +350,7 @@ _get_route_matrix_desc = (
 
 get_route_matrix_catalogue_manifest = ToolManifest(
     name="get_route_matrix_tool",
+    result_class="RouteMatrix",
     tool_category="search",
     agent="route_agent",
     description=_get_route_matrix_desc,
@@ -363,22 +377,26 @@ get_route_matrix_catalogue_manifest = ToolManifest(
             type="array",
             schema={
                 "type": "array",
-                "items": {"type": "string", "x-semantic-type": "physical_address"},
+                "items": PLACE_LIST_ITEMS,
             },
             required=True,
-            description=f"Nonempty starting addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Paris', 'Lyon'].",
-            semantic_type="physical_address",  # Array of addresses
+            description=f"Nonempty starting addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Paris', 'Lyon']. "
+            + CHAIN_A_PLACE,
+            semantic_type="physical_address",
+            semantic_role=PLACE,
         ),
         ParameterSchema(
             name="destinations",
             type="array",
             schema={
                 "type": "array",
-                "items": {"type": "string", "x-semantic-type": "physical_address"},
+                "items": PLACE_LIST_ITEMS,
             },
             required=True,
-            description=f"Nonempty destination addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Marseille', 'Nice'].",
-            semantic_type="physical_address",  # Array of addresses
+            description=f"Nonempty destination addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Marseille', 'Nice']. "
+            + CHAIN_A_PLACE,
+            semantic_type="physical_address",
+            semantic_role=PLACE,
         ),
         ParameterSchema(
             name="travel_mode",
@@ -433,9 +451,21 @@ get_route_matrix_catalogue_manifest = ToolManifest(
             semantic_type="physical_address",
         ),
         OutputFieldSchema(
+            path="origins[]",
+            type="string",
+            description="One origin, as given",
+            semantic_type="physical_address",
+        ),
+        OutputFieldSchema(
             path="destinations",
             type="array",
             description="Destination list (for reference)",
+            semantic_type="physical_address",
+        ),
+        OutputFieldSchema(
+            path="destinations[]",
+            type="string",
+            description="One destination, as given",
             semantic_type="physical_address",
         ),
         OutputFieldSchema(

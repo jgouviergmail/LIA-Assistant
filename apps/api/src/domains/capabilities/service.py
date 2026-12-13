@@ -207,6 +207,13 @@ COUNTED_NODES: tuple[_CountedNode, ...] = (
         capability=PlatformCapability.NTFY,
         load_filters=lambda: {"is_active": True},
     ),
+    # The personal keys of the person's own devices (spec 2026-11-29), counted while they hold.
+    _CountedNode(
+        "external_access",
+        lambda: _import("external_access.models", "ExternalAccessGrant"),
+        capability=PlatformCapability.EXTERNAL_ACCESS,
+        load_filters=lambda: {"revoked_at": None},
+    ),
     _CountedNode(
         "skills",
         lambda: _import("skills.models", "UserSkillState"),
@@ -319,6 +326,7 @@ PLATFORM_CAPABILITY_NODES: dict[PlatformCapability, str] = {
     PlatformCapability.PSYCHE: "personality",
     PlatformCapability.CHANNELS: "channels",
     PlatformCapability.NTFY: "ntfy",
+    PlatformCapability.EXTERNAL_ACCESS: "external_access",
     PlatformCapability.OPEN_LOOPS: "open_loops",
     PlatformCapability.MEMORY: "memory",
     PlatformCapability.INTERESTS: "interests",
@@ -421,6 +429,12 @@ CAPABILITIES_OFF_THE_MAP: dict[PlatformCapability, str] = {
         "An act on the screens of the Tools, not a thing to set up: a click asks, "
         "the answer is a proposal, and nothing is kept (ADR-372). A star for it "
         "could only ever be lit."
+    ),
+    PlatformCapability.COMPOSIO: (
+        "A platform of personal MCP servers, not a thing of its own: the toolkits it "
+        "connects are personal MCP servers the MCP node already counts, and its key a "
+        "connector the connector nodes already draw (ADR-413). A second node would count "
+        "the same servers twice."
     ),
     PlatformCapability.ROUTINE_WEBHOOKS: (
         "A routine's third clock, not a thing of its own: a routine started by a "

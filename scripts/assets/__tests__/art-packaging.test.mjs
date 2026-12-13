@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { encodeArtwork, publishImmutablePack } from '../art-packaging.mjs';
 import { publishCompanionArt } from '../package_companion_art.mjs';
 import { publishContextArt, CONTEXT_ART_SIZES } from '../package_context_art.mjs';
+import { publishMoonArt, MOON_ART_SIZE } from '../package_moon_art.mjs';
 
 let directory;
 let transparent;
@@ -228,6 +229,34 @@ test('invalid dimensions, duplicate/missing keys and missing sources do not publ
     /source/i
   );
   await assert.rejects(readdir(target), { code: 'ENOENT' });
+});
+
+test('publishes the night moon as one square transparent still, then refuses to change it', async () => {
+  const output = join(directory, 'moon', 'v1');
+  const inputs = [{ key: 'moon', source: transparent, prompt: 'An enlarged moon fixture' }];
+  const manifest = await publishMoonArt(inputs, output);
+  assert.deepEqual((await readdir(output)).sort(), ['manifest.json', 'moon.webp']);
+  const bytes = await readFile(join(output, 'moon.webp'));
+  assert.deepEqual(manifest.assets.moon, {
+    width: MOON_ART_SIZE[0],
+    height: MOON_ART_SIZE[1],
+    bytes: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    alpha: true,
+  });
+  assert.equal(manifest.total_bytes, bytes.length);
+  assert.equal(manifest.delivery.quality, 94);
+  await assert.rejects(publishMoonArt(inputs, output), /already exists|immutable/i);
+  assert.deepEqual(await readFile(join(output, 'moon.webp')), bytes);
+  await assert.rejects(
+    publishMoonArt([{ ...inputs[0], key: 'night' }], join(directory, 'moon-key')),
+    /exactly one `moon`/
+  );
+  await assert.rejects(
+    publishMoonArt([...inputs, ...inputs], join(directory, 'moon-twice')),
+    /exactly one `moon`/
+  );
+  await assert.rejects(readdir(join(directory, 'moon-key')), { code: 'ENOENT' });
 });
 
 test('a complete staging pack that exceeds its manifest-inclusive budget remains unpublished', async () => {

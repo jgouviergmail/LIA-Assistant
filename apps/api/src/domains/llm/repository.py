@@ -74,6 +74,8 @@ class LLMModelRepository(BaseRepository[LLMModel]):
         supports_top_p: bool,
         supports_frequency_penalty: bool,
         supports_presence_penalty: bool,
+        supports_deferred_tools: bool = False,
+        max_tools: int | None = None,
     ) -> LLMModel:
         """Insert a new active llm_models row and return it (flushed + refreshed).
 
@@ -81,7 +83,8 @@ class LLMModelRepository(BaseRepository[LLMModel]):
         signature instead of a free-form dict. ``id`` is generated server-side
         via ``gen_random_uuid()``. The full reasoning + sampling block is
         required and is typically resolved by the service layer (template
-        copy or explicit Custom payload).
+        copy or explicit Custom payload). The tool capacity (ADR-404) defaults to
+        what a model nobody qualified gets: no deferred loading, no ceiling.
         """
         return await self.create(
             {
@@ -102,6 +105,8 @@ class LLMModelRepository(BaseRepository[LLMModel]):
                 "supports_top_p": supports_top_p,
                 "supports_frequency_penalty": supports_frequency_penalty,
                 "supports_presence_penalty": supports_presence_penalty,
+                "supports_deferred_tools": supports_deferred_tools,
+                "max_tools": max_tools,
                 "is_active": True,
             }
         )

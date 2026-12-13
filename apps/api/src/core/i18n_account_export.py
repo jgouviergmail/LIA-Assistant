@@ -18,39 +18,46 @@ from src.core.i18n import normalize_language
 from src.core.i18n_drafts import label_separator
 
 #: A section of the readable archive whose wording is ours.
-ExportSection = Literal["conversations", "journals", "memories"]
+ExportSection = Literal["conversations", "journals", "memories", "exchanges"]
 
-#: language -> section -> heading.
+#: language -> section -> heading. ``exchanges`` is the exchange history (ADR-416),
+#: under the name the memory screen gives it.
 EXPORT_SECTION_HEADINGS: dict[str, dict[ExportSection, str]] = {
     "fr": {
         "conversations": "Conversations",
         "journals": "Journaux personnels",
         "memories": "Mémoire long terme",
+        "exchanges": "Historique des échanges",
     },
     "en": {
         "conversations": "Conversations",
         "journals": "Personal Journals",
         "memories": "Long-term Memory",
+        "exchanges": "Exchange History",
     },
     "de": {
         "conversations": "Unterhaltungen",
         "journals": "Persönliche Tagebücher",
         "memories": "Langzeitgedächtnis",
+        "exchanges": "Gesprächsverlauf",
     },
     "es": {
         "conversations": "Conversaciones",
         "journals": "Diarios personales",
         "memories": "Memoria a largo plazo",
+        "exchanges": "Historial de intercambios",
     },
     "it": {
         "conversations": "Conversazioni",
         "journals": "Diari personali",
         "memories": "Memoria a lungo termine",
+        "exchanges": "Cronologia degli scambi",
     },
     "zh-CN": {
         "conversations": "对话",
         "journals": "个人日记",
         "memories": "长期记忆",
+        "exchanges": "交流记录",
     },
 }
 

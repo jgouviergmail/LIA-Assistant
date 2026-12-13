@@ -8,6 +8,7 @@ import { useApiMutation } from '@/hooks/useApiMutation';
 import type { ApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { publishApplicationResources } from '@/lib/application-resources';
 import { rebuildBlockedReason } from '@/lib/discussion-context';
+import { readAnswer } from '@/lib/server-answer';
 import {
   discussionActivitySchema,
   discussionContextSchema,
@@ -27,15 +28,13 @@ export const DISCUSSION_ACTIVITY_POLL_MS = 4_000;
 export const DISCUSSION_ACTIVITY_IDLE_POLL_MS = 60_000;
 
 /** A rebuild is in flight from the moment it is asked until a run settles it. */
-export function rebuildInFlight(activity: unknown): boolean {
-  const parsed = discussionActivitySchema.safeParse(activity);
-  return parsed.success && parsed.data.rebuild !== 'idle';
+export function rebuildInFlight(activity: DiscussionActivity | undefined): boolean {
+  return activity !== undefined && activity.rebuild !== 'idle';
 }
 
 /** When the context was last updated by a run, as the server published it. */
-export function lastContextUpdate(activity: unknown): string | undefined {
-  const parsed = discussionActivitySchema.safeParse(activity);
-  const update = parsed.success ? parsed.data.last_update : null;
+export function lastContextUpdate(activity: DiscussionActivity | undefined): string | undefined {
+  const update = activity?.last_update;
   return update ? (update.settled_at ?? update.claimed_at) : undefined;
 }
 
@@ -43,18 +42,27 @@ export function lastContextUpdate(activity: unknown): string | undefined {
  * A rebuild is progressing while it runs, or while it is asked and nothing the server
  * published blocks it. A blocked request waits for the person: it is not polled.
  */
-export function rebuildProgressing(settings: unknown, activity: unknown): boolean {
-  const current = discussionActivitySchema.safeParse(activity);
-  if (!current.success || current.data.rebuild === 'idle') return false;
-  if (current.data.rebuild === 'running') return true;
-  const parsed = discussionSettingsSchema.safeParse(settings);
-  return !parsed.success || rebuildBlockedReason(parsed.data, current.data) === undefined;
+export function rebuildProgressing(
+  settings: DiscussionSettings | undefined,
+  activity: DiscussionActivity | undefined
+): boolean {
+  if (activity === undefined || activity.rebuild === 'idle') return false;
+  if (activity.rebuild === 'running') return true;
+  return settings === undefined || rebuildBlockedReason(settings, activity) === undefined;
 }
 
+const SETTINGS = '/proactive-discussions/settings';
+const CONTEXT = '/proactive-discussions/context';
+
 export function useProactiveDiscussions(contextOpen: boolean) {
+  // Every answer is read through its schema where it arrives: what a component
+  // receives is typed, and an answer the page cannot read is the read's failure.
   const settings = useApplicationAccountQuery<DiscussionSettings>(
-    '/proactive-discussions/settings',
-    'useProactiveDiscussions'
+    SETTINGS,
+    'useProactiveDiscussions',
+    true,
+    undefined,
+    { decode: discussionSettingsSchema }
   );
   const [cursor, setCursor] = useApplicationAccountState<string | undefined>(
     settings.ownerId,
@@ -76,7 +84,7 @@ export function useProactiveDiscussions(contextOpen: boolean) {
     [setStoredFilters, setCursor]
   );
   const context = useApplicationAccountQuery<DiscussionContext>(
-    '/proactive-discussions/context',
+    CONTEXT,
     'useProactiveDiscussions',
     contextOpen,
     undefined,
@@ -87,12 +95,15 @@ export function useProactiveDiscussions(contextOpen: boolean) {
         ...(cursor ? { after_id: cursor } : {}),
         ...(exclusionsCursor ? { after_exclusion_id: exclusionsCursor } : {}),
       },
+      decode: discussionContextSchema,
     }
   );
   const activity = useApplicationAccountQuery<DiscussionActivity>(
     '/proactive-discussions/activity',
     'useProactiveDiscussions',
-    contextOpen
+    contextOpen,
+    undefined,
+    { decode: discussionActivitySchema }
   );
   const { ownerId, lifetime, isCurrent, acceptData, refetch: refreshSettings } = settings;
   const { refetch: refreshContext, acceptData: acceptContext } = context;
@@ -188,11 +199,10 @@ export function useProactiveDiscussions(contextOpen: boolean) {
     (changes: DiscussionPolicyPatch) =>
       perform(async () => {
         if (!latest.current) return;
-        const result = discussionSettingsSchema.parse(
-          await patch('/proactive-discussions/settings', {
-            expected_revision: latest.current.policy.revision,
-            changes,
-          })
+        const result = readAnswer(
+          discussionSettingsSchema,
+          await patch(SETTINGS, { expected_revision: latest.current.policy.revision, changes }),
+          { method: 'PATCH', endpoint: SETTINGS }
         );
         if (isCurrent()) acceptData(result);
       }),
@@ -202,12 +212,15 @@ export function useProactiveDiscussions(contextOpen: boolean) {
     (itemId: string, usable: boolean, revision: number | null) =>
       perform(async () => {
         if (epoch.current === undefined) return;
-        const result = discussionContextSchema.parse(
-          await patch(`/proactive-discussions/context/${itemId}/usability`, {
+        const endpoint = `${CONTEXT}/${itemId}/usability`;
+        const result = readAnswer(
+          discussionContextSchema,
+          await patch(endpoint, {
             usable,
             expected_revision: revision,
             expected_epoch: epoch.current,
-          })
+          }),
+          { method: 'PATCH', endpoint }
         );
         if (isCurrent()) {
           setCursor(undefined);
@@ -225,12 +238,15 @@ export function useProactiveDiscussions(contextOpen: boolean) {
           expected_epoch: epoch.current,
           expected_generation: generation.current,
         };
-        const result = discussionContextSchema.parse(
-          await post(`/proactive-discussions/context/${action}`, {
+        const endpoint = `${CONTEXT}/${action}`;
+        const result = readAnswer(
+          discussionContextSchema,
+          await post(endpoint, {
             expected_epoch: fence.expected_epoch,
             ...(action === 'purge' ? { expected_generation: fence.expected_generation } : {}),
             ...(selection ? { selection } : {}),
-          })
+          }),
+          { method: 'POST', endpoint }
         );
         if (isCurrent()) {
           setCursor(undefined);
@@ -245,11 +261,11 @@ export function useProactiveDiscussions(contextOpen: boolean) {
   const previewPurge = useCallback(
     async (selection: string[] | undefined, expected: DiscussionContextFence) => {
       if (!isCurrent()) return undefined;
-      const result = discussionPurgePreviewSchema.parse(
-        await post('/proactive-discussions/context/purge-preview', {
-          ...expected,
-          ...(selection ? { selection } : {}),
-        })
+      const endpoint = `${CONTEXT}/purge-preview`;
+      const result = readAnswer(
+        discussionPurgePreviewSchema,
+        await post(endpoint, { ...expected, ...(selection ? { selection } : {}) }),
+        { method: 'POST', endpoint }
       );
       if (
         !isCurrent() ||

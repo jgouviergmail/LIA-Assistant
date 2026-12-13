@@ -15,7 +15,15 @@ import { AppConfigSeedContext, type AppConfig } from '@/hooks/useAppConfig';
 import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { usePaidMap } from '@/hooks/usePaidMap';
 import { AuthContext } from '@/lib/auth';
-import { parseRouteMap, type MapRoute, type RouteMapData } from '@/lib/route-map-data';
+import { useAnswerPart } from '@/hooks/useAnswerPart';
+import { CONVERSATION_MESSAGES } from '@/lib/answer-origins';
+import {
+  ROUTE_MAP_MAX_CHARS,
+  routeMapSchema,
+  type MapRoute,
+  type RouteMapData,
+} from '@/lib/route-map-data';
+import { jsonText } from '@/lib/server-answer';
 import { loadRouteMaps, mountRouteMap } from '@/lib/google-route-map';
 import { hasSearchMatch } from './markdown-search-matches';
 import { PaidMapOffer } from './paid-map-offer';
@@ -24,7 +32,11 @@ type Props = ComponentPropsWithoutRef<'div'> & ExtraProps & { 'data-route-map'?:
 
 /** A changed archived source owns a new controller; late promises cannot attach to it. */
 export function MarkdownRouteMap({ node, children, 'data-route-map': wire, ...props }: Props) {
-  const data = useMemo(() => parseRouteMap(wire), [wire]);
+  const data = useAnswerPart(
+    routeMapSchema,
+    useMemo(() => jsonText(wire, ROUTE_MAP_MAX_CHARS), [wire]),
+    { ...CONVERSATION_MESSAGES, part: 'route_map' }
+  );
   const owner = useContext(AuthContext)?.user?.id ?? 'anonymous';
   return (
     <div {...props}>

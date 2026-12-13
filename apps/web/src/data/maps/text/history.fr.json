@@ -1681,7 +1681,79 @@
     },
     "402": {
       "title": "News : des sources choisies, des coûts tracés",
-      "summary": "News réunit tes sources, sujets et copies conservées dans un flux lisible dans ta langue. Les textes déjà dans cette langue restent inchangés. Chaque aide IA est choisie, ses citations sont vérifiées et son coût est enregistré ; une réponse fournisseur inconnue n'est jamais relancée automatiquement. Le budget du compte est le seul levier de tout ce que News paie, et le travail payé suit un flux chargé."
+      "summary": "News réunit tes sources, sujets et copies conservées dans un flux lisible dans ta langue. Les textes déjà dans cette langue restent inchangés. Chaque aide IA est choisie, ses citations sont vérifiées et son coût est enregistré ; une réponse fournisseur inconnue n'est jamais relancée automatiquement. Le budget du compte est le seul levier de tout ce que News paie, et le travail payé suit un flux chargé. Un article ouvert est lu en entier sur la page de l’éditeur, jamais réduit à l’extrait du flux, et une traduction refusée est retentée d’elle-même, un nombre limité de fois."
+    },
+    "403": {
+      "title": "Navigateur : la personne prend la main",
+      "summary": "Devant une connexion ou une vérification humaine, l'agent rend la page à la personne et met sa tâche en pause. Une carte ouvre la vue en direct de la page : elle s'y connecte elle-même, et ce qu'elle tape n'est jamais journalisé, conservé ni montré à l'IA. Quand elle a fini, la tâche reprend d'elle-même. Si elle le demande, LIA garde cette connexion, chiffrée, pour ce seul site, oubliable à tout moment dans les réglages."
+    },
+    "404": {
+      "title": "Outils : chargés à la demande, ou plafonnés, selon le modèle",
+      "summary": "Pour chaque modèle d'IA, LIA sait désormais s'il peut charger ses outils à la demande et combien il en accepte d'un coup : relevé chez les fournisseurs et mesuré. Un modèle qui charge à la demande garde tous les outils sous la main en ne lisant que ceux qu'il cherche ; là où le modèle ne peut ni l'un ni l'autre, les échanges fréquents sont retirés, avec la raison."
+    },
+    "405": {
+      "title": "Mémoire : épinglée dès sa création, oubliée seulement si tu le choisis",
+      "summary": "Tout souvenir et toute consigne naît épinglé, que tu l'ajoutes ou que LIA l'apprenne d'une conversation. L'épingle protège seulement de l'oubli : LIA continue de corriger, de dédoublonner et de retirer ce qui n'est plus vrai, épinglé ou non. Désépingle un souvenir pour le laisser s'effacer avec le temps s'il ne sert pas."
+    },
+    "406": {
+      "title": "Notifications : à toi de choisir comment chaque événement te prévient",
+      "summary": "Pour chaque type d’événement (rappels, routines, SMS reçus, initiatives de LIA…), tu choisis séparément le push sur tes appareils, la bulle dans l’application et le bandeau. Un bandeau jaune sous l’en-tête garde ce que tu n’as pas encore lu, sur toutes les pages, jusqu’à ce que tu le lises ou l’ouvres là où il a été écrit. L’assistant sait aussi changer ces réglages pour toi."
+    },
+    "407": {
+      "title": "Centres d’intérêt : des nouvelles vraiment neuves, et un score qui suit tes réactions",
+      "summary": "Quand LIA te parle d’un de tes centres d’intérêt, elle part désormais d’un article daté qu’elle ne t’a pas encore raconté, en dit l’essentiel en quelques phrases, et se tait quand il n’y a rien de neuf. Tous tes centres reviennent à tour de rôle, les plus appréciés un peu plus souvent, sans qu’un seul prenne toute la place. Un pouce levé entretient le score d’un centre, un pouce baissé le fait vraiment baisser."
+    },
+    "408": {
+      "title": "Opérations : le CLI Claude agit sur le serveur, et sa réponse revient toujours",
+      "summary": "Un administrateur demande à LIA, depuis le chat, de regarder le serveur ou d’y agir. Ce qui ne fait que lire s’exécute tout de suite ; toute action attend ta confirmation, sur une carte qui liste les commandes exactes ; certaines ne s’exécutent jamais. Le CLI tourne sur le serveur lui-même, sous des règles qu’il ne peut pas modifier, et la réponse est postée dans la discussion même si l’action a redémarré LIA."
+    },
+    "410": {
+      "title": "Chaque réglage que LIA te fait confirmer a sa propre carte, lisible",
+      "summary": "Quand LIA te demandait de confirmer un changement de réglage, la carte montrait des données brutes, illisibles. Désormais chaque action possible a sa carte, avec les mots de l’écran qu’elle modifie : ce qui change, de quoi à quoi, et une courte phrase pour ce qu’aucune ligne ne montre. Une fois l’action faite, la même carte t’en donne l’issue, avec ce que l’action a produit, comme un résumé écrit."
+    },
+    "411": {
+      "title": "Ce qu’une page refuse de son serveur : tenu, dit, et sans blocage",
+      "summary": "Une page vérifie ce que le serveur lui envoie ; quand le serveur apprenait un mot nouveau que la page ne connaissait pas, elle refusait toute la réponse et personne ne le voyait : les réglages des discussions sont ainsi restés illisibles dix jours. Désormais chaque liste de la page est tenue à celle du serveur avant toute mise en ligne, et un refus qui arrive quand même est compté et signalé. Si ta page date d’avant une mise à jour, LIA te le dit et te propose de la recharger, sans jamais le faire à ta place."
+    },
+    "412": {
+      "title": "Qui tu es, et de quel côté d'un message tu te trouves",
+      "summary": "Une discussion proactive t'a présenté un mail que tu avais envoyé comme si un ami te l'avait écrit : rien ne disait à l'IA qui tu étais, et l'étiquette « envoyé » se perdait en route. Désormais LIA connaît ton nom, tes adresses et ton numéro, et chaque appel à un modèle déclare ce qu'il en apprend ; chaque mail dit s'il vient de toi, quelle que soit ta messagerie, et chaque rendez-vous dit si tu l'organises. Rien de cela n'est jamais confié à ce qui écrit à quelqu'un d'autre."
+    },
+    "413": {
+      "title": "Composio : tes applications deviennent des serveurs MCP",
+      "summary": "Avec ta propre clé Composio, tu choisis dans un catalogue de plus de deux mille applications (Gmail, Slack, Notion…) celles que LIA peut utiliser : chacune devient l'un de tes serveurs MCP, marqué « Composio », dont tu choisis les outils. Tu peux aussi éteindre un outil précis de n'importe quel serveur, chaque serveur montre l'icône de son produit, et LIA te prévient quand un serveur change ce qu'il propose."
+    },
+    "414": {
+      "title": "Ne redemander que ce qui a changé",
+      "summary": "Supprimer quelques e-mails d’affilée bloquait l’écran plusieurs secondes : après chaque geste, LIA redemandait à Google tous tes compteurs de messages non lus, un dossier après l’autre, et finissait par attendre derrière sa propre limite. Désormais un geste ne fait relire que ce qu’il a pu changer, une même information n’est demandée qu’une fois, et rien n’est gardé si longtemps qu’un changement t’échapperait. Un audit de tous les outils, chez tous les fournisseurs, trace la suite."
+    },
+    "415": {
+      "title": "Mémoire : un fait dure ou passe, et tes consignes sont toujours lues",
+      "summary": "Un souvenir épinglé dure ; non épinglé, c’est un fait ponctuel, qui s’efface quand rien ne l’a rappelé pendant le nombre de jours que tu choisis, et que tu peux restaurer un temps. Tes consignes sont toujours épinglées, et LIA les lit toutes à chaque échange au lieu de n’en retrouver que quelques-unes. Quand l’administrateur l’active, LIA juge aussi, au moment où elle apprend un fait, s’il est durable ou passager."
+    },
+    "416": {
+      "title": "Mémoire : ce qui se dit est gardé au-delà de sa discussion",
+      "summary": "LIA garde maintenant un historique des échanges : chaque message de tes discussions, les tiens et les siens, daté et avec son auteur. Il survit à la remise à zéro comme à la suppression d’une discussion, et s’efface au bout du nombre de jours que tu choisis (90 au départ). Tu peux le désactiver ou le vider depuis l’écran de la mémoire ; ce n’est pas un fait que LIA retient, seulement ce qui s’est dit."
+    },
+    "417": {
+      "title": "Mémoire : ce qui s’est dit se retrouve, et revient quand tu en reparles",
+      "summary": "La recherche du chat et l’assistant retrouvent maintenant un échange même après la remise à zéro ou la suppression de sa discussion : chaque résultat dit qui l’a dit, quand et où. Et quand ton message ressemble à un échange passé, LIA en relit jusqu’à trois, datés et attribués, comme ce qui s’est dit alors, jamais comme un fait établi. Une demande que tu répètes à l’identique reçoit une réponse neuve, pas celle de la dernière fois, et rien de tout cela n’ajoute d’appel à un modèle."
+    },
+    "418": {
+      "title": "Confirmations : tu choisis ce que LIA ne te demande plus",
+      "summary": "Sur la carte d’un e-mail, d’un SMS, d’un appel, d’un événement, d’une tâche, d’un contact, d’une routine ou d’un rappel, « Ne plus demander… » liste l’acte et chacun de ceux qu’il atteint ; une fois confirmé, LIA ne te demande plus avant cet acte vers ces personnes ou ton propre espace. Tu peux aussi le dire dans ta demande, en y écrivant chaque destinataire ; le registre garde tes mots. Une suppression et un formulaire envoyé sur un site demandent toujours. Réglages › Autorisations liste tes autorisations, t’en fait ajouter une et la retire aussitôt."
+    },
+    "419": {
+      "title": "Le coffre : tes accès aux sites, scellés",
+      "summary": "Dans Réglages › Coffre, tu gardes pour un site ton identifiant et ton mot de passe, pour que LIA puisse s’y connecter. Sur la page de connexion de ce site, LIA te demande par une carte s’il peut se connecter, puis c’est son serveur qui tape l’accès : aucun modèle ne le voit, et une routine ne le fait que si tu l’y as autorisée. Le mot de passe est scellé dès qu’il est gardé : il n’est plus jamais affiché, ni exporté, ni écrit dans un journal, et le sceau ne s’ouvre que pour ton compte et cet accès. Tu le remplaces ou le supprimes quand tu veux ; supprimer ton compte supprime ton coffre."
+    },
+    "420": {
+      "title": "Accès externe : tes appareils parlent à LIA en texte brut",
+      "summary": "Un raccourci iPhone lancé par Siri, une application Android, un ESP32 ou le serveur de ton site envoient ton message en texte avec une clé que tu crées dans Réglages › Accès externe, et LIA répond en texte, comme si tu l'avais tapé. Une clé lit seulement, agit comme dans l'application, ou, au niveau Complet, ne demande plus avant les actes que tu peux dispenser ; une suppression attend toujours dans LIA. Les réponses peuvent être concises, et le guide donne la recette de chaque appareil."
+    },
+    "421": {
+      "title": "Les images et vidéos d'un outil, à leur place dans la réponse",
+      "summary": "Quand un outil rapporte des photos, des vidéos ou un graphique (un serveur MCP comme YouTube ou AllTrails, une recherche web), LIA les montre dans sa réponse, à côté de ce qu'ils illustrent : c'est le modèle qui rédige la réponse qui choisit lesquels montrer, où, et à quelle taille, de la vignette à la pleine largeur. L'affichage s'adapte à ton écran, téléphone compris ; une image seule s'affiche entière, une vidéo s'ouvre sur son site. Les montrer ne coûte aucun appel de plus."
     }
   }
 }

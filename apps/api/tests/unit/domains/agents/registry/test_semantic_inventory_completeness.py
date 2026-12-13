@@ -15,15 +15,10 @@ from src.domains.agents.registry.catalogue import CostProfile, PermissionProfile
 
 pytestmark = pytest.mark.unit
 
-# These declarations are consumed only inside browser_task_tool's sub-loop.
-# Exact equality on the all-enabled profile rejects every stale exception.
-INTERNAL_DECLARATIONS: dict[str, str] = {
-    "browser_navigate_tool": "Internal browser sub-loop navigation; not a turn-level capability.",
-    "browser_click_tool": "Internal browser sub-loop click; not a turn-level capability.",
-    "browser_fill_tool": "Internal browser sub-loop form input; not a turn-level capability.",
-    "browser_press_key_tool": "Internal browser sub-loop keyboard; not a turn-level capability.",
-    "browser_snapshot_tool": "Internal browser sub-loop snapshot; not a turn-level capability.",
-}
+# Declarations no deployment offers, each with its reason. Empty since the browser
+# sub-tools lost their dead manifests (ADR-059, 2026-12-06): a sub-loop's own tools carry
+# no catalogue entry. Exact equality on the all-enabled profile rejects every stale exception.
+INTERNAL_DECLARATIONS: dict[str, str] = {}
 
 
 def _manifest(name: str) -> ToolManifest:
@@ -260,5 +255,3 @@ def _runtime_inventory_profile(enabled: bool) -> None:
     if enabled:
         assert {m.name for m in registered} <= set(registry.list_tool_instances())
         _assert_internal_exemptions(static, registered, INTERNAL_DECLARATIONS)
-        internal = [m for m in static if m.name in INTERNAL_DECLARATIONS]
-        assert all(m.agent == "browser_agent" for m in internal)

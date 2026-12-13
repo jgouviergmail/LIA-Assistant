@@ -14,7 +14,7 @@ from langchain_core.outputs import ChatGeneration, LLMResult
 from src.core.llm_agent_config import LLMAgentConfig
 from src.domains.heartbeat.prompts import generate_heartbeat_message
 from src.domains.heartbeat.schemas import HeartbeatContext
-from src.domains.interests.proactive_task import InterestProactiveTask
+from src.domains.interests.writer import WritingBrief, write_telling
 from src.domains.psyche.service import PsycheService
 from src.domains.user_mcp.description_generation import generate_domain_description
 from src.infrastructure.scheduler import interest_subject_clustering, peer_message_delivery
@@ -103,8 +103,26 @@ async def test_direct_paid_attempt_is_settled_once_before_failure_leaves(caller,
         if caller == "heartbeat":
             operation = generate_heartbeat_message("draft", HeartbeatContext(), "fr", user_id=owner)
         elif caller == "interest":
-            operation = InterestProactiveTask()._present_content(
-                "facts", "topic", "general", "wikipedia", [], "fr", user_id=owner
+            # The one writer of an interest notification, at the structured door.
+            stack.enter_context(patch("src.domains.interests.writer.get_llm", return_value=llm))
+            stack.enter_context(
+                patch("src.domains.interests.writer.ambient_run_id", return_value="sweep-run")
+            )
+            stack.enter_context(
+                patch(
+                    "src.domains.interests.writer.get_structured_output",
+                    AsyncMock(side_effect=fail),
+                )
+            )
+            operation = write_telling(
+                WritingBrief(
+                    user_id=owner,
+                    topic="topic",
+                    category="general",
+                    user_language="fr",
+                    user_timezone=None,
+                    now=datetime.now(UTC),
+                )
             )
         elif caller == "peer":
             stack.enter_context(patch.object(peer_message_delivery, "get_db_context", database))
@@ -197,8 +215,11 @@ async def test_direct_paid_attempt_is_settled_once_before_failure_leaves(caller,
             user.scalar_one_or_none.return_value = SimpleNamespace(language="fr")
             db.execute.side_effect = [rows, user]
             operation = interest_subject_clustering.recluster_user_subjects(owner)
+        # The interest writer raises too: nothing is ever sent in a failed
+        # writing's place (ADR-407), so the failure leaves with its spend settled.
         propagates = error_type is asyncio.CancelledError or caller in {
             "heartbeat",
+            "interest",
             "peer",
             "clustering",
         }

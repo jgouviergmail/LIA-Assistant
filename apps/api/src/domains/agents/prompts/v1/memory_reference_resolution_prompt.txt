@@ -11,6 +11,8 @@ RULES (in priority order):
 OUTPUT: Valid JSON with properly escaped special characters (apostrophes, quotes).
 {{"resolved_query": "<query with ALL references replaced>", "mappings": {{"<ref1>": "<value1>", "<ref2>": "<value2>"}}, "kinds": {{"<ref1>": "person_name", "<ref2>": "postal_address"}}}}
 
+{owner_identity}
+
 Memory facts: {memory_facts}
 
 Query: "{query}"

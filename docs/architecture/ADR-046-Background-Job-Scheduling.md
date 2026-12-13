@@ -246,58 +246,29 @@ async def sync_currency_rates() -> None:
 
 async def cleanup_memories() -> dict:
     """
-    Daily memory cleanup job with hybrid retention algorithm.
+    Daily memory cleanup job (rewritten 2026-12-10, ADR-415).
 
-    Purges memories that:
-    - Are past the grace period (MEMORY_MIN_AGE_FOR_CLEANUP_DAYS)
-    - Have low retention score (< MEMORY_PURGE_THRESHOLD)
-    - Are not pinned (user-locked)
+    Two steps, each one statement over every account:
+    1. the supersession trail is purged of the rows that left the active set more
+       than MEMORY_INVALIDATED_RETENTION_DAYS ago (ADR-235);
+    2. every passing fact (unpinned, no directive) nothing recalled for ITS owner's
+       count of days (users.memory_passing_retention_days) fades: it leaves the
+       active set, marked `forgotten`, and stays restorable while the trail keeps it.
+
+    A pinned memory and a directive never fade, nothing fades for an account whose
+    memory is switched off, and no score of use or importance decides anything.
     """
-    # Implementation with retention scoring...
-    pass
-
-def calculate_retention_score(
-    memory: dict,
-    now: datetime,
-    recency_decay_days: int,
-    usage_penalty_age_days: int,
-    usage_penalty_factor: float,
-) -> float:
-    """
-    Calculate retention score for a memory (0-1).
-
-    Formula:
-        score = 0.7 * importance + 0.3 * recency_factor
-        recency_factor = max(0, 1 - age_days / recency_decay_days)
-
-    Negative penalty: if usage_count == 0 and age_days > usage_penalty_age_days,
-        score *= usage_penalty_factor
-    (usage_count is not a positive signal: semantic-retrieval eligibility is
-    not proof of actual use in a response.)
-    """
-    importance_boost = memory.get("importance", 0.7)
-    recency_factor = max(0.0, 1.0 - age_days / max(1, recency_decay_days))
-
-    score = 0.7 * importance_boost + 0.3 * recency_factor
-
-    if age_days > usage_penalty_age_days and memory.get("usage_count", 0) == 0:
-        score *= usage_penalty_factor
-
-    return score
-
-def should_purge(memory, now, min_age_for_cleanup_days, purge_threshold, ...):
-    """Determine if a memory should be purged."""
-    # Protection 1: Pinned (user-locked)
-    if memory.get("pinned", False):
-        return False, 1.0
-
-    # Protection 2: Grace period (age < min_age_for_cleanup_days)
-    if age_days < min_age_for_cleanup_days:
-        return False, 1.0
-
-    retention_score = calculate_retention_score(...)
-    return retention_score < purge_threshold, retention_score
+    trail_purged = await _purge_invalidated_trail()
+    async with get_db_context() as db:
+        forgotten = await forget_passing_facts(db)   # memories/forgetting.py
+    return {"forgotten": len(forgotten), "trail_purged": trail_purged, ...}
 ```
+
+The retention score this section described until 2026-12-10 (a weighted sum of
+importance and recency, a penalty for a memory never used, a purge under a threshold)
+is gone: deciding and writing are one statement, so a pin or a recall committed while
+it waits on a row is read again before that row is written
+([ADR-415](ADR-415-A-Fact-Lasts-Or-Passes-And-Directives-Are-Always-Read.md)).
 
 ### Reminder Notification Job
 

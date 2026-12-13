@@ -17,12 +17,17 @@ const recipientsSchema = z.array(
 
 /** A closed dialog costs nothing; old-account recipient lists are never reused. */
 export function useCapabilityRecipients() {
-  const query = useApplicationAccountQuery<unknown>('/peers/connections', 'CapabilityRecipients');
-  const parsed = query.data === undefined ? null : recipientsSchema.safeParse(query.data);
+  // Read through its schema where it arrives: a list the page cannot read is the read's failure.
+  const query = useApplicationAccountQuery<z.infer<typeof recipientsSchema>>(
+    '/peers/connections',
+    'CapabilityRecipients',
+    true,
+    undefined,
+    { decode: recipientsSchema }
+  );
   return {
-    recipients: parsed?.success ? parsed.data.filter(peer => peer.status === 'accepted') : [],
+    recipients: query.data?.filter(peer => peer.status === 'accepted') ?? [],
     loading: query.loading,
-    error:
-      query.error ?? (parsed && !parsed.success ? new Error('Invalid recipients response') : null),
+    error: query.error,
   };
 }

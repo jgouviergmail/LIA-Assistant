@@ -6,25 +6,38 @@ Merges near-duplicate memory pairs that escaped the extraction-time dedup
 divergence that the dedup search missed it). Runs after memory_cleanup
 so the table is pruned before consolidation.
 
+Incremental (ADR-405): nothing fades by itself any more, so a pass that compared
+every pair of an account would cost the square of a store that only grows. A pass
+reads the memories not compared yet (``consolidation_checked_at IS NULL``: created,
+imported, a successor, or edited since), compares each with its exact
+near-duplicates, and stamps it once every pair was examined. A pinned memory or a
+directive is merged like any other: the pin protects from forgetting only.
+
 Survivor selection (deterministic, no usage_count):
     1. Higher importance wins.
     2. Tie → longer content wins (completeness proxy).
     3. Tie → more recent created_at wins (fresher info).
 
 Skip rules (no merge):
-- Either memory is pinned (handled at SQL level in find_consolidation_pairs).
 - Categories differ (preserving semantic intent over proximity).
 - |emotional_weight_a - emotional_weight_b| > emotional_diff_skip
   (affect divergence indicates distinct experiences despite wording overlap).
 
+What stays unchecked, for the next pass: a memory with a pair the account's pair
+budget (``MEMORY_CONSOLIDATION_MAX_PAIRS_PER_USER``) left unexamined, a memory one
+of whose merges a concurrent change withdrew, and a memory changed since the read.
+
 Observability:
-- Metrics: background_job_duration_seconds, background_job_errors_total
-- Structured logs: per-pair decisions (merged, skipped_category, skipped_emotional)
+- Metrics: background_job_duration_seconds, background_job_errors_total,
+  memory_consolidation_pairs_total{outcome}
+- Structured logs: per-pair decisions, one failure line per account that rolled back
 """
 
 import time
 from contextlib import suppress
+from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 import structlog
 
@@ -51,8 +64,8 @@ def _pick_survivor(mem_a: Memory, mem_b: Memory) -> tuple[Memory, Memory]:
     Deterministic cascade: importance > completeness > recency.
 
     Args:
-        mem_a: First memory (never pinned, enforced by SQL).
-        mem_b: Second memory (never pinned, enforced by SQL).
+        mem_a: First memory.
+        mem_b: Second memory.
 
     Returns:
         Tuple of (survivor, loser).
@@ -123,21 +136,158 @@ async def _apply_merge(repo: MemoryRepository, survivor: Memory, loser: Memory) 
     return await merge_unchanged_candidates(repo.db, survivor, loser)
 
 
-async def consolidate_memories() -> dict[str, Any]:
-    """Daily memory consolidation job.
+@dataclass(frozen=True, slots=True)
+class _Thresholds:
+    """The settings one pass reads once."""
 
-    For each user with memories, finds near-duplicate pairs above the
-    similarity threshold, applies skip rules, and deletes the loser of
-    each surviving pair.
+    similarity: float
+    max_pairs: int
+    emotional_diff_skip: int
+
+
+@dataclass(slots=True)
+class _AccountOutcome:
+    """What one account's pass did; its counts are added into the job's stats."""
+
+    pairs_found: int = 0
+    merges_applied: int = 0
+    skipped_categories_differ: int = 0
+    skipped_emotional_diff: int = 0
+    skipped_already_consumed: int = 0
+    skipped_changed: int = 0
+    memories_checked: int = 0
+    memories_pending: int = 0
+
+
+@dataclass(slots=True)
+class _AccountPass:
+    """One account's pass: what it may still examine, what it examined and consumed."""
+
+    repo: MemoryRepository
+    user_id: UUID
+    thresholds: _Thresholds
+    budget: int
+    outcome: _AccountOutcome = field(default_factory=_AccountOutcome)
+    examined: set[frozenset[UUID]] = field(default_factory=set)
+    consumed: set[UUID] = field(default_factory=set)
+
+
+async def _examine_pair(run: _AccountPass, row: Memory, other: Memory, similarity: float) -> bool:
+    """Decide one pair; False when its merge was withdrawn by a concurrent change."""
+    outcome = run.outcome
+    outcome.pairs_found += 1
+    if other.id in run.consumed:
+        outcome.skipped_already_consumed += 1
+        _count_pair("stale")
+        return True
+    skip_reason = _should_skip(row, other, run.thresholds.emotional_diff_skip)
+    if skip_reason is not None:
+        if skip_reason == "categories_differ":
+            outcome.skipped_categories_differ += 1
+            _count_pair("skipped_category")
+        else:
+            outcome.skipped_emotional_diff += 1
+            _count_pair("skipped_emotional")
+        logger.debug(
+            "memory_pair_skipped",
+            user_id=str(run.user_id),
+            reason=skip_reason,
+            memory_a=str(row.id),
+            memory_b=str(other.id),
+            similarity=round(similarity, 3),
+        )
+        return True
+    survivor, loser = _pick_survivor(row, other)
+    if not await _apply_merge(run.repo, survivor, loser):
+        outcome.skipped_changed += 1
+        _count_pair("stale")
+        return False
+    _count_pair("merged")
+    outcome.merges_applied += 1
+    run.consumed.add(loser.id)
+    logger.info(
+        "memory_pair_consolidated",
+        user_id=str(run.user_id),
+        survivor_id=str(survivor.id),
+        loser_id=str(loser.id),
+        category=survivor.category,
+        similarity=round(similarity, 3),
+        survivor_importance=round(survivor.importance or 0.7, 2),
+    )
+    return True
+
+
+async def _settle_row(run: _AccountPass, row: Memory) -> bool:
+    """Examine one memory's near-duplicates; True when every pair of it was examined.
+
+    A pair examined from its other side during this pass is not examined again. A
+    memory with more near-duplicates than one pass may examine, or with a pair the
+    account's budget left unexamined, stays pending.
+    """
+    limit = run.thresholds.max_pairs
+    neighbours = await run.repo.find_near_duplicates(
+        row.id, run.user_id, run.thresholds.similarity, limit + 1
+    )
+    complete = len(neighbours) <= limit
+    for other, similarity in neighbours:
+        key = frozenset((row.id, other.id))
+        if key in run.examined:
+            continue
+        if run.budget == 0:
+            return False
+        run.examined.add(key)
+        run.budget -= 1
+        if not await _examine_pair(run, row, other, similarity):
+            complete = False
+        if row.id in run.consumed:
+            break
+    return complete
+
+
+async def _consolidate_account(
+    repo: MemoryRepository, user_id: UUID, thresholds: _Thresholds
+) -> _AccountOutcome:
+    """One account's pass over the memories it has not compared yet (ADR-405).
+
+    Args:
+        repo: The account's repository, on a session of its own.
+        user_id: The account.
+        thresholds: The pass's settings.
+
+    Returns:
+        What the pass examined, merged, stamped and left pending.
+    """
+    run = _AccountPass(repo, user_id, thresholds, budget=thresholds.max_pairs)
+    for row in await repo.get_unchecked_for_consolidation(user_id):
+        if row.id in run.consumed:
+            continue
+        complete = await _settle_row(run, row)
+        if row.id in run.consumed:
+            continue
+        if complete and await repo.mark_consolidation_checked(row.id, user_id, row.updated_at):
+            run.outcome.memories_checked += 1
+        else:
+            run.outcome.memories_pending += 1
+    return run.outcome
+
+
+async def consolidate_memories() -> dict[str, Any]:
+    """Daily memory consolidation job, one transaction per account.
+
+    For each user with memories, compares the memories not compared yet with their
+    near-duplicates, applies the skip rules, supersedes the loser of each merged
+    pair, and stamps every memory whose pairs were all examined. One account's
+    failure rolls back that account alone.
 
     Metrics:
         - background_job_duration_seconds{job_name="memory_consolidation"}
         - background_job_errors_total{job_name="memory_consolidation"}
 
     Returns:
-        Stats dict with pairs_found, merges_applied, skipped counters,
-        users_processed, duration_seconds.
+        Stats dict: pairs_found, merges_applied, the skipped counters,
+        memories_checked, memories_pending, accounts_failed, users_processed.
     """
+    from src.domains.memories.repository import MemoryRepository
     from src.infrastructure.database.session import get_db_context
 
     # Distributed lock to prevent concurrent runs across workers.
@@ -154,138 +304,48 @@ async def consolidate_memories() -> dict[str, Any]:
     start_time = time.perf_counter()
     job_name = "memory_consolidation"
 
-    stats: dict[str, Any] = {
-        "pairs_found": 0,
-        "merges_applied": 0,
-        "skipped_categories_differ": 0,
-        "skipped_emotional_diff": 0,
-        "skipped_already_consumed": 0,
-        "skipped_changed": 0,
-        "users_processed": 0,
-    }
+    stats: dict[str, Any] = {counter.name: 0 for counter in fields(_AccountOutcome)}
+    stats.update(accounts_failed=0, users_processed=0)
 
     try:
-        similarity_threshold = settings.memory_consolidation_similarity_threshold
-        max_pairs = settings.memory_consolidation_max_pairs_per_user
-        emotional_diff_skip = settings.memory_consolidation_emotional_diff_skip
-
+        thresholds = _Thresholds(
+            similarity=settings.memory_consolidation_similarity_threshold,
+            max_pairs=settings.memory_consolidation_max_pairs_per_user,
+            emotional_diff_skip=settings.memory_consolidation_emotional_diff_skip,
+        )
         logger.info(
             "memory_consolidation_started",
-            similarity_threshold=similarity_threshold,
-            max_pairs_per_user=max_pairs,
-            emotional_diff_skip=emotional_diff_skip,
+            similarity_threshold=thresholds.similarity,
+            max_pairs_per_user=thresholds.max_pairs,
+            emotional_diff_skip=thresholds.emotional_diff_skip,
         )
 
         async with get_db_context() as db:
-            from src.domains.memories.repository import MemoryRepository
+            user_ids = await MemoryRepository(db).get_user_ids_with_memories()
 
-            repo = MemoryRepository(db)
-            user_ids = await repo.get_user_ids_with_memories()
-
-            logger.debug(
-                "memory_consolidation_users_found",
-                user_count=len(user_ids),
-            )
-
-            for user_id in user_ids:
-                stats["users_processed"] += 1
-
-                try:
-                    pairs = await repo.find_consolidation_pairs(
-                        user_id=user_id,
-                        similarity_threshold=similarity_threshold,
-                        limit=max_pairs,
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "memory_consolidation_user_search_failed",
-                        user_id=str(user_id),
-                        error=str(e),
-                    )
-                    continue
-
-                # Track IDs already consumed in this run. A given memory must
-                # not be merged more than once per run: once it is merged into
-                # a survivor, subsequent pairs referencing it are stale.
-                consumed_ids: set[str] = set()
-
-                for mem_a, mem_b, similarity in pairs:
-                    stats["pairs_found"] += 1
-
-                    if str(mem_a.id) in consumed_ids or str(mem_b.id) in consumed_ids:
-                        stats["skipped_already_consumed"] += 1
-                        _count_pair("stale")
-                        continue
-
-                    skip_reason = _should_skip(mem_a, mem_b, emotional_diff_skip)
-                    if skip_reason == "categories_differ":
-                        stats["skipped_categories_differ"] += 1
-                        _count_pair("skipped_category")
-                        logger.debug(
-                            "memory_pair_skipped",
-                            user_id=str(user_id),
-                            reason=skip_reason,
-                            memory_a=str(mem_a.id),
-                            memory_b=str(mem_b.id),
-                            similarity=round(similarity, 3),
-                        )
-                        continue
-                    if skip_reason == "emotional_diff":
-                        stats["skipped_emotional_diff"] += 1
-                        _count_pair("skipped_emotional")
-                        logger.debug(
-                            "memory_pair_skipped",
-                            user_id=str(user_id),
-                            reason=skip_reason,
-                            memory_a=str(mem_a.id),
-                            memory_b=str(mem_b.id),
-                            similarity=round(similarity, 3),
-                        )
-                        continue
-
-                    survivor, loser = _pick_survivor(mem_a, mem_b)
-
-                    try:
-                        if not await _apply_merge(repo, survivor, loser):
-                            stats["skipped_changed"] += 1
-                            _count_pair("stale")
-                            continue
-                        _count_pair("merged")
-                        stats["merges_applied"] += 1
-                        consumed_ids.add(str(loser.id))
-
-                        logger.info(
-                            "memory_pair_consolidated",
-                            user_id=str(user_id),
-                            survivor_id=str(survivor.id),
-                            loser_id=str(loser.id),
-                            category=survivor.category,
-                            similarity=round(similarity, 3),
-                            survivor_importance=round(survivor.importance or 0.7, 2),
-                        )
-                    except Exception as e:
-                        logger.warning(
-                            "memory_pair_consolidation_failed",
-                            user_id=str(user_id),
-                            memory_a=str(mem_a.id),
-                            memory_b=str(mem_b.id),
-                            error=str(e),
-                        )
-
-            await db.commit()
+        for user_id in user_ids:
+            stats["users_processed"] += 1
+            try:
+                async with get_db_context() as db:
+                    outcome = await _consolidate_account(MemoryRepository(db), user_id, thresholds)
+            except Exception as e:
+                # The account's transaction rolled back with it; the others go on.
+                stats["accounts_failed"] += 1
+                logger.warning(
+                    "memory_consolidation_account_failed",
+                    user_id=str(user_id),
+                    error_type=type(e).__name__,
+                )
+                continue
+            for counter in fields(_AccountOutcome):
+                stats[counter.name] += getattr(outcome, counter.name)
 
         duration = time.perf_counter() - start_time
         background_job_duration_seconds.labels(job_name=job_name).observe(duration)
 
         logger.info(
             "memory_consolidation_completed",
-            pairs_found=stats["pairs_found"],
-            merges_applied=stats["merges_applied"],
-            skipped_categories_differ=stats["skipped_categories_differ"],
-            skipped_emotional_diff=stats["skipped_emotional_diff"],
-            skipped_already_consumed=stats["skipped_already_consumed"],
-            skipped_changed=stats["skipped_changed"],
-            users_processed=stats["users_processed"],
+            **stats,
             duration_seconds=round(duration, 3),
         )
 

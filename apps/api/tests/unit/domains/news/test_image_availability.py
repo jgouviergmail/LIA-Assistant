@@ -24,7 +24,16 @@ async def test_image_burst_waits_without_hiding_valid_pictures_or_blocking_the_l
     active = peak = 0
     first = PUBLIC_PICTURE_DECODE_SLOTS
 
-    def decode(data: bytes, *, max_pixels: int, edge: int, quality: int) -> bytes:
+    def decode(
+        data: bytes,
+        *,
+        max_pixels: int,
+        edge: int,
+        quality: int,
+        formats: frozenset[str],
+        backdrop: str | None,
+    ) -> bytes:
+        """The real decoder's signature: a double that lags it raises in its thread."""
         nonlocal active, peak, first
         with lock:
             active += 1

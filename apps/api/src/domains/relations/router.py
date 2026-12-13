@@ -19,9 +19,10 @@ longer path would otherwise be swallowed by it.
 
 - GET /relations/{name}/context : the provider-backed sections (Bloc C)
 - GET/PUT /relations/overview-scope : what a 360° point may read
-- GET /relations/photo?name=… : the contact's photo, when the person's address book holds one
+- GET /relations/face?name=… : the contact's photo and job line, from the person's address book
 """
 
+import base64
 from contextlib import suppress
 from typing import Annotated
 
@@ -29,12 +30,11 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from src.core.config import settings
 from src.core.constants import (
-    DOWNLOAD_POLICY,
     RELATION_NAME_MAX_CHARS,
-    RELATIONS_PHOTO_RATE_LIMIT_CALLS,
-    RELATIONS_PHOTO_RATE_LIMIT_WINDOW_SECONDS,
+    RELATIONS_FACE_RATE_LIMIT_CALLS,
+    RELATIONS_FACE_RATE_LIMIT_WINDOW_SECONDS,
 )
-from src.core.exceptions import raise_invalid_input, raise_not_found_or_unauthorized
+from src.core.exceptions import raise_invalid_input
 from src.core.private_input_route import PrivateApplicationInputRoute
 from src.core.session_dependencies import (
     get_current_active_session,
@@ -45,8 +45,12 @@ from src.domains.relations.debrief.schemas import RelationDebriefRead
 from src.domains.relations.debrief.service import RelationDebriefService
 from src.domains.relations.overview_scope import RelationOverviewScope
 from src.domains.relations.providers.client import ProviderNotConfigured
-from src.domains.relations.providers.contacts import fetch_contact_photo
-from src.domains.relations.providers.schemas import RelationContext
+from src.domains.relations.providers.contacts import RelationFace, fetch_contact_face
+from src.domains.relations.providers.schemas import (
+    RelationContext,
+    RelationFacePhoto,
+    RelationFaceRead,
+)
 from src.domains.relations.providers.service import RelationContextService
 from src.domains.relations.schemas import (
     RelationDetail,
@@ -88,13 +92,13 @@ rate_limit_relation_debrief = create_user_rate_limiter(
     window_seconds=86400,
 )
 
-# The contact photos a page of cards shows: one per card on screen, on a budget of their own.
+# The contact faces a page of cards shows: one per card on screen, on a budget of their own.
 # The account is read through the route's own door: no request session is held across the
 # provider's answer.
-rate_limit_relation_photo = create_user_rate_limiter(
-    action="relations_photo",
-    max_calls=RELATIONS_PHOTO_RATE_LIMIT_CALLS,
-    window_seconds=RELATIONS_PHOTO_RATE_LIMIT_WINDOW_SECONDS,
+rate_limit_relation_face = create_user_rate_limiter(
+    action="relations_face",
+    max_calls=RELATIONS_FACE_RATE_LIMIT_CALLS,
+    window_seconds=RELATIONS_FACE_RATE_LIMIT_WINDOW_SECONDS,
     authenticate=get_current_active_session_for_stream,
 )
 
@@ -263,21 +267,40 @@ async def lookup_relation_name(
     return await RelationsService(current_user.id).lookup_display_name(name)
 
 
+def _face_read(face: RelationFace | None) -> RelationFaceRead:
+    """The wire form of a face; no face is an empty one."""
+    if face is None:
+        return RelationFaceRead()
+    photo = face.photo
+    return RelationFaceRead(
+        organization=face.organization,
+        occupation=face.occupation,
+        photo=(
+            RelationFacePhoto(
+                mime_type=photo.mime_type, data=base64.b64encode(photo.data).decode("ascii")
+            )
+            if photo is not None
+            else None
+        ),
+    )
+
+
 @router.get(
-    "/photo",
-    response_class=Response,
-    summary="The contact's photo of one relationship, when the address book holds one",
+    "/face",
+    response_model=RelationFaceRead,
+    summary="The contact's photo and job line of one relationship",
     description=(
-        "An image, kept by no cache and never run: the photo the person's own address book "
-        "holds for the contact whose name folds to the relationship's (owner request "
-        "2026-12-05). 404 when there is no such contact, no photo, no contacts connector, or "
-        "the provider sections are off. Declared before ``/{name}``, whose catch-all would "
+        "What the person's own address book holds of the contact whose name folds to the "
+        "relationship's: its organization, its job title and its photo, in ONE provider "
+        "lookup that shares the 360° contact card's search (owner requests 2026-12-05 and "
+        "2026-12-11). Kept by no cache. Every field null when there is no such contact, no "
+        "contacts connector, or the provider sections are off; a provider failure is an "
+        "error, never an empty face. Declared before ``/{name}``, whose catch-all would "
         "swallow it; its own budget, never the 360° reads'."
     ),
-    responses={404: {"description": "No photo to show for this relationship"}},
-    dependencies=[Depends(rate_limit_relation_photo)],
+    dependencies=[Depends(rate_limit_relation_face)],
 )
-async def get_relation_photo(
+async def get_relation_face(
     name: Annotated[
         str,
         Query(
@@ -286,29 +309,21 @@ async def get_relation_photo(
             description="The relationship's displayed name.",
         ),
     ],
-    # No request session: the photo is a provider read, and nothing is held across it.
+    response: Response,
+    # No request session: the face is a provider read, and nothing is held across it.
     current_user: Annotated[User, Depends(get_current_active_session_for_stream)],
-) -> Response:
-    """Read the photo of one relationship's contact."""
+) -> RelationFaceRead:
+    """Read the face of one relationship's contact."""
+    response.headers["Cache-Control"] = "no-store"
     target_key = fold_name(name)
-    photo = None
+    face = None
     if settings.relations_provider_sections_enabled and target_key:
-        # No contacts connector is no photo: the avatar keeps its initials.
+        # No contacts connector is no face: the avatar keeps its initials.
         with suppress(ProviderNotConfigured):
-            photo = await fetch_contact_photo(
+            face = await fetch_contact_face(
                 current_user.id, target_key=target_key, search_name=name
             )
-    if photo is None:
-        raise_not_found_or_unauthorized("relation_photo")
-    return Response(
-        content=photo.data,
-        media_type=photo.mime_type,
-        headers={
-            "Cache-Control": "no-store",
-            "Content-Security-Policy": DOWNLOAD_POLICY,
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    return _face_read(face)
 
 
 @router.get(

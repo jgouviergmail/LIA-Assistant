@@ -18,6 +18,7 @@ from PIL import Image
 from src.core.constants import BROWSER_SCREENSHOT_THUMBNAIL_WIDTH
 from src.infrastructure.browser.session import BrowserSession
 from tests.fixtures.browser_scope import browser_scope
+from tests.helpers.browser_harness import open_guard
 
 # ============================================================================
 # FIXTURES
@@ -47,7 +48,10 @@ def mock_session() -> BrowserSession:
     context = MagicMock()
     security = MagicMock()
     session = BrowserSession(
-        scope=browser_scope("test-user-1234"), context=context, security=security
+        scope=browser_scope("test-user-1234"),
+        context=context,
+        security=security,
+        guard=open_guard(),
     )
     return session
 

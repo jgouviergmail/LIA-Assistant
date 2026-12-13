@@ -29,9 +29,9 @@ from src.domains.agents.workboard.contract_manifest import (
     close_when_met_parameter,
     done_when_parameter,
 )
-from src.domains.workboard.constants import STATUS_ORDER
+from src.domains.workboard.constants import STATUS_ORDER, ticket_columns_line
 
-_COLUMNS = ", ".join(STATUS_ORDER)
+_COLUMNS = ticket_columns_line()
 
 create_ticket_catalogue_manifest = ToolManifest(
     name="create_ticket_tool",
@@ -110,7 +110,7 @@ create_ticket_catalogue_manifest = ToolManifest(
                 "Use idea for something merely noted — a ticket in idea is "
                 "never run."
             ),
-            constraints=[ParameterConstraint(kind="enum", value=_COLUMNS.split(", "))],
+            constraints=[ParameterConstraint(kind="enum", value=list(STATUS_ORDER))],
             semantic_type="ticket_status",
         ),
         ParameterSchema(

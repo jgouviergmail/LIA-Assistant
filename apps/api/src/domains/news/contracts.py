@@ -39,6 +39,16 @@ class NewsContentKind(StrEnum):
     UNAVAILABLE = "unavailable"
 
 
+def feed_evidence(kind: NewsContentKind) -> NewsContentKind:
+    """What a feed's record may claim of its article: never the whole of it.
+
+    Only the publisher's page, read when the article is opened, establishes a whole text
+    (`translation/body.py`): a record a feed declared « full » before 2026-12-13 reads as the
+    excerpt it is.
+    """
+    return NewsContentKind.EXCERPT if kind == NewsContentKind.FULL else kind
+
+
 @dataclass(frozen=True, slots=True)
 class NewsArticleRef:
     """An immutable revision is always resolved with its article and an authorized reader."""

@@ -25,7 +25,14 @@ class ConnectorPreferenceStateUnavailable(ValueError):
 class ConnectorPreferenceSnapshot(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     id: UUID
-    connector_type: ConnectorType
+    connector_type: ConnectorType = Field(
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": "description",
+                "reason": "Which kind of connector the account holds",
+            }
+        }
+    )
     status: ConnectorStatus
     oauth_grant_id: UUID | None = None
     account_email: str | None = Field(default=None, max_length=320, strict=True)

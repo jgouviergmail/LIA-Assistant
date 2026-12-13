@@ -37,9 +37,15 @@ from src.domains.ingestion.delivery_types import (
 from src.domains.ingestion.models import IngestionDelivery, IngestionReceipt
 from src.domains.ingestion.registry import IngestionResource
 from src.domains.notifications.models import NtfySubscription, UserFCMToken
-from src.domains.sms.notifications import notice_for
+from src.domains.shared.notification_events import NotificationEvent
+from src.domains.sms.notifications import SmsNotice, notice_for
 from src.infrastructure.observability.metrics_ingestion import ingestion_delivery_outcomes_total
 from src.infrastructure.observability.series_at_zero import export_at_zero
+from src.infrastructure.proactive.channel_decisions import (
+    NotificationChannels,
+    decide_channels,
+    queue_notice,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -67,6 +73,8 @@ class DeliveryEnvelope:
     body: str
     token: str | None = field(default=None, repr=False)
     language: str | None = None
+    #: Whether the open app shows the arrival as a toast (ADR-406).
+    toast: bool = True
 
 
 class DeliveryTransport(Protocol):
@@ -189,56 +197,21 @@ class IngestionDeliveryWorker:
             row = await db.get(IngestionDelivery, claim.id)
             if row is None:
                 return None
-            if notice is None:
-                row.state = "cancelled"
-                row.lease_owner = None
-                row.lease_until = None
-                await db.commit()
+            # The person's switches for a received SMS (ADR-406), read under the same
+            # fence: a push switched off since the fan-out cancels what had not left.
+            channels = await decide_channels(db, claim.user_id, NotificationEvent.SMS)
+            if notice is None or (_leaves_the_app(claim) and not channels.push_allowed()):
+                await _cancel(db, row)
                 return None
             if claim.destination_key == "fanout":
-                row.state = "pending"
-                row.attempts -= 1
-                receipt = await db.get(IngestionReceipt, claim.receipt_id)
-                if receipt is None:
-                    return None
-                devices = (
-                    await db.scalars(
-                        select(UserFCMToken).where(
-                            UserFCMToken.user_id == claim.user_id,
-                            UserFCMToken.is_active.is_(True),
-                            UserFCMToken.created_at <= receipt.created_at,
-                        )
-                    )
-                ).all()
-                # Like a device, a subscription that existed when the message arrived (ADR-391).
-                subscribed = await db.scalar(
-                    select(
-                        exists().where(
-                            NtfySubscription.user_id == claim.user_id,
-                            NtfySubscription.is_active.is_(True),
-                            NtfySubscription.created_at <= receipt.created_at,
-                        )
-                    )
-                )
-                targets = (
-                    DeliveryDestination("sse"),
-                    *(DeliveryDestination(f"device:{d.id}", d.id) for d in devices),
-                    *((DeliveryDestination(NTFY_DESTINATION_KEY),) if subscribed else ()),
-                )
-                await db.flush()
-                await expand_fanout(db, claim, targets, now=now)
-                await db.commit()
+                await _expand(db, claim, row, notice, channels, now)
                 return None
             token = None
             if claim.device_id is not None:
-                device = await db.get(UserFCMToken, claim.device_id, populate_existing=True)
-                if device is None or device.user_id != claim.user_id or not device.is_active:
-                    row.state = "cancelled"
-                    row.lease_owner = None
-                    row.lease_until = None
-                    await db.commit()
+                token = await _device_token(db, claim)
+                if token is None:
+                    await _cancel(db, row)
                     return None
-                token = device.token
             ticket = await claim_notification(
                 db,
                 owner=claim.user_id,
@@ -265,6 +238,88 @@ class IngestionDeliveryWorker:
                 notice.body,
                 token,
                 language=notice.language,
+                toast=channels.toast,
             )
             await db.commit()
             return envelope, ticket
+
+
+def _leaves_the_app(claim: DeliveryClaim) -> bool:
+    """Whether a destination is a push: a device, or the ntfy topics (never the open app)."""
+    return claim.device_id is not None or claim.destination_key == NTFY_DESTINATION_KEY
+
+
+async def _cancel(db: AsyncSession, row: IngestionDelivery) -> None:
+    """Close a destination that may no longer be sent to, and release its lease."""
+    row.state = "cancelled"
+    row.lease_owner = None
+    row.lease_until = None
+    await db.commit()
+
+
+async def _device_token(db: AsyncSession, claim: DeliveryClaim) -> str | None:
+    """The live token of the claim's device, or None when it is gone or someone else's."""
+    device = await db.get(UserFCMToken, claim.device_id, populate_existing=True)
+    if device is None or device.user_id != claim.user_id or not device.is_active:
+        return None
+    return device.token
+
+
+async def _expand(
+    db: AsyncSession,
+    claim: DeliveryClaim,
+    row: IngestionDelivery,
+    notice: SmsNotice,
+    channels: NotificationChannels,
+    now: datetime,
+) -> None:
+    """Turn the fan-out into its destinations, as the person's switches say (ADR-406).
+
+    The open app always hears the arrival (its lists follow it; the toast is the
+    person's choice); the devices and the ntfy topics only with the push on; the
+    banner keeps the SMS until read only with the banner on — its notice queued in
+    this very transaction, once (a replayed fan-out adds nothing).
+    """
+    row.state = "pending"
+    row.attempts -= 1
+    receipt = await db.get(IngestionReceipt, claim.receipt_id)
+    if receipt is None:
+        return
+    targets: list[DeliveryDestination] = [DeliveryDestination("sse")]
+    if channels.push_allowed():
+        targets.extend(await _push_destinations(db, claim.user_id, receipt.created_at))
+    if channels.queues_notice:
+        await queue_notice(
+            db, user_id=claim.user_id, event=NotificationEvent.SMS, sms_message_id=notice.message_id
+        )
+    await db.flush()
+    await expand_fanout(db, claim, tuple(targets), now=now)
+    await db.commit()
+
+
+async def _push_destinations(
+    db: AsyncSession, user_id: UUID, arrived_at: datetime
+) -> list[DeliveryDestination]:
+    """The devices, then the ntfy topics, that existed when the message arrived (ADR-391)."""
+    devices = (
+        await db.scalars(
+            select(UserFCMToken).where(
+                UserFCMToken.user_id == user_id,
+                UserFCMToken.is_active.is_(True),
+                UserFCMToken.created_at <= arrived_at,
+            )
+        )
+    ).all()
+    subscribed = await db.scalar(
+        select(
+            exists().where(
+                NtfySubscription.user_id == user_id,
+                NtfySubscription.is_active.is_(True),
+                NtfySubscription.created_at <= arrived_at,
+            )
+        )
+    )
+    return [
+        *(DeliveryDestination(f"device:{device.id}", device.id) for device in devices),
+        *((DeliveryDestination(NTFY_DESTINATION_KEY),) if subscribed else ()),
+    ]

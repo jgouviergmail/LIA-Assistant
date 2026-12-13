@@ -79,6 +79,8 @@ from src.infrastructure.database import get_db_context
 from src.infrastructure.llm import get_llm
 from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
+from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.utils.shared_flight import CLAIM_PREFIX, run_shared_flight
 
 logger = structlog.get_logger(__name__)
@@ -208,11 +210,13 @@ def sent_samples(messages: Sequence[Mapping[str, Any]]) -> list[str]:
     return [_cut(body) for body in bodies if body]
 
 
-def profile_messages(samples: Sequence[str]) -> list[BaseMessage]:
+def profile_messages(samples: Sequence[str], identity: OwnerIdentity) -> list[BaseMessage]:
     """The learning call: the measured request, the e-mails as data after it.
 
     Args:
         samples: The sent e-mails, cut.
+        identity: Who the person is (ADR-412): their own sign-off is told apart from a
+            stranger's words a reply quotes.
 
     Returns:
         The static rules as the system message, the e-mails as the human one (ADR-309).
@@ -220,7 +224,11 @@ def profile_messages(samples: Sequence[str]) -> list[BaseMessage]:
     mails = wrap_external_content(
         _SEPARATOR.join(samples), source_url="sent_mail", source_type="email"
     )
-    return single_call_messages(load_prompt("writing_style_profile_prompt").format(mails=mails))
+    return single_call_messages(
+        load_prompt("writing_style_profile_prompt").format(
+            owner_identity=owner_identity_block(identity), mails=mails
+        )
+    )
 
 
 async def _read_stored(user_id: UUID) -> StoredStyle | None:
@@ -361,7 +369,7 @@ async def _ask_model(samples: list[str], user_id: UUID, config: RunnableConfig |
     provider = get_llm_config_for_agent(settings, LLM_TYPE).provider
     answer = await get_structured_output(
         llm,
-        profile_messages(samples),
+        profile_messages(samples, await load_owner_identity(user_id)),
         LearnedStyle,
         provider,
         node_name=NODE_NAME,

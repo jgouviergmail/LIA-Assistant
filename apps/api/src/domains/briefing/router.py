@@ -59,6 +59,7 @@ from src.domains.briefing.weather_page_service import (
     read_weather_page,
     read_weather_page_alerts,
 )
+from src.domains.connectors.companion_sun import read_companion_sun
 from src.domains.users.models import User
 from src.domains.voice.text_readout import synthesize_user_text
 
@@ -69,11 +70,13 @@ router = APIRouter(prefix="/briefing", tags=["briefing"], route_class=PrivateApp
 async def get_companion_context(
     current_user: User = Depends(get_current_active_session),
 ) -> CompanionEnvironment:
-    """This account's newest present weather LIA already read; no provider or LLM call."""
+    """This account's newest present weather and sun LIA already read; no provider or LLM call."""
     service = BriefingService(current_user)
+    now = datetime.now(UTC)
     return CompanionEnvironment(
         timezone=str(service.user_tz),
-        weather=await read_present_weather(service, datetime.now(UTC)),
+        weather=await read_present_weather(service, now),
+        sun=await read_companion_sun(current_user.id, now),
     )
 
 

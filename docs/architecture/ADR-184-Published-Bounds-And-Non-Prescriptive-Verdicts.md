@@ -443,3 +443,40 @@ de l'entraînement au plus 25 % au-delà de sa borne garde ses phrases entières
 borne (`training/tolerant.prose_within`, journal `training_answer_parts_cut`, longueurs
 seulement) ; au-delà, ou sans fin de phrase qui garde au moins la moitié, le refus
 reste. Le schéma publié ne change pas.
+
+## Amendement 2026-12-13 — une liste fermée se publie avec le sens de chaque valeur
+
+Production, 13/12 à 02:07 : « 3 films à l'affiche au cinéma » ; le planificateur écrit
+`list_cinema_films_tool(view='now_showing')`, le validateur voit `CONSTRAINT_VIOLATION`,
+le plan s'exécute (D2 : un verdict n'est pas un échec), l'outil refuse en 6 ms. Le §2
+avait publié les bornes, puis l'enum ; la description d'un paramètre optionnel restait
+coupée : le planificateur lisait `view`, son type et ses six codes, sans les mots qui
+disent qu'« à l'affiche » s'écrit `all`, et recopiait la prose de l'outil. Rejoué sur les
+vrais nœuds routeur et planificateur, avec les créneaux de la production et l'horloge
+figée : 19 plans sur 20 refusés sans la description, aucun avec. Rejoué sur le code livré
+(mêmes nœuds, mêmes créneaux, 20 plans) : 20 `view='all'`, aucun refus du validateur.
+
+**Décision.**
+
+- Le planificateur lit **chaque** description de paramètre (`_compact_parameter`) :
+  +6,2 % de jetons sur le catalogue natif complet (131 865 → 140 005), qu'aucun appel
+  ne lit en entier puisque le catalogue est filtré par domaine.
+- L'initiative lit chaque liste fermée d'au plus `CLOSED_LIST_NAMEABLE_MAX` valeurs,
+  avec ses valeurs et sa description entière (`_parameter_line`) : elle n'en montrait
+  que 3 sur 58 ; +2 237 jetons si l'on rendait tout le catalogue éligible, borne haute.
+- Une liste fermée nomme chacune de ses valeurs dans sa description ; au-delà de
+  `CLOSED_LIST_NAMEABLE_MAX` valeurs, un vocabulaire d'identifiants (pays, langues) dit
+  quel code il porte. Garde `test_closed_list_meanings.py`, sur tout le catalogue
+  natif. La liste fermée d'un paramètre se lit en un seul endroit :
+  `registry/closed_lists.closed_values`.
+- Le garde tient le NOM, la revue le SENS. Quatre vocabulaires nommaient leurs codes
+  sans les définir et ont reçu le leur, chacun à une source unique lue par le manifeste
+  ET le schéma `@tool` : les vues Stream (`media/stream_models.STREAM_VIEW_MEANINGS`,
+  lu aussi par le prompt de recherche en langage courant), les colonnes du tableau de
+  travail (`workboard/constants.TICKET_STATUS_MEANINGS`), les familles de mémoire
+  (`MEMORY_CATEGORY_MEANINGS`), le statut `waiting` du journal d'activité. Les formats
+  de document se nomment par leur extension.
+
+**Ce qui ne change pas.** Un plan rejeté s'exécute toujours (D2). Mesuré : une seule
+erreur structurelle de plan en sept jours de production, celle-ci ; un filet de
+re-planification n'est pas justifié par la fréquence.

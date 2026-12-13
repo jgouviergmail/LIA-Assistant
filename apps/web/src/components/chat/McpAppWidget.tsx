@@ -28,6 +28,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useRegistryItem } from '@/lib/registry-context';
 import { useMcpAppBridge } from '@/hooks/useMcpAppBridge';
+import { useMcpAppHtml } from '@/hooks/useMcpAppHtml';
 import { useFrameLoadWatchdog } from '@/hooks/useFrameLoadWatchdog';
 import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { useTranslation } from 'react-i18next';
@@ -53,7 +54,34 @@ export function McpAppWidget({ registryId }: McpAppWidgetProps) {
 
   const payload = item.payload as unknown as McpAppRegistryPayload;
 
-  return <McpAppWidgetInner iframeRef={iframeRef} payload={payload} />;
+  return <McpAppWidgetPage iframeRef={iframeRef} payload={payload} />;
+}
+
+/**
+ * The widget once its page is known: the message's own, or the one its server serves again
+ * when the message left it there (`useMcpAppHtml`). While it is read, and when the server
+ * refuses it, ONE status region says so, so the change from one to the other is announced.
+ */
+function McpAppWidgetPage({
+  iframeRef,
+  payload,
+}: {
+  iframeRef: React.RefObject<HTMLIFrameElement | null>;
+  payload: McpAppRegistryPayload;
+}) {
+  const { t } = useTranslation();
+  const page = useMcpAppHtml(payload);
+  if (page.status === 'ready') {
+    return <McpAppWidgetInner iframeRef={iframeRef} payload={page.payload} />;
+  }
+  const loading = page.status === 'loading';
+  return (
+    <div className="lia-mcp-app__placeholder" role="status" aria-busy={loading}>
+      <span className="text-sm text-muted-foreground">
+        {t(loading ? 'mcp_apps.loading' : 'mcp_apps.error')}
+      </span>
+    </div>
+  );
 }
 
 /**

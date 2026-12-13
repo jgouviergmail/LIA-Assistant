@@ -96,7 +96,15 @@ WORKDIR /monorepo/apps/web
 # builds keep full parallelism. TARGETARCH/BUILDARCH are buildx built-ins.
 ARG TARGETARCH
 ARG BUILDARCH
-RUN if [ -n "$TARGETARCH" ] && [ -n "$BUILDARCH" ] && [ "$TARGETARCH" != "$BUILDARCH" ]; then \
+# Every build stamps itself. Next inlines NEXT_PUBLIC_BUILD_STAMP into the page's
+# bundle and the server's alike, so a page left open across a deployment can tell
+# it runs another build than its server serves (src/lib/page-freshness.ts). The
+# instruction that builds computes it: a cached layer is the same build and keeps
+# its stamp, where a constant would name every build alike
+# (src/lib/__tests__/build-stamp.guard.test.ts).
+RUN NEXT_PUBLIC_BUILD_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"; \
+    export NEXT_PUBLIC_BUILD_STAMP; \
+    if [ -n "$TARGETARCH" ] && [ -n "$BUILDARCH" ] && [ "$TARGETARCH" != "$BUILDARCH" ]; then \
       echo "cross-arch build ($BUILDARCH -> $TARGETARCH): serializing Next build workers"; \
       NEXT_BUILD_CPUS=1 pnpm run build; \
     else \

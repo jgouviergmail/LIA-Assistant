@@ -1,3 +1,5 @@
+import { NOTICE_STREAM } from '@/lib/answer-origins';
+import { tryReadAnswer } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 
 const NEWS_SIGNAL_HISTORY = 512;
@@ -55,14 +57,14 @@ export class NewsSignalInbox {
   constructor(private readonly owner: string | undefined) {}
 
   accept(payload: unknown): boolean {
-    const parsed = newsSignal.safeParse(payload);
-    if (!parsed.success || !this.owner || parsed.data.user_id !== this.owner) return false;
-    if (this.seen.has(parsed.data.signal_id)) return false;
+    const signal = tryReadAnswer(newsSignal, payload, { ...NOTICE_STREAM, part: 'news_changed' });
+    if (!signal || !this.owner || signal.user_id !== this.owner) return false;
+    if (this.seen.has(signal.signal_id)) return false;
     if (this.seen.size >= NEWS_SIGNAL_HISTORY) {
       const first = this.seen.values().next().value;
       if (first) this.seen.delete(first);
     }
-    this.seen.add(parsed.data.signal_id);
+    this.seen.add(signal.signal_id);
     return true;
   }
 }

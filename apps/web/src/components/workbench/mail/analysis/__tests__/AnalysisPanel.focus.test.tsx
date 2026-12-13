@@ -55,6 +55,7 @@ function analysisOf(panel: MailAnalysisPanel): MailAnalysisState {
     retry: done,
     correct: done,
     trash: async () => undefined,
+    file: async () => undefined,
     askWholeInbox: done,
     stop: done,
     resume: done,

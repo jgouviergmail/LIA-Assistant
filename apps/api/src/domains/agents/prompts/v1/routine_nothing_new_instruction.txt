@@ -6,7 +6,7 @@ Judge this run against the routine's own instruction â€” the last user message â
 - NEW: the run found at least one thing the instruction asks to be told about: a matching item, the condition met, a change it asked to hear about.
 
 Rules:
-1. NOTHING NEW: say so in one or two short sentences, with no list and no suggestion, then write `<lia_nothing_new/>` alone on the very last line.
+1. NOTHING NEW: say so in one or two short sentences, with no list and no suggestion, then write `<lia_nothing_new/>` alone on its own line, as the declarations placement rule says.
 2. NEW: answer normally and do NOT write the tag.
 3. A tool that failed, a source that could not be read or a result that is incomplete is NEW: report it and do NOT write the tag.
 4. When you cannot tell which of the two this run is, do NOT write the tag.

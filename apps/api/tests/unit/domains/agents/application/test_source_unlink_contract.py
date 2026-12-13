@@ -69,10 +69,10 @@ def test_source_unlink_preview_hides_proofs_and_names_the_registered_action(lang
         {"source_to_unlink": selected.public_scope(after=True)},
     )
     labels = get_draft_preview_labels(language)
-    assert labels["application_source_unlink_note"] and labels["application_field_source_to_unlink"]
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
+    assert labels["application_unavailable"] not in str(rows)
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
     assert "<script>" not in html and "&lt;script&gt;" in html
     prompt = str(build_application_edit_prompt(draft.model_dump(mode="json"), "Change source"))

@@ -15,7 +15,7 @@ import { useSmsPreferenceUpdate } from '../useSmsPreferenceUpdate';
 import { useApplicationAccountQuery } from '../useApplicationAccountQuery';
 import type { SmsSettings } from '@/types/sms';
 
-const preferences = { ingestion_enabled: true, assistant_enabled: false, push_enabled: true };
+const preferences = { ingestion_enabled: true, assistant_enabled: false };
 const settings: SmsSettings = {
   preferences,
   usage: {
@@ -53,7 +53,7 @@ it('sends one write during a pending click and keeps the other fields', async ()
     pending = result.current.update.updatePreference('assistant_enabled', true);
   });
   await act(async () => {
-    await result.current.update.updatePreference('push_enabled', false);
+    await result.current.update.updatePreference('ingestion_enabled', false);
   });
   expect(patch).toHaveBeenCalledTimes(1);
   expect(result.current.update.saving).toBe(true);

@@ -13,7 +13,9 @@ What must hold:
 - the BASE api service holds no Docker socket, no group_add, and no
   maintainer Claude mount; script skills default OFF in base;
 - the skill-sandbox overlay adds socket + group_add + scripts ON;
-- the devops overlay adds only the two maintainer Claude mounts;
+- the devops overlay adds only the route to the host and, read-only, the key
+  pair of the host's operations kit (ADR-408): no production image carries the
+  Claude CLI any more;
 - the Bash deploy helper lets Compose parse its native colon-separated
   COMPOSE_FILE (never wraps the value in one -f);
 - the sandbox egress proxy (ADR-298) is the ONLY routed member of the
@@ -40,7 +42,16 @@ from tests._repo_paths import repo_root_or_skip
 pytestmark = pytest.mark.unit
 ROOT = repo_root_or_skip()
 
-CORE_SERVICES = {"postgres", "postgres-backup", "redis", "api", "web"}
+CORE_SERVICES = {
+    "postgres",
+    "postgres-backup",
+    "redis",
+    "api",
+    "web",
+    # ADR-059 amendment 2026-12-06 (h): the engine every worker drives, and its way out.
+    "browser",
+    "browser-egress",
+}
 OBSERVABILITY_SERVICES = {
     "tempo",
     "prometheus",
@@ -144,13 +155,26 @@ def test_skill_sandbox_overlay_owns_the_socket() -> None:
     assert "SKILLS_SCRIPTS_ENABLED=true" in overlay["environment"]
 
 
-def test_devops_overlay_contains_only_the_claude_mounts() -> None:
+def test_devops_overlay_reaches_the_host_kit_and_carries_no_cli() -> None:
+    """ADR-408: the Claude CLI runs ON the host. The overlay gives the API a
+    name for that host and, read-only, the key pair the kit's installer wrote
+    for it — never the CLI's state, a session file or the Docker socket."""
     overlay = _load("docker-compose.devops.yml")["services"]["api"]
-    assert overlay["volumes"] == [
-        "~/.claude:/home/appuser/.claude",
-        "./infrastructure/claude-cli/CLAUDE.server.md:/opt/claude-workspace/CLAUDE.md:ro",
+    assert set(overlay) == {"extra_hosts", "volumes"}
+    assert overlay["extra_hosts"] == ["host.docker.internal:host-gateway"]
+    assert overlay["volumes"] == ["~/.config/lia-ops:/run/lia-ops:ro"]
+
+
+def test_no_image_of_production_carries_the_claude_cli() -> None:
+    """The CLI of an operations task is the host's, pinned by the kit: an image
+    that installed one again would be a second CLI nobody bounds."""
+    dockerfile = (ROOT / "apps/api/Dockerfile.prod").read_text(encoding="utf-8")
+    instructions = [
+        line
+        for line in dockerfile.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
     ]
-    assert set(overlay) == {"volumes"}
+    assert not [line for line in instructions if "claude" in line.lower()]
 
 
 def test_deploy_helper_uses_native_compose_file_parsing() -> None:
@@ -166,7 +190,7 @@ def test_maintainer_default_compose_chain_preserves_behavior() -> None:
     body = (ROOT / "scripts/deploy/lib/deploy_readiness_gate.sh").read_text(encoding="utf-8")
     assert (
         "docker-compose.prod.yml:docker-compose.skill-sandbox.yml:docker-compose.devops.yml" in body
-    ), "the maintainer deploy keeps socket skills and Claude mounts via overlays"
+    ), "the maintainer deploy keeps socket skills and the operations kit's access via overlays"
 
 
 # ---- Sandbox egress proxy (ADR-298) -----------------------------------------

@@ -9,7 +9,7 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, waitForHydration } from '../fixtures';
-import { loadedChatRoutes } from '../fixtures/chat';
+import { loadedChatRoutes, revealAnswerActions } from '../fixtures/chat';
 import { scanPage } from '../a11y/scan';
 import { prepareTheme, awaitStyledPage, expectNoOverflow } from './overflow-report';
 
@@ -118,6 +118,8 @@ for (const sample of samples) {
     await page.goto(`/${sample.language}/dashboard/chat`, { waitUntil: 'domcontentloaded' });
     await waitForHydration(page);
     await awaitStyledPage(page, `discussion answers ${sample.theme}`);
+    // The answers are icon actions: they show once the opening is selected (2026-12-12).
+    await revealAnswerActions(page, 'Comment s’est passée la randonnée de samedi ?');
     const copy = page.getByRole('button', { name: sample.copy, exact: true });
     const useful = page.getByRole('button', { name: sample.useful, exact: true });
     const reply = page.getByRole('button', { name: sample.reply, exact: true });
@@ -128,13 +130,20 @@ for (const sample of samples) {
     expect(usefulBox!.height).toBeCloseTo(copyBox!.height, 0);
     expect(usefulBox!.width).toBeCloseTo(copyBox!.width, 0);
     // At the RIGHT end of the bubble's actions (owner decision 2026-10-24): the
-    // answers end where the row ends, on Copy's line when the row has room.
+    // answers end where the row ends, on Copy's line when the row has room. The Reply
+    // every archived answer carries opens the row, before Copy (owner request 2026-12-12).
     const group = useful.locator('xpath=..');
-    const [groupBox, rowBox] = [
+    const [groupBox, rowBox, replyBox] = [
       await group.boundingBox(),
       await group.locator('xpath=..').boundingBox(),
+      await reply.boundingBox(),
     ];
     expect(Math.abs(groupBox!.x + groupBox!.width - (rowBox!.x + rowBox!.width))).toBeLessThan(2);
+    expect(Math.abs(replyBox!.x - rowBox!.x)).toBeLessThan(2);
+    expect(Math.abs(replyBox!.y - copyBox!.y)).toBeLessThan(2);
+    const gap = copyBox!.x - (replyBox!.x + replyBox!.width);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(12);
     if (sample.width >= 1024) expect(Math.abs(usefulBox!.y - copyBox!.y)).toBeLessThan(2);
     // A shade deeper, never a different family: darker than Copy, by a little.
     const [classic, deeper] = [

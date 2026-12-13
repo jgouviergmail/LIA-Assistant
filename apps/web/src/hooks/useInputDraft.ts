@@ -26,8 +26,13 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { CHAT_DRAFT_STORAGE_KEY_PREFIX, CHAT_INPUT_MAX_LENGTH } from '@/lib/constants';
-import { decodeCompositionDraft, encodeCompositionDraft } from '@/lib/card-composition-draft';
+import {
+  decodeCompositionDraft,
+  encodeCompositionDraft,
+  encodeReplyDraft,
+} from '@/lib/card-composition-draft';
 import type { CardCompositionDraft } from '@/types/card-actions';
+import type { ReplyContextDraft } from '@/types/reply';
 
 /** Debounce window between keystrokes and the localStorage write. */
 const DRAFT_SAVE_DEBOUNCE_MS = 500;
@@ -126,8 +131,10 @@ export interface UseInputDraftReturn {
   /** Draft read once at mount — feeds ChatInput's `initialMessage`. */
   initialDraft: string | undefined;
   initialComposition?: CardCompositionDraft;
-  /** Debounced persist; empty/whitespace clears immediately. */
-  saveDraft: (value: string, composition?: CardCompositionDraft) => void;
+  /** The reply the draft's words answer (ADR-381 amendment 2026-12-11). */
+  initialReply?: ReplyContextDraft;
+  /** Debounced persist; empty/whitespace clears immediately, its context with it. */
+  saveDraft: (value: string, composition?: CardCompositionDraft, reply?: ReplyContextDraft) => void;
 }
 
 /** True when the released text belongs to a read-only recovery view. */
@@ -167,7 +174,7 @@ export function useInputDraft(
   const editedDraft = useRef<string | null>(null);
 
   const saveDraft = useCallback(
-    (value: string, composition?: CardCompositionDraft) => {
+    (value: string, composition?: CardCompositionDraft, reply?: ReplyContextDraft) => {
       if (!active || !userId || !key || epoch !== draftGeneration(userId, key)) return;
       if (value.trim() === '') {
         if (timerRef.current !== null) {
@@ -178,7 +185,10 @@ export function useInputDraft(
         writeStoredDraft(key, '');
         return;
       }
-      const draft = encodeCompositionDraft(value.slice(0, CHAT_INPUT_MAX_LENGTH), composition);
+      const words = value.slice(0, CHAT_INPUT_MAX_LENGTH);
+      const draft = reply
+        ? encodeReplyDraft(words, reply)
+        : encodeCompositionDraft(words, composition);
       editedDraft.current = draft;
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => {
@@ -207,5 +217,10 @@ export function useInputDraft(
     };
   }, [active, userId, key, epoch, initial.text, recoverOnRelease]);
 
-  return { initialDraft: initial.text, initialComposition: initial.composition, saveDraft };
+  return {
+    initialDraft: initial.text,
+    initialComposition: initial.composition,
+    initialReply: initial.reply,
+    saveDraft,
+  };
 }

@@ -365,26 +365,21 @@ RUN mkdir -p /app/docs/knowledge
 # happens once, at volume creation. `data/skills/users` is gitignored, so it is
 # absent from the build context and must be created explicitly.
 # Enforced by tests/unit/test_volume_mount_ownership_guard.py.
+# /run/lia-browser: the browser service publishes its address there and the API
+# reads it (ADR-059 amendment 2026-12-06 (h)); both run as appuser.
 RUN mkdir -p /app/data/attachments /app/data/skills/users /app/data/tool_cache /app/data/meetings \
-        /app/data/rag_uploads /app/data/plugins/users /app/data/exports \
-    && chown -R appuser:appuser /app/data
+        /app/data/rag_uploads /app/data/plugins/users /app/data/exports /run/lia-browser \
+    && chown -R appuser:appuser /app/data /run/lia-browser
 
-# Install Claude Code CLI for DevOps remote server management
-# Auth is persisted via Docker volume (~/.claude/)
-# CLAUDE.md workspace is mounted via docker-compose
-# Refresh Node's bundled npm first: its vendored dependencies lag the fixed
+# Refresh Node's bundled npm: its vendored dependencies lag the fixed
 # brace-expansion, ip-address and tar releases even in the newest Node 24 tarball.
-# The CLI is pinned: installed by root for a non-root runtime, it can never
-# update itself, so an unversioned install only meant a different CLI at each
-# build. 2.1.287 is npm's `latest` of 2026-10-01 and what production already
-# ran (the image built 2026-10-02); the `stable` channel's 2.1.285 would have
-# moved it BACK (ADR-331: a refresh never goes back).
-ARG CLAUDE_CODE_VERSION=2.1.287
+#
+# The Claude Code CLI is NOT installed here (ADR-408). Operations tasks run it
+# ON the host, under the root-owned kit of infrastructure/claude-cli/host, whose
+# CLI_VERSION pins it; the API reaches that kit's gate over SSH and carries
+# neither the CLI nor its state.
 RUN npm install -g npm@${NPM_VERSION} \
-    && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
-    && rm -rf /root/.npm \
-    && mkdir -p /opt/claude-workspace /home/appuser/.claude \
-    && chown appuser:appuser /opt/claude-workspace /home/appuser/.claude
+    && rm -rf /root/.npm
 
 # Switch to non-root user
 USER appuser

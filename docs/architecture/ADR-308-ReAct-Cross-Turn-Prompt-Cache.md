@@ -142,6 +142,18 @@ Anthropic and Gemini.
 - **The 1-hour Anthropic TTL**: rejected by ADR-306 — twice the write price for a reuse
   that happens within five minutes.
 
+## Amendment 2026-12-07 — every tool DECLARED where the model defers ([ADR-404](ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md))
+
+Binding every tool stopped working: the catalogue reached 369 tools (78K to 125K tokens), and
+many models refuse that request — an error, or an `incomplete` answer with no token and no
+error (measured 2026-12-07). A model whose vendor defers tool loading now gets every tool
+DECLARED deferred, grouped by LIA domain, and loads what it searches; the vendors append the
+loaded tools at the END of the context, so the prefix still repeats. The model's declared
+ceiling (`llm_models.max_tools`) bounds every eager binding, and a frequent turn whose account
+holds more tools keeps the relevance selection, counted under a third reason,
+`react_cross_turn_cache_fallback_total{reason="model"}`. `every_tool_token_budget` moved to
+`core/tool_capacity.py`, the one door of the slot's capacity.
+
 ## References
 
 - `apps/api/src/domains/agents/nodes/react_turn_layout.py` — the placement table, the composition

@@ -39,7 +39,16 @@ _NANOSECONDS_PER_MILLISECOND = 1_000_000
 
 
 class MCPToolExecutionError(RuntimeError):
-    """A server returned a failed tool result, rather than a broken transport."""
+    """A server returned a failed tool result, rather than a broken transport.
+
+    Attributes:
+        server_text: The server's own words of the failure, kept for the facts a declared
+            envelope locates in them (``result_envelope.refusal_facts``); never logged.
+    """
+
+    def __init__(self, message: str, *, server_text: str | None = None) -> None:
+        super().__init__(message)
+        self.server_text = server_text
 
 
 #: Why a call built from an unverified catalogue was refused (spec 2026-10-21 §5.5).

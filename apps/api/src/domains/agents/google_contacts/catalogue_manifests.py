@@ -36,12 +36,13 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.consumer_roles import CHAIN_AN_EMAIL, EMAIL, PLACE
 from src.domains.agents.registry.output_declarations import (
     collection_output,
     count_output,
     outcome_output,
 )
-from src.domains.agents.registry.value_contracts import SemanticDisposition, SemanticFieldRole
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.registry.value_dispositions import (
     BEHAVIOUR_SWITCH,
     FREE_QUERY,
@@ -214,9 +215,6 @@ get_contacts_catalogue_manifest = ToolManifest(
             type="string",
             description="Full formatted postal address (street, city, postal code, country)",
             semantic_type="physical_address",  # For cross-domain: routes.destination, places
-            semantic_role=SemanticFieldRole(
-                role="location", entity_types=("Contact",), predicates=("address",)
-            ),
         ),
         collection_output("contacts[].organizations", "Organizations"),
         OutputFieldSchema(
@@ -300,6 +298,7 @@ get_contacts_catalogue_manifest = ToolManifest(
 _create_desc = "**Tool: create_contact_tool** - Create new contact. **REQUIRES HITL**."
 create_contact_catalogue_manifest = ToolManifest(
     name="create_contact_tool",
+    result_class="Contact",
     tool_category="create",
     mutation_policy="draft",
     agent="contact_agent",
@@ -324,8 +323,9 @@ create_contact_catalogue_manifest = ToolManifest(
             name="email",
             type="string",
             required=False,
-            description="Email",
-            semantic_type="email_address",  # Guarded: a person name here is a plan bug
+            description=f"Email. {CHAIN_AN_EMAIL}",
+            semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         ParameterSchema(
             name="phone",
@@ -386,6 +386,7 @@ create_contact_catalogue_manifest = ToolManifest(
 _update_desc = "**Tool: update_contact_tool** - Update existing contact (name, email, phone, address, etc.). **REQUIRES HITL**."
 update_contact_catalogue_manifest = ToolManifest(
     name="update_contact_tool",
+    result_class="Contact",
     tool_category="update",
     mutation_policy="draft",
     agent="contact_agent",
@@ -417,7 +418,8 @@ update_contact_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description=CONTACT_EMAIL_DESCRIPTION,
-            semantic_type="email_address",  # Guarded: a person name here is a plan bug
+            semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         ParameterSchema(
             name="phone",
@@ -445,7 +447,8 @@ update_contact_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description=CONTACT_ADDRESS_DESCRIPTION,
-            semantic_type="physical_address",  # Guarded + linkable from places/events outputs
+            semantic_type="physical_address",
+            semantic_role=PLACE,
         ),
         *CONTACT_DETAIL_PARAMETERS,
         ParameterSchema(
@@ -490,6 +493,7 @@ update_contact_catalogue_manifest = ToolManifest(
 _delete_desc = "**Tool: delete_contact_tool** - Delete contact. **REQUIRES HITL**. Irreversible."
 delete_contact_catalogue_manifest = ToolManifest(
     name="delete_contact_tool",
+    result_class="Contact",
     tool_category="delete",
     mutation_policy="draft",
     agent="contact_agent",
@@ -575,6 +579,12 @@ search_other_contacts_catalogue_manifest = ToolManifest(
             path="contacts[].emails",
             type="array",
             description="Email addresses",
+            semantic_type="email_address",
+        ),
+        OutputFieldSchema(
+            path="contacts[].emails[]",
+            type="string",
+            description="One email address",
             semantic_type="email_address",
         ),
         count_output("total", "Match count"),

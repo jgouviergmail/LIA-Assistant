@@ -30,6 +30,7 @@ import pytest
 from src.core.config import settings
 from src.core.constants import EMAIL_DIGEST_SCHEMA_VERSION, REDIS_KEY_EMAIL_DIGEST_PREFIX
 from src.core.llm_config_helper import get_llm_config_for_agent
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, MailAuthorship
 from src.core.reasoning_intent import ReasoningIntent
 from src.core.reasoning_profiles import ReasoningProfile
 from src.domains.agents.display.llm_serializer import payload_to_text
@@ -392,3 +393,51 @@ class TestTheResponseNodeReadsIt:
         assert "key points: Point 1a, Point 1b" in text
         assert "actions: Reply to sender 1" in text
         assert set(DIGEST_FIELDS) <= set(_digest(1).model_dump())
+
+
+class TestThePersonsOwnMail:
+    """A digest says whom a mail asks to act: never the person, for a mail they wrote.
+
+    ADR-412: the authorship annotation reaches the digest's prompt on the ``From`` line,
+    in the annotation's own words; a received mail's prompt and key stay what they were,
+    so its digest is not paid again.
+    """
+
+    @staticmethod
+    def _asked(doors: dict[str, AsyncMock]) -> str:
+        messages = doors["structured"].await_args.args[1]
+        return str(messages[-1].content)
+
+    async def test_a_mail_the_person_sent_is_condensed_knowing_it(
+        self, redis: _FakeRedis, doors: dict[str, AsyncMock]
+    ) -> None:
+        email = {**_email(1), MAIL_AUTHORSHIP_KEY: MailAuthorship.SENT_BY_OWNER.value}
+
+        await EmailDigestService().digest_many(user_id=USER, emails=[email], language="fr")
+
+        assert "From: sender1@example.com (written by the account owner, who sent it)" in (
+            self._asked(doors)
+        )
+        own = digest_cache_key(USER, "google", "m1", "fr", MailAuthorship.SENT_BY_OWNER.value)
+        assert own in redis.store
+        assert digest_cache_key(USER, "google", "m1", "fr") not in redis.store
+
+    async def test_a_received_mail_keeps_its_prompt_and_its_key(
+        self, redis: _FakeRedis, doors: dict[str, AsyncMock]
+    ) -> None:
+        await EmailDigestService().digest_many(user_id=USER, emails=[_email(1)], language="fr")
+
+        assert "From: sender1@example.com\n" in self._asked(doors)
+        assert list(redis.store) == [digest_cache_key(USER, "google", "m1", "fr")]
+
+    async def test_an_id_alone_finds_the_digest_of_the_persons_own_mail(
+        self, redis: _FakeRedis, doors: dict[str, AsyncMock]
+    ) -> None:
+        own = digest_cache_key(USER, "google", "m1", "fr", MailAuthorship.SENT_BY_OWNER.value)
+        redis.store[own] = _digest(2).model_dump_json()
+        redis.store[digest_cache_key(USER, "google", "m1", "fr")] = _digest(1).model_dump_json()
+
+        held = await read_cached_digest(USER, "google", "m1", "fr")
+
+        # Read before the message, the person's own digest wins over a stale received one.
+        assert held is not None and held.gist == "Gist 2"

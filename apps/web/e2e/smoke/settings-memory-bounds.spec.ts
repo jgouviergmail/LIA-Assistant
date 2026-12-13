@@ -22,6 +22,7 @@ const french = JSON.parse(
     field_content: string;
     text_too_long: string;
     categories: { sensitivity: string };
+    parts: { lasting_title: string };
   };
 };
 
@@ -41,6 +42,7 @@ const list = {
   items: [memory],
   total: 1,
   by_category: { sensitivity: 1 },
+  parts: { directives: 0, lasting: 1, passing: 0 },
   limits: surfaceMemoryLimits,
 };
 
@@ -71,6 +73,8 @@ for (const width of [1280, 360]) {
     await page.goto('/fr/dashboard/settings?section=memories');
     await awaitStyledPage(page, 'Memories');
     const section = page.locator('#settings-section-memories');
+    // The memory is pinned: it stands in the part of the facts that last, under its category.
+    await section.locator('summary', { hasText: french.memories.parts.lasting_title }).click();
     await section
       .getByRole('button', { name: new RegExp(french.memories.categories.sensitivity) })
       .click();

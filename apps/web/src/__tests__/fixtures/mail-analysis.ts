@@ -43,6 +43,7 @@ export function mailAnalysisRowFixture(overrides: Partial<MailAnalysisRow> = {})
     sender_contact_name: 'Claire Martin',
     answered_at: null,
     error_code: null,
+    label: null,
     ...overrides,
   };
 }

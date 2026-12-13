@@ -86,7 +86,7 @@ generate_document_catalogue_manifest = ToolManifest(
             name="doc_type",
             type="string",
             required=True,
-            description="Target format.",
+            description=f"Target format, by its file extension: {', '.join(_DOC_TYPE_VALUES)}.",
             constraints=[ParameterConstraint(kind="enum", value=_DOC_TYPE_VALUES)],
             semantic_disposition=BEHAVIOUR_SWITCH,
         ),

@@ -49,6 +49,7 @@ from src.domains.agents.tools.react_runner import (
     partial_fields,
 )
 from src.domains.agents.tools.react_tool_wrapper import compose_tool_message
+from src.domains.agents.tools.sub_loop_outcomes import record_failure, record_outcome
 from src.domains.agents.tools.tool_registry import get_all_tools
 from src.domains.agents.utils.rate_limiting import rate_limit
 from src.infrastructure.mcp.iterative_identity import user_tools_for_prefix
@@ -179,8 +180,10 @@ class _MCPReActWrapper(BaseTool):
             raise
         except BaseException as exc:
             # Return error as string so the ReAct agent can reason and retry
-            # instead of crashing the entire sub-agent loop.
+            # instead of crashing the entire sub-agent loop; its message is marked failed.
+            record_failure()
             return self._error_line(exc)
+        record_outcome(result)
         return self._settle(result, order)
 
     def _error_line(self, exc: BaseException) -> str:

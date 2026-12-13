@@ -165,11 +165,21 @@ async function exerciseComparison(page: Page, width: number): Promise<void> {
   await expectNoOverflow(page, `${width}px comparison, LIA facing OpenClaw`);
 
   const challengers = section.getByRole('group', { name: words.view_label });
-  const tops = await challengers
-    .getByRole('button')
-    .evaluateAll(buttons => buttons.map(button => Math.round(button.getBoundingClientRect().top)));
-  expect(tops).toHaveLength(3);
-  expect(new Set(tops).size, `${width}px: one line of three challenger tiles`).toBe(1);
+  const tiles = await challengers.getByRole('button').evaluateAll(buttons =>
+    buttons.map(button => {
+      const box = button.getBoundingClientRect();
+      return { top: Math.round(box.top), left: box.left, right: box.right };
+    })
+  );
+  // Five duels since 2026-12-13 (OpenAI dots, Claude Duet joined): three tiles, then two,
+  // the second line centred under the first.
+  expect(tiles).toHaveLength(5);
+  const [first, second] = [tiles.slice(0, 3), tiles.slice(3)];
+  expect(new Set(first.map(tile => tile.top)).size, `${width}px: three tiles on a line`).toBe(1);
+  expect(new Set(second.map(tile => tile.top)).size, `${width}px: then two on the next`).toBe(1);
+  expect(second[0].top).toBeGreaterThan(first[0].top);
+  const middle = (line: typeof tiles) => (line[0].left + line[line.length - 1].right) / 2;
+  expect(Math.abs(middle(second) - middle(first)), `${width}px: the two centred`).toBeLessThan(2);
 
   const muse = challengers.getByRole('button', { name: 'Muse', exact: true });
   await muse.click();

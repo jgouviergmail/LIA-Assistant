@@ -101,9 +101,12 @@ def _client(**overrides: Any) -> MagicMock:
     return client
 
 
-async def _fetch(client: MagicMock, *, city: str | None = "Annecy") -> tuple[Any, AsyncMock]:
+async def _fetch(
+    client: MagicMock, *, city: str | None = "Annecy"
+) -> tuple[Any, AsyncMock, AsyncMock]:
     location = SimpleNamespace(lat=45.9, lon=6.12, source="home")
     cached = AsyncMock(return_value=city)
+    sun = AsyncMock(return_value=True)
     with (
         patch.object(
             weather_fetchers, "_open_weather", AsyncMock(return_value=(client, location, False))
@@ -117,16 +120,17 @@ async def _fetch(client: MagicMock, *, city: str | None = "Annecy") -> tuple[Any
             "publish_companion_weather",
             AsyncMock(side_effect=AssertionError("no present was read")),
         ),
+        patch.object(weather_fetchers, "publish_companion_sun", sun),
     ):
         data = await weather_fetchers.fetch_weather_days(user=_user(), user_tz=PARIS, language="fr")
-    return data, cached
+    return data, cached, sun
 
 
 class TestTheFetch:
     async def test_only_the_days_are_asked_of_the_provider(self) -> None:
         client = _client()
 
-        data, cached = await _fetch(client)
+        data, cached, _sun = await _fetch(client)
 
         assert isinstance(data, WeatherDaysData)
         assert len(data.days) == 10 and data.place.name == "Annecy"
@@ -139,9 +143,30 @@ class TestTheFetch:
         client.close.assert_awaited_once()
 
     async def test_a_name_nobody_cached_is_no_name(self) -> None:
-        data, _ = await _fetch(_client(), city=None)
+        data, _, _sun = await _fetch(_client(), city=None)
 
         assert data.place.name is None
+
+    async def test_the_days_of_the_persons_place_feed_the_companions_sun(self) -> None:
+        """ADR-294, follow-up of 2026-12-11: the face's night follows the sun read here."""
+        client = _client()
+
+        _data, _cached, sun = await _fetch(client)
+
+        sun.assert_awaited_once()
+        # The days exactly as the provider answered them, for the reading's account.
+        assert sun.await_args.args[1] == _days()
+
+    async def test_a_failed_read_offers_no_sun(self) -> None:
+        client = _client(days=AsyncMock(side_effect=httpx.ConnectError("down")))
+        sun = AsyncMock()
+        with (
+            patch.object(weather_fetchers, "publish_companion_sun", sun),
+            pytest.raises(ConnectorAccessError),
+        ):
+            await _fetch(client)
+
+        sun.assert_not_awaited()
 
     @pytest.mark.parametrize(
         "failure", [httpx.ConnectError("down"), TimeoutError()], ids=["network", "timeout"]

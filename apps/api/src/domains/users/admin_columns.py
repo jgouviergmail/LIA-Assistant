@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 #: the account shares with other people, and what the screen shows.
 ADMIN_USER_SWITCHES: Final[tuple[str, ...]] = (
     "memory_enabled",
+    "exchange_history_enabled",
     "psyche_enabled",
     "psyche_display_avatar",
     "habits_enabled",

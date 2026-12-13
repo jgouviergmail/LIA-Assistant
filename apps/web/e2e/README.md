@@ -32,6 +32,10 @@ are refused. After each test it blocks new traffic and closes existing HTTP
 forwards, before Playwright destroys the context. This
 covers Chromium's detached keepalive sends, which can outlive page interception
 and its offline setting. The guard stays alive until the context has closed.
+The test's own request context (`page.request`) goes through it too, and gets
+the same `501` for a route of the web origin under `/api/` (measured 2026-12-08:
+an empty answer with no header): read such a route as the page reads it,
+`page.evaluate(() => fetch('/api/…'))`, as `smoke/stale-page.spec.ts` does.
 
 With `E2E_MANAGED_SERVER=0` on an HTTP loopback server, `fixtures/dev-hmr.ts`
 relays only the fixed same-origin `/_next/hmr` development channel. Next waits
@@ -204,6 +208,7 @@ design, copy them in):
 ```bash
 docker exec -u node -e NODE_ENV=production -e NEXT_DIST_DIR=.next-e2e -e NEXT_PUBLIC_API_URL= \
   -e NEXT_PUBLIC_PRODUCT_TELEMETRY= -e NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT= \
+  -e NEXT_PUBLIC_BUILD_STAMP=e2e \
   lia-web-dev sh -c "cd /monorepo/apps/web && pnpm build"
 docker exec -u node lia-web-dev sh -c "cd /monorepo/apps/web \
   && rm -rf .next-e2e/standalone/apps/web/.next-e2e/static .next-e2e/standalone/apps/web/public \
@@ -274,6 +279,12 @@ at build time too, as `task test:e2e` sets them (both read blank as absent): the
 with telemetry on posts `/product/events` from every page — measured 2026-10-17,
 four settings journeys failed on their network guard for a reason that was not
 in the code. The guided showroom is built by its own tasks.
+
+`NEXT_PUBLIC_BUILD_STAMP=e2e` at build time, as `task test:e2e` sets it: a
+production build stamps itself (`Dockerfile.prod`), and `smoke/stale-page.spec.ts`
+reads the stamp from the real server before it makes the server name another
+build. A bundle built without it compares nothing, and that spec fails on its
+first assertion rather than pass over an inert watch.
 
 `LANDING_MEDIA_BASE_URL=` (blank) on the SERVER, as `task test:e2e` sets it:
 the server reads it at request time, and a dev container may export the

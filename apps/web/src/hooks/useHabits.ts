@@ -15,6 +15,7 @@ import { useCallback } from 'react';
 import { z } from '@/lib/zod';
 
 import { ApiError } from '@/lib/api-client';
+import { tryReadAnswer } from '@/lib/server-answer';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
 import { useApplicationResourceSync } from '@/hooks/useApplicationResourceSync';
@@ -46,9 +47,12 @@ export type HabitForgetOutcome = 'complete' | 'partial' | 'failed';
 
 function forgettingOutcome(response: unknown, current: boolean): HabitForgetOutcome {
   if (!current) return 'failed';
-  const parsed = habitForgetResponse.safeParse(response);
-  if (!parsed.success || !parsed.data.profile_deleted) return 'failed';
-  return parsed.data.advisory_cleanup_confirmed ? 'complete' : 'partial';
+  const read = tryReadAnswer(habitForgetResponse, response, {
+    method: 'DELETE',
+    endpoint: '/habits',
+  });
+  if (!read?.profile_deleted) return 'failed';
+  return read.advisory_cleanup_confirmed ? 'complete' : 'partial';
 }
 
 /** The analyzer's closed `immediate_intent` vocabulary (backend

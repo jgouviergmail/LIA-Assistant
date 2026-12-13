@@ -31,7 +31,7 @@ from src.domains.connectors.clients.mail_folders import (
     MailFolderNotEmptyError,
     SystemFolderError,
 )
-from src.domains.connectors.clients.mail_moves import UnreadCounts
+from src.domains.connectors.clients.mail_moves import UnreadCounts, UnreadScope
 from src.domains.connectors.models import ConnectorType
 from src.domains.workbench import mail_folders
 from src.domains.workbench.features import TOOL_PROVIDERS, WorkbenchTool
@@ -256,6 +256,54 @@ class TestGmailLabels:
             ["m1", "m2"], add_label_ids=["Label_1"], remove_label_ids=["Label_2"]
         )
 
+    async def test_a_label_put_on_mails_is_told_to_the_inbox_analysis(self) -> None:
+        """Its proposal of a label for those mails is settled (owner request 2026-12-12)."""
+        client = _gmail()
+        noted = AsyncMock()
+        with _door(client, GMAIL), patch.object(mail_folders, "note_inbox_moves", noted):
+            await mail_folders.apply_labels(
+                USER, LabelApplication(message_ids=["m1", "m2"], add=["Label_1"])
+            )
+
+        [moves] = noted.await_args.args
+        assert (moves.user_id, moves.labelled, moves.left) == (USER, ("m1", "m2"), ())
+
+    async def test_a_label_made_renamed_or_deleted_is_told_to_the_inbox_analysis(self) -> None:
+        """It forgets the listing of the person's labels it keeps (2026-12-12)."""
+        client = _gmail()
+        noted = AsyncMock()
+        with _door(client, GMAIL), patch.object(mail_folders, "note_inbox_moves", noted):
+            await mail_folders.create_label(USER, NewLabel(name="New"))
+            await mail_folders.rename_label(USER, LabelChange(label_id="Label_1", name="Renamed"))
+            await mail_folders.delete_label(USER, "Label_1")
+
+        told = [call.args[0] for call in noted.await_args_list]
+        assert [(moves.user_id, moves.labels_changed, moves.left) for moves in told] == [
+            (USER, True, ())
+        ] * 3
+
+    async def test_an_act_on_a_label_that_failed_tells_nothing(self) -> None:
+        client = _gmail(create_label=AsyncMock(side_effect=_taken()))
+        noted = AsyncMock()
+        with (
+            _door(client, GMAIL),
+            patch.object(mail_folders, "note_inbox_moves", noted),
+            pytest.raises(BaseAPIException),
+        ):
+            await mail_folders.create_label(USER, NewLabel(name="Travel"))
+
+        noted.assert_not_awaited()
+
+    async def test_a_label_only_taken_off_files_nothing(self) -> None:
+        client = _gmail()
+        noted = AsyncMock()
+        with _door(client, GMAIL), patch.object(mail_folders, "note_inbox_moves", noted):
+            await mail_folders.apply_labels(
+                USER, LabelApplication(message_ids=["m1"], remove=["Label_2"])
+            )
+
+        noted.assert_not_awaited()
+
     @pytest.mark.parametrize("side", ["add", "remove"])
     async def test_a_system_label_is_never_applied(self, side: str) -> None:
         """As the assistant's tools: they resolve the person's labels only."""
@@ -304,6 +352,48 @@ class TestUnreadCounts:
 
         assert counts.truncated is True
 
+    async def test_a_read_after_an_act_asks_only_the_figures_it_names(self) -> None:
+        client = MagicMock(
+            unread_counts=AsyncMock(
+                return_value=UnreadCounts(roles={"inbox": 2}, folders={"Label_7": 1}, complete=True)
+            )
+        )
+        with _door(client, GMAIL):
+            counts = await mail_folders.read_counts(
+                USER, ["system:inbox", "system:trash", "Label_7"]
+            )
+
+        # The trash has no figure: it is never asked; the pane names the answer as it asked.
+        client.unread_counts.assert_awaited_once_with(
+            WORKBENCH_MAIL_COUNTS_FOLDERS_MAX,
+            only=UnreadScope(roles=frozenset({"inbox"}), folders=frozenset({"Label_7"})),
+        )
+        assert counts.counts == {"system:inbox": 2, "Label_7": 1}
+        assert counts.truncated is False
+
+    async def test_a_folder_of_the_person_s_own_is_never_taken_for_a_role(self) -> None:
+        """An iCloud folder the person named « spam » is that folder, not the junk."""
+        client = MagicMock(
+            unread_counts=AsyncMock(
+                return_value=UnreadCounts(roles={}, folders={"spam": 4}, complete=True)
+            )
+        )
+        with _door(client, ICLOUD):
+            await mail_folders.read_counts(USER, ["spam"])
+
+        client.unread_counts.assert_awaited_once_with(
+            WORKBENCH_MAIL_COUNTS_FOLDERS_MAX,
+            only=UnreadScope(roles=frozenset(), folders=frozenset({"spam"})),
+        )
+
+    async def test_a_read_naming_no_figure_asks_the_mailbox_nothing(self) -> None:
+        opened = MagicMock(side_effect=AssertionError("the mailbox was opened"))
+        with patch.object(mail_folders, "open_tool_client", opened):
+            counts = await mail_folders.read_counts(USER, ["system:trash", "system:archive"])
+
+        assert counts.counts == {}
+        assert counts.truncated is False
+
 
 class TestFoldersOfThePerson:
     @pytest.mark.parametrize("kind", [ConnectorType.MICROSOFT_OUTLOOK, ConnectorType.APPLE_EMAIL])
@@ -327,6 +417,24 @@ class TestFoldersOfThePerson:
         client.create_folder.assert_awaited_once_with("Projects")
         client.rename_folder.assert_awaited_once_with("Projects", "Old")
         client.delete_folder.assert_awaited_once_with("Old")
+
+    @pytest.mark.parametrize("kind", [ConnectorType.MICROSOFT_OUTLOOK, ConnectorType.APPLE_EMAIL])
+    async def test_a_folder_made_renamed_or_deleted_is_told_to_the_inbox_analysis(
+        self, kind: ConnectorType
+    ) -> None:
+        client = MagicMock(
+            create_folder=AsyncMock(return_value="Projects"),
+            rename_folder=AsyncMock(return_value="Old"),
+            delete_folder=AsyncMock(),
+        )
+        noted = AsyncMock()
+        with _door(client, kind), patch.object(mail_folders, "note_inbox_moves", noted):
+            await mail_folders.create_label(USER, NewLabel(name="Projects"))
+            await mail_folders.rename_label(USER, LabelChange(label_id="Projects", name="Old"))
+            await mail_folders.delete_label(USER, "Old")
+
+        told = [call.args[0] for call in noted.await_args_list]
+        assert [moves.labels_changed for moves in told] == [True, True, True]
 
     async def test_a_rename_names_the_folder_never_a_path(self) -> None:
         client = MagicMock(rename_folder=AsyncMock())

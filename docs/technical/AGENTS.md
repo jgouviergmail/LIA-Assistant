@@ -5,7 +5,7 @@
 **Auteur**: Documentation Technique LIA
 **Statut**: ✅ Complète et Validée
 
-> Deux agents compilés (`query_agent`, `browser_agent`) ; un domaine est un nom de manifeste ([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md)).
+> Un agent compilé (`query_agent`) ; le navigateur mène sa boucle dans son outil (`browser_task_tool`) ; un domaine est un nom de manifeste ([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md) et son amendement 2026-12-06).
 > Catalogue : [AGENT_MANIFEST.md](./AGENT_MANIFEST.md).
 
 ---
@@ -58,21 +58,16 @@ graph TB
 
     subgraph "Agent Level"
         F --> H[query_agent]
-        F --> I[browser_agent]
         H --> K[Local Query Engine Tool]
-        I --> L[Browser Tools]
     end
 
     subgraph "Shared Dependencies"
         D --> H
-        D --> I
         E --> H
-        E --> I
     end
 
     style C fill:#3498db
     style H fill:#2ecc71
-    style I fill:#2ecc71
 ```
 
 **Architecture Pattern** : **Registry + Factory + Lazy Initialization**.
@@ -83,7 +78,7 @@ Depuis [ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nod
 outils dans les manifestes, le catalogue, les métriques et `agent_results`. Un plan appelle leurs
 outils directement (`parallel_executor`) et la boucle ReAct les lie elle-même : aucun n'a de nœud
 de graphe ni de prompt de domaine. Le domaine e-mail garde un poste LLM, `emails_agent`, qui rédige
-les messages ; `browser_agent` et `query_agent` sont les seuls agents **compilés**, décrits plus bas.
+les messages ; `query_agent` est le seul agent **compilé**, décrit plus bas (le navigateur mène sa boucle dans `browser_task_tool`, par `ReactSubAgentRunner`).
 
 | Agent | Domaine | Outils Principaux | Status |
 |-------|---------|-------------------|--------|
@@ -307,7 +302,6 @@ classDiagram
     class AgentBuilder {
         <<function>>
         +build_query_agent()
-        +build_browser_agent()
     }
 
     class LangChainAgent {
@@ -827,8 +821,8 @@ def build_generic_agent(config: AgentConfig) -> Any:
 ### Query Agent Builder (Exemple)
 
 **Fichier** : `apps/api/src/domains/agents/graphs/query_agent_builder.py`, reproduit au niveau 3
-ci-dessus. Un domaine n'a pas de builder : `build_query_agent` et `build_browser_agent` sont les
-deux seuls ([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md)).
+ci-dessus. Un domaine n'a pas de builder : `build_query_agent` est le seul
+([ADR-371](../architecture/ADR-371-Domain-Agent-Slots-Leave-With-Their-Nodes.md) et son amendement 2026-12-06).
 
 ---
 
@@ -928,11 +922,8 @@ class AgentService:
         builder.add_node(NODE_TASK_ORCHESTRATOR, task_orchestrator_node)
         builder.add_node(NODE_RESPONSE, response_node)
 
-        # Add agent nodes (lazy-loaded from registry)
-        # Agent nodes are created as wrappers around agents from registry
-        # Example: browser_agent_node = create_agent_wrapper_node("browser_agent")
-        # The wrapper retrieves the agent via registry.get_agent("browser_agent")
-        # and calls agent.ainvoke(state, config)
+        # No agent node: a plan calls the tools directly (ADR-371), and the
+        # browser runs its own loop inside browser_task_tool (ADR-371 amendment 2026-12-06)
 
         # Set entry point (F4: compaction before router)
         builder.set_entry_point(NODE_COMPACTION)
@@ -961,7 +952,7 @@ class AgentService:
 
 **Key points** :
 - Graph est compilé avec checkpointer et store du registry
-- Le seul nœud agent, `browser_agent`, est un wrapper qui appelle `registry.get_agent()` ; il n'existe que si Playwright est installé
+- Aucun agent n'est un nœud : un plan appelle les outils, et le navigateur mène sa boucle dans `browser_task_tool` (ADR-371, amendement 2026-12-06)
 - Lazy build : Graph construit seulement au premier `/chat` request
 
 ---
@@ -1469,17 +1460,17 @@ python
 >>>
 >>> # List registered agents
 >>> registry.list_agents()
-['query_agent', 'browser_agent']
+['query_agent']
 >>>
 >>> # Get agent stats
 >>> registry.get_stats()
 {
-    'registered': 2,
+    'registered': 1,
     'built': 0,
     'has_checkpointer': True,
     'has_store': True,
     'agents': {
-        'registered': ['query_agent', 'browser_agent'],
+        'registered': ['query_agent'],
         'built': []
     },
     'catalogue': {

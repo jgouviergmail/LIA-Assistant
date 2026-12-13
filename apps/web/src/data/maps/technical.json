@@ -116,6 +116,23 @@
       ]
     },
     {
+      "id": "t.external_access",
+      "layer": "l.clients",
+      "icon": "smartphone",
+      "paths": [
+        "apps/api/src/domains/external_access"
+      ],
+      "domains": [
+        "external_access"
+      ],
+      "infra": [],
+      "deps": [
+        "t.fastapi",
+        "t.postgres",
+        "t.redis"
+      ]
+    },
+    {
       "id": "t.edge",
       "layer": "l.edge",
       "icon": "shield",
@@ -141,6 +158,7 @@
       "icon": "key-round",
       "paths": [
         "apps/api/src/domains/auth",
+        "apps/api/src/domains/vault",
         "apps/api/src/core/session_dependencies.py",
         "apps/api/src/core/oauth",
         "apps/api/src/infrastructure/email",
@@ -148,7 +166,8 @@
       ],
       "domains": [
         "auth",
-        "users"
+        "users",
+        "vault"
       ],
       "infra": [
         "email",
@@ -171,6 +190,8 @@
         "apps/api/src/domains",
         "apps/api/src/infrastructure/account_preferences.py",
         "apps/api/src/infrastructure/personalization.py",
+        "apps/api/src/infrastructure/owner_identity_reader.py",
+        "apps/api/src/infrastructure/owner_identity.py",
         "apps/api/src/infrastructure/account_exports.py"
       ],
       "domains": [
@@ -182,6 +203,8 @@
         "resilience",
         "account_preferences",
         "personalization",
+        "owner_identity_reader",
+        "owner_identity",
         "account_exports",
         "account_export_downloads",
         "file_transfer",
@@ -704,6 +727,31 @@
       ],
       "deps": [
         "t.postgres"
+      ]
+    },
+    {
+      "id": "t.operations",
+      "layer": "l.integrations",
+      "icon": "wrench",
+      "paths": [
+        "apps/api/src/domains/devops",
+        "apps/api/src/infrastructure/devops",
+        "apps/api/src/domains/agents/devops",
+        "infrastructure/claude-cli/host",
+        "apps/web/src/components/settings/operations"
+      ],
+      "domains": [
+        "devops"
+      ],
+      "infra": [
+        "devops"
+      ],
+      "deps": [
+        "t.toolsys",
+        "t.hitl",
+        "t.postgres",
+        "t.scheduler",
+        "t.push"
       ]
     },
     {

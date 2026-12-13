@@ -13,6 +13,7 @@ from src.domains.agents.application.habit_forget_schemas import HabitForgetPatch
 from src.domains.agents.application.habit_spec import HABIT_FORGET_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.habits.forget_snapshot import HabitForgetSnapshot
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -43,19 +44,15 @@ def test_forgetting_preview_and_editor_keep_the_digest_private(language: str) ->
         {"habit_data": None},
     )
     labels = get_draft_preview_labels(language)
-    preview = str(
+    preview = said(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_habit_forget_note"] in preview
-    assert all(
-        labels[key] in preview
-        for key in (
-            "application_habit_count",
-            "application_habit_profile_count",
-            "application_habit_activity_count",
-        )
-    )
-    assert "203" in preview and scope.digest not in preview
+    # The exact counts that go, that the rhythm goes too, that LIA may learn again.
+    assert f"{labels['card.label.habits']} 203" in preview
+    assert f"{labels['card.label.activity_days']} 56" in preview
+    assert labels["card.note.rhythm_erased"] in preview
+    assert labels["card.note.relearn_possible"] in preview
+    assert scope.digest not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "forget everything")
     assert json.loads(prompt[1]["content"])["intent"] == {"scope": "all_owned"}
     assert scope.digest not in str(prompt)

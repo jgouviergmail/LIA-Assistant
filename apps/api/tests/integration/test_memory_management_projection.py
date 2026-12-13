@@ -44,7 +44,9 @@ async def test_shared_projection_survives_real_ui_routes_and_memory_opt_out(
     assert detail.status_code == listing.status_code == exported.status_code == 200
     expected = detail.json()
     assert listing.json()["items"] == exported.json()["memories"] == [expected]
-    assert expected["importance"] == 0.0 and expected["purge_risk"] == "protected"
+    # A directive never fades, whatever the pin its row holds (ADR-415).
+    assert expected["importance"] == 0.0 and expected["fades_at"] is None
+    assert "purge_risk" not in expected and "retention_score" not in expected
     assert expected["context_biometric"] is None and "embedding" not in expected
     await async_session.refresh(row)
     assert row.usage_count == 0 and row.last_accessed_at is None

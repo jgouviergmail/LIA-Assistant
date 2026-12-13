@@ -9,6 +9,11 @@ import { subscribeApplicationResource } from '@/lib/application-resources';
 
 const auth = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/useAuth', () => ({ useAuth: auth }));
+const { reportRefusedAnswer } = vi.hoisted(() => ({ reportRefusedAnswer: vi.fn() }));
+vi.mock('@/lib/server-answer', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/server-answer')>()),
+  reportRefusedAnswer,
+}));
 const language = createInstance();
 await language.init({
   lng: 'en',
@@ -51,6 +56,7 @@ const status: ApplicationCommandStatus = {
 beforeEach(async () => {
   await language.changeLanguage('en');
   auth.mockReturnValue({ user: { id: 'owner' } });
+  reportRefusedAnswer.mockClear();
   UploadRequest.sent = [];
   vi.stubGlobal('XMLHttpRequest', UploadRequest);
 });
@@ -263,5 +269,53 @@ describe('a local skill file is imported only through explicit original-browser 
     );
     expect(screen.getByText('The skill was imported.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Choose a skill file')).not.toBeInTheDocument();
+    // What a commit imported is no selection to read: nothing is refused.
+    await act(async () => {});
+    expect(reportRefusedAnswer).not.toHaveBeenCalled();
+  });
+
+  it('says a receipt it cannot read rather than announce an import it cannot confirm', async () => {
+    const { ApplicationSkillFileUploadCard } = await import('../ApplicationSkillFileUploadCard');
+    const drifted = structuredClone(status);
+    drifted.phase = 'failed';
+    drifted.interaction = null;
+    drifted.outcome = {
+      success: false,
+      phase: 'failed',
+      committed: true,
+      no_op: false,
+      error_code: 'POST_COMMIT_FAILURE',
+      interaction: null,
+      values: {
+        upload_accepted: true,
+        skill_file_upload: {
+          skill_id: '00000000-0000-4000-8000-000000000002',
+          name: 'card',
+          provenance: 'authored',
+          // A field a newer server added: the strict receipt cannot read it.
+          origin: 'library',
+        },
+        cache_refresh_pending: false,
+      },
+    };
+    renderWithProviders(
+      <ApplicationSkillFileUploadCard
+        status={drifted}
+        checkResult={vi.fn(async () => {})}
+        readError={null}
+      />
+    );
+
+    expect(screen.queryByText('The skill was imported.')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(reportRefusedAnswer).toHaveBeenCalledExactlyOnceWith(
+        {
+          method: 'GET',
+          endpoint: `/application-commands/${command}`,
+          part: 'skill_upload_receipt',
+        },
+        'unrecognized_keys'
+      )
+    );
   });
 });

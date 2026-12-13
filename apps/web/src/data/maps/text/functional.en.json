@@ -47,6 +47,12 @@
       "goal": "Follow each topic in its own history while keeping the account's preferences and learning available.",
       "src": "7291719e0f81"
     },
+    "f.external_access": {
+      "name": "External access (API)",
+      "role": "Your own devices talk to LIA in plain text with a personal key: Siri and Shortcuts on iPhone, an Android app, an ESP32, a server. A message sent that way is a conversation turn like any other, and a confirmation is always given in LIA. Only a key's digest is kept; a key is revoked in one gesture, and the operator's switch closes the door without erasing anything.",
+      "goal": "Reach LIA from any device, with no app to install.",
+      "src": "834552de733c"
+    },
     "f.routing": {
       "name": "Understanding the request",
       "role": "Understands the request, its domains and language, then ranks tools by relevance; in automatic mode, chooses between Pipeline and ReAct according to the request and the engines available.",
@@ -97,9 +103,9 @@
     },
     "f.memory": {
       "name": "Long-term memory",
-      "role": "Facts, preferences and working instructions learned from your conversations, visible and editable with their history. New standing instructions are pinned by default; automated maintenance leaves them alone. LIA also searches them when a subject arises along the way.",
+      "role": "Facts, preferences and working instructions learned from your conversations, visible and editable with their history. The pin says how long a memory lives: pinned, it lasts, while automated maintenance corrects it, merges duplicates and retires what stops being true; unpinned, it is a passing fact that fades once nothing has recalled it for the number of days you choose, and stays restorable for a while. Your instructions are read at every exchange. LIA also searches your memories when a subject arises along the way. What is said in your discussions is kept apart, dated and with its author, for the number of days you choose, even after a reset.",
       "goal": "No need to repeat what LIA already knows about you.",
-      "src": "c36f79b09890"
+      "src": "b7108de6967c"
     },
     "f.journals": {
       "name": "Journals and portrait",
@@ -376,6 +382,12 @@
       "role": "LIA reads her own telemetry, diagnoses her incidents with evidence to back it up, and works around a known failure instead of enduring it.",
       "goal": "An assistant who knows when she isn't well.",
       "src": "76dbe3c7e424"
+    },
+    "f.operations": {
+      "name": "Host operations",
+      "role": "From the chat, an administrator asks LIA to inspect the server or to act on it: the Claude CLI runs on the host, what only reads starts at once, every action waits for the confirmation of its exact commands, and the answer comes back even when the action restarted LIA.",
+      "goal": "Running your server from a conversation, without ever losing an answer.",
+      "src": "847d9cb9b4c4"
     },
     "f.product": {
       "name": "Product and demonstrator",

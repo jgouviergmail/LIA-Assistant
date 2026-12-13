@@ -8,17 +8,19 @@ and admin broadcast messages.
 import uuid
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -342,3 +344,100 @@ class AdminBroadcastRecipient(BaseModel):
         return (
             f"<AdminBroadcastRecipient(broadcast_id={self.broadcast_id}, user_id={self.user_id})>"
         )
+
+
+class NotificationPreference(BaseModel):
+    """The channels one account switched, per event (ADR-406).
+
+    ONE row per account holding only what the person CHANGED, ``{event: {channel:
+    bool}}``: an event or a channel nobody switched reads as on. Written one switch at
+    a time by an atomic upsert, so two devices flipping two switches at once both win.
+    """
+
+    __tablename__ = "notification_preferences"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="The account whose choices these are.",
+    )
+    overrides: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+        comment="{event: {push|toast|banner: bool}} — only what the person switched.",
+    )
+
+    # The upsert's conflict target: one row per account.
+    __table_args__ = (UniqueConstraint("user_id", name="uq_notification_preferences_user"),)
+
+    def __repr__(self) -> str:
+        return f"<NotificationPreference(user_id={self.user_id})>"
+
+
+class NotificationNotice(BaseModel):
+    """One unread notification in the banner: a POINTER, never a copy (ADR-406).
+
+    It points at the record the person will read — the chat message LIA archived, or
+    the SMS received — and dies with it: both keys cascade a DELETE (a reset, an erased
+    SMS, a purge), and neither is ever rewritten, so no FK action can leave a row the
+    one-target CHECK refuses (ADR-276). Reading or dismissing it deletes it; the record
+    itself stays where it is. One notice per record: a replayed delivery adds nothing.
+    """
+
+    __tablename__ = "notification_notices"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        comment="The account the notice waits for.",
+    )
+    event: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        comment="The NotificationEvent it belongs to (its icon and label).",
+    )
+    message_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("conversation_messages.id", ondelete="CASCADE"),
+        nullable=True,
+        comment="The chat message it points at, when LIA archived one.",
+    )
+    sms_message_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        comment="The received SMS it points at.",
+    )
+
+    __table_args__ = (
+        # The SMS is the SAME account's: the pair names its row (sms_messages (user_id, id)).
+        ForeignKeyConstraint(
+            ["user_id", "sms_message_id"],
+            ["sms_messages.user_id", "sms_messages.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "num_nonnulls(message_id, sms_message_id) = 1",
+            name="ck_notification_notices_one_target",
+        ),
+        Index(
+            "uq_notification_notices_message",
+            "message_id",
+            unique=True,
+            postgresql_where=text("message_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_notification_notices_sms_message",
+            "sms_message_id",
+            unique=True,
+            postgresql_where=text("sms_message_id IS NOT NULL"),
+        ),
+        # The banner's page: newest first, ending on the primary key (ADR-185).
+        Index("ix_notification_notices_owner_recent", "user_id", "created_at", "id"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<NotificationNotice(id={self.id}, user_id={self.user_id}, event={self.event})>"

@@ -73,7 +73,7 @@ from src.domains.agents.workboard.category_manifest import categories_managed_fr
 from src.domains.agents.workboard.context import ticket_registry_items
 from src.domains.users.models import User
 from src.domains.workboard.board_queries import AssigneeFilter, BoardFilters, search_words
-from src.domains.workboard.constants import CLOSED_STATUSES, STATUS_ORDER
+from src.domains.workboard.constants import CLOSED_STATUSES, STATUS_ORDER, ticket_columns_line
 from src.domains.workboard.contract import ContractVerdict
 from src.domains.workboard.link_queries import open_predecessor_counts
 from src.domains.workboard.link_service import read_ticket_links
@@ -267,7 +267,7 @@ async def create_ticket_tool(
     priority: Annotated[str | None, "low | medium | high | urgent"] = None,
     status: Annotated[
         str | None,
-        "The column: idea, todo, in_progress, waiting, confirming, validating, done",
+        "The column: " + ticket_columns_line(),
     ] = None,
     start_at: Annotated[str | None, "When work may start, the user's LOCAL time (ISO 8601)"] = None,
     due_at: Annotated[str | None, "When it is due, the user's LOCAL time (ISO 8601)"] = None,

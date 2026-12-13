@@ -42,6 +42,24 @@ your language; missing or uncertain preparation is stated. An excerpt remains an
 excerpt: LIA does not invent the rest of an article. The reader distinguishes original,
 translated and mixed content and links to the publisher.
 
+## Does News show the whole article?
+
+Yes, whenever the publisher's page allows it. A feed often gives only a beginning, a
+summary or a picture's caption: when you open an article, LIA reads its whole text on the
+publisher's page, with its headings and paragraphs. If that page cannot be read (a paywall,
+a refusal, an unclear layout), the words the feed gave are shown, with the link to the
+publisher; an article with no readable text says so.
+
+## Why do some titles stay untranslated, and how do I retry them?
+
+Above the list, News counts apart the titles still **waiting for a translation** and those
+LIA **could not translate**; both stay out of text search until they are ready. A
+translation is refused when its answer fails a check (a figure changed, another language):
+LIA tries again on its own, by default after an hour then after a day (three attempts at
+most), and again whenever its checks change. A request whose outcome is unknown is never sent again on
+its own, so that nothing is paid twice. To retry now, open the article: the retry is offered
+there.
+
 ## Which AI features can I choose?
 
 In **Settings › News › AI assistance**, independently enable three readings of your feed,

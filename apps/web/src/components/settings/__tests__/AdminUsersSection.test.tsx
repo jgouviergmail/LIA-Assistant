@@ -49,6 +49,7 @@ const ACT = {
 /** Every switch, most of them off — the table must render each one. */
 const SWITCHES: Record<AdminUserSwitch, boolean> = {
   memory_enabled: true,
+  exchange_history_enabled: true,
   psyche_enabled: false,
   psyche_display_avatar: false,
   habits_enabled: false,

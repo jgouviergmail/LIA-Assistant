@@ -129,11 +129,7 @@ async def test_memory_creation_pays_only_after_hitl_and_rechecks_before_each_cal
         assert len(calls) == (2 if stored else 0 if intervention == "quota" else 1)
         assert get_embedding_context() == prior_context
         if row is not None:
-            assert (
-                row.user_id == actor_id
-                and row.importance == 0.0
-                and row.pinned is (intervention == "procedural")
-            )
+            assert row.user_id == actor_id and row.importance == 0.0 and row.pinned is True
             assert row.embedding is None and row.context_biometric is None
             await async_session.refresh(test_user)
             assert (

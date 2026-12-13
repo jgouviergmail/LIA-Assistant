@@ -23,11 +23,12 @@ import { useStore } from 'zustand';
 import { useSmsNotificationSignals } from '@/hooks/useSmsNotificationSignals';
 import { useNewsNotificationSignals } from '@/hooks/useNewsNotificationSignals';
 import { NEWS_CHANGED } from '@/lib/news/notification';
-import type { SmsReceivedSignal } from '@/lib/sms/notification';
+import { SMS_RECEIVED, type SmsReceivedSignal } from '@/lib/sms/notification';
 import type { ReminderSnoozeOffer } from '@/lib/reminder-firing';
 import { z } from '@/lib/zod';
 import { logger } from '@/lib/logger';
 import { redirectToLogin } from '@/lib/api-client';
+import { readAnswer } from '@/lib/server-answer';
 import { onForegroundMessage } from '@/lib/firebase';
 import type { MessagePayload } from 'firebase/messaging';
 import {
@@ -35,6 +36,7 @@ import {
   useCompanionEnvironmentStore,
 } from '@/stores/companionEnvironmentStore';
 import { MAIL_ANALYSIS_SIGNAL, useMailAnalysisSignalStore } from '@/stores/mailAnalysisStore';
+import { NOTICES_CHANGED, useNoticeSignalStore } from '@/stores/noticeStore';
 
 /**
  * A proactive notification's type: the dispatcher prefixes the task that sent
@@ -46,12 +48,9 @@ export type ProactiveNotificationType = `proactive_${string}`;
 export type NotificationType =
   | 'reminder'
   | 'system'
-  | 'message'
-  | 'oauth_health_warning'
   | 'oauth_health_critical'
   | ProactiveNotificationType
   | 'scheduled_action'
-  | 'subagent_result'
   | 'admin_broadcast';
 
 /** The thread's own sync signals (ADR-320) — never shown as notifications. */
@@ -92,6 +91,12 @@ export interface Notification {
   authorize_url?: string;
   broadcast_id?: string;
   metadata?: Record<string, unknown>;
+  /**
+   * Whether the open app shows it as a toast: the person's choice for its event,
+   * stamped by the server on the live event and the push alike (ADR-406). Absent from
+   * a notification outside the grid (a broadcast, a connector's health): shown.
+   */
+  toast?: boolean;
   timestamp: Date;
   read: boolean;
 }
@@ -109,12 +114,18 @@ export interface UseNotificationsOptions {
   /** Callback when notification received */
   onNotification?: (notification: Notification) => void;
   /** Callback when reminder received; `offer` when its occurrence can be postponed */
-  onReminder?: (content: string, reminderId: string, offer?: ReminderSnoozeOffer) => void;
+  onReminder?: (
+    content: string,
+    reminderId: string,
+    offer?: ReminderSnoozeOffer,
+    shown?: boolean
+  ) => void;
   /** Callback when proactive notification received (interest, heartbeat, etc.) */
   onProactiveNotification?: (
     content: string,
     targetId: string,
-    metadata?: Record<string, unknown>
+    metadata?: Record<string, unknown>,
+    shown?: boolean
   ) => void;
   /**
    * Callback when scheduled action execution completes. The metadata names
@@ -124,18 +135,11 @@ export interface UseNotificationsOptions {
     content: string,
     actionId: string,
     title: string,
-    metadata?: Record<string, unknown>
+    metadata?: Record<string, unknown>,
+    shown?: boolean
   ) => void;
-  /** Callback when OAuth health warning received (expiring soon) */
-  onOAuthWarning?: (notification: Notification) => void;
   /** Callback when OAuth health critical received (expired/error) */
   onOAuthCritical?: (notification: Notification) => void;
-  /** Callback when sub-agent execution completes (F6) */
-  onSubagentResult?: (
-    content: string,
-    targetId: string,
-    metadata?: Record<string, unknown>
-  ) => void;
   /** The thread's sync signals (ADR-320): a message landed, or the
    *  conversation was reset. Not notifications: never listed nor counted. */
   onConversationEvent?: (signal: ConversationSignal) => void;
@@ -160,26 +164,31 @@ export interface UseNotificationsReturn {
   unreadCount: number;
 }
 
-/** Type-specific side-effect callbacks a notification can trigger. */
+/**
+ * Type-specific side-effect callbacks a notification can trigger. The last argument,
+ * `shown`, is the person's toast choice for the notification's event (ADR-406): false
+ * only when the server said so, so a notification outside the grid still shows.
+ */
 export interface NotificationRouteHandlers {
-  onReminder?: (content: string, reminderId: string, offer?: ReminderSnoozeOffer) => void;
+  onReminder?: (
+    content: string,
+    reminderId: string,
+    offer?: ReminderSnoozeOffer,
+    shown?: boolean
+  ) => void;
   onProactiveNotification?: (
     content: string,
     targetId: string,
-    metadata?: Record<string, unknown>
+    metadata?: Record<string, unknown>,
+    shown?: boolean
   ) => void;
   onScheduledAction?: (
     content: string,
     actionId: string,
     title: string,
-    metadata?: Record<string, unknown>
+    metadata?: Record<string, unknown>,
+    shown?: boolean
   ) => void;
-  onSubagentResult?: (
-    content: string,
-    targetId: string,
-    metadata?: Record<string, unknown>
-  ) => void;
-  onOAuthWarning?: (notification: Notification) => void;
   onOAuthCritical?: (notification: Notification) => void;
 }
 
@@ -196,18 +205,15 @@ function reminderSnoozeOffer(n: Notification): ReminderSnoozeOffer | undefined {
  * routeNotification). Each guards on the entity id it needs. */
 const NOTIFICATION_ROUTES: Record<string, NotificationRoute> = {
   reminder: (n, h) => {
-    if (n.reminder_id) h.onReminder?.(n.content, n.reminder_id, reminderSnoozeOffer(n));
+    if (n.reminder_id)
+      h.onReminder?.(n.content, n.reminder_id, reminderSnoozeOffer(n), n.toast !== false);
   },
   scheduled_action: (n, h) => {
     if (n.action_id) {
       const title = (n.metadata?.title as string) || n.action_id;
-      h.onScheduledAction?.(n.content, n.action_id, title, n.metadata);
+      h.onScheduledAction?.(n.content, n.action_id, title, n.metadata, n.toast !== false);
     }
   },
-  subagent_result: (n, h) => {
-    if (n.target_id) h.onSubagentResult?.(n.content, n.target_id, n.metadata);
-  },
-  oauth_health_warning: (n, h) => h.onOAuthWarning?.(n),
   oauth_health_critical: (n, h) => h.onOAuthCritical?.(n),
 };
 
@@ -221,7 +227,8 @@ export function routeNotification(notification: Notification, h: NotificationRou
     h.onProactiveNotification?.(
       notification.content,
       notification.target_id,
-      notification.metadata
+      notification.metadata,
+      notification.toast !== false
     );
     return;
   }
@@ -298,24 +305,14 @@ export function buildNotificationFromFcm(payload: MessagePayload): Notification 
     authorize_url: d.authorize_url,
     broadcast_id: d.broadcast_id,
     metadata: buildFcmMetadata(fcmType, d),
+    ...(d.toast === 'false' ? { toast: false } : d.toast === 'true' ? { toast: true } : {}),
     timestamp: new Date(),
     read: false,
   };
 }
 
-/**
- * Hook for real-time notifications.
- *
- * @example
- * ```tsx
- * const { notifications, unreadCount, isConnected } = useNotifications({
- *   onReminder: (content, reminderId) => {
- *     toast.info(content);
- *     // Optionally scroll to the reminder in conversation
- *   },
- * });
- * ```
- */
+/** The stream every notice arrives on, as the API client names its endpoints. */
+const NOTICE_STREAM = '/notifications/stream';
 const PROACTIVE_TYPE = /^proactive_[a-z0-9_]+$/;
 const sseNotice = z.object({
   // The proactive family is matched by its prefix, as `routeNotification`
@@ -327,11 +324,8 @@ const sseNotice = z.object({
       z.enum([
         'reminder',
         'system',
-        'message',
-        'oauth_health_warning',
         'oauth_health_critical',
         'scheduled_action',
-        'subagent_result',
         'admin_broadcast',
       ]),
       z.custom<ProactiveNotificationType>(
@@ -353,10 +347,16 @@ const sseNotice = z.object({
   broadcast_id: z.string().optional(),
   title: z.string().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
+  toast: z.boolean().optional(),
 });
-/** Runtime DTO at the untrusted SSE boundary; no payload is written to logs. */
+/**
+ * Runtime DTO at the untrusted SSE boundary; no payload is written to logs.
+ *
+ * A notice the page cannot read is refused whole and reported as a refused answer
+ * of the stream: the server published it and saw nothing go wrong.
+ */
 export function buildNotificationFromSse(payload: unknown): Notification {
-  const data = sseNotice.parse(payload);
+  const data = readAnswer(sseNotice, payload, { method: 'GET', endpoint: NOTICE_STREAM });
   return {
     ...data,
     id:
@@ -375,6 +375,19 @@ export function buildNotificationFromSse(payload: unknown): Notification {
   };
 }
 
+/**
+ * Hook for real-time notifications.
+ *
+ * @example
+ * ```tsx
+ * const { notifications, unreadCount, isConnected } = useNotifications({
+ *   onReminder: (content, reminderId) => {
+ *     toast.info(content);
+ *     // Optionally scroll to the reminder in conversation
+ *   },
+ * });
+ * ```
+ */
 export function useNotifications(options: UseNotificationsOptions = {}): UseNotificationsReturn {
   const {
     ownerId,
@@ -386,9 +399,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
     onReminder,
     onProactiveNotification,
     onScheduledAction,
-    onOAuthWarning,
     onOAuthCritical,
-    onSubagentResult,
     onConversationEvent,
     onReconnected,
   } = options;
@@ -464,20 +475,10 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
         onReminder,
         onProactiveNotification,
         onScheduledAction,
-        onSubagentResult,
-        onOAuthWarning,
         onOAuthCritical,
       });
     },
-    [
-      onNotification,
-      onReminder,
-      onProactiveNotification,
-      onScheduledAction,
-      onOAuthWarning,
-      onOAuthCritical,
-      onSubagentResult,
-    ]
+    [onNotification, onReminder, onProactiveNotification, onScheduledAction, onOAuthCritical]
   );
 
   /**
@@ -493,7 +494,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
       // Cross-origin is handled by allowedDevOrigins in next.config.ts
       // Proxy doesn't work reliably with self-signed certs in Next.js 16
       const baseUrl = process.env.NEXT_PUBLIC_API_URL || '';
-      const sseUrl = `${baseUrl}/api/v1/notifications/stream`;
+      const sseUrl = `${baseUrl}/api/v1${NOTICE_STREAM}`;
 
       const eventSource = new EventSource(sseUrl, {
         withCredentials: true,
@@ -510,8 +511,9 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
           refreshNews();
           // A newer weather said while the stream was down was not heard.
           useCompanionEnvironmentStore.getState().requestRefresh();
-          // Nor was a change of the inbox analysis panel.
+          // Nor was a change of the inbox analysis panel, nor of the banner.
           useMailAnalysisSignalStore.getState().requestRefresh();
+          useNoticeSignalStore.getState().requestRefresh();
           onReconnectedRef.current?.();
         }
 
@@ -529,13 +531,18 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
             receiveNews(data);
             return;
           }
-          if (data.type === 'sms_received') {
+          if (data.type === SMS_RECEIVED) {
             receiveSms(data);
             return;
           }
           if (data.type === COMPANION_WEATHER_SIGNAL) {
             // LIA read newer weather at the person's place: the face reads it (ADR-294).
             useCompanionEnvironmentStore.getState().requestRefresh();
+            return;
+          }
+          if (data.type === NOTICES_CHANGED) {
+            // The banner changed (a notice queued or read elsewhere): it reads again.
+            useNoticeSignalStore.getState().requestRefresh();
             return;
           }
           if (data.type === MAIL_ANALYSIS_SIGNAL) {
@@ -731,7 +738,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
         component: 'useNotifications',
       });
 
-      if (payload.data?.type === 'sms_received') {
+      if (payload.data?.type === SMS_RECEIVED) {
         receiveSms(payload.data);
         return;
       }

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Recherche d'offres</title>
+  <script src="/recorder.js"></script>
+</head>
+<body>
+<main>
+  <h1>Recherche d'offres</h1>
+  <button type="button" data-id="search"
+    onclick="fetch('/api/results?ms=800').then((r) => r.text()).then((t) => {
+      const p = document.createElement('p'); p.textContent = t; document.querySelector('main').append(p);
+    })">Lancer la recherche</button>
+</main>
+</body>
+</html>

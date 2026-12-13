@@ -80,7 +80,12 @@ class NewsQuery(BaseModel):
         default="all", description="Availability in the target language."
     )
     content_kind: NewsContentKind | None = Field(
-        default=None, description="Publisher evidence completeness."
+        default=None,
+        description=(
+            "What the stored text covers: a feed gives words of the article (excerpt) or none "
+            "(unavailable), never proof of the whole; a kept copy is full when the article's "
+            "page was read before it was kept."
+        ),
     )
     source_language: str | None = Field(
         default=None,
@@ -216,7 +221,17 @@ class NewsPage(BaseModel):
     unread: int = Field(ge=0, description="Exact unread count within the matching local selection.")
     unsearchable: int = Field(
         ge=0,
-        description="Untranslated candidates excluded from textual matching, before search/topic terms.",
+        description=(
+            "Candidates without words in the reader's language, excluded from textual matching, "
+            "before search/topic terms: those waiting for a translation and the untranslatable."
+        ),
+    )
+    untranslatable: int = Field(
+        ge=0,
+        description=(
+            "Of the unsearchable, those whose translation nothing will prepare by itself: an "
+            "unknown outcome or spent attempts, retried by the person from the article."
+        ),
     )
     unlabelled: int = Field(
         ge=0,

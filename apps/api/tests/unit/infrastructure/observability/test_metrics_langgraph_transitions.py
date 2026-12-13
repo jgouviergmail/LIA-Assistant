@@ -9,8 +9,9 @@ Phase: PHASE 2.5 - LangGraph Observability (P2)
 Created: 2025-11-22
 """
 
+from collections.abc import Iterator
+
 import pytest
-from prometheus_client import REGISTRY
 
 from src.domains.agents.constants import (
     NODE_APPROVAL_GATE,
@@ -34,16 +35,14 @@ from src.infrastructure.observability.metrics_langgraph import (
     langgraph_conditional_edges_total,
     langgraph_node_transitions_total,
 )
+from tests.helpers.prometheus_children import cleared_prometheus_children
 
 
 @pytest.fixture(autouse=True)
-def reset_metrics():
-    """Reset metrics before each test to ensure clean state."""
-    # Clear all metric families to reset counters
-    for collector in list(REGISTRY._collector_to_names.keys()):
-        if hasattr(collector, "_metrics"):
-            collector._metrics.clear()
-    yield
+def reset_metrics() -> Iterator[None]:
+    """Each test starts with no series, and hands the registry back as it found it."""
+    with cleared_prometheus_children():
+        yield
 
 
 class TestRouteFromRouterMetrics:

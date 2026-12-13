@@ -79,6 +79,8 @@ export interface MCPToolBehavior {
   suspended: boolean;
   /** Whether LIA would ask without a choice of its own — what « by default » gives. */
   default_asks: boolean;
+  /** False: switched off by the person, offered to no run; the lines above apply once back on. */
+  enabled: boolean;
 }
 
 export interface MCPServerBehavior {
@@ -124,6 +126,12 @@ export interface MCPBehaviorCandidates {
 export interface MCPToolConfirmationRequest {
   tool_name: string;
   choice: MCPToolChoice | null;
+}
+
+/** One tool switched off (only a tool the last catalogue lists) or back on (any name). */
+export interface MCPToolStateRequest {
+  tool_name: string;
+  enabled: boolean;
 }
 
 /** A confirmation as the page offers it: the server's or the account's choice. */

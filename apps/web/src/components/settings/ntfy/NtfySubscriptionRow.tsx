@@ -152,7 +152,7 @@ export function NtfySubscriptionRow({
   ];
 
   return (
-    <li className="space-y-3 rounded-lg border bg-background p-3">
+    <li className="space-y-3 rounded-lg border bg-card p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-medium wrap-anywhere">{name}</p>

@@ -1,6 +1,6 @@
 /**
  * useLiveChatBindings — the chat's doors as the live session sees them: the
- * request goes through `sendMessage` with the live meta in LAST position, and
+ * request goes through `sendMessage` with the live meta in its options, and
  * the answer is read from the CURRENT thread (never from the mount-time one),
  * a pending HITL question standing as the answer.
  */
@@ -83,19 +83,13 @@ describe('useLiveChatBindings', () => {
     };
   }
 
-  it('sends the request with the live meta as the seventh argument', async () => {
+  it('sends the request with the live meta in its options', async () => {
     const chat = source([]);
     const { result } = renderHook(() => useLiveChatBindings(chat));
     await result.current.sendMessage('agenda?', { live_session_id: 's', spoken_text: 'hey' });
-    expect(chat.sendMessage).toHaveBeenCalledWith(
-      'agenda?',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { live_session_id: 's', spoken_text: 'hey' }
-    );
+    expect(chat.sendMessage).toHaveBeenCalledWith('agenda?', {
+      liveMeta: { live_session_id: 's', spoken_text: 'hey' },
+    });
   });
 
   it('hands the chat Stop through, so a replaced delegation can kill its turn', async () => {

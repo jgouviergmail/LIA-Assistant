@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -59,7 +60,8 @@ def test_share_preview_escapes_identity_and_editor_has_only_public_request(langu
     lines = render_application_preview(draft.model_dump(mode="json"), labels, lambda v: v or "")
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
     assert "<script>" not in html and "&lt;script&gt;" in html
-    assert labels["application_peer_share_note"] in str(lines)
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.label.share_level"] in str(lines)
     assert "state_digest" not in str(lines) and "c" * 64 not in str(lines)
     editor = build_application_edit_prompt(draft.model_dump(mode="json"), "Revoke instead")
     assert json.loads(editor[1]["content"])["intent"] == request.model_dump(mode="json")

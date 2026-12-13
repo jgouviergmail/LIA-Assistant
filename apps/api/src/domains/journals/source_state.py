@@ -4,9 +4,13 @@ No source domain is imported: each installs its table and permission probe.
 Qualified content describes the whole source; exposure bookkeeping does not
 invalidate it. A source may also bind related tables. The whole record is
 read (2026-10-12), so no selection page exists to bind.
+
+A source that reads its rows only while they are young declares the age window
+(``AgeWindow``): its identity counts the rows still within it, so it moves the
+day one ages out and never with the date alone (ADR-343 amendment 2026-12-10).
 """
 
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -16,9 +20,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from src.core.config import settings
+from src.core.local_day import local_today
 from src.core.time_utils import resolve_user_timezone
 from src.domains.journals.constants import JOURNAL_PORTRAIT_POLICY_VERSION
-from src.domains.shared.portrait_sources import FreshnessProbe, installed_portrait_sources
+from src.domains.shared.portrait_sources import (
+    AgeWindow,
+    FreshnessProbe,
+    installed_portrait_sources,
+)
 from src.domains.users.models import User
 from src.infrastructure.database.models import Base
 
@@ -77,6 +86,39 @@ async def _source_identity(
     return identity
 
 
+def _today(user: User) -> date:
+    """The person's local calendar day: what an age published in days is counted from."""
+    return local_today(datetime.now(UTC), resolve_user_timezone(user))
+
+
+async def _rows_within_age(
+    db: AsyncSession, user: User, probe: FreshnessProbe, window: AgeWindow
+) -> dict[str, int]:
+    """Count the rows of an aged source that are still young enough to be read.
+
+    The count moves the day a row ages out, and only then: the date alone is no
+    change in what the source holds (a consolidation is not paid for a new day).
+
+    Args:
+        db: The owning transaction.
+        user: The account, whose local day the age is counted from.
+        probe: The source.
+        window: Its age window.
+
+    Returns:
+        The published age and the number of rows within it.
+    """
+    max_age_days = window.max_age_days()
+    table = Base.metadata.tables[probe.table]
+    within = await db.scalar(
+        select(func.count()).where(
+            table.c[probe.user_column] == user.id,
+            table.c[window.column] >= _today(user) - timedelta(days=max_age_days),
+        )
+    )
+    return {"max_age_days": max_age_days, "within_age": int(within or 0)}
+
+
 async def portrait_source_state(db: AsyncSession, user: User) -> dict[str, Any]:
     """Return a JSON-serializable identity of all currently authorized sources."""
     state: dict[str, Any] = {
@@ -98,8 +140,7 @@ async def portrait_source_state(db: AsyncSession, user: User) -> dict[str, Any]:
         item: dict[str, Any] = {"allowed": allowed}
         if allowed:
             item.update(await _source_identity(db, user.id, probe))
-            if probe.expires_daily:
-                item["local_day"] = datetime.now(resolve_user_timezone(user)).date().isoformat()
-                item["max_age_days"] = settings.relation_debrief_injection_max_age_days
+            if probe.aged is not None:
+                item.update(await _rows_within_age(db, user, probe, probe.aged))
         state[key] = item
     return state

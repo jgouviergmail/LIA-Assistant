@@ -21,7 +21,11 @@
 
 import { describe, it, expect } from 'vitest';
 
-import { SETTINGS_GROUP_TONES, SETTINGS_TONE_CHIP_ALPHA } from '../../lib/settings-group-tones';
+import {
+  SETTINGS_GROUP_TONES,
+  SETTINGS_TONE_BAND_ALPHA,
+  SETTINGS_TONE_CHIP_ALPHA,
+} from '../../lib/settings-group-tones';
 import {
   type Palette,
   type Rgb,
@@ -395,6 +399,68 @@ describe('design-system contrast guard (WCAG AA, all themes × modes)', () => {
   });
 
   /**
+   * The notice banner (ADR-406) — the fourth fixed-palette chrome element.
+   *
+   * One mustard strip whatever the accent AND the mode (owner decision 2026-12-07): its
+   * tones are declared once, in `@theme`, and no mode overrides them. Its words sit on the
+   * banner itself, so they are measured on the banner's own tones (AA, 4.5:1), at rest and
+   * under the pointer; its edge tells it from every page ground (3:1, WCAG 1.4.11).
+   */
+  describe('notice banner (fixed palette, identical in every theme and mode)', () => {
+    const tones = palettes['default-light'];
+    const TONES = ['notice', 'notice-hover', 'notice-foreground', 'notice-muted', 'notice-edge'];
+
+    it('declares its tones once, and no mode or accent of its own', () => {
+      for (const tone of TONES) {
+        expect(tones[tone], `--color-${tone} is not declared in @theme`).toBeDefined();
+      }
+      const overridden = Object.entries(palettes)
+        .filter(([name]) => name !== 'default-light')
+        .flatMap(([name, palette]) =>
+          TONES.filter(tone => palette[tone] !== undefined).map(tone => `${name}: ${tone}`)
+        );
+      expect(overridden).toEqual([]);
+    });
+
+    it('its words clear AA on the banner, at rest and under the pointer', () => {
+      const pairs: Record<string, number> = {
+        'words on the banner': contrast(tones['notice-foreground'], tones['notice']),
+        'secondary words on the banner': contrast(tones['notice-muted'], tones['notice']),
+        'words on a control under the pointer': contrast(
+          tones['notice-foreground'],
+          tones['notice-hover']
+        ),
+        // The unfolded headline is a control: its time stays under the pointer that unfolded
+        // it (axe, in the browser, 2026-12-07: 4.34:1 before this pair was measured).
+        'secondary words on a control under the pointer': contrast(
+          tones['notice-muted'],
+          tones['notice-hover']
+        ),
+        // « Open » is the one solid control: the banner's own tones, inverted.
+        'words of « open » under the pointer': contrast(
+          tones['notice'],
+          blend(tones['notice-foreground'], tones['notice'], 0.9)
+        ),
+      };
+      const failures = Object.entries(pairs)
+        .filter(([, ratio]) => ratio < AA)
+        .map(([pair, ratio]) => `${pair}: ${ratio.toFixed(2)} < ${AA}`);
+
+      expect(failures).toEqual([]);
+    });
+
+    for (const [name, palette] of Object.entries(palettes)) {
+      it(`${name}: the banner's edge stands out from the page`, () => {
+        const ratio = contrast(tones['notice-edge'], palette['background']);
+
+        expect(ratio, `${name}: ${ratio.toFixed(2)} < ${NON_TEXT}`).toBeGreaterThanOrEqual(
+          NON_TEXT
+        );
+      });
+    }
+  });
+
+  /**
    * Settings group tones — the second fixed-palette chrome element.
    *
    * These deliberately do NOT follow the user's accent (see
@@ -478,6 +544,40 @@ describe('design-system contrast guard (WCAG AA, all themes × modes)', () => {
         expect(failures, `\n${name} rail-tone failures:\n  ${failures.join('\n  ')}\n`).toEqual([]);
       });
     }
+
+    /**
+     * The rail's group subtitles stand on a band of their own tone (owner request
+     * 2026-12-11): the label is TEXT, so the floor is AA, measured on the band as the eye sees
+     * it — the tone at `SETTINGS_TONE_BAND_ALPHA` over the page background — in every palette.
+     */
+    for (const [name, palette] of Object.entries(palettes)) {
+      const isLight = name.endsWith('-light');
+      const tones = isLight ? palettes['default-light'] : palettes['default-dark'];
+
+      it(`${name}: full ink clears AA on every group band`, () => {
+        const failures: string[] = [];
+        for (const [group, tone] of GROUPS) {
+          const ink = tones[tokenOf(tone.glyph)];
+          if (!ink) {
+            failures.push(`${group}: tone token missing`);
+            continue;
+          }
+          const band = blend(ink, palette['background'], SETTINGS_TONE_BAND_ALPHA);
+          const ratio = contrast(palette['foreground'], band);
+          // `!(ratio >= AA)`, not `ratio < AA`: an unreadable alpha yields NaN, and `NaN < AA`
+          // is false — the check would pass for no case at all (measured while writing it).
+          if (!(ratio >= AA)) failures.push(`${group}: ${ratio.toFixed(2)} < ${AA}`);
+        }
+        expect(failures, `\n${name} band failures:\n  ${failures.join('\n  ')}\n`).toEqual([]);
+      });
+    }
+
+    it('keeps every band on its group token, at the declared alpha', () => {
+      const suffix = `/${Math.round(SETTINGS_TONE_BAND_ALPHA * 100)}`;
+      for (const [group, tone] of GROUPS) {
+        expect(tone.band, group).toBe(`bg-${tokenOf(tone.glyph)}${suffix}`);
+      }
+    });
     /**
      * Two groups that render side by side must not read as the same colour.
      * A tone table that passes contrast and still collides is a table that

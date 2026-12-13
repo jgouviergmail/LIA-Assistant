@@ -149,6 +149,15 @@ _MESSAGES: dict[str, dict[Language, str]] = {
         "it": "Ciò che avevi confermato è cambiato nel frattempo: verifica lo stato attuale prima di richiedere di nuovo l’azione.",
         "zh-CN": "你确认的内容此后已发生变化。请先查看当前状态，再重新发起该操作。",
     },
+    # ADR-415: refused before any card; a directive never fades, so its pin is no choice.
+    "DIRECTIVE_ALWAYS_PINNED": {
+        "fr": "Une règle ou directive reste toujours épinglée : elle ne s’efface jamais d’elle-même. Pour ne plus l’appliquer, demande à la supprimer.",
+        "en": "A rule or directive always stays pinned: it never fades by itself. To stop applying it, ask to delete it.",
+        "de": "Eine Regel oder Anweisung bleibt immer angeheftet: Sie verblasst nie von selbst. Soll sie nicht mehr gelten, bitte darum, sie zu löschen.",
+        "es": "Una regla o directiva permanece siempre fijada: nunca se desvanece por sí sola. Para dejar de aplicarla, pide eliminarla.",
+        "it": "Una regola o direttiva resta sempre fissata: non svanisce mai da sola. Per non applicarla più, chiedi di eliminarla.",
+        "zh-CN": "规则或指令始终保持固定，不会自行淡出。如果不想再应用它，请要求将其删除。",
+    },
     # Spec 2026-10-30 D7: refused before any effect, by the writer's own judge.
     "CONFIRMATION_LOOSENING": {
         "fr": "Rien n’a été changé : depuis la conversation, LIA peut seulement demander davantage avant d’utiliser un outil MCP, et ce changement la ferait demander moins. Tu peux le faire dans Réglages › Serveurs MCP, qui liste ce que LIA ne demanderait plus.",

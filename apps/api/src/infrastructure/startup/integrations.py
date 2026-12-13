@@ -111,6 +111,7 @@ async def init_mcp(registry: AgentRegistry | None) -> MCPClientManager | None:
 
 async def init_user_mcp_pool() -> None:
     """Initialize the User MCP Pool (evolution F2.1 — MCP Per-User)."""
+    from src.infrastructure.mcp.composio_contract import configure_composio_port
     from src.infrastructure.mcp.personal_metadata_gateway import configure_personal_mcp_metadata
     from src.infrastructure.mcp.personal_oauth_contract import (
         MCPApplicationOAuthCallbacks,
@@ -124,6 +125,7 @@ async def init_user_mcp_pool() -> None:
     configure_personal_mcp_metadata(None)
     configure_personal_mcp_state(None)
     configure_application_mcp_oauth(None)
+    configure_composio_port(None)
     if getattr(settings, "mcp_user_enabled", False):
         from src.domains.agents.application.personal_mcp_oauth_callbacks import (
             check_personal_mcp_oauth_callback,
@@ -174,6 +176,11 @@ async def init_user_mcp_pool() -> None:
                 fail_personal_mcp_oauth_callback,
             )
         )
+        # The assistant's Composio operations (ADR-413); its switch is read at each call.
+        if getattr(settings, "composio_enabled", False):
+            from src.domains.user_mcp.composio.assistant_port import ComposioAssistantPort
+
+            configure_composio_port(ComposioAssistantPort())
         try:
             from src.infrastructure.mcp.catalogue_revalidation import (
                 schedule_catalogue_revalidation,

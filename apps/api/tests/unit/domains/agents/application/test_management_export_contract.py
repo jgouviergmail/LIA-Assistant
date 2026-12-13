@@ -23,6 +23,7 @@ from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.interests.management_export import InterestExportRecord
 from src.domains.memories.management_export import MemoryCSVExportRecord
 from src.domains.memories.schemas import MemoryResponse
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -54,8 +55,12 @@ def test_export_preview_and_editor_are_complete_bounded_and_do_not_disclose_comp
     lines = render_application_preview(
         draft.model_dump(mode="json"), DRAFT_PREVIEW_LABELS[language], lambda value: value or ""
     )
-    assert len(lines) == 3 and "603" in str(lines) and "CSV" in str(lines)
-    assert "d" * 64 not in str(lines)
+    card = said(lines)
+    # How much leaves, in which format, and where the file arrives: no digest,
+    # and no longer the date the count was taken at.
+    assert "603" in card and "CSV" in card
+    assert DRAFT_PREVIEW_LABELS[language]["card.note.download_starts"] in card
+    assert "d" * 64 not in card and "2026" not in card
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Use JSON")
     assert "format" in str(prompt) and "selection_digest" not in str(prompt)
     assert "observed_at" not in str(prompt) and "603" not in str(prompt)
@@ -79,6 +84,9 @@ def test_source_export_vocabulary_requires_review_for_new_public_fields() -> Non
         "negative_signals",
         "weight",
         "last_mentioned_at",
+        # Reviewed 2026-12-08 (ADR-407): the person's own verdict date, which the
+        # exported weight is computed from beside the last mention.
+        "last_thumbs_up_at",
         "last_notified_at",
         "created_at",
     }
@@ -99,10 +107,11 @@ def test_memory_export_privacy_and_columns_require_review_when_source_schemas_gr
         "created_at",
         "updated_at",
     }
+    # ``fades_at`` is computed at each reading, from the row and its owner's count of
+    # days (ADR-415): the CSV carries the stored columns alone.
     assert set(MemoryResponse.model_fields) == set(MemoryCSVExportRecord.model_fields) | {
         "context_biometric",
-        "purge_risk",
-        "retention_score",
+        "fades_at",
     }
 
 

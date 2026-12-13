@@ -8,6 +8,7 @@ record holds no sort, so it is sorted again rather than briefed on nothing.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import uuid4
 
@@ -122,6 +123,16 @@ class TestSortedOf:
 
     def test_an_appointment_of_a_day_reads_back_with_its_day(self) -> None:
         decided = _sorted(event_start=None, event_on=date(2026, 12, 5), event_was=None)
+
+        assert sorted_of(_row(decided)) == decided
+
+    def test_the_label_proposed_reads_back_with_the_sort(self) -> None:
+        """A row whose brief is due keeps the label its sort proposed (owner, 2026-12-12)."""
+        from src.domains.mail_analysis.labels import ChosenLabel
+
+        decided = replace(
+            _sorted(), label=ChosenLabel(kind="folder", ref="Factures", name="Factures")
+        )
 
         assert sorted_of(_row(decided)) == decided
 

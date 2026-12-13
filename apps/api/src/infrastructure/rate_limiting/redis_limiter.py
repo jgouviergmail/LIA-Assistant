@@ -68,6 +68,26 @@ end
 """
 
 
+# The same sliding window, answering WHEN a refused caller may come back: "ok" when the
+# call is admitted (and counted), else the seconds until the oldest counted call leaves
+# the window (ADR-017 amendment 2026-12-13: a tool's window regulates a planned read).
+SLIDING_WINDOW_SLOT_SCRIPT = """
+local key = KEYS[1]
+local max_calls = tonumber(ARGV[1])
+local window_seconds = tonumber(ARGV[2])
+local current_time = tonumber(ARGV[3])
+local request_id = ARGV[4]
+redis.call('ZREMRANGEBYSCORE', key, '-inf', current_time - window_seconds)
+if redis.call('ZCARD', key) < max_calls then
+    redis.call('ZADD', key, current_time, request_id)
+    redis.call('EXPIRE', key, window_seconds + 10)
+    return 'ok'
+end
+local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+return tostring(tonumber(oldest[2]) + window_seconds - current_time)
+"""
+
+
 class RedisRateLimiter:
     """
     Distributed rate limiter using Redis sliding window algorithm.
@@ -107,6 +127,7 @@ class RedisRateLimiter:
         """
         self.redis = redis
         self.script_sha: str | None = None
+        self._slot_script_sha: str | None = None
         self._script_load_lock = asyncio.Lock()
 
     async def _ensure_script_loaded(self) -> str:
@@ -286,6 +307,51 @@ class RedisRateLimiter:
             # On Redis failure, fail open (allow request) to prevent blocking
             # This is a trade-off: availability > strict rate limiting
             return True
+
+    async def acquire_slot(self, key: str, max_calls: int, window_seconds: int) -> float | None:
+        """Admit a call into the window, or say how long until a slot frees.
+
+        Never fails open: a Redis failure raises, so the caller falls back to a
+        window of its own rather than admitting everything.
+
+        Args:
+            key: The window's key.
+            max_calls: Calls the window admits.
+            window_seconds: The sliding window, in seconds.
+
+        Returns:
+            None when the call is admitted and counted; else the seconds to wait.
+
+        Raises:
+            RedisError: When Redis cannot answer.
+        """
+        key_prefix = extract_key_prefix(key)
+        current_time = time.time()
+        args = (
+            1,
+            key,
+            str(max_calls),
+            str(window_seconds),
+            str(current_time),
+            f"{current_time:.6f}:{uuid.uuid4().hex[:12]}",
+        )
+        try:
+            if self._slot_script_sha is None:
+                self._slot_script_sha = await self.redis.script_load(SLIDING_WINDOW_SLOT_SCRIPT)
+            try:
+                raw = await self.redis.evalsha(self._slot_script_sha, *args)
+            except NoScriptError:
+                self._slot_script_sha = await self.redis.script_load(SLIDING_WINDOW_SLOT_SCRIPT)
+                raw = await self.redis.evalsha(self._slot_script_sha, *args)
+        except RedisError as error:
+            redis_rate_limit_errors_total.labels(error_type=type(error).__name__).inc()
+            raise
+        answer = raw.decode() if isinstance(raw, bytes) else str(raw)
+        if answer == "ok":
+            redis_rate_limit_allows_total.labels(key_prefix=key_prefix).inc()
+            return None
+        redis_rate_limit_hits_total.labels(key_prefix=key_prefix).inc()
+        return max(0.0, float(answer))
 
     async def reset(self, key: str) -> None:
         """

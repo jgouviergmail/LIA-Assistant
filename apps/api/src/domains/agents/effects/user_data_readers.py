@@ -42,8 +42,13 @@ CONSULTATION_RECORDERS: Final[dict[str, str]] = {
     "sms_identity": "domains/sms/identity_directory.py",
     "briefing": "domains/briefing/service.py",
     "relation_debrief": "domains/relations/overview/consultations.py",
+    # The sweep's sources; the conversation's last exchanges a notification that is not
+    # urgent opens from are filed on the same surface by the door both notifications
+    # share (``domains/shared/conversation_opening.py``).
     "heartbeat": "domains/heartbeat/consultations.py",
-    "interest": "domains/interests/services/content_sources/content_generator.py",
+    # The search of an interest's stories; the conversation's last exchanges the writer
+    # opens from are filed on the same surface by that same door.
+    "interest": "domains/interests/services/content_sources/story_finder.py",
     "space": "domains/rag_spaces/consultations.py",
     "wake": "infrastructure/scheduler/heartbeat_wake_sweep.py",
     "profile": "domains/users/geocoding.py",

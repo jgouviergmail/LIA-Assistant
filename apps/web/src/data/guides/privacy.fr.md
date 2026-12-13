@@ -2,8 +2,8 @@
 
 > Vos donnees. Votre assistant. Vos regles.
 
-**Version** : 1.3
-**Date** : 2026-11-03
+**Version** : 1.5
+**Date** : 2026-12-11
 **Licence** : AGPL-3.0 (Open Source)
 
 ---
@@ -51,6 +51,7 @@ LIA traite les catégories de données suivantes pour fournir le service et les 
 - Plans d'execution generes par le systeme de planification
 - Resultats des actions effectuees par les agents (recherche d'emails, creation d'evenements, etc.)
 - Historique des conversations, sauvegarde sous forme de checkpoints dans PostgreSQL
+- Historique des échanges : les mots de vos discussions, les vôtres et ceux de l'assistant, gardés au-delà d'une discussion remise à zéro ou supprimée, pendant le nombre de jours que vous choisissez
 - Souvenirs, préférences, documents et autres contenus que vous fournissez pour personnaliser l'assistant
 
 **Donnees de connexion aux services tiers :**
@@ -58,6 +59,8 @@ LIA traite les catégories de données suivantes pour fournir le service et les 
 - Jetons d'accès et de rafraîchissement des services utilisant OAuth, notamment Google Workspace et Microsoft 365
 - Mots de passe d'application ou autres identifiants de connecteurs comme Apple iCloud, et clés API des fournisseurs que vous configurez
 - Ces secrets stockés sont chiffrés avec Fernet (AES-128-CBC avec authentification HMAC-SHA256)
+- Les accès aux sites que vous gardez dans le Coffre (le site, votre identifiant et votre mot de passe) : l'identifiant et le mot de passe sont scellés par un chiffrement authentifié propre au coffre (AES-256-GCM), lié à votre compte et à cet accès ; le mot de passe n'est jamais réaffiché, exporté ni écrit dans un journal, et le serveur de LIA ne le saisit que sur le site pour lequel vous l'avez gardé, après votre confirmation ou une autorisation que vous avez donnée, sans qu'aucun modèle ne le voie
+- La clé d'authentificateur d'un site, si vous la gardez dans le Coffre : scellée de la même façon, jamais réaffichée ni exportée, elle sert au seul serveur de LIA à calculer le code que le site demande après le mot de passe ; votre mot de passe et votre second facteur pour ce site reposent alors au même endroit
 
 **Données des fonctions facultatives :**
 
@@ -123,6 +126,7 @@ La session applicative utilise un cookie HttpOnly, et les identifiants permanent
 **Chiffrement des donnees sensibles :**
 
 - Les identifiants stockés des connecteurs, secrets fournisseurs et champs de localisation désignés sont chiffrés avec [Fernet](https://cryptography.io/en/latest/fernet/) (AES-128-CBC + authentification HMAC-SHA256)
+- Les accès du Coffre (l'identifiant, le mot de passe et, si elle est gardée, la clé d'authentificateur d'un site) sont scellés par AES-256-GCM, avec une clé dérivée de celle de l'instance (HKDF-SHA256) et des données associées liant chaque sceau au compte, à l'accès et au champ : un sceau déplacé ne s'ouvre pas
 - Les mots de passe sont haches avec bcrypt (facteur de cout adaptatif)
 - L'accès à l'application hébergée utilise HTTPS ; la protection des connexions internes et des sauvegardes dépend du déploiement
 
@@ -187,6 +191,7 @@ Les durees de conservation sont definies selon la nature des donnees :
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | Compte utilisateur                                       | Les contenus personnels sont purgés à la suppression ; la ligne du compte et les relevés de facturation restent jusqu'à leur étape d'effacement ou échéance de conservation applicable | Exploitation, facturation et obligations légales applicables |
 | Historique des conversations                             | Jusqu'a suppression par l'utilisateur ou du compte                                                                                                                                     | Continuite du service                                        |
+| Historique des échanges                                  | Gardé au-delà de la remise à zéro ou de la suppression de sa discussion, pendant le nombre de jours que vous choisissez (90 par défaut) ; vous pouvez le désactiver ou le vider        | Mémoire de ce qui s'est dit                                  |
 | Identifiants chiffrés des connecteurs                    | Jusqu'à déconnexion du service ou suppression du compte                                                                                                                                | Accès aux services connectés                                 |
 | Position mémorisée du navigateur                         | Remplacée à chaque mise à jour et effacée à la désactivation ; sa fraîcheur limite son utilisation                                                                                     | Demandes liées au lieu sans historique de déplacements       |
 | Sessions Redis                                           | Expiration automatique selon les réglages de session et de maintien de connexion                                                                                                       | Sécurité                                                     |

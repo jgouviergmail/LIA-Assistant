@@ -99,6 +99,71 @@ describe('ContextUsagePill', () => {
     expect(tooltip.textContent).toContain('percent=25');
   });
 
+  describe('how the panel opens and closes', () => {
+    const usage = { tokens: 12_800, threshold: 51_200, ratio: 0.25 };
+    const root = () => screen.getByTestId('context-usage-pill').parentElement as HTMLElement;
+
+    it('opens on a mouse hover and closes when the mouse leaves', () => {
+      render(<ContextUsagePill usage={usage} />);
+      fireEvent.pointerEnter(root(), { pointerType: 'mouse' });
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+      fireEvent.pointerLeave(root(), { pointerType: 'mouse' });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('a finger opens it with its tap: the hover a tap reports never toggles it back shut', () => {
+      render(<ContextUsagePill usage={usage} />);
+      // What a phone sends for one tap: a touch hover, then the click.
+      fireEvent.pointerEnter(root(), { pointerType: 'touch' });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      fireEvent.click(screen.getByTestId('context-usage-pill'));
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+      // A finger lifted reports a leave: the panel stays for the reader.
+      fireEvent.pointerLeave(root(), { pointerType: 'touch' });
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    });
+
+    it('a second tap on the pill closes it', () => {
+      render(<ContextUsagePill usage={usage} />);
+      fireEvent.click(screen.getByTestId('context-usage-pill'));
+      fireEvent.click(screen.getByTestId('context-usage-pill'));
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('a tap elsewhere closes it, a tap on the panel keeps it', () => {
+      render(
+        <div>
+          <ContextUsagePill usage={usage} />
+          <p>elsewhere</p>
+        </div>
+      );
+      fireEvent.click(screen.getByTestId('context-usage-pill'));
+      fireEvent.pointerDown(screen.getByRole('tooltip'), { pointerType: 'touch' });
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+      fireEvent.pointerDown(screen.getByText('elsewhere'), { pointerType: 'touch' });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('Escape closes it', () => {
+      render(<ContextUsagePill usage={usage} />);
+      fireEvent.click(screen.getByTestId('context-usage-pill'));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('is never laid against the pill: the pill is not positioned, the panel centred', () => {
+      // The panel stands against the header's root, centred in the discussion
+      // (its geometry is proven in a browser: chat-header-reachability.spec.ts).
+      render(<ContextUsagePill usage={usage} />);
+      fireEvent.click(screen.getByTestId('context-usage-pill'));
+      expect(root().className).not.toMatch(/\b(relative|absolute|fixed|sticky)\b/);
+      const panel = screen.getByRole('tooltip');
+      expect(panel.className).toContain('left-1/2');
+      expect(panel.className).toContain('-translate-x-1/2');
+      expect(panel.className).not.toMatch(/\bright-0\b/);
+    });
+  });
+
   it('uses an aria-label carrying the long tooltip text for accessibility', () => {
     render(<ContextUsagePill usage={{ tokens: 12_800, threshold: 51_200, ratio: 0.25 }} />);
     const pill = screen.getByTestId('context-usage-pill');

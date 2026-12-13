@@ -2,6 +2,9 @@
 
 import pytest
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from tests.unit.domains.agents.application.cards.reading import said
+
 pytestmark = pytest.mark.unit
 
 
@@ -124,7 +127,10 @@ def test_restoration_preview_is_literal_bounded_and_editor_hides_witness(languag
         build_application_edit_prompt(draft.model_dump(mode="json"), "Choose another meeting")
     )
     assert "<script>" not in html and "&lt;script&gt;" in html
-    assert "summary_only" in html
+    words, shown = APPLICATION_CARD_WORDS[language], said(rows)
+    assert words["card.label.generated_version"] in shown
+    assert words["card.note.indexing_counts"] in shown
+    assert "summary_only" not in html
     assert "private body" not in html + prompt
     assert "source_digest" not in html + prompt and "e" * 64 not in html + prompt
     assert "sections_count" not in prompt

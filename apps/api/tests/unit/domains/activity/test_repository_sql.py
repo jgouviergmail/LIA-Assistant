@@ -18,6 +18,8 @@ from src.domains.activity.repository import (
     heartbeat_rows_stmt,
     interest_rows_stmt,
     journal_rows_stmt,
+    memories_forgotten_rows_stmt,
+    memories_learned_rows_stmt,
     open_loops_closed_rows_stmt,
     open_loops_created_rows_stmt,
     scheduled_action_rows_stmt,
@@ -43,6 +45,8 @@ class TestRowStatements:
             open_loops_created_rows_stmt,
             open_loops_closed_rows_stmt,
             scheduled_action_rows_stmt,
+            memories_learned_rows_stmt,
+            memories_forgotten_rows_stmt,
         ],
     )
     def test_every_rows_statement_is_user_scoped_and_capped(self, builder):
@@ -63,6 +67,36 @@ class TestRowStatements:
 
         assert "last_executed_at is not null" in sql
         assert "last_executed_at >=" in sql
+
+
+@pytest.mark.unit
+class TestWhatLiaDidToTheMemory:
+    """The two memory streams claim LIA's own acts, never the person's (ADR-415)."""
+
+    def test_a_learned_fact_carries_its_origin_and_is_still_held(self):
+        sql = _sql(memories_learned_rows_stmt(USER_ID, SINCE, 50))
+
+        # Learned by the extraction: it pointed the memory at its conversation.
+        assert "exists (select" in sql
+        assert "provenance_references.memory_id = memories.id" in sql
+        assert "provenance_references.outcome =" in sql
+        # Still held: a fact a correction retired, or that faded, is not shown as learned.
+        assert "memories.invalidated_at is null" in sql
+        assert "memories.created_at >=" in sql
+
+    def test_a_faded_fact_is_dated_when_it_left_and_never_a_corrected_one(self):
+        sql = _sql(memories_forgotten_rows_stmt(USER_ID, SINCE, 50))
+
+        assert "memories.forgotten is true" in sql
+        assert "memories.invalidated_at is not null" in sql
+        assert "memories.invalidated_at >=" in sql
+        assert "order by memories.invalidated_at desc" in sql
+
+    @pytest.mark.parametrize("builder", [memories_learned_rows_stmt, memories_forgotten_rows_stmt])
+    def test_the_vectors_stay_in_the_database(self, builder):
+        sql = _sql(builder(USER_ID, SINCE, 50))
+
+        assert "embedding" not in sql
 
 
 @pytest.mark.unit

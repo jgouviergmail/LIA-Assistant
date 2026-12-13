@@ -10,11 +10,7 @@ import structlog
 from src.core.field_names import FIELD_STATUS
 from src.domains.agents.constants import (
     # v3.2 naming: singular domain names
-    AGENT_BROWSER,
     EXECUTION_MODE_SEQUENTIAL,
-    INTENTION_BROWSER,
-    INTENTION_BROWSER_INTERACT,
-    INTENTION_BROWSER_NAVIGATE,
     STATE_KEY_AGENT_RESULTS,
     STATE_KEY_CURRENT_TURN_ID,
     STATE_KEY_ORCHESTRATION_PLAN,
@@ -35,8 +31,9 @@ async def create_orchestration_plan(
     """
     Create orchestration plan based on router decision.
 
-    Version 1: Sequential execution only.
-    Maps user intentions to agents that should be called.
+    Version 1: Sequential execution only. No intention calls an agent node any more:
+    the router emits ``action`` or ``conversation``, a plan calls the tools directly, and
+    the browser's own intentions left with its node (ADR-371 amendment 2026-12-06).
 
     Version 2 (future): Will support parallel execution with dependency graph.
 
@@ -49,28 +46,19 @@ async def create_orchestration_plan(
 
     Example:
         >>> router_output = RouterOutput(
-        ...     intention="browser",
+        ...     intention="action",
         ...     confidence=0.9,
-        ...     context_label="browser",
-        ...     next_node="task_orchestrator"
+        ...     context_label="weather",
+        ...     next_node="planner"
         ... )
         >>> plan = await create_orchestration_plan(router_output, state)
-        >>> # plan.agents_to_call == ["browser_agent"]
+        >>> # plan.agents_to_call == []
         >>> # plan.execution_mode == "sequential"
 
     """
 
-    # V1: Simple intention-to-agent mapping (sequential only)
-    # Maps router intention to agents to execute
-    intention_to_agents: dict[str, list[str]] = {
-        # Browser domain (F7)
-        INTENTION_BROWSER: [AGENT_BROWSER],
-        INTENTION_BROWSER_NAVIGATE: [AGENT_BROWSER],
-        INTENTION_BROWSER_INTERACT: [AGENT_BROWSER],
-    }
-
-    # Use intention (not context_label) for mapping - more reliable
-    agents = intention_to_agents.get(router_output.intention, [])
+    # No intention routes to an agent node (ADR-371 and its amendment 2026-12-06).
+    agents: list[str] = []
 
     # Log planning decision
     logger.info(

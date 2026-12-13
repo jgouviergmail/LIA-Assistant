@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Résultats</title></head>
+<body>
+<main><h1>Résultats</h1><p id="state">Chargement</p></main>
+<script>
+  // A page that loads what it shows by a POST of its own, as many do.
+  fetch('/echo?results', {method: 'POST', body: 'page=1'})
+    .then(() => { document.getElementById('state').textContent = 'Résultats chargés'; });
+</script>
+</body>
+</html>

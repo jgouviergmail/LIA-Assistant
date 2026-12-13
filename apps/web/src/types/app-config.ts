@@ -52,6 +52,10 @@ export interface AppConfig {
     channels_enabled?: boolean;
     /** ntfy (ADR-391): the deployment offers notifications through ntfy. */
     ntfy_enabled?: boolean;
+    /** External access (spec 2026-11-29): the deployment lets a person's devices call LIA. */
+    external_access_enabled?: boolean;
+    /** ADR-406: the banner of unread notifications, and its column in the grid. */
+    notification_banner_enabled?: boolean;
     heartbeat_enabled?: boolean;
     skills_enabled?: boolean;
     open_loops_enabled?: boolean;
@@ -77,6 +81,8 @@ export interface AppConfig {
     bookmarks_enabled?: boolean;
     // Sandbox egress (ADR-298) — gates the « Sandbox network » settings section.
     python_sandbox_egress_enabled?: boolean;
+    /** ADR-059: the browser is mounted (the kept sign-ins are listed with it, ADR-403). */
+    browser_enabled?: boolean;
     // Live voice mode (ADR-299) — gates the Live button, the « Live mode »
     // settings section and the Live connector group.
     live_enabled?: boolean;
@@ -99,6 +105,9 @@ export interface AppConfig {
     // A routine started by a signed call (ADR-386) — the deployment ceiling of the
     // routine form's third clock; the effective state is `capabilities.routine_webhooks`.
     routine_webhooks_enabled?: boolean;
+    // Composio (ADR-413) — the deployment ceiling of its connector and its catalogue;
+    // the effective state is `capabilities.composio`.
+    composio_enabled?: boolean;
     // Weather alerts (2026-11-20): the deployment ceiling of their settings section;
     // the effective state is `capabilities.weather_alerts`.
     weather_alerts_enabled?: boolean;

@@ -4,6 +4,9 @@ from uuid import uuid4
 
 import pytest
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+from tests.unit.domains.agents.application.cards.reading import said
+
 pytestmark = pytest.mark.unit
 
 
@@ -96,7 +99,11 @@ def test_rebuild_exact_scope_roundtrip_and_private_witness_exclusion(language: s
     prompt = str(build_application_edit_prompt(draft.model_dump(mode="json"), "Refresh consent"))
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "source_digest" not in html + prompt and "e" * 64 not in html + prompt
-    assert "instruction" in html and "processing_completed" in html
+    words, shown = APPLICATION_CARD_WORDS[language], said(rows)
+    assert words["card.label.template"] in shown
+    assert words["card.note.manual_edits_replaced"] in shown
+    assert words["card.note.synthesis_counts"] in shown
+    assert "processing_completed" not in html
     assert not canonical_meeting_regeneration(draft.model_copy(update={"after": {}}))
 
 

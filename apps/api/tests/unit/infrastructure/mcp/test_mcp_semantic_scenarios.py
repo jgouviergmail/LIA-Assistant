@@ -41,6 +41,23 @@ def _validator(schema):
     return Draft202012Validator(schema, format_checker=FormatChecker())
 
 
+def _stored(output):
+    """What the executor stores for the step: references resolve against THIS, never
+    against the tool's own ``structured_data`` (which hid that the projection replaced
+    the declared ``result`` with the summary — ADR-074 amendment 2026-12-12)."""
+    from src.domains.agents.orchestration.step_results import project_tool_result
+
+    return project_tool_result(
+        output,
+        tool_name="mcp_contract_lookup",
+        step_id="lookup",
+        turn_id=1,
+        correlation_parent_id=None,
+        manifest=None,
+        data_share=1,
+    ).result["data"]
+
+
 def _manifest(tool):
     return build_mcp_tool_manifest(
         adapter_name=f"mcp_contract_{tool.name}",
@@ -371,7 +388,7 @@ async def test_request_accounts_keep_discovered_types_and_sdk_payloads_isolated(
             assert selected == [manifest]
             assert user_mcp_tools_ctx.get().tool_instances[adapter.name].user_id == user_id
             email = ReferenceResolver().resolve(
-                "$steps.lookup.result.email", {"lookup": result.structured_data}
+                "$steps.lookup.result.email", {"lookup": _stored(result)}
             )
             return selected[0].name, email
         finally:
@@ -456,9 +473,10 @@ def test_react_matrix_projection_keeps_exact_source_indices_and_all_collection_c
     assert [row["item"]["id"] for row in view["mcp_rows"]] == ["one", "two", "three"]
     assert "groups" not in view.get("result", {})
     resolver = ReferenceResolver()
+    stored = {"lookup": _stored(result)}
     for row in view["mcp_rows"]:
         reference = f"$steps.lookup.{row['source_path']}[{row['source_index']}].id"
-        assert resolver.resolve(reference, {"lookup": {"result": payload}}) == row["item"]["id"]
+        assert resolver.resolve(reference, stored) == row["item"]["id"]
     cut = extract_data_block(result, 50)
     assert cut.truncated and cut.shown == 1 and cut.total == 3
     assert payload == original
@@ -481,13 +499,12 @@ def test_pipeline_jinja_uses_full_result_after_model_projection_and_strict_valid
     assert projected["mcp_rows"][0]["source_index"] == 0
     assert payload == original
     reference = "{{ steps.lookup.result.people[49].email }}"
+    stored = {"lookup": _stored(result)}
     arguments = JinjaTemplateEvaluator().evaluate_parameters(
-        {"recipient": reference}, {"lookup": result.structured_data}, "send"
+        {"recipient": reference}, stored, "send"
     )
     assert (
-        ReferenceResolver().resolve(
-            "$steps.lookup.result.people[49].email", {"lookup": result.structured_data}
-        )
+        ReferenceResolver().resolve("$steps.lookup.result.people[49].email", stored)
         == arguments["recipient"]
     )
     strict_contract = {

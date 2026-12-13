@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -44,7 +44,12 @@ def _entry() -> PoolEntry:
 
 async def test_test_connection_writes_v2_envelope() -> None:
     server = SimpleNamespace(
-        id=uuid4(), name="Notes", user_id=uuid4(), domain_description="Notes", auth_type="none"
+        id=uuid4(),
+        name="Notes",
+        user_id=uuid4(),
+        domain_description="Notes",
+        auth_type="none",
+        discovered_tools_cache=None,
     )
     with patch(
         "src.domains.user_mcp.catalogue_publication.build_connection_embeddings",
@@ -120,7 +125,8 @@ def test_generations_reserved_later_are_larger() -> None:
     assert reserve_generation() > first
 
 
-def _locked_row(row: Any):
+@contextmanager
+def _locked_row(row: Any) -> Iterator[None]:
     session = MagicMock()
     result = MagicMock()
     result.scalar_one_or_none = MagicMock(return_value=row)
@@ -130,7 +136,13 @@ def _locked_row(row: Any):
     async def context() -> AsyncIterator[Any]:
         yield session
 
-    return patch("src.infrastructure.database.session.get_db_context", context)
+    # A simulated session is no SQLAlchemy session: nothing can listen for its commit
+    # (the notice it would arm is proven in test_contract_notices).
+    with (
+        patch("src.infrastructure.database.session.get_db_context", context),
+        patch("src.domains.user_mcp.catalogue_publication.arm_contract_notice"),
+    ):
+        yield
 
 
 def _snapshot(generation: int = 5) -> Any:
@@ -165,6 +177,7 @@ async def test_publication_refused_when_inactive_or_missing(row: Any, expected: 
 
 def _active_row(stored: Any) -> SimpleNamespace:
     return SimpleNamespace(
+        name="Notes",
         is_enabled=True,
         status="active",
         url="https://notes.example/mcp",
@@ -219,7 +232,12 @@ async def test_a_rediscovery_keeps_the_reference_only_for_the_same_catalogue(
 
 def _described_server() -> SimpleNamespace:
     return SimpleNamespace(
-        id=uuid4(), name="Notes", user_id=uuid4(), domain_description="Notes", auth_type="none"
+        id=uuid4(),
+        name="Notes",
+        user_id=uuid4(),
+        domain_description="Notes",
+        auth_type="none",
+        discovered_tools_cache=None,
     )
 
 

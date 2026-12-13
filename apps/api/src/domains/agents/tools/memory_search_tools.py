@@ -27,6 +27,7 @@ from src.domains.agents.context.runtime_context import LiaRuntimeContext, tool_r
 from src.domains.agents.memory.catalogue_manifests import (
     MEMORY_SEARCH_CATEGORIES,
     MEMORY_SEARCH_QUERY_MIN_CHARS,
+    memory_categories_line,
 )
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import read_tool
@@ -71,7 +72,7 @@ async def search_memories_tool(
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
     category: Annotated[
         MemoryCategoryType | None,
-        "Narrow to one family (procedural = standing instructions); omit for all.",
+        "Narrow to one family: " + memory_categories_line() + "; omit for all.",
     ] = None,
     max_results: Annotated[int | None, "Most memories to return (default: the maximum)."] = None,
 ) -> UnifiedToolOutput:

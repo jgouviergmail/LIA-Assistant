@@ -18,11 +18,11 @@ import pytest
 
 from src.domains.connectors.clients.microsoft_outlook_client import (
     _MESSAGE_LIST_SELECT_FIELDS,
-    _MESSAGE_SELECT_FIELDS,
 )
 from src.domains.connectors.clients.normalizers.microsoft_email_normalizer import (
     normalize_graph_message,
 )
+from src.domains.connectors.clients.outlook_message_reads import MESSAGE_SELECT_FIELDS
 
 pytestmark = pytest.mark.unit
 
@@ -57,7 +57,7 @@ class TestSelectSetsAreWhatTheyClaim:
         assert "body," not in _MESSAGE_LIST_SELECT_FIELDS
 
     def test_detail_select_has_the_body(self) -> None:
-        assert "body," in _MESSAGE_SELECT_FIELDS
+        assert "body," in MESSAGE_SELECT_FIELDS
 
 
 class TestSearchResultsCarryAnExcerpt:

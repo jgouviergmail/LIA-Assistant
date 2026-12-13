@@ -39,6 +39,8 @@ class _GmailHtmlHost(Protocol):
         format: str = "full",
         fields: list[str] | None = None,
         use_cache: bool = True,
+        *,
+        shared: bool = False,
     ) -> dict[str, Any]: ...
 
     async def get_attachment(self, message_id: str, attachment_id: str) -> bytes: ...
@@ -151,11 +153,15 @@ def identified_parts(payload: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 class GmailHtmlMixin:
-    """The HTML body of Gmail messages."""
+    """The HTML body of Gmail messages.
+
+    Its HTML, its images and its ways out are asked by the screen with the message itself:
+    their readers share that one read (``shared=True``, ADR-414).
+    """
 
     async def get_message_html(self: _GmailHtmlHost, message_id: str) -> str | None:
         """The message's HTML body, or None when it carries none."""
-        message = await self.get_message(message_id)
+        message = await self.get_message(message_id, shared=True)
         pieces: list[str] = []
         for part in html_body_parts(message.get("payload") or {}):
             body = part.get("body") or {}
@@ -173,7 +179,7 @@ class GmailHtmlMixin:
         self: _GmailHtmlHost, message_id: str, cids: set[str], budget: InlineBudget
     ) -> None:
         """Read into ``budget`` the images of a message its HTML names."""
-        message = await self.get_message(message_id)
+        message = await self.get_message(message_id, shared=True)
         for part in identified_parts(message.get("payload") or {}):
             cid = content_id_of(part_header(part, "content-id"))
             body = part.get("body") or {}
@@ -189,7 +195,7 @@ class GmailHtmlMixin:
 
     async def read_unsubscribe(self: _GmailHtmlHost, message_id: str) -> Unsubscribe | None:
         """The ways out a message names."""
-        payload = (await self.get_message(message_id)).get("payload") or {}
+        payload = (await self.get_message(message_id, shared=True)).get("payload") or {}
         return read_unsubscribe(
             part_header(payload, "list-unsubscribe"),
             part_header(payload, "list-unsubscribe-post"),

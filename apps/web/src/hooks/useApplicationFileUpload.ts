@@ -1,10 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
+import { useAnswerPart } from '@/hooks/useAnswerPart';
 import { useAuth } from '@/hooks/useAuth';
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
+import { commandStatus } from '@/lib/answer-origins';
 import { publishApplicationResources, type ApplicationResource } from '@/lib/application-resources';
+import type { z } from '@/lib/zod';
 import type { ApplicationCommandStatus } from '@/types/application-commands';
 
 export type UploadMode = 'idle' | 'sending' | 'accepted' | 'uncertain';
@@ -12,13 +15,37 @@ export interface FileUploadDefinition<S extends { max_file_size_bytes: number }>
   operationId: string;
   resource: ApplicationResource;
   resources?: readonly ApplicationResource[];
-  select: (status: ApplicationCommandStatus) => S | null;
+  /** The file the command asks for: `values[part]` of its outcome, read through the door. */
+  selection: { part: string; schema: z.ZodType<S> };
   endpoint: (commandId: string, selection: S) => string;
   accept: (
     value: unknown,
     commandId: string,
     selection: S
   ) => { cacheRefreshPending: boolean; details?: unknown } | null;
+}
+
+/**
+ * The receipt an upload's command status claims (`upload_accepted`), read through the door.
+ *
+ * A commit that claims no receipt is partial, never a refusal; one that claims it and cannot be
+ * read is said (ADR-411) instead of passing for a partial import.
+ *
+ * @param schema - The operation's receipt.
+ * @param status - The command's status, as the door read it.
+ * @param part - The reader's name, filed with a refusal.
+ * @param accepted - The receipt this page's own upload already read, when there is one.
+ * @returns The receipt, or null.
+ */
+export function useUploadReceipt<T>(
+  schema: z.ZodType<T>,
+  status: ApplicationCommandStatus,
+  part: string,
+  accepted?: unknown
+): T | null {
+  const values = status.outcome?.values;
+  const claimed = values?.upload_accepted === true ? values : undefined;
+  return useAnswerPart(schema, accepted ?? claimed, commandStatus(status.command_id, part));
 }
 
 /** Local bytes belong to one account/command lifetime; confirm() is the sole sender. */
@@ -37,7 +64,15 @@ export function useApplicationFileUpload<S extends { max_file_size_bytes: number
   const [acceptedDetails, setAcceptedDetails] = useApplicationAccountState<unknown>(scopeKey, null);
   const request = useRef<XMLHttpRequest | null>(null);
   const started = useRef(false);
-  const selection = definition.select(status);
+  const { part, schema } = definition.selection;
+  // The key names the file asked for until the command commits, then what was imported:
+  // a committed outcome carries no selection, and reading one there would be a false refusal.
+  const asked = status.outcome?.committed ? undefined : status.outcome?.values[part];
+  const selection = useAnswerPart(
+    schema,
+    asked ?? status.prior_outcome?.values[part],
+    commandStatus(status.command_id, part)
+  );
   const waiting =
     status.operation_id === definition.operationId &&
     status.phase === 'waiting' &&

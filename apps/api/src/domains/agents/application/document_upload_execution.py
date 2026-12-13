@@ -17,6 +17,7 @@ from src.domains.agents.application.document_upload import read_document_upload_
 from src.domains.agents.application.document_upload_schemas import (
     DocumentUploadInput,
     DocumentUploadPatch,
+    DocumentUploadReceipt,
     DocumentUploadSelection,
     canonical_document_upload,
 )
@@ -125,10 +126,6 @@ async def _store_selected_file(
                     asyncio.create_task(close_failed_file(db, file_receipt.ticket))
                 )
             raise
-        return {
-            "document_id": str(draft.command_id),
-            "space_id": str(selected.space.id),
-            "upload_accepted": True,
-            "status": "pending",
-            "indexing_completed": False,
-        }
+        return DocumentUploadReceipt(
+            document_id=draft.command_id, space_id=selected.space.id
+        ).model_dump(mode="json")

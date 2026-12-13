@@ -289,6 +289,7 @@ platform_logs_catalogue_manifest = ToolManifest(
 platform_incidents_catalogue_manifest = ToolManifest(
     name="platform_incidents_tool",
     mutation_policy="read",
+    result_class="PlatformIncident",
     agent=DIAGNOSTICS_AGENT_NAME,
     description=(
         "**Tool: platform_incidents_tool** - List platform incidents or show one with its "
@@ -316,7 +317,7 @@ platform_incidents_catalogue_manifest = ToolManifest(
             type="array",
             description="Incident summaries (list view)",
             nullable=True,
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="PlatformIncident",
         ),
         OutputFieldSchema(
             path="incidents[].id",

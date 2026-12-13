@@ -16,7 +16,7 @@ import asyncio
 import hashlib
 import json
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID, uuid4
 
 import structlog
@@ -28,17 +28,21 @@ from src.core.constants import (
     HEARTBEAT_NOTIFY_START_HOUR_DEFAULT,
 )
 from src.core.i18n import normalize_language
-from src.core.llm_config_helper import run_bound_seconds
 from src.core.llm_usage import LLMBillingRecord
 from src.domains.habits.presence import last_seen_at
 from src.domains.habits.tick_scoring import TickSurface, should_defer_tick_for_rhythm
 from src.domains.heartbeat.context_aggregator import ContextAggregator
 from src.domains.heartbeat.continuity import store_heartbeat_continuity
+from src.domains.heartbeat.delivery import delivery_traits, nature_of, title_of
+from src.domains.heartbeat.departure import departure_due, note_departure_told
+from src.domains.heartbeat.engagement import note_replyable
+from src.domains.heartbeat.models import HeartbeatTrigger
+from src.domains.heartbeat.opening import conversation_for
 from src.domains.heartbeat.prompts import (
     generate_heartbeat_message,
     get_heartbeat_decision,
 )
-from src.domains.heartbeat.schemas import HeartbeatTarget
+from src.domains.heartbeat.schemas import HeartbeatContext, HeartbeatOutcome, HeartbeatTarget
 from src.domains.heartbeat.sms_context import settle_sms_notification
 from src.domains.moments.busy_gate import agenda_verdict
 from src.domains.moments.schemas import ServedMoment
@@ -47,10 +51,36 @@ from src.infrastructure.database import get_db_context
 from src.infrastructure.observability.metrics_habits import (
     heartbeat_ticks_deferred_total,
 )
+from src.infrastructure.observability.metrics_heartbeat import heartbeat_decisions_total
 from src.infrastructure.observability.metrics_registry import heartbeat_enrichment_total
-from src.infrastructure.proactive.base import ContentSource, ProactiveTaskResult
+from src.infrastructure.observability.series_at_zero import export_at_zero
+from src.infrastructure.proactive.admission import (
+    ExemptsActivityCooldown,
+    admitted_past_activity,
+)
+from src.infrastructure.proactive.base import (
+    ContentSource,
+    ProactiveSelectionError,
+    ProactiveTaskResult,
+)
 
 logger = structlog.get_logger(__name__)
+
+
+def _export_decision_series() -> None:
+    """Expose every trigger × outcome series from the start, at zero (run at import).
+
+    ``increase()`` cannot see the increment that creates a series: a decision
+    that failed once would read 0 on the panel made to show it.
+    """
+    export_at_zero(
+        heartbeat_decisions_total,
+        trigger=get_args(HeartbeatTrigger),
+        outcome=(outcome.value for outcome in HeartbeatOutcome),
+    )
+
+
+_export_decision_series()
 
 
 def _as_uuid(value: str | None) -> UUID | None:
@@ -80,7 +110,7 @@ def _as_uuid(value: str | None) -> UUID | None:
         return None
 
 
-class HeartbeatProactiveTask:
+class HeartbeatProactiveTask(ExemptsActivityCooldown):
     """Proactive task for heartbeat autonome notifications.
 
     Implements the ProactiveTask protocol to:
@@ -88,6 +118,10 @@ class HeartbeatProactiveTask:
     2. Let LLM decide if notification is warranted (structured output)
     3. Generate personalized message with user's personality and language
     4. Record audit trail and store conversational context
+
+    Declares the one exemption from the activity cooldown: a departure advice
+    due now passes while the person writes to LIA, and only it
+    (``exempts_from_activity_cooldown``).
     """
 
     task_type: str = "heartbeat"
@@ -118,6 +152,23 @@ class HeartbeatProactiveTask:
         self.wake = wake
         self.moment = moment
 
+    async def exempts_from_activity_cooldown(self, user: Any) -> bool:
+        """Whether a departure advice is due now: it alone passes the cooldown.
+
+        A tick only. A wake or a moment carries a reason of its own, and a
+        departure due meanwhile is carried by the next tick: the advice's window
+        is one global cooldown and one pass wide (``departure``).
+
+        Args:
+            user: The account row the pass is for.
+
+        Returns:
+            True when this tick may tell a departure advice the person is due.
+        """
+        if self.wake is not None or self.moment is not None:
+            return False
+        return await departure_due(user.id, user, get_settings())
+
     async def check_eligibility(
         self,
         user_id: UUID,
@@ -136,13 +187,6 @@ class HeartbeatProactiveTask:
         """
         if not user_settings.get("heartbeat_enabled", False):
             return False
-        if self.moment is not None:
-            # A moment carries a short validity window, and every deferral here
-            # answers « not now, later today ». A tick deferred comes back; a
-            # moment deferred expires unserved, so the deferrals are bypassed —
-            # and ONLY they. The window and the three cooldowns live in
-            # EligibilityChecker and are applied in full (ADR-281, ADR-328).
-            return True
         # ONE calendar read (cached), two questions. Before the rhythm, and
         # before any model call: someone in a meeting is the one person the
         # activity cooldown reads as MOST available, because they are
@@ -153,12 +197,15 @@ class HeartbeatProactiveTask:
                 task_type=self.task_type, day_class="unknown", reason="in_meeting"
             ).inc()
             return False
-        if self.wake is not None:
-            # A wake answers an event (ADR-261/281): the learned rhythm may
-            # defer a tick, never a wake — a wake is consumed when served and
-            # never re-queued, so « later today » means « lost ». It still
-            # stands aside for a meeting in progress: the next tick reads the
-            # mail from the anchor the refused wake did not advance.
+        if self.wake is not None or self.moment is not None:
+            # An event and an instant are answered when they happen (ADR-261,
+            # ADR-281): the learned rhythm defers a tick to a window hours
+            # away, never a wake — consumed when served, « later today » means
+            # « lost » — nor a moment, whose own window is short. Both stood
+            # aside for a meeting in progress just above: the next tick reads
+            # the mail from the anchor the refused wake did not advance, and
+            # the sweep hands a refused moment back to be asked again (ADR-281
+            # amendment 2026-12-08).
             return True
         if await should_defer_tick_for_rhythm(
             user_id,
@@ -174,97 +221,23 @@ class HeartbeatProactiveTask:
         self,
         user_id: UUID,
     ) -> HeartbeatTarget | None:
-        """Aggregate context and run LLM decision.
+        """Aggregate the context and take the decision.
 
-        Returns HeartbeatTarget if LLM decides to notify, None if skip.
-        When None, the runner records "no_target" (semantically correct).
+        Every way out is counted once (``heartbeat_decisions_total``), under
+        what woke the decision.
+
+        Returns:
+            The target when the decision is to notify, None when it is a
+            silence — the runner then records « no target ».
+
+        Raises:
+            ProactiveSelectionError: The decision could not be taken — a source
+                broke the aggregation, the model did not answer. It used to be
+                returned as a silence, which the moment sweep filed as the model
+                declining and which consumed the moment (ADR-303).
         """
         try:
-            settings = get_settings()
-
-            async with get_db_context() as db:
-                from src.domains.users.models import User
-
-                user = await db.get(User, user_id)
-                if not user:
-                    return None
-
-                # Early-exit: skip if user inactive for too long (save tokens)
-                inactive_days = getattr(settings, "heartbeat_inactive_skip_days", 7)
-                # ADR-214 amendment: a user who READS without logging in again
-                # is not inactive (last_login alone silenced two accounts).
-                last_seen = await last_seen_at(user)
-                if last_seen is not None:
-                    days_since = (datetime.now(UTC) - last_seen).days
-                    if days_since > inactive_days:
-                        logger.debug(
-                            "heartbeat_skip_inactive_user",
-                            user_id=str(user_id),
-                            days_inactive=days_since,
-                        )
-                        return None
-
-                # Aggregate context from all sources in parallel
-                aggregator = ContextAggregator(db, wake=self.wake)
-                context = await aggregator.aggregate(user_id, user)
-                if self.wake is not None:
-                    context.wake_trigger = self.wake.provider
-                if self.moment is not None:
-                    context.moment = self.moment
-
-            if not context.has_meaningful_context():
-                logger.debug(
-                    "heartbeat_skip_no_context",
-                    user_id=str(user_id),
-                    failed_sources=context.failed_sources,
-                )
-                return None
-
-            # LLM Decision (structured output, cheap model)
-            user_language = normalize_language(getattr(user, "language", None))
-            decision, tok_in, tok_out, tok_cache, tok_write, records = await get_heartbeat_decision(
-                context, user_language=user_language, user_id=user_id
-            )
-
-            # Fail-open guard (ADR-135): interest_topic must be one of the
-            # injected sample topics — anything else is dropped, never trusted.
-            if decision.interest_topic is not None:
-                sample_topics = {i.get("topic") for i in (context.trending_interests or [])}
-                if decision.interest_topic not in sample_topics:
-                    logger.warning(
-                        "heartbeat_interest_topic_invalid",
-                        user_id=str(user_id),
-                        invalid_topic_length=len(decision.interest_topic),
-                    )
-                    decision.interest_topic = None
-
-            if decision.action == "skip":
-                logger.info(
-                    "heartbeat_llm_skip",
-                    user_id=str(user_id),
-                    reason_length=len(decision.reason),
-                    tokens_in=tok_in,
-                    tokens_out=tok_out,
-                )
-                # Track decision tokens even for skips — they cost money and must
-                # appear in the dashboard/user statistics. Without this, skip tokens
-                # are silently lost since the runner only calls track_proactive_tokens()
-                # on successful dispatches.
-                await self._track_skip_tokens(
-                    user_id, tok_in, tok_out, tok_cache, tok_write, records
-                )
-                return None
-
-            return HeartbeatTarget(
-                context=context,
-                decision=decision,
-                decision_tokens_in=tok_in,
-                decision_tokens_out=tok_out,
-                decision_tokens_cache=tok_cache,
-                decision_tokens_cache_write=tok_write,
-                billing_records=records,
-            )
-
+            return await self._decide(user_id)
         except Exception as e:
             logger.error(
                 "heartbeat_select_target_failed",
@@ -272,45 +245,163 @@ class HeartbeatProactiveTask:
                 error=str(e),
                 error_type=type(e).__name__,
             )
+            self._count(HeartbeatOutcome.FAILED)
+            raise ProactiveSelectionError("heartbeat decision") from e
+
+    def _count(self, outcome: HeartbeatOutcome) -> None:
+        """File one way out of a decision under what woke it."""
+        heartbeat_decisions_total.labels(trigger=self._trigger(), outcome=outcome.value).inc()
+
+    async def _context_for(self, user_id: UUID) -> tuple[Any, HeartbeatContext] | None:
+        """The account and what a decision can rest on.
+
+        Args:
+            user_id: The account the decision is for.
+
+        Returns:
+            The account row and its aggregated context, or None when there is no
+            decision to take: the account is gone, has been away too long, or
+            nothing was aggregated that a decision could rest on.
+        """
+        settings = get_settings()
+
+        async with get_db_context() as db:
+            from src.domains.users.models import User
+
+            user = await db.get(User, user_id)
+            if not user:
+                # Gone between the runner's selection and here: nothing was decided.
+                return None
+
+            # Early-exit: skip if user inactive for too long (save tokens)
+            inactive_days = getattr(settings, "heartbeat_inactive_skip_days", 7)
+            # ADR-214 amendment: a user who READS without logging in again
+            # is not inactive (last_login alone silenced two accounts).
+            last_seen = await last_seen_at(user)
+            if last_seen is not None:
+                days_since = (datetime.now(UTC) - last_seen).days
+                if days_since > inactive_days:
+                    logger.debug(
+                        "heartbeat_skip_inactive_user",
+                        user_id=str(user_id),
+                        days_inactive=days_since,
+                    )
+                    self._count(HeartbeatOutcome.INACTIVE)
+                    return None
+
+            # Aggregate context from all sources in parallel
+            aggregator = ContextAggregator(db, wake=self.wake)
+            context = await aggregator.aggregate(user_id, user)
+            if self.wake is not None:
+                context.wake_trigger = self.wake.provider
+            if self.moment is not None:
+                context.moment = self.moment
+            # Admitted while the person writes: the departure advice alone.
+            context.departure_only = admitted_past_activity()
+
+        if not context.has_meaningful_context():
+            logger.debug(
+                "heartbeat_skip_no_context",
+                user_id=str(user_id),
+                failed_sources=context.failed_sources,
+            )
+            self._count(HeartbeatOutcome.NO_CONTEXT)
             return None
+        return user, context
+
+    async def _decide(self, user_id: UUID) -> HeartbeatTarget | None:
+        """Take the decision and count what became of it.
+
+        Args:
+            user_id: The account the decision is for.
+
+        Returns:
+            The target when the decision is to notify, else None.
+        """
+        prepared = await self._context_for(user_id)
+        if prepared is None:
+            return None
+        user, context = prepared
+
+        # LLM Decision (structured output, cheap model)
+        user_language = normalize_language(getattr(user, "language", None))
+        decision, tok_in, tok_out, tok_cache, tok_write, records = await get_heartbeat_decision(
+            context, user_language=user_language, user_id=user_id
+        )
+
+        # Fail-open guard (ADR-135): interest_topic must be one of the
+        # injected sample topics — anything else is dropped, never trusted.
+        if decision.interest_topic is not None:
+            sample_topics = {i.get("topic") for i in (context.trending_interests or [])}
+            if decision.interest_topic not in sample_topics:
+                logger.warning(
+                    "heartbeat_interest_topic_invalid",
+                    user_id=str(user_id),
+                    invalid_topic_length=len(decision.interest_topic),
+                )
+                decision.interest_topic = None
+
+        self._count(decision.outcome)
+        if decision.action == "skip":
+            logger.info(
+                "heartbeat_llm_skip",
+                user_id=str(user_id),
+                outcome=decision.outcome.value,
+                reason_length=len(decision.reason),
+                tokens_in=tok_in,
+                tokens_out=tok_out,
+            )
+            # Track decision tokens even for skips — they cost money and must
+            # appear in the dashboard/user statistics. Without this, skip tokens
+            # are silently lost since the runner only calls track_proactive_tokens()
+            # on successful dispatches.
+            await self._track_skip_tokens(user_id, tok_in, tok_out, tok_cache, tok_write, records)
+            return None
+
+        return HeartbeatTarget(
+            context=context,
+            decision=decision,
+            decision_tokens_in=tok_in,
+            decision_tokens_out=tok_out,
+            decision_tokens_cache=tok_cache,
+            decision_tokens_cache_write=tok_write,
+            billing_records=records,
+        )
 
     async def _resolve_interest_for_enrichment(
         self,
         user_id: UUID,
         topic: str,
-    ) -> tuple[UUID | None, str, list[list[float]]]:
+    ) -> tuple[UUID | None, frozenset[str]]:
         """Resolve the stored interest behind an enrichment topic (ADR-135).
 
-        Returns its category and the embeddings of its recent notifications so
-        the fetched content is deduplicated exactly like the interest flow does
-        (flow asymmetries are a recurring bug source). Best-effort: an
-        unresolved topic simply yields no category and no embeddings.
+        Returns the keys of every story the person was already told, so the facts
+        fetched leave them out exactly like the interest flow does (flow asymmetries
+        are a recurring bug source, ADR-407). Best-effort: a read that fails yields
+        no interest and no key.
 
         Args:
             user_id: User UUID.
             topic: Interest topic string from the decision.
 
         Returns:
-            (interest_id or None, category, recent content embeddings).
+            (interest_id or None, the keys of the stories already told).
         """
-        settings = get_settings()
         try:
             async with get_db_context() as db:
-                from src.domains.interests.repository import (
+                from src.domains.interests.notification_repository import (
                     InterestNotificationRepository,
-                    InterestRepository,
+                )
+                from src.domains.interests.repository import InterestRepository
+                from src.domains.interests.services.content_sources.story_finder import (
+                    told_memory_start,
                 )
 
                 interest = await InterestRepository(db).get_by_user_and_topic_ci(user_id, topic)
-                if interest is None:
-                    return None, "", []
-
-                recent = await InterestNotificationRepository(db).get_recent_for_interest(
-                    interest_id=interest.id,
-                    days=settings.interest_content_lookback_days,
+                told = await InterestNotificationRepository(db).get_told_story_keys(
+                    user_id, since=told_memory_start(datetime.now(UTC))
                 )
-                embeddings = [n.content_embedding for n in recent if n.content_embedding]
-                return interest.id, interest.category, embeddings
+                return (interest.id if interest is not None else None), told
         except Exception as e:
             logger.warning(
                 "heartbeat_enrichment_resolve_failed",
@@ -319,63 +410,66 @@ class HeartbeatProactiveTask:
                 error=str(e),
                 error_type=type(e).__name__,
             )
-            return None, "", []
+            return None, frozenset()
 
     async def _fetch_interest_facts(
         self,
         user_id: UUID,
         topic: str,
         user_language: str,
-    ) -> tuple[str, list[str], int, int, int, int, tuple[LLMBillingRecord, ...]] | None:
-        """Fetch real, fresh content for an interest-centered heartbeat (ADR-135).
+    ) -> tuple[str, list[str], list[str]] | None:
+        """Fetch real, fresh articles for an interest-centered heartbeat (ADR-135).
 
-        Reuses the interest content pipeline (Perplexity/Brave/Wikipedia) under
-        a hard timeout so the notification can propose something concrete
-        instead of a vague exhortation. Fail-open by contract: any failure
-        returns None and the message is generated from the plain draft.
+        Reads the interest's STORIES — dated articles from the person's own search
+        sources (ADR-407) — under a hard timeout, so the notification can propose
+        something concrete instead of a vague exhortation. No model is called: a
+        person no search source serves gets no facts, never a text a model made up
+        and presented as some. Fail-open by contract: any failure returns None and
+        the message is generated from the plain draft.
 
         Args:
-            user_id: User UUID (the content sources resolve per-user API keys).
+            user_id: User UUID (the sources resolve per-user API keys).
             topic: Interest topic the decision centered on.
             user_language: User's language code.
 
         Returns:
-            (facts_text, citations, tokens_in, tokens_out) or None.
+            (facts text, the articles' addresses, the keys that remember them as
+            told) or None.
         """
-        from src.domains.interests.services.content_sources import (
-            ContentGenerationContext,
-            InterestContentGenerator,
+        from src.domains.interests.services.content_sources.base import StoryRequest
+        from src.domains.interests.services.content_sources.story_finder import (
+            InterestStoryFinder,
+            SearchOutcome,
         )
+        from src.domains.interests.stories import stories_as_facts, story_keys
 
         settings = get_settings()
         if not settings.heartbeat_interest_enrichment_enabled:
             heartbeat_enrichment_total.labels(outcome="disabled").inc()
             return None
 
-        interest_id, category, recent_embeddings = await self._resolve_interest_for_enrichment(
-            user_id, topic
-        )
+        interest_id, told_keys = await self._resolve_interest_for_enrichment(user_id, topic)
 
-        generator = InterestContentGenerator()
+        finder = InterestStoryFinder()
         try:
-            generation = await asyncio.wait_for(
-                generator.generate(
-                    ContentGenerationContext(
+            search = await asyncio.wait_for(
+                finder.find(
+                    StoryRequest(
                         interest_id=(
                             str(interest_id)
                             if interest_id is not None
                             else HEARTBEAT_ENRICHMENT_CONTEXT_ID
                         ),
                         topic=topic,
-                        category=category,
                         user_id=str(user_id),
                         user_language=user_language,
-                        recent_notification_embeddings=recent_embeddings,
+                        now=datetime.now(UTC),
+                        told_keys=told_keys,
                     )
                 ),
-                timeout=run_bound_seconds(
-                    settings.heartbeat_enrichment_timeout_seconds, "interest_content"
-                ),
+                # A search of the person's own sources: no model is called,
+                # so no slot lifts this bound.
+                timeout=settings.heartbeat_enrichment_timeout_seconds,
             )
         except Exception as e:
             # Fail-open by contract: enrichment is a bonus, never a blocker.
@@ -389,35 +483,37 @@ class HeartbeatProactiveTask:
             heartbeat_enrichment_total.labels(outcome="error").inc()
             return None
         finally:
-            await generator.close()
+            await finder.close()
 
-        if not generation.success or generation.content_result is None:
+        # What the message may cite is what its links will show and what is then
+        # remembered as told: the same few stories, never more.
+        stories = search.stories[: settings.interest_sources_max_links]
+        if not stories:
             logger.info(
                 "heartbeat_enrichment_empty",
                 user_id=str(user_id),
                 topic_length=len(topic),
-                sources_tried=generation.sources_tried,
+                search_outcome=search.outcome.value,
+                sources_tried=list(search.sources_tried),
+                sources_blind=list(search.sources_blind),
             )
-            heartbeat_enrichment_total.labels(outcome="empty").inc()
+            # Sources that could not answer, or tell, are an outage: never « nothing ».
+            unavailable = search.outcome is SearchOutcome.UNAVAILABLE
+            heartbeat_enrichment_total.labels(outcome="error" if unavailable else "empty").inc()
             return None
 
-        content_result = generation.content_result
         logger.info(
             "heartbeat_enrichment_succeeded",
             user_id=str(user_id),
             topic_length=len(topic),
-            source=content_result.source,
-            citations_count=len(content_result.citations),
+            source=search.source,
+            citations_count=len(stories),
         )
         heartbeat_enrichment_total.labels(outcome="success").inc()
         return (
-            content_result.content,
-            content_result.citations,
-            content_result.tokens_in,
-            content_result.tokens_out,
-            content_result.tokens_cache,
-            content_result.tokens_cache_write,
-            content_result.billing_records,
+            stories_as_facts(stories),
+            [story.url for story in stories],
+            story_keys(stories),
         )
 
     async def generate_content(
@@ -441,24 +537,12 @@ class HeartbeatProactiveTask:
 
         facts_block: str | None = None
         citations: list[str] = []
-        enrich_tok_in = 0
-        enrich_tok_out = 0
-        enrich_cache = 0
-        enrich_write = 0
-        enrich_records: tuple[LLMBillingRecord, ...] = ()
+        story_keys: list[str] = []
         interest_topic = target.decision.interest_topic
         if interest_topic:
             facts = await self._fetch_interest_facts(user_id, interest_topic, user_language)
             if facts is not None:
-                (
-                    facts_block,
-                    citations,
-                    enrich_tok_in,
-                    enrich_tok_out,
-                    enrich_cache,
-                    enrich_write,
-                    enrich_records,
-                ) = facts
+                facts_block, citations, story_keys = facts
 
         try:
             message, msg_tok_in, msg_tok_out, msg_tok_cache, msg_tok_write, msg_records = (
@@ -469,18 +553,12 @@ class HeartbeatProactiveTask:
                     personality_instruction=personality,
                     user_id=user_id,
                     facts_block=facts_block,
+                    # Opens from the conversation it lands in, unless it is urgent.
+                    conversation=conversation_for(user_id, target.decision),
                 )
             )
         except Exception as exc:  # noqa: BLE001 — what was spent must still be billed
-            return self._failed_after_spending(
-                target,
-                enrich_tok_in,
-                enrich_tok_out,
-                exc,
-                enrich_cache,
-                enrich_write,
-                enrich_records,
-            )
+            return self._failed_after_spending(target, exc)
 
         if citations:
             from src.domains.interests.sources import build_sources_block
@@ -491,12 +569,12 @@ class HeartbeatProactiveTask:
                 max_links=get_settings().interest_sources_max_links,
             )
 
-        # Aggregate tokens: decision + message + enrichment phases
-        total_in = target.decision_tokens_in + msg_tok_in + enrich_tok_in
-        total_out = target.decision_tokens_out + msg_tok_out + enrich_tok_out
-        total_cache = target.decision_tokens_cache + msg_tok_cache + enrich_cache
-        total_cache_write = target.decision_tokens_cache_write + msg_tok_write + enrich_write
-        records = target.billing_records + enrich_records + msg_records
+        # Aggregate tokens: decision + message phases (the enrichment calls no model)
+        total_in = target.decision_tokens_in + msg_tok_in
+        total_out = target.decision_tokens_out + msg_tok_out
+        total_cache = target.decision_tokens_cache + msg_tok_cache
+        total_cache_write = target.decision_tokens_cache_write + msg_tok_write
+        records = target.billing_records + msg_records
 
         from src.core.llm_config_helper import get_llm_config_for_agent
 
@@ -525,12 +603,19 @@ class HeartbeatProactiveTask:
             tokens_cache_write=total_cache_write,
             model_name=model_name,
             billing_records=records,
+            # What the notification is about, and how long it stays true: derived
+            # by the code from what the decision cites, never asked of the model.
+            title=title_of(nature_of(target.decision.sources_used), user_language),
+            delivery=delivery_traits(target),
             metadata={
                 "priority": target.decision.priority,
                 "sources_used": target.decision.sources_used,
                 "decision_reason": target.decision.reason,
                 "interest_topic": interest_topic,
                 "citations": citations,
+                # The stories the facts came from: what the unified ledger remembers
+                # as told, for both proactive flows (ADR-407).
+                "story_keys": story_keys,
                 # P5 — loop ids surfaced this cycle, consumed by the
                 # post-notification cooldown bump (on_notification_sent).
                 "open_loop_ids": [
@@ -547,19 +632,14 @@ class HeartbeatProactiveTask:
     @staticmethod
     def _failed_after_spending(
         target: HeartbeatTarget,
-        enrich_tok_in: int,
-        enrich_tok_out: int,
         error: Exception,
-        enrich_cache: int = 0,
-        enrich_write: int = 0,
-        enrich_records: tuple[LLMBillingRecord, ...] = (),
     ) -> ProactiveTaskResult:
         """A message that could not be written, carrying what was paid for before it.
 
-        The decision and the enrichment were billed by their providers when the
-        message model failed; the runner bills a sweep from the result it gets
-        back, so a raise would have taken their tokens with it (ADR-272). Priced
-        at the decision's model, the bulk of what was spent.
+        The decision was billed by its provider when the message model failed; the
+        runner bills a sweep from the result it gets back, so a raise would have
+        taken its tokens with it (ADR-272). The enrichment spends nothing: it reads
+        the person's own search sources (ADR-407).
         """
         logger.warning(
             "heartbeat_message_generation_failed",
@@ -567,15 +647,15 @@ class HeartbeatProactiveTask:
         )
         from src.core.llm_config_helper import get_llm_config_for_agent
 
-        records = target.billing_records + enrich_records
+        records = target.billing_records
         return ProactiveTaskResult(
             success=False,
             error=f"message generation failed: {type(error).__name__}",
             source=ContentSource.HEARTBEAT,
-            tokens_in=target.decision_tokens_in + enrich_tok_in,
-            tokens_out=target.decision_tokens_out + enrich_tok_out,
-            tokens_cache=target.decision_tokens_cache + enrich_cache,
-            tokens_cache_write=target.decision_tokens_cache_write + enrich_write,
+            tokens_in=target.decision_tokens_in,
+            tokens_out=target.decision_tokens_out,
+            tokens_cache=target.decision_tokens_cache,
+            tokens_cache_write=target.decision_tokens_cache_write,
             billing_records=records,
             model_name=(
                 records[-1].model_name
@@ -598,7 +678,7 @@ class HeartbeatProactiveTask:
         is not used here.
         """
 
-    def _trigger(self) -> str:
+    def _trigger(self) -> HeartbeatTrigger:
         """What woke this decision: an anticipated instant, a push, or the tick.
 
         Persisted on the audit row and published by the API, so the history can
@@ -660,24 +740,19 @@ class HeartbeatProactiveTask:
             # and rarity queries include them.
             interest_topic = result.metadata.get("interest_topic")
             if interest_topic:
-                from src.domains.interests.repository import (
+                from src.domains.interests.notification_repository import (
                     InterestNotificationRepository,
-                    InterestRepository,
                 )
+                from src.domains.interests.repository import InterestRepository
 
                 interest_repo = InterestRepository(db)
                 interest = await interest_repo.get_by_user_and_topic_ci(user_id, interest_topic)
                 if interest is not None:
                     await interest_repo.mark_notified(interest)
 
-                    # Embed the served content so later fetches (either flow)
-                    # deduplicate against it, exactly like the interest flow.
-                    from src.domains.interests.helpers import generate_interest_embedding
-
-                    content_embedding = None
-                    if result.content:
-                        content_embedding = await generate_interest_embedding(result.content)
-
+                    # The stories the facts came from are remembered as told, so
+                    # later searches (either flow) leave them out, exactly like the
+                    # interest flow (ADR-407).
                     ledger_repo = InterestNotificationRepository(db)
                     await ledger_repo.create(
                         user_id=user_id,
@@ -685,7 +760,7 @@ class HeartbeatProactiveTask:
                         run_id=f"hb_{result.target_id or uuid4().hex[:12]}",
                         content_hash=hashlib.sha256((result.content or "").encode()).hexdigest(),
                         source="heartbeat",
-                        content_embedding=content_embedding,
+                        story_keys=result.metadata.get("story_keys") or (),
                     )
                 else:
                     logger.debug(
@@ -705,6 +780,13 @@ class HeartbeatProactiveTask:
 
             await db.commit()
 
+        # Same doctrine once more, for a departure advice: told once the
+        # notification that used it has left, so that its plan shows nothing more.
+        await note_departure_told(
+            target.context.departure_advice, result.metadata.get("sources_used", [])
+        )
+        # From now on, and for the reply window, a message of theirs may answer it.
+        await note_replyable(user_id)
         await store_heartbeat_continuity(user_id, result)
 
     async def _track_skip_tokens(

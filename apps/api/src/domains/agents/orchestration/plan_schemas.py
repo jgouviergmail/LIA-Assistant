@@ -51,12 +51,13 @@ Compliance: LangGraph v1.0 + Pydantic v2 validation
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from enum import Enum
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from src.core.config import settings
 from src.core.field_names import FIELD_AGENT_NAME, FIELD_STEP_ID, FIELD_TOOL_NAME
@@ -128,8 +129,6 @@ class ParameterValue(BaseModel):
         Returns:
             Deserialized Python value
         """
-        import json
-
         if self.string_value is None or self.value_type == "null":
             return None
         if self.value_type == "string":
@@ -145,6 +144,41 @@ class ParameterValue(BaseModel):
         if self.value_type == "json":
             return json.loads(self.string_value)
         return self.string_value
+
+
+#: The fields of a ``ParameterValue``: a dict holding only these is the typed value itself.
+_TYPED_VALUE_FIELDS = ("string_value", "value_type")
+#: The values a model's JSON can hold — the only ones a flat value is read from.
+_JSON_NATIVE = (str, int, float, bool, list, dict, type(None))
+
+
+def _json_type(value: object) -> str:
+    """The ``value_type`` a JSON value carries (a boolean before a number: ``bool`` is an int)."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int | float):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    return "json"
+
+
+def _typed_value(value: object, value_type: object) -> dict[str, Any]:
+    """A value written flat, as the ``ParameterValue`` fields that spell it."""
+    kind = value_type if isinstance(value_type, str) and value_type else _json_type(value)
+    if value is None:
+        return {"string_value": None, "value_type": kind}
+    if isinstance(value, str):
+        text = value
+    elif isinstance(value, bool):
+        text = "true" if value else "false"
+    elif isinstance(value, int | float):
+        text = str(value)
+    else:
+        text = json.dumps(value, ensure_ascii=False)
+    return {"string_value": text, "value_type": kind}
 
 
 class ParameterItem(BaseModel):
@@ -166,6 +200,43 @@ class ParameterItem(BaseModel):
         default_factory=lambda: ParameterValue(string_value=None, value_type="null"),
         description="Parameter value with type information",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _value_written_flat(cls, data: object) -> object:
+        """Read a value written flat, its type beside it, as the typed value it spells.
+
+        Measured 2026-12-07 (Initiative bench, ``deepseek-flash``, 6 of 16 calls): the
+        model writes ``{"name": "location", "value": "Lyon", "value_type": "string"}`` —
+        the typed value's two fields flattened into the item — and the strict schema
+        refused the whole decision. An item names one value, so the repair is
+        mechanical (ADR-184): a scalar or a structure takes the type JSON gives it when
+        none is written. A typed value beside flat fields is two spellings of one
+        value and is left to the schema, which refuses it.
+
+        Args:
+            data: The item as the model wrote it.
+
+        Returns:
+            The item with its value typed, otherwise unchanged.
+        """
+        if not isinstance(data, dict):
+            return data
+        flat = {key: data[key] for key in _TYPED_VALUE_FIELDS if key in data}
+        value = data.get("value")
+        typed_shape = isinstance(value, dict) and set(value) <= set(_TYPED_VALUE_FIELDS)
+        # Only what a model writes is read: a JSON value. A typed value built in code
+        # (a ``ParameterValue``) or any other object is the schema's to judge.
+        if typed_shape or not isinstance(value, _JSON_NATIVE):
+            return data
+        if not flat and "value" not in data:
+            return data
+        rest = {key: item for key, item in data.items() if key not in ("value", *flat)}
+        if "value" not in data:
+            typed: dict[str, Any] = {"value_type": "string", **flat}
+        else:
+            typed = _typed_value(value, flat.get("value_type"))
+        return {**rest, "value": typed}
 
 
 def parameters_to_dict(parameters: list[ParameterItem]) -> dict[str, Any]:
@@ -352,10 +423,34 @@ class ExecutionStep(BaseModel):
         "0 = parallel execution, >0 = sequential with delay.",
     )
 
+    # A FOR_EACH item's parameters as references to the item it reads (ADR-335
+    # amendment 2026-12-06): private, so no plan can write it; set by the expansion.
+    _item_references: dict[str, Any] | None = PrivateAttr(default=None)
+
     @property
     def is_for_each_step(self) -> bool:
         """Check if this step uses for_each pattern."""
         return self.for_each is not None
+
+    @property
+    def binding_parameters(self) -> dict[str, Any]:
+        """The parameters the semantic guard reads its sources from.
+
+        A FOR_EACH item runs on its item's VALUES; the guard reads the reference to
+        that item instead (``$steps.step_1.events[2].where``), so the item's
+        card is selected and judged as a direct reference would be.
+        """
+        return dict(self._item_references or self.parameters or {})
+
+    def attach_item_references(self, references: dict[str, Any] | None) -> None:
+        """Record, for an expanded FOR_EACH item, its parameters as references.
+
+        Args:
+            references: The item's parameters, each exact ``$item`` made concrete;
+                None when the iterated reference is no plain step path (the guard
+                then reads the parameters as written).
+        """
+        self._item_references = references
 
     def item_step_id(self, index: int) -> str:
         """The id this FOR_EACH step's ``index``-th item runs under (``step_2_item_0``)."""
@@ -540,6 +635,10 @@ class ExecutionPlan(BaseModel):
                     "or metadata.skill_bypass_noop must be True"
                 )
         return self
+
+    def step_tools(self) -> dict[str, str]:
+        """Each tool step's tool, by step id: what a ``$steps`` reference reads from."""
+        return {step.step_id: step.tool_name for step in self.steps if step.tool_name}
 
     def consumed_step_ids(self) -> frozenset[str]:
         """The steps another step consumes as a MEANS, not what was shown (ADR-367).

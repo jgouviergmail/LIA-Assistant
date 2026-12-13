@@ -253,6 +253,14 @@ interest_selection_total = Counter(
     ["mode", "fail_open"],  # mode: uniform|subject_rarity; fail_open: true|false
 )
 
+interest_telling_outcomes_total = Counter(
+    "interest_telling_outcomes_total",
+    "What each draw of the interest sweep came to (ADR-407)",
+    # outcome: nothing_drawable (no interest may be told now), or what preparing the
+    # drawn one's telling came to: told | nothing_new | not_worth | unavailable | failed
+    ["outcome"],
+)
+
 interest_subject_recluster_total = Counter(
     "interest_subject_recluster_total",
     "Subject re-clustering runs by outcome (ADR-131)",
@@ -302,6 +310,25 @@ proactive_notification_channel_total = Counter(
     "proactive_notification_channel_total",
     "Total proactive notifications sent per channel",
     ["task_type", "channel"],  # channel: fcm, sse, archive
+)
+
+# ADR-406: what the person's per-event grid withheld, and the banner's notices.
+notification_channel_withheld_total = Counter(
+    "notification_channel_withheld_total",
+    "Notifications whose channel the person switched off in the per-event grid (ADR-406)",
+    ["event", "channel"],  # channel: push, toast, banner
+)
+
+notification_notices_posted_total = Counter(
+    "notification_notices_posted_total",
+    "Notices queued on the banner of unread notifications (ADR-406)",
+    ["event"],
+)
+
+notification_notices_dismissed_total = Counter(
+    "notification_notices_dismissed_total",
+    "Notices read off the banner (ADR-406)",
+    ["mode"],  # mode: one, all
 )
 
 proactive_tokens_total = Counter(

@@ -2,3 +2,21 @@
 # and #-comments are ignored (prompt audit 2026-09-12, lot B).
 
 none_sent_recently|None sent recently.
+
+# The person's own window, as the eligibility check enforces it: stated, never a
+# pair of hours written in the decision prompt (ADR-284).
+active_window|ACTIVE WINDOW: notifications are sent only between {opens} and {closes}, user's local time.
+
+# Heads the calendar events that begin after the window closes and before the
+# first check that follows its reopening (heartbeat/quiet_band.py).
+calendar_in_pause|BEGINNING WHILE NOTIFICATIONS ARE PAUSED ({closes} → {opens}) — once the window closes, no check is certain to run before these start:
+
+# The person is writing to LIA right now: this pass runs for the departure advice
+# alone, and the decision door withholds anything else (heartbeat/prompts.py,
+# withhold_beyond_departure; infrastructure/proactive/admission.py).
+writing_now|WRITING TO YOU NOW: the user sent a message in the last few minutes. This check runs only for the DEPARTURE ADVICE: notify only to tell it, with DEPARTURE_ADVICE among the sources; any other notification is withheld.
+
+# Heads the conversation a notification that is not urgent opens from, in the message
+# prompt (heartbeat/opening.py); its rule 7 names it, and the exchanges themselves are
+# rendered by the shared door (recent_exchanges_lines.txt).
+conversation_head|CONVERSATION SO FAR (oldest first):

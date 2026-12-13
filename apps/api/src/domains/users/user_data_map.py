@@ -18,11 +18,14 @@ cohesive table family moves to a module of its own (as the ``users`` columns
 did, 2026-09-30).
 """
 
+from src.domains.users.user_data_map_authority import AUTHORITY_TABLE_RULES
 from src.domains.users.user_data_map_billing import BILLING_TABLE_RULES
 from src.domains.users.user_data_map_global import GLOBAL_TABLE_RULES
 from src.domains.users.user_data_map_language import LANGUAGE_TABLE_RULES
 from src.domains.users.user_data_map_news import NEWS_TABLE_RULES
+from src.domains.users.user_data_map_notifications import NOTIFICATION_TABLE_RULES
 from src.domains.users.user_data_map_training import TRAINING_TABLE_RULES
+from src.domains.users.user_data_map_vault import VAULT_TABLE_RULES
 from src.domains.users.user_data_map_workboard import WORKBOARD_TABLE_RULES
 from src.domains.users.user_data_map_writing import WRITING_TABLE_RULES
 from src.domains.users.user_data_types import PURGED_FULL as _PURGED_FULL
@@ -126,6 +129,14 @@ TABLE_RULES: dict[str, TableRule] = {
         reason="Content-free invocation authority and recovery state; purged after account writers are stopped.",
     ),
     "conversation_messages": _PURGED_FULL,
+    # What was said, kept beyond its discussion (ADR-416): a copy with no link to the
+    # discussion, so it leaves with the account, by its age, or when the person asks.
+    "exchange_history": TableRule(
+        data_class=TableDataClass.USER_PURGED,
+        export=ExportPolicy.FULL,
+        reason="The words of the person's discussions, theirs and LIA's; outlives a "
+        "reset or a deleted discussion, purged with the account.",
+    ),
     # Words written while LIA worked, waiting for their turn (ADR-384): the
     # person's own text, exported with them, gone with each discussion.
     "waiting_messages": TableRule(
@@ -503,6 +514,25 @@ TABLE_RULES: dict[str, TableRule] = {
     # The hosts a person allowed a sandbox script to reach (ADR-298): their
     # own decisions, purged with them and handed back by the export.
     "sandbox_egress_grants": _PURGED_FULL,
+    # The sign-ins a person kept for a site (ADR-403): purged with them, never exported —
+    # its rows ARE credentials, whose export would hand a session to whoever holds the file.
+    "browser_site_sessions": TableRule(
+        data_class=TableDataClass.USER_PURGED,
+        export=ExportPolicy.EXCLUDED,
+        reason="Rows carry Fernet-encrypted site session cookies: credentials, never "
+        "exported; the settings list shows each kept site and forgets any.",
+    ),
+    # The acts the person dispensed LIA from asking about (ADR-418).
+    **AUTHORITY_TABLE_RULES,
+    # The site logins the person keeps for LIA to sign in with (ADR-419).
+    **VAULT_TABLE_RULES,
+    # External access (spec 2026-11-29): the keys are the person's, their secrets are not data.
+    "external_access_grants": _PURGED_FULL,
+    "external_access_tokens": TableRule(
+        data_class=TableDataClass.USER_PURGED,
+        export=ExportPolicy.EXCLUDED,
+        reason="SHA-256 digests of the keys' secrets: credential material, never exported.",
+    ),
     # Meeting recording & minutes (ADR-258). The transcript column is
     # Fernet-encrypted at rest (third parties' speech) and decrypted at export
     # time by the account-export builder so the archive stays readable.
@@ -546,20 +576,7 @@ TABLE_RULES: dict[str, TableRule] = {
         reason="Channel links (e.g. Telegram chat binding) — the exporter redacts "
         "verification codes if present.",
     ),
-    "user_broadcast_reads": TableRule(
-        data_class=TableDataClass.USER_PURGED,
-        export=ExportPolicy.FULL,
-        reason="Read receipts of admin broadcasts — trivial but user-scoped.",
-    ),
-    "admin_broadcast_recipients": TableRule(
-        data_class=TableDataClass.USER_PURGED,
-        export=ExportPolicy.FULL,
-        reason=(
-            "Which targeted admin broadcasts were addressed to the account (ADR-312) "
-            "— user-scoped addressing, purged with it (its users FK never fires: the "
-            "row is scrubbed, not deleted)."
-        ),
-    ),
+    **NOTIFICATION_TABLE_RULES,
     "account_export_jobs": TableRule(
         data_class=TableDataClass.USER_PURGED,
         export=ExportPolicy.EXCLUDED,
@@ -597,21 +614,20 @@ TABLE_RULES: dict[str, TableRule] = {
         export=ExportPolicy.EXCLUDED,
         reason="A tool's always/never-ask choice (D6) cascades from, and is excluded with, its server.",
     ),
+    "user_mcp_server_icons": TableRule(
+        data_class=TableDataClass.USER_CASCADE,
+        export=ExportPolicy.EXCLUDED,
+        reason="A product icon found on the public web cascades from, and is excluded with, its server.",
+    ),
+    "user_mcp_tool_disables": TableRule(
+        data_class=TableDataClass.USER_CASCADE,
+        export=ExportPolicy.EXCLUDED,
+        reason="A switched-off tool cascades from, and is excluded with, its server.",
+    ),
     "health_metric_tokens": TableRule(
         data_class=TableDataClass.USER_PURGED,
         export=ExportPolicy.EXCLUDED,
         reason="Ingestion token hashes — secret material, never exported.",
-    ),
-    "user_fcm_tokens": TableRule(
-        data_class=TableDataClass.USER_PURGED,
-        export=ExportPolicy.EXCLUDED,
-        reason="Push delivery credentials (FCM tokens) — device secrets.",
-    ),
-    "ntfy_subscriptions": TableRule(
-        data_class=TableDataClass.USER_PURGED,
-        export=ExportPolicy.EXCLUDED,
-        reason="ntfy delivery credentials (ADR-391): the topic is a password and the token a "
-        "credential — secrets, never exported.",
     ),
     "webhook_channels": TableRule(
         data_class=TableDataClass.USER_PURGED,

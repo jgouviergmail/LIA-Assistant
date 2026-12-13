@@ -41,6 +41,7 @@ import type {
   MailAnalysisPanel,
   MailAnalysisRow,
   MailCategory,
+  MailLabel,
 } from '@/types/mail-analysis';
 
 import { AnalysisCards } from './AnalysisCards';
@@ -68,6 +69,11 @@ export interface AnalysisPanelProps {
   openHref: (messageId: string) => string;
   /** The Tools' own act: mails to the trash; the ones that went there. */
   trashMail: (messageIds: string[]) => Promise<readonly string[]>;
+  /**
+   * The Tools' own act: a mail filed under the label the analysis proposes (a Gmail label put
+   * on it, a folder it moves into); whether it was. Absent, no label is offered.
+   */
+  fileMail?: (messageId: string, label: MailLabel) => Promise<boolean>;
   /** Says how an act on a row went, when it did not. */
   onRefused: (error: unknown) => void;
   /** The forms the proposals open: the mail tool's own; none, and no proposal is offered. */
@@ -294,8 +300,17 @@ function PanelBody({
 }) {
   const { t } = useTranslation(lng);
   const desktop = useMediaQuery(WORKBENCH_DESKTOP);
-  const { analysis, zone, actsOpen, openHref, trashMail, onRefused, onCorrect, onUnsubscribe } =
-    props;
+  const {
+    analysis,
+    zone,
+    actsOpen,
+    openHref,
+    trashMail,
+    fileMail,
+    onRefused,
+    onCorrect,
+    onUnsubscribe,
+  } = props;
   const gestures = props.gestures ?? null;
   // Read at each render: the received words follow the panel's own re-reads.
   const now = new Date();
@@ -317,6 +332,7 @@ function PanelBody({
     // A list's way out needs the mailbox's composer, for a list that asks for a message.
     onUnsubscribe: gestures && row.category === 'noise' ? () => onUnsubscribe(row) : null,
     onDelete: () => analysis.trash([row.id], trashMail),
+    onFile: row.label && fileMail ? () => analysis.file(row.id, fileMail) : null,
     gestures,
   });
   if (panel.rows.length === 0) {
@@ -422,7 +438,13 @@ export const AnalysisPanel = forwardRef<HTMLButtonElement, AnalysisPanelProps>(
           />
           <span className="min-w-0 flex-1" />
           {actsOpen && (
-            <Button variant="outline" size="sm" onClick={props.onWholeInbox}>
+            // On a phone the act takes a line of its own, the whole width, its words centred.
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full sm:w-auto"
+              onClick={props.onWholeInbox}
+            >
               <ScanSearch aria-hidden="true" />
               {t(`${PREFIX}.whole`)}
             </Button>

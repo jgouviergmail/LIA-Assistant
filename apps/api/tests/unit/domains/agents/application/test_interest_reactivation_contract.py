@@ -23,6 +23,7 @@ from src.domains.agents.application.interest_reactivation_schemas import (
 from src.domains.agents.application.interest_spec import INTEREST_REACTIVATE_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.interests.repository import InterestRepository
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -85,11 +86,16 @@ def test_complete_reset_preview_and_identity_only_editor(language: str) -> None:
         {"interest_to_reactivate": values.result.model_dump(mode="json")},
     )
     labels = get_draft_preview_labels(language)
-    preview = str(
+    preview = said(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_interest_reactivation_note"] in preview
-    assert "Source topic" in preview and "Source subject" in preview and "dormant_since" in preview
+    # The topic, and its state read old then new; the bookkeeping the
+    # reactivation resets and the derived grouping are not the person's to read.
+    woken = " → ".join(
+        labels[f"card.choice.interest_status.{state}"] for state in ("dormant", "active")
+    )
+    assert "Source topic" in preview and woken in preview
+    assert "Source subject" not in preview and "dormant_since" not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Reactivate this topic")
     assert json.loads(prompt[1]["content"])["intent"] == {"interest_id": str(values.expected.id)}
     assert "negative_signals" not in json.dumps(prompt)

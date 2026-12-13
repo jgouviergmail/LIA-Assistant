@@ -19,6 +19,7 @@
 import type { Page } from '@playwright/test';
 
 import { test, expect, type MockRoute } from '../fixtures';
+import { awaitStyledPage, expectNoOverflow, prepareTheme } from './overflow-report';
 
 /** The server's own display order (heartbeat/source_policy.py). */
 const ALL_SOURCES = [
@@ -65,7 +66,7 @@ const SETTINGS = {
   all_sources: ALL_SOURCES,
   source_dependencies: { departure: ['calendar'] },
   moment_kinds_disabled: [],
-  all_moment_kinds: ['event_followup'],
+  all_moment_kinds: ['event_followup', 'invitation_pending', 'absence_return'],
   moment_kind_dependencies: {},
 };
 
@@ -142,7 +143,16 @@ test.describe('heartbeat settings panel', () => {
     const moments = page.locator('summary', { hasText: 'Anticipated moments' });
     await expect(moments).toBeVisible();
     await moments.click();
-    await expect(page.getByRole('switch', { name: 'After a meeting' })).toBeVisible();
+    // Three instants, each said in a line under its name and described to its switch.
+    for (const [name, line] of [
+      ['After a meeting', 'shortly after it ends'],
+      ['Unanswered invitation', 'As its start approaches'],
+      ['Back from time away', 'The day you are back'],
+    ]) {
+      const control = page.getByRole('switch', { name });
+      await expect(control).toBeVisible();
+      await expect(control).toHaveAccessibleDescription(new RegExp(line));
+    }
   });
 
   test('refusing habits is one write carrying the full sorted refusal set', async ({
@@ -195,3 +205,37 @@ test.describe('heartbeat settings panel', () => {
     await expect(page.locator('summary', { hasText: 'Notification topics' })).toContainText('2');
   });
 });
+
+for (const sample of [
+  { width: 320, theme: 'oled', language: 'fr' },
+  { width: 1280, theme: 'light', language: 'de' },
+] as const) {
+  test(`the three moments read in a line each at ${sample.width}px ${sample.theme}`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width: sample.width, height: 900 });
+    await prepareTheme(page, sample.theme);
+    await authenticate({ language: sample.language, theme: sample.theme });
+    await mockApi(ROUTES);
+    await page.goto(`/${sample.language}/dashboard/settings?section=heartbeat`);
+    await awaitStyledPage(page, 'Heartbeat moments');
+
+    const block = page.locator('details').filter({
+      has: page.locator(':scope > summary', {
+        hasText: /Moments anticipés|Vorausgesehene Momente/,
+      }),
+    });
+    await block.locator(':scope > summary').click();
+    await expect(block.getByRole('switch')).toHaveCount(3);
+    for (const control of await block.getByRole('switch').all()) {
+      // Each kind is described by the line that says what it does.
+      await expect(control).toHaveAccessibleDescription(/\S.{20,}/);
+    }
+    await expectNoOverflow(page, `Moments at ${sample.width}px`);
+    await block.screenshot({
+      path: test.info().outputPath(`moments-${sample.width}-${sample.theme}.png`),
+    });
+  });
+}

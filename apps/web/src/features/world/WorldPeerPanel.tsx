@@ -9,6 +9,7 @@ import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
+import { tryReadAnswer } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 import type { MailboxScope } from './message-protocol';
 
@@ -211,13 +212,16 @@ function usePeerPage(
           { ...scope, after: cursor },
           { signal: abort.signal }
         );
-        const parsed = pageSchema.safeParse(value);
-        if (!parsed.success) failed();
+        const page = tryReadAnswer(pageSchema, value, {
+          method: 'POST',
+          endpoint: '/world/messages/peers',
+        });
+        if (!page) failed();
         else if (active && isCurrent())
           setResult({
             pageKey,
             key,
-            page: parsed.data,
+            page,
             failed: false,
           });
       } catch {

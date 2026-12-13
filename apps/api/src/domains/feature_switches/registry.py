@@ -33,7 +33,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING
 
 import structlog
 
@@ -49,9 +48,6 @@ from src.domains.system_settings.registry import (
     read_setting,
     read_settings,
 )
-
-if TYPE_CHECKING:
-    from src.domains.agents.registry import AgentRegistry
 
 logger = structlog.get_logger(__name__)
 
@@ -72,6 +68,7 @@ class PlatformCapability(str, Enum):
     BROWSER = "browser"
     SKILLS = "skills"
     MCP = "mcp"
+    COMPOSIO = "composio"
     TELEPHONY = "telephony"
     MEETINGS = "meetings"
     SMS = "sms"
@@ -96,6 +93,8 @@ class PlatformCapability(str, Enum):
     CHANNELS = "channels"
     #: ntfy (ADR-391): notifications through a server the person subscribes to.
     NTFY = "ntfy"
+    #: External access (spec 2026-11-29): a personal key, plain text in and out.
+    EXTERNAL_ACCESS = "external_access"
     OPEN_LOOPS = "open_loops"
     MEMORY = "memory"
     INTERESTS = "interests"
@@ -360,6 +359,19 @@ CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
         setting_key=SystemSettingKey.CAPABILITY_MCP_ENABLED,
         route_enforced=True,
     ),
+    # ADR-413: off, the catalogue, every connection and every tools route refuse (the
+    # router is the ability), the connector cannot be set up nor its key sent to the
+    # vendor (``connectors/capability_gates``), and every Composio server leaves runs and
+    # the MCP Apps proxy (``user_mcp/platforms``) — while the connector, the servers and
+    # their settings stay recorded (ADR-280).
+    PlatformCapability.COMPOSIO: CapabilitySpec(
+        capability=PlatformCapability.COMPOSIO,
+        family="reach",
+        env_flag="composio_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_COMPOSIO_ENABLED,
+        route_enforced=True,
+        service_enforced=True,
+    ),
     PlatformCapability.TELEPHONY: CapabilitySpec(
         capability=PlatformCapability.TELEPHONY,
         family="media",
@@ -507,6 +519,16 @@ CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
         env_flag="channels_enabled",
         setting_key=SystemSettingKey.CAPABILITY_CHANNELS_ENABLED,
         route_enforced=True,
+    ),
+    # The person's own devices talk to LIA with a personal key (spec 2026-11-29). Off, the
+    # device routes refuse and no key is made; the keys stay listed and revocable (ADR-280).
+    PlatformCapability.EXTERNAL_ACCESS: CapabilitySpec(
+        capability=PlatformCapability.EXTERNAL_ACCESS,
+        family="reach",
+        env_flag="external_access_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_EXTERNAL_ACCESS_ENABLED,
+        route_enforced=True,
+        service_enforced=True,
     ),
     PlatformCapability.NTFY: CapabilitySpec(
         capability=PlatformCapability.NTFY,
@@ -865,78 +887,3 @@ def disabled_tool_names(
         The union of their directly declared tools.
     """
     return {tool for capability in disabled for tool in CAPABILITY_SPECS[capability].tools}
-
-
-def assert_capability_tools_exist(registry: AgentRegistry) -> None:
-    """Refuse to boot when a named tool or binding unit does not exist.
-
-    The sibling of :func:`assert_capability_agents_exist`, for the two
-    capabilities that own no agent (delegation lives in the graph, the sandbox
-    is one tool). A misspelled name would hide NOTHING while looking like it
-    works: the planner would keep offering a tool an operator switched off, and
-    the only symptom would be a plan dying at call time (ADR-085 doctrine).
-
-    Flag-gated capabilities are skipped when their deployment flag is off,
-    exactly as the agent guard reasons: their manifests are legitimately absent
-    and demanding them would fail a valid configuration.
-
-    Args:
-        registry: The populated agent registry.
-
-    Raises:
-        AssertionError: Listing every unknown tool or binding unit per capability.
-    """
-    manifests = registry.list_tool_manifests()
-    known = {manifest.name for manifest in manifests}
-    known_units = {manifest.binding_unit for manifest in manifests}
-    problems = [
-        f"{capability.value} -> unknown tool '{tool}'"
-        for capability, spec in CAPABILITY_SPECS.items()
-        if deployment_allows(capability)
-        for tool in spec.tools
-        if tool not in known
-    ]
-    problems.extend(
-        f"{capability.value} -> unknown binding unit '{unit}'"
-        for capability, spec in CAPABILITY_SPECS.items()
-        if deployment_allows(capability)
-        for unit in spec.binding_units
-        if unit not in known_units
-    )
-    assert not problems, "Capability registry names tools that are not registered: " + "; ".join(
-        sorted(problems)
-    )
-
-
-def assert_capability_agents_exist(registry: AgentRegistry) -> None:
-    """Refuse to boot when a capability names an agent that does not exist.
-
-    A switch whose agents are misspelled would filter nothing while looking
-    like it works (ADR-085 doctrine).
-
-    Checked against the CATALOGUE (the manifests the planner is offered),
-    not against the executable agent list: several capabilities ship a
-    manifest with no LangGraph agent behind it — image generation is a direct
-    tool call, and filtering it means removing it from the catalogue.
-
-    Flag-gated capabilities are skipped when their deployment flag is off:
-    their manifests are legitimately absent, and demanding them would make
-    the boot fail on a perfectly valid configuration.
-
-    Args:
-        registry: The populated agent registry.
-
-    Raises:
-        AssertionError: Listing every capability/agent pair that is unknown.
-    """
-    known = {manifest.name for manifest in registry.list_agent_manifests()}
-    problems = [
-        f"{capability.value} -> unknown agent '{agent}'"
-        for capability, spec in CAPABILITY_SPECS.items()
-        if deployment_allows(capability)
-        for agent in spec.agents
-        if agent not in known
-    ]
-    assert not problems, "Capability registry names agents that are not registered: " + "; ".join(
-        sorted(problems)
-    )

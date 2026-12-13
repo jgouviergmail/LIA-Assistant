@@ -19,7 +19,9 @@ This module is the one declaration of that vocabulary. Three readers hold to it:
 A component declares the element it is written on and the BLOCK elements it may
 directly hold. Inline content is never refused: only a block a component's
 layout cannot hold ends it, which is what bounds the damage of an end tag the
-model forgot.
+model forgot. A component that lays its items out on named tracks also declares
+where a run of inline content written in an item outside its parts is written
+(``ItemRuns``): the stylesheet can only place an element, never a text node.
 """
 
 from __future__ import annotations
@@ -34,6 +36,31 @@ RESPONSE_ROOT_CLASS: Final = "lia-response"
 
 
 @dataclass(frozen=True, slots=True)
+class ItemRuns:
+    """Where an item laid out on named tracks writes the words written outside its parts.
+
+    A track layout places elements by name; a run of text and inline elements written
+    in an item outside its parts is laid out as anonymous grid items in the first free
+    track (production 2026-12-13: a row's title track 0 px wide, the row 1 103 px wide,
+    cut by the list's edge). The normaliser writes each such run inside a part.
+
+    Attributes:
+        title_run: The element and class of the part a run takes while the item has no
+            title yet (the class is ``None`` for a bare element).
+        detail_run: The element and class of the part a run takes once it has one.
+        titles: The elements and classes that are an item's title.
+        parts: The elements and classes that are its other parts, never words of a run.
+        paragraph_is_a_run: Whether a paragraph written in an item is such a run.
+    """
+
+    title_run: tuple[str, str | None]
+    detail_run: tuple[str, str | None]
+    titles: frozenset[str]
+    parts: frozenset[str]
+    paragraph_is_a_run: bool
+
+
+@dataclass(frozen=True, slots=True)
 class ResponseComponent:
     """One rich component of the vocabulary.
 
@@ -44,6 +71,8 @@ class ResponseComponent:
             holds any flow content (a callout, a disclosure).
         parts: The classes of its own parts (BEM elements).
         modifiers: The classes that vary it (a tone, a kind).
+        item_runs: For a component whose items are laid out on named tracks, where an
+            item writes the words written outside its parts.
     """
 
     css_class: str
@@ -51,6 +80,7 @@ class ResponseComponent:
     holds: frozenset[str] | None
     parts: tuple[str, ...] = ()
     modifiers: tuple[str, ...] = ()
+    item_runs: ItemRuns | None = None
 
 
 #: Every component the directive teaches, in the order it lists them.
@@ -74,6 +104,8 @@ RESPONSE_COMPONENTS: Final[tuple[ResponseComponent, ...]] = (
         modifiers=("lia-chip--green", "lia-chip--amber", "lia-chip--red", "lia-chip--indigo"),
     ),
     ResponseComponent(css_class="lia-collapsible", element="details", holds=None),
+    # A media marker (ADR-421): empty, the host replaces it with the block it names.
+    ResponseComponent(css_class="lia-media", element="div", holds=frozenset()),
     ResponseComponent(css_class="lia-kv", element="dl", holds=frozenset({"dt", "dd"})),
     ResponseComponent(css_class="lia-columns", element="div", holds=frozenset({"div"})),
     ResponseComponent(css_class="lia-steps", element="ol", holds=frozenset({"li"})),
@@ -91,12 +123,30 @@ RESPONSE_COMPONENTS: Final[tuple[ResponseComponent, ...]] = (
         holds=None,
         parts=("lia-lead__kicker", "lia-lead__title"),
     ),
-    ResponseComponent(css_class="lia-timeline", element="ol", holds=frozenset({"li"})),
+    ResponseComponent(
+        css_class="lia-timeline",
+        element="ol",
+        holds=frozenset({"li"}),
+        item_runs=ItemRuns(
+            title_run=("p", None),
+            detail_run=("p", None),
+            titles=frozenset(),
+            parts=frozenset({"time"}),
+            paragraph_is_a_run=False,
+        ),
+    ),
     ResponseComponent(
         css_class="lia-rows",
         element="ul",
         holds=frozenset({"li"}),
-        parts=("lia-rows__meta",),
+        parts=("lia-rows__text", "lia-rows__meta"),
+        item_runs=ItemRuns(
+            title_run=("span", "lia-rows__text"),
+            detail_run=("span", "lia-rows__meta"),
+            titles=frozenset({"strong", "lia-rows__text"}),
+            parts=frozenset({"time", "lia-rows__meta", "lia-chip", "lia-media"}),
+            paragraph_is_a_run=True,
+        ),
     ),
 )
 

@@ -286,6 +286,29 @@ class TestFolders:
         )
         client.delete_folder.assert_awaited_once_with("Old")
 
+    async def test_a_folder_changed_is_told_to_the_inbox_analysis(self) -> None:
+        # 2026-12-12: the analysis forgets the listing of the person's folders it keeps.
+        heard: list[InboxMoves] = []
+
+        async def listener(moves: InboxMoves) -> None:
+            heard.append(moves)
+
+        install_inbox_listener(listener)
+        tool = ManageMailFolderTool()
+        client = self._folders(connector_type=ConnectorType.MICROSOFT_OUTLOOK, credentials=None)
+        full = self._folders(
+            connector_type=ConnectorType.MICROSOFT_OUTLOOK,
+            credentials=None,
+            delete_folder=AsyncMock(side_effect=MailFolderNotEmptyError()),
+        )
+
+        await tool.execute_api_call(client, USER, action="create", name="Projects/2027")
+        await tool.execute_api_call(client, USER, action="delete", folder="Old")
+        await tool.execute_api_call(full, USER, action="delete", folder="Full")
+
+        changed = InboxMoves(USER, "microsoft_outlook", "", labels_changed=True)
+        assert heard == [changed, changed]
+
     @pytest.mark.parametrize(
         "kwargs",
         [

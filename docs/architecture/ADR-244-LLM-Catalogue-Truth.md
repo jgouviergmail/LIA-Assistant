@@ -485,3 +485,12 @@ kept them, production and the development instance among them. Migration `27fc83
 by name; `test_orphan_slot_rows_migration_guard.py` holds each name absent from the registry, the
 code defaults, the factory's vocabulary and the seed, and the statement runs on a real PostgreSQL in
 `tests/integration/domains/llm_config/test_retire_orphan_slot_rows_migration_pg.py`.
+
+## Amendment 2026-12-07 — how many tools a model takes is declared ([ADR-404](ADR-404-Deferred-Tool-Loading-And-The-Tool-Ceiling-Are-Declared-Per-Model.md))
+
+Two columns no registry carries, never imported: `supports_deferred_tools` (the vendor defers
+tool loading for this model on the API LIA calls it through) and `max_tools` (the most tools
+LIA may bind to one request eagerly; NULL = no known ceiling). Migration `fe468ff245d8`
+qualifies the rows an instance holds and the seed bundle's block the rows a fresh install
+inserts, from the vendors' pages and paid probes of 2026-12-07; the admin form and the workbook
+(schema version 6) edit both. The catalogue sync's exclusion test names them.

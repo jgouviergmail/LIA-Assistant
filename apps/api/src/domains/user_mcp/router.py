@@ -28,11 +28,15 @@ from src.core.dependencies import get_db
 from src.core.native_client import detect_native_client
 from src.core.native_deep_link import NativeDeepLinkHost
 from src.core.oauth.native_return import make_native_flow_probe, oauth_return_redirect
-from src.core.session_dependencies import get_current_active_session
+from src.core.session_dependencies import (
+    get_current_active_session,
+    get_current_active_session_for_stream,
+)
 from src.domains.feature_switches.guard import capability_dependencies
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.shared.capability_origins import capability_origins
 from src.domains.shared.capability_shares import capability_shares
+from src.domains.user_mcp.app_access import require_personal_app_access
 from src.domains.user_mcp.authorization import initiate_personal_mcp_authorization
 from src.domains.user_mcp.behavior_schemas import (
     BehaviorPreview,
@@ -41,10 +45,18 @@ from src.domains.user_mcp.behavior_schemas import (
     StrategyPreview,
     StrategyPreviewRequest,
     ToolConfirmationRequest,
+    ToolStateRequest,
 )
 from src.domains.user_mcp.behavior_service import MCPBehaviorService
 from src.domains.user_mcp.defaults import published_defaults
+from src.domains.user_mcp.icon_lookup import icon_views, look_up_server_icon
 from src.domains.user_mcp.oauth_binding import persist_bound_oauth_credentials
+from src.domains.user_mcp.platforms import (
+    PLATFORMS,
+    available_platforms,
+    listed_in_lia,
+    platform_usable,
+)
 from src.domains.user_mcp.projection import owned_server_response
 from src.domains.user_mcp.projection import server_to_response as _server_to_response
 from src.domains.user_mcp.schemas import (
@@ -55,16 +67,20 @@ from src.domains.user_mcp.schemas import (
     McpAppReadResourceRequest,
     McpAppReadResourceResponse,
     MCPDiscoveredToolResponse,
+    MCPPlatformResponse,
     UserMCPGenerateDescriptionResponse,
     UserMCPOAuthInitiateResponse,
     UserMCPServerCreate,
+    UserMCPServerIconResponse,
     UserMCPServerListResponse,
     UserMCPServerResponse,
     UserMCPServerUpdate,
     UserMCPTestConnectionResponse,
+    proxied_call_response,
 )
 from src.domains.user_mcp.service import UserMCPServerService
 from src.domains.users.models import User
+from src.infrastructure.database.session import get_db_context
 from src.infrastructure.mcp.known_servers import KNOWN_MCP_SERVERS
 from src.infrastructure.mcp.oauth_application_guard import (
     application_command_from_state,
@@ -174,11 +190,15 @@ async def list_servers(
 ) -> UserMCPServerListResponse:
     """List all MCP servers for the current user."""
     service = UserMCPServerService(db)
-    servers = await service.list_servers(user.id)
+    servers = [s for s in await service.list_servers(user.id) if listed_in_lia(s)]
     origins = await capability_origins(db, user.id, "mcp", (s.id for s in servers))
     shares = await capability_shares(db, user.id, "mcp", (s.id for s in servers))
-    # One query for every server's tool choices: each card says its suspended ones (D6).
+    # One query for every server's tool choices: each card says its suspended ones (D6),
+    # and one for its switched-off tools.
     choices = await service.repository.tool_choices([s.id for s in servers])
+    disabled = await service.repository.disabled_tools([s.id for s in servers])
+    icons = await icon_views(db, servers)
+    available = await available_platforms(db, user.id)
 
     logger.debug(
         "user_mcp_servers_listed",
@@ -194,11 +214,22 @@ async def list_servers(
                 shared_origin=origins.get(s.id),
                 shared_with=shares.get(s.id, ()),
                 tool_choices=choices.get(s.id),
+                disabled_tools=disabled.get(s.id, frozenset()),
+                icon=icons.get(s.id),
+                platform_available=platform_usable(s, available),
             )
             for s in servers
         ],
         total=len(servers),
         defaults=published_defaults(user.mcp_hitl_required),
+        platforms=[
+            MCPPlatformResponse(
+                platform=platform.value,
+                label=declaration.label,
+                available=platform in available,
+            )
+            for platform, declaration in PLATFORMS.items()
+        ],
     )
 
 
@@ -340,6 +371,29 @@ async def set_tool_confirmation(
     return behavior
 
 
+@router.put(
+    "/{server_id}/tool-states",
+    response_model=ServerBehavior,
+    summary="Switch one tool off or back on",
+    description=(
+        "A switched-off tool is never offered to LIA, in any mode. Off only for a tool the "
+        "server's last catalogue lists; on for any name."
+    ),
+)
+async def set_tool_state(
+    server_id: UUID,
+    request: ToolStateRequest,
+    user: User = Depends(get_current_active_session),
+    db: AsyncSession = Depends(get_db),
+) -> ServerBehavior:
+    """Record one tool's state; answer with the server's synthesis."""
+    behavior = await MCPBehaviorService(db).set_tool_enabled(
+        server_id, user, request.tool_name, request.enabled
+    )
+    await db.commit()
+    return behavior
+
+
 # =============================================================================
 # Update
 # =============================================================================
@@ -471,6 +525,28 @@ async def test_connection(
     )
 
 
+@router.post(
+    "/{server_id}/icon",
+    response_model=UserMCPServerIconResponse,
+    summary="Look up an MCP server's product icon",
+    description=(
+        "Look the server's product icon up once for its current address (best effort: "
+        "the page asks when the listing says a lookup is due)."
+    ),
+)
+async def look_up_icon(
+    server_id: UUID,
+    user: User = Depends(get_current_active_session),
+    db: AsyncSession = Depends(get_db),
+) -> UserMCPServerIconResponse:
+    """Look a server's icon up; the lookup commits around its wait (ADR-304).
+
+    ResourceNotFoundError (404) propagates for a server of someone else.
+    """
+    server = await UserMCPServerService(db).get_with_ownership_check(server_id, user.id)
+    return UserMCPServerIconResponse(icon=await look_up_server_icon(db, server, user_id=user.id))
+
+
 # =============================================================================
 # Generate Description
 # =============================================================================
@@ -572,14 +648,19 @@ async def oauth_authorize(
 async def app_proxy_call_tool(
     server_id: UUID,
     request: McpAppCallToolRequest,
-    user: User = Depends(get_current_active_session),
-    db: AsyncSession = Depends(get_db),
+    # No request session: the call waits on the server, and nothing is held across it.
+    user: User = Depends(get_current_active_session_for_stream),
 ) -> McpAppCallToolResponse:
-    """Proxy a tool call from an MCP App iframe to the user's MCP server."""
+    """Proxy a tool call from an MCP App iframe to the user's MCP server.
+
+    The row and its rights are read on a session of their own, closed before the server
+    is called (ADR-304); the widget gets the whole result, content and ``_meta`` included.
+    """
     from src.infrastructure.mcp.user_pool import get_user_mcp_pool
 
-    service = UserMCPServerService(db)
-    await service.get_with_ownership_check(server_id, user.id)
+    async with get_db_context() as db:
+        server = await UserMCPServerService(db).get_with_ownership_check(server_id, user.id)
+        await require_personal_app_access(db, server, tool_name=request.tool_name)
 
     pool = get_user_mcp_pool()
     if pool is None:
@@ -592,7 +673,7 @@ async def app_proxy_call_tool(
             tool_name=request.tool_name,
             arguments=request.arguments,
         )
-        return McpAppCallToolResponse(success=True, result=result)
+        return proxied_call_response(result)
     except Exception as e:
         logger.warning(
             "mcp_app_proxy_call_tool_failed",
@@ -612,14 +693,19 @@ async def app_proxy_call_tool(
 async def app_proxy_read_resource(
     server_id: UUID,
     request: McpAppReadResourceRequest,
-    user: User = Depends(get_current_active_session),
-    db: AsyncSession = Depends(get_db),
+    # No request session: the read waits on the server, and nothing is held across it.
+    user: User = Depends(get_current_active_session_for_stream),
 ) -> McpAppReadResourceResponse:
-    """Proxy a resource read from an MCP App iframe to the user's MCP server."""
+    """Proxy a resource read from an MCP App iframe to the user's MCP server.
+
+    The row and its rights are read on a session of their own, closed before the server
+    is asked (ADR-304).
+    """
     from src.infrastructure.mcp.user_pool import get_user_mcp_pool
 
-    service = UserMCPServerService(db)
-    await service.get_with_ownership_check(server_id, user.id)
+    async with get_db_context() as db:
+        server = await UserMCPServerService(db).get_with_ownership_check(server_id, user.id)
+        await require_personal_app_access(db, server)
 
     pool = get_user_mcp_pool()
     if pool is None:

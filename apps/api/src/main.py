@@ -10,8 +10,9 @@ import structlog
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 # Logging is configured by this import, before any application module below is
 # imported: what a module logs at import time would otherwise escape the
@@ -29,6 +30,7 @@ from src.core import process_info  # noqa: F401  (boot stamp, see module docstri
 from src.core.bootstrap import log_event_loop_configuration, log_rate_limiting_status
 from src.core.config import settings
 from src.core.constants import API_VERSION
+from src.core.exceptions import BaseAPIException
 from src.core.field_names import FIELD_STATUS
 from src.core.middleware import setup_middleware
 from src.infrastructure.observability.metrics import (
@@ -331,6 +333,25 @@ async def _validation_exception_handler(
         status_code=422,
         content={"detail": jsonable_encoder(exc.errors())},
     )
+
+
+@app.exception_handler(BaseAPIException)
+async def _api_exception_handler(request: Request, exc: BaseAPIException) -> Response:
+    """Record a refusal where it is answered, then answer it as FastAPI does.
+
+    Its log line at the level it declares and its counters, once, with the route
+    template that answered (ADR-023 amendment 2026-12-13): a refusal caught to decide
+    something never reaches here, and is no answer to count.
+
+    Args:
+        request: The request being answered.
+        exc: The refusal.
+
+    Returns:
+        FastAPI's own answer to an ``HTTPException``: its status, detail and headers.
+    """
+    exc.record_answer(getattr(request.scope.get("route"), "path", None))
+    return await http_exception_handler(request, exc)
 
 
 # Include API routes

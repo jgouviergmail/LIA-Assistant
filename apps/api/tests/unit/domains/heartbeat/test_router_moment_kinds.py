@@ -88,7 +88,12 @@ class TestReading:
         with _patch_availability([]):
             response = await get_heartbeat_settings(user=_user(), db=AsyncMock())
 
-        assert response.moment_kind_dependencies == {FOLLOWUP: ["calendar"]}
+        # Every kind reads the calendar: with none connected, each says so.
+        assert response.moment_kind_dependencies == {
+            FOLLOWUP: ["calendar"],
+            "invitation_pending": ["calendar"],
+            "absence_return": ["calendar"],
+        }
 
 
 class TestWriting:

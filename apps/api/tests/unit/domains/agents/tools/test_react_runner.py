@@ -22,6 +22,15 @@ from src.domains.agents.tools.react_runner import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _slot_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The slots driven here are fictitious: they get the window a real slot has."""
+    monkeypatch.setattr(
+        "src.domains.agents.tools.react_runner.get_effective_context_window_for_slot",
+        lambda _slot: 128_000,
+    )
+
+
 @pytest.mark.unit
 class TestReactSubAgentResult:
     """Tests for ReactSubAgentResult dataclass."""

@@ -16,6 +16,13 @@ Recopier le message d'origine dans la conclusion est pire que rien : le contenu
 d'une conversation supprimée survivrait ailleurs. Régénérer l'explication par
 le modèle est pire encore : c'est une reconstruction plausible, pas une trace.
 
+> **Depuis le 10 décembre 2026 (ADR-416).** Ce qui s'est dit est gardé au-delà de
+> sa discussion à UN seul endroit, décidé par le propriétaire : l'historique des
+> échanges, avec sa durée propre (le nombre de jours de la personne), son
+> interrupteur et son effacement. La règle ci-dessus tient toujours pour une
+> conclusion : une référence de provenance ne recopie rien, et le texte d'une
+> conversation retirée ne survit nulle part ailleurs que dans cet historique.
+
 ### Le schéma
 
 ```

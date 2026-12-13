@@ -66,6 +66,9 @@ def _offline_injection_dependencies():
         patch.object(context_builder, "is_capability_enabled", AsyncMock(return_value=True)),
         patch.object(context_builder, "effective_threshold", AsyncMock(return_value=0.63)),
         patch.object(context_builder, "observe_score", AsyncMock()),
+        # These tests are about the relevance path; the patterns read whatever the
+        # message are proven on PostgreSQL (test_journal_patterns_in_turn.py).
+        patch.object(context_builder, "_pattern_entries", AsyncMock(return_value=[])),
     ):
         yield
 

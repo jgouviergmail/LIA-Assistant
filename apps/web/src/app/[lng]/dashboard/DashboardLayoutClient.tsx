@@ -38,6 +38,8 @@ import { AppCosmos } from '@/components/landing/cosmic/AppCosmos';
 import { DashboardMobileNavMenu } from '@/components/dashboard/DashboardMobileNavMenu';
 import { MeetingRecorderControl } from '@/components/meetings/MeetingRecorderControl';
 import { RadioBannerSlot } from '@/components/radio/RadioBanner';
+import { NoticeBannerSlot } from '@/components/notices/NoticeBannerSlot';
+import { noticeBannerOffered } from '@/lib/notifications/events';
 import { RadioControl } from '@/components/radio/RadioControl';
 import { AppConfigSeedContext, useAppConfig } from '@/hooks/useAppConfig';
 import { originFromPathname, withOrigin } from '@/lib/back-origin';
@@ -347,6 +349,13 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
 
                 {/* Main Content - Reduced top spacing, no bottom padding for full-page apps */}
                 <main className={presentation.mainClass}>
+                  {/* The unread notifications: first under the header, on every page,
+              until the person reads them (ADR-406). */}
+                  <NoticeBannerSlot
+                    lng={lng}
+                    enabled={noticeBannerOffered(appConfig)}
+                    smsOffered={smsAvailable(appConfig)}
+                  />
                   {/* The recording banner: sticky under the header, on every page, so
               the capture can always be seen and stopped (ADR-259). */}
                   <MeetingRecorderBannerSlot lng={lng} />
@@ -366,11 +375,7 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
                 )}
 
                 {/* One animated avatar and its notification shortcut across all pages. */}
-                <ApplicationEyes
-                  hidePresentation={presentation.hideEyes}
-                  ownerId={user?.id}
-                  smsEnabled={smsAvailable(appConfig)}
-                />
+                <ApplicationEyes hidePresentation={presentation.hideEyes} ownerId={user?.id} />
                 {/* The pinned settings sections, on every dashboard screen (ADR-277);
             renders nothing until one is pinned. */}
                 <ShortcutsDock lng={lng} />

@@ -60,10 +60,10 @@ def test_literal_scope_and_source_safe_editor_are_available_in_all_six_languages
         {"space_create": selected.public_scope(after=True)},
     )
     labels = get_draft_preview_labels(language)
-    assert labels["application_field_space_create"] and labels["application_space_create_note"]
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
+    assert labels["application_unavailable"] not in str(rows)
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
     assert "<script>Literal</script>" not in html and "&lt;script&gt;Literal&lt;/script&gt;" in html
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Change description")

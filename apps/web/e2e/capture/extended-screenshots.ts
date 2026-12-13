@@ -740,7 +740,10 @@ async function capture(
       await page.setViewportSize({ width: 1440, height: 1100 });
 
       await ready('/en/dashboard/settings?section=memories', 'Memory');
-      await openButton(input.copy['memories.categories.procedural'], false);
+      // The rules, then the facts under the part their lifetime says: each folds closed.
+      await openDetails(input.copy['memories.categories.procedural']);
+      await openDetails(input.copy['memories.parts.lasting_title']);
+      await openDetails(input.copy['memories.lifetimes.title']);
       await openButton(input.copy['memories.categories.preference'], false);
       await page
         .getByText('Ask for my approval before sending messages or sharing project documents.', {

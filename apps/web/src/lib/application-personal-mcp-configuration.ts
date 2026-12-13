@@ -1,3 +1,4 @@
+import { tryReadAnswer } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 import type { ApplicationCommandStatus } from '@/types/application-commands';
 import { applicationCommandStatusSchema } from '@/types/application-commands';
@@ -20,7 +21,8 @@ export const personalMCPFormSourceSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(100),
   url: z.string().min(1).max(2048),
-  auth_type: z.enum(['none', 'api_key', 'bearer', 'oauth2']),
+  // `managed`: a platform's server (Composio, ADR-413): one such server must not refuse the list.
+  auth_type: z.enum(['none', 'api_key', 'bearer', 'oauth2', 'managed']),
   header_name: z.string().nullable(),
   oauth_scopes: z.string().nullable(),
   domain_description: z.string().nullable(),
@@ -34,39 +36,59 @@ export const personalMCPFormListSchema = z.object({
   total: z.number().int().nonnegative(),
 });
 
-export function personalMCPConfigurationSelection(status: ApplicationCommandStatus) {
-  const selected = personalMCPConfigurationSelectionSchema.safeParse(
-    status.outcome?.values.personal_mcp_configuration
-  );
-  return selected.success ? selected.data : null;
+export type PersonalMCPConfigurationSelection = z.infer<
+  typeof personalMCPConfigurationSelectionSchema
+>;
+
+/** The key a command's values carry this operation under: what it asks, then what it saved. */
+export const PERSONAL_MCP_CONFIGURATION = 'personal_mcp_configuration';
+
+const configurationReceipt = z.object({
+  server_id: z.string().uuid(),
+  configuration_saved: z.literal(true),
+  connection_verified: z.literal(false),
+});
+
+/**
+ * What a waiting command asks the form for, unread: a committed outcome carries what was
+ * saved under the same key, which is no selection.
+ */
+export function askedPersonalMCPConfiguration(status: ApplicationCommandStatus): unknown {
+  return status.outcome?.committed ? undefined : status.outcome?.values[PERSONAL_MCP_CONFIGURATION];
 }
 
+/**
+ * Whether the save's answer confirms the server the form was opened for, read through the door.
+ *
+ * @param value - The answer of `POST /application-commands/{id}/personal-mcp`.
+ * @param status - The command's status the form was opened from.
+ * @param selected - What that status asked, as the door read it.
+ * @returns True only for a committed save of the selected server.
+ */
 export function acceptsPersonalMCPConfiguration(
   value: unknown,
-  status: ApplicationCommandStatus
+  status: ApplicationCommandStatus,
+  selected: PersonalMCPConfigurationSelection | null
 ): boolean {
-  const result = applicationCommandStatusSchema.safeParse(value);
+  const origin = {
+    method: 'POST',
+    endpoint: `/application-commands/${encodeURIComponent(status.command_id)}/personal-mcp`,
+  } as const;
+  const result = tryReadAnswer(applicationCommandStatusSchema, value, origin);
   if (
-    !result.success ||
-    result.data.command_id !== status.command_id ||
-    result.data.operation_id !== 'personal_mcp.configuration' ||
-    result.data.phase !== 'committed' ||
-    !result.data.outcome?.committed
+    !result ||
+    result.command_id !== status.command_id ||
+    result.operation_id !== 'personal_mcp.configuration' ||
+    result.phase !== 'committed' ||
+    !result.outcome?.committed
   )
     return false;
-  const receipt = z
-    .object({
-      server_id: z.string().uuid(),
-      configuration_saved: z.literal(true),
-      connection_verified: z.literal(false),
-    })
-    .safeParse(result.data.outcome.values.personal_mcp_configuration);
-  const selected = personalMCPConfigurationSelection(status);
-  return (
-    receipt.success &&
-    !!selected &&
-    (selected.creating || receipt.data.server_id === selected.server_id)
+  const receipt = tryReadAnswer(
+    configurationReceipt,
+    result.outcome.values[PERSONAL_MCP_CONFIGURATION],
+    { ...origin, part: PERSONAL_MCP_CONFIGURATION }
   );
+  return !!receipt && !!selected && (selected.creating || receipt.server_id === selected.server_id);
 }
 
 /**

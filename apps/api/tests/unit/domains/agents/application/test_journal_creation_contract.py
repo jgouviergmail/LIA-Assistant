@@ -18,6 +18,7 @@ from src.domains.agents.application.journal_creation_spec import JOURNAL_CREATE_
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.journals.constants import JOURNAL_ENTRY_CONTENT_ABSOLUTE_MAX_LENGTH
 from src.domains.journals.schemas import JournalEntryCreate
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -62,14 +63,12 @@ def test_creation_confirmation_is_complete_and_editor_excludes_identity(language
         command_id=identity,
     )
     labels = get_draft_preview_labels(language)
-    preview = str(
+    preview = said(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert (
-        labels["application_journal_creation_note"] in preview
-        and "Full content" in preview
-        and "hint" in preview
-    )
+    # The whole entry, in words — never the minted identity.
+    assert "Full content" in preview and "hint" in preview
+    assert str(identity) not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Change the title")
     assert json.loads(prompt[1]["content"])["intent"] == selected.model_dump(mode="json")
     assert str(identity) not in str(prompt)

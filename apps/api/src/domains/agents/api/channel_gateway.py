@@ -2,25 +2,22 @@
 
 import asyncio
 import re
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
-from contextlib import aclosing, asynccontextmanager
-from dataclasses import dataclass
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from uuid import UUID
-
-from redis.asyncio import Redis
 
 from src.core.config import settings
 from src.core.constants import CHANNEL_VOICE_REPLY_MAX_CHARS, CHANNEL_VOICE_REPLY_RUN_PREFIX
-from src.core.conversation_execution import RunAdmission, RunEnd
+from src.core.conversation_execution import RunEnd
 from src.core.conversation_selection import ConversationSelection
 from src.core.field_names import FIELD_ERROR_CODE
 from src.core.i18n import resolve_language
 from src.core.run_authority import current_run_authority
 from src.core.stream_codes import RUN_STOPPED_ERROR_CODE
-from src.domains.agents.api.hitl_pending import forget_question_of_run, hitl_stale_chunks
+from src.domains.agents.api.hitl_pending import hitl_stale_chunks
 from src.domains.agents.api.internal_admission import internal_turn
 from src.domains.agents.api.schemas import BrowserContext, BrowserGeolocation, ChatStreamChunk
-from src.infrastructure.async_utils import cancel_and_join
+from src.domains.agents.api.turn_stop import StopWatch, settle_stop
 from src.infrastructure.channels.assistant_gateway import (
     ChannelAgentRequest,
     ChannelAssistantGateway,
@@ -29,7 +26,6 @@ from src.infrastructure.channels.assistant_gateway import (
     GeoPoint,
 )
 from src.infrastructure.observability.logging import get_logger
-from src.infrastructure.streaming.run_stream_broker import clear_cancel, is_cancel_requested
 
 logger = get_logger(__name__)
 
@@ -39,11 +35,11 @@ _URL_SPOKEN = re.compile(r" ?\(https?://[^\s)]*\)|https?://\S+")
 
 
 async def _stream(request: ChannelAgentRequest) -> AsyncGenerator[ChannelStreamChunk]:
-    from src.domains.agents.api.run_origin import plain_surface_ctx
+    from src.domains.agents.api.run_origin import AnswerSurface, answer_surface_ctx
     from src.domains.agents.api.service import AgentService
     from src.infrastructure.cache.redis import get_redis_cache
 
-    token = plain_surface_ctx.set(True)
+    token = answer_surface_ctx.set(AnswerSurface.TELEGRAM)
     try:
         async with internal_turn(
             request.user_id,
@@ -62,7 +58,7 @@ async def _stream(request: ChannelAgentRequest) -> AsyncGenerator[ChannelStreamC
                     yield chunk
                 return
             redis = await get_redis_cache()
-            watch = _StopWatch(redis, prepared.admission.stream_id)
+            watch = StopWatch(redis, prepared.admission.stream_id)
             failed = False
             try:
                 async with (
@@ -99,14 +95,14 @@ async def _stream(request: ChannelAgentRequest) -> AsyncGenerator[ChannelStreamC
             except asyncio.CancelledError:
                 if not watch.honoured():
                     raise
-                await _settle_stop(redis, prepared.admission)
+                await settle_stop(redis, prepared.admission)
                 yield ChatStreamChunk(
                     type="error", content="", metadata={FIELD_ERROR_CODE: RUN_STOPPED_ERROR_CODE}
                 )
                 return
             _declare_end(RunEnd.INTERRUPTED if failed else RunEnd.NORMAL)
     finally:
-        plain_surface_ctx.reset(token)
+        answer_surface_ctx.reset(token)
 
 
 async def _speak(owner_id: UUID, language: str, answer: str) -> bytes | None:
@@ -172,89 +168,6 @@ def _shared_position(position: GeoPoint | None) -> BrowserContext | None:
             lat=position.latitude, lon=position.longitude, accuracy=position.accuracy_m
         )
     )
-
-
-@dataclass(slots=True)
-class _StopWatch:
-    """The stop signal the chat's Stop writes for ONE invocation, watched for its turn.
-
-    The turn runs in the task that reads the channel's stream, so the watch
-    cancels THAT task when the signal appears — once, and only for the
-    invocation it names (``request_cancel`` keys on the stream, so a later
-    turn is never stopped by an earlier signal).
-
-    Attributes:
-        redis: The cache client the signal is written to.
-        stream_id: The invocation watched.
-        fired: Whether this watch cancelled the turn.
-    """
-
-    redis: Redis
-    stream_id: str
-    fired: bool = False
-
-    @asynccontextmanager
-    async def armed(self) -> AsyncIterator[None]:
-        """Watch while the turn runs; the poller is stopped and joined on every exit."""
-        turn = asyncio.current_task()
-        assert turn is not None
-        poller = asyncio.create_task(self._poll(turn))
-        try:
-            yield
-        finally:
-            await cancel_and_join(poller)
-
-    async def _poll(self, turn: asyncio.Task[object]) -> None:
-        while True:
-            await asyncio.sleep(settings.background_runs_cancel_poll_seconds)
-            try:
-                requested = await is_cancel_requested(self.redis, self.stream_id)
-            except Exception as exc:  # noqa: BLE001 — an unreadable signal stops nothing
-                logger.warning(
-                    "channel_turn_stop_poll_failed",
-                    stream_id=self.stream_id,
-                    error_type=type(exc).__name__,
-                )
-                continue
-            if requested:
-                self.fired = True
-                turn.cancel()
-                return
-
-    def honoured(self) -> bool:
-        """Whether the cancellation being handled is this watch's, and the only one.
-
-        Takes back this watch's cancellation request: a cancellation that is not
-        a stop — a shutdown, a lost supervision — still propagates.
-        """
-        turn = asyncio.current_task()
-        return self.fired and turn is not None and turn.uncancel() == 0
-
-
-async def _settle_stop(redis: Redis, admission: RunAdmission) -> None:
-    """Close a stopped turn: interrupted (ADR-384), its question and its signal forgotten.
-
-    Best-effort for the two cleanups — a cache that fails leaves the question to
-    expire and the signal to its TTL; the end is declared whatever happens.
-
-    Args:
-        redis: The cache client.
-        admission: The stopped invocation.
-    """
-    _declare_end(RunEnd.INTERRUPTED)
-    logger.info("channel_turn_stopped", stream_id=admission.stream_id)
-    cleanups: tuple[tuple[Callable[[], Awaitable[object]], str], ...] = (
-        (
-            lambda: forget_question_of_run(admission, redis=redis),
-            "channel_turn_question_cleanup_failed",
-        ),
-        (lambda: clear_cancel(redis, admission.stream_id), "channel_turn_stop_cleanup_failed"),
-    )
-    for cleanup, event in cleanups:
-        try:
-            await cleanup()
-        except Exception as exc:  # noqa: BLE001 — a cleanup never re-opens the turn
-            logger.warning(event, stream_id=admission.stream_id, error_type=type(exc).__name__)
 
 
 def _declare_end(end: RunEnd) -> None:

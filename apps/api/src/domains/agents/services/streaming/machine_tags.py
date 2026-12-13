@@ -27,6 +27,11 @@ cut into tokens (ADR-326).
 A closed paired tag is kept whole for whoever reads it (``take_declarations``):
 the selection says which records the answer retained, and the spoken comment
 of a tool turn speaks of those (``voice_scope.py``).
+
+A declaration whose envelope the model garbled has no opening to recognise
+(measured 2026-12-11/13: a lost « < », a JSON object): the text this filter lets
+through passes a line hold that reads it as the stored answer does
+(``declaration_lines.py``, ADR-253 amendment 2026-12-13).
 """
 
 from __future__ import annotations
@@ -35,10 +40,9 @@ import re
 from dataclasses import dataclass
 from typing import Final
 
-from src.domains.agents.expressivity.annotation import TONE_TAG_MARKER
-from src.domains.agents.services.nothing_new import NOTHING_NEW_TAG_MARKER
+from src.domains.agents.services.answer_declarations import ANSWER_DECLARATIONS
+from src.domains.agents.services.streaming.declaration_lines import DeclarationLineHold
 from src.domains.agents.utils.registry_filtering import RELEVANT_IDS_OPENING
-from src.domains.psyche.constants import PSYCHE_EVAL_TAG_MARKER
 
 #: Where a self-closing tag ends: its first « > », as the final cleanup reads it.
 _SELF_CLOSING_END: Final = ">"
@@ -70,13 +74,12 @@ def _machine_tag(opening: str, *, paired: bool) -> _MachineTag:
     )
 
 
-#: Every tag the response model writes in band. A tag the model is taught to
-#: write is declared here, or its reader sees it typed out.
+#: Every tag the response model writes in band: the selection, then every
+#: declaration the answer appends, from their one registry — a declaration the
+#: model is taught to write is registered there, or its reader sees it typed out.
 MACHINE_TAGS: Final[tuple[_MachineTag, ...]] = (
     _machine_tag(RELEVANT_IDS_OPENING, paired=True),
-    _machine_tag(PSYCHE_EVAL_TAG_MARKER, paired=False),
-    _machine_tag(TONE_TAG_MARKER, paired=False),
-    _machine_tag(NOTHING_NEW_TAG_MARKER, paired=False),
+    *(_machine_tag(declaration.marker, paired=False) for declaration in ANSWER_DECLARATIONS),
 )
 _LONGEST_OPENING: Final = max(len(tag.prefix) for tag in MACHINE_TAGS)
 
@@ -84,10 +87,14 @@ _LONGEST_OPENING: Final = max(len(tag.prefix) for tag in MACHINE_TAGS)
 class MachineTagFilter:
     """Removes the machine tags from ONE streamed answer, token after token.
 
-    Holds back only what may still open a tag (at most an opening's length) and
-    what a paired tag wraps; everything else is returned as soon as it arrives.
+    Holds back only what may still open a tag (at most an opening's length), what
+    a paired tag wraps, and a line whose first token may open a garbled declaration
+    (``DeclarationLineHold``); everything else is returned as soon as it arrives.
     One instance per stream: it carries the state of the answer it reads.
     """
+
+    #: Garbled declarations, read line by line from what the tags let through.
+    _lines: DeclarationLineHold
 
     #: The tail of the answer that may still open a tag — inside a paired tag, a
     #: « < » whose next character, « / » or not, is the next token's.
@@ -102,6 +109,7 @@ class MachineTagFilter:
     _declarations: list[str]
 
     def __init__(self) -> None:
+        self._lines = DeclarationLineHold()
         self._reset()
 
     def _reset(self) -> None:
@@ -135,6 +143,10 @@ class MachineTagFilter:
             What the reader may receive now — empty when the token held only a
             tag, or the start of what may still become one.
         """
+        return self._lines.feed(self._without_tags(text))
+
+    def _without_tags(self, text: str) -> str:
+        """``text`` without the tags it opens or continues, what was held before it included."""
         data = self._pending + text
         self._pending = ""
         emitted: list[str] = []
@@ -156,9 +168,10 @@ class MachineTagFilter:
 
         A possible opening that never completed is the answer's, and a paired tag
         that never closed is released as written; a self-closing tag that never
-        closed holds nothing and is dropped. Declarations not yet taken are
-        forgotten — a reader takes them after each token. The filter is then ready
-        for another answer.
+        closed holds nothing and is dropped; the line hold reads the last line
+        whole and drops the garbled declarations that end the answer. Declarations
+        not yet taken are forgotten — a reader takes them after each token. The
+        filter is then ready for another answer.
 
         Returns:
             The text to release, possibly empty.
@@ -167,7 +180,7 @@ class MachineTagFilter:
         # text, its closing read so far, then a « < » the next token never came for.
         released = "".join(self._held) + "".join(self._closing) + self._pending
         self._reset()
-        return released
+        return self._lines.feed(released) + self._lines.flush()
 
     def _read_mark(self, data: str, mark: int, emitted: list[str]) -> int:
         """Read the ``<`` at ``mark``: a tag opens, the rest is held, or it is text.

@@ -452,6 +452,7 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
         # The soonest first, compared as instants: two offsets spelled differently
         # would sort wrong as text. The cut is said (ADR-185 amendment 2026-11-15).
         items = soonest_first(items)
+        await self._mark_own(items)
         return {"items": items[:max_results], "truncated": len(items) > max_results}
 
     async def _events_window_impl(
@@ -472,7 +473,7 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
             except Exception as error:
                 logger.warning("apple_calendar_event_parse_error", error_type=type(error).__name__)
         events.sort(key=start_instant)
-        await self._mark_own_organizer(events)
+        await self._mark_own(events)
         return {"events": events[:bound], "truncated": len(events) > bound}
 
     async def _get_event_impl(
@@ -488,7 +489,9 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
         if event is None:
             raise ValueError(f"Event '{event_id}' not found in calendar")
 
-        return await self._with_own_attendee(normalize_vevent(event))
+        found = normalize_vevent(event)
+        await self._mark_own([found])
+        return found
 
     async def _create_event_impl(
         self,
@@ -530,21 +533,44 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
 
         return normalize_vevent(event)
 
-    async def _mark_own_organizer(self, events: list[dict[str, Any]]) -> None:
-        """Say which events the person organises, in Google's word: iCloud names no such thing."""
-        organizers = [event["organizer"] for event in events if "organizer" in event]
-        if not organizers:
+    async def _mark_own(self, events: list[dict[str, Any]]) -> None:
+        """Say which organizer and attendees the person is, in Google's word (``self``).
+
+        iCloud names no such thing: its server knows the account by addresses, read once
+        per client. An event with nobody named asks the server nothing (ADR-412: an event
+        they organise or attend is theirs, on every calendar and every read).
+        """
+        people = [
+            person
+            for event in events
+            for person in (event.get("organizer"), *(event.get("attendees") or ()))
+            if isinstance(person, dict)
+        ]
+        if not people:
             return
-        if self._known_addresses is None:
-            try:
-                self._known_addresses = await self._own_addresses()
-            except Exception as error:
-                # The word only sorts a meeting between two lists: the sign-in still answers.
-                logger.info("apple_calendar_addresses_unread", error_type=type(error).__name__)
-                self._known_addresses = {self.credentials.apple_id.casefold()}
-        for organizer in organizers:
-            if str(organizer.get("email") or "").casefold() in self._known_addresses:
-                organizer["self"] = True
+        known = await self._addresses_for_marks()
+        for person in people:
+            if str(person.get("email") or "").casefold() in known:
+                person["self"] = True
+
+    async def _addresses_for_marks(self) -> set[str]:
+        """The addresses a mark compares with, asked of the server at most once.
+
+        A bounded read counts every request it sends (``core/read_budget``): it never
+        sends one a mark alone would need, and the sign-in answers until a read outside
+        one has asked the server.
+        """
+        if self._known_addresses is not None:
+            return self._known_addresses
+        if current_read_owner() is not None:
+            return {self.credentials.apple_id.casefold()}
+        try:
+            self._known_addresses = await self._own_addresses()
+        except Exception as error:
+            # The word only sorts a meeting between two lists: the sign-in still answers.
+            logger.info("apple_calendar_addresses_unread", error_type=type(error).__name__)
+            self._known_addresses = {self.credentials.apple_id.casefold()}
+        return self._known_addresses
 
     async def _own_addresses(self) -> set[str]:
         """The addresses the server knows the account by, in lower case, the sign-in's first."""
@@ -562,6 +588,8 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
         if target is None:
             raise ValueError(f"Event '{event_id}' not found")
         addresses = {address.casefold() for address in await self._own_addresses()}
+        # Read fresh for the write, kept for every later mark of this client.
+        self._known_addresses = addresses
         vevent = target.vobject_instance.vevent
         mine = [item for item in _attendees_of(vevent) if _address_of(item) in addresses]
         if not mine:
@@ -570,18 +598,9 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
             attendee.params["PARTSTAT"] = [PARTSTATS[response]]
             attendee.params.pop("RSVP", None)
         await target.save()
-        return await self._with_own_attendee(normalize_vevent(target))
-
-    async def _with_own_attendee(self, event: dict[str, Any]) -> dict[str, Any]:
-        """Marks the attendee the account is, as Google does: only the server knows its names."""
-        attendees = event.get("attendees") or []
-        if not attendees:
-            return event
-        addresses = await self._own_addresses()
-        for attendee in attendees:
-            if str(attendee.get("email") or "").casefold() in addresses:
-                attendee["self"] = True
-        return event
+        answered = normalize_vevent(target)
+        await self._mark_own([answered])
+        return answered
 
     async def _update_event_impl(
         self,

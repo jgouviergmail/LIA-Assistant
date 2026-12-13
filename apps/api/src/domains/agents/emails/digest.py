@@ -33,6 +33,7 @@ callback of its own door through the same ``config``.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from typing import Any, Final
 
 import structlog
@@ -52,6 +53,12 @@ from src.core.exceptions_domains import UsageLimitExceededError
 from src.core.field_names import FIELD_BODY
 from src.core.i18n import get_language_name, normalize_language
 from src.core.llm_config_helper import get_llm_config_for_agent, short_answer_config
+from src.core.mail_authorship import (
+    MAIL_AUTHORSHIP_KEY,
+    MailAuthorship,
+    mail_authorship_view,
+    read_mail_authorship,
+)
 from src.core.text_paging import paginate_body
 from src.domains.agents.prompts import load_prompt
 from src.domains.connectors.clients.normalizers.html_text import link_hosts
@@ -125,17 +132,22 @@ class EmailDigest(OutputSchema):
 DIGEST_FIELDS: tuple[str, ...] = tuple(EmailDigest.model_fields)
 
 
-def digest_cache_key(user_id: str, provider: str, message_id: str, language: str) -> str:
+def digest_cache_key(
+    user_id: str, provider: str, message_id: str, language: str, authorship: str | None = None
+) -> str:
     """The Redis key of one digest: account, provider, message, language, schema version.
 
     Family ``email:digest`` (``USER_CACHE``, ADR-260): purged by a conversation
-    reset like every per-user cache, never by pattern.
+    reset like every per-user cache, never by pattern. A mail the person wrote is
+    condensed knowing it (ADR-412) and keyed so: its prompt says it, a received mail's
+    does not change, so a received mail keeps the digest it had.
     """
     lang = normalize_language(language)
-    return (
+    key = (
         f"{REDIS_KEY_EMAIL_DIGEST_PREFIX}{user_id}:{provider}:{message_id}:{lang}:"
         f"{EMAIL_DIGEST_SCHEMA_VERSION}"
     )
+    return f"{key}:{authorship}" if authorship else key
 
 
 def _stamp(email: dict[str, Any], status: str, digest: EmailDigest | None = None) -> None:
@@ -183,15 +195,43 @@ async def read_cached_digest(
     Returns:
         The digest, or None for a miss, an unreadable value or an unreachable cache.
     """
-    key = digest_cache_key(user_id, provider, message_id, language)
-    (cached,) = await _read_many(await _open_cache(), [key])
-    if not cached:
+    # Read before the message, its authorship is not known yet: a digest of the
+    # person's own mail first (ADR-412), else the received one, in one read.
+    keys = [
+        *(
+            digest_cache_key(user_id, provider, message_id, language, kind)
+            for kind in MailAuthorship
+        ),
+        digest_cache_key(user_id, provider, message_id, language),
+    ]
+    values = await _read_many(await _open_cache(), keys)
+    found = next(((key, value) for key, value in zip(keys, values, strict=True) if value), None)
+    if found is None:
         return None
+    key, cached = found
     try:
         return EmailDigest.model_validate_json(cached)
     except ValueError:
         logger.debug("email_digest_cache_unreadable", key_suffix=key[-24:])
         return None
+
+
+def _key_of(user_id: str, email: Mapping[str, Any], language: str) -> str:
+    """The key of a listed message's digest, its authorship included (ADR-412)."""
+    authorship = read_mail_authorship(email.get(MAIL_AUTHORSHIP_KEY))
+    return digest_cache_key(
+        user_id,
+        str(email.get("_provider") or "unknown"),
+        str(email.get("id")),
+        language,
+        authorship.value if authorship is not None else None,
+    )
+
+
+def _written_by(email: Mapping[str, Any]) -> str:
+    """`` (written by …)`` for a mail the person wrote; empty for any other."""
+    view = mail_authorship_view(email.get(MAIL_AUTHORSHIP_KEY))
+    return f" ({view['summary']})" if view else ""
 
 
 class EmailDigestService:
@@ -232,9 +272,7 @@ class EmailDigestService:
             if not str(email.get(FIELD_BODY) or "").strip():
                 _stamp(email, "skipped_empty")
                 continue
-            key = digest_cache_key(
-                user_id, str(email.get("_provider") or "unknown"), str(email.get("id")), language
-            )
+            key = _key_of(user_id, email, language)
             candidates.append((email, key))
         if not candidates:
             return
@@ -339,7 +377,9 @@ class EmailDigestService:
         prompt = template.format(
             language_name=get_language_name(language),
             subject=str(email.get("subject") or ""),
-            sender=str(email.get("from") or ""),
+            # The person's own mail says so (ADR-412), in the annotation's words; a
+            # received mail's prompt is unchanged, byte for byte.
+            sender=str(email.get("from") or "") + _written_by(email),
             date=str(email.get("date_formatted") or email.get("date") or ""),
             body=body_text,
         )

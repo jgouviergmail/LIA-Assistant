@@ -43,10 +43,12 @@ async def update_personal_mcp_settings(
         raise ResourceConflictError(
             "user_mcp_server", detail={"error_code": "STALE_STATE"}
         ) from error
-    asked = await MCPBehaviorService(db).ask_always(row, desired.always_ask_tools or ())
-    values = desired.model_dump(exclude_unset=True, exclude={"always_ask_tools"})
+    behavior = MCPBehaviorService(db)
+    asked = await behavior.ask_always(row, desired.always_ask_tools or ())
+    switched = await behavior.switch_off(row, desired.disabled_tools or ())
+    values = desired.model_dump(exclude_unset=True, exclude={"always_ask_tools", "disabled_tools"})
     if all(getattr(row, field) == value for field, value in values.items()):
-        return asked
+        return asked or switched
     await service.update_server(
         server_id, owner_id, UserMCPServerUpdate.model_validate(values), before_write=check
     )

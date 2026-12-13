@@ -54,6 +54,8 @@ describe('PositioningSection', () => {
       '/comparison-icons/openclaw.svg',
       '/comparison-icons/hermes-agent.png',
       '/comparison-icons/meta-muse.svg',
+      '/comparison-icons/openai-dots.svg',
+      '/comparison-icons/claude-duet.svg',
     ]);
     expect(within(section).getByText(`${brickCountFloor()}+`)).toBeInTheDocument();
     expect(within(section).getByText(words.stat_label)).toBeInTheDocument();

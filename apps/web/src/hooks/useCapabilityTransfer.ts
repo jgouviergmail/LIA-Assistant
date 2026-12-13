@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import apiClient from '@/lib/api-client';
+import { readAnswer, type AnswerOrigin } from '@/lib/server-answer';
 import {
   capabilityTransferSchema,
   type CapabilitySelection,
@@ -31,8 +32,13 @@ interface Operation {
   controller: AbortController;
 }
 
-function parseReceipt(data: unknown, source: CapabilitySelection, previous?: CapabilityTransfer) {
-  const receipt = capabilityTransferSchema.parse(data);
+function parseReceipt(
+  data: unknown,
+  origin: AnswerOrigin,
+  source: CapabilitySelection,
+  previous?: CapabilityTransfer
+) {
+  const receipt = readAnswer(capabilityTransferSchema, data, origin);
   if (
     receipt.kind !== source.kind ||
     (previous && (receipt.id !== previous.id || receipt.digest !== previous.digest))
@@ -55,6 +61,7 @@ async function confirmedReceipt(
         { expected_digest: preview.digest },
         { signal }
       ),
+      { method: 'POST', endpoint: `${endpoint}/send` },
       source,
       preview
     );
@@ -64,6 +71,7 @@ async function confirmedReceipt(
     try {
       const durable = parseReceipt(
         await apiClient.get<unknown>(endpoint, { signal }),
+        { method: 'GET', endpoint },
         source,
         preview
       );
@@ -178,6 +186,7 @@ export function useCapabilityTransfer(source: CapabilitySelection) {
             },
             { signal }
           ),
+          { method: 'POST', endpoint: '/peers/capability-transfers/preview' },
           source
         ),
       }));
@@ -213,6 +222,7 @@ export function useCapabilityTransfer(source: CapabilitySelection) {
         type: 'outcome',
         value: parseReceipt(
           await apiClient.get<unknown>(`/peers/capability-transfers/${preview.id}`, { signal }),
+          { method: 'GET', endpoint: `/peers/capability-transfers/${preview.id}` },
           source,
           preview
         ),

@@ -16,7 +16,14 @@ withholds:
 3. minus the tools no connector of the account would run (RC2.1), the SMS tools whose
    live conditions do not hold, and the inbox analysis' reading while the person's analysis
    is off (``emails/inbox_analysis_availability``);
-4. minus the application operations the account may not use.
+4. minus the application operations the account may not use;
+5. minus the families a domain declares for administrators alone
+   (``requires_admin``), for every other account — each of those tools still
+   checks the privilege at its call (``tools/admin_gate``);
+6. LAST, and only in a turn a ``read`` key of the person's own device started
+   (``api/access_scope.reads_only``): minus every tool that acts and every third-party
+   tool (:func:`is_offerable_read_only`). A ``standard`` or ``full`` key is not filtered
+   here: its confirmations are the card's (external access, spec 2026-11-29).
 
 What it knows about a source it keeps is said there too: a category tool no
 provider of the account serves is offered as a COPY carrying that category
@@ -31,6 +38,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from src.domains.agents.api.access_scope import reads_only
 from src.domains.agents.emails.inbox_analysis_availability import without_unanalysed_inbox
 from src.domains.agents.sms.availability import without_unconsented_sms
 
@@ -65,6 +73,7 @@ async def build_turn_catalogue(
     from src.domains.agents.services.planner_capability_filter import (
         without_disabled_capability_tools,
     )
+    from src.domains.agents.tools.admin_gate import without_admin_only_tools
     from src.domains.agents.tools.connector_requirements import (
         unserved_category_tools,
         without_unconnected_tools,
@@ -73,7 +82,8 @@ async def build_turn_catalogue(
     offered = await without_disabled_capability_tools(
         build_request_tool_manifests(registry), registry
     )
-    connected = without_unconnected_tools(offered, active_connector_types)
+    permitted = await without_admin_only_tools(offered, user_id)
+    connected = without_unconnected_tools(permitted, active_connector_types)
     consented = await without_unconsented_sms(connected, user_id, active_connector_types)
     analysed = await without_unanalysed_inbox(consented, user_id)
     allowed = await filter_application_manifests(analysed, user_id)
@@ -81,7 +91,7 @@ async def build_turn_catalogue(
     # is connected » is the honest answer); the turn's COPY says so, the registry's
     # manifest being every account's.
     unserved = unserved_category_tools(active_connector_types)
-    return [
+    catalogue = [
         (
             replace(manifest, unserved_category=unserved[manifest.name])
             if manifest.name in unserved
@@ -89,3 +99,21 @@ async def build_turn_catalogue(
         )
         for manifest in allowed
     ]
+    if reads_only():
+        return [manifest for manifest in catalogue if is_offerable_read_only(manifest)]
+    return catalogue
+
+
+def is_offerable_read_only(manifest: ToolManifest) -> bool:
+    """Whether a tool may be offered to a turn a ``read`` key started.
+
+    Args:
+        manifest: A tool of the turn's catalogue.
+
+    Returns:
+        True for a native tool that changes nothing: its policy is ``read``, or none (a
+        ``search`` tool, which may declare no acting policy, boot-checked).
+    """
+    from src.domains.agents.registry.catalogue import ACTING_POLICIES, is_third_party_tool
+
+    return not is_third_party_tool(manifest) and manifest.mutation_policy not in ACTING_POLICIES

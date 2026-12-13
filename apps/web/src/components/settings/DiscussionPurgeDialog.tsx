@@ -93,9 +93,10 @@ function PurgeReview({
           <p role="status">{t('discussions.purge_scope', { count: review.affected_count })}</p>
         )}
         {(review.failed || controls.error) && (
-          <p role="alert" className="text-sm text-destructive">
-            {t('discussions.load_error')}
-          </p>
+          <div role="alert" className="space-y-1 text-sm text-destructive">
+            {review.failed && <p>{t('discussions.purge_scope_read_error')}</p>}
+            {controls.error && <p>{t('discussions.operation_unconfirmed')}</p>}
+          </div>
         )}
       </AlertDialogHeader>
       <AlertDialogFooter>

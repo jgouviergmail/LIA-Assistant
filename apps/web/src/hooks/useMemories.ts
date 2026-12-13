@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useCallback } from 'react';
 import { useApiQuery } from './useApiQuery';
 import { useApiMutation } from './useApiMutation';
 import { useApplicationAccountQuery } from './useApplicationAccountQuery';
@@ -37,13 +37,15 @@ export interface Memory {
   importance: number;
   created_at?: string;
   updated_at?: string;
-  // Phase 6: Purge tracking fields
+  /** Pinned, the memory lasts; a directive is always pinned (ADR-415). */
   pinned?: boolean;
   usage_count?: number;
   last_accessed_at?: string;
-  // Purge-risk exposure (read-only, computed by the API)
-  purge_risk?: 'protected' | 'safe' | 'at_risk' | 'imminent';
-  retention_score?: number | null;
+  /**
+   * When this passing fact fades unless something recalls it before (computed by
+   * the API); null for a memory that lasts.
+   */
+  fades_at?: string | null;
 }
 
 /**
@@ -85,13 +87,61 @@ export interface MemoryLimits {
 }
 
 /**
- * Memory list response from API.
+ * The exact size of each part of the memory screen (ADR-415): the person's rules and
+ * directives, the facts that last, the facts that pass.
+ */
+export interface MemoryPartCounts {
+  directives: number;
+  lasting: number;
+  passing: number;
+}
+
+/**
+ * Memory list response from API: a page of the memories, the strongest first, with
+ * the exact counts of the whole set beside it (ADR-185).
  */
 export interface MemoryListResponse {
   items: Memory[];
+  /** The exact number of memories the list reads from, whatever the page. */
   total: number;
   by_category: Record<string, number>;
+  /** Absent from an API older than this page: a part then states no size. */
+  parts?: MemoryPartCounts;
   limits: MemoryLimits;
+  /** The length the search over every memory reads; absent from an older API, no search. */
+  search_min_chars?: number;
+  search_max_chars?: number;
+}
+
+/** The part of the memory screen a memory stands in: a directive is always kept. */
+export function partOf(memory: Pick<Memory, 'category' | 'pinned'>): keyof MemoryPartCounts {
+  if (memory.category === 'procedural') return 'directives';
+  return memory.pinned ? 'lasting' : 'passing';
+}
+
+type MemoryCounts = Pick<MemoryListResponse, 'total' | 'by_category' | 'parts'>;
+
+/**
+ * The counts once ONE memory left a place and took another, `null` being nowhere: a
+ * creation, a deletion, a category or a lifetime changed. The counts are the API's
+ * exact figures, moved by what the API just confirmed — never recounted from the page,
+ * which may be shorter than the set.
+ */
+function countsAfter(counts: MemoryCounts, from: Memory | null, to: Memory | null): MemoryCounts {
+  const by_category = { ...counts.by_category };
+  const parts = counts.parts ? { ...counts.parts } : undefined;
+  if (from) {
+    const left = (by_category[from.category] ?? 0) - 1;
+    if (left > 0) by_category[from.category] = left;
+    else delete by_category[from.category];
+    if (parts) parts[partOf(from)] = Math.max(0, parts[partOf(from)] - 1);
+  }
+  if (to) {
+    by_category[to.category] = (by_category[to.category] ?? 0) + 1;
+    if (parts) parts[partOf(to)] += 1;
+  }
+  const total = Math.max(0, counts.total + (to ? 1 : 0) - (from ? 1 : 0));
+  return { total, by_category, parts };
 }
 
 /**
@@ -119,9 +169,15 @@ export function getEmotionalEmoji(weight: number): string {
  * Hook for managing user memories.
  * Uses optimistic updates to prevent focus loss during mutations.
  */
-export function useMemories() {
-  const [categoryFilter, setCategoryFilter] = useState<MemoryCategory | null>(null);
+/** The search bounds a list answer published, both or none. */
+function searchBoundsOf(
+  list: MemoryListResponse | undefined
+): { min: number; max: number } | undefined {
+  if (list?.search_min_chars === undefined || list.search_max_chars === undefined) return undefined;
+  return { min: list.search_min_chars, max: list.search_max_chars };
+}
 
+export function useMemories() {
   // Fetch memories
   const {
     ownerId,
@@ -132,10 +188,7 @@ export function useMemories() {
     refetch,
     refetchVerified,
     setData,
-  } = useApplicationAccountQuery<MemoryListResponse>(
-    categoryFilter ? `/memories?category=${categoryFilter}` : '/memories',
-    'useMemories'
-  );
+  } = useApplicationAccountQuery<MemoryListResponse>('/memories', 'useMemories');
   useApplicationResourceSync(ownerId, 'memories', refetch, releaseMemoryOverride);
 
   // Fetch categories
@@ -159,8 +212,13 @@ export function useMemories() {
     componentName: 'useMemories',
   });
 
-  // Update mutation
-  const { mutate: updateMutate, loading: updating } = useApiMutation({
+  // Update mutation, shared by an edit and a pin. Each answers the fields the API
+  // decided (the pin a directive keeps, the day a fact now fades): they are the
+  // row's truth, merged over what the page assumed.
+  const { mutate: updateMutate, loading: updating } = useApiMutation<
+    MemoryUpdate | { pinned: boolean },
+    Partial<Memory>
+  >({
     method: 'PATCH',
     componentName: 'useMemories',
   });
@@ -172,24 +230,20 @@ export function useMemories() {
   });
 
   // Import mutation: one export file, sent as it is
-  const { mutate: importMutate, loading: importing } = useApiMutation<
-    FormData,
-    MemoryImportReport
-  >({
-    method: 'POST',
-    componentName: 'useMemories',
-  });
-
-  /**
-   * Helper to recalculate byCategory counts from items list.
-   */
-  const recalculateByCategory = useCallback((items: Memory[]): Record<string, number> => {
-    const counts: Record<string, number> = {};
-    for (const item of items) {
-      counts[item.category] = (counts[item.category] || 0) + 1;
+  const { mutate: importMutate, loading: importing } = useApiMutation<FormData, MemoryImportReport>(
+    {
+      method: 'POST',
+      componentName: 'useMemories',
     }
-    return counts;
-  }, []);
+  );
+
+  // The page is shorter than the set it reads from: a deletion then frees room on it
+  // for memories only the API can name, so the list is read again in place.
+  const cut = memoriesData !== undefined && memoriesData.items.length < memoriesData.total;
+  const rereadAfterDeletion = useCallback(() => {
+    // A re-read that fails leaves the confirmed change on screen: it only refills.
+    if (cut) void refetch().catch(() => undefined);
+  }, [cut, refetch]);
 
   /**
    * Create a new memory (optimistic update).
@@ -201,22 +255,20 @@ export function useMemories() {
       if (!isCurrent()) return;
 
       if (result) {
-        // Optimistic update: add the new memory to local state
+        // Confirmed: the new memory joins the list, and the counts take it.
         setData(prev => {
           if (!prev) return prev;
-          const newItems = [result, ...prev.items];
           return {
             ...prev,
-            items: newItems,
-            total: prev.total + 1,
-            by_category: recalculateByCategory(newItems),
+            items: [result, ...prev.items],
+            ...countsAfter(prev, null, result),
           };
         });
       }
 
       return result;
     },
-    [createMutate, setData, recalculateByCategory, isCurrent]
+    [createMutate, setData, isCurrent]
   );
 
   /**
@@ -228,19 +280,20 @@ export function useMemories() {
       await deleteMutate(`/memories/${memoryId}`);
       if (!isCurrent()) return;
 
-      // Optimistic update: remove from local state
+      // Confirmed: the memory leaves the list, and the counts let it go. One the page
+      // did not list is known by nothing but its deletion: only the total moves.
       setData(prev => {
         if (!prev) return prev;
-        const newItems = prev.items.filter(m => m.id !== memoryId);
+        const gone = prev.items.find(m => m.id === memoryId);
         return {
           ...prev,
-          items: newItems,
-          total: Math.max(0, prev.total - 1),
-          by_category: recalculateByCategory(newItems),
+          items: prev.items.filter(m => m.id !== memoryId),
+          ...(gone ? countsAfter(prev, gone, null) : { total: Math.max(0, prev.total - 1) }),
         };
       });
+      rereadAfterDeletion();
     },
-    [deleteMutate, setData, recalculateByCategory, isCurrent]
+    [deleteMutate, setData, isCurrent, rereadAfterDeletion]
   );
 
   /**
@@ -249,23 +302,23 @@ export function useMemories() {
   const updateMemory = useCallback(
     async (memoryId: string, data: MemoryUpdate) => {
       if (!isCurrent()) return;
-      await updateMutate(`/memories/${memoryId}`, data);
+      const answer = await updateMutate(`/memories/${memoryId}`, data);
       if (!isCurrent()) return;
 
-      // Optimistic update: update in local state
+      // Confirmed: the row takes the edit, and what the API answered over it; the
+      // counts follow it to the category, and the part, it now stands in.
       setData(prev => {
-        if (!prev) return prev;
-        const newItems = prev.items.map(m =>
-          m.id === memoryId ? { ...m, ...data, updated_at: new Date().toISOString() } : m
-        );
+        const before = prev?.items.find(m => m.id === memoryId);
+        if (!prev || !before) return prev;
+        const after = { ...before, ...data, updated_at: new Date().toISOString(), ...answer };
         return {
           ...prev,
-          items: newItems,
-          by_category: recalculateByCategory(newItems),
+          items: prev.items.map(m => (m.id === memoryId ? after : m)),
+          ...countsAfter(prev, before, after),
         };
       });
     },
-    [updateMutate, setData, recalculateByCategory, isCurrent]
+    [updateMutate, setData, isCurrent]
   );
 
   /**
@@ -278,19 +331,31 @@ export function useMemories() {
       await deleteAllMutate(url);
       if (!isCurrent()) return;
 
-      // Optimistic update: clear or keep only pinned
+      // Confirmed: nothing is left, or what lasts alone — the directives and the
+      // pinned facts, whose exact sizes the API had stated.
       setData(prev => {
         if (!prev) return prev;
-        const newItems = preservePinned ? prev.items.filter(m => m.pinned) : [];
+        const kept = preservePinned ? prev.items.filter(m => m.pinned) : [];
+        const by_category: Record<string, number> = {};
+        for (const memory of kept) {
+          by_category[memory.category] = (by_category[memory.category] ?? 0) + 1;
+        }
+        const parts = prev.parts && {
+          directives: preservePinned ? prev.parts.directives : 0,
+          lasting: preservePinned ? prev.parts.lasting : 0,
+          passing: 0,
+        };
         return {
           ...prev,
-          items: newItems,
-          total: newItems.length,
-          by_category: recalculateByCategory(newItems),
+          items: kept,
+          total: parts ? parts.directives + parts.lasting : kept.length,
+          by_category,
+          parts,
         };
       });
+      rereadAfterDeletion();
     },
-    [deleteAllMutate, setData, recalculateByCategory, isCurrent]
+    [deleteAllMutate, setData, isCurrent, rereadAfterDeletion]
   );
 
   /**
@@ -318,16 +383,19 @@ export function useMemories() {
   const togglePin = useCallback(
     async (memoryId: string, pinned: boolean) => {
       if (!isCurrent()) return;
-      await updateMutate(`/memories/${memoryId}/pin`, { pinned });
+      const answer = await updateMutate(`/memories/${memoryId}/pin`, { pinned });
       if (!isCurrent()) return;
 
-      // Optimistic update: toggle pin in local state
+      // Confirmed: the row takes the pin, and the day the API says the fact now fades;
+      // the counts follow it from one lifetime to the other.
       setData(prev => {
-        if (!prev) return prev;
-        const newItems = prev.items.map(m => (m.id === memoryId ? { ...m, pinned } : m));
+        const before = prev?.items.find(m => m.id === memoryId);
+        if (!prev || !before) return prev;
+        const after = { ...before, pinned, ...answer };
         return {
           ...prev,
-          items: newItems,
+          items: prev.items.map(m => (m.id === memoryId ? after : m)),
+          ...countsAfter(prev, before, after),
         };
       });
     },
@@ -338,7 +406,11 @@ export function useMemories() {
     memories: memoriesData?.items ?? [],
     total: memoriesData?.total ?? 0,
     byCategory: memoriesData?.by_category ?? {},
+    /** The exact size of each part; undefined until read, or from an older API. */
+    parts: memoriesData?.parts,
     limits: memoriesData?.limits,
+    /** The length the search over every memory reads, or undefined: no search offered. */
+    searchBounds: searchBoundsOf(memoriesData),
     categories: categoriesData?.categories ?? [],
     loading: memoriesData === undefined && loading,
     error,
@@ -347,8 +419,6 @@ export function useMemories() {
     updating,
     deletingAll,
     importing,
-    categoryFilter,
-    setCategoryFilter,
     refetch,
     createMemory,
     deleteMemory,

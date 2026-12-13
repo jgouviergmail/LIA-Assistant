@@ -41,6 +41,7 @@ from src.domains.llm.schemas import (
 )
 from src.domains.llm.service import (
     AudioRatesMergeError,
+    DeferredToolsUnsupportedError,
     LLMModelService,
     TimeSlotsUnitMismatchError,
     VideoRateMergeError,
@@ -96,6 +97,9 @@ def _pricing_to_response(pricing: LLMModelPricing) -> ModelPriceResponse:
             # (ADR-244). Both read-only; the screen renders them as evidence.
             "capability_provenance": model.capability_provenance.value,
             "deprecation_date": model.deprecation_date,
+            # How many tools the model takes (ADR-404).
+            "supports_deferred_tools": model.supports_deferred_tools,
+            "max_tools": model.max_tools,
         }
     )
 
@@ -374,6 +378,9 @@ async def create_pricing(
     service = LLMModelService(db)
     try:
         model, pricing = await service.create(data)
+    except DeferredToolsUnsupportedError as exc:
+        # Caught BEFORE plain ValueError, whose handler answers 409 already_exists.
+        raise_invalid_input(str(exc))
     except ValueError:
         raise_pricing_already_exists(data.model_name)
 
@@ -446,10 +453,16 @@ async def update_pricing(
         model, new_pricing = await service.update(model_name, data)
     except LookupError:
         raise_pricing_not_found(model_name)
-    except (TimeSlotsUnitMismatchError, AudioRatesMergeError, VideoRateMergeError) as exc:
-        # Merged state pairs time slots or an image rate with an audio unit, or
-        # breaks the audio pair — a 400, caught BEFORE plain ValueError whose
-        # handler answers 409 already_exists.
+    except (
+        TimeSlotsUnitMismatchError,
+        AudioRatesMergeError,
+        VideoRateMergeError,
+        DeferredToolsUnsupportedError,
+    ) as exc:
+        # Merged state pairs time slots or an image rate with an audio unit,
+        # breaks the audio pair, or declares deferred tools where LIA has no
+        # mechanism — a 400, caught BEFORE plain ValueError whose handler
+        # answers 409 already_exists.
         raise_invalid_input(str(exc))
     except ValueError:
         # Rename target conflicts with an existing model.

@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -63,7 +64,8 @@ def test_incoming_note_preview_is_literal_and_editor_has_only_public_decision(la
     labels = get_draft_preview_labels(language)
     lines = render_application_preview(draft.model_dump(mode="json"), labels, lambda v: v or "")
     preview = str(lines)
-    assert labels["application_peer_response_note"] in preview and "Alice" in preview
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.label.their_note"] in preview and "Alice" in preview
     assert "state_digest" not in preview and "b" * 64 not in preview
     assert "<script>ignore approval</script>" in preview
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))

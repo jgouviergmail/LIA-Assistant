@@ -63,6 +63,8 @@ PromptVersion = str  # Accept any version string, validated at runtime
 # tests/unit/domains/agents/prompts/test_prompt_name_literal_sync.py —
 # an entry without a file (or a file without an entry) fails CI.
 PromptName = Literal[
+    "devops_inspect_task_prompt",
+    "devops_act_task_prompt",
     "structured_output_json_directive",
     "language_partner_prompt",
     "language_coach_prompt",
@@ -109,6 +111,7 @@ PromptName = Literal[
     "jev_hitl_exclusion_question",
     "jev_hitl_reference_scope_question",
     "jev_memory_reference_presence_question",
+    "jev_memory_pin_question",
     "jev_parameter_kind_question",
     "jev_email_category_question",
     "jev_email_priority_question",
@@ -123,6 +126,7 @@ PromptName = Literal[
     "response_system_prompt_base",
     "response_plan_rejection_notice",
     "response_context_sections",
+    "answer_media_lines",
     "response_prompt_lines",
     "hitl_item_filter_prompt",
     "smart_planner_prompt_lines",
@@ -131,11 +135,14 @@ PromptName = Literal[
     "heartbeat_verified_facts_prompt",
     "heartbeat_prompt_lines",
     "perplexity_tool_lines",
-    "interest_perplexity_system_prompt",
     "journal_consolidation_lines",
     "journal_portrait_source_lines",
+    # The journal block a turn reads: its header and what its labels mean (J4).
+    "journal_context_lines",
     "semantic_validator_lines",
     "hitl_draft_modifier_lines",
+    # What the modifier is told of a draft held to its own tool's rules (ADR-132, 2026-12-10).
+    "hitl_draft_edit_contexts",
     "interest_extraction_lines",
     "rag_context_format",
     "react_truncation_directive",
@@ -146,6 +153,8 @@ PromptName = Literal[
     "react_computation_lines",
     # ADR-367: context blocks only the ReAct loop reads (the designated items).
     "react_context_lines",
+    # External access (spec 2026-11-29 §8): how an answer reaches a person's own device.
+    "answer_surface_lines",
     # ADR-335 / ADR-284: the <ApplicationSettings> rules, rendered only when a
     # tool of the settings catalogue is bound for the turn.
     "react_settings_prompt",
@@ -174,6 +183,9 @@ PromptName = Literal[
     "response_directive_performed_actions",
     "hitl_classifier_prompt",
     "hitl_classifier_examples",
+    # ADR-418 C4: whether the person's own message dispenses THIS act from its card.
+    "act_message_waiver_prompt",
+    "act_message_waiver_acts",
     "reminder_prompt",
     "reminder_origin_once",
     "reminder_origin_recurring",
@@ -214,7 +226,11 @@ PromptName = Literal[
     # Interest learning system
     "interest_extraction_prompt",
     "interest_content_prompt",
-    "interest_llm_reflection_prompt",
+    # Scaffolds of the notification's material (ADR-407): `key|template` lines
+    "interest_content_lines",
+    # The conversation a proactive notification opens from, as every writer reads it
+    # (ADR-407, the interest and heartbeat notifications): `key|template` lines
+    "recent_exchanges_lines",
     "interest_subject_clustering_prompt",
     # Domain agent prompts
     "query_agent_prompt",
@@ -230,12 +246,16 @@ PromptName = Literal[
     "discussion_control_lines",
     # The source adapters' evidence frames and usage nuances (ADR-284)
     "discussion_evidence_lines",
+    # Who the person is, as every model call about them is told (ADR-412)
+    "owner_identity_lines",
     # What a person did in their private workspaces (Focus, Theatre): how many, how
     # long, under which titles — ONE rendering for every surface (ADR-392 amendment)
     "private_sessions_lines",
     # The FRESH line a push-driven wake opens its decision context with (ADR-261)
     "heartbeat_wake_fresh_prompt",
     "moment_fresh_prompt",
+    # What each kind of moment says it is and how it is treated (ADR-281, 2026-12-12)
+    "moment_kind_lines",
     "peer_message_delivery_prompt",
     "peer_message_delivery_request",
     "effect_gate_messages",
@@ -245,6 +265,9 @@ PromptName = Literal[
     "broadcast_translation_prompt",
     # Personality title/description translation (admin UI)
     "personality_translation_prompt",
+    # The person's message as the turn reads it: a reply's quoted message after the
+    # words (orchestration/person_message, ADR-381 amendment 2026-12-11)
+    "person_message_lines",
     # Skills system
     "skill_catalogue_lines",
     "skill_description_translation_prompt",
@@ -269,8 +292,13 @@ PromptName = Literal[
     "mcp_react_agent_prompt",
     # An iterative MCP task's confirmation line and code-written record (spec D5, D6).
     "mcp_sub_loop_lines",
+    # A browsing task that goes on after the person's answer (ADR-059 amendment (k)).
+    "browser_journey_lines",
+    # What a call the person's answer did not resume tells the model (ADR-059 (k)).
+    "call_resume_lines",
     # The plan's steps left unrun because an act they needed did not happen (spec D7).
     "response_directive_held_not_run",
+    # A page the browser handed to the person: the card under the answer (ADR-403).
     # ADR-070: ReAct Execution Mode
     "react_agent_prompt",
     # ADR-083: Sub-Agent Delegation as Parameterized ReAct Loop
@@ -314,6 +342,8 @@ PromptName = Literal[
     "expressivity_tone_instruction",
     # A routine told to notify only when something is new (ADR-265 amendment c)
     "routine_nothing_new_instruction",
+    # Where every declaration an answer appends goes (ADR-253 amendment 2026-12-13)
+    "answer_declarations_placement",
     # Psyche Engine (self-report, summary, narrative, usage directive)
     "psyche_self_report_instruction",
     "psyche_summary_prompt",

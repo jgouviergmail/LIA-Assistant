@@ -1090,7 +1090,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Estimated token count of accessibility tree snapshots. Shown: p95 percentile.",
+      "description": "Tokens of each page view the browser agent reads (counted as its budget counts them, within BROWSER_AX_TREE_MAX_TOKENS). Shown: p95 percentile.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -1206,12 +1206,144 @@
       "type": "timeseries"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Requests the browser's network guard refused (SEC-032, ADR-059). 'destination' = a non-public address asked for directly; 'redirect' = a document redirect hop towards one; 'websocket' = a WebSocket towards one; 'scheme' = a blocked scheme; 'download' = a document answered as a file; 'guard_error' = the guard itself failed and refused (fail closed). Report-only decisions are logged, not counted.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "reqps"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 45
+      },
+      "id": 45,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (reason) (rate(browser_requests_blocked_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{reason}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Requests Refused by the Network Guard (by reason)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Acts the browser agent did not perform because they carry something of the person (ADR-059 amendment (k)). stake: 'contact' = a way to reach or name them, 'account' = their account on the site, 'contact+account' = both. outcome: 'asked' = a card waits for their confirmation; 'refused_unattended' = the run had nobody to ask (a routine), the act was refused and said.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*/\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 45
+      },
+      "id": 81,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (stake, outcome) (increase(browser_acts_held_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{stake}} / {{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Acts Held for the Person (by stake and outcome)",
+      "type": "timeseries"
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 53
       },
       "id": 50,
       "panels": [],
@@ -1236,7 +1368,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 46
+        "y": 54
       },
       "id": 51,
       "options": {
@@ -1296,7 +1428,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 46
+        "y": 54
       },
       "id": 53,
       "options": {
@@ -1345,7 +1477,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 54
+        "y": 62
       },
       "id": 52,
       "options": {
@@ -1422,7 +1554,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 54
+        "y": 62
       },
       "id": 54,
       "options": {
@@ -1494,7 +1626,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 62
+        "y": 70
       },
       "id": 78,
       "options": {
@@ -1531,7 +1663,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 70
+        "y": 78
       },
       "id": 60,
       "panels": [],
@@ -1568,7 +1700,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 71
+        "y": 79
       },
       "id": 61,
       "options": {
@@ -1652,7 +1784,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 71
+        "y": 79
       },
       "id": 62,
       "options": {
@@ -1729,7 +1861,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 79
+        "y": 87
       },
       "id": 63,
       "options": {
@@ -1778,7 +1910,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 79
+        "y": 87
       },
       "id": 64,
       "options": {
@@ -1838,7 +1970,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 87
+        "y": 95
       },
       "id": 65,
       "options": {
@@ -1885,7 +2017,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Turns where REACT_CROSS_TURN_CACHE_ENABLED could not bind every tool and kept the relevance selection (ADR-308): `cap` when the account holds more tools than REACT_AGENT_MAX_TOOLS (raise the cap to the account's catalogue), `window` when the schemas exceed REACT_CROSS_TURN_CACHE_MAX_WINDOW_FRACTION of the ReAct slot's context window (a small-window model). Zero when the flag is off. A steady rate means the flag buys nothing on those turns.",
+      "description": "Frequent-exchange turns that could not bind every tool and kept the relevance selection (ADR-308, ADR-404): `model` when the account holds more tools than the ReAct model's measured ceiling (llm_models.max_tools; choose a model that defers tool loading or takes the whole catalogue), `cap` when it holds more than REACT_AGENT_MAX_TOOLS (raise the cap to the account's catalogue), `window` when the schemas exceed REACT_CROSS_TURN_CACHE_MAX_WINDOW_FRACTION of the ReAct slot's context window (a small-window model). A model that defers tool loading never falls back. A steady rate means frequent exchanges buy nothing on those turns.",
       "fieldConfig": {
         "defaults": {
           "custom": {},
@@ -1915,7 +2047,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 87
+        "y": 95
       },
       "id": 75,
       "options": {
@@ -1947,17 +2079,149 @@
       "type": "timeseries"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How each ReAct turn offered its tools (ADR-293, ADR-308, ADR-404): `relevance` (the tools a question needs, occasional exchanges or a fallback), `every` (every tool bound eagerly, frequent exchanges on a model that takes the whole catalogue), `deferred` (every tool declared, loaded on demand by a model whose vendor defers tool loading).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "ops"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 103
+      },
+      "id": 80,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (shape) (rate(react_tool_binding_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{shape}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "ReAct Tool Binding (by shape)",
+      "type": "timeseries"
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 95
+        "y": 111
       },
       "id": 70,
       "panels": [],
       "title": "ReAct · Sandbox Egress (ADR-298)",
       "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "What the browser pool did to keep serving (ADR-059 amendment 2026-12-06 (e)). 'session_yielded' = an idle session gave its place to a new request in a full pool; 'session_recycled' = a session past its navigation limit was renewed between two tasks; 'lease_lost' = a running task lost its session to another owner and acted no more; 'browser_disconnected' = the browser died (crash, OOM killer); 'browser_relaunched' = a dead, failed or stopped browser came back on demand; 'browser_idle_shutdown' = a worker's unused browser stopped; 'page_crashed' = a tab's renderer crashed. Rising disconnections or crashes point at memory.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 112
+      },
+      "id": 79,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (event) (increase(browser_pool_events_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{event}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Browser Pool Lifecycle Events (by event)",
+      "type": "timeseries"
     },
     {
       "datasource": {
@@ -1996,8 +2260,8 @@
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 96
+        "x": 12,
+        "y": 112
       },
       "id": 71,
       "options": {
@@ -2047,8 +2311,8 @@
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 96
+        "x": 0,
+        "y": 120
       },
       "id": 72,
       "options": {
@@ -2097,8 +2361,8 @@
       "gridPos": {
         "h": 6,
         "w": 6,
-        "x": 0,
-        "y": 104
+        "x": 12,
+        "y": 120
       },
       "id": 73,
       "options": {
@@ -2148,8 +2412,8 @@
       "gridPos": {
         "h": 6,
         "w": 18,
-        "x": 6,
-        "y": 104
+        "x": 0,
+        "y": 128
       },
       "id": 74,
       "options": {
@@ -2215,7 +2479,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 110
+        "y": 134
       },
       "id": 76,
       "options": {
@@ -2264,7 +2528,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 110
+        "y": 134
       },
       "id": 77,
       "options": {

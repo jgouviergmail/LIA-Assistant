@@ -15,7 +15,7 @@ only prepares what the confirmation shows and what execution resumes from.
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import structlog
 from langchain_core.runnables import RunnableConfig
@@ -23,6 +23,7 @@ from langchain_core.runnables import RunnableConfig
 from src.domains.agents.data_registry.models import RegistryItemType, generate_registry_id
 from src.domains.agents.orchestration.for_each_utils import parse_for_each_reference
 from src.domains.agents.orchestration.plan_schemas import for_each_parent_id
+from src.domains.agents.semantic.plan_proof_scope import execution_evidence
 from src.domains.agents.tools.runtime_helpers import extract_value_by_path
 from src.infrastructure.observability.metrics_agents import (
     hitl_for_each_items_counted,
@@ -83,6 +84,23 @@ def _approved_for_each_steps(
     }
 
 
+class ForEachPreExecution(NamedTuple):
+    """What the FOR_EACH providers' own pass returned, and what it proved.
+
+    Attributes:
+        completed_steps: Step id → result, for ``execute_plan_parallel``.
+        item_counts: ``for_each`` source → measured item count, for the question.
+        registry: The registry items the providers produced.
+        evidence: ``execution_evidence`` of the pass: the plan resumes from its
+            results, so its clock reads their proofs too (ADR-335).
+    """
+
+    completed_steps: dict[str, dict[str, Any]]
+    item_counts: dict[str, int]
+    registry: dict[str, Any]
+    evidence: dict[str, object] | None = None
+
+
 async def pre_execute_for_each_providers(
     execution_plan: ExecutionPlan,
     for_each_steps: list[dict],
@@ -90,7 +108,7 @@ async def pre_execute_for_each_providers(
     run_id: str,
     initial_registry: dict[str, Any] | None = None,
     turn_id: int | None = None,
-) -> tuple[dict[str, dict[str, Any]], dict[str, int], dict[str, Any]]:
+) -> ForEachPreExecution:
     """
     Pre-execute provider steps for FOR_EACH HITL to get accurate item counts.
 
@@ -112,14 +130,12 @@ async def pre_execute_for_each_providers(
         turn_id: Current turn ID for RegistryItem.meta injection
 
     Returns:
-        Tuple of:
-        - completed_steps: Dict of step_id -> result (for passing to execute_plan_parallel)
-        - item_counts: Dict of for_each_source -> actual item count (for HITL display)
-        - pre_exec_registry: Registry items from pre-executed steps (for merging into initial_registry)
+        The pass (``ForEachPreExecution``): the completed steps, the measured item
+        counts, the registry items the providers produced and what the pass proved.
 
     Example:
         >>> for_each_steps = [{"step_id": "create_reminder", "for_each_source": "$steps.get_events.events"}]
-        >>> completed_steps, item_counts = await pre_execute_for_each_providers(...)
+        >>> completed_steps, item_counts, *_ = await pre_execute_for_each_providers(...)
         >>> # completed_steps = {"get_events": {"events": [...], "success": True}}
         >>> # item_counts = {"$steps.get_events.events": 2}
     """
@@ -152,7 +168,7 @@ async def pre_execute_for_each_providers(
             for_each_steps=[s["step_id"] for s in for_each_steps],
         )
         hitl_for_each_pre_execution_total.labels(outcome="failure").inc()
-        return {}, {}, {}
+        return ForEachPreExecution({}, {}, {})
 
     logger.info(
         "for_each_hitl_pre_executing_providers",
@@ -170,7 +186,7 @@ async def pre_execute_for_each_providers(
             provider_step_ids=list(provider_step_ids),
         )
         hitl_for_each_pre_execution_total.labels(outcome="failure").inc()
-        return {}, {}, {}
+        return ForEachPreExecution({}, {}, {})
 
     logger.info(
         "for_each_hitl_sub_plan_created",
@@ -215,7 +231,7 @@ async def pre_execute_for_each_providers(
             error=str(e),
             exc_info=True,
         )
-        return {}, {}, {}
+        return ForEachPreExecution({}, {}, {})
 
     # Count items in results using centralized utility (DRY)
     item_counts: dict[str, int] = {}
@@ -248,7 +264,9 @@ async def pre_execute_for_each_providers(
     # the parent items are lost and not displayed
     pre_exec_registry = result.registry or {}
 
-    return completed_steps, item_counts, pre_exec_registry
+    return ForEachPreExecution(
+        completed_steps, item_counts, pre_exec_registry, execution_evidence(result)
+    )
 
 
 def refresh_for_each_scope_claims(

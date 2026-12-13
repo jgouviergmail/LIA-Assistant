@@ -88,6 +88,7 @@ const LIST: InterestListResponse = {
   active_count: 1,
   blocked_count: 1,
   dormant_count: 1,
+  evidence_cap: 20,
 };
 
 function routeQuery(list: InterestListResponse = LIST): void {
@@ -181,23 +182,33 @@ describe('useInterests — optimistic updates', () => {
     expect(next.blocked_count).toBe(0);
   });
 
-  it('submitFeedback(thumbs_up) raises weight and positive signals', async () => {
-    mockMutate.mockResolvedValueOnce(undefined);
+  it('submitFeedback shows the interest the server answers, never a guess of its own', async () => {
+    // The counts are a bounded memory and the weight a formula: both are the
+    // server's to state. 18/2 at 0.83 is nothing a « +2, +0.1 » could produce.
+    mockMutate.mockResolvedValueOnce({
+      message: 'ok',
+      interest: interest({ id: 'i1', positive_signals: 18, negative_signals: 2, weight: 0.83 }),
+    });
     const { result } = renderHook(() => useInterests());
     await act(async () => {
-      await result.current.submitFeedback('i1', 'thumbs_up');
+      await result.current.submitFeedback('i1', 'thumbs_down');
     });
 
-    expect(mockMutate).toHaveBeenCalledWith('/interests/i1/feedback', { feedback: 'thumbs_up' });
+    expect(mockMutate).toHaveBeenCalledWith('/interests/i1/feedback', { feedback: 'thumbs_down' });
     const updater = mockSetData.mock.calls.at(-1)![0];
     const next = updater(LIST);
     const i1 = next.interests.find((i: Interest) => i.id === 'i1')!;
-    expect(i1.positive_signals).toBe(2);
-    expect(i1.weight).toBeCloseTo(0.6);
+    expect(i1.positive_signals).toBe(18);
+    expect(i1.negative_signals).toBe(2);
+    expect(i1.weight).toBe(0.83);
+    expect(next.evidence_cap).toBe(20);
   });
 
-  it('submitFeedback(block) flips status to blocked', async () => {
-    mockMutate.mockResolvedValueOnce(undefined);
+  it('submitFeedback(block) shows the blocked interest and recounts', async () => {
+    mockMutate.mockResolvedValueOnce({
+      message: 'ok',
+      interest: interest({ id: 'i1', status: 'blocked' }),
+    });
     const { result } = renderHook(() => useInterests());
     await act(async () => {
       await result.current.submitFeedback('i1', 'block');
@@ -206,5 +217,22 @@ describe('useInterests — optimistic updates', () => {
     const next = updater(LIST);
     const i1 = next.interests.find((i: Interest) => i.id === 'i1')!;
     expect(i1.status).toBe('blocked');
+    expect(next.active_count).toBe(0);
+    expect(next.blocked_count).toBe(2);
+  });
+
+  it('submitFeedback leaves the list alone when the verdict did not go through', async () => {
+    mockMutate.mockResolvedValueOnce(undefined);
+    const { result } = renderHook(() => useInterests());
+    const writesBefore = mockSetData.mock.calls.length;
+    await act(async () => {
+      await result.current.submitFeedback('i1', 'thumbs_up');
+    });
+    expect(mockSetData.mock.calls.length).toBe(writesBefore);
+  });
+
+  it('publishes the bound a manual edit of the two counts meets', () => {
+    const { result } = renderHook(() => useInterests());
+    expect(result.current.evidenceCap).toBe(20);
   });
 });

@@ -68,6 +68,7 @@ export interface RequestConfig extends RequestInit {
 
 /** Public same-origin configuration is outside the authenticated backend API. */
 export type PublicUiEndpoint =
+  | '/api/build-stamp'
   | '/api/landing-media'
   | '/api/landing-media?refresh=1'
   | '/api/runtime-ui'
@@ -78,7 +79,11 @@ export async function readPublicUiJson<T>(
   endpoint: PublicUiEndpoint,
   config: Pick<RequestInit, 'signal'> & { timeout?: number } = {}
 ): Promise<T> {
-  if (!/^\/api\/(?:runtime-ui|landing-media(?:\?refresh=1|\/beats\?video=\d+)?)$/.test(endpoint)) {
+  if (
+    !/^\/api\/(?:build-stamp|runtime-ui|landing-media(?:\?refresh=1|\/beats\?video=\d+)?)$/.test(
+      endpoint
+    )
+  ) {
     throw new TypeError('Public UI configuration must use a declared same-origin route');
   }
   const response = await fetch(endpoint, {

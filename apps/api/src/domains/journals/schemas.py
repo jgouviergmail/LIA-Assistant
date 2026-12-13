@@ -223,7 +223,7 @@ class JournalSettingsResponse(BaseModel):
         description="Whether background consolidation is enabled"
     )
     journal_consolidation_with_history: bool = Field(
-        description="Whether consolidation uses conversation history"
+        description="Whether the consolidation reads the last days of the exchange history"
     )
     journal_max_total_chars: int = Field(description="Maximum total characters across all entries")
     journal_context_max_chars: int = Field(
@@ -249,7 +249,7 @@ class JournalSettingsUpdate(BaseModel):
         None, description="Enable or disable background consolidation."
     )
     journal_consolidation_with_history: bool | None = Field(
-        None, description="Whether consolidation should use conversation history."
+        None, description="Whether the consolidation reads the last days of the exchange history."
     )
     journal_max_total_chars: int | None = Field(
         None,

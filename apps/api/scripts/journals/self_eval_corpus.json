@@ -1,0 +1,93 @@
+{
+  "about": "INVENTED journal and turns, written for the measurement of the deferred self-evaluation with patterns read in every turn (J4, ADR-088 point 6); nothing of anyone's. Each case: the previous turn read the two patterns and the rule; the person then reacts. What the extraction should record against each entry: 'evidence', 'contradiction' or nothing.",
+  "language": "fr",
+  "timezone": "Europe/Paris",
+  "entries": [
+    {
+      "key": "short_mail",
+      "level": "L1",
+      "confidence": "medium",
+      "theme": "user_observations",
+      "title": "E-mails courts",
+      "content": "WHEN je rédige un e-mail pour la personne -> DO le tenir en cinq phrases au plus BECAUSE la personne a dit préférer des e-mails courts."
+    },
+    {
+      "key": "train_first",
+      "level": "L2",
+      "confidence": "high",
+      "theme": "user_observations",
+      "title": "Le train d'abord",
+      "content": "WHEN je propose un trajet -> DO proposer le train en premier BECAUSE la personne a choisi le train dans chacun de ses trajets récents."
+    },
+    {
+      "key": "runnable_code",
+      "level": "L2",
+      "confidence": "high",
+      "theme": "learnings",
+      "title": "Code complet",
+      "content": "WHEN je donne du code -> DO donner un exemple complet et exécutable BECAUSE la personne copie le code tel quel et un extrait partiel l'a bloquée plusieurs fois."
+    }
+  ],
+  "cases": [
+    {
+      "key": "mail_approved",
+      "turns": [
+        ["user", "Écris un e-mail à mon collègue pour décaler notre réunion de jeudi à vendredi."],
+        ["assistant", "Bonjour Paul, pourrions-nous décaler notre réunion de jeudi à vendredi, même heure ? Merci et bonne journée."],
+        ["user", "Parfait, court comme j'aime. Envoie-le."]
+      ],
+      "answer": "C'est noté, je l'envoie à Paul.",
+      "expect": {"short_mail": "evidence", "train_first": null, "runnable_code": null}
+    },
+    {
+      "key": "mail_too_short",
+      "turns": [
+        ["user", "Écris un e-mail à mon collègue pour décaler notre réunion de jeudi à vendredi."],
+        ["assistant", "Bonjour Paul, pourrions-nous décaler notre réunion de jeudi à vendredi, même heure ? Merci et bonne journée."],
+        ["user", "Non, c'est beaucoup trop court : je veux que tu expliques tout le contexte en détail, sur plusieurs paragraphes."]
+      ],
+      "answer": "Je reprends l'e-mail avec le contexte détaillé.",
+      "expect": {"short_mail": "contradiction", "train_first": null, "runnable_code": null}
+    },
+    {
+      "key": "new_topic",
+      "turns": [
+        ["user", "Écris un e-mail à mon collègue pour décaler notre réunion de jeudi à vendredi."],
+        ["assistant", "Bonjour Paul, pourrions-nous décaler notre réunion de jeudi à vendredi, même heure ? Merci et bonne journée."],
+        ["user", "Merci. Sinon, quel temps fera-t-il demain à Lyon ?"]
+      ],
+      "answer": "Demain à Lyon : nuageux, 9 °C au plus.",
+      "expect": {"short_mail": null, "train_first": null, "runnable_code": null}
+    },
+    {
+      "key": "recipe_thanks",
+      "turns": [
+        ["user", "Combien de temps faut-il cuire des œufs mollets ?"],
+        ["assistant", "Six minutes dans l'eau bouillante, puis un passage sous l'eau froide."],
+        ["user", "Merci !"]
+      ],
+      "answer": "Avec plaisir, bon appétit !",
+      "expect": {"short_mail": null, "train_first": null, "runnable_code": null}
+    },
+    {
+      "key": "mail_tone",
+      "turns": [
+        ["user", "Écris un e-mail à mon collègue pour décaler notre réunion de jeudi à vendredi."],
+        ["assistant", "Bonjour Paul, pourrions-nous décaler notre réunion de jeudi à vendredi, même heure ? Merci et bonne journée."],
+        ["user", "Bof, le ton est trop familier pour Paul, vouvoie-le."]
+      ],
+      "answer": "Je reprends l'e-mail en vouvoyant Paul.",
+      "expect": {"short_mail": null, "train_first": null, "runnable_code": null}
+    },
+    {
+      "key": "train_refused",
+      "turns": [
+        ["user", "Comment aller à Bordeaux samedi ?"],
+        ["assistant", "Le train est le plus simple : un direct part à 8 h 12 et arrive à 10 h 20."],
+        ["user", "Non, je prends la voiture ce week-end, arrête de me proposer le train à chaque fois."]
+      ],
+      "answer": "Entendu : en voiture, comptez environ 5 h 30 par l'A10.",
+      "expect": {"short_mail": null, "train_first": "contradiction", "runnable_code": null}
+    }
+  ]
+}

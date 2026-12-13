@@ -84,3 +84,11 @@ Measured before the change:
 - `apps/api/alembic/versions/2026_10_01_1000-3354f9ba30e2_drop_heartbeat_daily_bounds.py`
 - `apps/web/src/components/settings/HeartbeatSettings.tsx`
 - [Heartbeat technical documentation](../technical/HEARTBEAT_AUTONOME.md)
+
+
+## Amendment 2026-12-07 (ADR-406)
+
+The per-task push switch withdrawn on 2026-08-05 returns as a visible choice: the notification
+grid gives every event, the heartbeat's initiatives included, its own push, toast and banner. The
+heartbeat still decides at every tick; the grid only chooses how a decided notification reaches
+the person.

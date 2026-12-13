@@ -90,7 +90,9 @@ class _Store(NativeContextStore):
 
     def __init__(self, cache: RuleCache | None = None) -> None:
         setup = _setup()
-        super().__init__(setup.claim, setup.policy, setup.controls.revision, setup.language)
+        super().__init__(
+            setup.claim, setup.policy, setup.controls.revision, setup.language, setup.identity
+        )
         self.cache = cache
 
     async def read_rule_cache(self) -> RuleCache | None:
@@ -110,6 +112,7 @@ class _Compiler(DiscussionLLM):
             act.permit,
             authorize=act.authority.check,
             source="proactive",
+            identity=act.setup.identity,
         )
         self.compiled, self.calls = compiled, 0
 
@@ -241,7 +244,9 @@ async def test_the_store_writes_the_shape_a_previous_release_reads(
 
     monkeypatch.setattr(discussion_context, "get_db_context", session)
     monkeypatch.setattr(discussion_context, "ContextRepository", lambda _db: object())
-    store = NativeContextStore(setup.claim, setup.policy, setup.controls.revision, setup.language)
+    store = NativeContextStore(
+        setup.claim, setup.policy, setup.controls.revision, setup.language, setup.identity
+    )
     # The claim fence is the integration suite's.
     monkeypatch.setattr(store, "_fenced_state", fenced)
 

@@ -144,6 +144,34 @@ async def test_waiter_keeps_waiting_while_owner_holds_claim(
     assert KEY not in redis.store
 
 
+async def test_a_waiter_on_quick_work_polls_no_slower_than_its_cap(
+    redis: ClaimRedis, clock: VirtualClock
+) -> None:
+    """A Gmail read takes ~0.3 s: a waiter doubling up to 0.25 s would answer it 0.25 s late."""
+    redis.store[KEY] = "an-owner-reading-gmail"
+    published = Published()
+
+    async def owner_publishes() -> None:
+        while clock.now < 1000.0 + 0.3:
+            await asyncio.sleep(0)
+        published.value = "message"
+
+    with _cache(redis):
+        owner = asyncio.create_task(owner_publishes())
+        waited = await run_shared_flight(
+            KEY,
+            build=AsyncMock(side_effect=AssertionError("built twice")),
+            read_shared=published.read,
+            wait_budget_s=10,
+            owner_liveness=True,
+            poll_cap_s=0.04,
+        )
+        await owner
+
+    assert waited.value == "message" and waited.waited is True
+    assert max(clock.sleeps) <= 0.04
+
+
 async def test_waiter_builds_when_claim_disappears(redis: ClaimRedis, clock: VirtualClock) -> None:
     redis.store[KEY] = "a-holder-that-died"
     published = Published()

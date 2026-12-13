@@ -24,3 +24,5 @@ class OrphanWork(StrEnum):
     TRAINING = "training"
     #: An account file writer, which holds back the account's erasure.
     FILE_WRITES = "file_writes"
+    #: An operations run on a host, which its follower was to close and tell.
+    DEVOPS_RUN = "devops_run"

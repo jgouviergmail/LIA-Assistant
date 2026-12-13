@@ -374,3 +374,187 @@ Le heartbeat n'a plus ni quota quotidien ni lissage probabiliste : un moment
 passe par exactement le contrôle d'un passage régulier. La fenêtre horaire et
 les cooldowns global, croisé et d'activité s'appliquent toujours ; le « quota
 quotidien » cité plus haut n'existe plus.
+
+## Amendement 2026-12-08 — une décision qui n'a pas pu être prise n'est pas un silence choisi
+
+`HeartbeatProactiveTask.select_target` rendait « pas de cible » sur toute exception : une
+source qui cassait l'agrégation ou un modèle qui ne répondait pas étaient lus par le balayage
+comme `llm_skip` — le modèle qui choisit de se taire — et le moment était soldé sous ce motif.
+Le compteur disait donc qu'un modèle déclinait un moment alors qu'il n'avait rien décidé
+(ADR-303 : une panne se dit, elle ne se lit jamais comme un succès).
+
+La tâche lève désormais `ProactiveSelectionError` (`infrastructure/proactive/base.py`),
+l'exécuteur la range à part (`failure_reasons["selection_failed"]`, constante partagée
+`runner.FAILURE_SELECTION`) et le balayage solde le moment `skipped / decision_failed`
+(`MomentSkipReason.DECISION_FAILED`, `proactive_moments_total{outcome="skipped_decision_failed"}`).
+Le moment reste consommé : la politique de relance des appels (ADR-221) a déjà épuisé ses
+essais quand l'erreur arrive ici, et un moment relancé toutes les cinq minutes pendant une
+panne rouvrirait toutes ses sources à chaque passe.
+
+Ce que le modèle décide d'un moment se lit maintenant à part de ce qu'il décide d'un passage
+régulier : `heartbeat_decisions_total{trigger="moment", outcome}` porte le motif borné de
+chaque silence (`HEARTBEAT_AUTONOME.md`, « What became of a decision »).
+
+## Amendement 2026-12-08 (b) — un garde-fou qui passe fait attendre un moment, il ne le consomme plus
+
+Cet amendement tranche le « résiduel laissé à l'arbitrage » ci-dessus, sur décision du
+propriétaire, et corrige au passage une affirmation de ce document que le code ne tenait pas.
+
+**Ce qui était faux.** Le résiduel parlait d'un moment « que les quotas ou un cooldown
+retardent d'une heure ». Le code ne retardait rien : un moment refusé par le contrôle
+d'éligibilité était soldé `skipped / not_eligible`, donc consommé. Un débrief dû à 14 h 15
+sous un cooldown global finissant à 14 h 20 n'était jamais posé, alors que sa propre fenêtre
+courait encore près de trois heures.
+
+**La décision.** Un refus qui se lève de lui-même fait **attendre** le moment : sa
+revendication est rendue (`MomentRepository.release`, conditionnée au jeton du propriétaire
+comme tout solde) et la passe suivante le représente, jusqu'à son `not_after`, où le ménage le
+clôt comme n'importe quelle ligne en attente. Les refus concernés sont ceux du contrôleur que
+le temps suffit à lever — hors fenêtre, cooldowns global, croisé et d'activité
+(`moment_sweep._GATES_THAT_PASS`, construit sur `EligibilityReason`) — et le refus propre à
+la tâche (`runner.SKIP_TASK_REFUSED`), qui pour un moment est une réunion en cours.
+
+La garde « en réunion » s'applique donc désormais à un moment, exactement sous la forme que le
+résiduel décrivait : rendu à `pending`, jamais soldé. `HeartbeatProactiveTask.check_eligibility`
+ne la contourne plus ; il ne contourne que le rythme appris, comme un réveil.
+
+**Ce qui change pour la personne.** Rien quand aucun garde-fou ne tient : le moment est servi
+à son instant, comme avant. Quand un garde-fou tient, la question arrive après lui au lieu de
+ne jamais arriver.
+
+**Ce qui est perdu.** « Arriver près de l'instant » n'est plus garanti : un débrief peut être
+posé jusqu'à la fin de sa fenêtre (`MOMENTS_EVENT_FOLLOWUP_WINDOW_MINUTES`) si une réunion sans
+rapport ou des échanges continus dans le chat le retiennent. C'est l'autre plateau de
+l'arbitrage, « ne jamais interrompre », qui l'emporte. Le fait servi reste exact : il porte
+l'heure de fin (« Ended at »), et le titre du genre ne dit plus « vient de ».
+
+**Ce qui n'est pas fait, délibérément.**
+
+- Une décision impossible (`decision_failed`) et un plafond de dépense (`quota`) continuent de
+  consommer le moment : la première a déjà épuisé ses relances, le second ne se lève pas dans
+  la fenêtre d'un moment.
+- ~~Aucun contrôle préalable n'évite la relecture de l'événement à chaque passe d'attente.~~
+  Fait le même jour, à la demande du propriétaire : avant de relire l'événement, la passe pose
+  au vérificateur ses propres gardes (`moment_sweep._gate_that_holds`), et un moment qu'une
+  garde qui passe retient est rendu aussitôt — sans lecture d'agenda ni consultation inscrite.
+  Tout autre refus, et un vérificateur qui ne peut pas répondre, suivent le chemin complet.
+
+**Ce qui se mesure.** `proactive_moments_total{outcome="deferred_<garde>"}` compte les
+**passes** qui ont rendu un moment, pas les moments — un moment qui attend une heure en
+produit une douzaine, puis un `served` ou un `expired`. Les deux unités ne s'additionnent pas
+(`metrics_moments.py`). La latence servie (`proactive_moment_latency_seconds`) inclut l'attente.
+
+Prouvé sur PostgreSQL réel avec deux acteurs (`tests/integration/domains/moments/test_release_pg.py`) :
+la ligne revient revendicable, un worker dont le bail a été repris ne rend rien, une ligne
+soldée n'est jamais rouverte, et ce qui a été rendu se clôt toujours avec sa fenêtre.
+
+## Amendement 2026-12-12 — trois instants, une lecture par passe
+
+Demande du propriétaire : « il n'y a que "Après une réunion" (je te laisse arbitrer sur les
+choix possibles) ».
+
+**L'arbitrage.** Un genre de moment n'a sa place que pour un instant qu'une lecture tournée
+vers l'avant ne voit pas, et que rien d'autre ne couvre déjà. Deux genres s'ajoutent :
+
+- **`invitation_pending`** — une invitation à laquelle la personne n'a pas répondu approche
+  de son début. Le battement lit les événements à venir mais jamais la réponse de la
+  personne, et son alerte d'agenda arrive dans la dernière heure. Lue par la porte unique des
+  réponses (`own_answer`, les trois fournisseurs) ; dû `MOMENTS_INVITATION_LEAD_HOURS` avant
+  le début, utile jusqu'à `MOMENTS_INVITATION_MIN_NOTICE_MINUTES` avant ; les occurrences
+  d'une série partagent UNE identité (`series:<id>`) : une réunion quotidienne sans réponse
+  n'est signalée qu'une fois. LIA propose de répondre, ne répond jamais d'elle-même
+  (`respond_to_event_tool` reste une action confirmée).
+- **`absence_return`** — le premier jour de retour après une période d'au moins
+  `MOMENTS_ABSENCE_MIN_DAYS` jours calendaires inscrite à l'agenda (congés, voyage). Une
+  période finie est invisible au battement par construction, comme une réunion terminée. Due
+  au minuit local de ce jour, utile `MOMENTS_ABSENCE_RETURN_WINDOW_HOURS` ; déposée le
+  dernier jour, vue pendant qu'elle court. Un événement à heures doit durer une
+  journée entière au moins (une garde de nuit sur deux dates n'est pas une absence). Une période qui SE RÉPÈTE (garde
+  alternée, astreinte hebdomadaire) est une routine, jamais une absence : elle serait saluée à
+  chaque occurrence. Pour le reste, à qui est l'absence, la décision en juge sur le titre : sa
+  consigne lui dit de se taire quand la période n'est pas la sienne.
+
+Écartés : « avant une réunion » (palier 2 du battement : réunion dans les deux heures et offre
+de préparation), le départ (conseil de départ), l'anniversaire (palier 2), l'échéance et le
+silence d'une contrepartie (boucles ouvertes, déjà écartés plus haut).
+
+**Une lecture par passe** (ADR-414). Trois genres lisent les mêmes agendas : la passe les lit
+UNE fois (`moments/detection.DetectionPass`) sur l'union de leurs fenêtres. Aucun agenda
+connecté est `SourceNotOpened` (rien d'inscrit au registre) ; une lecture qui échoue est
+`CalendarUnreadable`, inscrite comme consultation ÉCHOUÉE, sans nouvelle tentative par le genre
+suivant. Défaut préexistant corrigé au passage : le balayage n'ouvrait AUCUN collecteur, et le
+registre ne garde que ce qu'un collecteur publié rassemble — pas une seule de ses lectures
+d'agenda n'avait jamais été inscrite. Il ouvre désormais le sien par passe (ou rejoint celui
+qui collecte déjà) et inscrit la lecture UNE fois, sous la section `calendar` de la surface
+`moment` : trois lignes pour une lecture seraient un compte faux (ADR-185). Dans le même
+chemin, une lecture échouée était rendue comme une liste vide (« rien n'a fini ») et un
+détecteur qui levait ne laissait aucune trace : l'échec est désormais dit, et inscrit comme
+tel.
+
+**Une consigne par genre.** Le bloc FRESH porte, sous ce qui est devenu vrai, une ligne
+GUIDANCE propre au genre ; titre et consigne sont du texte de prompt, une ligne chacun dans
+`prompts/v1/moment_kind_lines.txt` (ADR-284), et le registre refuse de démarrer sur un genre
+sans l'un ou l'autre. La règle du palier 1 devient générique : suivre la consigne, deux faits
+au plus, jamais d'évaluation, jamais combiné à un autre signal.
+
+**Un fait qui a bougé se redépose.** Un moment annulé l'était souvent parce que son fait avait
+BOUGÉ (réunion décalée, invitation replanifiée), et son identité restait fermée toute la
+rétention — la docstring du détecteur affirmait le contraire. `insert_candidates` réarme
+désormais un moment `cancelled` que le détecteur propose à un AUTRE instant ; au même instant
+il reste fermé (un détecteur et une revalidation en désaccord ne bouclent pas), et un moment
+servi, sauté ou expiré n'est jamais redéposé. D'où la règle des détecteurs : `due_at` est
+celui de l'événement, identique à chaque passe. Une relecture est faite par une porte unique
+(`detection.reread_event`) : 404 ou 410 disent « le fait n'existe plus » (annulé), toute autre
+panne « je n'ai pas pu lire » (`skipped / revalidation_failed`), jamais une annulation.
+
+**Une configuration qui fait taire un genre est refusée.** Un préavis minimal
+(`MOMENTS_INVITATION_MIN_NOTICE_MINUTES`) qui atteint l'avance (`MOMENTS_INVITATION_LEAD_HOURS`)
+laisse une fenêtre vide : l'instance refuse de démarrer dessus
+(`NotificationSettings._invitation_window_is_open`).
+
+**Coût en appels fournisseur** (règle 25). Une passe : une liste des agendas et une lecture
+de fenêtre par agenda possédé, quel que soit le nombre de genres actifs (contre une par genre
+sans la lecture partagée). Une revalidation : un `get_event`, plus une liste des agendas
+quand l'événement a été lu ailleurs que dans l'agenda par défaut. Aucun appel de modèle de
+plus que la décision du battement qui sert le moment.
+
+**Ce qui se prouve.** `tests/integration/domains/moments/test_repository_db.py`
+(`TestFilingAgainWhatMoved`, PostgreSQL réel) ; `tests/unit/domains/moments/`
+(`test_detection_pass.py`, `test_invitation_pending_detector.py`,
+`test_absence_return_detector.py`, fuseau Europe/Paris pour les minuits locaux) ;
+`tests/unit/infrastructure/scheduler/test_moment_sweep.py` (une lecture pour trois genres,
+l'échec inscrit, la source absente muette). `task moments:preflight` lit par la même passe ;
+il appelait la porte d'agenda avec une signature qu'elle n'avait plus et ne pouvait
+qu'afficher « illisible ».
+
+## Amendement 2026-12-12 (b) — détecter n'est pas servir
+
+Décision du propriétaire, sur mesure : le balayage lisait l'agenda de chaque compte à chaque
+passe de cinq minutes pour DÉTECTER, soit, avec la plage par défaut de 9 h à 22 h,
+156 lectures d'agenda et 156 lignes du registre des consultations par jour et par compte —
+alors que la fenêtre lue voit vingt-quatre heures devant.
+
+**Deux horloges.** Le balayage SERT à chaque passe (et relit, juste avant de servir,
+l'événement dont parle le moment) ; il ne lit l'agenda pour détecter qu'au plus toutes les
+`MOMENTS_DETECT_INTERVAL_MINUTES` (30 par défaut, jamais plus que le regard en arrière, refusé
+au démarrage sinon) — et aussitôt après la fin d'un événement qu'il a lu : un suivi de
+réunion n'est déposé qu'une fois la réunion finie, une cadence fixe les aurait tous retardés.
+L'horloge est une marque Redis par compte (`moments/cadence.py`, famille `moments:detected`,
+USER_RUNTIME) dont la durée est l'intervalle ou le temps jusqu'à la prochaine fin
+(`CalendarWindow.next_end`, journées entières exclues). Seule une passe dont la lecture n'a
+pas échoué pose la marque ; un Redis muet fait lire : jamais moins de lectures qu'il n'en
+faut, jamais plus qu'avant.
+
+**Ce qui se perd, dit.** Un événement créé ou déplacé après la dernière lecture est vu à la
+suivante, au plus l'intervalle plus tard : une réunion avancée peut voir son suivi retardé
+d'autant, et une invitation reçue moins de `MOMENTS_INVITATION_MIN_NOTICE_MINUTES` plus
+l'intervalle avant son début peut n'être jamais signalée. **Ce qui se gagne** : 26 lectures
+par jour et par compte, plus une par fin d'événement, au lieu de 156 ; autant de lignes du
+registre.
+
+**Ce qui se prouve.** `tests/unit/domains/moments/test_cadence.py` (la marque, sa durée,
+Redis muet) ; `test_detection_pass.py::TestTheNextEnd` ;
+`tests/unit/infrastructure/scheduler/test_moment_sweep.py` (un compte lu récemment est servi
+sans lecture ni ligne de registre, une lecture échouée relit à la passe suivante, la marque
+court jusqu'à la prochaine fin) ; `tests/unit/core/config/test_moment_settings.py` (un
+intervalle plus long que le regard en arrière est refusé). Sept mutants tués.

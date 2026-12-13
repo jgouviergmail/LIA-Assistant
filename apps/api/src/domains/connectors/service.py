@@ -35,6 +35,7 @@ from src.core.security import (
 from src.core.security.authorization import check_resource_ownership_by_user_id
 from src.domains.connectors.api_key_credentials import stored_api_key_credentials
 from src.domains.connectors.api_key_use import stamp_api_key_use
+from src.domains.connectors.capability_gates import require_connector_capability
 from src.domains.connectors.errors import ConnectorRevokedError
 from src.domains.connectors.keyless import is_keyless_available
 from src.domains.connectors.list_queries import read_user_connector_list
@@ -2136,6 +2137,7 @@ class ConnectorService:
         """
         from src.domains.connectors.schemas import APIKeyCredentials
 
+        await require_connector_capability(self.db, connector_type)
         await self._lock_activation(user_id, [connector_type])
 
         # Create credentials object
@@ -2244,6 +2246,9 @@ class ConnectorService:
         from src.infrastructure.observability.metrics import (
             connector_api_key_verification_total,
         )
+
+        # Before the vendor sees the key: a switched-off capability is never set up.
+        await require_connector_capability(self.db, connector_type)
 
         # Format checks (cheap, no network).
         if not api_key or len(api_key) < 8:

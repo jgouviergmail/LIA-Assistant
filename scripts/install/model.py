@@ -182,6 +182,12 @@ class PublicAnswers:
     # News (ADR-402): each person's chosen sources, read in their language; no
     # instance credential, each paid act billed to its person.
     news: bool = False
+    # Composio (ADR-413): a capability ceiling only — each person connects their
+    # own Composio key; no instance key and no Compose service.
+    composio: bool = False
+    # External access (ADR-420): each person's devices reach LIA in plain text,
+    # each with a key of its own; the routes mount only when the operator offers it.
+    external_access: bool = False
 
 
 @dataclass(frozen=True)

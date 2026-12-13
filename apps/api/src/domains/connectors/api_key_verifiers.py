@@ -181,7 +181,27 @@ async def _verify_simli(api_key: str, _api_secret: str | None) -> tuple[bool, st
     return True, "Simli API key verified"
 
 
+async def _verify_composio(api_key: str, _api_secret: str | None) -> tuple[bool, str]:
+    """Authenticate with a free read of the project's connected accounts (ADR-413)."""
+    from src.domains.connectors.clients.composio_client import ComposioClient
+    from src.domains.connectors.clients.composio_models import ComposioError, ComposioErrorCode
+    from src.domains.connectors.schemas import APIKeyCredentials
+
+    client = ComposioClient(None, APIKeyCredentials(api_key=api_key))
+    try:
+        await client.check_key()
+    except ComposioError as error:
+        if error.code is ComposioErrorCode.KEY_REJECTED:
+            return False, "Composio rejected the key"
+        return False, f"Composio could not verify the key ({error.code.value})"
+    finally:
+        with contextlib.suppress(Exception):
+            await client.close()
+    return True, "Composio API key verified"
+
+
 API_KEY_FUNCTIONAL_VERIFIERS: dict[ConnectorType, ApiKeyVerifier] = {
+    ConnectorType.COMPOSIO: _verify_composio,
     ConnectorType.SIMLI: _verify_simli,
     ConnectorType.BRAVE_SEARCH: _verify_brave_search,
     ConnectorType.GEMINI_LIVE: _verify_gemini_live,

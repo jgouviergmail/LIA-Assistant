@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
+from src.domains.journals.constants import JOURNAL_TOKEN_PROXY_MODEL
 from src.domains.shared.portrait_sources import portrait_lines
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
@@ -179,7 +180,11 @@ async def build_journal_user_model_block(
             return ""
         block = _render_block(*portrait)
         budgeted = f"{budget_prefix}\n\n{block}" if budget_prefix else block
-        if max_tokens is not None and OpenAITokenCounter().count(budgeted, "gpt-4o") > max_tokens:
+        over = (
+            max_tokens is not None
+            and OpenAITokenCounter().count(budgeted, JOURNAL_TOKEN_PROXY_MODEL) > max_tokens
+        )
+        if over:
             return ""
         # Count the block only after the whole native frame fits, and only when sent.
         if counted:

@@ -95,6 +95,13 @@ class ToolBehavior(BaseModel):
     default_asks: bool = Field(
         description="Whether LIA would ask before this call without a choice of its own"
     )
+    enabled: bool = Field(
+        default=True,
+        description=(
+            "False: the person switched the tool off; no run offers it, and the confirmation "
+            "lines say what would apply once it is switched back on"
+        ),
+    )
 
 
 class ServerConfirmationView(BaseModel):
@@ -162,6 +169,21 @@ class ToolConfirmationRequest(BaseModel):
     choice: ToolChoice | None = Field(
         description="always or never; null returns the tool to the levels below"
     )
+
+
+class ToolStateRequest(BaseModel):
+    """Switch one tool of a server off or back on.
+
+    Off only for a tool the server's last catalogue lists; on for any name, so a tool the
+    server stopped listing can always be cleared.
+    """
+
+    tool_name: str = Field(
+        min_length=1,
+        max_length=MCP_TOOL_CHOICE_NAME_MAX_LENGTH,
+        description="The tool's raw name, as the server's last catalogue lists it",
+    )
+    enabled: bool = Field(description="false switches the tool off; true switches it back on")
 
 
 class BehaviorPreview(BaseModel):

@@ -1,6 +1,7 @@
 """The model chooses only an optional exact target; local bytes require browser consent."""
 
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, model_validator
@@ -39,6 +40,37 @@ class SkillFileUploadSelection(BaseModel):
             "allowed_extensions": [".md", ".zip"],
             "browser_file_confirmation_required": True,
         }
+
+
+class SkillFileUploadInstalled(BaseModel):
+    """The skill a file installed: a file the person uploads is their own skill."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    skill_id: UUID = Field(description="The installed skill.")
+    name: str = Field(description="Its name, as the package declared it.")
+    provenance: Literal["authored"] = Field(description="Authored by the person who uploaded it.")
+
+
+class SkillFileUploadReceipt(BaseModel):
+    """What an accepted skill file answers: the skill and whether the caches still refresh.
+
+    `skill_package_import.py` writes the skill and the pending flag; the acceptance reads them
+    through this model (`skill_file_upload_execution.py`), so a receipt the page could not read
+    fails on the server. The page reads it with a strict object
+    (`lib/application-skill-file-upload.ts`), held to this model by
+    `test_web_strict_objects_guard.py` (ADR-411).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    skill_file_upload: SkillFileUploadInstalled = Field(description="The installed skill.")
+    cache_refresh_pending: bool = Field(
+        description="Whether the skill caches still have to be refreshed."
+    )
+    upload_accepted: Literal[True] = Field(
+        default=True, description="The import committed and its receipt was read."
+    )
 
 
 class SkillFileUploadPatch(BaseModel):

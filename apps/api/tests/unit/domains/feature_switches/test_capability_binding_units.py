@@ -16,6 +16,7 @@ from src.domains.agents.registry.semantic_inventory import collect_static_manife
 from src.domains.agents.services.planner_capability_filter import without_disabled_capability_tools
 from src.domains.agents.services.turn_catalogue import build_turn_catalogue
 from src.domains.feature_switches import registry as capabilities
+from src.domains.feature_switches import registry_checks
 from src.domains.skills.catalogue_manifests import SKILLS_BINDING_UNIT
 
 pytestmark = pytest.mark.unit
@@ -96,7 +97,7 @@ def test_unknown_binding_unit_is_refused_by_the_boot_guard(
     )
     renamed = [replace(m, binding_unit="misspelled") for m in skill_manifests]
     with pytest.raises(AssertionError, match="binding unit"):
-        capabilities.assert_capability_tools_exist(_registry(renamed))
+        registry_checks.assert_capability_tools_exist(_registry(renamed))
 
 
 def test_known_binding_unit_passes_and_disabled_unit_may_be_absent(
@@ -109,9 +110,9 @@ def test_known_binding_unit_passes_and_disabled_unit_may_be_absent(
         {capability: capabilities.CAPABILITY_SPECS[capability]},
     )
     monkeypatch.setattr(settings, "skills_enabled", True)
-    capabilities.assert_capability_tools_exist(_registry(skill_manifests))
+    registry_checks.assert_capability_tools_exist(_registry(skill_manifests))
     monkeypatch.setattr(settings, "skills_enabled", False)
-    capabilities.assert_capability_tools_exist(_registry([]))
+    registry_checks.assert_capability_tools_exist(_registry([]))
 
 
 @pytest.mark.parametrize("media_enabled", [False, True])

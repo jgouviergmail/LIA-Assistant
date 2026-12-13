@@ -406,6 +406,31 @@ class TestPreparingAWrite:
 
         sheets.write_refusal.assert_awaited_once_with("", [["1"]])
 
+    @pytest.mark.parametrize(
+        "connector_type", [ConnectorType.GOOGLE_DRIVE, ConnectorType.MICROSOFT_ONEDRIVE]
+    )
+    async def test_rows_their_rectangle_cannot_hold_are_refused_before_any_read(
+        self, connector_type: ConnectorType
+    ) -> None:
+        """Both providers refuse them; the card never shows a write that cannot run."""
+        sheets = _sheets()
+        drive = _drive()
+        drive.connector_type = connector_type
+
+        with _content(sheets):
+            result = await _tool(WriteSpreadsheetTool).execute_api_call(
+                drive,
+                uuid4(),
+                file_id="f1",
+                values=[["1"], ["2"], ["3"]],
+                mode="update",
+                a1_range="A1:A2",
+            )
+
+        assert result == {"success": False, "error": "range_too_small"}
+        sheets.write_refusal.assert_not_awaited()
+        sheets.get_spreadsheet.assert_not_awaited()
+
     async def test_a_file_that_cannot_be_read_is_refused_before_the_card(self) -> None:
         sheets = _sheets()
         sheets.get_spreadsheet = AsyncMock(

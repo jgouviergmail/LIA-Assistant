@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createPhysicalPropWriter } from '../physical-prop-writer';
 import { restChannelValues } from '../../rig/channels';
-import { projectVolumeSurface, volumePose, volumeProfile } from '../volume-geometry';
 function host(style = 'billes', character = 'boulon') {
   const root = document.createElement('span');
   root.dataset.style = style;
@@ -16,20 +15,8 @@ function host(style = 'billes', character = 'boulon') {
   document.body.append(root);
   return root;
 }
-const tokens = [
-  '--volume-crown-transform',
-  '--volume-tear-transform',
-  '--volume-sweat-transform',
-  '--volume-heat-transform',
-];
-function translated(root: HTMLElement, token: string) {
-  return root.style
-    .getPropertyValue(token)
-    .match(/^translate\(([-\d.]+)em, ([-\d.]+)em\)/)!
-    .slice(1)
-    .map(Number);
-}
-describe('wearable and facial props share the native anatomical projection', () => {
+const tokens = ['--volume-tear-transform', '--volume-sweat-transform', '--volume-heat-transform'];
+describe('facial props share the native anatomical projection', () => {
   it.each(['male', 'female'])(
     'keeps Oscar %s facial props anchored beside the fixed sockets',
     variant => {
@@ -59,7 +46,7 @@ describe('wearable and facial props share the native anatomical projection', () 
     }
   );
 
-  it('has exact neutral transforms, moves the crown with the head, and facial props with gaze/eye travel', () => {
+  it('has exact neutral transforms, moves facial props with the head and with gaze/eye travel', () => {
     const root = host(),
       writer = createPhysicalPropWriter(root),
       rest = restChannelValues();
@@ -69,12 +56,10 @@ describe('wearable and facial props share the native anatomical projection', () 
         'translate(0em, 0em) matrix(1, 0, 0, 1, 0, 0)'
       );
     writer.write({ ...rest, headYaw: 1, headPitch: -0.7 });
-    const crown = root.style.getPropertyValue(tokens[0]),
-      tear = root.style.getPropertyValue(tokens[1]);
-    expect(crown).not.toBe('translate(0em, 0em) matrix(1, 0, 0, 1, 0, 0)');
+    const tear = root.style.getPropertyValue(tokens[0]);
+    expect(tear).not.toBe('translate(0em, 0em) matrix(1, 0, 0, 1, 0, 0)');
     writer.write({ ...rest, headYaw: 1, headPitch: -0.7, gazeX: 1, txL: 0.06, tyR: 0.08 });
-    expect(root.style.getPropertyValue(tokens[0])).toBe(crown);
-    expect(root.style.getPropertyValue(tokens[1])).not.toBe(tear);
+    expect(root.style.getPropertyValue(tokens[0])).not.toBe(tear);
     const queries = vi.spyOn(root, 'querySelectorAll');
     writer.write(rest);
     expect(queries).not.toHaveBeenCalled();
@@ -114,23 +99,14 @@ describe('wearable and facial props share the native anatomical projection', () 
     expect(root.style.getPropertyValue(tokens[1])).toBe('');
     writer.dispose();
   });
-  it('attaches the freezing laurel to the centre its calibration publishes, not to the crown', () => {
+  it('leaves the frost crown to its own garment around the head', () => {
+    // The crown is no prop seated at one point of the surface any more: its ring
+    // turns with the head as a whole (`crown-wrap.ts`, ADR-294 2026-12-08).
     const root = host('billes', 'oscar');
-    // The silhouette's top and the face are no longer where the laurel sits.
-    root.style.setProperty('--avatar-crown-y', '15%');
-    root.style.setProperty('--avatar-face-y', '35.4%');
-    root.style.setProperty('--avatar-laurel-y', '2.53%');
-    root.style.setProperty('--avatar-laurel-scale', '0.75');
-    const writer = createPhysicalPropWriter(root),
-      values = { ...restChannelValues(), headYaw: 0.8, headPitch: -0.6 },
-      profile = volumeProfile('oscar', 'female');
-    // The laurel's square is centred on its published share of the 2.6em frame.
-    const y = (0.0253 - 0.5) * 2.6;
-    const expected = projectVolumeSurface(profile, { x: 0, y }, volumePose(values, 'oscar'));
-    writer.write(values);
-    const [x, dy] = translated(root, tokens[0]);
-    expect(x).toBeCloseTo(expected.x, 4);
-    expect(dy).toBeCloseTo(expected.y - y, 4);
+    const writer = createPhysicalPropWriter(root);
+    writer.write({ ...restChannelValues(), headYaw: 0.8, headPitch: -0.6, weatherFreezing: 1 });
+    expect(root.style.getPropertyValue(tokens[0])).toContain('matrix');
+    expect(root.style.getPropertyValue('--volume-crown-transform')).toBe('');
     writer.dispose();
   });
 });

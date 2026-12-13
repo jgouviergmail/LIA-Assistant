@@ -51,18 +51,9 @@ _MOUNTING_CALLS = frozenset({"register_tool_manifest", "register_agent_manifest"
 #: guards. Named by the module object, so a move breaks the import, never the scan.
 _ALSO_DECIDE = (tool_registry, boot_step)
 
-#: Manifests the code declares and no deployment mounts, each with its reason.
-NOT_MOUNTED: dict[str, str] = dict.fromkeys(
-    (
-        "browser_click_tool",
-        "browser_fill_tool",
-        "browser_navigate_tool",
-        "browser_press_key_tool",
-        "browser_snapshot_tool",
-    ),
-    "driven by browser_task_tool's own loop: only the task tool is offered to the "
-    "planner (catalogue_loader, « Register Browser tool manifests »)",
-)
+#: Manifests the code declares and no deployment mounts, each with its reason. Empty
+#: since the browser sub-tools lost their dead manifests (ADR-059, 2026-12-06).
+NOT_MOUNTED: dict[str, str] = {}
 
 _REPORT_MARK = "BOOT_STEP_REPORT|"
 

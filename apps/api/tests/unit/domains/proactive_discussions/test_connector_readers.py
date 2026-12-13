@@ -1,13 +1,18 @@
 """Exercise real source adapters against bounded native-client seams, without provider calls."""
 
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 import pytest
 
+from src.domains.connectors import discussion_sources as connector_discussion_sources
 from src.domains.connectors.active_client import ActiveClient
 from src.domains.connectors.calendar_access import CalendarAccess
+from src.domains.connectors.clients.normalizers.microsoft_calendar_normalizer import (
+    normalize_graph_event,
+)
 from src.domains.connectors.discussion_sources import (
     CalendarDiscussionSource,
     ContactDiscussionSource,
@@ -15,17 +20,23 @@ from src.domains.connectors.discussion_sources import (
     TaskDiscussionSource,
 )
 from src.domains.connectors.models import ConnectorType
-from src.domains.shared.discussion_sources import ResearchRequest, SourceKey, SourceReadRequest
+from src.domains.shared.discussion_sources import (
+    ReadOperation,
+    ResearchRequest,
+    SourceKey,
+    SourceReadRequest,
+)
+from tests.helpers.owner_identity import FICTIONAL_OWNER, install_owner_identity
 
 pytestmark = pytest.mark.unit
 
 
 async def test_expanded_occurrences_load_one_parent_declaration_without_parent_private_body(
-    native_clients, monkeypatch
+    native_clients: NativeClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    calls = []
+    calls: list[str] = []
 
-    async def listing(**kwargs):
+    async def listing(**_: object) -> dict[str, object]:
         return {
             "items": [
                 {
@@ -43,7 +54,7 @@ async def test_expanded_occurrences_load_one_parent_declaration_without_parent_p
             ]
         }
 
-    async def parent(identifier, **kwargs):
+    async def parent(identifier: str, **_: object) -> dict[str, object]:
         calls.append(identifier)
         return {
             "id": "parent-1",
@@ -61,10 +72,41 @@ async def test_expanded_occurrences_load_one_parent_declaration_without_parent_p
     assert "Private parent body" not in result.model_dump_json()
 
 
+async def test_an_outlook_calendar_page_is_read_never_refused(
+    native_clients: NativeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Graph writes its wall times beside their zone: refused as written, one Outlook event
+    closed the whole page as malformed, and a discussion never saw an Outlook calendar."""
+
+    async def listing(**kwargs: object) -> dict[str, object]:
+        return {
+            "items": [
+                normalize_graph_event(
+                    {
+                        "id": "outlook-1",
+                        "subject": "Fictional appointment",
+                        "start": {"dateTime": "2026-10-21T09:00:00.0000000", "timeZone": "UTC"},
+                        "end": {"dateTime": "2026-10-21T10:00:00.0000000", "timeZone": "UTC"},
+                        "createdDateTime": "2026-10-01T08:00:00.1234567Z",
+                    }
+                )
+            ]
+        }
+
+    monkeypatch.setattr(native_clients, "list_events", listing)
+
+    result = await CalendarDiscussionSource().read(request(SourceKey.CALENDAR))
+
+    assert result.status == "ok"
+    assert [item.occurred_at for item in result.items] == [datetime(2026, 10, 21, 9, tzinfo=UTC)]
+
+
 NOW = datetime(2026, 10, 20, 10, tzinfo=UTC)
 
 
-def request(source: SourceKey, *, operation="recent", query=None) -> SourceReadRequest:
+def request(
+    source: SourceKey, *, operation: ReadOperation = "recent", query: str | None = None
+) -> SourceReadRequest:
     return SourceReadRequest(
         owner_id=UUID(int=1),
         run_id=UUID(int=2),
@@ -85,11 +127,10 @@ class NativeClient:
     #: A mailbox whose listing already carries each message whole (Gmail, IMAP).
     SEARCH_HITS_ARE_WHOLE = True
 
-    async def list_events(self, **kwargs):
-        assert (
-            kwargs["max_results"] <= 3
-            and kwargs["time_min"] == request(SourceKey.CALENDAR).window_start.isoformat()
-        )
+    async def list_events(
+        self, *, max_results: int, time_min: str, **_: object
+    ) -> dict[str, object]:
+        assert max_results <= 3 and time_min == request(SourceKey.CALENDAR).window_start.isoformat()
         return {
             "items": [
                 {
@@ -102,19 +143,23 @@ class NativeClient:
             "nextPageToken": "opaque-page",
         }
 
-    async def search_emails(self, **kwargs):
-        assert kwargs["use_cache"] is False and kwargs["headers_only"] is False
+    async def search_emails(
+        self, *, use_cache: bool, headers_only: bool, **_: object
+    ) -> dict[str, object]:
+        assert use_cache is False and headers_only is False
         return {
             "messages": [{"id": "mail", "subject": "Fictional", "body": "Actual readable content"}],
             "next_page_token": None,
         }
 
-    async def list_task_lists(self, max_results):
+    async def list_task_lists(self, max_results: int) -> dict[str, object]:
         return {"items": [{"id": "list", "title": "Fictional list"}]}
 
-    async def list_tasks(self, task_list_id, **kwargs):
+    async def list_tasks(
+        self, task_list_id: str, *, show_completed: bool, show_hidden: bool, **_: object
+    ) -> dict[str, object]:
         assert task_list_id == "list"
-        assert kwargs["show_completed"] is True and kwargs["show_hidden"] is False
+        assert show_completed is True and show_hidden is False
         return {
             "items": [
                 {
@@ -126,8 +171,10 @@ class NativeClient:
             ]
         }
 
-    async def search_contacts(self, **kwargs):
-        assert kwargs["query"] == "Alice" and kwargs["use_cache"] is False
+    async def search_contacts(
+        self, *, query: str, use_cache: bool, **_: object
+    ) -> dict[str, object]:
+        assert query == "Alice" and use_cache is False
         return {
             "results": [
                 {
@@ -141,17 +188,17 @@ class NativeClient:
 
 
 @pytest.fixture
-def native_clients(monkeypatch):
+def native_clients(monkeypatch: pytest.MonkeyPatch) -> NativeClient:
     client = NativeClient()
 
     @asynccontextmanager
-    async def open_calendar(owner, **kwargs):
+    async def open_calendar(owner: UUID, **_: object) -> AsyncIterator[CalendarAccess]:
         yield CalendarAccess(
             client=client, calendar_id="primary", connector_type=ConnectorType.GOOGLE_CALENDAR
         )
 
     @asynccontextmanager
-    async def open_client(category, owner, **kwargs):
+    async def open_client(category: str, owner: UUID, **_: object) -> AsyncIterator[ActiveClient]:
         yield ActiveClient(
             client=client,
             connector_type={
@@ -162,10 +209,14 @@ def native_clients(monkeypatch):
             preferred_name=None,
         )
 
-    async def authority(owner, kind, opened, *, container=""):
+    async def authority(
+        owner: UUID, kind: ConnectorType, opened: object, *, container: str = ""
+    ) -> str:
         return f"{kind.value}:fictional-account:{container}"
 
-    async def authorities(owner, kind, opened, containers):
+    async def authorities(
+        owner: UUID, kind: ConnectorType, opened: object, containers: Iterable[str]
+    ) -> dict[str, str]:
         return {name: f"{kind.value}:fictional-account:{name}" for name in containers}
 
     monkeypatch.setattr(
@@ -178,19 +229,22 @@ def native_clients(monkeypatch):
     monkeypatch.setattr(
         "src.domains.connectors.discussion_tasks.require_reader_authorities", authorities
     )
+    install_owner_identity(monkeypatch, connector_discussion_sources, FICTIONAL_OWNER)
     return client
 
 
-async def test_calendar_retains_partial_coverage(native_clients) -> None:
+async def test_calendar_retains_partial_coverage(native_clients: NativeClient) -> None:
     result = await CalendarDiscussionSource().read(request(SourceKey.CALENDAR))
     assert result.items[0].assertion == "planned" and not result.complete
     assert result.status == "truncated"
 
 
-async def test_a_calendar_cut_without_a_token_is_still_said(native_clients, monkeypatch) -> None:
+async def test_a_calendar_cut_without_a_token_is_still_said(
+    native_clients: NativeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Graph and CalDAV carry no page token: the door's ``truncated`` says the cut."""
 
-    async def listing(**kwargs):
+    async def listing(**_: object) -> dict[str, object]:
         return {
             "items": [
                 {
@@ -209,7 +263,7 @@ async def test_a_calendar_cut_without_a_token_is_still_said(native_clients, monk
 
 
 async def test_email_task_and_contact_reads_use_native_shapes_without_implicit_sources(
-    native_clients,
+    native_clients: NativeClient,
 ) -> None:
     mail = await EmailDiscussionSource().read(request(SourceKey.EMAILS))
     tasks = await TaskDiscussionSource().read(request(SourceKey.TASKS))
@@ -217,12 +271,14 @@ async def test_email_task_and_contact_reads_use_native_shapes_without_implicit_s
         request(SourceKey.CONTACTS, operation="search", query="Alice")
     )
     assert "Actual readable content" in mail.items[0].excerpt
-    assert tasks.items[0].planned_date.isoformat() == "2026-10-21"
+    assert tasks.items[0].planned_date == date(2026, 10, 21)
     assert "Fictional Alice" in contacts.items[0].excerpt
 
 
-async def test_mail_page_exposes_its_real_opaque_continuation(native_clients, monkeypatch):
-    async def search(**kwargs):
+async def test_mail_page_exposes_its_real_opaque_continuation(
+    native_clients: NativeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def search(**_: object) -> dict[str, object]:
         return {
             "messages": [{"id": "fixture", "subject": "Fictional page"}],
             "next_page_token": "native-opaque-cursor",
@@ -233,11 +289,13 @@ async def test_mail_page_exposes_its_real_opaque_continuation(native_clients, mo
     assert result.cursor == "native-opaque-cursor" and not result.complete
 
 
-async def test_lia_s_own_sms_command_email_is_never_evidence(native_clients, monkeypatch):
+async def test_lia_s_own_sms_command_email_is_never_evidence(
+    native_clients: NativeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Spec 2026-11-18, § 5.5: its subject is the sending code; a discussion's model reads it."""
     from src.domains.shared.sms_command_mail import mint_code
 
-    async def search(**kwargs):
+    async def search(**_: object) -> dict[str, object]:
         return {
             "messages": [
                 {
@@ -256,3 +314,47 @@ async def test_lia_s_own_sms_command_email_is_never_evidence(native_clients, mon
     result = await EmailDiscussionSource().read(request(SourceKey.EMAILS))
     assert [item.excerpt for item in result.items if "+336" in item.excerpt] == []
     assert len(result.items) == 1
+
+
+async def test_the_persons_own_mail_says_so_and_their_drafts_are_never_evidence(
+    native_clients: NativeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Gmail's window search covers the Sent folder (ADR-379 §15): the person's own mail is
+    evidence, told as theirs; a draft is words never sent, no fact at all (ADR-412)."""
+
+    async def search(**_: object) -> dict[str, object]:
+        return {
+            "messages": [
+                {
+                    "id": "sent",
+                    "labelIds": ["SENT"],
+                    "from": "Robin <robin@example.test>",
+                    "to": "Sam <sam@example.net>",
+                    "subject": "Landing page",
+                    "body": "Here it is, shall we call?",
+                },
+                {
+                    "id": "draft",
+                    "labelIds": ["DRAFT"],
+                    "from": "Robin <robin@example.test>",
+                    "subject": "Unsent",
+                    "body": "Words never sent",
+                },
+                {
+                    "id": "received",
+                    "labelIds": ["INBOX"],
+                    "from": "Sam <sam@example.net>",
+                    "subject": "Re: Landing page",
+                    "body": "Sure",
+                },
+            ],
+            "next_page_token": None,
+        }
+
+    monkeypatch.setattr(native_clients, "search_emails", search, raising=False)
+    result = await EmailDiscussionSource().read(request(SourceKey.EMAILS))
+
+    by_id = {item.object_id: item for item in result.items}
+    assert set(by_id) == {"sent", "received"}
+    assert '"mail_authorship":"sent_by_owner"' in by_id["sent"].excerpt
+    assert "mail_authorship" not in by_id["received"].excerpt

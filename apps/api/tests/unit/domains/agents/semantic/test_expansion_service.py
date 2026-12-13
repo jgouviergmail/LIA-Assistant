@@ -486,17 +486,40 @@ class TestEvidenceEntityRegistry:
         assert_evidence_entity_types_complete()  # Must not raise
 
     def test_missing_entity_type_refuses_boot(self):
-        """A mapping entry without an ontology counterpart raises RuntimeError."""
+        """A card entity without an ontology counterpart raises RuntimeError."""
+        from src.domains.agents.data_registry.models import RegistryItemType
+        from src.domains.agents.semantic import card_entities
         from src.domains.agents.semantic import expansion_service as es
 
+        ghost = {
+            **card_entities.CARD_ENTITIES,
+            RegistryItemType.TASK: card_entities.CardEntity("GhostEntityType"),
+        }
         with (
-            patch.dict(
-                es.EVIDENCE_ENTITY_TYPE_BY_DOMAIN,
-                {"ghost": "GhostEntityType"},
-            ),
+            patch.object(card_entities, "CARD_ENTITIES", ghost),
             pytest.raises(RuntimeError, match="GhostEntityType"),
         ):
             es.assert_evidence_entity_types_complete()
+
+    def test_evidence_mapping_is_derived_from_the_card_table(self):
+        """One fact, one table: the evidence map is read from the card entities."""
+        from src.domains.agents.semantic import expansion_service as es
+        from src.domains.agents.semantic.card_entities import evidence_entity_by_domain
+
+        assert es.EVIDENCE_ENTITY_TYPE_BY_DOMAIN == evidence_entity_by_domain()
+        assert es.PERSON_EVIDENCE_ENTITY in es.EVIDENCE_ENTITY_TYPE_BY_DOMAIN.values()
+
+    @pytest.mark.asyncio
+    async def test_a_contact_provides_the_locality_of_its_postal_address(self):
+        """Expansion reads relations through nested classes, as the guard does."""
+        service = SemanticExpansionService()
+        expanded = await service.expand_domains_evidence_driven(
+            domains=["weather"],
+            evidence_entities={"Contact"},
+            required_semantic_types={"locality"},
+            max_added_domains=3,
+        )
+        assert expanded == ["weather", "contact"]
 
 
 class TestGlobalExpansionService:

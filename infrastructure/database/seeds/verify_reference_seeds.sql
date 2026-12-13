@@ -18,8 +18,8 @@ DECLARE
     c integer;
 BEGIN
     SELECT COUNT(*) INTO c FROM personalities;
-    IF c <> 14 THEN
-        RAISE EXCEPTION 'seed verification: personalities expected 14, got %', c;
+    IF c <> 15 THEN
+        RAISE EXCEPTION 'seed verification: personalities expected 15, got %', c;
     END IF;
 
     -- OCEAN/PAD profiles
@@ -27,7 +27,7 @@ BEGIN
     WHERE code IN (
         'cynic', 'normal', 'depressed', 'enthusiastic', 'friend', 'philosopher',
         'influencer', 'professor', 'rasta', 'teenager', 'jarvis', 'haipai',
-        'trump', 'antagonist'
+        'trump', 'antagonist', 'rebel'
     )
       AND trait_openness IS NOT NULL AND trait_openness BETWEEN 0 AND 1
       AND trait_conscientiousness IS NOT NULL AND trait_conscientiousness BETWEEN 0 AND 1
@@ -37,13 +37,13 @@ BEGIN
       AND (pad_pleasure_override IS NULL OR pad_pleasure_override BETWEEN -1 AND 1)
       AND (pad_arousal_override IS NULL OR pad_arousal_override BETWEEN -1 AND 1)
       AND (pad_dominance_override IS NULL OR pad_dominance_override BETWEEN -1 AND 1);
-    IF c <> 14 THEN
-        RAISE EXCEPTION 'seed verification: expected 14 named OCEAN/PAD profiles with valid traits, got %', c;
+    IF c <> 15 THEN
+        RAISE EXCEPTION 'seed verification: expected 15 named OCEAN/PAD profiles with valid traits, got %', c;
     END IF;
 
     SELECT COUNT(*) INTO c FROM personality_translations;
-    IF c <> 84 THEN
-        RAISE EXCEPTION 'seed verification: personality_translations expected 84, got %', c;
+    IF c <> 90 THEN
+        RAISE EXCEPTION 'seed verification: personality_translations expected 90, got %', c;
     END IF;
 
     SELECT COUNT(*) INTO c FROM google_api_pricing;

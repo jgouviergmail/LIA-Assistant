@@ -509,6 +509,50 @@ The list in the prompt is not decorative: it mirrors `DraftType` member for
 member. An action with **no** downstream confirmation (a payment, say) is not in
 it and still halts.
 
+## 🔓 What the person stopped being asked about (ADR-418)
+
+A grant lifts a card durably for one ACT toward one TARGET
+(`domains/agents/authority/`):
+
+- **The vocabulary** (`authority/acts.py`): every `DraftType` is declared,
+  dispensable with the reader of its targets (an address, an E.164 line, or `own`
+  when the act reaches nobody else; an event in a named calendar asks) or never
+  dispensed with its reason (deletions, a form sent on a site — it may commit
+  money —, a host command, MCP tools and a script's hosts — they keep their
+  own durable choices —, the person's own act, an undeclared application
+  operation). The boot refuses an undeclared type.
+- **Before the card** (`nodes/draft_standing.py`): the FIRST showing of a
+  dispensable draft reads the grants in a node execution of its own — covered,
+  it is confirmed (`approval_kind="standing_authorization"`); not covered, it
+  comes back `standing_checked` and the routing self-loops into the execution
+  that raises the interrupt. A resume replays that execution, which never reads
+  a grant: a grant typed while the card waits never overrides the answer.
+- **On the card** (`services/hitl/action_requests.draft_card_controls`): a
+  draft shown alone offers `confirm_always` with its `standing_offer` (the act
+  and every target); the click maps to a confirmation carrying
+  `standing_grant` (`structured_decision`), granted in `draft_preapproval`
+  once the answer is in. No typed answer ever grants.
+- **In the settings**: `/act-authorizations` lists, adds (typed, normalised by
+  the readers' own functions, refused by code) and revokes; revoking stamps the
+  row. `ACT_AUTHORIZATIONS_ENABLED` switches the whole off.
+- **In a routine** (`effects/standing_unattended.py`): nobody can answer, so the
+  effect gate refuses a draft tool before it runs — unless it is a declared
+  builder of an act the account holds a grant of. Then it builds; every draft
+  it built is read by the grants' reader: all covered, each is stamped and the
+  dispatch confirms it from the stamp (honoured only where nobody can answer);
+  one not covered, what was built is released and the refusal stands.
+- **In the person's own message** (`authority/message_waiver.py`, C4): no
+  grant covers the draft at its first showing, in a turn somebody answers —
+  every target must be named in the message (C3: a target only external content
+  named always asks), then a model reads the message alone and cites the words
+  that waive this act's confirmation, checked against it. The words are kept
+  (`act_message_waivers`) and shown in the register; `ACT_MESSAGE_WAIVER_ENABLED`.
+- **What approves a draft** (`effects/draft_approval.py`): the card
+  (`draft_critique`), the grants (`standing_authorization`) or the person's
+  words (`message_waiver`), the draft as the reference every time, so the strict
+  families (an application command, an SMS, a peer message) run on any of them
+  bound to THIS draft and content.
+
 ## ✉️ What has nothing to confirm (ADR-314)
 
 A confirmation protects a third party or a piece of data. `send_email_to_me_tool`
@@ -633,7 +677,16 @@ Le résultat d'exécution suit la même règle (`describe_execution_result` →
 `ResultSpec`, `to_html_result`) : chaque entrée d'un lot porte les champs clés
 que le registre d'affichage déclare pour son type, le premier champ texte
 réduit à un extrait d'une ligne (`DRAFT_RESULT_EXCERPT_MAX_CHARS`). Le
-propriétaire lit, dans la réponse, à qui et quoi.
+propriétaire lit, dans la réponse, à qui et quoi. Le résultat d'un brouillon seul
+est sa carte de confirmation, fermée par son issue en dernière ligne (même tête, même
+feuille, mêmes lignes : ADR-289, amendement du 2026-12-08).
+
+Les 146 commandes de l'application (`application_action`) déclarent chacune leur
+carte (ADR-410, `application/cards/`) : un moteur unique la lit dans les mots des
+écrans, jamais l'enveloppe brute ; le démarrage refuse une commande qui peut demander
+sans carte. Leur résultat lit aussi ce que l'acte a RENVOYÉ quand sa vue le déclare
+(`View.returned`, sur un succès seulement : le résumé psychique écrit, le verdict d'un
+test de connexion) — une valeur non déclarée, un jeton compris, n'est jamais lue.
 
 ## 💬 Question Generation
 
@@ -1026,6 +1079,28 @@ envoyé pouvait diverger de la dernière version affichée. La boucle est désor
   affichée avec le draft au payload suivant) ;
 - `confirm` / `cancel` → résultat terminal, les clés de boucle sont réinitialisées
   (`_loop_reset`) et le routage sort vers `initiative` ;
+- `edit` sur un brouillon dont rien n'est modifiable (`draft_modifier.is_editable` : le type ne
+  déclare aucun champ dans `CONTENT_FIELDS`) → aucun appel de modèle : la décision devient un
+  `clarify` qui dit que la carte ne se modifie pas ici (`_answerable`,
+  `HitlMessages.get_draft_not_editable`), la carte revient telle quelle. La carte de ces types
+  n'offre d'ailleurs pas « Modifier » (`draft_available_actions`), et la question de repli sans
+  modèle ne le promet pas (ADR-132, amendement du 10/12/2026) ;
+- la branche `edit` vit dans `nodes/draft_edit.py` (`edited`) et DIT ce qu'une modification
+  n'a pas pu faire, la carte restant telle quelle : un refus du brouillon
+  (`DraftEditRefused` : trop long, texte qui ressemble à un secret, résultat que l'outil du
+  brouillon refuse, réponse du modèle coupée à son budget →
+  `HitlMessages.get_draft_edit_refused`), ou une modification qui n'a rien changé
+  (`get_draft_edit_changed_nothing`, avec ce que la carte permet de changer). Seule une panne
+  du modificateur annule encore la carte ;
+- les brouillons que leur outil a validés avant la carte (SMS, appel, routine, réponse
+  automatique, filtre, texte d'un document, lignes d'un tableur) se modifient sous UN contrat
+  par type (`services/hitl/draft_edit_rules.EDIT_CONTRACTS`) : ce que le modèle lit, et ce que
+  sa réponse devient une fois repassée par les règles de l'outil (ADR-132, amendement (b) du
+  10/12/2026). Ce qui se déduit d'un champ modifié le suit (la phrase d'horaire, le résumé d'un
+  filtre) et rien de périmé ne reste : un objectif d'appel redit abandonne le créneau
+  enregistré avec l'ancien. Des lignes que la plage de la carte ne tient pas sont refusées et
+  dites, comme l'outil les refuse avant la carte, sur Google comme sur OneDrive (un lecteur A1
+  pur, `domains/connectors/sheet_ranges.py`, lu par `agents/drive/write_checks.checked_write`) ;
 - garde de sécurité : `draft_edit_iteration >= settings.api_max_items_per_request` → cancel.
 
 **Invariant garanti : le contenu exécuté est exactement le dernier contenu affiché à

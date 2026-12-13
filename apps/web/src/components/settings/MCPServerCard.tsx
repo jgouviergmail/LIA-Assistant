@@ -18,16 +18,18 @@
  */
 
 import { ExpandableDescription } from '@/components/ui/expandable-description';
+import { focusKeyProps } from '@/hooks/useFocusKeeper';
 import type { TFunction } from 'i18next';
 import {
   AlertTriangle,
+  CircleOff,
   Info,
   Pencil,
   Plug,
   ScanSearch,
-  Server,
   Trash2,
   Unplug,
+  Wrench,
   Zap,
   Send,
 } from '@/lib/icons';
@@ -43,27 +45,28 @@ import type { UserMCPAuthType, UserMCPServer } from '@/hooks/useUserMCPServers';
 import { formatInstant } from '@/lib/format-instant';
 import { lifecycleTone, type BadgeTone } from '@/lib/status-tone';
 import { MCPServerBehaviorView } from './MCPServerBehaviorView';
+import { MCPServerIcon } from './MCPServerIcon';
 
 /**
- * Tone of a server's status pill.
- *
- * Being switched OFF outranks whatever the last probe reported: a disabled
- * server is inert, not healthy and not broken. Everything else comes from the
- * shared lifecycle table, so `active` and `error` look the same here as on
- * scheduled actions, Drive sources, documents and calls — they did not before
- * (`active` was blue here, green there, and `auth_required` was an outline
- * rather than the warning it is).
+ * Whether the card shows its state at all: only a server switched on that is not working
+ * (an error, an authorization to give, never connected). Connected or switched off, the
+ * card's switch already says it (owner request 2026-12-09).
+ */
+function stateNeedsSaying(server: UserMCPServer): boolean {
+  return server.is_enabled && server.status !== 'active';
+}
+
+/**
+ * Tone of a server's state pill, from the shared lifecycle table: `error` and
+ * `auth_required` look the same here as on scheduled actions, Drive sources, documents
+ * and calls.
  */
 function getStatusBadgeVariant(server: UserMCPServer): BadgeTone {
-  if (!server.is_enabled) return 'secondary';
   return lifecycleTone(server.status);
 }
 
 function getStatusLabel(server: UserMCPServer, t: TFunction): string {
-  if (!server.is_enabled) return t('settings.mcp.status_disabled');
   switch (server.status) {
-    case 'active':
-      return t('settings.mcp.status_active');
     case 'error':
       return t('settings.mcp.status_error');
     case 'auth_required':
@@ -85,6 +88,8 @@ function getAuthTypeLabel(authType: UserMCPAuthType, t: TFunction): string {
       return t('settings.mcp.auth_bearer');
     case 'oauth2':
       return t('settings.mcp.auth_oauth2');
+    case 'managed':
+      return t('settings.mcp.auth_managed');
     default:
       return authType;
   }
@@ -100,6 +105,8 @@ export interface MCPServerCardProps {
   onTest: (server: UserMCPServer) => void;
   /** Opens what the server will do (spec 2026-10-30 § 4). */
   onInspect: (server: UserMCPServer) => void;
+  /** Opens which of its tools LIA may call (owner request 2026-12-09). */
+  onTools: (server: UserMCPServer) => void;
   onEdit: (server: UserMCPServer) => void;
   onDelete: (server: UserMCPServer) => void;
   onConnectOAuth: (server: UserMCPServer) => void;
@@ -156,10 +163,13 @@ function OAuthAction({
 function ServerFacts({ server, lng, t }: { server: UserMCPServer; lng: Language; t: TFunction }) {
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
-      {/* The URL has no break opportunity: truncated, whole in `title`. */}
-      <p className="truncate" title={server.url}>
-        {server.url}
-      </p>
+      {/* The URL has no break opportunity: truncated, whole in `title`. A platform's
+          server shows none: its address is the platform's session, never the person's. */}
+      {!server.managed_by && (
+        <p className="truncate" title={server.url}>
+          {server.url}
+        </p>
+      )}
       <p className="flex flex-wrap gap-x-2 gap-y-0.5">
         {/* Named, never bare: « Aucune » alone said nothing about what it was. */}
         <span>
@@ -190,14 +200,40 @@ function ServerFacts({ server, lng, t }: { server: UserMCPServer; lng: Language;
   );
 }
 
-export function MCPServerCard(props: MCPServerCardProps) {
-  const { server, lng, testing, onToggle, onTest, onEdit, onDelete } = props;
-  const { t } = useTranslation(lng);
-  // A copy received from a connection arrives off: until it is switched on, its card
-  // shows what it would do, so it is activated knowing that (spec 2026-10-30 D3).
-  const receivedAndOff = Boolean(server.shared_origin) && !server.is_enabled;
-
-  const actions: RowAction[] = [
+/**
+ * The card's acts, in the owner's reading order (2026-12-09): share (when offered), test,
+ * tools, edit, what it will do, delete. A platform's server is never shared: its key is
+ * the person's (ADR-413).
+ */
+function cardActions(props: MCPServerCardProps, t: TFunction): RowAction[] {
+  const { server, testing, onShare } = props;
+  const share: RowAction[] =
+    onShare && !server.managed_by
+      ? [
+          {
+            key: 'share',
+            label: t('settings.capability_share.action', { name: server.name }),
+            icon: Send,
+            onSelect: () => onShare(server),
+          },
+        ]
+      : [];
+  return [
+    ...share,
+    {
+      key: 'test',
+      label: t('settings.mcp.test_connection'),
+      icon: Zap,
+      onSelect: () => props.onTest(server),
+      loading: testing,
+    },
+    {
+      key: 'tools',
+      label: t('settings.mcp.tools.action'),
+      icon: Wrench,
+      onSelect: () => props.onTools(server),
+    },
+    { key: 'edit', label: t('common.edit'), icon: Pencil, onSelect: () => props.onEdit(server) },
     {
       key: 'behavior',
       label: t('settings.mcp.behavior.action'),
@@ -205,47 +241,47 @@ export function MCPServerCard(props: MCPServerCardProps) {
       onSelect: () => props.onInspect(server),
     },
     {
-      key: 'test',
-      label: t('settings.mcp.test_connection'),
-      icon: Zap,
-      onSelect: () => onTest(server),
-      loading: testing,
-    },
-    { key: 'edit', label: t('common.edit'), icon: Pencil, onSelect: () => onEdit(server) },
-    {
       key: 'delete',
       label: t('common.delete'),
       icon: Trash2,
       tone: 'destructive',
-      onSelect: () => onDelete(server),
+      onSelect: () => props.onDelete(server),
     },
   ];
-  if (props.onShare)
-    actions.unshift({
-      key: 'share',
-      label: t('settings.capability_share.action', { name: server.name }),
-      icon: Send,
-      onSelect: () => props.onShare?.(server),
-    });
+}
+
+/** Where the server comes from, then a state only when it asks for a fix, then its name. */
+function ServerTitle({ server, t }: { server: UserMCPServer; t: TFunction }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {server.managed_by === 'composio' && (
+        <Badge variant="default">{t('settings.mcp.composio.badge')}</Badge>
+      )}
+      {server.plugin_id && <Badge variant="outline">{t('settings.plugins.via_plugin')}</Badge>}
+      {stateNeedsSaying(server) && (
+        <Badge variant={getStatusBadgeVariant(server)}>{getStatusLabel(server, t)}</Badge>
+      )}
+      <h4 className="min-w-0 break-words font-medium leading-8" title={server.name}>
+        {server.name}
+      </h4>
+    </div>
+  );
+}
+
+export function MCPServerCard(props: MCPServerCardProps) {
+  const { server, lng, onToggle } = props;
+  const { t } = useTranslation(lng);
+  // A copy received from a connection arrives off: until it is switched on, its card
+  // shows what it would do, so it is activated knowing that (spec 2026-10-30 D3).
+  const receivedAndOff = Boolean(server.shared_origin) && !server.is_enabled;
+  const actions = cardActions(props, t);
 
   return (
     <li className="flex h-full min-w-0 flex-col gap-3 rounded-surface border bg-background p-4">
       <div className="flex items-start gap-3">
-        <div className="shrink-0 rounded-lg bg-primary/10 p-2">
-          <Server className="h-4 w-4 text-primary" aria-hidden="true" />
-        </div>
+        <MCPServerIcon server={server} />
         <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={getStatusBadgeVariant(server)}>{getStatusLabel(server, t)}</Badge>
-            <h4 className="min-w-0 break-words font-medium leading-8" title={server.name}>
-              {server.name}
-            </h4>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {server.plugin_id && (
-              <Badge variant="outline">{t('settings.plugins.via_plugin')}</Badge>
-            )}
-          </div>
+          <ServerTitle server={server} t={t} />
         </div>
         <Switch
           className="mt-1.5 shrink-0"
@@ -253,12 +289,21 @@ export function MCPServerCard(props: MCPServerCardProps) {
           disabled={!server.is_enabled && server.status !== 'active'}
           onCheckedChange={() => onToggle(server)}
           aria-label={t('settings.mcp.toggle_server', { name: server.name })}
+          {...focusKeyProps('switch', server.id)}
         />
       </div>
 
       {server.domain_description && <ExpandableDescription text={server.domain_description} />}
       {!server.is_enabled && server.status !== 'active' && (
         <p className="text-xs text-foreground/80">{t('settings.capability_share.readiness')}</p>
+      )}
+      {(server.disabled_tool_count ?? 0) > 0 && (
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <CircleOff className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>
+            {t('settings.mcp.behavior.disabled_on_card', { count: server.disabled_tool_count })}
+          </span>
+        </p>
       )}
       {server.suspended_tool_choices > 0 && (
         <p className="flex items-start gap-1.5 text-xs text-warning">

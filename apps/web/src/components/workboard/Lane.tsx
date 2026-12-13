@@ -126,9 +126,9 @@ function LaneHeader({
       className={cn(
         'px-3 py-2',
         // On a phone the page scrolls and the lane's name must stay in sight:
-        // pinned under the application header, on the lane's own ground so the
-        // cards pass beneath it.
-        pinned && 'sticky top-16 z-10',
+        // pinned under the application header and the bars sticking below it,
+        // on the lane's own ground so the cards pass beneath it.
+        pinned && 'sticky top-[calc(4rem+var(--dashboard-bars-h,0px))] z-10',
         pinned && (laneGround(lane.stripe) === 'card' ? 'bg-card' : 'bg-background'),
         isOver && 'bg-primary/5'
       )}

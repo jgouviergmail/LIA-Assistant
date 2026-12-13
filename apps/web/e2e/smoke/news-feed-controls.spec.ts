@@ -276,6 +276,53 @@ for (const [width, theme] of [
   });
 }
 
+// Production, 2026-12-13: 103 titles « awaiting translation », 98 of them refusals nothing
+// would ever retry. The page says apart what waits and what only the person can retry.
+for (const [width, theme, language] of [
+  [320, 'light', 'fr'],
+  [390, 'oled', 'fr'],
+  [1280, 'dark', 'en'],
+] as const) {
+  test(`News feed says apart what waits and what only the person retries, ${theme} at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await prepareTheme(page, theme);
+    await authenticate({ language, timezone: 'Europe/Paris' });
+    await mockApi(newsRoutes());
+    await mockApi([
+      { url: '**/api/v1/news/sources', json: feedSources },
+      { url: '**/api/v1/news/assists/feed', json: [] },
+      // The page answers in the account's language, or the feed waits for it.
+      {
+        url: '**/api/v1/news/query',
+        json: { ...feedPage, language, unsearchable: 103, untranslatable: 98 },
+      },
+      {
+        url: '**/api/v1/news/articles/*/image?*',
+        handler: async route => {
+          const index = feedItems.findIndex(item => route.request().url().includes(item.id));
+          await route.fulfill({ contentType: 'image/svg+xml', body: feedPicture(index) });
+        },
+      },
+    ]);
+    await page.goto(`/${language}/dashboard/news`);
+    const waiting =
+      language === 'fr' ? /En attente de traduction.*: 5\./ : /Awaiting translation.*: 5\./;
+    const failed =
+      language === 'fr' ? /Traduction impossible.*: 98\./ : /Translation failed.*: 98\./;
+    // One announced region holds both lines.
+    const status = page.getByRole('status').filter({ hasText: failed });
+    await expect(status.getByText(waiting)).toBeVisible();
+    await expect(status.getByText(failed)).toBeVisible();
+    expect(await overflowing(page)).toEqual([]);
+    await keepShot(page, `news-feed-split-${theme}-${width}.png`);
+    expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+  });
+}
+
 for (const width of [390, 1280]) {
   test(`News feed: a page's length is chosen on the page and kept on the device at ${width}px`, async ({
     page,

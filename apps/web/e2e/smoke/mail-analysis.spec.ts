@@ -31,7 +31,8 @@ const RAIL = {
           state: 'ready',
           provider: 'google_gmail',
           features: ['mark_read', 'drafts', 'labels'],
-          bounds: { search_max_chars: 500 },
+          // As the server publishes it: how many figures one read may name (ADR-414).
+          bounds: { search_max_chars: 500, counts_folders_max: 40 },
         }
       : { tool, state: 'not_connected', provider: null, features: [], bounds: {} }
   ),
@@ -82,6 +83,7 @@ function row(id: string, overrides: Record<string, unknown>) {
     sender_contact_name: '',
     answered_at: null,
     error_code: null,
+    label: null as { kind: string; ref: string; name: string } | null,
     ...overrides,
   };
 }
@@ -222,8 +224,15 @@ const ONE_MAIL = {
  * The panel once the mails of `left` left the inbox: their rows gone, as the server's listener
  * leaves them (`shared/inbox_moves`, 2026-12-03). The counts are not this journey's oracle.
  */
-function withoutMails(panel: typeof PANEL, left: ReadonlySet<string>): typeof PANEL {
-  const rows = panel.rows.filter(item => !left.has(String(item.message_id)));
+function withoutMails(
+  panel: typeof PANEL,
+  left: ReadonlySet<string>,
+  labelled: ReadonlySet<string> = new Set()
+): typeof PANEL {
+  const rows = panel.rows
+    .filter(item => !left.has(String(item.message_id)))
+    // A label put by the Tools settled the analysis' proposal (`shared/inbox_moves`).
+    .map(item => (labelled.has(String(item.message_id)) ? { ...item, label: null } : item));
   return { ...panel, rows, matching: panel.matching - (panel.rows.length - rows.length) };
 }
 
@@ -234,7 +243,12 @@ async function playTheApi(
   const played: Played = { posted: [], asked: [], sent: [], panelReads: 0 };
   // What the person's settings say now: turning the analysis off, or stopping it, changes what
   // the API answers; a mail the Tools sent out of the inbox leaves the panel the server reads.
-  const state = { enabled: panel.enabled, stopped: false, left: new Set<string>() };
+  const state = {
+    enabled: panel.enabled,
+    stopped: false,
+    left: new Set<string>(),
+    labelled: new Set<string>(),
+  };
   await mockApi([
     {
       url: '**/api/v1/config',
@@ -253,7 +267,7 @@ async function playTheApi(
       json: { folders: [{ id: 'system:inbox', kind: 'system', role: 'inbox', name: null }] },
     },
     {
-      url: /\/api\/v1\/workbench\/mail\/counts$/,
+      url: /\/api\/v1\/workbench\/mail\/counts(\?.*)?$/,
       method: 'GET',
       json: { counts: { 'system:inbox': 0 }, truncated: false },
     },
@@ -267,7 +281,7 @@ async function playTheApi(
       method: 'GET',
       handler: async route => {
         played.panelReads += 1;
-        const now = withoutMails(panel, state.left);
+        const now = withoutMails(panel, state.left, state.labelled);
         await route.fulfill({ json: { ...now, enabled: state.enabled, stopped: state.stopped } });
       },
     },
@@ -333,6 +347,17 @@ async function playTheApi(
         await route.fulfill({
           json: { done: ids, failed: [], moved: ids.map(id => ({ id, new_id: null })) },
         });
+      },
+    },
+    {
+      url: /\/api\/v1\/workbench\/mail\/labels\/apply$/,
+      method: 'POST',
+      handler: async route => {
+        const body = route.request().postDataJSON() as { message_ids?: string[]; add?: string[] };
+        played.sent.push({ method: 'POST', path: '/workbench/mail/labels/apply', body });
+        if ((body.add ?? []).length > 0)
+          (body.message_ids ?? []).forEach(id => state.labelled.add(id));
+        await route.fulfill({ status: 204, body: '' });
       },
     },
     {
@@ -620,6 +645,28 @@ test('a phone in dark reads the analysis as cards, nothing past the right edge',
   const region = await unfold(page);
 
   await expect(region.getByRole('columnheader')).toHaveCount(0);
+  // « Analyse » takes a line of its own, the whole width of the panel's head, its icon and
+  // words centred in it (owner, 2026-12-13).
+  const analyse = region.getByRole('button', { name: 'Analyse', exact: true });
+  const geometry = await analyse.evaluate(button => {
+    const head = button.parentElement!.getBoundingClientRect();
+    const own = button.getBoundingClientRect();
+    const style = getComputedStyle(button.parentElement!);
+    const inner = head.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const glyph = button.querySelector('svg')!.getBoundingClientRect();
+    const words = Array.from(button.childNodes).find(node => node.nodeType === Node.TEXT_NODE)!;
+    const range = document.createRange();
+    range.selectNodeContents(words);
+    const text = range.getBoundingClientRect();
+    return {
+      width: own.width,
+      inner,
+      left: glyph.left - own.left,
+      right: own.right - text.right,
+    };
+  });
+  expect(Math.abs(geometry.width - geometry.inner)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geometry.left - geometry.right)).toBeLessThanOrEqual(2);
   // A phone's card folds its gestures in a « ⋮ » named after the sender (owner, 2026-11-27).
   await expect(region.getByRole('button', { name: /^Actions: e-mail from / })).toHaveCount(5);
   await region.getByRole('button', { name: 'Actions: e-mail from Claire Martin' }).click();
@@ -1233,3 +1280,56 @@ test('an analysis under way is stopped, its mails waiting, then resumed', async 
   await expect(region.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
   expect(played.posted.filter(path => path.endsWith('/resume'))).toHaveLength(1);
 });
+
+/**
+ * The label LIA proposes for an analysed mail (owner request 2026-12-12): one of the person's
+ * own, named on its chip, applied only by their press, through the Tools' own act; the proposal
+ * is then settled where the mail stays.
+ */
+for (const sample of [
+  { width: 1280, theme: 'light' },
+  { width: 390, theme: 'dark' },
+] as const) {
+  test(`a mail is filed under the label LIA proposes at ${sample.width}px ${sample.theme}`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width: sample.width, height: 900 });
+    await prepareTheme(page, sample.theme);
+    await authenticate({ language: 'en', timezone: 'Europe/Paris', theme: sample.theme });
+    const proposed = {
+      ...PANEL,
+      rows: PANEL.rows.map(item =>
+        item.id === 'claire'
+          ? { ...item, label: { kind: 'label', ref: 'Label_1', name: 'Budget' } }
+          : item
+      ),
+    };
+    const played = await playTheApi(mockApi, proposed);
+    await openTheMailbox(page);
+    const region = await unfold(page);
+
+    const chip = region.getByRole('button', {
+      name: 'Apply the label “Budget” to the e-mail from Claire Martin',
+    });
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveText('Apply the label “Budget”');
+    await expectNoOverflow(page, `the label proposed at ${sample.width}px`);
+    await region.screenshot({
+      path: test.info().outputPath(`analysis-label-${sample.width}-${sample.theme}.png`),
+    });
+
+    // By keyboard: the chip that leaves hands the focus on, never to the page's body.
+    await chip.focus();
+    await page.keyboard.press('Enter');
+    const applied = () => played.sent.filter(sent => sent.path === '/workbench/mail/labels/apply');
+    await expect.poll(() => applied().length).toBe(1);
+    expect(applied()[0].body).toEqual({ message_ids: ['m-claire'], add: ['Label_1'], remove: [] });
+    // Filed: the proposal is settled, the mail stays in the panel, and it is said.
+    await expect(chip).toHaveCount(0);
+    await expect(region.getByText('Claire Martin').first()).toBeVisible();
+    await expect(page.getByText('Label “Budget” applied')).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  });
+}

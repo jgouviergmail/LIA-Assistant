@@ -110,8 +110,8 @@ with redirect_stdout(captured):
     ensure_tools_loaded()
     from src.core.config import settings
     if settings.devops_enabled:
-        from src.domains.agents.tools import claude_server_task_tool
-        assert get_tool_strict('claude_server_task_tool') is claude_server_task_tool
+        from src.domains.agents.tools import claude_server_inspect_tool
+        assert get_tool_strict('claude_server_inspect_tool') is claude_server_inspect_tool
 assert manifests
 assert 'src.main' not in sys.modules
 assert LayoutPreferencePatch.model_fields

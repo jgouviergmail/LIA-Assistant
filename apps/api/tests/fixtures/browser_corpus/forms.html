@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Formulaires</title>
+  <script src="/recorder.js"></script>
+</head>
+<body>
+<main>
+  <form role="search" method="get" action="/forms">
+    <input type="search" name="q" aria-label="Rechercher" data-id="search">
+    <button data-id="search-submit">Rechercher</button>
+  </form>
+
+  <form method="post" action="/echo" aria-label="Contact">
+    <input name="nom" aria-label="Nom" data-id="name">
+    <input type="email" name="email" aria-label="E-mail" data-id="email">
+    <textarea name="message" aria-label="Message" data-id="message"></textarea>
+    <button type="submit" data-id="send">Envoyer</button>
+  </form>
+
+  <form id="booking" aria-label="Réservation"
+        onsubmit="event.preventDefault(); fetch('/echo', {method: 'POST', body: 'reservation'})">
+    <input name="convives" aria-label="Convives" data-id="guests">
+    <input type="tel" name="telephone" aria-label="Téléphone" data-id="phone">
+    <button data-id="book">Réserver la table</button>
+  </form>
+
+  <form method="get" action="/forms" aria-label="Vols">
+    <input name="depart" aria-label="Départ" data-id="from">
+    <input name="arrivee" aria-label="Arrivée" data-id="to">
+    <input type="date" name="date" aria-label="Date de départ" data-id="date">
+    <label>Classe
+      <select name="classe" data-id="class">
+        <option>Économique</option>
+        <option>Affaires</option>
+      </select>
+    </label>
+    <button data-id="flights">Voir les vols</button>
+  </form>
+
+  <label>Ville <input id="city" aria-label="Ville" autocomplete="off" data-id="city"></label>
+  <ul id="suggestions" role="listbox" aria-label="Suggestions de villes"></ul>
+
+  <input type="password" aria-label="Mot de passe" autocomplete="current-password" data-id="password">
+  <input aria-label="Numéro de carte" autocomplete="cc-number" data-id="card">
+  <button type="button" data-id="order" onclick="void 0">Commander</button>
+</main>
+<script>
+  // Suggestions react to key presses only, like many autocomplete widgets.
+  const city = document.getElementById("city");
+  const suggestions = document.getElementById("suggestions");
+  city.addEventListener("keyup", () => {
+    suggestions.replaceChildren();
+    if (city.value.length < 2) return;
+    const option = document.createElement("li");
+    option.setAttribute("role", "option");
+    option.dataset.id = "suggestion";
+    option.textContent = `${city.value} (Centre)`;
+    suggestions.append(option);
+  });
+</script>
+</body>
+</html>

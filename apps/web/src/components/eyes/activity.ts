@@ -1,4 +1,5 @@
 /** Only execution evidence drives tool acting. Unknown versions fail closed. */
+import { tryReadPart, type AnswerOrigin } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 
 export const ACTIVITY_FAMILIES = [
@@ -28,9 +29,15 @@ const activitySchema = z
 
 export type Activity = z.infer<typeof activitySchema>;
 
-export function parseActivity(value: unknown): Activity | null {
-  const result = activitySchema.safeParse(value);
-  return result.success ? result.data : null;
+/**
+ * The activity an answer carries, read through the door: absent is nothing, refused is said.
+ *
+ * @param value - The activity as the chat's stream or a live tool's answer carries it.
+ * @param origin - The request that answer belongs to.
+ * @returns The activity, or null.
+ */
+export function parseActivity(value: unknown, origin: AnswerOrigin): Activity | null {
+  return tryReadPart(activitySchema, value, { ...origin, part: 'activity' });
 }
 
 export interface ActivityRecord {

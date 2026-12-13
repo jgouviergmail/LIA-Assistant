@@ -124,11 +124,6 @@ INTENTION_CONVERSATION = "conversation"  # Simple conversation, no tools needed
 INTENTION_ACTION = "action"  # Actionable turn routed to the planner (tools involved)
 INTENTION_UNKNOWN = "unknown"  # Unknown intention
 
-# Browser domain (interactive web browsing, evolution F7)
-INTENTION_BROWSER = "browser"  # Browser-related (generic)
-INTENTION_BROWSER_NAVIGATE = "browser_navigate"  # Navigate to a page
-INTENTION_BROWSER_INTERACT = "browser_interact"  # Click, fill, interact with page
-
 # Hue domain (smart home lighting)
 INTENTION_HUE = "hue"  # Hue-related (generic)
 
@@ -220,6 +215,12 @@ STATE_KEY_AGENT_RESULTS = "agent_results"
 # Spec 2026-10-29 D7: the drafts a plan's resume executed — read by the response
 # and the performed-actions directive, so it lives below both layers.
 STATE_KEY_EXECUTED_DRAFTS = "executed_drafts"
+# ADR-059 (k): the ReAct call that asked the person and goes on once they answered —
+# the call, and its record (``tools/call_resume``). Kept settled until the turn ends.
+STATE_KEY_REACT_ASKING_CALL = "react_asking_call"
+# ADR-288 amendment 2026-12-12: the hand-off of one ReAct message's drafts to the
+# confirmation sequence (``nodes/react_message_handoff``). One turn long.
+STATE_KEY_REACT_MESSAGE_HANDOFF = "react_message_handoff"
 STATE_KEY_ORCHESTRATION_PLAN = "orchestration_plan"
 STATE_KEY_CURRENT_TURN_ID = "current_turn_id"
 STATE_KEY_USER_ID = "user_id"
@@ -627,9 +628,6 @@ __all__ = [
     "INTENTION_CONVERSATION",
     "INTENTION_ACTION",
     "INTENTION_UNKNOWN",
-    "INTENTION_BROWSER",
-    "INTENTION_BROWSER_NAVIGATE",
-    "INTENTION_BROWSER_INTERACT",
     "INTENTION_HUE",
     # Context types
     "CONTEXT_DOMAIN_CONTACTS",

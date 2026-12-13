@@ -6,7 +6,9 @@
  * contract: fetch keepalive with credentials (authenticated attribution when
  * a session cookie exists), sendBeacon for the page-hide flush, every failure
  * swallowed — telemetry must never affect the UX. Payloads are enum-bounded
- * mirrors of the backend vocabulary (never free text).
+ * mirrors of the backend vocabulary (never free text); the one exception is
+ * the path of a refused answer, which the server files as its own route
+ * template and keeps nowhere as sent.
  */
 
 export type ProductFunnelEvent =
@@ -72,16 +74,21 @@ export type ClientTiming =
   | 'dashboard_text';
 
 /**
- * The backend's bound on a measurement. A longer wait is sent AT the bound: it still lands
- * in the histogram's overflow bucket, where dropping it would bias the measured tail down.
+ * The backend's bound on a measurement (`value <= 120`), a timing's or a vital's. A longer
+ * one is sent AT the bound: it still lands in the histogram's overflow bucket, where dropping
+ * it would bias the measured tail down — and one value past it refused its WHOLE batch.
  */
 const TIMING_MAX_SECONDS = 120;
+
+/** The methods a request is made by: the mirror of the backend `ANSWER_REFUSAL_METHODS`. */
+export type AnswerMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 type TelemetryItem =
   | { kind: 'event'; event_type: ProductFunnelEvent }
   | { kind: 'search'; surface: 'settings'; outcome: SearchOutcome }
   | { kind: 'vital'; metric: VitalMetric; value: number }
-  | { kind: 'timing'; metric: ClientTiming; value: number };
+  | { kind: 'timing'; metric: ClientTiming; value: number }
+  | { kind: 'refusal'; method: AnswerMethod; path: string; code: string; part?: string };
 
 export function isTelemetryEnabled(): boolean {
   return typeof window !== 'undefined' && process.env.NEXT_PUBLIC_PRODUCT_TELEMETRY === 'true';
@@ -149,9 +156,60 @@ export function trackSettingsSearch(outcome: SearchOutcome): void {
 
 export function trackVitals(vitals: ReadonlyArray<{ metric: VitalMetric; value: number }>): void {
   send(
-    vitals.map(({ metric, value }) => ({ kind: 'vital' as const, metric, value })),
+    vitals
+      .filter(({ value }) => value >= 0)
+      .map(({ metric, value }) => ({
+        kind: 'vital' as const,
+        metric,
+        value: Math.min(value, TIMING_MAX_SECONDS),
+      })),
     true
   );
+}
+
+/** The backend's shape of an issue code (`ANSWER_REFUSAL_CODE_PATTERN`). */
+const REFUSAL_CODE = /^[a-z_]{1,40}$/;
+/** What tells two requests of one route apart: a segment that is an identifier or a number. */
+const ROUTE_ARGUMENT = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d+)$/i;
+/** The refusals this page already said: one report per route, method and issue. */
+const saidRefusals = new Set<string>();
+
+/** A path with its arguments set aside: what two requests of one route share. */
+function routeOf(path: string): string {
+  return path
+    .split('/')
+    .map(segment => (ROUTE_ARGUMENT.test(segment) ? '{id}' : segment))
+    .join('/');
+}
+
+/**
+ * Tell the server that this page refused an answer to a request that succeeded.
+ *
+ * The server sees a 2xx and nothing else: this is the only trace of what the
+ * person is looking at. Said once per route, method and issue for the page's
+ * life (a poll refusing every four seconds is one fact); the query is left out,
+ * and the server files the path as its own route template.
+ *
+ * @param method - The request's method.
+ * @param endpoint - The endpoint as the API client names it (`/things/…`).
+ * @param code - The validator's code for the first issue.
+ * @param part - The reader that refused a nested part, when several share one answer.
+ */
+export function trackAnswerRefusal(
+  method: AnswerMethod,
+  endpoint: string,
+  code: string,
+  part?: string
+): void {
+  if (!isTelemetryEnabled()) return;
+  const path = `/api/v1${endpoint.split('?')[0]}`;
+  const bounded = REFUSAL_CODE.test(code) ? code : 'custom';
+  // The reader of a nested part, when several share one answer: a token the page declares.
+  const reader = part !== undefined && REFUSAL_CODE.test(part) ? part : undefined;
+  const said = `${method} ${routeOf(path)} ${bounded} ${reader ?? ''}`;
+  if (saidRefusals.has(said)) return;
+  saidRefusals.add(said);
+  send([{ kind: 'refusal', method, path, code: bounded, ...(reader ? { part: reader } : {}) }]);
 }
 
 /** One journey timing, in seconds; a wait past the backend's bound is sent at the bound. */

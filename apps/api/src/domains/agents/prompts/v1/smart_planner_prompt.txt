@@ -183,6 +183,7 @@ EXECUTION MODE: "parallel" when steps have NO data dependencies. "sequential" wh
 
 Current datetime: {current_datetime}
 User language: {user_language}
+{owner_identity}
 
 REQUEST:
 - Original query (user's language): {original_query}

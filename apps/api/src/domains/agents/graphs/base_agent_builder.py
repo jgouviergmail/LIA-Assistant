@@ -4,19 +4,19 @@ Base Agent Builder - Generic Template for LangGraph Agents.
 Provides a reusable factory function for building LangChain v1.0 agents with
 standardized configuration, middleware, and best practices.
 
-This template builds the compiled agents (browser, query) with a consistent
-architecture and minimal boilerplate.
+This template builds the compiled agents (query) with a consistent architecture and
+minimal boilerplate. The browser runs its own loop inside ``browser_task_tool``
+(``ReactSubAgentRunner``): it has no compiled agent (ADR-371 amendment 2026-12-06).
 
-Usage Example (Browser Agent):
+Usage Example (Query Agent):
     >>> config = AgentConfig(
-    ...     agent_name="browser_agent",
-    ...     tools=[browser_navigate_tool, browser_snapshot_tool, ...],
-    ...     system_prompt=BROWSER_AGENT_SYSTEM_PROMPT.format(datetime=..., context=...),
+    ...     agent_name="query_agent",
+    ...     tools=[local_query_engine_tool],
+    ...     system_prompt=QUERY_AGENT_SYSTEM_PROMPT.format(datetime=..., context=...),
     ...     # llm_config: omit to use centralized config (LLM_DEFAULTS + DB overrides)
-    ...     # or override: llm_config=get_llm_config_for_agent(settings, "browser_agent")
-    ...     enable_hitl=True,  # Tools with manifest.permissions.hitl_required=True need approval
+    ...     # or override: llm_config=get_llm_config_for_agent(settings, "query_agent")
     ... )
-    >>> browser_agent = build_generic_agent(config)
+    >>> query_agent = build_generic_agent(config)
 
 Best Practices Applied:
     - LangChain v1.0 create_agent() API
@@ -210,7 +210,6 @@ def build_generic_agent(config: AgentConfig) -> Any:
     # New unified agent names (domain_agent pattern) - 2026-01 refactoring
     llm_type_map = {
         "query_agent": "query_agent",
-        "browser_agent": "browser_agent",
     }
     llm_type = llm_type_map.get(agent_name)
     if llm_type is None:
@@ -395,17 +394,17 @@ def create_agent_wrapper_node(
 
     Usage:
         >>> # Build agent
-        >>> browser_agent_runnable = build_browser_agent()
+        >>> query_agent_runnable = build_query_agent()
         >>>
         >>> # Create wrapper with callback propagation
-        >>> browser_agent_node = create_agent_wrapper_node(
-        ...     browser_agent_runnable,
-        ...     "browser_agent",
-        ...     AGENT_BROWSER
+        >>> query_agent_node = create_agent_wrapper_node(
+        ...     query_agent_runnable,
+        ...     "query_agent",
+        ...     AGENT_QUERY
         ... )
         >>>
         >>> # Add to graph
-        >>> graph.add_node("browser_agent", browser_agent_node)
+        >>> graph.add_node("query_agent", query_agent_node)
 
     LangGraph v1.0 Compliance:
         - Subgraphs are isolated by design (checkpointer/store separate)

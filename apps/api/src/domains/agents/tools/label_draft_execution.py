@@ -13,6 +13,7 @@ from src.domains.agents.tools.exceptions import ConnectorNotEnabledError
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.clients.lifetime import owned_client
 from src.domains.connectors.models import ConnectorType
+from src.domains.shared.inbox_moves import note_inbox_moves, relabelled
 
 logger = structlog.get_logger(__name__)
 
@@ -52,6 +53,9 @@ class DeleteLabelDirectTool(ConnectorTool[GoogleGmailClient]):
                 if sublabel_id:
                     await client.delete_label(sublabel_id)
                     deleted_count += 1
+            if deleted_count:
+                # The inbox analysis forgets the listing of the labels it keeps (2026-12-12).
+                await note_inbox_moves(relabelled(user_id, client))
 
             logger.info(
                 "label_children_deleted",
@@ -70,6 +74,7 @@ class DeleteLabelDirectTool(ConnectorTool[GoogleGmailClient]):
             # Delete the label (and Gmail will delete sublabels automatically)
             await client.delete_label(label_id)
             deleted_count = 1 + len(sublabels)
+            await note_inbox_moves(relabelled(user_id, client))
 
             logger.info(
                 "label_deleted",

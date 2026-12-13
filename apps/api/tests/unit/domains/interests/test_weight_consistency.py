@@ -3,13 +3,15 @@
 An interest's effective weight is a Beta prior corrected by a temporal decay:
 
     (alpha0 + positives) / (alpha0 + positives + beta0 + negatives)
-        * max(0.1, 1 - decay_rate * days_since_last_mention)
+        * max(0.1, 1 - decay_rate * days_since_last_sign)
+
+(the last sign being a mention or a thumbs-up since ADR-407).
 
 ``decay_rate`` is a SETTING (``INTEREST_DECAY_RATE_PER_DAY``), configured at
 0.005 in ``.env`` and ``.env.example`` alike. Three of the four call sites read
-it. The fourth — ``get_top_weighted_interests``, which is the ONE path that
-decides which interest gets notified — took the signature's hardcoded 0.01
-default instead.
+it. The fourth — ``get_top_weighted_interests``, then the ONE path that decided
+which interest gets notified (the legacy draw's today) — took the signature's
+hardcoded 0.01 default instead.
 
 The consequence was a number that means two different things at once: an
 interest last mentioned 90 days ago displayed 0.458 and was ranked at 0.083, a

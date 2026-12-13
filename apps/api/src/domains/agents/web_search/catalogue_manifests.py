@@ -139,7 +139,7 @@ unified_web_search_catalogue_manifest = ToolManifest(
             path="results",
             type="array",
             description="Brave Search web results",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="WebSearchResult",
         ),
         OutputFieldSchema(
             path="results[].title", type="string", description="Result title", semantic_type="Text"
@@ -161,7 +161,7 @@ unified_web_search_catalogue_manifest = ToolManifest(
             type="object",
             nullable=True,
             description="Wikipedia article info",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="WikipediaArticle",
         ),
         OutputFieldSchema(
             path="wikipedia.title", type="string", description="Article title", semantic_type="Text"

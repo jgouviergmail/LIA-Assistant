@@ -30,6 +30,8 @@ from tests.fixtures.instruction_runtime import instruction_runtime
 pytestmark = pytest.mark.unit
 
 _ADAPTER = "src.domains.agents.api.channel_gateway"
+#: Where the stop watch and its settlement read what they read (moved out of the gateway).
+_STOP = "src.domains.agents.api.turn_stop"
 #: How long a step may take before the test fails rather than hangs.
 _BOUND_SECONDS = 5
 
@@ -77,9 +79,9 @@ async def _channel_runtime(owner: UUID) -> AsyncIterator[tuple[_Reservations, As
             patch(
                 "src.infrastructure.cache.redis.get_redis_cache", AsyncMock(return_value=object())
             ),
-            patch(f"{_ADAPTER}.forget_question_of_run", forget),
-            patch(f"{_ADAPTER}.clear_cancel", AsyncMock()),
-            patch(f"{_ADAPTER}.settings.background_runs_cancel_poll_seconds", 0.01),
+            patch(f"{_STOP}.forget_question_of_run", forget),
+            patch(f"{_STOP}.clear_cancel", AsyncMock()),
+            patch(f"{_STOP}.settings.background_runs_cancel_poll_seconds", 0.01),
         ):
             yield reservations, forget
 
@@ -92,7 +94,7 @@ async def test_a_channel_turn_is_reserved_stoppable() -> None:
 
     async with _channel_runtime(owner) as (reservations, _forget):
         with (
-            patch(f"{_ADAPTER}.is_cancel_requested", AsyncMock(return_value=False)),
+            patch(f"{_STOP}.is_cancel_requested", AsyncMock(return_value=False)),
             patch("src.domains.agents.api.service.AgentService") as service,
         ):
             service.return_value.stream_chat_response = response
@@ -120,7 +122,7 @@ async def test_a_requested_stop_ends_the_turn_said_as_stopped() -> None:
     async with _channel_runtime(owner) as (_reservations, forget):
         with (
             patch(
-                f"{_ADAPTER}.is_cancel_requested",
+                f"{_STOP}.is_cancel_requested",
                 AsyncMock(side_effect=lambda *_a: next(polls, True)),
             ),
             patch("src.domains.agents.api.service.AgentService") as service,
@@ -159,7 +161,7 @@ async def test_a_cancellation_that_is_no_stop_is_never_swallowed() -> None:
 
     async with _channel_runtime(owner) as (_reservations, forget):
         with (
-            patch(f"{_ADAPTER}.is_cancel_requested", AsyncMock(return_value=False)),
+            patch(f"{_STOP}.is_cancel_requested", AsyncMock(return_value=False)),
             patch("src.domains.agents.api.service.AgentService") as service,
         ):
             service.return_value.stream_chat_response = response
@@ -188,7 +190,7 @@ async def test_a_turn_that_ended_leaves_no_watch_behind() -> None:
 
     async with _channel_runtime(owner):
         with (
-            patch(f"{_ADAPTER}.is_cancel_requested", polls),
+            patch(f"{_STOP}.is_cancel_requested", polls),
             patch("src.domains.agents.api.service.AgentService") as service,
         ):
             service.return_value.stream_chat_response = response

@@ -106,14 +106,6 @@ class TestPerplexity:
             == "Current date and time: NOW"
         )
 
-    def test_interest_source_system_prompt_names_the_language(self) -> None:
-        source = perplexity_source.PerplexityContentSource.__new__(
-            perplexity_source.PerplexityContentSource
-        )
-        prompt = source._build_system_prompt("zh")
-        assert "Respond in Simplified Chinese." in prompt
-        assert "interesting facts and recent news" in prompt
-
     def test_prose_left_the_modules(self) -> None:
         assert "You are an expert in" not in _source_of(perplexity_tools)
         assert "interesting facts and recent news" not in _source_of(perplexity_source)

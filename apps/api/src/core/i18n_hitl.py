@@ -1404,6 +1404,143 @@ _USER_REFUSED_ACTION: dict[str, str] = {
     "zh-CN": "用户拒绝了此操作。",
 }
 
+# Said with the card presented again when a change is asked of a draft nothing of which is
+# editable (``draft_modifier.is_editable``): the card shows what stands elsewhere — a page's
+# own form, a script's hosts, a record about to be deleted.
+_DRAFT_NOT_EDITABLE: dict[str, str] = {
+    "fr": "Cette carte ne se modifie pas ici : elle montre exactement ce qui serait fait. Veux-tu y répondre telle quelle, ou l'annuler et me redemander avec le changement voulu ?",
+    "en": "This card cannot be changed here: it shows exactly what would be done. Will you answer it as it is, or cancel it and ask me again with the change you want?",
+    "es": "Esta tarjeta no se puede modificar aquí: muestra exactamente lo que se haría. ¿Quieres responderla tal como está, o cancelarla y volver a pedírmelo con el cambio que deseas?",
+    "de": "Diese Karte lässt sich hier nicht ändern: Sie zeigt genau, was getan würde. Möchtest du sie so beantworten, wie sie ist, oder sie abbrechen und mich mit der gewünschten Änderung erneut bitten?",
+    "it": "Questa scheda non si può modificare qui: mostra esattamente ciò che verrebbe fatto. Vuoi rispondere così com'è, oppure annullarla e richiedermelo con la modifica desiderata?",
+    "zh-CN": "这张卡片无法在此修改：它显示的正是将要执行的内容。你要按原样答复，还是取消后带上想要的修改重新告诉我？",
+}
+
+
+# Said with the card presented again when an edit asked of it was not applied (ADR-132,
+# 2026-12-10): the draft cannot hold what the edit would give. Keyed by the refusal's code
+# (``services/hitl/draft_edit_rules.EditRefusal``). The card stays as it was.
+_DRAFT_EDIT_REFUSED: dict[str, dict[str, str]] = {
+    "too_long": {
+        "fr": "La nouvelle version dépasserait la longueur permise ici ({limit} caractères) : je garde la carte telle qu'elle était. Veux-tu une version plus courte ?",
+        "en": "The new version would be longer than this card allows ({limit} characters): I am keeping the card as it was. Would you like a shorter version?",
+        "es": "La nueva versión superaría la longitud permitida aquí ({limit} caracteres): mantengo la tarjeta como estaba. ¿Quieres una versión más corta?",
+        "de": "Die neue Fassung wäre länger, als diese Karte erlaubt ({limit} Zeichen): Ich lasse die Karte, wie sie war. Möchtest du eine kürzere Fassung?",
+        "it": "La nuova versione supererebbe la lunghezza consentita qui ({limit} caratteri): lascio la scheda com'era. Vuoi una versione più breve?",
+        "zh-CN": "新版本会超过这里允许的长度（{limit} 个字符）：我保留卡片原样。要一个更短的版本吗？",
+    },
+    "secret_like": {
+        "fr": "Ce texte ressemble à un code ou à un mot de passe : je n'en envoie jamais par SMS, envoie-le depuis ton téléphone. Je garde la carte telle qu'elle était.",
+        "en": "This text looks like a code or a password: I never send one by SMS, so send it from your phone. I am keeping the card as it was.",
+        "es": "Este texto parece un código o una contraseña: nunca envío uno por SMS, envíalo desde tu teléfono. Mantengo la tarjeta como estaba.",
+        "de": "Dieser Text sieht nach einem Code oder Passwort aus: So etwas sende ich nie per SMS, schick es von deinem Telefon. Ich lasse die Karte, wie sie war.",
+        "it": "Questo testo sembra un codice o una password: non ne invio mai via SMS, invialo dal tuo telefono. Lascio la scheda com'era.",
+        "zh-CN": "这段文字像是验证码或密码：我从不通过短信发送这类内容，请用你的手机发送。我保留卡片原样。",
+    },
+    "range_too_small": {
+        "fr": "Ces lignes ne tiendraient pas dans les cellules que nomme la carte : je la garde telle qu'elle était. Veux-tu moins de lignes ou de colonnes ? Pour d'autres cellules, annule et redemande-moi.",
+        "en": "These rows would not fit in the cells the card names: I am keeping it as it was. Would you like fewer rows or columns? For other cells, cancel and ask me again.",
+        "es": "Estas filas no cabrían en las celdas que indica la tarjeta: la mantengo como estaba. ¿Quieres menos filas o columnas? Para otras celdas, cancela y vuelve a pedírmelo.",
+        "de": "Diese Zeilen würden nicht in die Zellen passen, die die Karte nennt: Ich lasse sie, wie sie war. Möchtest du weniger Zeilen oder Spalten? Für andere Zellen brich ab und bitte mich erneut.",
+        "it": "Queste righe non entrerebbero nelle celle indicate dalla scheda: la lascio com'era. Vuoi meno righe o colonne? Per altre celle, annulla e richiedimelo.",
+        "zh-CN": "这些行放不进卡片指定的单元格：我保留卡片原样。要减少行或列吗？如果要换单元格，请取消后重新告诉我。",
+    },
+    "not_applied": {
+        "fr": "Je n'ai pas pu appliquer cette modification : ce qu'elle donnerait n'est pas valable pour cette carte. Je la garde telle qu'elle était. Précise ce que tu veux changer, ou annule et redemande-moi.",
+        "en": "I could not apply this change: what it would give is not valid for this card. I am keeping it as it was. Tell me exactly what to change, or cancel and ask me again.",
+        "es": "No he podido aplicar este cambio: lo que daría no es válido para esta tarjeta. La mantengo como estaba. Dime exactamente qué cambiar, o cancela y vuelve a pedírmelo.",
+        "de": "Ich konnte diese Änderung nicht übernehmen: Das Ergebnis wäre für diese Karte nicht gültig. Ich lasse sie, wie sie war. Sag mir genau, was sich ändern soll, oder brich ab und bitte mich erneut.",
+        "it": "Non ho potuto applicare questa modifica: ciò che darebbe non è valido per questa scheda. La lascio com'era. Dimmi esattamente cosa cambiare, oppure annulla e richiedimelo.",
+        "zh-CN": "我无法应用这项修改：修改后的内容对这张卡片无效。我保留卡片原样。请明确告诉我要改什么，或者取消后重新告诉我。",
+    },
+}
+
+# Said with the card presented again when an edit changed nothing of it: with what this
+# card lets a person change (``_DRAFT_EDITABLE_THINGS``), or in general for a card with
+# no list of its own.
+_DRAFT_EDIT_CHANGED_NOTHING: dict[str, str] = {
+    "fr": "Je n'ai rien changé à cette carte : ici, je peux modifier {things}. Dis-moi précisément quoi changer ; pour le reste, annule et redemande-moi.",
+    "en": "I changed nothing on this card: here, I can change {things}. Tell me exactly what to change; for anything else, cancel and ask me again.",
+    "es": "No he cambiado nada en esta tarjeta: aquí puedo modificar {things}. Dime exactamente qué cambiar; para lo demás, cancela y vuelve a pedírmelo.",
+    "de": "Ich habe an dieser Karte nichts geändert: Hier kann ich {things} ändern. Sag mir genau, was sich ändern soll; für alles andere brich ab und bitte mich erneut.",
+    "it": "Non ho cambiato nulla in questa scheda: qui posso modificare {things}. Dimmi esattamente cosa cambiare; per il resto, annulla e richiedimelo.",
+    "zh-CN": "这张卡片我没有做任何修改：在这里我可以修改{things}。请明确告诉我要改什么；其他内容请取消后重新告诉我。",
+}
+
+_DRAFT_EDIT_CHANGED_NOTHING_GENERAL: dict[str, str] = {
+    "fr": "Je n'ai rien changé à cette carte : je n'ai pas su quoi modifier avec cette demande. Dis-moi précisément quoi changer, ou réponds à la carte telle qu'elle est.",
+    "en": "I changed nothing on this card: I could not tell what to change from this request. Tell me exactly what to change, or answer the card as it is.",
+    "es": "No he cambiado nada en esta tarjeta: no he sabido qué modificar con esta petición. Dime exactamente qué cambiar, o responde a la tarjeta tal como está.",
+    "de": "Ich habe an dieser Karte nichts geändert: Aus dieser Bitte ging nicht hervor, was sich ändern soll. Sag mir genau, was sich ändern soll, oder beantworte die Karte, wie sie ist.",
+    "it": "Non ho cambiato nulla in questa scheda: da questa richiesta non ho capito cosa modificare. Dimmi esattamente cosa cambiare, oppure rispondi alla scheda così com'è.",
+    "zh-CN": "这张卡片我没有做任何修改：我没能从这个请求中看出要改什么。请明确告诉我要改什么，或者按原样答复这张卡片。",
+}
+
+# What an instruction can change on each card held to its own tool's rules
+# (``draft_edit_rules.EDIT_CONTRACTS``), worded as the card itself names it.
+_DRAFT_EDITABLE_THINGS: dict[str, dict[str, str]] = {
+    "fr": {
+        "sms": "le message",
+        "phone_call": "l'objectif de l'appel",
+        "scheduled_action": "le titre, la planification ou l'instruction",
+        "vacation_responder": "l'objet, le message ou les dates",
+        "email_filter": "les critères (expéditeur, objet, requête), l'archivage ou le marquage comme lu",
+        "document_append": "le texte",
+        "document_replace": "le texte",
+        "spreadsheet_write": "les lignes à écrire",
+    },
+    "en": {
+        "sms": "the message",
+        "phone_call": "the call's objective",
+        "scheduled_action": "the title, the schedule or the instruction",
+        "vacation_responder": "the subject, the message or the dates",
+        "email_filter": "the criteria (sender, subject, query), archiving or marking as read",
+        "document_append": "the text",
+        "document_replace": "the text",
+        "spreadsheet_write": "the rows to write",
+    },
+    "es": {
+        "sms": "el mensaje",
+        "phone_call": "el objetivo de la llamada",
+        "scheduled_action": "el título, la planificación o la instrucción",
+        "vacation_responder": "el asunto, el mensaje o las fechas",
+        "email_filter": "los criterios (remitente, asunto, consulta), el archivado o el marcado como leído",
+        "document_append": "el texto",
+        "document_replace": "el texto",
+        "spreadsheet_write": "las filas que se escribirán",
+    },
+    "de": {
+        "sms": "die Nachricht",
+        "phone_call": "das Ziel des Anrufs",
+        "scheduled_action": "den Titel, den Zeitplan oder die Anweisung",
+        "vacation_responder": "den Betreff, die Nachricht oder die Daten",
+        "email_filter": "die Kriterien (Absender, Betreff, Suchanfrage), das Archivieren oder das Markieren als gelesen",
+        "document_append": "den Text",
+        "document_replace": "den Text",
+        "spreadsheet_write": "die zu schreibenden Zeilen",
+    },
+    "it": {
+        "sms": "il messaggio",
+        "phone_call": "l'obiettivo della chiamata",
+        "scheduled_action": "il titolo, la pianificazione o l'istruzione",
+        "vacation_responder": "l'oggetto, il messaggio o le date",
+        "email_filter": "i criteri (mittente, oggetto, query), l'archiviazione o il contrassegno come letto",
+        "document_append": "il testo",
+        "document_replace": "il testo",
+        "spreadsheet_write": "le righe da scrivere",
+    },
+    "zh-CN": {
+        "sms": "消息内容",
+        "phone_call": "通话目的",
+        "scheduled_action": "标题、时间安排或指令",
+        "vacation_responder": "主题、消息内容或日期",
+        "email_filter": "筛选条件（发件人、主题、查询）、归档或标记为已读",
+        "document_append": "文本内容",
+        "document_replace": "文本内容",
+        "spreadsheet_write": "要写入的行",
+    },
+}
+
 
 class HitlResumeMessage(str, Enum):
     """Static messages emitted while classifying a reply to a HITL interrupt.
@@ -1546,6 +1683,53 @@ class HitlMessages:
         """
         lang = resolve_language(language)
         return _USER_REFUSED_ACTION.get(lang, _USER_REFUSED_ACTION["en"])
+
+    @staticmethod
+    def get_draft_not_editable(language: str) -> str:
+        """What is said when a change is asked of a draft nothing of which is editable.
+
+        Shown with the card presented again (``hitl_dispatch_node``): the card states what
+        stands elsewhere, so the way to change it is to cancel and ask again.
+
+        Args:
+            language: User language code (any spelling; normalized internally).
+
+        Returns:
+            The localized sentence, ending on the question it leaves the person with.
+        """
+        return _DRAFT_NOT_EDITABLE[resolve_language(language)]
+
+    @staticmethod
+    def get_draft_edit_refused(reason: str, language: str, *, limit: int | None = None) -> str:
+        """What is said when an edit asked of a card is refused: the card stays as it was.
+
+        Args:
+            reason: The refusal's code (a ``draft_edit_rules.EditRefusal`` value).
+            language: User language code (any spelling; normalized internally).
+            limit: The bound the edit crossed, for the refusal that names one.
+
+        Returns:
+            The localized sentence.
+        """
+        return _DRAFT_EDIT_REFUSED[str(reason)][resolve_language(language)].format(limit=limit)
+
+    @staticmethod
+    def get_draft_edit_changed_nothing(draft_type: str, language: str) -> str:
+        """What is said when an edit changed nothing of a card.
+
+        Args:
+            draft_type: The draft's type: a card held to its tool's rules names what it
+                lets a person change; any other is answered in general.
+            language: User language code (any spelling; normalized internally).
+
+        Returns:
+            The localized sentence.
+        """
+        lang = resolve_language(language)
+        things = _DRAFT_EDITABLE_THINGS[lang].get(draft_type)
+        if things is None:
+            return _DRAFT_EDIT_CHANGED_NOTHING_GENERAL[lang]
+        return _DRAFT_EDIT_CHANGED_NOTHING[lang].format(things=things)
 
     @staticmethod
     def get_draft_sequence_position(index: int, total: int, language: str) -> str:

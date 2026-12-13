@@ -11,6 +11,7 @@ import { MarkdownRouteMap } from './markdown-route-map';
 import { MarkdownPlacePosition } from './markdown-place-position';
 import { MarkdownLocationMap } from './markdown-location-map';
 import { MarkdownEmailOriginal } from './markdown-email-original';
+import { MarkdownAnswerMedia } from './markdown-answer-media';
 import { CardToolBoundary } from './markdown-card-target';
 
 // MCP Apps widget — lazy loaded (only needed when MCP App sentinel divs are present)
@@ -74,6 +75,13 @@ function renderNativePresentation(
       <MarkdownEmailOriginal {...props} className={className} node={node}>
         {children}
       </MarkdownEmailOriginal>
+    );
+  }
+  if (classes.has('lia-media')) {
+    return (
+      <MarkdownAnswerMedia {...props} className={className} node={node}>
+        {children}
+      </MarkdownAnswerMedia>
     );
   }
   return null;

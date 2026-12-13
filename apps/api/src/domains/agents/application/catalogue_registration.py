@@ -188,6 +188,8 @@ from src.domains.agents.application.memory_import_manifest import MEMORY_IMPORT_
 from src.domains.agents.application.notification_catalogue import (
     NOTIFICATION_DEVICE_REMOVE_MANIFEST,
     NOTIFICATION_DEVICES_READ_MANIFEST,
+    NOTIFICATION_PREFERENCES_READ_MANIFEST,
+    NOTIFICATION_PREFERENCES_UPDATE_MANIFEST,
 )
 from src.domains.agents.application.open_loop_action_catalogue import (
     OPEN_LOOP_CLOSE_MANIFEST,
@@ -203,33 +205,7 @@ from src.domains.agents.application.peer_removal_spec import PEER_REMOVAL_MANIFE
 from src.domains.agents.application.peer_request_spec import PEER_REQUEST_MANIFEST
 from src.domains.agents.application.peer_response_spec import PEER_RESPONSE_MANIFEST
 from src.domains.agents.application.peer_share_spec import PEER_SHARE_MANIFEST
-from src.domains.agents.application.personal_mcp_configuration_manifest import (
-    PERSONAL_MCP_CONFIGURATION_MANIFEST,
-)
-from src.domains.agents.application.personal_mcp_connection_manifest import (
-    PERSONAL_MCP_CONNECTION_MANIFEST,
-)
-from src.domains.agents.application.personal_mcp_delete_manifest import (
-    PERSONAL_MCP_DELETE_MANIFEST,
-)
-from src.domains.agents.application.personal_mcp_description_manifest import (
-    PERSONAL_MCP_DESCRIPTION_MANIFEST,
-)
-from src.domains.agents.application.personal_mcp_oauth_disconnect_manifest import (
-    PERSONAL_MCP_OAUTH_DISCONNECT_MANIFEST,
-)
-from src.domains.agents.application.personal_mcp_oauth_manifest import (
-    PERSONAL_MCP_OAUTH_MANIFEST,
-)
-from src.domains.agents.application.personal_mcp_read_spec import (
-    PERSONAL_MCP_READ_MANIFEST,
-)
-from src.domains.agents.application.personal_mcp_settings_manifest import (
-    PERSONAL_MCP_SETTINGS_MANIFEST,
-)
-from src.domains.agents.application.personal_mcp_state_manifest import (
-    PERSONAL_MCP_STATE_MANIFEST,
-)
+from src.domains.agents.application.personal_mcp_manifests import PERSONAL_MCP_MANIFESTS
 from src.domains.agents.application.personality_catalogue import (
     PERSONALITY_READ_MANIFEST,
 )
@@ -405,15 +381,7 @@ SETTING_MANIFESTS = (
     SKILL_READ_MANIFEST,
     SKILL_LIBRARY_READ_MANIFEST,
     PLUGIN_READ_MANIFEST,
-    PERSONAL_MCP_READ_MANIFEST,
-    PERSONAL_MCP_STATE_MANIFEST,
-    PERSONAL_MCP_SETTINGS_MANIFEST,
-    PERSONAL_MCP_DELETE_MANIFEST,
-    PERSONAL_MCP_DESCRIPTION_MANIFEST,
-    PERSONAL_MCP_CONNECTION_MANIFEST,
-    PERSONAL_MCP_OAUTH_DISCONNECT_MANIFEST,
-    PERSONAL_MCP_CONFIGURATION_MANIFEST,
-    PERSONAL_MCP_OAUTH_MANIFEST,
+    *PERSONAL_MCP_MANIFESTS,
     PLUGIN_DELETE_MANIFEST,
     PLUGIN_URL_IMPORT_MANIFEST,
     PLUGIN_FILE_UPLOAD_MANIFEST,
@@ -549,6 +517,8 @@ SETTING_MANIFESTS = (
     LIVE_PREFERENCES_UPDATE_MANIFEST,
     NOTIFICATION_DEVICES_READ_MANIFEST,
     NOTIFICATION_DEVICE_REMOVE_MANIFEST,
+    NOTIFICATION_PREFERENCES_READ_MANIFEST,
+    NOTIFICATION_PREFERENCES_UPDATE_MANIFEST,
     CONNECTOR_CONNECTIONS_READ_MANIFEST,
     CONNECTOR_UNLINK_MANIFEST,
     SHARED_MCP_READ_MANIFEST,

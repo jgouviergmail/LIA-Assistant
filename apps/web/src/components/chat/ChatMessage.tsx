@@ -26,16 +26,19 @@ import { voiceProviderBrand } from '@/lib/voice-provider-brand';
 import { cn } from '@/lib/utils';
 import { classifyImageExpiry } from '@/lib/image-expiry';
 import { copyMessageToClipboard } from '@/lib/message-clipboard';
+import { selectableBubbleProps, useBubbleSelected } from '@/lib/chat-bubble-selection';
 import { apiImageProps, apiResourceUrl, proxiedImageProps } from '@/lib/utils/api-resource-url';
 import { MarkdownContent } from './MarkdownContent';
 import { AssistantMessageBody } from './AssistantMessageBody';
 import { GeneratedDocumentPreview } from './GeneratedDocumentPreview';
 import { MessageCardActionsProvider } from './markdown-card-actions';
-import { cardSourceMessageId, retryFromCardMessage } from '@/lib/card-actions';
+import { cardSourceMessageId, retryFromCardMessage, type RetryTurn } from '@/lib/card-actions';
 import type { CardCompositionDraft } from '@/types/card-actions';
 import { documentTypeIcon } from './document-card-icon';
 import { PeerMessageActions } from '@/components/chat/PeerMessageActions';
 import { DiscussionActions } from '@/components/chat/DiscussionActions';
+import { ReplyButton } from '@/components/chat/ReplyButton';
+import { ReplyQuote } from '@/components/chat/ReplyQuote';
 import { ShareImageButton } from '@/components/peers/ShareImageButton';
 import { FileEmailShareButton } from '@/components/email-share/FileEmailShareButton';
 import { WorkboardNotificationActions } from '@/components/chat/WorkboardNotificationActions';
@@ -47,6 +50,7 @@ import { isMeetingNotificationMetadata } from '@/types/meetings';
 import { CallDebrief } from '@/components/telephony/CallDebrief';
 import { LiveSessionSummaryCard } from '@/components/live/LiveSessionSummaryCard';
 import { SkillProposalCards } from '@/components/chat/SkillProposalCards';
+import { BrowserTakeoverCards } from '@/components/chat/BrowserTakeoverCards';
 import { ApplicationInteractionCards } from '@/components/chat/ApplicationInteractionCards';
 import { isLiveRow, isLiveSummary } from '@/lib/live/live-message';
 import { isPhoneCallDebrief } from '@/types/telephony';
@@ -105,10 +109,7 @@ export interface ChatMessageProps {
    * Only wired for the LATEST error: replaying an old failure would send it
    * into a conversation that has moved on. Absent → no retry is offered.
    */
-  onRetry?: (
-    prompt: string,
-    selection?: import('@/types/card-actions').CardCompositionWire
-  ) => void;
+  onRetry?: RetryTurn;
   /** Peers Lot 7: composer prefill for the peer Reply quick-action. */
   onPrefillComposer?: (text: string) => void;
   onCardCompose?: (draft: CardCompositionDraft) => void;
@@ -366,11 +367,14 @@ function PhoneCallDebriefBlock({ metadata }: { metadata?: Record<string, unknown
 }
 
 /**
- * Bubble action row (UXR Lot 1): Copy + response-feedback chips (QW-5,
- * ADR-138) in flow at the bubble's bottom — the interest-notification
- * pattern; the former top-right overlay covered the first text lines on
- * mobile. The execution-trace disclosure sits at the row's RIGHT edge (QA
- * feedback 2026-07-23), its expanded panel wrapping to a full-width line.
+ * Bubble actions (UXR Lot 1): in flow at the bubble's bottom — the former top-right
+ * overlay covered the first text lines on mobile. Two rows since 2026-12-12 (owner
+ * request): what the person is asked to decide here (retry, a peer's reply, a ticket, a
+ * reminder that rang) and what the turn did (ADR-263) stay in sight; the icon actions —
+ * Copy, Keep, Share, the feedback chips (QW-5, ADR-138), a discussion's answers, the
+ * execution trace at the row's RIGHT edge (QA feedback 2026-07-23) and Reply — fold
+ * into a toolbar shown on hover, keyboard focus or selection of the bubble, and while
+ * one of them is open, busy or says an error (`globals.css`, « Answer toolbar »).
  * Extracted from the render hotspot (CC discipline).
  */
 function AssistantActionRow({
@@ -399,68 +403,78 @@ function AssistantActionRow({
   /** The bubble being decorated — read for its pinned retry prompt. */
   message: Message;
   /** W3: wired only on the latest error bubble (the list decides). */
-  onRetry?: (
-    prompt: string,
-    selection?: import('@/types/card-actions').CardCompositionWire
-  ) => void;
+  onRetry?: RetryTurn;
   /** Peers Lot 7: composer prefill for the Reply quick-action (never sends). */
   onPrefillComposer?: (text: string) => void;
 }) {
   const { t } = useTranslation();
   const retryPrompt = retryPromptOf(message);
   return (
-    <div className="flex flex-wrap items-center gap-1 mt-2 pt-2 border-t border-border/30">
-      <ActionChipButton label={t('chat.message.copy')} onClick={onCopy}>
-        {copied ? (
-          <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-        ) : (
-          <Copy className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+    <>
+      {/* Always in sight; drawn only when something is in it (`empty:hidden`). */}
+      <div className="chat-bubble-persistent flex flex-wrap items-center gap-1 mt-2 pt-2 border-t border-border/30 empty:hidden">
+        {/* W3: a failed turn used to be a dead end — the user had to find their
+            question and retype it. Labelled, not icon-only: this one re-runs a
+            request that may cost tokens, so it must read as a deliberate act. */}
+        {retryPrompt && onRetry && (
+          <button
+            type="button"
+            onClick={() => retryFromCardMessage(onRetry, retryPrompt, message)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background/80 px-2 py-1 text-xs font-medium text-foreground/90 hover:bg-background transition-colors"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            {t('chat.message.retry')}
+          </button>
         )}
-      </ActionChipButton>
-      {/* ADR-282: keep this answer — every archived bubble with text,
-          proactive notifications included. */}
-      {bookmarkMessageDbId && <BookmarkButton messageDbId={bookmarkMessageDbId} />}
-      {/* UX P4: Share and Download, two direct icons in the Copy chip family
-          (they replaced a « … » menu, 2026-09-24). Text-less bubbles
-          (image-only answers) have nothing to share or export:
-          `navigator.share({ text: '' })` rejects and the .md would be empty. */}
-      {message.content.trim().length > 0 && (
-        <ShareResponseActions
-          content={message.content}
-          timestamp={message.timestamp}
-          onPrefillComposer={onPrefillComposer}
-        />
-      )}
-      {/* W3: a failed turn used to be a dead end — the user had to find their
-          question and retype it. Labelled, not icon-only: this one re-runs a
-          request that may cost tokens, so it must read as a deliberate act. */}
-      {retryPrompt && onRetry && (
-        <button
-          type="button"
-          onClick={() => retryFromCardMessage(onRetry, retryPrompt, message)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background/80 px-2 py-1 text-xs font-medium text-foreground/90 hover:bg-background transition-colors"
-        >
-          <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-          {t('chat.message.retry')}
-        </button>
-      )}
-      {feedbackProps && <ResponseFeedbackButtons {...feedbackProps} />}
-      {proactiveFeedback}
-      {/* Peers Lot 7: reply/block on relayed messages, accept/decline on
-          incoming connection requests — self-gated on the metadata. */}
-      <PeerMessageActions metadata={message.metadata} onPrefillComposer={onPrefillComposer} />
-      {/* ADR-276: open the ticket, open the board, and — for a run that
-          stopped needing the person — finish it in the chat. Self-gated on
-          the metadata, like the peer row above it. */}
-      <WorkboardNotificationActions metadata={message.metadata} />
-      {/* ADR-268 amendment 2026-11-16: a reminder that rang offers « later » and,
-          when it repeats, « stop » — self-gated on its recorded occurrence. */}
-      <ReminderFiringActions metadata={message.metadata} />
-      <ExecutionTraceDisclosure trace={trace} />
-      {/* ADR-263: what the turn actually DID. Visible, never folded — a claim
-          the reader must expand to see is a claim they will miss. */}
-      <PerformedEffects effects={effects} />
-    </div>
+        {/* Peers Lot 7: reply/block on relayed messages, accept/decline on
+            incoming connection requests — self-gated on the metadata. */}
+        <PeerMessageActions metadata={message.metadata} onPrefillComposer={onPrefillComposer} />
+        {/* ADR-276: open the ticket, open the board, and — for a run that
+            stopped needing the person — finish it in the chat. Self-gated on
+            the metadata, like the peer row above it. */}
+        <WorkboardNotificationActions metadata={message.metadata} />
+        {/* ADR-268 amendment 2026-11-16: a reminder that rang offers « later » and,
+            when it repeats, « stop » — self-gated on its recorded occurrence. */}
+        <ReminderFiringActions metadata={message.metadata} />
+        {/* ADR-263: what the turn actually DID. Visible, never folded — a claim
+            the reader must expand to see is a claim they will miss. */}
+        <PerformedEffects effects={effects} />
+      </div>
+      {/* The icon actions, folded until the bubble is hovered, focused or selected. */}
+      <div className="chat-bubble-toolbar" data-bubble-toolbar="">
+        <div>
+          <div className="chat-bubble-toolbar-row flex flex-wrap items-center gap-1 mt-2 pt-2 border-t border-border/30">
+            {/* Reply opens the row, always first (ADR-381 amendment 2026-12-11, owner
+                request 2026-12-12). */}
+            <ReplyButton message={message} />
+            <ActionChipButton label={t('chat.message.copy')} onClick={onCopy}>
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              )}
+            </ActionChipButton>
+            {/* ADR-282: keep this answer — every archived bubble with text,
+                proactive notifications included. */}
+            {bookmarkMessageDbId && <BookmarkButton messageDbId={bookmarkMessageDbId} />}
+            {/* UX P4: Share and Download, two direct icons in the Copy chip family
+                (they replaced a « … » menu, 2026-09-24). Text-less bubbles
+                (image-only answers) have nothing to share or export:
+                `navigator.share({ text: '' })` rejects and the .md would be empty. */}
+            {message.content.trim().length > 0 && (
+              <ShareResponseActions
+                content={message.content}
+                timestamp={message.timestamp}
+                onPrefillComposer={onPrefillComposer}
+              />
+            )}
+            {feedbackProps && <ResponseFeedbackButtons {...feedbackProps} />}
+            {proactiveFeedback}
+            <ExecutionTraceDisclosure trace={trace} />
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -1071,6 +1085,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = memo(props => {
 
   // Psyche store — must be called before any early return (Rules of Hooks)
   const storeState = usePsycheStore();
+  // Whether the person selected this answer: its icon actions then show (globals.css).
+  const bubbleSelected = useBubbleSelected(message.id);
 
   // Check if this is a proactive notification (interest, heartbeat, or future types)
   const isProactiveInterest = !isUser && isInterestNotificationMetadata(message.metadata);
@@ -1192,7 +1208,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = memo(props => {
         {/* Message bubble - Full width on mobile, flex-1 on tablet/desktop */}
         <div className="group flex flex-col w-full mobile:flex-1 items-end">
           <div
-            className={`relative message-bubble message-bubble-assistant px-4 py-3 rounded-xl shadow-md backdrop-blur-md text-foreground rounded-tr-none border hover:shadow-lg hover:border-primary/30 mobile:rounded-tr-xl transition-colors ${assistantBubbleSurface(message.metadata)} ${streamClass}`}
+            {...selectableBubbleProps(message.id, bubbleSelected)}
+            className={`relative message-bubble message-bubble-assistant px-4 py-3 rounded-xl shadow-md backdrop-blur-md text-foreground rounded-tr-none border hover:shadow-lg hover:border-primary/30 data-selected:shadow-lg data-selected:border-primary/40 mobile:rounded-tr-xl transition-colors ${assistantBubbleSurface(message.metadata)} ${streamClass}`}
           >
             {/* Skill indicator — top of bubble, always visible when a skill is active */}
             {message.skillName && (
@@ -1233,6 +1250,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = memo(props => {
             {/* ADR-327: a skill the chat wrote, installed only from its card —
                 renders nothing without proposals (hotspot CC rule). */}
             <SkillProposalCards proposals={message.skillProposals} />
+            {/* ADR-403: the page an archived answer handed over — renders nothing without one. */}
+            <BrowserTakeoverCards metadata={message.metadata} />
             <ApplicationInteractionCards metadata={message.metadata} />
             {/* T01: structured debrief under a post-call report (renders
                 nothing for every other message — the block owns its checks). */}
@@ -1254,11 +1273,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = memo(props => {
                 bookmarkMessageDbId={bookmarkableMessageDbId(message, isActiveStream)}
                 proactiveFeedback={
                   <>
-                    <DiscussionActions
-                      metadata={message.metadata}
-                      content={message.content}
-                      onPrefillComposer={props.onPrefillComposer}
-                    />
+                    <DiscussionActions metadata={message.metadata} />
                     {feedbackRow ? (
                       <ProactiveFeedbackButtons
                         {...feedbackRow}
@@ -1355,6 +1370,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = memo(props => {
       {/* Message bubble */}
       <div className="flex flex-col flex-1 items-start">
         <div className="message-bubble px-4 py-3 rounded-xl shadow-md bg-gradient-to-br from-primary/80 to-primary/70 backdrop-blur-md text-primary-foreground rounded-tl-none hover:shadow-lg hover:from-primary/90 hover:to-primary/80 transition-colors">
+          {/* What this message answered (ADR-381 amendment 2026-12-11). */}
+          <ReplyQuote metadata={message.metadata} />
           <MessageAttachments
             attachments={
               (message.metadata?.attachments as MessageAttachmentMeta[] | undefined) ?? []

@@ -64,8 +64,6 @@ from src.core.constants import (
     WEB_FETCH_MIN_ARTICLE_LENGTH,
     WEB_FETCH_MIN_ARTICLE_WORDS,
     WEB_FETCH_MIN_OUTPUT_LENGTH,
-    WEB_FETCH_RATE_LIMIT_CALLS,
-    WEB_FETCH_RATE_LIMIT_WINDOW,
     WEB_FETCH_TRUNCATION_MARKER,
     WEB_FETCH_USER_AGENT,
 )
@@ -75,6 +73,7 @@ from src.domains.agents.constants import (
 )
 from src.domains.agents.context.registry import ContextTypeDefinition, ContextTypeRegistry
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.data_registry.media import find_media, https_address, media_display
 from src.domains.agents.data_registry.models import (
     RegistryItem,
     RegistryItemMeta,
@@ -161,6 +160,41 @@ _REMOVABLE_TAGS_PATTERN = re.compile(
 # A header value the server chose, quoted in a failure message the model reads —
 # which is not wrapped as external content: only a short token passes.
 _HEADER_TOKEN_PATTERN = re.compile(r"[a-z0-9][a-z0-9!#$&^_.+/,-]{0,63}")
+# The page's own declared picture (Open Graph, then Twitter's card): read from the meta tags
+# of the HTML already fetched, never a request of its own (owner rule 2026-12-11).
+_META_TAG_PATTERN = re.compile(r"<meta\b[^<>]{0,2000}>", re.IGNORECASE)
+_META_ATTRIBUTE_PATTERN = re.compile(
+    r"""\b(property|name|content)\s*=\s*["']([^"'<>]{0,2048})["']""", re.IGNORECASE
+)
+_PAGE_PICTURE_KEYS = ("og:image", "og:image:url", "og:image:secure_url", "twitter:image")
+#: How many meta tags a page is read for its picture: a head holds a few dozen.
+_META_TAGS_READ = 300
+
+
+def _page_picture(html: str, page_url: str) -> str | None:
+    """The picture a page declares for itself, as an https address a browser may load.
+
+    Args:
+        html: The page as fetched.
+        page_url: The page's address, which a relative picture address is resolved against.
+
+    Returns:
+        The picture's address, or None when the page declares none a page could load.
+    """
+    declared: dict[str, str] = {}
+    for index, tag in enumerate(_META_TAG_PATTERN.finditer(html)):
+        if index >= _META_TAGS_READ:
+            break
+        attributes = {
+            key.lower(): value for key, value in _META_ATTRIBUTE_PATTERN.findall(tag.group(0))
+        }
+        key = (attributes.get("property") or attributes.get("name") or "").lower()
+        if key in _PAGE_PICTURE_KEYS and attributes.get("content", "").strip():
+            declared.setdefault(key, attributes["content"].strip())
+    for key in _PAGE_PICTURE_KEYS:
+        if key in declared and (address := https_address(urljoin(page_url, declared[key]))):
+            return address
+    return None
 
 
 def _header_token(value: str) -> str:
@@ -425,8 +459,8 @@ async def _read_html_following_redirects(
     log_execution=True,
 )
 @rate_limit(
-    max_calls=WEB_FETCH_RATE_LIMIT_CALLS,
-    window_seconds=WEB_FETCH_RATE_LIMIT_WINDOW,
+    max_calls=lambda: settings.web_fetch_rate_limit_calls,
+    window_seconds=lambda: settings.web_fetch_rate_limit_window,
     scope="user",
 )
 async def fetch_web_page_tool(
@@ -608,6 +642,7 @@ async def fetch_web_page_tool(
 
     # 7. Extract content (with article → full fallback)
     language = _extract_language(html)
+    picture = _page_picture(html, safe_url)
     try:
         title, markdown_content = _html_to_markdown(html, extract_mode)
     except Exception as e:
@@ -657,6 +692,12 @@ async def fetch_web_page_tool(
             source="web_fetch",
             domain=CONTEXT_DOMAIN_WEB_FETCH,
             tool_name="fetch_web_page_tool",
+            # The page's own picture, for the answer to place; never read by a model.
+            display=(
+                media_display(find_media({"title": title, "image": picture, "url": safe_url}))
+                if picture
+                else {}
+            ),
         ),
     )
 

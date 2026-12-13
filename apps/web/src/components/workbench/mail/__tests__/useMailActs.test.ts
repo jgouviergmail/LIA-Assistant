@@ -74,6 +74,7 @@ function mail(setRead: WorkbenchMailState['setRead']): WorkbenchMailState {
     deleteForever: vi.fn(),
     emptyTrash: vi.fn(),
     applyLabels: vi.fn(),
+    labelMessages: vi.fn(),
     createLabel: vi.fn(),
     renameLabel: vi.fn(),
     deleteLabel: vi.fn(),
@@ -252,6 +253,28 @@ describe('useMailActs — the open message, the rest of its acts', () => {
     await act(() => result.current.labelOpen(['L9'], []));
     expect(open.current().label_ids).toEqual(['L2', 'L3']);
     expect(toast.error).toHaveBeenCalledWith('workbench.errors.provider_unavailable');
+  });
+
+  it('labels mails by their ids for the inbox analysis, saying whether it went', async () => {
+    const state = mail(vi.fn());
+    const { result } = renderHook(() =>
+      useMailActs('en', state, reader().state, FOLDER, onUnread, onSent)
+    );
+
+    let went = false;
+    await act(async () => {
+      went = await result.current.labelMessages(['m-bill'], ['Label_1']);
+    });
+    expect(state.labelMessages).toHaveBeenCalledWith(['m-bill'], ['Label_1']);
+    expect(went).toBe(true);
+
+    vi.mocked(state.labelMessages).mockRejectedValueOnce(REFUSED);
+    await act(async () => {
+      went = await result.current.labelMessages(['m-bill'], ['Label_1']);
+    });
+    // Refused: said in the words of the refusal, and the proposal stands.
+    expect(went).toBe(false);
+    expect(toast.error).toHaveBeenLastCalledWith('workbench.errors.provider_unavailable');
   });
 
   it('does nothing without an open message', async () => {

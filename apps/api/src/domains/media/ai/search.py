@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Final, get_args
+from typing import Final
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -24,6 +24,7 @@ from src.core.constants import (
 )
 from src.core.exceptions import raise_service_not_set_up
 from src.core.i18n_types import Language
+from src.core.local_day import local_today
 from src.core.prompt_store import read_prompt_file
 from src.domains.connectors.clients.tmdb_client import TmdbError
 from src.domains.media.ai.answers import SearchFilters
@@ -54,11 +55,11 @@ from src.domains.media.ai.stream_search import (
 from src.domains.media.ai.works import served_country, tmdb_failed
 from src.domains.media.cinema_origins import CinemaOrigin, origins_line
 from src.domains.media.cinema_service import CinemaUnavailable, read_genres
-from src.domains.media.stream_models import StreamView
+from src.domains.media.stream_models import stream_views_line
 from src.domains.media.stream_platforms import STREAM_PLATFORMS
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.tv_guide import active_guide, guide_snapshot, read_channels
-from src.domains.media.tv_windows import SLICE_BOUNDS, TimeSlice, covered_days, tv_day_of
+from src.domains.media.tv_windows import SLICE_BOUNDS, TimeSlice, covered_days, tonight_of
 from src.domains.media.views import CinemaView, TvView
 
 SEARCH_PROMPT: Final = "media_search"
@@ -81,7 +82,6 @@ SEARCHABLE_TV_GENRES: Final[tuple[TvGenre, ...]] = tuple(
 class TvVocabulary:
     """What the guide's filters may hold, read from its active generation."""
 
-    today: date
     days: tuple[date, ...] = ()
     channels: tuple[SearchChannel, ...] = ()
     #: Whether the guide gives categories at all: without them, no genre filter can hold.
@@ -183,13 +183,18 @@ def render_search_prompt(
     zone: ZoneInfo,
     now: datetime,
 ) -> str:
-    """The search's prompt, its vocabulary and the person's words filled."""
-    today = tv_day_of(now, zone)
+    """The search's prompt, its vocabulary and the person's words filled.
+
+    « Today » is the person's calendar, as everywhere a model reads it; « tonight »
+    the evening still running until 01:00, then the one ahead (``tonight_of``): at
+    02:09 the TV day was still yesterday, and « tomorrow » named today.
+    """
+    today = local_today(now, zone)
     return read_prompt_file(SEARCH_PROMPT).format(
         title_words_max_chars=(
             MEDIA_FILM_SEARCH_MAX_CHARS if tab == "stream" else MEDIA_TV_SEARCH_MAX_CHARS
         ),
-        stream_views=", ".join(get_args(StreamView.__value__)),
+        stream_views=stream_views_line(),
         stream_platforms=", ".join(
             f"{key.value} ({value.name})" for key, value in STREAM_PLATFORMS.items()
         ),
@@ -197,6 +202,7 @@ def render_search_prompt(
         origins=origins_line(),
         tab=tab,
         today=f"{today.isoformat()} ({weekday_name(today)})",
+        tonight=tonight_of(now, zone).isoformat(),
         vocabulary=vocabulary_block(vocabulary),
         text=text,
     )
@@ -209,7 +215,6 @@ async def _tv_vocabulary(code: str, zone: ZoneInfo, now: datetime) -> TvVocabula
     generation = guide.generation if guide else None
     coverage = generation.coverage_end if generation else None
     return TvVocabulary(
-        today=tv_day_of(now, zone),
         days=tuple(covered_days(coverage, now=now, zone=zone)) if coverage else (),
         channels=tuple(SearchChannel(source_id=c.source_id, name=c.name) for c in listed.channels),
         genres_available=generation is not None and generation.categorized_count > 0,

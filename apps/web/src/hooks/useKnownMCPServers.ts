@@ -1,11 +1,15 @@
 'use client';
 
-import { useContext, useMemo } from 'react';
+import { useContext } from 'react';
 
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { AppConfigSeedContext } from '@/hooks/useAppConfig';
 import { capabilityAvailable } from '@/lib/capability-availability';
-import { knownMCPServerListSchema, type KnownMCPServer } from '@/lib/mcp-known-servers';
+import {
+  knownMCPServerListSchema,
+  type KnownMCPServer,
+  type KnownMCPServerList,
+} from '@/lib/mcp-known-servers';
 
 const ENDPOINT = '/mcp/servers/known';
 const NONE: KnownMCPServer[] = [];
@@ -28,15 +32,17 @@ export interface KnownMCPServers {
  */
 export function useKnownMCPServers(): KnownMCPServers {
   const offered = capabilityAvailable(useContext(AppConfigSeedContext), 'mcp');
-  const { data, loading } = useApiQuery<unknown>(ENDPOINT, {
+  // Read through its schema where it arrives: a body this bundle cannot read is
+  // a failed read (reported), which leaves the catalogue empty like any other.
+  const { data, loading } = useApiQuery<KnownMCPServerList>(ENDPOINT, {
     componentName: 'KnownMCPServers',
     enabled: offered,
+    decode: knownMCPServerListSchema,
   });
-  const parsed = useMemo(() => knownMCPServerListSchema.safeParse(data), [data]);
   // A read that is not asked is never « loading »: `useApiQuery` answers so itself.
   return {
-    servers: parsed.success ? parsed.data.servers : NONE,
+    servers: data?.servers ?? NONE,
     loading,
-    oauthRedirectUri: (parsed.success && parsed.data.oauth_redirect_uri) || null,
+    oauthRedirectUri: data?.oauth_redirect_uri || null,
   };
 }

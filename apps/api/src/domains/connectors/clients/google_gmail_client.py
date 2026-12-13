@@ -6,18 +6,15 @@ Inherits from BaseGoogleClient for common functionality.
 Reference: https://developers.google.com/gmail/api/reference/rest
 """
 
-import asyncio
 import base64
 import json
 import re
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from email.mime.text import MIMEText
 from typing import Any
 
 import structlog
 
-from src.core.config import settings
 from src.core.constants import (
     GMAIL_FORMAT_FULL,
     GMAIL_HISTORY_PAGE_SIZE,
@@ -25,9 +22,7 @@ from src.core.constants import (
     GMAIL_SEND_MESSAGE_MAX_BYTES,
     GOOGLE_GMAIL_API_BASE_URL,
     REDIS_KEY_GMAIL_LABELS_PREFIX,
-    REDIS_KEY_GMAIL_MESSAGE_PREFIX,
 )
-from src.core.field_names import FIELD_CACHED_AT
 from src.domains.connectors.clients.base_google_client import (
     BaseGoogleClient,
 )
@@ -36,6 +31,7 @@ from src.domains.connectors.clients.gmail_cache_generation import GmailCacheGene
 from src.domains.connectors.clients.gmail_compose import GmailComposeMixin
 from src.domains.connectors.clients.gmail_drafts_mixin import GmailDraftsMixin
 from src.domains.connectors.clients.gmail_html_mixin import GmailHtmlMixin
+from src.domains.connectors.clients.gmail_message_reads import GmailMessageReadsMixin
 from src.domains.connectors.clients.gmail_message_state_mixin import GmailMessageStateMixin
 from src.domains.connectors.clients.gmail_message_text import body_text, sender_text
 from src.domains.connectors.clients.gmail_search_mixin import GmailSearchMixin
@@ -63,6 +59,7 @@ def _segment(gmail_id: str) -> str:
 
 class GoogleGmailClient(
     GmailCacheGenerationMixin,
+    GmailMessageReadsMixin,
     GmailComposeMixin,
     GmailDraftsMixin,
     GmailMessageStateMixin,
@@ -295,93 +292,6 @@ class GoogleGmailClient(
         if page_token:
             params["pageToken"] = page_token
         return await self._make_request("GET", "/users/me/history", params=params)
-
-    async def get_message(
-        self,
-        message_id: str,
-        format: str = GMAIL_FORMAT_FULL,
-        fields: list[str] | None = None,
-        use_cache: bool = True,
-        *,
-        mailbox_mark: bool = False,
-    ) -> dict[str, Any]:
-        """
-        Get a single email message by ID.
-
-        Args:
-            message_id: Gmail message ID (e.g., "17f2a1b2c3d4e5f6").
-            format: Message format (minimal, metadata, full, raw).
-            fields: Field projection (optional).
-            use_cache: Use Redis cache (default True).
-            mailbox_mark: Accepted for parity (ADR-379): Gmail keeps no « answered »
-                mark on a message, so this read is the ordinary one.
-
-        Returns:
-            Dict with message data:
-            - id: Message ID
-            - threadId: Thread ID
-            - labelIds: List of labels
-            - snippet: Preview text
-            - payload: Message payload (headers, body, parts)
-            - internalDate: Timestamp (milliseconds since epoch)
-            - from_cache: Boolean
-            - cached_at: Cache timestamp (if from cache)
-
-        Example:
-            >>> message = await client.get_message("17f2a1b2c3d4e5f6")
-            >>> print(message["payload"]["headers"])
-        """
-        # Generate cache key
-        scope = await self._mail_cache_scope(use_cache)
-        cache_key = f"{REDIS_KEY_GMAIL_MESSAGE_PREFIX}{scope}:{message_id}:{format}"
-
-        # Try cache first
-        if scope is not None:
-            redis_client = await get_redis_cache()
-            cached_data_raw = await redis_client.get(cache_key)
-            if cached_data_raw:
-                # Deserialize JSON string from Redis
-                cached_data = json.loads(cached_data_raw)
-                logger.debug(
-                    "gmail_message_cache_hit",
-                    user_id=str(self.user_id),
-                    message_id=message_id,
-                )
-                return {
-                    **cached_data,
-                    "from_cache": True,
-                    FIELD_CACHED_AT: cached_data.get(FIELD_CACHED_AT),
-                }
-
-        # Fetch message
-        params = {"format": format}
-        response = await self._make_request(
-            "GET", f"/users/me/messages/{_segment(message_id)}", params=params
-        )
-
-        # Normalize: extract common headers to top-level fields.
-        # Apple and Microsoft normalizers already set top-level from/subject/to/cc/body.
-        # This brings Google Gmail in line for a unified message format across providers.
-        # Off the event loop: reading a layout parses it (about 0.1 ms per KB).
-        await asyncio.to_thread(self._normalize_message_fields, response, format)
-
-        # Cache result (normalized format so cache hits are also normalized)
-        if scope is not None:
-            redis_client = await get_redis_cache()
-            cache_data = {
-                **response,
-                FIELD_CACHED_AT: datetime.now(UTC).isoformat(),
-            }
-            await redis_client.set(
-                cache_key,
-                json.dumps(cache_data),  # Serialize dict to JSON string for Redis
-                ex=settings.emails_cache_details_ttl_seconds,
-            )
-
-        return {
-            **response,
-            "from_cache": False,
-        }
 
     async def send_email(
         self,

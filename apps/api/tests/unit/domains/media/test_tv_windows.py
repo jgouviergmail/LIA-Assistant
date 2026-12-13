@@ -22,6 +22,7 @@ from src.domains.media.tv_windows import (
     slice_of,
     tv_day_bounds,
     tv_day_of,
+    view_day,
     within_reach,
 )
 from src.domains.media.views import TvView
@@ -85,6 +86,96 @@ def test_each_view_reads_its_own_window() -> None:
     assert evening == evening_bounds(date(2026, 11, 26), PARIS)
     assert evening[0].astimezone(PARIS).hour == 18
     assert evening[1].astimezone(PARIS).hour == 1
+
+
+AUCKLAND = ZoneInfo("Pacific/Auckland")
+
+
+@pytest.mark.parametrize(
+    ("zone", "wall", "tomorrow", "tonight", "today"),
+    [
+        # The person's calendar names « today » and « tomorrow », the guide's TV day
+        # (06:00 to 06:00) only bounds what a day holds; « tonight » is the evening
+        # still running until 01:00, then the one ahead (production 2026-12-13, 02:09:
+        # « demain soir » read the TV day of the 13th, its own « today »).
+        (
+            PARIS,
+            datetime(2026, 12, 13, 0, 30),
+            date(2026, 12, 14),
+            date(2026, 12, 12),
+            date(2026, 12, 13),
+        ),
+        (
+            PARIS,
+            datetime(2026, 12, 13, 2, 9),
+            date(2026, 12, 14),
+            date(2026, 12, 13),
+            date(2026, 12, 13),
+        ),
+        (
+            PARIS,
+            datetime(2026, 12, 13, 5, 59),
+            date(2026, 12, 14),
+            date(2026, 12, 13),
+            date(2026, 12, 13),
+        ),
+        (
+            PARIS,
+            datetime(2026, 12, 13, 6, 0),
+            date(2026, 12, 14),
+            date(2026, 12, 13),
+            date(2026, 12, 13),
+        ),
+        (
+            PARIS,
+            datetime(2026, 12, 12, 23, 0),
+            date(2026, 12, 13),
+            date(2026, 12, 12),
+            date(2026, 12, 12),
+        ),
+        # Far from UTC, where the calendar day and the UTC day differ.
+        (
+            AUCKLAND,
+            datetime(2026, 12, 13, 2, 9),
+            date(2026, 12, 14),
+            date(2026, 12, 13),
+            date(2026, 12, 13),
+        ),
+        # The night the clocks go back (25 October 2026 in Paris).
+        (
+            PARIS,
+            datetime(2026, 10, 25, 2, 30),
+            date(2026, 10, 26),
+            date(2026, 10, 25),
+            date(2026, 10, 25),
+        ),
+    ],
+)
+def test_relative_days_are_the_persons_calendar_and_tonight_the_evening_ahead(
+    zone: ZoneInfo, wall: datetime, tomorrow: date, tonight: date, today: date
+) -> None:
+    now = wall.replace(tzinfo=zone).astimezone(UTC)
+
+    assert view_day(TvView.TOMORROW, now=now, zone=zone, day=None) == tomorrow
+    assert query_window(TvView.TOMORROW, now=now, zone=zone, day=None) == tv_day_bounds(
+        tomorrow, zone
+    )
+    for evening in (TvView.PRIME, TvView.LATE):
+        assert query_window(evening, now=now, zone=zone, day=None) == evening_bounds(tonight, zone)
+    for whole_day in (TvView.DAY, TvView.GRID):
+        assert query_window(whole_day, now=now, zone=zone, day=None) == tv_day_bounds(today, zone)
+
+
+def test_a_day_the_model_names_wins_and_live_reads_what_airs_now() -> None:
+    now = datetime(2026, 12, 13, 2, 9, tzinfo=PARIS).astimezone(UTC)
+    named = date(2026, 12, 20)
+
+    assert query_window(TvView.PRIME, now=now, zone=PARIS, day=named) == evening_bounds(
+        named, PARIS
+    )
+    assert query_window(TvView.DAY, now=now, zone=PARIS, day=named) == tv_day_bounds(named, PARIS)
+    # What airs at 02:09 belongs to the TV day still running.
+    assert view_day(TvView.LIVE, now=now, zone=PARIS, day=None) == date(2026, 12, 12)
 
 
 def test_the_first_part_is_the_first_long_broadcast_inside_the_country_window() -> None:
@@ -153,10 +244,12 @@ def test_the_days_run_from_today_to_the_tv_day_of_the_last_covered_instant() -> 
     ]
 
 
-def test_before_six_in_the_morning_today_is_still_yesterday_s_tv_day() -> None:
+def test_before_six_in_the_morning_the_days_start_at_the_person_s_calendar_today() -> None:
+    # Changed on purpose 2026-12-13 (ADR-401 amendment): the page's « today » is the
+    # person's calendar, as the model's; the night still airing is the live view's.
     now = datetime(2026, 11, 27, 2, 0, tzinfo=PARIS).astimezone(UTC)
     end = datetime(2026, 11, 27, 23, 0, tzinfo=PARIS).astimezone(UTC)
-    assert covered_days(end, now=now, zone=PARIS) == [date(2026, 11, 26), date(2026, 11, 27)]
+    assert covered_days(end, now=now, zone=PARIS) == [date(2026, 11, 27)]
 
 
 @pytest.mark.parametrize(

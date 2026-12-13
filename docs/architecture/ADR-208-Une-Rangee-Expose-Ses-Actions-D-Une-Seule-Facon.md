@@ -102,6 +102,23 @@ le « ⋮ » d'un téléphone : le glissement de la rangée, à gauche comme à 
 (`ui/swipe-row.tsx`, ADR-369 amendement 2026-12-05 (b)). Le glissement est un raccourci, jamais le
 seul chemin : l'acte reste nommé dans le « ⋮ » ou la fiche.
 
+## Amendement 2026-12-12 — les icônes d'une réponse de LIA se montrent au survol ou à la sélection
+
+Demande du propriétaire : sous une réponse de LIA, les boutons icônes (copier, conserver, partager,
+télécharger, l'avis, les réponses d'une discussion, la trace, « Répondre ») ne s'affichent qu'au
+survol de la bulle (ordinateur) ou à sa sélection (ordinateur et téléphone). C'est l'exception que
+cet ADR refusait aux rangées : elle est tenue sans en reprendre le défaut mesuré, une action
+invisible que le clavier atteint. La rangée repliée n'a ni hauteur ni opacité, jamais
+`visibility: hidden` ni `display: none` : la tabulation l'atteint, et l'atteindre la montre (un focus
+visible dans la bulle). Elle se montre aussi tant qu'un de ses contrôles est ouvert, occupé ou dit
+une erreur. Une sélection est UNE bulle pour la page (`lib/chat-bubble-selection.ts`) : un clic ou un
+toucher sur la bulle la prend, un second la rend, un clic ailleurs ou Échap la termine ; un contrôle,
+un lien, une sélection de texte ou un double toucher n'en prennent aucune. Restent toujours visibles
+ce que la personne est priée de décider là (réessayer, un pair, un ticket, un rappel qui a sonné) et
+ce que le tour a fait (ADR-263). Sur un écran tactile, plus aucune lueur de survol collante : elle
+se lisait comme la sélection que le toucher venait de rendre. Preuve à vrai navigateur :
+`e2e/smoke/chat-bubble-toolbar.spec.ts` (survol, sélection, clavier, trace ouverte, toucher).
+
 ## Références
 
 - ADR-205 — un statut nomme un ton ; ADR-206 — une primitive porte son

@@ -15,7 +15,7 @@ published one, so nobody can have confirmed anything — the gate refuses a
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
@@ -175,6 +175,35 @@ def scope_from_config(
     )
 
 
+_LATER_PARTS: ContextVar[Mapping[str, int] | None] = ContextVar("effect_later_parts", default=None)
+
+
+@contextmanager
+def later_parts(parts: Mapping[str, int]) -> Iterator[None]:
+    """Run, inside, calls the person's answer resumed: each claims as the part it runs.
+
+    A call that asked the person and has more to do once they agreed is invoked AGAIN
+    (ADR-059 amendment (k)). A HITL resume keeps its run and its call id, so the same key
+    would be served the first part's record and the call would never go on: the later part
+    claims under the same name followed by its number, stable across a replay of the pass.
+
+    Args:
+        parts: The part each resumed call runs, by what names it: its tool_call_id in
+            the ReAct loop, its step id in the pipeline.
+    """
+    token = _LATER_PARTS.set(dict(parts))
+    try:
+        yield
+    finally:
+        _LATER_PARTS.reset(token)
+
+
+def _part_suffix(name: str) -> str:
+    """What a later part of the call adds to its key; nothing for a first invocation."""
+    part = (_LATER_PARTS.get() or {}).get(name)
+    return f":part{part}" if part else ""
+
+
 def react_call_scope(config: object, tool_call_id: str, *, approved: bool) -> EffectScope:
     """Scope of one ReAct tool call, named by its ``tool_call_id``.
 
@@ -193,7 +222,7 @@ def react_call_scope(config: object, tool_call_id: str, *, approved: bool) -> Ef
     """
     return scope_from_config(
         config,
-        idempotency_key=f"call:{tool_call_id}",
+        idempotency_key=f"call:{tool_call_id}{_part_suffix(tool_call_id)}",
         approved=approved,
         approval_kind="tool_confirmation" if approved else None,
     )
@@ -250,4 +279,4 @@ def step_effect_key(config: object, step_id: str) -> str:
         context = runtime_context_if_running()
         run_id = context.thread_id if context is not None else "unknown"
         logger.warning("effect_step_key_without_run", step_id=step_id)
-    return f"{run_id}:step:{step_id}"
+    return f"{run_id}:step:{step_id}{_part_suffix(step_id)}"

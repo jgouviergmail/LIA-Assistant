@@ -128,7 +128,7 @@ def _bearer_refused_for_good(response: httpx2.Response, creds: dict[str, Any]) -
     return bool(_INVALID_TOKEN_CHALLENGE.search(response.headers.get("www-authenticate", "")))
 
 
-async def _outside_transport_cancellation[T](make: Callable[[], Awaitable[T]]) -> T:
+async def outside_transport_cancellation[T](make: Callable[[], Awaitable[T]]) -> T:
     """Run one database read or write of the auth flow to its end, then let a cancellation in.
 
     The MCP SDK sends every request from a task of its transport's AnyIO task
@@ -222,7 +222,7 @@ class MCPOAuth2Auth(httpx2.Auth):
         which grants no refresh token by default: 106 refusals in 7 days, the
         server « active », offered to every turn, never shown to reconnect.
         """
-        creds = await _outside_transport_cancellation(self._get_creds_fn)
+        creds = await outside_transport_cancellation(self._get_creds_fn)
         if not creds or "access_token" not in creds:
             await self._mark_required(creds)
             yield request
@@ -383,24 +383,24 @@ class MCPOAuth2Auth(httpx2.Auth):
     async def _mark_required(self, expected: dict | None) -> None:
         if self._guarded_persistence is not None:
             guarded = self._guarded_persistence
-            await _outside_transport_cancellation(lambda: guarded(expected, None))
+            await outside_transport_cancellation(lambda: guarded(expected, None))
         else:
-            await _outside_transport_cancellation(self._mark_auth_required_fn)
+            await outside_transport_cancellation(self._mark_auth_required_fn)
 
     async def _persist_refresh(self, expected: dict, replacement: dict) -> None:
         if self._guarded_persistence is not None:
             guarded = self._guarded_persistence
-            if not await _outside_transport_cancellation(lambda: guarded(expected, replacement)):
+            if not await outside_transport_cancellation(lambda: guarded(expected, replacement)):
                 raise MCPRefreshTransientError("MCP authentication changed during refresh")
         else:
-            await _outside_transport_cancellation(lambda: self._update_creds_fn(replacement))
+            await outside_transport_cancellation(lambda: self._update_creds_fn(replacement))
 
     async def _wait_for_peer_refresh(self, creds: dict) -> None:
         """Never replay a refresh token while another request rotates it."""
         logger.info("mcp_oauth_refresh_lock_contention", server_id=str(self.server_id))
         for _ in range(5):
             await asyncio.sleep(0.1)
-            fresh = await _outside_transport_cancellation(self._get_creds_fn)
+            fresh = await outside_transport_cancellation(self._get_creds_fn)
             if fresh and fresh.get("access_token") != creds.get("access_token"):
                 raise MCPRefreshCompletedByPeer(fresh)
         raise MCPRefreshTransientError("MCP OAuth refresh is already in progress")
@@ -515,33 +515,43 @@ def _oauth_persistence(
     return guarded_persistence
 
 
-def build_auth_for_server(server: UserMCPServer) -> httpx2.Auth:
-    """
-    Factory: build the correct httpx2.Auth from a UserMCPServer's config.
+def _platform_auth(server: UserMCPServer) -> httpx2.Auth:
+    """A platform's server: the platform's key, from its connector (ADR-413).
 
-    Decrypts stored credentials and instantiates the appropriate auth class.
+    Never in this server's row; a platform no version answers to sends no key.
     """
-    from src.domains.user_mcp.models import UserMCPAuthType
+    from src.domains.user_mcp.platform_credentials import MCPPlatformAuth
+    from src.domains.user_mcp.platforms import managed_platform_of, server_selection
 
-    if server.auth_type == UserMCPAuthType.NONE.value:
+    platform = managed_platform_of(server)
+    if platform is None:
         return MCPNoAuth()
+    return MCPPlatformAuth(server.user_id, platform, server_selection(server))
 
+
+def _stored_credentials(server: UserMCPServer) -> dict[str, Any] | None:
+    """The server's own decrypted credentials, or None (missing, unreadable)."""
     if not server.credentials_encrypted:
         logger.warning(
             "mcp_auth_missing_credentials",
             server_id=str(server.id),
             auth_type=server.auth_type,
         )
-        return MCPNoAuth()
-
+        return None
     try:
-        creds = json.loads(decrypt_data(server.credentials_encrypted))
+        creds: dict[str, Any] = json.loads(decrypt_data(server.credentials_encrypted))
     except ValueError, json.JSONDecodeError:
         logger.error(
             "mcp_auth_decrypt_failed",
             server_id=str(server.id),
         )
-        return MCPNoAuth()
+        return None
+    return creds
+
+
+def _static_auth(server: UserMCPServer, creds: dict[str, Any]) -> httpx2.Auth:
+    """An API key or a bearer token in its header; nothing when the secret is empty."""
+    from src.domains.user_mcp.models import UserMCPAuthType
 
     if server.auth_type == UserMCPAuthType.API_KEY.value:
         api_key = creds.get("api_key", "")
@@ -555,19 +565,37 @@ def build_auth_for_server(server: UserMCPServer) -> httpx2.Auth:
             header_name=creds.get("header_name", MCP_USER_DEFAULT_API_KEY_HEADER),
             header_value=api_key,
         )
-
-    if server.auth_type == UserMCPAuthType.BEARER.value:
-        token = creds.get("token", "")
-        if not token:
-            logger.warning(
-                "mcp_auth_empty_bearer_token",
-                server_id=str(server.id),
-            )
-            return MCPNoAuth()
-        return MCPStaticTokenAuth(
-            header_name="Authorization",
-            header_value=f"Bearer {token}",
+    token = creds.get("token", "")
+    if not token:
+        logger.warning(
+            "mcp_auth_empty_bearer_token",
+            server_id=str(server.id),
         )
+        return MCPNoAuth()
+    return MCPStaticTokenAuth(
+        header_name="Authorization",
+        header_value=f"Bearer {token}",
+    )
+
+
+def build_auth_for_server(server: UserMCPServer) -> httpx2.Auth:
+    """
+    Factory: build the correct httpx2.Auth from a UserMCPServer's config.
+
+    Decrypts stored credentials and instantiates the appropriate auth class.
+    """
+    from src.domains.user_mcp.models import UserMCPAuthType
+
+    if server.auth_type == UserMCPAuthType.NONE.value:
+        return MCPNoAuth()
+    if server.auth_type == UserMCPAuthType.MANAGED.value:
+        return _platform_auth(server)
+
+    creds = _stored_credentials(server)
+    if creds is None:
+        return MCPNoAuth()
+    if server.auth_type in (UserMCPAuthType.API_KEY.value, UserMCPAuthType.BEARER.value):
+        return _static_auth(server, creds)
 
     if server.auth_type == UserMCPAuthType.OAUTH2.value:
         # Build async callbacks for credential management

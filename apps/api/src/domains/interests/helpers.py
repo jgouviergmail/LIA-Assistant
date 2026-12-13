@@ -2,10 +2,9 @@
 Helper functions for the Interests domain.
 
 Provides shared utilities for:
-- Embedding generation for topics and content
-- Connector API key retrieval for content sources
-- Localized search query building
-- Common operations across services and routers
+- Embedding generation for topics
+- Reading a person's own connector keys, the one door every search source asks
+- Anchoring a topic locally (« near {city} this week »)
 """
 
 from uuid import UUID
@@ -17,45 +16,78 @@ from src.infrastructure.observability.logging import get_logger
 logger = get_logger(__name__)
 
 
-async def get_connector_api_key(
-    user_id: str,
-    connector_type: ConnectorType,
-) -> str | None:
-    """
-    Get a user's API key for a given connector type.
+class ConnectorKeyUnreadable(Exception):
+    """A person's connector key could not be read: never « they have none » (ADR-303).
 
-    Shared by content sources (Brave Search, Perplexity) that require
-    per-user API key authentication via the connectors system.
+    Attributes:
+        connector_type: The connector whose key could not be read.
+    """
+
+    def __init__(self, connector_type: ConnectorType) -> None:
+        """Name the connector; the cause travels as ``__cause__``.
+
+        Args:
+            connector_type: The connector whose key could not be read.
+        """
+        super().__init__(f"the {connector_type.value} key could not be read")
+        self.connector_type = connector_type
+
+
+async def read_connector_api_key(user_id: str, connector_type: ConnectorType) -> str | None:
+    """A person's own API key for a connector, or None when they have none to use.
+
+    The one door every search source reads a key through (ADR-407). Three answers
+    kept apart: a key; no key (none configured, not active, or revoked by the person
+    or an administrator); and a read that failed, which RAISES — read as « no key »,
+    an outage would send the search elsewhere in silence.
 
     Args:
-        user_id: User UUID as string
-        connector_type: Connector type enum (e.g., ConnectorType.BRAVE_SEARCH)
+        user_id: The account (UUID as a string).
+        connector_type: The connector.
 
     Returns:
-        API key string if configured and active, None otherwise
+        The key, or None when the person has none to use.
+
+    Raises:
+        ConnectorKeyUnreadable: The read failed (the store, the decryption).
+    """
+    from src.domains.connectors.errors import ConnectorRevokedError
+    from src.domains.connectors.service import ConnectorService
+    from src.infrastructure.database import get_db_context
+
+    try:
+        async with get_db_context() as db:
+            credentials = await ConnectorService(db).get_api_key_credentials(
+                user_id=UUID(user_id), connector_type=connector_type
+            )
+    except ConnectorRevokedError:
+        return None
+    except Exception as error:
+        raise ConnectorKeyUnreadable(connector_type) from error
+    return credentials.api_key if credentials is not None and credentials.api_key else None
+
+
+async def get_connector_api_key(user_id: str, connector_type: ConnectorType) -> str | None:
+    """The radio's tolerant reading of a person's key: a failed read is read as none.
+
+    The radio picks its listener's search from it and has no « could not look » of
+    its own; the failure is logged where it is turned into an absence.
+
+    Args:
+        user_id: The account (UUID as a string).
+        connector_type: The connector.
+
+    Returns:
+        The key, or None when the person has none — or when it could not be read.
     """
     try:
-        from src.domains.connectors.service import ConnectorService
-        from src.infrastructure.database import get_db_context
-
-        async with get_db_context() as db:
-            service = ConnectorService(db)
-            credentials = await service.get_api_key_credentials(
-                user_id=UUID(user_id),
-                connector_type=connector_type,
-            )
-
-            if credentials and credentials.api_key:
-                return credentials.api_key
-
-            return None
-
-    except Exception as e:
-        logger.debug(
-            "connector_api_key_check_failed",
+        return await read_connector_api_key(user_id, connector_type)
+    except ConnectorKeyUnreadable as error:
+        logger.warning(
+            "connector_api_key_unreadable",
             user_id=user_id,
             connector_type=connector_type.value,
-            error=str(e),
+            error_type=type(error.__cause__).__name__,
         )
         return None
 
@@ -76,9 +108,8 @@ LOCALITY_SUFFIX_TEMPLATES: dict[str, str] = {
 def anchor_topic_locally(topic: str, user_language: str, locality: str | None) -> str:
     """Append the localized "near {city} this week" suffix to a topic (P9).
 
-    Identity when ``locality`` is None — sources keep their historical
-    queries. Applied ONCE at the generator level so every source strategy
-    (Brave, Perplexity, LLM reflection) benefits without signature churn.
+    Identity when ``locality`` is None. Applied ONCE by the story finder, so
+    every source searches the same words.
     """
     if not locality:
         return topic
@@ -86,55 +117,13 @@ def anchor_topic_locally(topic: str, user_language: str, locality: str | None) -
     return topic + suffix.format(locality=locality)
 
 
-# What a web search ENGINE is asked about an interest. One wording for every
-# engine the sweep may reach (the person's Brave key, the instance's search):
-# which one answers never changes what was asked.
-WEB_SEARCH_QUERY_TEMPLATES: dict[str, str] = {
-    "fr": "Actualités et informations récentes sur {topic}",
-    "en": "Recent news and information about {topic}",
-    "es": "Noticias recientes e información sobre {topic}",
-    "de": "Aktuelle Nachrichten und Informationen über {topic}",
-    "it": "Notizie recenti e informazioni su {topic}",
-    "zh-CN": "关于{topic}的最新新闻和资讯",
-}
-
-
-def build_localized_search_query(
-    topic: str,
-    user_language: str,
-    templates: dict[str, str],
-) -> str:
-    """
-    Build a search query using language-specific templates.
-
-    Shared by content sources that need localized search queries
-    (Brave Search, the instance's search, Perplexity).
-
-    Args:
-        topic: Interest topic to search for
-        user_language: User's language code (e.g., "fr", "fr-FR", "en-US")
-        templates: Dict mapping every canonical language code to a query
-            template with a ``{topic}`` placeholder
-
-    Returns:
-        Localized search query string
-
-    Example:
-        With a table keyed on every canonical code, ``"fr-FR"`` reads the
-        ``"fr"`` template, an absent code the declared language's, and a code
-        no supported language matches the instance default's (ADR-323).
-    """
-    return templates[resolve_language(user_language)].format(topic=topic)
-
-
 async def generate_interest_embedding(text: str) -> list[float] | None:
     """Generate embedding for interest topic or content.
 
-    Used for semantic deduplication of interests and content notifications.
+    Used for semantic deduplication of interests.
     Shared by:
     - Manual interest creation (router.py)
     - Automatic interest extraction (extraction_service.py)
-    - Content notification deduplication (content_generator.py)
 
     All callers run on async paths, so this uses the native async embedding
     API (a blocking HTTP call here would freeze the event loop).

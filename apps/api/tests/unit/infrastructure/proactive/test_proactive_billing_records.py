@@ -15,8 +15,10 @@ from src.core.llm_usage import LLMBillingRecord
 from src.domains.heartbeat import prompts as heartbeat_prompts
 from src.domains.heartbeat.proactive_task import HeartbeatProactiveTask
 from src.domains.heartbeat.schemas import HeartbeatContext, HeartbeatDecision, HeartbeatTarget
+from src.domains.interests.models import UserInterest
 from src.domains.interests.proactive_task import InterestProactiveTask
-from src.domains.interests.services.content_sources.base import ContentResult
+from src.domains.interests.telling import InterestTelling
+from src.domains.interests.writer import WritingSpend
 from src.infrastructure.llm import token_capture
 from src.infrastructure.proactive.base import ProactiveTaskResult
 from src.infrastructure.proactive.runner import ProactiveTaskRunner, RunnerStats
@@ -79,9 +81,9 @@ async def test_failed_cached_only_attempt_reaches_runner_funnel() -> None:
     assert tracked.await_args.kwargs["tokens_cache"] == 50
 
 
-async def test_heartbeat_keeps_decision_enrichment_and_message_records_distinct() -> None:
-    decision_record = record("decision-model", 100.0, 0.01)
-    enrich_record = record("enrichment-model", 110.0, 0.02, cached=15)
+async def test_heartbeat_keeps_decision_and_message_records_distinct() -> None:
+    """The enrichment reads the person's own search sources: it has no record (ADR-407)."""
+    decision_record = record("decision-model", 100.0, 0.01, cached=15)
     message_record = record("message-model", 120.0, 0.04)
     target = HeartbeatTarget(
         context=HeartbeatContext(),
@@ -90,6 +92,7 @@ async def test_heartbeat_keeps_decision_enrichment_and_message_records_distinct(
         ),
         decision_tokens_in=10,
         decision_tokens_out=2,
+        decision_tokens_cache=15,
         billing_records=(decision_record,),
     )
     task = HeartbeatProactiveTask()
@@ -98,7 +101,7 @@ async def test_heartbeat_keeps_decision_enrichment_and_message_records_distinct(
         patch.object(
             task,
             "_fetch_interest_facts",
-            AsyncMock(return_value=("facts", [], 0, 0, 15, 0, (enrich_record,))),
+            AsyncMock(return_value=("facts", [], [])),
         ),
         patch(
             "src.domains.heartbeat.proactive_task.generate_heartbeat_message",
@@ -111,7 +114,7 @@ async def test_heartbeat_keeps_decision_enrichment_and_message_records_distinct(
     ):
         result = await task.generate_content(uuid4(), target, "fr")
     assert result.success
-    assert result.billing_records == (decision_record, enrich_record, message_record)
+    assert result.billing_records == (decision_record, message_record)
     assert result.model_name == "message-model"
     assert (result.tokens_in, result.tokens_out, result.tokens_cache) == (20, 4, 15)
 
@@ -126,41 +129,31 @@ async def test_heartbeat_skip_bills_cached_only_decision() -> None:
     assert tracked.await_args.kwargs["billing_records"] == records
 
 
-async def test_interest_preserves_reflection_and_presentation_tariffs() -> None:
-    first = record("reflection", 100.0, 0.02, cached=35)
-    second = record("presentation", 200.0, 0.03)
-    source = ContentResult(
-        content="fresh facts", source="llm_reflection", tokens_cache=35, billing_records=(first,)
+async def test_interest_hands_over_the_writers_own_records() -> None:
+    """One writer, one tariff: what it recorded reaches the runner untouched (ADR-407)."""
+    written = record("writer", 100.0, 0.02, cached=35)
+    owner = uuid4()
+    telling = InterestTelling(
+        interest=UserInterest(id=uuid4(), user_id=owner, topic="Topic", category="general"),
+        message="presented",
+        stories=(),
+        source="llm_reflection",
+        spend=WritingSpend(
+            tokens_in=10,
+            tokens_out=2,
+            tokens_cache=35,
+            billing_records=(written,),
+            model_name="writer",
+        ),
     )
-    task = InterestProactiveTask()
-    target = SimpleNamespace(id=uuid4(), topic="Topic", category="general")
-    generator = SimpleNamespace(
-        generate=AsyncMock(
-            return_value=SimpleNamespace(
-                success=True, content_result=source, sources_tried=["llm_reflection"]
-            )
-        )
-    )
-    with (
-        patch.object(task, "_get_content_generator", return_value=generator),
-        patch.object(task, "_get_user_personality", AsyncMock(return_value=None)),
-        patch.object(task, "_get_recent_notification_embeddings", AsyncMock(return_value=[])),
-        patch(
-            "src.domains.interests.proactive_task._resolve_user_locality",
-            AsyncMock(return_value=None),
-        ),
-        patch.object(
-            task, "_present_content", AsyncMock(return_value=("presented", 10, 2, 0, 0, (second,)))
-        ),
-        patch(
-            "src.core.llm_config_helper.get_llm_config_for_agent",
-            side_effect=AssertionError("model read after call"),
-        ),
+    with patch(
+        "src.core.llm_config_helper.get_llm_config_for_agent",
+        side_effect=AssertionError("model read after call"),
     ):
-        result = await task.generate_content(uuid4(), target, "fr")
+        result = await InterestProactiveTask().generate_content(owner, telling, "fr")
     assert result.success
-    assert result.billing_records == (first, second)
-    assert result.model_name == "presentation"
+    assert result.billing_records == (written,)
+    assert result.model_name == "writer"
     assert (result.tokens_in, result.tokens_out, result.tokens_cache) == (10, 2, 35)
 
 
@@ -236,22 +229,20 @@ async def test_direct_call_freezes_request_price_and_model_before_await(
     assert priced.call_args.kwargs["snapshot"] is snapshot
 
 
-def test_message_failure_keeps_already_paid_decision_and_enrichment() -> None:
-    first = record("decision", 100.0, 0.02)
-    second = record("enrichment", 110.0, 0.04, cached=30)
+def test_message_failure_keeps_the_already_paid_decision() -> None:
+    first = record("decision", 100.0, 0.02, cached=30)
     target = HeartbeatTarget(
         context=HeartbeatContext(),
         decision=HeartbeatDecision(action="notify", reason="useful", message_draft="draft"),
         decision_tokens_in=10,
         decision_tokens_out=2,
+        decision_tokens_cache=30,
         billing_records=(first,),
     )
-    result = HeartbeatProactiveTask._failed_after_spending(
-        target, 0, 0, RuntimeError("provider failed"), 30, 0, (second,)
-    )
+    result = HeartbeatProactiveTask._failed_after_spending(target, RuntimeError("provider failed"))
     assert not result.success
-    assert result.billing_records == (first, second)
-    assert result.tokens_cache == 30
+    assert result.billing_records == (first,)
+    assert (result.tokens_in, result.tokens_out, result.tokens_cache) == (10, 2, 30)
 
 
 @pytest.mark.parametrize("error_type", [ValueError, asyncio.CancelledError])

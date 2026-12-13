@@ -11,12 +11,13 @@ from uuid import UUID
 
 from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, defer
+from sqlalchemy.orm import aliased
 
 from src.core.exceptions import ResourceNotFoundError
 from src.core.repository import BaseRepository
 from src.domains.user_mcp.models import UserMCPServer, UserMCPServerStatus
 from src.domains.user_mcp.tool_choice_repository import UserMCPToolChoiceRepository
+from src.domains.user_mcp.tool_disable_repository import UserMCPToolDisableRepository
 from src.domains.users.models import User
 from src.infrastructure.mcp.confirmation import StoredToolChoice
 
@@ -82,14 +83,13 @@ class UserMCPServerRepository(BaseRepository[UserMCPServer]):
         This is the hot path called on every chat request.
 
         The persisted vector envelope (``tool_embeddings_cache``, megabytes of
-        JSON per server) is NOT loaded here: every turn used to parse it into
-        Python floats for a catalogue that had not changed (ADR-283 amendment
-        2026-10-12). It is read alone, by :meth:`get_tool_embeddings_cache`,
-        when the per-worker vector cache has no entry for the catalogue.
+        JSON per server) is NOT loaded here, nor by any other row read: the
+        model defers it (ADR-283 amendments 2026-10-12 and 2026-12-13). It is
+        read alone, by :meth:`get_tool_embeddings_cache`, when the per-worker
+        vector cache has no entry for the catalogue.
         """
         stmt = (
             select(UserMCPServer)
-            .options(defer(UserMCPServer.tool_embeddings_cache))
             .where(UserMCPServer.user_id == user_id)
             .where(UserMCPServer.is_enabled.is_(True))
             .where(UserMCPServer.status == UserMCPServerStatus.ACTIVE.value)
@@ -128,6 +128,20 @@ class UserMCPServerRepository(BaseRepository[UserMCPServer]):
             By server, then by the tool's raw name.
         """
         return await UserMCPToolChoiceRepository(self.db).choices_for(server_ids)
+
+    async def disabled_tools(self, server_ids: Sequence[UUID]) -> dict[UUID, frozenset[str]]:
+        """The tools the person switched off on these servers, read with their choices.
+
+        One query for every server of a run or of one listing; the reading itself is the
+        disablements repository's.
+
+        Args:
+            server_ids: The servers of the run or of the listing.
+
+        Returns:
+            By server, the switched-off tool names; a server with none is absent.
+        """
+        return await UserMCPToolDisableRepository(self.db).disabled_for(server_ids)
 
     async def get_tool_embeddings_cache(self, server_id: UUID) -> dict[str, Any] | None:
         """The persisted vector envelope of one server, read alone.

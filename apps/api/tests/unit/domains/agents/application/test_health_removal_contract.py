@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -50,7 +51,8 @@ def test_every_language_discloses_complete_counts_and_editor_hides_private_compa
     preview = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert "203" in preview and labels["application_health_removal_note"] in preview
+    words = APPLICATION_CARD_WORDS[language]
+    assert "203" in preview and words["card.note.health_tokens_stay"] in preview
     assert scope.digest not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Delete steps only")
     assert json.loads(prompt[1]["content"])["intent"] == {"kind": None}

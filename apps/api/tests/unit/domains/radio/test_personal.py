@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from src.core.mail_authorship import MailAuthorship
 from src.domains.briefing.schemas import (
     AgendaData,
     AgendaEventItem,
@@ -190,6 +191,29 @@ def test_an_inbox_is_bounded_and_counted() -> None:
     facts = day_of(bundle(mails=section(mails))).day
     assert len(facts) == MAX_PER_SOURCE[PersonalSource.MAILS]
     assert facts[0].text == "Unread e-mails in the inbox: 10"
+
+
+def test_a_note_the_listener_wrote_themself_is_never_told_as_someone_elses() -> None:
+    """A mail the listener sent themself is theirs (ADR-412), never « from » their own name."""
+    mails = MailsData(
+        items=[
+            MailItem(
+                sender_name="Robin Fictional",
+                subject="Call the plumber",
+                received_local="08:00",
+                mail_authorship=MailAuthorship.SENT_BY_OWNER,
+            ),
+            MailItem(sender_name="Sam", subject="Dinner", received_local="08:05"),
+        ],
+        total_unread_today=None,
+    )
+
+    texts = [f.text for f in day_of(bundle(mails=section(mails))).day]
+
+    assert texts == [
+        'Unread e-mail the listener wrote themself: "Call the plumber" (08:00)',
+        'Unread e-mail from Sam: "Dinner" (08:05)',
+    ]
 
 
 def test_tasks_and_commitments_say_when_and_who() -> None:

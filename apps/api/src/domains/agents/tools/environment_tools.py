@@ -26,6 +26,7 @@ from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.decorators import connector_tool
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.agents.weather.catalogue_manifests import LOCATION_DESCRIPTION
 from src.domains.connectors.clients.google_environment_client import GoogleEnvironmentClient
 from src.domains.connectors.clients.google_geocoding_helpers import forward_geocode
 from src.domains.connectors.models import ConnectorType
@@ -178,7 +179,7 @@ _pollen_instance = GetPollenForecastTool()
 async def get_air_quality_tool(
     location: Annotated[
         str,
-        "City or address (empty = the user's current location).",
+        LOCATION_DESCRIPTION,
     ] = "",
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
@@ -203,7 +204,7 @@ async def get_air_quality_tool(
 async def get_pollen_forecast_tool(
     location: Annotated[
         str,
-        "City or address (empty = the user's current location).",
+        LOCATION_DESCRIPTION,
     ] = "",
     days: Annotated[int, f"Forecast days (1-{GOOGLE_POLLEN_MAX_DAYS}, default 3)"] = 3,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,

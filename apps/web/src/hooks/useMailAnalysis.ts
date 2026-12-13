@@ -25,10 +25,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
-import { retried, withoutRow } from '@/lib/workbench/mail-analysis';
+import { filed, retried, withoutRow } from '@/lib/workbench/mail-analysis';
 import type { RereadOptions } from '@/lib/workbench/types';
 import { useMailAnalysisSignalStore } from '@/stores/mailAnalysisStore';
 import type {
+  MailLabel,
   MailAnalysisAct,
   MailAnalysisPanel,
   MailAnalysisSettingsUpdate,
@@ -84,6 +85,15 @@ export interface MailAnalysisState {
   trash: (
     rowIds: readonly string[],
     putInTrash: (messageIds: string[]) => Promise<readonly string[]>
+  ) => Promise<void>;
+  /**
+   * Files a row's mail under the label the analysis proposes, through the Tools' own act
+   * (which tells its own refusals): under a label the row stays, its proposal settled; into a
+   * folder it leaves the inbox and the panel. The act told the analysis itself.
+   */
+  file: (
+    rowId: string,
+    fileIt: (messageId: string, label: MailLabel) => Promise<boolean>
   ) => Promise<void>;
   /** The whole inbox read and analysed; with `again`, everything analysed sorted again too. */
   askWholeInbox: (again: boolean) => Promise<MailAnalysisAct>;
@@ -144,11 +154,6 @@ export function useMailAnalysis(mounted: boolean): MailAnalysisState {
   });
 
   // The server said what the panel shows changed: read it again, in place.
-  // An open panel keeps the person's channel heard, the companion minimized or not.
-  useEffect(
-    () => (mounted ? useMailAnalysisSignalStore.getState().listen() : undefined),
-    [mounted]
-  );
   const signal = useMailAnalysisSignalStore(state => state.refreshRequests);
   const heard = useRef(signal);
   useEffect(() => {
@@ -267,6 +272,23 @@ export function useMailAnalysis(mounted: boolean): MailAnalysisState {
     [panel, hold, release, acceptUpdate, reread]
   );
 
+  const file = useCallback(
+    async (rowId: string, fileIt: (messageId: string, label: MailLabel) => Promise<boolean>) => {
+      const free = hold([rowId]);
+      const row = (panel?.rows ?? []).find(item => free.includes(item.id));
+      let done = false;
+      try {
+        if (row?.label) done = await fileIt(row.message_id, row.label);
+      } finally {
+        release(free);
+      }
+      if (!done || !row) return;
+      acceptUpdate(current => (current ? filed(current, row.id) : current));
+      await reread();
+    },
+    [panel, hold, release, acceptUpdate, reread]
+  );
+
   const saveSettings = useCallback(
     async (change: MailAnalysisSettingsUpdate): Promise<MailAnalysisAct> => {
       if (switchingNow.current) return DONE;
@@ -356,6 +378,7 @@ export function useMailAnalysis(mounted: boolean): MailAnalysisState {
     retry,
     correct,
     trash,
+    file,
     askWholeInbox,
     stop,
     resume,

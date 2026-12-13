@@ -22,6 +22,7 @@ from src.core.field_names import (
     FIELD_TOKENS_IN,
 )
 from src.domains.conversations.catalogue_service import ConversationCatalogueService
+from src.domains.conversations.exchange_history import record_exchange
 from src.domains.conversations.legacy_reset import reset_primary
 from src.domains.conversations.lifecycle_schemas import ConversationOperationResponse
 from src.domains.conversations.message_tokens import enriched_message, shown_with_tokens_once
@@ -121,6 +122,7 @@ class ConversationService:
         tts_cost_usd: float | None = None,
         tts_cost_eur: float | None = None,
         tts_usd_to_eur_rate: float | None = None,
+        administration_notice: bool = False,
     ) -> ConversationMessage:
         """
         Archive message for fast UI display.
@@ -154,6 +156,10 @@ class ConversationService:
             tts_cost_usd / tts_cost_eur: Aggregated cost for the bubble.
             tts_usd_to_eur_rate: Exchange rate used at synthesis time
                 (audit trail mirror of STT).
+            administration_notice: The row is a notice of the instance's
+                administration (an incident report, a contract that moved): archived
+                and shown like any message, never kept as an exchange (ADR-416).
+                Whoever archives one says so; nothing here reads a name.
 
         Returns:
             Created ConversationMessage instance
@@ -242,6 +248,10 @@ class ConversationService:
             tts_cost_eur=tts_cost_eur_db,
             tts_usd_to_eur_rate=tts_rate_db,
         )
+
+        # What was said is kept beyond its discussion (ADR-416): written here, at the
+        # one door every archived message comes through, in this transaction.
+        await record_exchange(db, message, administration_notice=administration_notice)
 
         # Prometheus metric: dashboard 09 "Messages by Role"
         with suppress(Exception):

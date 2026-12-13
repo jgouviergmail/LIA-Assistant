@@ -155,7 +155,7 @@ Formatting (HTML layout, data cards, icons) is turned into plain text before it 
 
 With a routine's **Only notify me when there is something new** option, the run always happens and its answer is still saved in your conversation, but LIA only sends the notification when that run found something new; a failure is always reported. The option cannot be combined with **Ask me before running**.
 
-A condition check that found nothing new runs nothing, so it sends nothing either. Notifications on a device need to be allowed in **Settings › Preferences › Notifications & Communication › Push Notifications**.
+A condition check that found nothing new runs nothing, so it sends nothing either. Notifications on a device need to be allowed in **Settings › Preferences › Notifications & Communication › Notifications**.
 
 ## Can LIA watch for a reply and tell me as soon as it arrives?
 

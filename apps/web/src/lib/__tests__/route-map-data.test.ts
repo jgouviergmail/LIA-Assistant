@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseRouteMap } from '../route-map-data';
+import { ROUTE_MAP_MAX_CHARS, routeMapSchema } from '../route-map-data';
+import { jsonText, peekAnswer } from '@/lib/server-answer';
+
+/** What the card draws from its attribute, as the door reads it. */
+function parseRouteMap(wire: unknown) {
+  const read = peekAnswer(routeMapSchema, jsonText(wire, ROUTE_MAP_MAX_CHARS));
+  return read.read ? read.data : null;
+}
 
 const wire = {
   version: 1,
@@ -22,6 +29,28 @@ describe('archived exact route geometries', () => {
         { lat: 1, lng: 1 },
       ],
     });
+  });
+  it('draws a route whose measures are absent or unreadable: they are unknown', () => {
+    const { distance_meters: _absent, ...withoutDistance } = wire.routes[1];
+    const parsed = parseRouteMap(
+      JSON.stringify({
+        ...wire,
+        routes: [{ ...wire.routes[0], duration_seconds: -1 }, withoutDistance],
+      })
+    );
+
+    expect(parsed?.routes.map(route => [route.distance_meters, route.duration_seconds])).toEqual([
+      [0, null],
+      [null, 180],
+    ]);
+  });
+  it('refuses a key the server never sends: the map is its contract', () => {
+    expect(parseRouteMap(JSON.stringify({ ...wire, provider: 'other' }))).toBeNull();
+    expect(
+      parseRouteMap(
+        JSON.stringify({ ...wire, routes: [wire.routes[0], { ...wire.routes[1], mode: 'WALK' }] })
+      )
+    ).toBeNull();
   });
   it.each([
     '',

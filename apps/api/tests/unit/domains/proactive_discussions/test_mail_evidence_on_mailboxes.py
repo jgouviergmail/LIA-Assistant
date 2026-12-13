@@ -26,6 +26,7 @@ from uuid import UUID
 
 import httpx
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from src.core.constants import (
     DISCUSSION_READ_CALL_LIMIT_DEFAULT,
@@ -48,6 +49,7 @@ from src.domains.shared.discussion_sources import (
     SourceReadRequest,
     SourceSnapshot,
 )
+from src.infrastructure.owner_identity import OwnerIdentity
 from src.infrastructure.proactive.discussion_attention import InitiativeStopped
 from src.infrastructure.proactive.discussion_revalidation import revalidate_evidence
 from tests.unit.domains.connectors.clients.graph_mailbox import GraphMailbox
@@ -119,6 +121,10 @@ async def _revalidated(page: SourceSnapshot) -> tuple[SourceSnapshot, ...]:
     )
 
 
+#: Nobody known: the mailbox's own words alone say who wrote a mail.
+NOBODY = OwnerIdentity.empty()
+
+
 def _by_subject(page: SourceSnapshot, subject: str) -> Any:
     return next(item for item in page.items if f'"subject":"{subject}"' in item.excerpt)
 
@@ -138,6 +144,8 @@ def serve(monkeypatch: pytest.MonkeyPatch) -> Serve:
 
         monkeypatch.setattr(f"{SOURCE}.open_active_client", open_client)
         monkeypatch.setattr(f"{SOURCE}.require_reader_authority", authority)
+        # Who the person is is read from no database here (ADR-412).
+        monkeypatch.setattr(f"{SOURCE}.require_owner_identity", AsyncMock(return_value=NOBODY))
 
     return _serve
 
@@ -240,6 +248,20 @@ either_greeting = pytest.mark.parametrize(
 
 class TestOnOutlook:
     """Graph lists a preview; the proof is read again whole. One read per hit makes them one."""
+
+    async def test_a_person_nobody_could_read_closes_the_page(
+        self, outlook: GraphMailbox, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Evidence is kept under the identity's fingerprint (ADR-412): a failed read of who
+        the person is closes the source, said, never a page whose mails nobody wrote."""
+        monkeypatch.setattr(
+            f"{SOURCE}.require_owner_identity",
+            AsyncMock(side_effect=OperationalError("SELECT", {}, OSError("unreachable"))),
+        )
+
+        page = await _gateway().read(_read())
+
+        assert (page.status, page.reason, page.items) == ("unavailable", "provider", ())
 
     async def test_a_mail_found_on_a_page_is_the_mail_read_again(
         self, outlook: GraphMailbox
@@ -375,6 +397,7 @@ class TestOnICloud:
     ) -> None:
         """Outside a bounded read a page may be large: its messages come one at a time."""
         async with discussion_sources.open_active_client("email", OWNER, fresh=True) as opened:
+            assert isinstance(opened, ActiveClient)
             listing = await opened.client.search_emails("", max_results=5, use_cache=False)
 
         assert len(listing["messages"]) == 2

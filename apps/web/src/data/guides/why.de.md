@@ -4,7 +4,7 @@
 
 **Version**: 7.0
 **Datum**: 2026-11-14
-**Anwendung**: LIA v6.2.1
+**Anwendung**: LIA v7.0.0
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -139,7 +139,7 @@ Der Betreiber kann einige genau umrissene Entscheidungen einer eigenen Engine an
 
 LIA arbeitet mit OpenAI, Anthropic, Google, DeepSeek, Perplexity, Qwen und, für lokale Modelle, Ollama. Du mischst sie Rolle für Rolle, und wenn einer seine Preise ändert oder schlechter wird, wechselst du sofort ([die Modelle](/de/how#llm)).
 
-Sie spricht offene, öffentliche Standards (MCP, iCalendar, CalDAV, CardDAV, IMAP, vCard) statt eines hauseigenen Protokolls, und ihre Architektur ist darauf ausgelegt, weitere Konnektoren, Kanäle und Anbieter aufzunehmen. Über **MCP** bindest du externe Werkzeuge an, ohne Code zu schreiben. Ein Plugin im Format Agent Plugins lässt sich sauber installieren und deinstallieren. **Skills** im Format agentskills.io fügen Know-how hinzu, das in natürlicher Sprache geschrieben ist; ein Generator hilft dir, eigene zu erstellen, ein Skill lässt sich von einer https-Adresse oder aus der Bibliothek skills.sh installieren und kann eine kleine App im Chat anzeigen oder dir Dateien zurückgeben. Ein Skill von anderswo arbeitet getrennt, ohne deine Konnektoren zu berühren, und was du in diesem Ökosystem aufbaust, nimmst du mit. Eine vertrauenswürdige Verbindung kann dir einen Skill oder ein Plugin übergeben: Du erhältst eine deaktivierte Kopie, ohne ihre Zugangsdaten, und mit der Aktivierung stehst du dafür ein, als hättest du sie selbst erstellt.
+Sie spricht offene, öffentliche Standards (MCP, iCalendar, CalDAV, CardDAV, IMAP, vCard) statt eines hauseigenen Protokolls, und ihre Architektur ist darauf ausgelegt, weitere Konnektoren, Kanäle und Anbieter aufzunehmen. Über **MCP** und Composio bindest du externe Werkzeuge ohne Code an. Ein Plugin im Format Agent Plugins lässt sich sauber installieren und deinstallieren. **Skills** im Format agentskills.io fügen Know-how hinzu, das in natürlicher Sprache geschrieben ist; ein Generator hilft dir, eigene zu erstellen, ein Skill lässt sich von einer https-Adresse oder aus der Bibliothek skills.sh installieren und kann eine kleine App im Chat anzeigen oder dir Dateien zurückgeben. Ein Skill von anderswo arbeitet getrennt, ohne deine Konnektoren zu berühren, und was du in diesem Ökosystem aufbaust, nimmst du mit. Eine vertrauenswürdige Verbindung kann dir einen Skill oder ein Plugin übergeben: Du erhältst eine deaktivierte Kopie, ohne ihre Zugangsdaten, und mit der Aktivierung stehst du dafür ein, als hättest du sie selbst erstellt.
 
 Deine Konten verbinden sich über OAuth 2.1, ohne dass LIA ihr Passwort kennt, und ein Passkey meldet dich ganz ohne Passwort an. Jede Version veröffentlicht das genaue Verzeichnis dessen, was sie enthält, und wird auf frischen Maschinen installiert, bevor sie veröffentlicht wird ([Sicherheit](/de/faq#faq-privacy)). Jede Architekturentscheidung ist aufgeschrieben und auf [den Karten](/de/maps) eingeordnet. Der Code steht unter AGPL-3.0: Du kannst ihn prüfen, ihn ändern, und er muss offen bleiben.
 

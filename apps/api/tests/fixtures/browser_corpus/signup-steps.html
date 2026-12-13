@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Créer un compte — étape 1</title>
+</head>
+<body>
+<main>
+  <h1>Créer un compte</h1>
+  <!-- A sign-up in steps: a username first, its new password kept hidden in the same form. -->
+  <form method="post" action="/echo?signup" aria-label="Inscription">
+    <p><label>Nom d'utilisateur <input name="username" autocomplete="username"></label></p>
+    <p style="display:none"><label>Nouveau mot de passe <input type="password" name="password"
+       autocomplete="new-password"></label></p>
+    <button type="submit">Continuer</button>
+  </form>
+</main>
+</body>
+</html>

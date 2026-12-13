@@ -100,6 +100,16 @@ class TestGmail:
 
         assert [item["id"] for item in found["messages"]] == ["m1", "m2"]
 
+    async def test_a_thread_the_page_names_is_read_with_no_read_of_the_message(self) -> None:
+        """The row knows its thread: the message read only to learn it was a call for nothing."""
+        client = self._client(self._message("m1"), self._message("m2"))
+
+        found = await client.get_conversation("m2", 10, thread_id="t1")
+
+        client.get_message.assert_not_awaited()
+        assert client.get_thread.await_args.args == ("t1",)
+        assert [item["id"] for item in found["messages"]] == ["m1", "m2"]
+
 
 class TestOutlook:
     def _client(self, *messages: dict[str, Any]) -> tuple[MicrosoftOutlookClient, AsyncMock]:
@@ -133,6 +143,27 @@ class TestOutlook:
         assert params["$orderby"] == "receivedDateTime desc"
         assert [item["id"] for item in found["messages"]] == ["m1", "m2"]
         assert found["truncated"] is False
+
+    async def test_a_conversation_the_page_names_is_read_with_no_read_of_the_message(
+        self,
+    ) -> None:
+        client = MicrosoftOutlookClient(uuid4(), _credentials(), MagicMock())
+        request = AsyncMock(return_value={"value": [self._message("m1")]})
+        client._make_request = request
+
+        found = await client.get_conversation("m1", 10, thread_id="c'1==")
+
+        request.assert_awaited_once()
+        assert "conversationId eq 'c''1=='" in request.await_args.kwargs["params"]["$filter"]
+        assert [item["id"] for item in found["messages"]] == ["m1"]
+
+    async def test_a_thread_that_is_the_message_itself_names_no_conversation(self) -> None:
+        """Graph's thread is the message's own id when it gave no conversation: read it."""
+        client, request = self._client(self._message("m2"))
+
+        await client.get_conversation("m2", 10, thread_id="m2")
+
+        assert request.await_count == 2
 
     async def test_one_more_than_kept_says_the_cut(self) -> None:
         client, request = self._client(
@@ -236,6 +267,16 @@ class TestApple:
         alone = imap.put("INBOX", _mail("<a@x>"))
 
         found = await client.get_conversation(self._handle(client, alone), 10)
+
+        assert [item["rfc_message_id"] for item in found["messages"]] == ["<a@x>"]
+
+    async def test_a_thread_the_page_names_changes_nothing_the_headers_say(
+        self, client: AppleEmailClient, imap: FakeImap
+    ) -> None:
+        """IMAP keeps no thread: the conversation is walked from the message's own headers."""
+        alone = imap.put("INBOX", _mail("<a@x>"))
+
+        found = await client.get_conversation(self._handle(client, alone), 10, thread_id="<a@x>")
 
         assert [item["rfc_message_id"] for item in found["messages"]] == ["<a@x>"]
 

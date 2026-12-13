@@ -114,3 +114,44 @@ class TestICloud:
         events = await _window(client, [_event("e1", "me@icloud.com")])
 
         assert events[0]["organizer"]["self"] is True
+
+    async def test_the_person_s_own_attendee_is_marked_in_a_window_too(self) -> None:
+        """ADR-412: an event they attend is theirs to attend, read as such everywhere."""
+        event = {
+            **_event("e1", "ana@x.org"),
+            "attendees": [{"email": "ME@icloud.com"}, {"email": "bo@x.org"}],
+        }
+
+        events = await _window(_apple(lambda: []), [event])
+
+        assert [item.get("self") for item in events[0]["attendees"]] == [True, None]
+
+    async def test_a_read_by_id_marks_the_organiser_and_asks_the_addresses_once(self) -> None:
+        client = _apple(lambda: ["mailto:alias@me.com"])
+        event = {**_event("e1", "alias@me.com"), "attendees": [{"email": "alias@me.com"}]}
+        client._get_calendar = AsyncMock(return_value=MagicMock())  # type: ignore[method-assign]
+        client._find_event_by_uid = AsyncMock(return_value=event)  # type: ignore[method-assign]
+        with patch(
+            "src.domains.connectors.clients.apple_calendar_client.normalize_vevent",
+            side_effect=lambda found: found,
+        ):
+            first = await client._get_event_impl("e1", "cal", None)
+            await client._get_event_impl("e1", "cal", None)
+
+        assert first["organizer"]["self"] is True and first["attendees"][0]["self"] is True
+        client._get_principal.assert_awaited_once()
+
+    async def test_a_bounded_read_sends_no_request_a_mark_alone_would_need(self) -> None:
+        """A discussion's read counts every request (``core/read_budget``): the sign-in answers."""
+        client = _apple(lambda: ["mailto:alias@me.com"])
+        events = [{**_event("e1", "me@icloud.com"), "attendees": [{"email": "alias@me.com"}]}]
+
+        with patch(
+            "src.domains.connectors.clients.apple_calendar_client.current_read_owner",
+            return_value=uuid4(),
+        ):
+            marked = await _window(client, events)
+
+        client._get_principal.assert_not_awaited()
+        assert marked[0]["organizer"]["self"] is True
+        assert "self" not in marked[0]["attendees"][0]

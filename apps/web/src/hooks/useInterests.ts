@@ -74,6 +74,28 @@ export interface InterestListResponse {
   active_count: number;
   blocked_count: number;
   dormant_count: number;
+  /** The most signals (positive + negative) an interest keeps: the bound a manual edit meets. */
+  evidence_cap: number;
+}
+
+/**
+ * What the hook shows before the list answers: nothing, counted as nothing, and no
+ * evidence cap — the edit form says nothing about a bound the list did not state.
+ */
+const UNANSWERED_LIST: Omit<InterestListResponse, 'evidence_cap'> & { evidence_cap?: number } = {
+  interests: [],
+  total: 0,
+  active_count: 0,
+  blocked_count: 0,
+  dormant_count: 0,
+};
+
+/**
+ * What a verdict on an interest answers: the interest as the verdict left it.
+ */
+export interface InterestFeedbackResult {
+  message: string;
+  interest: Interest;
 }
 
 /**
@@ -204,7 +226,10 @@ export function useInterests() {
   });
 
   // Feedback mutation
-  const { mutate: feedbackMutate, loading: submittingFeedback } = useApiMutation({
+  const { mutate: feedbackMutate, loading: submittingFeedback } = useApiMutation<
+    { feedback: InterestFeedback },
+    InterestFeedbackResult
+  >({
     method: 'POST',
     componentName: 'useInterests',
   });
@@ -310,36 +335,22 @@ export function useInterests() {
   }, [deleteAllMutate, setData, isCurrent]);
 
   /**
-   * Submit feedback on an interest (optimistic update).
+   * Submit feedback on an interest; the list then shows the interest the server answers.
    */
   const submitFeedback = useCallback(
     async (interestId: string, feedback: InterestFeedback) => {
       if (!isCurrent()) return;
-      await feedbackMutate(`/interests/${interestId}/feedback`, { feedback });
+      const result = await feedbackMutate(`/interests/${interestId}/feedback`, { feedback });
       if (!isCurrent()) return;
+      // The verdict's effect is the server's to say (its counts are a bounded
+      // memory, its weight a formula): the row is replaced by the interest it
+      // answers, never recomputed here.
+      const answered = result?.interest;
+      if (!answered) return;
 
-      // Optimistic update based on feedback type
       setData(prev => {
         if (!prev) return prev;
-        const newInterests = prev.interests.map(i => {
-          if (i.id !== interestId) return i;
-
-          if (feedback === 'block') {
-            return { ...i, status: 'blocked' as InterestStatus };
-          } else if (feedback === 'thumbs_up') {
-            return {
-              ...i,
-              positive_signals: i.positive_signals + 2,
-              weight: Math.min(1, i.weight + 0.1),
-            };
-          } else {
-            return {
-              ...i,
-              negative_signals: i.negative_signals + 2,
-              weight: Math.max(0, i.weight - 0.1),
-            };
-          }
-        });
+        const newInterests = prev.interests.map(i => (i.id === interestId ? answered : i));
 
         const activeCount = newInterests.filter(i => i.status === 'active').length;
         const blockedCount = newInterests.filter(i => i.status === 'blocked').length;
@@ -425,8 +436,10 @@ export function useInterests() {
     [updateSettingsMutate, setSettingsData, refetchSettings, isCurrent]
   );
 
+  const list = interestsData ?? UNANSWERED_LIST;
+
   // Filter interests client-side
-  const filteredInterests = (interestsData?.interests ?? []).filter(interest => {
+  const filteredInterests = list.interests.filter(interest => {
     if (categoryFilter && interest.category !== categoryFilter) return false;
     if (statusFilter && interest.status !== statusFilter) return false;
     return true;
@@ -434,11 +447,12 @@ export function useInterests() {
 
   return {
     interests: filteredInterests,
-    allInterests: interestsData?.interests ?? [],
-    total: interestsData?.total ?? 0,
-    activeCount: interestsData?.active_count ?? 0,
-    blockedCount: interestsData?.blocked_count ?? 0,
-    dormantCount: interestsData?.dormant_count ?? 0,
+    allInterests: list.interests,
+    total: list.total,
+    activeCount: list.active_count,
+    blockedCount: list.blocked_count,
+    dormantCount: list.dormant_count,
+    evidenceCap: list.evidence_cap,
     categories: categoriesData?.categories ?? [],
     settings: settingsData,
     loading,

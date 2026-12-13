@@ -11,6 +11,7 @@ import { type ReactNode } from 'react';
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import { AuthProvider } from '@/lib/auth';
+import { PageFreshnessWatch } from '@/components/PageFreshnessWatch';
 import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistration';
 import { PresencePing } from '@/components/telemetry/PresencePing';
 import { TelemetryBootstrap } from '@/components/telemetry/TelemetryBootstrap';
@@ -138,6 +139,7 @@ export default async function LanguageLayout({ children, params }: LayoutProps) 
                         <LoggingProvider>
                           <TooltipProvider delayDuration={300}>
                             <ServiceWorkerRegistration />
+                            <PageFreshnessWatch />
                             <TelemetryBootstrap />
                             <PresencePing />
                             <FontPreferencesSync />

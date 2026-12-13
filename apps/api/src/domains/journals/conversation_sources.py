@@ -1,6 +1,17 @@
-"""Bounded account-wide journal inputs, with explicit independent dialogue boundaries."""
+"""Bounded account-wide journal inputs, with explicit independent dialogue boundaries.
 
-from datetime import UTC, datetime, timedelta
+The history the consolidation reads is the account's EXCHANGE history (ADR-416
+amendment 2026-12-10): the last days of what was said, kept beyond a reset or a
+deletion, read as ONE block under a share of the slot's context window. The newest
+exchanges that fit are kept, whole, and the block states how many of how many it holds.
+Each line of the PERSON carries a reference a recurrence may cite (J7); LIA's lines
+carry none.
+"""
+
+import asyncio
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta, tzinfo
 from functools import lru_cache
 from uuid import UUID
 
@@ -12,11 +23,30 @@ from src.core.constants import (
     JOURNAL_CONSOLIDATION_HISTORY_MESSAGE_MAX_CHARS,
 )
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+from src.domains.conversations.exchange_history_models import ExchangeAuthor
+from src.domains.conversations.exchange_period import ExchangePeriod, SaidInPeriod, read_period
 from src.domains.conversations.models import Conversation, ConversationMessage
+from src.domains.journals.constants import JOURNAL_TOKEN_PROXY_MODEL
+from src.domains.journals.recurrence import CitedExchange, reference
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.llm.message_view import written_stamp
+from src.infrastructure.llm.providers.token_counter import OpenAITokenCounter
 
 logger = structlog.get_logger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryBlock:
+    """The history block the consolidation reads, and what each of its references names.
+
+    Attributes:
+        text: The block (``""`` when there is none, or the « unavailable » line).
+        refs: The references of the person's lines the block SHOWS, by reference.
+    """
+
+    text: str = ""
+    refs: Mapping[str, CitedExchange] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=1)
@@ -90,67 +120,166 @@ async def build_usage_patterns_section(user_id: UUID) -> str:
         return source_lines()["usage_unavailable"]
 
 
-async def load_conversation_history(
-    user_id: UUID, since: datetime | None, max_messages: int, max_days: int
-) -> str:
-    """Read one global page and its exact total, grouping the page by discussion.
+def _author(said: SaidInPeriod, lines: dict[str, str]) -> str:
+    """Who said it, and whether LIA said it on its own."""
+    if said.author is ExchangeAuthor.PERSON:
+        return lines["history_author_person"]
+    if said.kind:
+        return lines["history_author_lia_unprompted"].format(kind=said.kind)
+    return lines["history_author_lia"]
 
-    Message bodies are bounded in SQL, so a large archived answer never needs
-    to be loaded in full. UUID labels cannot inject a user-supplied title into
-    the prompt scaffold. Ordering is deterministic even for equal timestamps.
+
+def render_history_block(
+    exchanges: Sequence[SaidInPeriod], *, total: int, replayed: int, days: int, zone: tzinfo
+) -> HistoryBlock:
+    """Render exchanges as the consolidation reads them, each under its discussion.
+
+    UUID labels cannot inject a user-supplied title into the prompt scaffold. A line
+    is dated through the one door a stored row is stamped by, in the person's zone. The
+    person's lines are numbered in the order the block shows them (``x1``, ``x2``…).
+
+    Args:
+        exchanges: The exchanges shown, in the order they were said.
+        total: The exact number the period holds, routine turns apart.
+        replayed: The exact number left out as a routine's turn.
+        days: The period, in days.
+        zone: The person's display zone.
+
+    Returns:
+        The header, the directive, then each discussion and its lines; and the
+        references those lines carry.
     """
-    earliest = datetime.now(UTC) - timedelta(days=max_days)
-    effective_since = max(since, earliest) if since is not None else earliest
-    cap = JOURNAL_CONSOLIDATION_HISTORY_MESSAGE_MAX_CHARS
-    try:
-        async with get_db_context() as db:
-            rows = (
-                await db.execute(
-                    select(
-                        ConversationMessage.conversation_id,
-                        ConversationMessage.role,
-                        func.left(ConversationMessage.content, cap),
-                        ConversationMessage.created_at,
-                        func.length(ConversationMessage.content) > cap,
-                        func.count().over(),
-                    )
-                    .join(Conversation, Conversation.id == ConversationMessage.conversation_id)
-                    .where(
-                        Conversation.user_id == user_id,
-                        Conversation.deleted_at.is_(None),
-                        ConversationMessage.created_at > effective_since,
-                        ConversationMessage.role.in_(["user", "assistant"]),
-                        ConversationMessage.hidden.is_(False),
-                    )
-                    .order_by(ConversationMessage.created_at.desc(), ConversationMessage.id.desc())
-                    .limit(max_messages)
-                )
-            ).all()
-        if not rows:
-            return ""
-        lines = source_lines()
-        discussions: dict[UUID, list[str]] = {}
-        for identity, role, content, created_at, cut, _ in reversed(rows):
-            discussions.setdefault(identity, []).append(
+    lines = source_lines()
+    discussions: dict[UUID, list[SaidInPeriod]] = {}
+    for said in exchanges:
+        discussions.setdefault(said.conversation_id, []).append(said)
+    refs: dict[str, CitedExchange] = {}
+    rendered: dict[UUID, list[str]] = {}
+    for identity, said_there in discussions.items():
+        for said in said_there:
+            ref = ""
+            if said.author is ExchangeAuthor.PERSON:
+                ref = reference(len(refs) + 1)
+                refs[ref] = CitedExchange(said.exchange_id, said.written_at)
+            rendered.setdefault(identity, []).append(
                 lines["history_item"].format(
-                    timestamp=created_at.isoformat(),
-                    role=role.upper(),
-                    content=content,
-                    cut=lines["history_cut"] if cut else "",
+                    stamp=written_stamp(said.written_at, zone),
+                    author=_author(said, lines),
+                    # A cell of the lines file is read stripped: the space is written here.
+                    ref=f" {lines['history_ref'].format(ref=ref)}" if ref else "",
+                    content=said.words,
+                    cut=f" {lines['history_cut']}" if said.cut else "",
                 )
             )
-        blocks = [
-            lines["history_header"].format(shown=len(rows), total=rows[0][5], excerpt_max=cap),
-            lines["history_directive"],
-        ]
-        for identity, messages in discussions.items():
-            blocks.append(lines["history_discussion"].format(identity=identity))
-            blocks.extend(messages)
-        return "\n".join(blocks)
+    block = [
+        lines["history_header"].format(
+            days=days,
+            shown=len(exchanges),
+            total=total,
+            replayed=replayed,
+            excerpt_max=JOURNAL_CONSOLIDATION_HISTORY_MESSAGE_MAX_CHARS,
+            zone=getattr(zone, "key", None) or str(zone),
+        ),
+        lines["history_directive"],
+    ]
+    for identity, said_there_lines in rendered.items():
+        block.append(lines["history_discussion"].format(identity=identity))
+        block.extend(said_there_lines)
+    return HistoryBlock(text="\n".join(block), refs=refs)
+
+
+def _newest_that_fit(
+    period: ExchangePeriod, *, days: int, zone: tzinfo, budget_tokens: int
+) -> HistoryBlock:
+    """The block of the NEWEST exchanges whose rendered form fits the share, or nothing.
+
+    The cost of a suffix grows with its length, so the longest one that fits is found
+    by bisection. An exchange is kept whole or not at all, and the header states how
+    many of the period's the block holds: a cut is said, never silent (ADR-185).
+
+    Args:
+        period: What the history holds of the period.
+        days: The period, in days.
+        zone: The person's display zone.
+        budget_tokens: The share of the slot's window the block may take.
+
+    Returns:
+        The block and its references; an empty one when not even its newest exchange
+        fits.
+    """
+    counter = OpenAITokenCounter()
+    read = len(period.items)
+
+    def block(kept: int) -> HistoryBlock:
+        return render_history_block(
+            period.items[read - kept :],
+            total=period.total,
+            replayed=period.replayed,
+            days=days,
+            zone=zone,
+        )
+
+    def fits(kept: int) -> bool:
+        return counter.count(block(kept).text, JOURNAL_TOKEN_PROXY_MODEL) <= budget_tokens
+
+    if fits(read):
+        return block(read)
+    low, high = 0, read  # invariant: `low` fits or is 0; `high` does not fit
+    while high - low > 1:
+        middle = (low + high) // 2
+        if fits(middle):
+            low = middle
+        else:
+            high = middle
+    logger.info(
+        "journal_history_cut_at_window_share",
+        kept=low,
+        read=read,
+        total=period.total,
+        budget=budget_tokens,
+    )
+    return block(low) if low else HistoryBlock()
+
+
+async def load_conversation_history(
+    user_id: UUID, *, zone: tzinfo, max_days: int, max_exchanges: int, budget_tokens: int
+) -> HistoryBlock:
+    """Read the last days of the account's exchange history as one block.
+
+    The texts are bounded in SQL, so a long answer is never loaded whole. Ordering is
+    deterministic even for equal instants. A history the account switched off, and a
+    period in which nothing was said, give no block; a read that failed is SAID.
+
+    Args:
+        user_id: The account.
+        zone: The person's display zone, in which each line is dated.
+        max_days: How many days back the period starts.
+        max_exchanges: The most exchanges one read loads, the newest.
+        budget_tokens: The share of the slot's window the block may take.
+
+    Returns:
+        The block and the references it shows: an empty block when there is none, the
+        « unavailable » line (no reference) when the read failed.
+    """
+    try:
+        async with get_db_context() as db:
+            period = await read_period(
+                db,
+                user_id,
+                since=datetime.now(UTC) - timedelta(days=max_days),
+                limit=max_exchanges,
+                words_max_chars=JOURNAL_CONSOLIDATION_HISTORY_MESSAGE_MAX_CHARS,
+            )
     except Exception as exc:
         logger.warning(
             "journal_consolidation_history_load_failed",
             user_id=str(user_id),
             error_type=type(exc).__name__,
         )
-        return source_lines()["history_unavailable"]
+        return HistoryBlock(text=source_lines()["history_unavailable"])
+    if period is None or not period.items:
+        return HistoryBlock()
+    # Counting tokens is CPU work: off the event loop every open stream shares.
+    return await asyncio.to_thread(
+        _newest_that_fit, period, days=max_days, zone=zone, budget_tokens=budget_tokens
+    )

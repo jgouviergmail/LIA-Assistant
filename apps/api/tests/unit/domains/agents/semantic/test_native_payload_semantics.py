@@ -17,7 +17,6 @@ import pytest
 from src.domains.agents.orchestration.condition_evaluator import ReferenceResolver
 from src.domains.agents.registry.catalogue import ToolManifest
 from src.domains.agents.registry.semantic_inventory import collect_static_manifests
-from src.domains.agents.services.devops_ssh_service import DevOpsTaskResult
 from src.domains.agents.tools import devops_tools, diagnostics_tools
 from src.domains.agents.tools.email_self_tools import _sent
 from src.domains.agents.tools.generated_files_tools import _file_item
@@ -36,6 +35,8 @@ from src.domains.agents.tools.relation_read_tools import (
 from src.domains.agents.tools.workboard_tools import _ticket_summary
 from src.domains.attachments.models import Attachment, AttachmentOrigin
 from src.domains.connectors.clients.normalizers.email_message import EmailAttachment, EmailMessage
+from src.domains.devops.models import DevOpsRunStatus
+from src.domains.devops.service import RunAsk, RunOutcome
 from src.domains.diagnostics.models import Incident
 from src.domains.health_metrics.repository import WindowSummary
 from src.domains.health_metrics.service import HealthMetricsService
@@ -412,24 +413,43 @@ async def test_incident_handles_resolve_in_the_actual_list_and_detail_modes(
 async def test_devops_approved_output_exposes_a_distinct_resume_handle(
     manifests: dict[str, ToolManifest], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    service = MagicMock()
-    service.execute_claude_task = AsyncMock(
-        return_value=DevOpsTaskResult(success=True, output="Healthy", session_id="cli-session")
-    )
-    monkeypatch.setattr(devops_tools, "_check_user_is_admin", AsyncMock(return_value=True))
-    # A configured server exists; the remote process is replaced at the service boundary.
+    session = UUID("6f0f3c1e-2a54-4b1b-9d57-0c5a1e7a9a01")
+    asked: list[RunAsk] = []
+
+    class _Runs:
+        async def run(self, ask: RunAsk, on_progress: Any = None) -> RunOutcome:
+            asked.append(ask)
+            return RunOutcome(
+                run_id=_ID,
+                settled=True,
+                status=DevOpsRunStatus.SUCCEEDED,
+                report="Healthy",
+                session_id=session,
+            )
+
+    declared = '[{"name": "production", "transport": "local", "command": ["gate"]}]'
+    monkeypatch.setattr(devops_tools, "user_is_superuser", AsyncMock(return_value=True))
     monkeypatch.setattr(
-        devops_tools, "_resolve_server", lambda _: ({"name": "production"}, "production")
+        "src.domains.devops.servers.get_settings", lambda: MagicMock(devops_servers=declared)
     )
-    monkeypatch.setattr(devops_tools, "DevOpsService", lambda: service)
+    # A declared server exists; the run on its host is replaced at the service boundary.
+    monkeypatch.setattr(devops_tools, "DevOpsRunService", _Runs)
+    monkeypatch.setattr(devops_tools, "get_current_side_channel_queue", lambda: None)
     data = await devops_tools.execute_devops_task_draft(
-        {"task": "Check health", "resume_session": "cli-session"}, _ID, object()
+        {
+            "server": "production",
+            "task": "Restart the web container",
+            "commands": ["docker restart lia-web-prod"],
+            "resume_session": str(session),
+        },
+        _ID,
+        object(),
     )
-    manifest = manifests["claude_server_task_tool"]
+    manifest = manifests["claude_server_act_tool"]
     assert "result" not in {field.path for field in manifest.outputs}
     assert _value(manifest, data, "output", "Text") == "Healthy"
-    assert _value(manifest, data, "session_id", "devops_session_id") == "cli-session"
-    assert service.execute_claude_task.call_args.kwargs["resume_session"] == "cli-session"
+    assert _value(manifest, data, "session_id", "devops_session_id") == str(session)
+    assert asked[0].session_id == session and asked[0].approved == ("docker restart lia-web-prod",)
 
 
 def test_hue_handle_and_email_self_delivery_route_are_distinct_values(

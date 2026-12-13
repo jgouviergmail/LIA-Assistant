@@ -90,8 +90,13 @@ def _plan() -> ExecutionPlan:
 
 @dataclass
 class _Outcome:
+    """``ParallelExecutionResult`` as far as a pass's results and proofs go."""
+
     completed_steps: dict[str, Any]
     registry: dict[str, Any] = field(default_factory=dict)
+    semantic_registry_proofs: dict[str, dict[str, object]] = field(default_factory=dict)
+    semantic_source_revision: str | None = None
+    semantic_source_valid_after: str | None = None
 
 
 def _outcome(found: list[dict[str, Any]]) -> _Outcome:

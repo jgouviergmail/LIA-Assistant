@@ -30,7 +30,7 @@ const settingsRoutes: MockRoute[] = [
   {
     url: '**/api/v1/sms/settings',
     json: {
-      preferences: { ingestion_enabled: true, assistant_enabled: false, push_enabled: true },
+      preferences: { ingestion_enabled: true, assistant_enabled: false },
       usage: {
         message_count: 1,
         receipt_count: 1,
@@ -460,7 +460,7 @@ test('a token requires explicit browser approval and is cleared without persiste
     {
       url: '**/api/v1/sms/settings',
       json: {
-        preferences: { ingestion_enabled: true, assistant_enabled: false, push_enabled: true },
+        preferences: { ingestion_enabled: true, assistant_enabled: false },
         usage: {
           message_count: 0,
           receipt_count: 0,

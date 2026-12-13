@@ -187,6 +187,8 @@ describe('MarkdownContent — place photos', () => {
     expect(container.querySelector('img[alt="La terrasse"]')).not.toBeNull();
   });
 
+  // The former data-photo-urls is the model's own markup: unreadable, it is logged here and
+  // never reported to the server as a refused answer (ADR-411).
   it('survives a photo list the model wrote badly', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { container } = render(

@@ -326,6 +326,47 @@ async def test_a_mail_moved_out_of_the_inbox_leaves_the_panel_its_analysis_kept(
 
 
 @pytest.mark.asyncio
+async def test_a_label_put_by_lias_hand_settles_the_label_proposed(
+    async_engine: AsyncEngine, committed_user_ids: list[UUID]
+) -> None:
+    """A mail the person labelled through LIA needs no proposal any more (owner, 2026-12-12)."""
+    from src.domains.mail_analysis.record import (
+        AnalysisRecord,
+        RecordedLabel,
+        open_record,
+        seal_record,
+    )
+
+    owner = await analysis_owner(async_engine, committed_user_ids)
+    proposed = seal_record(
+        AnalysisRecord(
+            summary="Ta facture de novembre.",
+            label=RecordedLabel(kind="label", ref="Label_1", name="Factures"),
+        )
+    )
+    labelled = await analysis_row(
+        async_engine, owner, "m1", status=MailAnalysisStatus.READY, analysis_encrypted=proposed
+    )
+    untouched = await analysis_row(
+        async_engine, owner, "m2", status=MailAnalysisStatus.READY, analysis_encrypted=proposed
+    )
+    elsewhere = await analysis_row(
+        async_engine, owner, "m1", source=OUTLOOK, analysis_encrypted=proposed
+    )
+
+    await apply_inbox_moves(_moves(owner, labelled=("m1",)))
+
+    settled = open_record((await stored_row(async_engine, labelled)).analysis_encrypted or "")
+    assert settled is not None
+    # The proposal is settled; every other word of the analysis is kept, and the mail stays.
+    assert (settled.label, settled.summary) == (None, "Ta facture de novembre.")
+    assert (await stored_row(async_engine, labelled)).left_at is None
+    for other in (untouched, elsewhere):
+        kept = open_record((await stored_row(async_engine, other)).analysis_encrypted or "")
+        assert kept is not None and kept.label is not None
+
+
+@pytest.mark.asyncio
 async def test_a_mail_removed_keeps_no_words_and_only_a_failed_one_is_retried(
     async_engine: AsyncEngine, committed_user_ids: list[UUID]
 ) -> None:

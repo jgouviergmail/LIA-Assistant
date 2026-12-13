@@ -88,7 +88,10 @@ export function useCompanionEnvironment(enabled: boolean): void {
           timeout: 5000,
         });
         if (!disposed && request === generation) {
-          const context = parseEnvironment(payload);
+          const context = parseEnvironment(payload, {
+            method: 'GET',
+            endpoint: '/briefing/companion-context',
+          });
           if (context) {
             announcedFlags = weatherFlagsAt(context, Date.now());
             store.setEnvironment(context);

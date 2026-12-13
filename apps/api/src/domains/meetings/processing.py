@@ -108,6 +108,7 @@ from src.infrastructure.observability.metrics_meetings import (
     meeting_stt_audio_seconds_total,
     meetings_total,
 )
+from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.proactive.tracking import bill_captured_usage, generate_proactive_run_id
 
 logger = structlog.get_logger(__name__)
@@ -310,6 +311,7 @@ async def _synthesize(
         calendar_attendees=calendar.attendees if calendar else [],
         gaps=gaps,
         diarized=outcome.diarized,
+        owner_identity=await load_owner_identity(meeting.user_id),
     )
     return await synthesize_minutes(outcome.turns, template, context, capture=capture)
 

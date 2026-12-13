@@ -108,7 +108,7 @@ export const WORKBENCH_PANE_FLOOR_VAR = '--workbench-pane-floor';
  * 2026-11-24). Past it, what the block holds scrolls inside it.
  */
 export const WORKBENCH_LEAD_MAX_HEIGHT =
-  'lg:max-h-[calc((100dvh-14rem-var(--connector-banner-h,0px)-var(--meeting-banner-h,0px)-var(--radio-banner-h,0px)-0.5rem)/2)]';
+  'lg:max-h-[calc((100dvh-14rem-var(--connector-banner-h,0px)-var(--dashboard-bars-h,0px)-0.5rem)/2)]';
 
 /**
  * A tool's pane height from `lg`: the viewport less the header, the row of the
@@ -117,7 +117,7 @@ export const WORKBENCH_LEAD_MAX_HEIGHT =
  * never the page. ONE value for every tool.
  */
 export const WORKBENCH_PANE_HEIGHT =
-  'lg:h-[calc(100dvh-14rem-var(--connector-banner-h,0px)-var(--meeting-banner-h,0px)-var(--radio-banner-h,0px)-var(--workbench-lead-h,0px))]';
+  'lg:h-[calc(100dvh-14rem-var(--connector-banner-h,0px)-var(--dashboard-bars-h,0px)-var(--workbench-lead-h,0px))]';
 
 /** How long a screen goes unread before coming back to it re-reads it. */
 export const WORKBENCH_RETURN_REREAD_MIN_MS = 60_000;

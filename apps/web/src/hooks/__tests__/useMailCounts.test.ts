@@ -115,6 +115,112 @@ describe('useMailCounts', () => {
     expect(result.current.counts?.['system:inbox']).toBe(3);
   });
 
+  it('after an act, reads again only the figures it names and keeps the others', async () => {
+    const { result } = await rendered();
+    api.get.mockResolvedValueOnce({ counts: { 'system:inbox': 2 }, truncated: false });
+
+    await act(async () => result.current.rereadFigures(['system:inbox']));
+
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/workbench/mail/counts',
+      expect.objectContaining({ params: { folder: ['system:inbox'] } })
+    );
+    expect(result.current.counts).toEqual({ 'system:inbox': 2, Projets: 1 });
+  });
+
+  it('asks nothing when the act could have moved no figure', async () => {
+    const { result } = await rendered();
+    const before = api.get.mock.calls.length;
+
+    await act(async () => result.current.rereadFigures([]));
+
+    expect(api.get.mock.calls.length).toBe(before);
+  });
+
+  it('reads every figure while none was read yet: there is nothing to merge into', async () => {
+    api.get.mockReturnValueOnce(new Promise(() => undefined));
+    const { result } = renderHook(() => useMailCounts(true));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
+
+    await act(async () => result.current.rereadFigures(['system:inbox']));
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    expect(api.get.mock.calls[1][1]?.params).toBeUndefined();
+  });
+
+  it('a whole read begun before the act lands first: the act’s own read has the last word', async () => {
+    const { result } = await rendered();
+    let landStale: (value: unknown) => void = () => undefined;
+    api.get.mockReturnValueOnce(new Promise(resolve => (landStale = resolve)));
+    act(() => result.current.reread());
+    api.get.mockResolvedValueOnce({ counts: { 'system:inbox': 2 }, truncated: false });
+
+    await act(async () => result.current.rereadFigures(['system:inbox']));
+    await act(async () => landStale(COUNTS));
+
+    await waitFor(() => expect(result.current.counts?.['system:inbox']).toBe(2));
+    expect(result.current.counts?.Projets).toBe(1);
+  });
+
+  it('asks one read at a time: a second act waits, then names every figure asked meanwhile', async () => {
+    // Two quick deletions: their reads could land out of order, the older over the newer.
+    const { result } = await rendered();
+    const before = api.get.mock.calls.length;
+    let landFirst: (value: unknown) => void = () => undefined;
+    api.get.mockReturnValueOnce(new Promise(resolve => (landFirst = resolve)));
+    api.get.mockResolvedValueOnce({ counts: { 'system:inbox': 1, Projets: 0 }, truncated: false });
+
+    act(() => result.current.rereadFigures(['system:inbox']));
+    act(() => result.current.rereadFigures(['system:inbox', 'Projets']));
+    expect(api.get.mock.calls.length).toBe(before + 1);
+
+    await act(async () => landFirst({ counts: { 'system:inbox': 2 }, truncated: false }));
+
+    await waitFor(() => expect(api.get.mock.calls.length).toBe(before + 2));
+    expect(api.get.mock.calls.at(-1)?.[1]).toEqual(
+      expect.objectContaining({ params: { folder: ['system:inbox', 'Projets'] } })
+    );
+    await waitFor(() => expect(result.current.counts).toEqual({ 'system:inbox': 1, Projets: 0 }));
+  });
+
+  it('a read of every figure asked meanwhile takes the place of the reads of a few', async () => {
+    const { result } = await rendered();
+    const before = api.get.mock.calls.length;
+    let landFirst: (value: unknown) => void = () => undefined;
+    api.get.mockReturnValueOnce(new Promise(resolve => (landFirst = resolve)));
+
+    act(() => result.current.rereadFigures(['system:inbox']));
+    act(() => result.current.rereadFigures(['Projets']));
+    act(() => result.current.reread());
+    await act(async () => landFirst({ counts: { 'system:inbox': 2 }, truncated: false }));
+
+    await waitFor(() => expect(api.get.mock.calls.length).toBe(before + 2));
+    expect(api.get.mock.calls.at(-1)?.[1]?.params).toBeUndefined();
+  });
+
+  it('asks nothing more once the screen is gone', async () => {
+    const { result, unmount } = await rendered();
+    const before = api.get.mock.calls.length;
+    let landFirst: (value: unknown) => void = () => undefined;
+    api.get.mockReturnValueOnce(new Promise(resolve => (landFirst = resolve)));
+
+    act(() => result.current.rereadFigures(['system:inbox']));
+    act(() => result.current.rereadFigures(['Projets']));
+    unmount();
+    await act(async () => landFirst({ counts: { 'system:inbox': 2 }, truncated: false }));
+
+    expect(api.get.mock.calls.length).toBe(before + 1);
+  });
+
+  it('keeps the figures when a read of a few fails', async () => {
+    const { result } = await rendered();
+    api.get.mockRejectedValueOnce(new Error('gone'));
+
+    await act(async () => result.current.rereadFigures(['system:inbox']));
+
+    expect(result.current.counts).toEqual(COUNTS.counts);
+  });
+
   it('stops asking when it leaves the screen', async () => {
     const stopped = vi.spyOn(window, 'clearInterval');
     const { unmount } = await rendered();

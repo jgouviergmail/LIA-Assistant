@@ -6,12 +6,15 @@
  * expanding to the grouped steps + reasoning. Renders nothing without a trace.
  */
 
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { ExecutionTraceDisclosure } from '@/components/chat/ExecutionTraceDisclosure';
 import type { ExecutionTrace } from '@/types/execution-trace';
+
+/** The app's language, which numbers are written in. */
+const { reader } = vi.hoisted(() => ({ reader: { language: 'en' } }));
 
 // Identity translator; handles count + seconds interpolation used by the label.
 vi.mock('react-i18next', () => ({
@@ -21,8 +24,13 @@ vi.mock('react-i18next', () => ({
       if (opts && opts.seconds !== undefined) return `${key}:${opts.seconds}`;
       return key;
     },
+    i18n: reader,
   }),
 }));
+
+beforeEach(() => {
+  reader.language = 'en';
+});
 
 function trace(overrides: Partial<ExecutionTrace> = {}): ExecutionTrace {
   return {
@@ -132,5 +140,25 @@ describe('ExecutionTraceDisclosure', () => {
   it('omits the duration when the trace has none', () => {
     render(<ExecutionTraceDisclosure trace={trace({ durationMs: undefined })} />);
     expect(screen.queryByText(/chat\.trace\.duration/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['fr', 41_900, '41,9'],
+    ['de', 41_900, '41,9'],
+    ['en', 41_900, '41.9'],
+    ['fr', 6_000, '6,0'],
+  ])('writes the duration in the app language (%s, %d ms: %s)', (language, durationMs, shown) => {
+    reader.language = language;
+    render(<ExecutionTraceDisclosure trace={trace({ durationMs })} />);
+    expect(screen.getByText(`chat.trace.duration:${shown}`)).toBeInTheDocument();
+  });
+
+  it('also writes the count alone, the form a phone reads (2026-12-12)', () => {
+    render(<ExecutionTraceDisclosure trace={trace({ omittedSteps: 25 })} />);
+    const toggle = screen.getByRole('button', { name: 'chat.trace.aria_toggle' });
+    // Which of the two shows is the stylesheet's (`sm`), proven in a browser
+    // (e2e/smoke/chat-reply-context.spec.ts); both state the same exact total.
+    expect(within(toggle).getByText('27', { exact: true })).toBeInTheDocument();
+    expect(within(toggle).getByText('chat.trace.summary:27')).toBeInTheDocument();
   });
 });

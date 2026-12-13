@@ -198,7 +198,7 @@ def _format_place(
     formatted = {
         "id": place_id,
         "place_id": place_id,  # Alias for planner compatibility
-        "name": display_name.get("text", "Unknown"),
+        "name": display_name.get("text", ""),
         "address": place.get("formattedAddress", ""),
         "location": {
             "lat": place_lat,
@@ -299,7 +299,7 @@ def format_place_details(
     details: dict[str, Any] = {
         "id": place_id_value,
         "place_id": place_id_value,  # Alias for planner compatibility
-        "name": display_name.get("text", "Unknown"),
+        "name": display_name.get("text", ""),
         "address": place.get("formattedAddress", ""),
         "location": {
             "lat": place_lat,

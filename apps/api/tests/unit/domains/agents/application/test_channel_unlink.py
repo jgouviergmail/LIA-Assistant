@@ -10,6 +10,7 @@ from langgraph.store.memory import InMemoryStore
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.draft_rendering import render_application_preview
 from src.domains.agents.application.prompts import build_application_edit_prompt
@@ -60,7 +61,8 @@ async def test_unlink_freezes_owned_identity_and_shows_removal_before_any_write(
     lines = render_application_preview(
         content, get_draft_preview_labels("fr"), lambda value: value or ""
     )
-    assert any("@reader" in str(line) and "null" in str(line) for line in lines)
+    assert any("@reader" in str(line) for line in lines)
+    assert APPLICATION_CARD_WORDS["fr"]["card.note.channel_unlinked"] in str(lines)
     prompt = str(build_application_edit_prompt(content, "Retire plutôt ce canal"))
     assert "private-unlink-id" not in prompt and "channel_user_id" not in prompt
     assert "binding_id" in prompt and "enabled" not in prompt

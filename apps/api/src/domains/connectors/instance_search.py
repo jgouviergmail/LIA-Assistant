@@ -56,12 +56,15 @@ class WebLink:
         url: Its address.
         snippet: The excerpt the engine showed ("" when none).
         note: The engine's own line — a news item's age and outlet ("" when none).
+        published: The publication date an engine gave, as it gave it (None when none
+            did; news engines rarely do). Read by whoever dates what it finds.
     """
 
     title: str
     url: str
     snippet: str
     note: str
+    published: str | None = None
 
     @property
     def excerpt(self) -> str:
@@ -169,6 +172,7 @@ async def search_instance(
             url=result.url,
             snippet=result.content,
             note=result.metadata,
+            published=result.published,
         )
         for result in answer.results[:count]
     ]

@@ -99,6 +99,15 @@ next one back, one sentence says since when and until when — read through the 
 gate's own predicate (`unanswered_opening`), so the page never announces a wait no run
 would observe, nor hides one.
 
+The page validates every answer against closed lists of its own
+([types](../../apps/web/src/types/proactive-discussions.ts): sources, sensitive topics,
+kinds, states, ceilings), and one member it does not know refuses the WHOLE answer: the
+section then shows its failure sentence and no control, while the server answers 200 and
+logs no error. The source catalogue rides every settings read, so a new `SourceKey`
+reaches that file in the same change; [the guard of the web's closed lists](../../apps/api/tests/unit/test_web_closed_lists_guard.py)
+holds each of them, here as in every other web module, to the server vocabulary its
+module declares.
+
 ## The context
 
 ### Reading
@@ -169,6 +178,25 @@ folder, so the person's own reply is a fact of its own in the same window. Measu
 small sample (ADR-379): with the mark, the context call no longer stores the mail as a
 request awaiting a reply; no opening was made with or without it, so its effect on an
 opening's words was not observed.
+
+**Who the person is, and which side of a fact they are on** ([ADR-412](../architecture/ADR-412-Who-The-Person-Is-And-Which-Side-They-Are-On.md)).
+Every phase — context, decision, wording — is told the person's identity after its
+instructions (`prepare_call`; read once with the run's setup, counted in the envelope).
+Gmail's window search covers the Sent folder, so a mail the person sent is evidence that says
+so: `"mail_authorship":"sent_by_owner"` ahead of the body and the nuance `email_sent_nuance`;
+a draft is words never sent and never evidence; a received mail keeps its version. An event
+keeps its organizer, and its nuance says when the person organises it or is invited to it,
+whichever form the calendar says it in: the attendee marked `self` (Google, iCloud) or the
+person's own answer, `myResponse` (Graph, which marks no attendee), read through the one door
+`calendar_answers.own_answer`. A time Graph writes without an offset beside its zone is read
+through the providers' one door, `core/time_parsing.parse_provider_datetime` (ADR-380), which
+also refuses an hour the zone skips or repeats: refused as written until 2026-12-09, one Outlook
+event closed the whole calendar page as malformed, and no discussion ever saw an Outlook
+calendar. A time already carrying its offset is left as written, so its evidence keeps its
+version; a time naming no zone is still refused: an instant is never guessed.
+The identity's fingerprint enters the interpretation signature (`interpretation-v2`): a fact
+interpreted before the identity was told is interpreted again, once; verifying the phone
+number changes nothing.
 
 A page hands out each mail as the read of that one mail returns it, or no proof would ever
 come back at its version. A mailbox whose listing carries a preview (Outlook) is read one
@@ -249,7 +277,11 @@ output budget and tariff. Each call is admitted against the reservation: what th
 really committed plus the call's bound must fit, and a finished call commits its bill,
 never its bound. Every refusal is a reason (`tariff_unavailable`,
 `allowance_exhausted`, `phase_exhausted`, `day_over`, `budget_exhausted`, …), and the
-settings say when a day can no longer fund the next first call. A run ceiling below
+settings say when a day can no longer fund the next first call — the day as it stands
+once the runs in flight settle: a run still working weighs what it has issued to calls,
+never the rest of its hold, which its settlement gives back (measured 2026-12-12: read as
+spent, that hold said « your day's ceiling is reached » during every rebuild, a few
+cents spent). An uncertain settlement keeps weighing what it could not reconcile. A run ceiling below
 that first call can never start a run, whatever the day holds: it is named
 `run_ceiling_too_low` — raising a slot's output budget raises the bound, so its run
 ceiling must follow. Above these three, the account's usage limits and the instance's

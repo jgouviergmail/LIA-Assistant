@@ -21,7 +21,8 @@
  */
 import { useEffect, useMemo, useReducer, useRef } from 'react';
 
-import type { LiveChatBindings, LiveSpokenMeta } from '@/lib/live/session-controller';
+import type { SendOptions } from '@/hooks/useChat';
+import type { LiveChatBindings } from '@/lib/live/session-controller';
 import { hitlAwaitsUser } from '@/lib/chat-surfaces';
 import type { Message } from '@/types/chat';
 import type { HitlCardStatus } from '@/types/hitl';
@@ -30,16 +31,8 @@ import type { ConversationSelection } from '@/types/conversation';
 export interface LiveChatSource {
   messages: Message[];
   hitl: { status: HitlCardStatus };
-  /** The chat's `sendMessage`, with the live meta as its LAST parameter. */
-  sendMessage: (
-    content: string,
-    attachmentIds?: string[],
-    attachmentsMeta?: undefined,
-    sttMeta?: undefined,
-    hitlDecision?: undefined,
-    directive?: undefined,
-    liveMeta?: LiveSpokenMeta
-  ) => Promise<void>;
+  /** The chat's `sendMessage`: a delegated request carries the live meta alone. */
+  sendMessage: (content: string, options?: Pick<SendOptions, 'liveMeta'>) => Promise<void>;
   appendMessage: (message: Message) => void;
   /** The chat's Stop (ADR-117): cancels the running turn, server-side first. */
   stopGeneration: () => Promise<void>;
@@ -108,8 +101,7 @@ export function useLiveChatBindings(
     () => ({
       target,
       onStart,
-      sendMessage: (content, meta) =>
-        sendMessage(content, undefined, undefined, undefined, undefined, undefined, meta),
+      sendMessage: (content, meta) => sendMessage(content, { liveMeta: meta }),
       stop: stopGeneration,
       appendMessage,
       readAnswer: () =>

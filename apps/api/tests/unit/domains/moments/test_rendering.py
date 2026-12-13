@@ -33,6 +33,7 @@ def _moment(headline: str = "A meeting has just ended.", **overrides: Any) -> An
         "kind": "event_followup",
         "headline": headline,
         "lines": ('Meeting: "Point budget"', "Ended at: 15:00 (their local time)"),
+        "guidance": "Ask ONE open question about it.",
     }
     fields.update(overrides)
     return SimpleNamespace(**fields)
@@ -55,6 +56,13 @@ class TestWhatTheModelReadsFirst:
         rendered = render_moment_section(_moment())
 
         assert "woken now" in rendered
+
+    def test_the_guidance_says_how_to_treat_it_before_the_facts(self) -> None:
+        """Each kind is treated its own way: the decision reads how, on its own line."""
+        rendered = render_moment_section(_moment())
+
+        assert "\nGUIDANCE: Ask ONE open question about it.\n" in rendered
+        assert rendered.index("FRESH:") < rendered.index("GUIDANCE:") < rendered.index("  - ")
 
     def test_the_facts_come_after_the_headline(self) -> None:
         rendered = render_moment_section(_moment())
@@ -81,6 +89,22 @@ class TestItIsNeverBlank:
 
         assert rendered.strip()
 
+    def test_a_moment_with_no_guidance_is_still_told_how_to_judge_it(self) -> None:
+        """The fallback is the versioned file's too: no prose lives in the module."""
+        rendered = render_moment_section(_moment(guidance=""))
+
+        guidance = rendered.split("GUIDANCE:", 1)[1].split("\n", 1)[0]
+        assert guidance.strip()
+
+    def test_the_fallbacks_are_read_from_the_lines_file(self) -> None:
+        from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+
+        lines = dict(parse_prompt_sections(read_prompt_file("moment_kind_lines"), 2))
+        rendered = render_moment_section(SimpleNamespace())
+
+        assert lines["fallback.headline"] in rendered
+        assert lines["fallback.guidance"] in rendered
+
 
 class TestThirdPartyTextIsNeverFormatted:
     def test_a_title_holding_braces_does_not_raise(self) -> None:
@@ -106,15 +130,16 @@ class TestThePromptLivesInItsVersionedFile:
         from unittest.mock import patch
 
         with patch(
-            "src.domains.moments.rendering.read_prompt_file",
-            return_value="OPENING {headline} END",
+            "src.domains.moments.rendering._fresh_template",
+            return_value="OPENING {headline} / {guidance} END",
         ):
             rendered = render_moment_section(_moment("X."))
 
-        assert rendered.startswith("OPENING X. END")
+        assert rendered.startswith("OPENING X. / Ask ONE open question about it. END")
 
     def test_the_shipped_file_carries_the_placeholder(self) -> None:
         """Without it the headline would be dropped in silence."""
         from src.core.prompt_store import read_prompt_file
 
         assert "{headline}" in read_prompt_file("moment_fresh_prompt")
+        assert "{guidance}" in read_prompt_file("moment_fresh_prompt")

@@ -435,12 +435,13 @@ WEB_FETCH_AGENT_MANIFEST = AgentManifest(
 DEVOPS_AGENT_MANIFEST = AgentManifest(
     name="devops_agent",
     description=(
-        "Remote server management agent using Claude CLI over SSH. "
-        "Autonomously inspects logs, diagnoses issues, checks system health, "
-        "and manages Docker containers on remote servers."
+        "Operations agent: drives Claude CLI on a declared server. It inspects — logs, "
+        "container state, health, metrics — with no confirmation, and proposes the commands "
+        "that change the server, which run only once the administrator confirmed them."
     ),
     tools=[
-        "claude_server_task_tool",
+        "claude_server_inspect_tool",
+        "claude_server_act_tool",
     ],
     max_parallel_runs=1,
     default_timeout_ms=360000,  # 6 min — must be > DEVOPS_COMMAND_TIMEOUT (300s)

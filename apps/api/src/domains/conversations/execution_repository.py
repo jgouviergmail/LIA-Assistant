@@ -270,6 +270,36 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
             return None
         return ExecutionSnapshot(_busy(row), row.stream_id, row.relayed, row.heartbeat_at, title)
 
+    async def latest_closed_for_run(
+        self, owner_id: UUID, run_id: str
+    ) -> ConversationExecution | None:
+        """The latest CLOSED graph execution of one run of an account: how it ended.
+
+        A run may be admitted more than once (a resumed question): the latest close says
+        how it stands. Rides ``ix_conversation_executions_user_run``.
+
+        Args:
+            owner_id: The account.
+            run_id: The run.
+
+        Returns:
+            The execution, or None when no execution of the run has closed.
+        """
+        execution = ConversationExecution
+        statement = (
+            select(execution)
+            .where(
+                execution.user_id == owner_id,
+                execution.run_id == run_id,
+                execution.kind == ExecutionKind.GRAPH,
+                execution.phase == ExecutionPhase.CLOSED,
+            )
+            .order_by(execution.closed_at.desc().nulls_last(), execution.id.desc())
+            .limit(1)
+        )
+        row: ConversationExecution | None = await self.db.scalar(statement)
+        return row
+
     async def _left_by_a_dead_boot(self, row: ConversationExecution) -> bool:
         """Whether ``row`` was attested by another boot whose liveness session is gone."""
         return row.liveness_attested and row.worker_id in await dead_boots(

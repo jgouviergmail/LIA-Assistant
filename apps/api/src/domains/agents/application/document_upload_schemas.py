@@ -1,7 +1,7 @@
 """Only a destination is model-selected; actual local file selection requires browser consent."""
 
 from enum import StrEnum
-from typing import Self
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, model_validator
@@ -41,6 +41,28 @@ class DocumentUploadSelection(BaseModel):
             "indexing_requested": True,
             "indexing_cost_may_apply": True,
         }
+
+
+class DocumentUploadReceipt(BaseModel):
+    """What an accepted file answers: the document, its space, and that indexing waits.
+
+    The page reads it with a strict object (`lib/application-document-upload.ts`), held to
+    this model by `test_web_strict_objects_guard.py` (ADR-411).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    document_id: UUID = Field(description="The new document, named by the command that sent it.")
+    space_id: UUID = Field(description="The space the file was filed into.")
+    upload_accepted: Literal[True] = Field(
+        default=True, description="The bytes were stored and committed."
+    )
+    status: Literal["pending"] = Field(
+        default="pending", description="The document waits for its indexing."
+    )
+    indexing_completed: Literal[False] = Field(
+        default=False, description="Indexing runs after the answer, never before it."
+    )
 
 
 class DocumentUploadPatch(BaseModel):

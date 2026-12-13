@@ -38,6 +38,7 @@ from src.domains.agents.constants import (
 )
 from src.domains.agents.context.registry import ContextTypeDefinition, ContextTypeRegistry
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.data_registry.media import find_media, media_display
 from src.domains.agents.data_registry.models import (
     RegistryItem,
     RegistryItemMeta,
@@ -218,6 +219,9 @@ class BraveSearchToolImpl(APIKeyConnectorTool[BraveSearchClient]):
                     source="brave",
                     domain=CONTEXT_DOMAIN_BRAVE,
                     tool_name=f"brave_{endpoint}_search",
+                    # The result's own thumbnail, for the answer to place; never read by a
+                    # model (owner rule 2026-12-11).
+                    display=media_display(find_media(item)),
                 ),
             )
             registry_updates[item_id] = registry_item

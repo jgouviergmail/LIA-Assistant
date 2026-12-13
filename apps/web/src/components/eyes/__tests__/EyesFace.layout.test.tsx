@@ -67,7 +67,7 @@ describe('avatar landmarks follow the selected model and gender without new moti
       expect(root).toHaveAttribute('data-avatar-variant', variant);
       expect(root).toHaveAttribute('data-expression', 'joy');
       // The host is known from here: its style is read as it is, never optionally.
-      for (const token of ['crown-y', 'face-y', 'neck-y', 'laurel-y', 'head-top-y', 'flake-y']) {
+      for (const token of ['crown-y', 'face-y', 'neck-y', 'head-top-y', 'flake-y']) {
         const value = root.style.getPropertyValue(`--avatar-${token}`);
         expect(value).toMatch(/^-?[\d.]+%$/);
         expect(parseFloat(value)).toBeGreaterThanOrEqual(-10);
@@ -82,12 +82,15 @@ describe('avatar landmarks follow the selected model and gender without new moti
       const scale = parseFloat(root.style.getPropertyValue('--avatar-accessory-scale'));
       expect(scale).toBeGreaterThan(0);
       expect(scale).toBeLessThanOrEqual(1.2);
-      // The frost laurel is fitted to each head, not sized like the other props.
-      const laurel = root.style.getPropertyValue('--avatar-laurel-scale');
-      expect(laurel).toMatch(/^[\d.]+$/);
-      expect(parseFloat(laurel)).toBeGreaterThan(0.5);
-      expect(parseFloat(laurel)).toBeLessThanOrEqual(1.3);
-      const collar = volumeProfile(isRigEyeStyle(styleId) ? 'monitor' : styleId, variant).collar;
+      // The frost crown is a ring around each head, the very one the native garment
+      // draws (ADR-294, 2026-12-08): no seat on the head is published any more.
+      expect(root.style.getPropertyValue('--avatar-laurel-y')).toBe('');
+      expect(root.style.getPropertyValue('--avatar-laurel-scale')).toBe('');
+      const family = isRigEyeStyle(styleId) ? 'monitor' : styleId;
+      expect(avatarLayoutProfile(styleId, variant).crown).toBe(
+        volumeProfile(family, variant).crown
+      );
+      const collar = volumeProfile(family, variant).collar;
       expect(parseFloat(root.style.getPropertyValue('--avatar-neck-y'))).toBeCloseTo(
         (collar.centerY / 2.6 + 0.5) * 100,
         3

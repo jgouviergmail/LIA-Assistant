@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 
 from src.core.constants import DYNAMIC_CONTEXT_MARKER
+from src.domains.agents.nodes.react_call_execution import RECOVERY_READ_ONLY_RULE
 from src.domains.agents.prompts.prompt_loader import load_prompt
 
 pytestmark = pytest.mark.unit
@@ -100,6 +101,16 @@ class TestTheReactPrompt:
     def test_the_directive_names_the_ladder_the_prompt_defines(self) -> None:
         """The recovery directive refers to the ladder by the prompt's own name."""
         assert "RECOVERY LADDER" in load_prompt("react_recovery_directive")
+
+    def test_the_pass_publishes_that_it_only_reads(self) -> None:
+        """Enforced means published (ADR-336 amendment 2026-12-11): the pass refuses every
+        tool that can act (``react_call_execution._recovery_guard``), in the words of this
+        directive. Measured in production on 2026-12-11: told nothing, a loop retried a
+        browsing task in its pass, met the refusal, and the answer told the person « this
+        pass only allows reading the site » — a limit they read as LIA's on that site."""
+        directive = load_prompt("react_recovery_directive")
+        assert RECOVERY_READ_ONLY_RULE in directive
+        assert "never of this pass" in directive
 
 
 def test_the_script_rung_lives_where_the_sandbox_is_bound() -> None:

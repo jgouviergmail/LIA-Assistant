@@ -47,6 +47,12 @@
       "goal": "Seguire ogni argomento nella propria cronologia con le preferenze e gli apprendimenti dell’account.",
       "src": "7291719e0f81"
     },
+    "f.external_access": {
+      "name": "Accesso esterno (API)",
+      "role": "I tuoi dispositivi parlano con LIA in testo semplice con una chiave personale: Siri e Comandi Rapidi su iPhone, un'app Android, un ESP32, un server. Un messaggio inviato così è un turno di conversazione come un altro, e una conferma si dà sempre in LIA. Si conserva solo l'impronta di una chiave; una chiave si revoca con un gesto e l'interruttore dell'operatore chiude la porta senza cancellare nulla.",
+      "goal": "Raggiungere LIA da qualsiasi dispositivo, senza installare app.",
+      "src": "834552de733c"
+    },
     "f.routing": {
       "name": "Comprensione della richiesta",
       "role": "Comprende la richiesta, i suoi ambiti e la lingua, poi ordina gli strumenti per pertinenza; in modalità automatica sceglie fra Pipeline e ReAct secondo la richiesta e i motori disponibili.",
@@ -97,9 +103,9 @@
     },
     "f.memory": {
       "name": "Memoria a lungo termine",
-      "role": "Fatti, preferenze e istruzioni di lavoro appresi dalle conversazioni, visibili e modificabili con la loro storia. Le nuove istruzioni durature sono fissate per impostazione predefinita; la manutenzione automatica le lascia intatte. LIA li cerca anche espressamente quando emerge un argomento lungo il percorso.",
+      "role": "Fatti, preferenze e istruzioni di lavoro appresi dalle conversazioni, visibili e modificabili con la loro storia. Il fissaggio decide quanto dura un ricordo: fissato, resta, mentre la manutenzione automatica lo corregge, unisce i doppioni e ritira ciò che non è più vero; non fissato, è passeggero: svanisce quando nulla lo ha richiamato per i giorni che scegli tu, e si può ripristinare per un certo tempo. Le tue istruzioni vengono lette a ogni scambio. LIA cerca anche espressamente tra i tuoi ricordi quando emerge un argomento lungo il percorso. Ciò che viene detto nelle tue conversazioni è conservato a parte, con data e autore, per i giorni che scegli tu, anche dopo una reimpostazione.",
       "goal": "Non dover ripetere ciò che LIA sa già di te.",
-      "src": "c36f79b09890"
+      "src": "b7108de6967c"
     },
     "f.journals": {
       "name": "Diari e ritratto",
@@ -376,6 +382,12 @@
       "role": "LIA legge la propria telemetria, diagnostica i suoi incidenti prove alla mano e aggira un guasto noto invece di subirlo.",
       "goal": "Un'assistente che sa quando non sta bene.",
       "src": "76dbe3c7e424"
+    },
+    "f.operations": {
+      "name": "Operazioni sull'host",
+      "role": "Dalla chat, un amministratore chiede a LIA di ispezionare il server o di agire su di esso: la CLI di Claude viene eseguita sull'host, ciò che legge soltanto parte subito, ogni azione attende la conferma dei suoi comandi esatti, e la risposta torna anche quando l'azione ha riavviato LIA.",
+      "goal": "Gestire il tuo server da una conversazione, senza mai perdere una risposta.",
+      "src": "847d9cb9b4c4"
     },
     "f.product": {
       "name": "Prodotto e demo",

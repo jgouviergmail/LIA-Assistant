@@ -114,6 +114,34 @@ CALLOUT_NEVER_ENDED = _answer(
     "<p>Its text.</p>",
 )
 
+#: 2026-12-13, a 06:30 routine: each row's title, a line break, then its detail as bare
+#: text and links. The rows lay their parts out on named tracks; text written outside
+#: a part became anonymous grid items in the first free track — the title's track 0 px
+#: wide, the row 1 103 px wide, cut by the list's edge (measured on the real sheet).
+ROWS_OF_BARE_TEXT = _answer(
+    '<ul class="lia-rows">',
+    '<li><strong>Title one</strong><br>Detail with <a href="https://example.test/1">a link</a></li>',
+    '<li><strong>Title two</strong><br>Second detail <a href="https://example.test/2">source</a></li>',
+    "</ul>",
+)
+ROWS_OF_PLAIN_ITEMS = _answer(
+    '<ul class="lia-rows">',
+    "<li>First plain item</li>",
+    "<li>Second <em>plain</em> item</li>",
+    "</ul>",
+)
+ROWS_OF_PARAGRAPHS = _answer(
+    '<ul class="lia-rows">', "<li><p>A paragraph title</p><p>A detail paragraph</p></li>", "</ul>"
+)
+#: A timeline entry with no time, or its words and emphasis written straight in it:
+#: each run became its own grid item (a sentence laid out word group per line).
+TIMELINE_OF_BARE_ENTRIES = _answer(
+    '<ol class="lia-timeline">',
+    "<li><time>09:00</time>Breakfast with <strong>Ada</strong></li>",
+    "<li>No time, <em>still</em> an entry</li>",
+    "</ol>",
+)
+
 MALFORMED = {
     "kv-on-div-ended-as-dl": KV_ON_DIV_ENDED_AS_DL,
     "kv-on-div-ended-as-div": KV_ON_DIV_ENDED_AS_DIV,
@@ -131,6 +159,10 @@ MALFORMED = {
         "</div>",
         "<p>After.</p>",
     ),
+    "rows-of-bare-text-and-links": ROWS_OF_BARE_TEXT,
+    "rows-of-plain-items": ROWS_OF_PLAIN_ITEMS,
+    "rows-of-paragraphs": ROWS_OF_PARAGRAPHS,
+    "timeline-of-bare-entries": TIMELINE_OF_BARE_ENTRIES,
 }
 
 
@@ -332,6 +364,93 @@ class TestTheEnrichedVocabularyIsHeldTheSameWay:
             '<p class="lia-lead__title">The answer.</p>',
             "</div><h2>First</h2>",
         )
+
+
+class TestAnItemLaidOutOnTracksHoldsItsWordsInItsParts:
+    """Inline content is never refused, and a track layout must draw it: a run of it
+    written in an item outside the item's parts is written inside the part declared
+    for it (ADR-177 amendment 2026-12-13)."""
+
+    def test_a_row_s_detail_after_its_title_is_its_detail_line(self) -> None:
+        assert _normalized(ROWS_OF_BARE_TEXT) == _answer(
+            '<ul class="lia-rows">',
+            '<li><strong>Title one</strong><span class="lia-rows__meta">Detail with '
+            '<a href="https://example.test/1">a link</a></span></li>',
+            '<li><strong>Title two</strong><span class="lia-rows__meta">Second detail '
+            '<a href="https://example.test/2">source</a></span></li>',
+            "</ul>",
+        )
+
+    def test_a_row_with_no_title_writes_its_words_on_its_text_line(self) -> None:
+        assert _normalized(ROWS_OF_PLAIN_ITEMS) == _answer(
+            '<ul class="lia-rows">',
+            '<li><span class="lia-rows__text">First plain item</span></li>',
+            '<li><span class="lia-rows__text">Second <em>plain</em> item</span></li>',
+            "</ul>",
+        )
+
+    def test_a_row_s_paragraphs_are_its_text_then_its_detail(self) -> None:
+        assert _normalized(ROWS_OF_PARAGRAPHS) == _answer(
+            '<ul class="lia-rows">',
+            '<li><span class="lia-rows__text">A paragraph title</span>'
+            '<span class="lia-rows__meta">A detail paragraph</span></li>',
+            "</ul>",
+        )
+
+    def test_a_timeline_entry_s_words_are_one_paragraph(self) -> None:
+        assert _normalized(TIMELINE_OF_BARE_ENTRIES) == _answer(
+            '<ol class="lia-timeline">',
+            "<li><time>09:00</time><p>Breakfast with <strong>Ada</strong></p></li>",
+            "<li><p>No time, <em>still</em> an entry</p></li>",
+            "</ol>",
+        )
+
+    def test_the_parts_a_row_writes_are_left_as_written(self) -> None:
+        row = _answer(
+            '<ul class="lia-rows"><li><time>06:43</time> <strong>Digest</strong> '
+            '<span class="lia-rows__meta">Ten topics</span> <span class="lia-chip">News</span>'
+            ' <div class="lia-media" data-media="m1"></div></li></ul>'
+        )
+        assert _normalized(row) == row
+
+    def test_paragraphs_left_open_in_a_row_end_as_paragraphs_do(self) -> None:
+        assert _normalized(
+            _answer('<ul class="lia-rows"><li><p>Title<p>Detail</li></ul>')
+        ) == _answer(
+            '<ul class="lia-rows"><li><span class="lia-rows__text">Title</span>'
+            '<span class="lia-rows__meta">Detail</span></li></ul>'
+        )
+
+    def test_inside_its_words_a_break_and_an_emphasis_are_kept(self) -> None:
+        row = _answer(
+            '<ul class="lia-rows"><li>One line<br>and <strong>bold</strong> words</li></ul>'
+        )
+        assert _normalized(row) == _answer(
+            '<ul class="lia-rows"><li><span class="lia-rows__text">One line<br>and '
+            "<strong>bold</strong> words</span></li></ul>"
+        )
+
+    def test_a_part_after_the_words_ends_their_run(self) -> None:
+        row = _answer(
+            '<ul class="lia-rows"><li>Plain words <span class="lia-chip">Tag</span></li></ul>'
+        )
+        assert _normalized(row) == _answer(
+            '<ul class="lia-rows"><li><span class="lia-rows__text">Plain words </span>'
+            '<span class="lia-chip">Tag</span></li></ul>'
+        )
+
+    def test_a_paragraph_s_attributes_are_kept_when_it_becomes_a_part(self) -> None:
+        row = _answer('<ul class="lia-rows"><li><p class="note" lang="en">Words</p></li></ul>')
+        assert _normalized(row) == _answer(
+            '<ul class="lia-rows"><li><span class="lia-rows__text note" lang="en">Words</span>'
+            "</li></ul>"
+        )
+
+    def test_a_list_inside_a_row_is_not_its_words(self) -> None:
+        nested = _answer(
+            '<ul class="lia-rows"><li><strong>Title</strong><ul><li>Plain</li></ul></li></ul>'
+        )
+        assert _normalized(nested) == nested
 
 
 class TestAComponentHoldsOnlyWhatItDeclares:

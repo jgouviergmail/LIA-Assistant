@@ -1216,12 +1216,13 @@ export class LiveSessionController {
     args: Record<string, unknown>
   ): Promise<string | null> {
     try {
-      const answer = await this.deps.api.post<LiveToolCallResponse>(
-        `/live/sessions/${session.session_id}/tools`,
-        { name, arguments: args }
-      );
+      const endpoint = `/live/sessions/${session.session_id}/tools`;
+      const answer = await this.deps.api.post<LiveToolCallResponse>(endpoint, {
+        name,
+        arguments: args,
+      });
       if (this.session?.session_id !== session.session_id || this.ending) return null;
-      const activity = parseActivity(answer.activity);
+      const activity = parseActivity(answer.activity, { method: 'POST', endpoint });
       if (activity) this.store.getState().recordActivity(activity);
       return answer.text;
     } catch (error) {

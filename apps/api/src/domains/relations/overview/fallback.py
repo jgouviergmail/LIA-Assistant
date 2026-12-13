@@ -26,15 +26,18 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 from src.core.constants import CALENDARS_READ_MAX, GMAIL_FORMAT_METADATA
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, mail_authorship_fields
 from src.core.mail_reply_state import REPLY_STATE_KEY, reply_state_fields
 from src.domains.connectors.calendar_access import CalendarAccess, open_active_calendar
 from src.domains.connectors.clients.calendar_lists import calendars_to_read
 from src.domains.connectors.clients.event_order import soonest_first
+from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.mail_reply_states import attach_reply_states
 from src.domains.relations.overview_scope import OverviewSection, RelationOverviewScope
 from src.domains.relations.providers.client import ProviderNotConfigured, open_category_client
 from src.domains.relations.providers.schemas import ContextStatus, RelationContext
 from src.domains.shared.sms_command_mail import without_sms_commands
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -77,12 +80,15 @@ async def fetch_recent_emails(user_id: UUID, person_name: str) -> list[dict[str,
             # A mail found by name says where it stands too (ADR-379): one already
             # answered is never told as awaiting an answer. Instants in UTC.
             await attach_reply_states(client, messages, user_timezone="UTC")
+            # A search by name finds both sides: what the owner wrote says so (ADR-412).
+            attach_mail_authorship(messages, await load_owner_identity(user_id))
     except ProviderNotConfigured:
         return None
     return [
         {
             "subject": message.get("subject", ""),
             "from": message.get("from", ""),
+            **mail_authorship_fields(message.get(MAIL_AUTHORSHIP_KEY)),
             "date": str(message.get("internalDate", "")),
             "snippet": (message.get("snippet") or "")[:160],
             **reply_state_fields(message.get(REPLY_STATE_KEY)),

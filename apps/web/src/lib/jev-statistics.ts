@@ -6,6 +6,8 @@
  * With those buckets a confidence concludes from bucket `t × 100` up and a margin up to
  * bucket `m × 100`, exactly: the screen computes the share a slider position concludes
  * without asking the server, and agrees with it at every threshold the slider offers.
+ * A probability (ADR-415) is filed and read like a confidence: its condition holds from
+ * bucket `t × 100` up.
  */
 import type { JevGateKind } from '@/types/jev';
 

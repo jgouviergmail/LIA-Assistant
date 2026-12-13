@@ -107,6 +107,22 @@ async def test_optout_during_paid_model_preserves_accounting_and_refuses_late_wr
             "src.domains.agents.services.memory_embedding_preparation.snapshot_extraction_consent",
             new=AsyncMock(return_value=None),
         ),
+        # The person's standing directives are read on the extraction's own session
+        # (ADR-415); this account has none.
+        patch(
+            "src.domains.agents.services.memory_extractor.with_standing_directives",
+            new=AsyncMock(return_value=[]),
+        ),
+        # The lifetime judgement is paid work too: it checks the consent on a session
+        # of its own before asking anything.
+        patch("src.domains.agents.services.memory_pin_judgement.get_db_context", session),
+        patch(
+            "src.domains.agents.services.memory_pin_judgement.snapshot_extraction_consent",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
+            "src.domains.agents.services.memory_pin_judgement.choose_with_jev", new=AsyncMock()
+        ) as judge,
         patch(
             "src.domains.agents.services.memory_extractor.invoke_with_instrumentation",
             new=AsyncMock(return_value=result),
@@ -142,5 +158,6 @@ async def test_optout_during_paid_model_preserves_accounting_and_refuses_late_wr
     invoke.assert_awaited_once()
     charge.assert_awaited_once()
     embed.assert_not_awaited()
+    judge.assert_not_awaited()
     write.assert_not_awaited()
     db.commit.assert_not_awaited()

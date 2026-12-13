@@ -57,7 +57,7 @@ import { useAdoptedValue } from '@/hooks/useAdoptedValue';
 import { apiEndpointUrl } from '@/lib/api-client';
 import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
-import { formatDate, formatNumber } from '@/lib/format';
+import { formatDate, formatNumber, formatPercent } from '@/lib/format';
 import { PortraitCard } from '@/components/settings/PortraitCard';
 import { JournalLastCost } from '@/components/settings/JournalLastCost';
 import { SettingsSection } from '@/components/settings/SettingsSection';
@@ -423,7 +423,7 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
     >
       <div ref={entriesRegionRef} tabIndex={-1} className="space-y-6 focus:outline-none">
         {/* Master toggle */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div className="space-y-0.5">
             <Label htmlFor="journals-enabled" className="text-sm font-medium">
               {t('journals.enable', 'Enable personal journals')}
@@ -468,7 +468,7 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
                 {/* Consolidation Toggle — the cost warning lives IN the row it
               warns about (it used to float as an orphan badge between two
               toggles, glued back with a -mt-3 hack). */}
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <Label htmlFor="consolidation-enabled" className="text-sm">
                       {t('journals.consolidation', 'Periodic consolidation')}
@@ -492,22 +492,25 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
                   />
                 </div>
 
-                {/* History Analysis Toggle */}
-                <div className="flex items-center justify-between">
+                {/* The consolidation reads the last days of the exchange history
+                    (ADR-416 amendment 2026-12-10): on at first, and the line says
+                    when it reads nothing — the history has a switch of its own, on
+                    the memory screen. */}
+                <div className="flex items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <Label htmlFor="history-enabled" className="text-sm">
-                      {t('journals.historyAnalysis', 'Analyze conversation history')}
+                      {t('journals.historyAnalysis', 'Read the exchange history')}
                     </Label>
                     <p className="text-xs text-muted-foreground">
                       {t(
                         'journals.historyDescription',
-                        'Consolidation also reviews recent conversations'
+                        'The consolidation also reviews what was said over the last days. It reads nothing when the exchange history is off.'
                       )}
                     </p>
                   </div>
                   <Switch
                     id="history-enabled"
-                    checked={journalSettings?.journal_consolidation_with_history ?? false}
+                    checked={journalSettings?.journal_consolidation_with_history ?? true}
                     onCheckedChange={v => handleToggle('journal_consolidation_with_history', v)}
                     busy={isUpdatingSettings}
                   />
@@ -523,7 +526,9 @@ export function JournalsSettings({ lng }: JournalsSettingsProps) {
                       <span className="font-mono text-xs">
                         {formatNumber(sizeInfo.total_chars, lng)} /{' '}
                         {formatNumber(sizeInfo.max_total_chars, lng)}
-                        <span className="text-muted-foreground ml-1">({sizeInfo.usage_pct}%)</span>
+                        <span className="text-muted-foreground ml-1">
+                          ({formatPercent(sizeInfo.usage_pct / 100, lng, 1)})
+                        </span>
                       </span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-secondary overflow-hidden">

@@ -20,6 +20,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 from src.domains.agents.api.turn_notes import TakenNote
 from src.domains.agents.nodes import react_nodes as rn
 from src.domains.agents.nodes import react_turn_notes as notes
+from src.domains.agents.nodes.react_message_handoff import queued_drafts
 
 pytestmark = pytest.mark.unit
 
@@ -180,26 +181,17 @@ async def test_a_cut_loop_answers_its_calls_and_folds_the_notes(
 
 
 async def test_a_draft_hand_off_closes_the_notes_and_folds_them(
-    state: dict[str, Any], closed: list[bool], monkeypatch: pytest.MonkeyPatch
+    state: dict[str, Any], closed: list[bool]
 ) -> None:
+    """The hand-off is the segment's, once its message has nothing else to run (ADR-288)."""
     state["react_turn_notes"] = [_record()]
-    tool_result = ToolMessage(content="draft", id="t2", tool_call_id="c2", name="t")
-
-    async def execute_call(*_args: object) -> dict[str, object]:
-        return {
-            "messages": [tool_result],
-            "pending_draft_critique": {"draft_id": "d1"},
-            "react_agent_result": {"final_message": "", "iteration_count": 1, "mode": "react"},
-        }
-
-    async def no_store() -> object:
-        return None
-
-    monkeypatch.setattr(rn, "execute_call", execute_call)
-    monkeypatch.setattr(
-        "src.domains.agents.context.store.get_tool_context_store", no_store, raising=True
+    state["messages"].append(
+        AIMessage(content="", id="a2", tool_calls=[{"name": "t", "args": {}, "id": "c2"}])
     )
-    result = await rn._execute_react_calls(state, {})
+    tool_result = ToolMessage(content="draft", id="t2", tool_call_id="c2", name="t")
+    update = {"messages": [tool_result], **queued_drafts(state, "c2", [{"draft_id": "d1"}])}
+
+    result = await rn._hand_off(state, update)
 
     assert closed == [True]
     messages = result["messages"]
@@ -209,21 +201,12 @@ async def test_a_draft_hand_off_closes_the_notes_and_folds_them(
 
 
 async def test_a_segment_that_continues_the_loop_keeps_the_notes_open(
-    state: dict[str, Any], closed: list[bool], monkeypatch: pytest.MonkeyPatch
+    state: dict[str, Any], closed: list[bool]
 ) -> None:
     state["react_turn_notes"] = [_record()]
+    update = {"messages": [ToolMessage(content="r", id="t2", tool_call_id="c2", name="t")]}
 
-    async def execute_call(*_args: object) -> dict[str, object]:
-        return {"messages": [ToolMessage(content="r", id="t2", tool_call_id="c2", name="t")]}
-
-    async def no_store() -> object:
-        return None
-
-    monkeypatch.setattr(rn, "execute_call", execute_call)
-    monkeypatch.setattr(
-        "src.domains.agents.context.store.get_tool_context_store", no_store, raising=True
-    )
-    result = await rn._execute_react_calls(state, {})
+    result = await rn._hand_off(state, update)
 
     assert closed == []
     assert [m.id for m in result["messages"]] == ["t2"]

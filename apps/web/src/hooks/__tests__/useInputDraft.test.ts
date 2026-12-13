@@ -68,6 +68,19 @@ describe('useInputDraft', () => {
     expect(result.current.initialDraft).toBe('restauré après F5');
   });
 
+  it('keeps a reply beside its words across a reload, never inside them', () => {
+    const reply = { message_id: '00000000-0000-4000-8000-0000000000a1', excerpt: 'Tu as prévu ?' };
+    const first = renderHook(() => useInputDraft({ id: 'u-1' }));
+    act(() => first.result.current.saveDraft('oui, ce soir', undefined, reply));
+    act(() => vi.runAllTimers());
+    first.unmount();
+
+    const { result } = renderHook(() => useInputDraft({ id: 'u-1' }));
+    expect(result.current.initialDraft).toBe('oui, ce soir');
+    expect(result.current.initialReply).toEqual(reply);
+    expect(result.current.initialComposition).toBeUndefined();
+  });
+
   it('does nothing without a user id', () => {
     const { result } = renderHook(() => useInputDraft(undefined));
 

@@ -10,6 +10,7 @@ import {
   type MockRoute,
   type TestUser,
 } from '../fixtures';
+import { revealAnswerActions } from '../fixtures/chat';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
 
@@ -244,9 +245,8 @@ for (const theme of ['light', 'dark'] as const) {
           style
         );
       }
-      const bubble = page
-        .locator('.message-bubble-assistant')
-        .filter({ hasText: 'Saved icon comparison' });
+      // The bubble's icon actions show once it is selected (owner request 2026-12-12).
+      const bubble = await revealAnswerActions(page, 'Saved icon comparison');
       for (const name of ['star', 'star_half', 'star_outline', 'favorite', 'favorite_border']) {
         const svg = bubble.getByTitle(`rating-${name}`, { exact: true }).locator('svg');
         const filled = name === 'star' || name === 'star_half' || name === 'favorite';

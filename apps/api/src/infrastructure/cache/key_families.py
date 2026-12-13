@@ -57,6 +57,8 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     # world's selective body purge before generic account-index removal.
     "world:message": KeyScope.USER_RUNTIME,
     "ingestion": KeyScope.USER_RUNTIME,
+    # External access (spec 2026-11-29): rate buckets, idempotency claims, last-used marks.
+    "external_access": KeyScope.USER_RUNTIME,
     # --- conversation: purged by a reset ---------------------------------
     "hitl_pending": KeyScope.CONVERSATION,
     "hitl:request_ts": KeyScope.CONVERSATION,
@@ -66,6 +68,12 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     "chat:listeners": KeyScope.CONVERSATION,
     "chat:cancel": KeyScope.CONVERSATION,
     "browser:session": KeyScope.CONVERSATION,
+    # A worker's word that it let a session's context go, read once by its taker (ADR-059 (i)).
+    "browser:handoff": KeyScope.CONVERSATION,
+    # A page waiting for its person's hands, and the one-minute ticket of its live view
+    # (ADR-403): the discussion's, ended with it.
+    "browser:takeover": KeyScope.CONVERSATION,
+    "browser:takeover_ticket": KeyScope.CONVERSATION,
     # Shared bounded hash: lifecycle erases only the owner's runtime fields.
     "browser:pool:registry": KeyScope.GLOBAL,
     # A skill written in the chat, waiting for the card's click, and the
@@ -91,15 +99,27 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     "gmail:message": KeyScope.USER_CACHE,
     "gmail:search": KeyScope.USER_CACHE,
     "gmail:labels": KeyScope.USER_CACHE,
+    # ADR-414: an Outlook message as Graph answered it, for the readers of the same moment.
+    "outlook:message": KeyScope.USER_CACHE,
     "email:digest": KeyScope.USER_CACHE,
+    # The person's own labels or folders, kept an hour per mailbox for the inbox analysis.
+    "mail_analysis:labels": KeyScope.USER_CACHE,
     "content:classification": KeyScope.USER_CACHE,
     "relations:context:v2": KeyScope.USER_CACHE,
     "briefing:v2": KeyScope.USER_CACHE,
     # The companion's newest present weather (ADR-294, 2026-11-13): an hour at most.
     "companion:weather": KeyScope.USER_CACHE,
+    # The sun at the person's place (ADR-294, 2026-12-11): until the last kept day has set.
+    "companion:sun": KeyScope.USER_CACHE,
     "heartbeat:birthdays": KeyScope.USER_CACHE,
     "heartbeat:departure": KeyScope.USER_CACHE,
+    # A heartbeat notification left within the reply window: whether a message
+    # may answer one (``heartbeat/engagement``), for the window's length.
+    "heartbeat:replyable": KeyScope.USER_CACHE,
     "moments:agenda": KeyScope.USER_CACHE,
+    # When an account's calendar is next read to detect moments (``moments/cadence``): a
+    # clock, kept through a reset like a rate limit.
+    "moments:detected": KeyScope.USER_RUNTIME,
     "user_connectors": KeyScope.USER_CACHE,
     "interest_analysis": KeyScope.USER_CACHE,
     "usage_limit": KeyScope.USER_CACHE,
@@ -137,6 +157,12 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     # claim, expiring on its own; a reset deleting it would let every worker
     # fetch at once.
     "mcp:catalogue": KeyScope.USER_RUNTIME,
+    # One contract change told once (domains/user_mcp/contract_notices), named by server.
+    "mcp:contract_notice": KeyScope.USER_RUNTIME,
+    # Composio (domains/user_mcp/composio): an account's toolkit catalogue, a cache a
+    # reset never needs to drop, and a Connect Link's single-use return state.
+    "composio:catalogue": KeyScope.USER_CACHE,
+    "composio:connect": KeyScope.USER_RUNTIME,
     # ADR-304: consecutive truncated Drive push drains — a circuit breaker's
     # state, not a cache (``rag`` is): a reset must not re-arm the breaker.
     "rag:drive_push": KeyScope.USER_RUNTIME,
@@ -151,7 +177,8 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     # expiring on its own; a reset deleting it would let two run at once.
     "workbench:download": KeyScope.USER_RUNTIME,
     # ADR-369: a mailbox's cache generation — a counter every write moves, not a
-    # cache; the caches it versions (``gmail:*``) are purged by a reset on their own.
+    # cache; the caches it versions (``gmail:*``, ``outlook:message``) are purged by a reset
+    # on their own.
     "mail:generation": KeyScope.USER_RUNTIME,
     # ADR-298: the live network sandbox runs and the ruleset writer's claim —
     # keyed by run id, shared by every worker, never a person's data.
@@ -175,6 +202,9 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     "ws_ticket": KeyScope.USER_RUNTIME,
     "usage_limit_ws_ticket": KeyScope.USER_RUNTIME,
     "hitl_rate_limit": KeyScope.USER_RUNTIME,
+    # The window every worker shares for a tool's own rate limit (ADR-017 amendment
+    # 2026-12-13): a reset that freed it would hand a fresh window.
+    "tool_rate_limit": KeyScope.USER_RUNTIME,
     # The account's password-reset e-mail budget (ADR-363): a reset that freed
     # it would hand an attacker a fresh budget.
     "auth:password_reset_account": KeyScope.USER_RUNTIME,

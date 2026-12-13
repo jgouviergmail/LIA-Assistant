@@ -5,8 +5,7 @@ Tests for TaskOrchestrator and orchestration logic.
 import pytest
 
 from src.domains.agents.constants import (
-    AGENT_BROWSER,
-    INTENTION_BROWSER_NAVIGATE,
+    INTENTION_ACTION,
     make_agent_result_key,
 )
 from src.domains.agents.domain_schemas import RouterOutput
@@ -19,14 +18,14 @@ from src.domains.agents.orchestration.schemas import AgentResult, OrchestratorPl
 
 
 @pytest.mark.asyncio
-async def test_create_orchestration_plan_browser_navigate():
-    """Test orchestration plan creation for a page to open."""
+async def test_create_orchestration_plan_for_a_page_calls_no_agent_node():
+    """A page to open is a plan's step (browser_task_tool), never an agent node."""
     # Arrange — v3.2 vocabulary is SINGULAR; use the constants, never literals
     router_output = RouterOutput(
-        intention=INTENTION_BROWSER_NAVIGATE,
+        intention=INTENTION_ACTION,
         confidence=0.9,
         context_label="browser",
-        next_node="task_orchestrator",
+        next_node="planner",
         reasoning="User wants to open a page",
     )
 
@@ -43,10 +42,10 @@ async def test_create_orchestration_plan_browser_navigate():
 
     # Assert
     assert isinstance(plan, OrchestratorPlan)
-    assert plan.agents_to_call == [AGENT_BROWSER]
+    assert plan.agents_to_call == []
     assert plan.execution_mode == "sequential"
     assert plan.metadata["version"] == "v1_sequential"
-    assert plan.metadata["intention"] == INTENTION_BROWSER_NAVIGATE
+    assert plan.metadata["intention"] == INTENTION_ACTION
     assert plan.metadata["confidence"] == 0.9
 
 

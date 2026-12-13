@@ -11,6 +11,7 @@ replaces. The person's own page is not bound by it.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,25 +49,41 @@ def judge_settings_patch(
             the synthesis says would stop LIA asking before an act.
         ResourceNotFoundError: A tool the server's last catalogue does not list.
     """
-    sent = patch.model_fields_set
-    if "hitl_required" in sent and patch.hitl_required is not True:
+    if "hitl_required" in patch.model_fields_set and patch.hitl_required is not True:
         raise ConfirmationLooseningRefused()
-    for name in patch.always_ask_tools or ():
-        if catalogue_tool(stored, name) is None:
-            raise ResourceNotFoundError("user_mcp_tool", str(stored.server_id))
-    changed = {
-        field: getattr(patch, field)
-        for field in sent & _JUDGED
-        if getattr(patch, field) != getattr(stored, field)
-    }
-    if not changed and not patch.always_ask_tools:
+    _require_catalogue_tools(
+        stored, (*(patch.always_ask_tools or ()), *(patch.disabled_tools or ()))
+    )
+    changed = _changed_fields(stored, patch)
+    if not changed and not patch.always_ask_tools and not patch.disabled_tools:
         return
     always: dict[str, ToolChoice | None] = dict.fromkeys(
         patch.always_ask_tools or (), ToolChoice.ALWAYS
     )
     request = BehaviorPreviewRequest(**changed, tool_choices=always)
-    if server_preview(stored, account_value, request).questions_lost:
+    switched_off = frozenset(patch.disabled_tools or ())
+    if server_preview(stored, account_value, request, switched_off=switched_off).questions_lost:
         raise ConfirmationLooseningRefused()
+
+
+def _require_catalogue_tools(stored: BehaviorInputs, names: Sequence[str]) -> None:
+    """Refuse a tool name the server's last catalogue does not list.
+
+    Raises:
+        ResourceNotFoundError: One of the names is no tool of the catalogue.
+    """
+    for name in names:
+        if catalogue_tool(stored, name) is None:
+            raise ResourceNotFoundError("user_mcp_tool", str(stored.server_id))
+
+
+def _changed_fields(stored: BehaviorInputs, patch: PersonalMCPSettingsValues) -> dict[str, Any]:
+    """The judged fields the patch sends with another value than the stored one."""
+    return {
+        field: getattr(patch, field)
+        for field in patch.model_fields_set & _JUDGED
+        if getattr(patch, field) != getattr(stored, field)
+    }
 
 
 def judge_strategy(

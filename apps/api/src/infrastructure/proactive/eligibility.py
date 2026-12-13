@@ -34,6 +34,23 @@ logger = get_logger(__name__)
 ActivityProbe = Callable[[UUID, AsyncSession, datetime], Awaitable[datetime | None]]
 
 
+def daily_target(min_per_day: float, max_per_day: float) -> float:
+    """How many notifications a day a person's two bounds ask for: their middle.
+
+    The ONE reading of « the rate this person asked for »: the pacing aims at it, and
+    the interest draw sizes its rests from it — two formulas would let a rest be
+    computed for a rate the pacing does not deliver.
+
+    Args:
+        min_per_day: The person's guaranteed minimum.
+        max_per_day: The person's ceiling.
+
+    Returns:
+        The target number of notifications a day.
+    """
+    return (min_per_day + max_per_day) / 2
+
+
 def is_within_hour_window(current_hour: int, start_hour: int, end_hour: int) -> bool:
     """Whether an hour falls inside a daily notification window.
 
@@ -594,7 +611,7 @@ class EligibilityChecker:
         time_fraction = min(max(elapsed_hours / window_hours, 0.0), 1.0)
         remaining_fraction = max(0.0, 1.0 - time_fraction)
 
-        target_per_day = (min_per_day + max_per_day) / 2
+        target_per_day = daily_target(min_per_day, max_per_day)
         remaining_needed_for_min = max(0, min_per_day - today_count)
 
         debug_info["time_fraction"] = round(time_fraction, 3)

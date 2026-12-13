@@ -16,7 +16,7 @@ by part (``meeting_condense_prompt``) before the structured call — a
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -55,6 +55,7 @@ from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output_with_retry
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
 
 logger = structlog.get_logger(__name__)
 
@@ -151,6 +152,8 @@ class SynthesisContext:
     calendar_attendees: Sequence[str]
     gaps: int
     diarized: bool
+    #: Who the person is (ADR-412): what they said and committed to among the speakers.
+    owner_identity: OwnerIdentity = field(default_factory=OwnerIdentity.empty)
 
 
 @dataclass(frozen=True)
@@ -209,6 +212,8 @@ def render_context(context: SynthesisContext) -> str:
         f"GAPS: {context.gaps}",
         f"SPEAKERS SEPARATED: {'yes' if context.diarized else 'no'}",
     ]
+    if told := owner_identity_block(context.owner_identity):
+        lines.append(told)
     return "\n".join(lines)
 
 

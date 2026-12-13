@@ -52,6 +52,10 @@ BUNDLE_DIRS: tuple[str, ...] = (
     # the API waits for that proxy to be healthy: without it the proxy has no
     # entrypoint and the API never starts.
     "infrastructure/sandbox-egress",
+    # The browser service (ADR-059 amendment (h)): its seccomp profile, which
+    # its security_opt names, and its egress proxy's squid.conf.
+    "infrastructure/browser",
+    "infrastructure/browser-egress",
 )
 
 #: Sub-paths excluded from the production bundle (tests never ship).

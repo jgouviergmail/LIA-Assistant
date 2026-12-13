@@ -21,6 +21,7 @@ vi.mock('@/lib/showroom-config', () => ({
 
 import { getPublicShowroomVariant } from '@/lib/showroom-config';
 import { CosmosHero } from '../CosmosHero';
+import { LIA_INSTAGRAM_URL } from '../../constants';
 
 const variantMock = vi.mocked(getPublicShowroomVariant);
 
@@ -121,5 +122,15 @@ describe('CosmosHero — guided demo CTA', () => {
     const { queryByTestId, container } = render(await CosmosHero({ lng: 'fr' }));
     expect(queryByTestId('hero-cta-star')).not.toBeInTheDocument();
     expect(container.querySelector('a[href^="https://github.com/"]')).toBeInTheDocument();
+  });
+
+  it("offers LIA's Instagram account beside the source code, named by its words (owner, 2026-12-13)", async () => {
+    const { getByRole } = render(await CosmosHero({ lng: 'fr' }));
+    const follow = getByRole('link', { name: 'landing.hero.badge_instagram' });
+    expect(follow).toHaveAttribute('href', LIA_INSTAGRAM_URL);
+    expect(follow).toHaveAttribute('target', '_blank');
+    expect(follow).toHaveAttribute('rel', 'noopener noreferrer');
+    // The glyph is decoration: the name is the text beside it.
+    expect(follow.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 });

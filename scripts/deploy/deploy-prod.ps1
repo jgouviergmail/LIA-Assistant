@@ -714,14 +714,28 @@ if (-not $DryRun) {
 }
 
 # ============================================================================
-# Etape 8: Setup DevOps (DOCKER_GID + Claude CLI credentials) — BEFORE deploy
+# Etape 8: Prerequis de l'hote (DOCKER_GID + kit d'operations) — BEFORE deploy
 # ============================================================================
 # Must run BEFORE deploy.sh because docker compose up reads DOCKER_GID from .env
-Write-Step "Setting up DevOps prerequisites on remote server..."
+Write-Step "Setting up host prerequisites on remote server..."
 
-# These are real remote mutations (write remote .env, create ~/.claude, copy
-# credentials), so they MUST respect -DryRun — otherwise a "simulation" run
-# still changes the server (audit F040/DryRun).
+# What .env.prod says of operations (ADR-408). The setting's default is ON, so
+# only an explicit switch-off counts; the CLI's token may also be set in LIA's
+# administration, which a deployment cannot see.
+$envProdLocal = Join-Path $ProjectRoot ".env.prod"
+$devopsOn = $true
+$hasCliToken = $false
+if (Test-Path $envProdLocal) {
+    foreach ($line in Get-Content $envProdLocal) {
+        if ($line -match '^\s*DEVOPS_ENABLED\s*=\s*(0|off|f|false|n|no)\b') { $devopsOn = $false }
+        if ($line -match '^\s*CLAUDE_CODE_OAUTH_TOKEN\s*=\s*[^#\s]') { $hasCliToken = $true }
+    }
+}
+$kitUpdate = "sh ~/${StagingDir}/infrastructure/claude-cli/host/update.sh"
+
+# These are real remote mutations (write remote .env, create a directory, run
+# the kit's installer), so they MUST respect -DryRun — otherwise a "simulation"
+# run still changes the server (audit F040/DryRun).
 if (-not $DryRun) {
     # Write the HOST's docker GID into the remote .env (required for Docker
     # socket access: group_add of the skill-sandbox overlay reads it).
@@ -752,33 +766,57 @@ if (-not $DryRun) {
     $gidCmd = "sed -i '/^DOCKER_GID=/d' ~/${StagingDir}/.env && echo >> ~/${StagingDir}/.env && stat -c 'DOCKER_GID=%g' /var/run/docker.sock >> ~/${StagingDir}/.env && echo DOCKER_GID set"
     Invoke-WithRetry -OperationName "Set DOCKER_GID" -Command "ssh $SshOptionsStr -p $SshPort ${SshUser}@${SshHost} `"$gidCmd`""
 
-    # The DevOps Claude CLI authenticates with its OWN long-lived token
-    # (`claude setup-token` -> CLAUDE_CODE_OAUTH_TOKEN in .env.prod), never with
-    # a copy of the developer's ~/.claude/.credentials.json. A copied session is
-    # one OAuth session on two machines: whichever refreshes first rotates the
-    # refresh token and the other is dead (production 2026-10-02: "OAuth session
-    # expired and could not be refreshed" while `claude auth status` still read
-    # loggedIn). ~/.claude still exists: compose bind-mounts it (CLI state).
-    Invoke-WithRetry -OperationName "Create remote .claude directory" -Command @"
-ssh $SshOptionsStr -p $SshPort ${SshUser}@${SshHost} "mkdir -p ~/.claude"
+    # The directory docker-compose.devops.yml mounts read-only into the API:
+    # LIA's key and the host key it pins, written there by the operations kit's
+    # installer (ADR-408). Created here so that the mount's source is the
+    # operator's even on a host with no kit yet — a source Docker has to create
+    # is root's, and the installer could then no longer be told whose it is.
+    Invoke-WithRetry -OperationName "Create the operations kit's client directory" -Command @"
+ssh $SshOptionsStr -p $SshPort ${SshUser}@${SshHost} "mkdir -p ~/.config/lia-ops && chmod 700 ~/.config/lia-ops"
 "@
+
+    if ($devopsOn) {
+        # The Claude CLI of an operations task runs ON the host, under the
+        # root-owned kit of infrastructure/claude-cli/host: the API this
+        # deployment ships drives THAT kit, so the two move together. The kit's
+        # own update.sh decides — the same kit: nothing, and no root asked;
+        # another: its installer, which reuses the settings of its first run.
+        # A deployment never INSTALLS a kit: a new account and a new sshd rule
+        # are the operator's deliberate act (GUIDE_DEVOPS_CLAUDE_CLI.md).
+        #
+        # Never fatal: operations are optional, a deployment is not. Run from
+        # the STAGING tree (the one being shipped), before deploy.sh swaps it.
+        $kitState = "UNKNOWN"
+        try {
+            $kitText = (Invoke-WithRetry -OperationName "Update the host's operations kit" -MaxAttempts 2 `
+                -Command "ssh $SshOptionsStr -p $SshPort ${SshUser}@${SshHost} `"$kitUpdate`"" | Out-String)
+            if ($kitText -match '(?m)^\s*KIT_(ABSENT|CURRENT|UPDATED|FAILED)\s*$') { $kitState = $Matches[1] }
+        } catch {
+            $kitState = "UNREACHABLE"
+        }
+        if ($kitState -eq "CURRENT") {
+            Write-Success "Kit d'operations de l'hote a jour"
+        } elseif ($kitState -eq "UPDATED") {
+            Write-Success "Kit d'operations de l'hote mis a jour (il repassera son auto-test a la prochaine tache OPS)"
+        } elseif ($kitState -eq "ABSENT") {
+            Write-Info "Aucun kit d'operations sur l'hote : les taches OPS restent indisponibles tant qu'il n'est pas installe (docs/guides/GUIDE_DEVOPS_CLAUDE_CLI.md)."
+        } else {
+            Write-Warning "Le kit d'operations de l'hote n'a PAS ete mis a jour ($kitState) : les taches OPS peuvent etre refusees. Sur l'hote, apres ce deploiement : sudo sh ~/$RemoteDir/infrastructure/claude-cli/host/install.sh"
+        }
+    }
 } else {
-    Write-Info "[DRY RUN] ssh set DOCKER_GID in remote .env; ssh mkdir ~/.claude"
+    Write-Info "[DRY RUN] ssh set DOCKER_GID in remote .env; ssh mkdir ~/.config/lia-ops"
+    if ($devopsOn) { Write-Info "[DRY RUN] ssh $kitUpdate" }
 }
 
-# Not fatal (DevOps is optional), but said: without its token the CLI falls back
-# to whatever session file the host holds, and every OPS action fails on it.
-$envProdLocal = Join-Path $ProjectRoot ".env.prod"
-if (Test-Path $envProdLocal) {
-    $devopsOn = $true
-    $hasCliToken = $false
-    foreach ($line in Get-Content $envProdLocal) {
-        if ($line -match '^\s*DEVOPS_ENABLED\s*=\s*(0|off|f|false|n|no)\b') { $devopsOn = $false }
-        if ($line -match '^\s*CLAUDE_CODE_OAUTH_TOKEN\s*=\s*[^#\s]') { $hasCliToken = $true }
-    }
-    if ($devopsOn -and -not $hasCliToken) {
-        Write-Warning "DEVOPS_ENABLED sans CLAUDE_CODE_OAUTH_TOKEN dans .env.prod : les actions OPS echoueront (lancer 'claude setup-token')."
-    }
+# Not fatal (operations are optional), but said: the CLI authenticates with its
+# OWN long-lived token (`claude setup-token`), sent with each run and never
+# stored on the host — never with a copy of a developer's session file, which
+# is one OAuth session on two machines (production 2026-10-02: dead at the
+# first refresh on the other one). With none in .env.prod it must be set in
+# LIA's administration, or every OPS task fails for want of it.
+if ($devopsOn -and -not $hasCliToken -and (Test-Path $envProdLocal)) {
+    Write-Warning "DEVOPS_ENABLED sans CLAUDE_CODE_OAUTH_TOKEN dans .env.prod : fixez le jeton du CLI dans l'Administration de LIA, sinon les taches OPS echoueront ('claude setup-token' le genere)."
 }
 
 # ============================================================================
@@ -856,10 +894,11 @@ if (-not (Test-Path $demoEnv)) {
 # The remote .env holds every application/integration secret. rsync pushes it
 # with permissive bits, and Etape 8 just rewrote DOCKER_GID (the last write to
 # it), so harden NOW — after the .env is final and BEFORE `docker compose up`.
-# Target: .env = 0600 (owner rw only) inside a 0700 directory, plus the Claude
-# CLI credentials. The Docker daemon runs as root and still reads the bind
-# mounts; `docker compose` runs as the owner and traverses its own 0700 dir —
-# so 0600/0700 breaks nothing.
+# Target: .env = 0600 (owner rw only) inside a 0700 directory. The Docker
+# daemon runs as root and still reads the bind mounts; `docker compose` runs as
+# the owner and traverses its own 0700 dir — so 0600/0700 breaks nothing. (The
+# Claude CLI's credential is not a file of this host any more: LIA sends it
+# with each operations run — ADR-408.)
 #
 # SEC-013 — this step used to end in a bare `echo PERMS_HARDENED`, which runs
 # whether or not a single chmod succeeded. The driver then matched on that
@@ -870,8 +909,8 @@ if (-not (Test-Path $demoEnv)) {
 # Blocking, deliberately, and only on those two: that file holds every
 # application and integration secret, and continuing past a failed hardening
 # means knowingly starting the platform with its secrets world-readable. The
-# optional artifacts (Claude CLI credentials, Firebase key) are reported but
-# never fatal — they may legitimately be absent.
+# optional artifacts (the demonstrator's file, the Firebase key) are hardened
+# but never fatal — they may legitimately be absent.
 #
 # The Firebase service-account key was missing from this list and was found at
 # 0775 in production on 2026-07-24 — a Google service-account private key
@@ -894,7 +933,7 @@ if (-not $DryRun) {
     # Windows. Nothing below is expanded by either shell.
     $statEnv = "printf 'PERMS_ENV='; stat -c '%a' ~/$StagingDir/.env 2>/dev/null || echo missing"
     $statDir = "printf 'PERMS_DIR='; stat -c '%a' ~/$StagingDir 2>/dev/null || echo missing"
-    $hardenCmd = "chmod 700 ~/$StagingDir 2>/dev/null; [ -f ~/$StagingDir/.env ] && chmod 600 ~/$StagingDir/.env; [ -f ~/$StagingDir/.env.demo-instance.prod ] && chmod 600 ~/$StagingDir/.env.demo-instance.prod; [ -d ~/.claude ] && chmod 700 ~/.claude; [ -f ~/.claude/.credentials.json ] && chmod 600 ~/.claude/.credentials.json; [ -d ~/$StagingDir/apps/api/config ] && chmod 700 ~/$StagingDir/apps/api/config; find ~/$StagingDir/apps/api/config -maxdepth 1 -type f -name '*.json' -exec chmod 600 {} + 2>/dev/null; $statEnv; $statDir"
+    $hardenCmd = "chmod 700 ~/$StagingDir 2>/dev/null; [ -f ~/$StagingDir/.env ] && chmod 600 ~/$StagingDir/.env; [ -f ~/$StagingDir/.env.demo-instance.prod ] && chmod 600 ~/$StagingDir/.env.demo-instance.prod; [ -d ~/$StagingDir/apps/api/config ] && chmod 700 ~/$StagingDir/apps/api/config; find ~/$StagingDir/apps/api/config -maxdepth 1 -type f -name '*.json' -exec chmod 600 {} + 2>/dev/null; $statEnv; $statDir"
     $hardenSsh = "ssh -p $SshPort $SshOptionsStr $sshTarget `"$hardenCmd`""
     $hardenResult = Invoke-WithRetry -Command $hardenSsh -OperationName "Harden secret permissions" -MaxAttempts 2
 
@@ -912,7 +951,7 @@ if (-not $DryRun) {
     }
     Write-Success "Permissions secrets durcies et verifiees (.env $envMode, dossier $dirMode)"
 } else {
-    Write-Info "[DRY RUN] ssh chmod 700 ~/$StagingDir ; chmod 600 ~/$StagingDir/.env ; chmod 700 ~/.claude ; chmod 600 ~/.claude/.credentials.json ; chmod 700 apps/api/config ; chmod 600 apps/api/config/*.json"
+    Write-Info "[DRY RUN] ssh chmod 700 ~/$StagingDir ; chmod 600 ~/$StagingDir/.env ; chmod 700 apps/api/config ; chmod 600 apps/api/config/*.json"
 }
 
 # ============================================================================

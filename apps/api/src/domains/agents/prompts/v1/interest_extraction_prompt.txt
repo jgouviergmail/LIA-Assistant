@@ -101,6 +101,7 @@ A message may start with the date and time it was written, in brackets, in the p
 --- DYNAMIC CONTEXT (all variable data below) ---
 
 <execution_context>
+{owner_identity}
 <temporal_anchor>{current_datetime}</temporal_anchor>
 <target_language>{user_language}</target_language>
 

@@ -9,6 +9,7 @@ import { PromiseSection } from '@/components/landing/editorial/PromiseSection';
 import { PositioningSection } from '@/components/landing/editorial/PositioningSection';
 import { ArgumentsSection } from '@/components/landing/editorial/ArgumentsSection';
 import { ComparisonSection } from '@/components/landing/comparison/ComparisonSection';
+import { IntegrationsSection } from '@/components/landing/integrations/IntegrationsSection';
 import { ScopedTranslations } from '@/components/ScopedTranslations';
 import { HOME_TRANSLATION_SCOPES } from '@/i18n/scoped-translations';
 import { PersonalContextSection } from '@/components/landing/editorial/PersonalContextSection';
@@ -100,6 +101,8 @@ export default async function HomePage({ params }: HomePageProps) {
             <LandingVideoSection lng={lng} />
             <ArgumentsSection lng={lng} />
             <ComparisonSection lng={lng} />
+            {/* The services LIA reaches, natively, through MCP and through Composio (owner, 2026-12-13). */}
+            <IntegrationsSection lng={lng} />
             <GallerySection />
             <PromiseSection lng={lng} />
             <PersonalContextSection lng={lng} />

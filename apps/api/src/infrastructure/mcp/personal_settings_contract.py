@@ -1,9 +1,10 @@
 """Only existing non-secret form settings can enter model arguments.
 
 Confirmation travels here tighten-only (spec 2026-10-30 D7): the server's confirmation
-is published as « true » alone, a tool's choice as the tools to always ask about, and
-who drives the server is judged at proposal and at the write by the computation that
-alerts the person on the settings page.
+is published as « true » alone, a tool's choice as the tools to always ask about, a
+tool's state as the tools to switch off (never back on), and who drives the server is
+judged at proposal and at the write by the computation that alerts the person on the
+settings page.
 """
 
 from typing import Annotated, Protocol
@@ -19,6 +20,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import JsonDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -28,8 +30,18 @@ from src.infrastructure.mcp.personal_state_contract import (
     PersonalMCPWriteCheck,
 )
 
+#: A tool named by the server's own catalogue: the person's server lists the names, LIA
+#: types none of them (semantic contracts, ADR-335).
+_TOOL_NAMES: JsonDict = {
+    "x-semantic-disposition": {
+        "category": "control",
+        "reason": "Raw tool names, as this server's last catalogue lists them",
+    }
+}
 _ToolName = Annotated[
-    str, StringConstraints(min_length=1, max_length=MCP_TOOL_CHOICE_NAME_MAX_LENGTH)
+    str,
+    StringConstraints(min_length=1, max_length=MCP_TOOL_CHOICE_NAME_MAX_LENGTH),
+    Field(json_schema_extra=_TOOL_NAMES),
 ]
 _LOOSENING_PATH = (
     "From the chat LIA can only make itself ask more; a change that would make it ask "
@@ -69,7 +81,18 @@ class PersonalMCPSettingsValues(BaseModel):
             "Tools of this server to always ask about before each call, by the exact "
             f"names its catalogue lists. {_LOOSENING_PATH}"
         ),
-        json_schema_extra={"uniqueItems": True},
+        json_schema_extra={"uniqueItems": True, **_TOOL_NAMES},
+    )
+    disabled_tools: tuple[_ToolName, ...] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=settings.mcp_max_tools_per_server,
+        description=(
+            "Tools of this server to switch off — LIA never uses them again — by the exact "
+            "names its catalogue lists. From the chat LIA can only switch tools off; "
+            "switching one back on is the person's, in Settings > MCP Servers."
+        ),
+        json_schema_extra={"uniqueItems": True, **_TOOL_NAMES},
     )
 
     @field_validator("name")
@@ -79,7 +102,7 @@ class PersonalMCPSettingsValues(BaseModel):
             raise ValueError("MCP server name cannot be blank")
         return value
 
-    @field_validator("always_ask_tools")
+    @field_validator("always_ask_tools", "disabled_tools")
     @classmethod
     def require_distinct_tools(cls, value: tuple[str, ...] | None) -> tuple[str, ...] | None:
         if value is not None and len(set(value)) != len(value):

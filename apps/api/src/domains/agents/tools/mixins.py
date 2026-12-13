@@ -36,7 +36,6 @@ from src.core.time_utils import (
     convert_event_dates_in_payload,
     convert_file_dates_in_payload,
     convert_task_dates_in_payload,
-    parse_provider_datetime,
 )
 from src.domains.agents.constants import (
     CONTEXT_DOMAIN_CONTACTS,
@@ -48,6 +47,7 @@ from src.domains.agents.constants import (
 )
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.data_registry.cache_provenance import RegistryCacheProvenance
+from src.domains.agents.data_registry.card_keys import REGISTRY_TYPE_TO_KEY
 from src.domains.agents.data_registry.card_payload import take_display_fields
 from src.domains.agents.data_registry.merge import declared_coverage
 from src.domains.agents.data_registry.models import (
@@ -56,17 +56,12 @@ from src.domains.agents.data_registry.models import (
     RegistryItemType,
     generate_registry_id,
 )
+from src.domains.agents.tools.card_aliases import bind_event_aliases, bind_place_aliases
 from src.domains.agents.tools.email_semantic_projection import project_email_headers
-from src.domains.agents.tools.output import REGISTRY_TYPE_TO_KEY, UnifiedToolOutput
+from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.connectors.clients.event_recurrence import SERIES_SCHEDULE_EDITABLE
 
 logger = structlog.get_logger(__name__)
-
-
-def _bind_event_date(event: dict[str, Any], start: dict[str, Any]) -> None:
-    """A cross-domain date alias is an instant only when its source clock is known."""
-    if start.get("dateTime") and parse_provider_datetime(start) is not None:
-        event["date"] = start["dateTime"]
 
 
 class ToolOutputMixin:
@@ -359,6 +354,7 @@ class ToolOutputMixin:
 
             # Add 1-based index for ordinal reference resolution
             place["index"] = idx
+            bind_place_aliases(place)
 
             item_id, registry_item = self.create_registry_item(
                 item_type=RegistryItemType.PLACE,
@@ -761,11 +757,11 @@ class ToolOutputMixin:
             # Convert dates to user's timezone
             convert_event_dates_in_payload(event, user_timezone, locale)
 
-            # Add top-level date alias for cross-domain binding (weather.date, routes.arrival_time)
-            # LLM does name-based binding: $item.date is easier than $item.start.dateTime
-            # MUST be set AFTER convert_event_dates_in_payload so it contains the
-            # user-timezone-aware ISO string, not the raw UTC value from Google API.
-            _bind_event_date(event, start)
+            # Top-level date and place aliases for cross-domain binding (weather.date,
+            # weather.location, routes.arrival_time): $item.date and $item.where read
+            # the same on every calendar. MUST run AFTER convert_event_dates_in_payload
+            # so the date is the user-timezone-aware ISO string, not the provider's.
+            bind_event_aliases(event, start)
 
             # Log after conversion for debugging
             start_after = event.get("start", {}).get("formatted", "")

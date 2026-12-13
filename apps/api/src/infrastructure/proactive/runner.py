@@ -30,7 +30,6 @@ References:
 import time
 from collections.abc import Sequence
 from contextlib import suppress
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -46,9 +45,25 @@ from src.infrastructure.observability.metrics import (
     background_job_duration_seconds,
     background_job_errors_total,
 )
-from src.infrastructure.proactive.base import ProactiveTask, ProactiveTaskResult
-from src.infrastructure.proactive.eligibility import EligibilityChecker
+from src.infrastructure.proactive.admission import (
+    ExemptsActivityCooldown,
+    admission_scope,
+    exemption_for,
+)
+from src.infrastructure.proactive.base import (
+    ProactiveSelectionError,
+    ProactiveTask,
+    ProactiveTaskResult,
+)
+from src.infrastructure.proactive.eligibility import EligibilityChecker, EligibilityReason
 from src.infrastructure.proactive.notification import NotificationDispatcher, NotificationResult
+from src.infrastructure.proactive.runner_stats import (
+    FAILURE_SELECTION,
+    SKIP_NO_TARGET,
+    SKIP_TASK_REFUSED,
+    SKIP_USAGE_LIMIT,
+    RunnerStats,
+)
 from src.infrastructure.proactive.tracking import (
     generate_proactive_run_id,
     out_of_turn_spend,
@@ -106,54 +121,6 @@ def build_candidate_users_query(
         # is for fairness across a whole population, not for a served event.
         conditions.append(User.id.in_(list(user_ids)))
     return select(User).where(*conditions).order_by(func.random()).limit(batch_size)
-
-
-@dataclass
-class RunnerStats:
-    """
-    Statistics from a proactive task runner execution.
-
-    Invariant: processed == success + skipped + failed
-
-    Attributes:
-        processed: Number of users processed
-        success: Number of successful notifications sent
-        failed: Number of failures (content generation, dispatch, exceptions)
-        skipped: Number of skipped users (not eligible, probabilistic, no target)
-        duration_seconds: Total execution time
-        skip_reasons: Breakdown of skip reasons
-        failure_reasons: Breakdown of failure reasons
-    """
-
-    processed: int = 0
-    success: int = 0
-    failed: int = 0
-    skipped: int = 0
-    duration_seconds: float = 0.0
-    skip_reasons: dict[str, int] = field(default_factory=dict)
-    failure_reasons: dict[str, int] = field(default_factory=dict)
-
-    def to_dict(self) -> dict[str, Any]:
-        """Convert to dict for logging and metrics."""
-        return {
-            "processed": self.processed,
-            "success": self.success,
-            "failed": self.failed,
-            "skipped": self.skipped,
-            "duration_seconds": round(self.duration_seconds, 3),
-            "skip_reasons": self.skip_reasons,
-            "failure_reasons": self.failure_reasons,
-        }
-
-    def record_skip(self, reason: str) -> None:
-        """Record a skip with reason."""
-        self.skipped += 1
-        self.skip_reasons[reason] = self.skip_reasons.get(reason, 0) + 1
-
-    def record_failure(self, reason: str) -> None:
-        """Record a failure with reason."""
-        self.failed += 1
-        self.failure_reasons[reason] = self.failure_reasons.get(reason, 0) + 1
 
 
 class ProactiveTaskRunner:
@@ -319,7 +286,7 @@ class ProactiveTaskRunner:
 
         Duplicate prevention is handled by:
         - APScheduler max_instances=1 (single job execution)
-        - Cooldowns: global (2h) + per-topic (24h)
+        - The checker's cooldowns, each read from its task's own settings
 
         Args:
             db: Database session
@@ -379,14 +346,18 @@ class ProactiveTaskRunner:
             context_log_event="proactive_user_usage_blocked",
             extra_log_fields={"task_type": self.task.task_type},
         ):
-            stats.record_skip("usage_limit_exceeded")
-            _record_eligibility("usage_limit_exceeded")
+            stats.record_skip(SKIP_USAGE_LIMIT)
+            _record_eligibility(SKIP_USAGE_LIMIT)
             return False
 
-        # 1. Common eligibility checks
+        # 1. Common eligibility checks. A refusal by the activity cooldown, the
+        # last of them, may still be lifted by a task that declares an exemption:
+        # asked below, inside the pass's accounting (``admission``).
+        exempting = None
         if self.eligibility_checker:
             eligibility = await self.eligibility_checker.check(user, db, now)
-            if not eligibility.eligible:
+            exempting = exemption_for(self.task, eligibility)
+            if not eligibility.eligible and exempting is None:
                 logger.debug(
                     "proactive_user_not_eligible",
                     task_type=self.task.task_type,
@@ -444,6 +415,11 @@ class ProactiveTaskRunner:
             treatment_recorder(run_id=run_id),
             out_of_turn_spend(run_id, user.id, f"proactive_{self.task.task_type}"),
         ):
+            if exempting is not None and not await self._admits_past_activity(exempting, user):
+                stats.record_skip(EligibilityReason.ACTIVITY_COOLDOWN.value)
+                _record_eligibility(EligibilityReason.ACTIVITY_COOLDOWN.value)
+                return False
+
             # 2. Task-specific eligibility
             if not await self.task.check_eligibility(user.id, user_settings, now):
                 logger.debug(
@@ -451,8 +427,8 @@ class ProactiveTaskRunner:
                     task_type=self.task.task_type,
                     user_id=str(user.id),
                 )
-                stats.record_skip("task_eligibility_failed")
-                _record_eligibility("task_eligibility_failed")
+                stats.record_skip(SKIP_TASK_REFUSED)
+                _record_eligibility(SKIP_TASK_REFUSED)
                 return False
 
             # Eligibility passed all checks
@@ -460,11 +436,31 @@ class ProactiveTaskRunner:
             # A sweep has no request: whatever it writes for this person without
             # an explicit language speaks theirs (ADR-323). Scoped — the sweep
             # serves its users one after the other in one task.
-            with language_scope(getattr(user, "language", None)):
+            with (
+                language_scope(getattr(user, "language", None)),
+                admission_scope(past_activity=exempting is not None),
+            ):
                 return await self._serve_user(user, db, stats, run_id)
 
+    async def _admits_past_activity(self, exempting: ExemptsActivityCooldown, user: Any) -> bool:
+        """Whether the task admits a pass the activity cooldown refused — said when it does.
+
+        Args:
+            exempting: The task, as the exemption it declares (``admission``).
+            user: The account the pass is for.
+
+        Returns:
+            True when the pass goes on although the person is writing to LIA.
+        """
+        if not await exempting.exempts_from_activity_cooldown(user):
+            return False
+        logger.info(
+            "proactive_admitted_past_activity", task_type=self.task.task_type, user_id=str(user.id)
+        )
+        return True
+
     def _count_content_source(self, result: Any) -> None:
-        """Count the content source (wikipedia, perplexity, llm_reflection…).
+        """Count the content source (brave, perplexity, searxng, llm_reflection…).
 
         ``source_name`` is an optional attribute on task-specific result
         subclasses — read with ``getattr`` so tasks that do not populate it
@@ -556,14 +552,8 @@ class ProactiveTaskRunner:
                 return False
 
         # 3. Select target
-        target = await self.task.select_target(user.id)
+        target = await self._select_target(user, stats)
         if target is None:
-            logger.debug(
-                "proactive_no_target",
-                task_type=self.task.task_type,
-                user_id=str(user.id),
-            )
-            stats.record_skip("no_target")
             return False
 
         if not await heartbeat_delivery_current(user.id, heartbeat_stamp):
@@ -612,12 +602,11 @@ class ProactiveTaskRunner:
         cost_eur = self._stamp_cost_metadata(result, run_id, user_id=str(user.id))
 
         # 5. Dispatch notification
-        # Push follows the GLOBAL notification opt-in only (owner arbitration
-        # 2026-08-05): the dispatcher already gates on FCM/channel availability
-        # and registered devices, and the per-task "{task_type}_push_enabled"
-        # gate this used to read was a redundant second switch that could
-        # silently mute a feature for users who had toggled it off before the
-        # control was removed from the UI.
+        # The task never vetoes the push itself: the dispatcher reads the
+        # person's per-event switches (push, toast, banner — ADR-406), shown and
+        # set in ONE place, the notification settings. The hidden per-task
+        # "{task_type}_push_enabled" column removed on 2026-08-05 (ADR-328) stays
+        # removed: a switch nobody can see is how a feature goes silent.
         # CLAIMED before it leaves, SETTLED from what the dispatch reports.
         # Sending a notification is the one act of LIA's own initiative a
         # person actually experiences — and it left NO action row at all, so
@@ -704,6 +693,35 @@ class ProactiveTaskRunner:
         )
 
         return True
+
+    async def _select_target(self, user: Any, stats: RunnerStats) -> Any | None:
+        """Step 3 of the pipeline: the task's target, or None with why recorded.
+
+        « Nothing to say » is a skip; « could not find out » is a failure
+        (``ProactiveSelectionError``), filed apart so a broken selection never
+        reads as a task that looked and stayed silent (ADR-303).
+
+        Args:
+            user: The eligible account.
+            stats: RunnerStats to record the skip or the failure.
+
+        Returns:
+            The target, or None when there is none to serve.
+        """
+        try:
+            target = await self.task.select_target(user.id)
+        except ProactiveSelectionError:
+            # The task logged what broke, where it broke.
+            stats.record_failure(FAILURE_SELECTION)
+            return None
+        if target is None:
+            logger.debug(
+                "proactive_no_target",
+                task_type=self.task.task_type,
+                user_id=str(user.id),
+            )
+            stats.record_skip(SKIP_NO_TARGET)
+        return target
 
     async def _dispatch_and_settle_on_failure(
         self, *, user: Any, result: Any, target: Any, db: AsyncSession, run_id: str
@@ -820,6 +838,11 @@ class ProactiveTaskRunner:
             target_id=target_id,
             metadata=result.metadata,
             db=db,
+            # What the task knows its notification is about; None leaves the
+            # dispatcher the task type's own title.
+            title=result.title,
+            # How long it stays true, and whether it is urgent; None: the defaults.
+            delivery=result.delivery,
             push_enabled=push_enabled,
             run_id=run_id,
         )

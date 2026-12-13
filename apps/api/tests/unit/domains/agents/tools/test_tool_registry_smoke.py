@@ -85,7 +85,7 @@ FLAGGED_MODULES: dict[str, tuple[str, str]] = {
     ),
     "devops_enabled": (
         "src.domains.agents.tools.devops_tools",
-        "claude_server_task_tool",
+        "claude_server_inspect_tool",
     ),
     "mail_analysis_enabled": (
         "src.domains.agents.tools.mail_analysis_tools",

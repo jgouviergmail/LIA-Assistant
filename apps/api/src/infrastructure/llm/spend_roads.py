@@ -57,6 +57,8 @@ LLM_SPEND_ROADS: dict[str, SpendRoad] = {
     # The history summarizer those agents carry: it writes with the compaction slot,
     # inside the run of the agent that carries it.
     "infrastructure/llm/slot_summarization.py": SpendRoad.TURN,
+    # ADR-418 C4: the waiver reader runs at a card's first showing, inside the turn.
+    "domains/agents/authority/message_waiver.py": SpendRoad.TURN,
     "domains/agents/nodes/initiative_node.py": SpendRoad.TURN,
     "domains/agents/nodes/react_nodes.py": SpendRoad.TURN,
     "domains/agents/nodes/response_node.py": SpendRoad.TURN,
@@ -122,12 +124,10 @@ LLM_SPEND_ROADS: dict[str, SpendRoad] = {
     "domains/heartbeat/prompts.py": SpendRoad.CALLER,
     "domains/psyche/service.py": SpendRoad.CALLER,
     "infrastructure/scheduler/reminder_notification.py": SpendRoad.CALLER,
-    "domains/interests/proactive_task.py": SpendRoad.CALLER,
-    # A reflection's tokens travel with its content to the sweep that asked for
-    # it — the interest sweep or the heartbeat's enrichment — and are billed
-    # there, once: billed here as well, every reflection was charged twice
-    # (ADR-263 amendment 2026-09-27).
-    "domains/interests/services/content_sources/llm_reflection_source.py": SpendRoad.CALLER,
+    # The one writer of an interest notification (ADR-407). Its tokens travel to
+    # the telling that asked for them and are billed once: by the runner with the
+    # message it delivers, or by the telling itself when the writer abstained.
+    "domains/interests/writer.py": SpendRoad.CALLER,
     "domains/journals/consolidation_service.py": SpendRoad.CALLER,
     "domains/journals/extraction_service.py": SpendRoad.CALLER,
     "domains/meetings/synthesis.py": SpendRoad.CALLER,
@@ -204,10 +204,7 @@ CALLER_ROAD_ACCOUNTANTS: dict[str, str] = {
     "infrastructure/scheduler/reminder_notification.py": (
         "infrastructure/scheduler/reminder_billing.py"
     ),
-    "domains/interests/proactive_task.py": "infrastructure/proactive/runner.py",
-    "domains/interests/services/content_sources/llm_reflection_source.py": (
-        "infrastructure/proactive/runner.py"
-    ),
+    "domains/interests/writer.py": "domains/interests/telling.py",
     "domains/journals/consolidation_service.py": "domains/journals/billing.py",
     "domains/journals/extraction_service.py": "domains/journals/billing.py",
     "domains/meetings/synthesis.py": "infrastructure/proactive/tracking.py",

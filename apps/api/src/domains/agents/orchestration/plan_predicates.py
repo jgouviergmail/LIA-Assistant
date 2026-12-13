@@ -9,7 +9,7 @@ the dict-serialized plan form (LangGraph state round-trips).
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
 from src.domains.agents.semantic.manifest_semantics import available_manifest
@@ -301,6 +301,10 @@ _PLACEHOLDER_EMAIL_RE = re.compile(
     re.IGNORECASE,
 )
 
+# An address's local part: what may precede the ``@`` (RFC 5321 bounds it to 64 octets).
+_LOCAL_PART_PUNCTUATION = frozenset("._%+-")
+_LOCAL_PART_MAX_CHARS = 64
+
 # Free-text parameters where a placeholder address may be QUOTED legitimately
 # (e.g. a dictated email body citing example.com) — never flagged.
 _FREE_TEXT_PARAM_NAMES = frozenset(
@@ -369,18 +373,62 @@ def _iter_param_strings(value: Any) -> Iterator[str]:
             yield from _iter_param_strings(item)
 
 
-def detect_placeholder_contacts(plan: ExecutionPlan) -> list[str]:
+def _placeholder_addresses(text: str) -> list[str]:
+    """Every address of an RFC 2606 reserved domain in a text, local part included.
+
+    The domain is found from its ``@`` (one linear pass); the local part is then read
+    backwards over at most what RFC 5321 allows it — never a pattern that rescans a long
+    run of characters from each of its positions.
+    """
+    addresses: list[str] = []
+    for match in _PLACEHOLDER_EMAIL_RE.finditer(text):
+        start = match.start()
+        while start > 0 and match.start() - start < _LOCAL_PART_MAX_CHARS:
+            previous = text[start - 1]
+            if not (previous.isalnum() or previous in _LOCAL_PART_PUNCTUATION):
+                break
+            start -= 1
+        addresses.append(text[start : match.end()])
+    return addresses
+
+
+def _said(texts: Iterable[str]) -> frozenset[str]:
+    """The reserved-domain addresses the person wrote themself, folded (case-blind)."""
+    return frozenset(
+        address.casefold() for text in texts if text for address in _placeholder_addresses(text)
+    )
+
+
+def _is_fabricated(text: str, said: Collection[str]) -> bool:
+    """Whether a text holds a reserved-domain address the person did not write themself.
+
+    Fabricated means invented by the planner. An address the person typed in their
+    request is theirs to ask for, however unreal its domain: measured 2026-12-10, a
+    request giving such an address was sent to a clarification — « some details do not
+    look right ». Their words vouch for the address they wrote — whole, never a part of
+    it, never its domain.
+    """
+    return any(address.casefold() not in said for address in _placeholder_addresses(text))
+
+
+def detect_placeholder_contacts(plan: ExecutionPlan, said: Iterable[str] = ()) -> list[str]:
     """Find fabricated placeholder emails in MUTATION step parameters.
 
     Deterministic pre-LLM guard: scans every non-free-text parameter of
     mutation steps for RFC 2606 reserved-domain emails. Read-only steps are
     exempt (no real-world damage, and a search query quoting a placeholder
-    must not loop the planner).
+    must not loop the planner), and so is an address the person wrote themself.
+
+    Args:
+        plan: The plan to scan.
+        said: The person's request, in every form it is held (the original message,
+            its English pivot): what it names was not invented.
 
     Returns:
         Human-readable findings like ``"step_1.attendees='j.doe@example.com'"``
         (empty list when the plan is clean).
     """
+    spoken = _said(said)
     findings: list[str] = []
     for step in plan.steps:
         if not tool_is_mutation(step.tool_name or ""):
@@ -389,14 +437,14 @@ def detect_placeholder_contacts(plan: ExecutionPlan) -> list[str]:
             if param_name.lower() in _FREE_TEXT_PARAM_NAMES:
                 continue
             for text in _iter_param_strings(value):
-                if _PLACEHOLDER_EMAIL_RE.search(text):
+                if _is_fabricated(text, spoken):
                     findings.append(f"{step.step_id}.{param_name}='{text[:60]}'")
     return findings
 
 
-def _contains_placeholder(value: Any) -> bool:
-    """True when any string nested in the value is a fabricated address."""
-    return any(_PLACEHOLDER_EMAIL_RE.search(text) for text in _iter_param_strings(value))
+def _contains_placeholder(value: Any, said: Collection[str] = ()) -> bool:
+    """True when any string nested in the value holds an address nobody wrote."""
+    return any(_is_fabricated(text, said) for text in _iter_param_strings(value))
 
 
 def _previous_steps_by_id(previous_plan: Any) -> dict[str, Any]:
@@ -420,6 +468,7 @@ def _restore_step_parameters(
     step: ExecutionStep,
     previous_parameters: Mapping[str, Any],
     skip_parameters: Collection[str],
+    said: Collection[str] = (),
 ) -> list[str]:
     """Repair one mutation step's parameters from the ones it carried before.
 
@@ -431,6 +480,8 @@ def _restore_step_parameters(
         step: The step to repair, mutated in place.
         previous_parameters: Same-id, same-tool parameters from the previous plan.
         skip_parameters: Names the previous plan is no longer authoritative on.
+        said: The addresses the person wrote, folded (``_said``): one of them is
+            no fabrication, and is never rewritten.
 
     Returns:
         The repaired parameter names, prefixed by the step id.
@@ -445,10 +496,10 @@ def _restore_step_parameters(
     for name, value in list((step.parameters or {}).items()):
         if name.lower() in _FREE_TEXT_PARAM_NAMES or name.lower() in skipped:
             continue
-        if not _contains_placeholder(value):
+        if not _contains_placeholder(value, said):
             continue
         candidate = previous_parameters.get(name)
-        if candidate is None or _contains_placeholder(candidate):
+        if candidate is None or _contains_placeholder(candidate, said):
             continue
         step.parameters[name] = candidate
         restored.append(f"{step.step_id}.{name}")
@@ -459,6 +510,8 @@ def restore_fabricated_parameters(
     plan: ExecutionPlan,
     previous_plan: Any,
     skip_parameters: Collection[str] = (),
+    *,
+    said: Iterable[str] = (),
 ) -> list[str]:
     """Put back the value the previous plan carried where one was fabricated.
 
@@ -468,13 +521,15 @@ def restore_fabricated_parameters(
     plan already carried invents nothing — it had already passed validation.
 
     This cannot overwrite a change of mind. The trigger is not "the parameter
-    changed" but "the parameter is an RFC 2606 reserved domain": nobody asks to
-    write to example.com, so such a value is by construction a fabrication. A
-    real new value is left untouched.
+    changed" but "the parameter holds an RFC 2606 reserved-domain address the
+    person did not write": no real mailbox lives there, so a planner that puts
+    one where the person named none invented it. A real new value is left
+    untouched, and so is such an address when the person typed it themself.
 
-    Mirrors the detector on both axes that matter: mutation steps only, and
+    Mirrors the detector on the three axes that matter: mutation steps only,
     free-text parameters are never rewritten (replacing a drafted body would
-    destroy what the user wrote).
+    destroy what the user wrote), and the person's own words are no fabrication
+    (one predicate, ``_is_fabricated``, reads both halves).
 
     One exception, and it is the caller's to declare: when the user has just
     ANSWERED a clarification about a field, the previous plan is no longer
@@ -489,6 +544,8 @@ def restore_fabricated_parameters(
             object or checkpoint-restored mapping form. None when there is none.
         skip_parameters: Parameter names the previous plan no longer speaks for,
             typically the ones behind the field being clarified.
+        said: The person's request, in every form it is held (the original message,
+            its English pivot).
 
     Returns:
         The repaired locations as ``"step_id.parameter"``, for the caller to log
@@ -502,6 +559,7 @@ def restore_fabricated_parameters(
     if not previous_steps:
         return []
 
+    spoken = _said(said)
     restored: list[str] = []
     for step in plan.steps:
         if not tool_is_mutation(step.tool_name or ""):
@@ -510,7 +568,9 @@ def restore_fabricated_parameters(
         if previous is None or read_field(previous, "tool_name") != step.tool_name:
             continue
         previous_parameters = read_field(previous, "parameters") or {}
-        restored.extend(_restore_step_parameters(step, previous_parameters, skip_parameters))
+        restored.extend(
+            _restore_step_parameters(step, previous_parameters, skip_parameters, spoken)
+        )
 
     return restored
 

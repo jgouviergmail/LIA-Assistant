@@ -13,7 +13,11 @@ from src.domains.peers.constants import (
 )
 from src.domains.peers.models import PeerBlock, PeerMessage, PeerMessageStatus
 from src.domains.peers.schemas import RelayedMessageItem
-from src.domains.shared.display_queries import display_name_key, read_display_page
+from src.domains.shared.display_queries import (
+    display_fields,
+    display_name_key,
+    read_display_page,
+)
 from src.domains.shared.display_query import DisplayQuery
 from src.domains.users.models import User
 
@@ -97,7 +101,7 @@ class PeerHistoryRepository(BaseRepository[PeerMessage]):
             self.db,
             statement.order_by(direction, PeerMessage.id.asc()),
             decode=lambda row: RelayedMessageItem.model_validate(
-                {**row._mapping, "id": str(row.id)}
+                {**display_fields(row), "id": str(row.id)}
             ),
             query=criteria.q,
             text_of=lambda row: (row.peer_display_name, row.content),

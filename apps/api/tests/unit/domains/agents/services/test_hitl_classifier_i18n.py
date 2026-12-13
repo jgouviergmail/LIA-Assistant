@@ -153,9 +153,7 @@ def test_classifier_example_sections_cover_all_action_types() -> None:
 def test_examples_are_injected_into_final_prompt() -> None:
     """The final system prompt contains the action-type examples, not a placeholder."""
     context = [{"name": "search_contacts", "args": {"query": "jean"}}]
-    messages = _classifier()._build_prompt("oui", context)
-    assert len(messages) == 1
-    content = str(messages[0].content)
+    content = _classifier()._render_prompt("oui", context)
     # Distinctive fragment of the 'recherche' example section
     assert '"no search paul" → EDIT' in content, "search examples were not injected"
     # No placeholder variant may survive in the prompt sent to the LLM
@@ -165,8 +163,7 @@ def test_examples_are_injected_into_final_prompt() -> None:
 def test_examples_injected_for_default_action_type() -> None:
     """Unlisted action types fall back to the 'default' example section."""
     context = [{"name": "some_exotic_tool", "args": {}}]
-    messages = _classifier()._build_prompt("ok", context)
-    content = str(messages[0].content)
+    content = _classifier()._render_prompt("ok", context)
     assert '"no [new_value]" → EDIT' in content, "default examples were not injected"
     assert "EXAMPLES_PLACEHOLDER" not in content
 
@@ -182,3 +179,18 @@ def test_prompt_template_uses_brace_free_sentinel() -> None:
     template = load_prompt("hitl_classifier_prompt")
     assert "[[EXAMPLES_PLACEHOLDER]]" in template
     assert "{{EXAMPLES_PLACEHOLDER}}" not in template
+
+
+def test_the_call_carries_the_persons_answer_as_a_user_message() -> None:
+    """A provider requiring a user message refused the system-only call: every typed answer
+    to a question failed (HTTP 400, measured 2026-12-06 on a real turn)."""
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    from src.core.prompt_layout import single_call_messages
+
+    context = [{"name": "search_contacts", "args": {"query": "jean"}}]
+    system, user = single_call_messages(_classifier()._render_prompt("oui, vas-y", context))
+
+    assert isinstance(system, SystemMessage) and isinstance(user, HumanMessage)
+    assert '"no search paul" → EDIT' in str(system.content)  # the examples stay static
+    assert "oui, vas-y" in str(user.content) and "oui, vas-y" not in str(system.content)

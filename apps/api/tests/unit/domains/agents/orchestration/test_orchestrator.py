@@ -13,12 +13,9 @@ from unittest.mock import patch
 import pytest
 
 from src.domains.agents.constants import (
-    AGENT_BROWSER,
     AGENT_CONTACT,
     EXECUTION_MODE_SEQUENTIAL,
-    INTENTION_BROWSER,
-    INTENTION_BROWSER_INTERACT,
-    INTENTION_BROWSER_NAVIGATE,
+    INTENTION_ACTION,
     STATUS_ERROR,
     STATUS_SUCCESS,
     make_agent_result_key,
@@ -36,10 +33,10 @@ from src.domains.agents.orchestration.schemas import OrchestratorPlan
 def sample_router_output():
     """Create a sample RouterOutput for testing."""
     return RouterOutput(
-        intention=INTENTION_BROWSER_NAVIGATE,
+        intention=INTENTION_ACTION,
         confidence=0.9,
         context_label="browser",
-        next_node="task_orchestrator",
+        next_node="planner",
         domains=["browser"],
         reasoning="User wants to open a page",
     )
@@ -93,33 +90,17 @@ class TestCreateOrchestrationPlan:
     """Tests for create_orchestration_plan() function."""
 
     @pytest.mark.asyncio
-    async def test_create_plan_browser_navigate(self, sample_router_output, empty_state):
-        """Test creating plan for browser_navigate intention."""
+    async def test_a_browsing_action_calls_no_agent_node(self, sample_router_output, empty_state):
+        """The browser runs inside its tool (ADR-371 amendment 2026-12-06): a plan calls it."""
         plan = await create_orchestration_plan(sample_router_output, empty_state)
 
         assert isinstance(plan, OrchestratorPlan)
-        assert plan.agents_to_call == [AGENT_BROWSER]
+        assert plan.agents_to_call == []
         assert plan.execution_mode == EXECUTION_MODE_SEQUENTIAL
         assert plan.metadata["version"] == "v1_sequential"
-        assert plan.metadata["intention"] == INTENTION_BROWSER_NAVIGATE
+        assert plan.metadata["intention"] == INTENTION_ACTION
         assert plan.metadata["confidence"] == 0.9
         assert plan.metadata["context_label"] == "browser"
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("intention", [INTENTION_BROWSER, INTENTION_BROWSER_INTERACT])
-    async def test_create_plan_other_browser_intentions(self, intention, empty_state):
-        """Test the generic and the interact intentions reach the same agent."""
-        router_output = RouterOutput(
-            intention=intention,
-            confidence=0.85,
-            context_label="browser",
-            next_node="task_orchestrator",
-        )
-
-        plan = await create_orchestration_plan(router_output, empty_state)
-
-        assert plan.agents_to_call == [AGENT_BROWSER]
-        assert plan.metadata["intention"] == intention
 
     @pytest.mark.asyncio
     async def test_a_domain_intention_calls_no_agent(self, empty_state):
@@ -155,10 +136,10 @@ class TestCreateOrchestrationPlan:
     async def test_create_plan_includes_reasoning(self, empty_state):
         """Test that reasoning is included in metadata when provided."""
         router_output = RouterOutput(
-            intention=INTENTION_BROWSER_NAVIGATE,
+            intention=INTENTION_ACTION,
             confidence=0.9,
             context_label="browser",
-            next_node="task_orchestrator",
+            next_node="planner",
             reasoning="User explicitly requested a page",
         )
 
@@ -175,10 +156,10 @@ class TestCreateOrchestrationPlan:
             mock_logger.info.assert_called_once()
             call_args = mock_logger.info.call_args
             assert call_args[0][0] == "orchestration_plan_created"
-            assert call_args[1]["intention"] == f"{INTENTION_BROWSER_NAVIGATE} -> browser"
+            assert call_args[1]["intention"] == f"{INTENTION_ACTION} -> browser"
             assert call_args[1]["confidence"] == 0.9
-            assert call_args[1]["agents_count"] == 1
-            assert call_args[1]["agents"] == [AGENT_BROWSER]
+            assert call_args[1]["agents_count"] == 0
+            assert call_args[1]["agents"] == []
 
     @pytest.mark.asyncio
     async def test_create_plan_hardcodes_sequential_mode(self, sample_router_output, empty_state):
@@ -513,38 +494,16 @@ class TestOrchestrationIntegration:
     """Integration tests for orchestration flow."""
 
     @pytest.mark.asyncio
-    async def test_full_orchestration_flow_single_agent(self, sample_router_output):
-        """Test complete flow: create plan → check execution → get next agent."""
-        # Step 1: Create plan
+    async def test_full_orchestration_flow_of_an_action_calls_no_agent(self, sample_router_output):
+        """An action makes a plan with no agent node: the turn goes on to its tools.
+
+        The browser's own road (intention → ``browser_agent`` node) left with its node
+        (ADR-371 amendment 2026-12-06); a page to open is a step of the plan.
+        """
         plan = await create_orchestration_plan(sample_router_output, {})
+        state = MessagesState(messages=[], current_turn_id=1, orchestration_plan=plan)
 
-        # Step 2: Create state with plan (use object format to avoid bug at line 199)
-        state = MessagesState(
-            messages=[],
-            current_turn_id=1,
-            orchestration_plan=plan,  # Object format
-        )
-
-        # Step 3: Get next agent
-        next_agent = get_next_agent_from_plan(state)
-        assert next_agent == AGENT_BROWSER
-
-        # Step 5: Create new state with agent execution result
-        state_with_result = MessagesState(
-            messages=[],
-            current_turn_id=1,
-            orchestration_plan=plan,
-            agent_results={
-                make_agent_result_key(1, AGENT_BROWSER): {
-                    "status": STATUS_SUCCESS,
-                    "agent_name": AGENT_BROWSER,
-                }
-            },
-        )
-
-        # Step 6: Check no more agents
-        next_agent = get_next_agent_from_plan(state_with_result)
-        assert next_agent is None
+        assert get_next_agent_from_plan(state) is None
 
     @pytest.mark.asyncio
     async def test_full_orchestration_flow_unknown_intention(self):

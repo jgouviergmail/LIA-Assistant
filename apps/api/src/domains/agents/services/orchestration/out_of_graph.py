@@ -15,7 +15,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from src.core.constants import LIVE_TURN_MESSAGE_TYPE, PROACTIVE_DISCUSSION_MESSAGE_TYPE
-from src.infrastructure.llm.message_view import WRITTEN_AT_KEY
+from src.infrastructure.llm.message_view import MODEL_VIEW_KEY, WRITTEN_AT_KEY
 
 
 def out_of_graph_message(row: Any) -> BaseMessage:
@@ -50,14 +50,18 @@ def out_of_graph_message(row: Any) -> BaseMessage:
         if row.role == "user":
             return HumanMessage(content=row.content, additional_kwargs=kwargs)
         return AIMessage(content=row.content, additional_kwargs=kwargs)
-    return AIMessage(
-        content=row.content,
-        additional_kwargs={
-            "proactive_notification": True,
-            "proactive_type": metadata_type,
-            WRITTEN_AT_KEY: original_created_at,
-        },
-    )
+    proactive: dict[str, Any] = {
+        "proactive_notification": True,
+        "proactive_type": metadata_type,
+        WRITTEN_AT_KEY: original_created_at,
+    }
+    # A row archived with a model view (an operations run's late answer, ADR-408)
+    # is read by the model through it: the person was shown the whole content,
+    # the model reads its bounded account.
+    view = row.message_metadata.get(MODEL_VIEW_KEY) if metadata_type else None
+    if isinstance(view, dict):
+        proactive[MODEL_VIEW_KEY] = view
+    return AIMessage(content=row.content, additional_kwargs=proactive)
 
 
 __all__ = ["out_of_graph_message"]

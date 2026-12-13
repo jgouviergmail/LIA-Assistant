@@ -128,12 +128,22 @@ react_tool_selector_capped_total = Counter(
 
 react_cross_turn_cache_fallback_total = Counter(
     "react_cross_turn_cache_fallback_total",
-    "Turns where REACT_CROSS_TURN_CACHE_ENABLED could not bind every tool and kept "
-    "the relevance selection: `cap` (the account holds more tools than "
-    "react_agent_max_tools) or `window` (the schemas exceed the allowed share of the "
-    "slot's context window). A steady rate means the flag buys nothing on those "
+    "Frequent-exchange turns that could not bind every tool and kept the relevance "
+    "selection: `model` (more tools than the model's measured ceiling, ADR-404), "
+    "`cap` (more than react_agent_max_tools) or `window` (the schemas exceed the "
+    "allowed share of the slot's context window). A model that defers tool loading "
+    "never falls back. A steady rate means frequent exchanges buy nothing on those "
     "turns (ADR-308)",
     ["reason"],
+)
+
+react_tool_binding_total = Counter(
+    "react_tool_binding_total",
+    "ReAct turns by how they offered their tools: `relevance` (the tools a question "
+    "needs, ADR-293), `every` (every tool bound eagerly, frequent exchanges, ADR-308) "
+    "or `deferred` (every tool declared, loaded on demand by a model whose vendor "
+    "defers tool loading, ADR-404)",
+    ["shape"],
 )
 
 react_recovery_turns_total = Counter(

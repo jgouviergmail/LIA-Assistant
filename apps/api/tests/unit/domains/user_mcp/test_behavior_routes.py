@@ -31,6 +31,7 @@ from src.domains.user_mcp.router import (
     set_tool_confirmation,
 )
 from src.domains.user_mcp.tool_choice_repository import UserMCPToolChoiceRepository
+from src.domains.user_mcp.tool_disable_repository import UserMCPToolDisableRepository
 from src.infrastructure.mcp.catalogue_snapshot import build_snapshot, snapshot_to_jsonb
 from src.infrastructure.mcp.confirmation import (
     StoredToolChoice,
@@ -54,6 +55,7 @@ def _row(*, hitl: bool | None = None, name: str = "Notes") -> SimpleNamespace:
         name=name,
         hitl_required=hitl,
         iterative_mode=False,
+        managed_by=None,
         react_expand_iterative=None,
         discovered_tools_cache=snapshot_to_jsonb(
             build_snapshot(
@@ -81,6 +83,12 @@ def _no_tool_choice(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     choices_for = AsyncMock(return_value={})
     monkeypatch.setattr(UserMCPToolChoiceRepository, "choices_for", choices_for)
     return choices_for
+
+
+@pytest.fixture(autouse=True)
+def _no_tool_switched_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every tool is on unless a test switches one off."""
+    monkeypatch.setattr(UserMCPToolDisableRepository, "disabled_for", AsyncMock(return_value={}))
 
 
 class TestOwnership:

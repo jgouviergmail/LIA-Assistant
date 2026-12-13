@@ -9,7 +9,9 @@
  * - the server search panel (keyset-paginated dated results) across EVERY
  *   discussion of the account (lot 12): a result found in another discussion
  *   opens it, leaving the jump (`lib/discussion-jump.ts`) that the arriving
- *   discussion takes once its history is loaded;
+ *   discussion takes once its history is loaded. The same search reads what
+ *   the exchange history kept of a discussion since reset or deleted
+ *   (ADR-417): such a result is read in the panel, it opens nothing;
  * - the "history view": jumping to a result replaces the message list with
  *   the page ENDING at that message (keyset `before = created_at + 1ms`),
  *   clears the filter so the surrounding context shows, retains the term as
@@ -27,7 +29,11 @@ import type {
   DiscussionSearchResult,
 } from '@/hooks/useConversation';
 import { CHAT_SEARCH_MIN_CHARS, SEARCH_DEBOUNCE_MS } from '@/lib/constants';
-import { requestDiscussionJump, takeDiscussionJump } from '@/lib/discussion-jump';
+import {
+  requestDiscussionJump,
+  subscribeDiscussionJumps,
+  takeDiscussionJump,
+} from '@/lib/discussion-jump';
 import { logger } from '@/lib/logger';
 import { normalizeSearchText } from '@/lib/utils';
 import type { Message } from '@/types/chat';
@@ -36,11 +42,6 @@ export interface UseChatHistorySearchParams {
   messages: Message[];
   /** Blocks jumps while a stream is active (a jump would tear the live turn). */
   isTyping: boolean;
-  /** Whether older, not-yet-loaded history exists (server search only makes
-   *  sense when the loaded window is incomplete — or another discussion exists). */
-  hasMoreOlder: boolean;
-  /** Whether the account holds discussions besides this one. */
-  hasOtherDiscussions: boolean;
   /** The discussion on screen: a result in it jumps here, any other opens its own. */
   currentDiscussionId: string | null;
   /** Opens another discussion; absent while leaving this one would cancel its turn. */
@@ -89,8 +90,6 @@ export function useChatHistorySearch(
   const {
     messages,
     isTyping,
-    hasMoreOlder,
-    hasOtherDiscussions,
     currentDiscussionId,
     openDiscussion,
     historyReady,
@@ -126,8 +125,9 @@ export function useChatHistorySearch(
 
   const loadedMatchCount = normalizedQuery ? displayedMessages.length : 0;
 
-  const serverSearchAvailable =
-    debouncedQuery.trim().length >= CHAT_SEARCH_MIN_CHARS && (hasMoreOlder || hasOtherDiscussions);
+  // The server may always hold more than the loaded window: older messages, other
+  // discussions, and what a reset or a deleted discussion said (ADR-417).
+  const serverSearchAvailable = debouncedQuery.trim().length >= CHAT_SEARCH_MIN_CHARS;
 
   // A new (debounced) term invalidates any open results — the panel reruns on
   // demand rather than firing a request per keystroke.
@@ -209,6 +209,8 @@ export function useChatHistorySearch(
 
   const jumpToResult = useCallback(
     async (row: DiscussionSearchResult) => {
+      // What the exchange history kept is in no thread any more: nothing to open.
+      if (!row.in_discussion) return;
       const term = debouncedQuery.trim();
       if (row.conversation_id === currentDiscussionId) {
         await jumpHere(row.created_at, term);
@@ -217,7 +219,11 @@ export function useChatHistorySearch(
       // Leaving is the caller's to allow: it passes `openDiscussion` only when
       // leaving cancels nothing (`leavingCancelsTurn`).
       if (!openDiscussion) return;
-      requestDiscussionJump({ conversationId: row.conversation_id, createdAt: row.created_at, term });
+      requestDiscussionJump({
+        conversationId: row.conversation_id,
+        createdAt: row.created_at,
+        term,
+      });
       setPanelOpen(false);
       openDiscussion(row);
     },
@@ -225,11 +231,16 @@ export function useChatHistorySearch(
   );
 
   // The arriving end of a jump made from another discussion's search: once this
-  // discussion's history is on screen, its own jump (and no other) runs, once.
+  // discussion's history is on screen, its own jump (and no other) runs, once. A jump
+  // left later while it is on screen (the notice banner's « open ») is heard and taken.
   useEffect(() => {
     if (!historyReady || currentDiscussionId === null) return;
-    const jump = takeDiscussionJump(currentDiscussionId);
-    if (jump) void jumpHere(jump.createdAt, jump.term);
+    const take = () => {
+      const jump = takeDiscussionJump(currentDiscussionId);
+      if (jump) void jumpHere(jump.createdAt, jump.term);
+    };
+    take();
+    return subscribeDiscussionJumps(take);
   }, [historyReady, currentDiscussionId, jumpHere]);
 
   const returnToPresent = useCallback(async () => {

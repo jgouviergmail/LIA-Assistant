@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Envois</title>
+</head>
+<body>
+<main>
+  <!-- A form a link posts by script: no submit control, the act detector cannot see it. -->
+  <form id="order" method="post" action="/echo" aria-label="Commande">
+    <input name="article" aria-label="Article" data-id="item">
+    <input type="hidden" name="jeton" value="t-123">
+  </form>
+  <a href="#" data-id="scripted"
+     onclick="event.preventDefault(); document.getElementById('order').submit()">Commander par lien</a>
+
+  <!-- The same, multipart: the browser draws a new boundary for every request. -->
+  <form id="letter" method="post" action="/echo?multipart" enctype="multipart/form-data"
+        aria-label="Lettre">
+    <input name="objet" aria-label="Objet" data-id="subject">
+  </form>
+  <a href="#" data-id="scripted-letter"
+     onclick="event.preventDefault(); document.getElementById('letter').submit()">Envoyer la lettre par lien</a>
+
+  <!-- A required field left empty: the browser sends nothing, so nothing commits. -->
+  <form method="post" action="/echo?required" aria-label="Inscription">
+    <input name="pseudo" aria-label="Pseudo" required data-id="nickname">
+    <button data-id="register">Inscrire</button>
+  </form>
+
+  <!-- A search posted: it commits nothing, its POST passes the net. -->
+  <form role="search" method="post" action="/echo?search" aria-label="Recherche postée">
+    <input name="q" aria-label="Terme" data-id="term">
+    <button data-id="search-post">Chercher</button>
+  </form>
+  <!-- A control whose words commit, outside any form, sending by script: held when it sends. -->
+  <button type="button" data-id="pay"
+          onclick="fetch('/echo?pay', {method: 'POST', body: 'montant=42'})">Payer</button>
+
+  <!-- The same kind of words, opening a window and sending nothing: the act goes on. -->
+  <button type="button" data-id="reserve"
+          onclick="document.getElementById('booking-window').hidden = false">Réserver</button>
+  <div id="booking-window" role="dialog" aria-label="Fenêtre de réservation" hidden>
+    Choisissez une date
+  </div>
+
+  <!-- A form its own script sends (no method, no address), no personal field: armed. -->
+  <form aria-label="Avis"
+        onsubmit="event.preventDefault(); fetch('/echo?scripted', {method: 'POST', body: 'note=' + this.note.value})">
+    <input name="note" aria-label="Note" data-id="rating">
+    <button data-id="rate">Noter</button>
+  </form>
+
+  <!-- A search its own script sends: no act of the person's, never armed. -->
+  <form aria-label="Recherche de produits"
+        onsubmit="event.preventDefault(); fetch('/echo?find', {method: 'POST', body: 'q=' + this.q.value})">
+    <input name="q" aria-label="Produit" data-id="find-term">
+    <button data-id="find">Trouver</button>
+  </form>
+</main>
+</body>
+</html>

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import UUID
@@ -35,7 +36,12 @@ from langchain_core.messages import HumanMessage
 from src.core.config import settings
 from src.core.constants import DEBUG_OBSERVATION_PROJECTION_NODES, DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.debug_observation import observe
-from src.domains.agents.analysis.query_intelligence_helpers import get_qi_attr, turn_references
+from src.core.time_utils import resolve_zone
+from src.domains.agents.analysis.query_intelligence_helpers import (
+    get_qi_attr,
+    turn_memory_subjects,
+    turn_references,
+)
 from src.domains.agents.analysis.resolved_references import person_name_values
 from src.domains.agents.context.runtime_context import (
     runtime_context_if_running,
@@ -43,6 +49,7 @@ from src.domains.agents.context.runtime_context import (
     runtime_user_id_str,
 )
 from src.domains.agents.middleware.memory_injection import build_psychological_profile
+from src.domains.agents.services.past_exchanges import past_exchanges_for_turn
 from src.domains.shared.extraction_targets import is_synthetic_message
 
 if TYPE_CHECKING:
@@ -78,6 +85,13 @@ class ResponseContextBundle:
     # query analyzer ran (router-entry prefetch) — the QI-dependent system-RAG
     # injection was skipped and the response node must resolve it inline.
     system_rag_deferred: bool = False
+    #: The people the profile looked up (``turn_memory_subjects``). A bundle
+    #: fetched before the router resolved them holds none: ``profile_for_turn``
+    #: completes its profile when the turn designates someone (2026-12-07).
+    profile_subjects: tuple[str, ...] = ()
+    #: Earlier exchanges recalled from the history of what was said, each line
+    #: dated and attributed, wrapped as external content (ADR-417).
+    past_exchanges: str = ""
 
 
 def extract_last_user_message(state: MessagesState) -> str:
@@ -245,14 +259,152 @@ async def fetch_user_rag_context(
         return None, None
 
 
+async def fetch_memory_profile(
+    config: RunnableConfig,
+    run_id: str,
+    *,
+    last_user_message: str,
+    user_message_embedding: list[float] | None,
+    subjects: Sequence[str] = (),
+) -> str | None:
+    """Long-term memory injection: the psychological profile the response reads.
+
+    Args:
+        config: RunnableConfig carrying the thread id.
+        run_id: Current run identifier (logging correlation).
+        last_user_message: The person's message, the semantic search's subject.
+        user_message_embedding: Its vector, or None (recency fallback).
+        subjects: The people the turn designates, each looked up too.
+
+    Returns:
+        The profile, or None when memory is off, unavailable or holds nothing.
+    """
+    _ctx = runtime_context_if_running()
+    if not (_ctx.memory_enabled if _ctx is not None else True):
+        return None
+    user_id = runtime_user_id_str(None)
+    if not (user_id and last_user_message):
+        return None
+    try:
+        profile, emotional_state, _debug = await build_psychological_profile(
+            user_id=user_id,
+            query=last_user_message,
+            query_embedding=user_message_embedding,
+            limit=settings.memory_max_results,
+            min_score=settings.memory_min_search_score,
+            session_id=config.get("configurable", {}).get("thread_id"),
+            conversation_id=runtime_source_conversation_id(_ctx),
+            include_debug=True,
+            subjects=subjects,
+        )
+    except (ValueError, KeyError, RuntimeError, AttributeError, OSError) as e:
+        logger.warning(
+            "memory_injection_failed",
+            run_id=run_id,
+            user_id=user_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return None
+    logger.info(
+        "memory_injection_completed",
+        run_id=run_id,
+        user_id=user_id,
+        has_profile=profile is not None,
+        emotional_state=emotional_state.value if profile else None,
+        used_embedding=user_message_embedding is not None,
+        subject_count=len(subjects),
+    )
+    return profile
+
+
+async def profile_for_turn(
+    state: MessagesState,
+    config: RunnableConfig,
+    run_id: str,
+    bundle: ResponseContextBundle,
+) -> str | None:
+    """The bundle's profile, completed with the people the turn designates.
+
+    A bundle prefetched at the router's entry was built before the turn's
+    references were resolved. When the turn designates someone its profile did
+    not look up, the profile is built again with them, through the one builder;
+    a rebuild that yields nothing never removes what the bundle already held.
+
+    Args:
+        state: Current graph state, after the router.
+        config: RunnableConfig carrying the thread id.
+        run_id: Current run identifier.
+        bundle: The prefetched or inline context bundle.
+
+    Returns:
+        The psychological profile for the response prompt.
+    """
+    subjects = turn_memory_subjects(state)
+    if subjects == bundle.profile_subjects:
+        return bundle.psychological_profile
+    profile = await fetch_memory_profile(
+        config,
+        run_id,
+        last_user_message=extract_last_user_message(state),
+        user_message_embedding=bundle.user_message_embedding,
+        subjects=subjects,
+    )
+    return profile or bundle.psychological_profile
+
+
 async def fetch_response_context(
     state: MessagesState,
     config: RunnableConfig,
     run_id: str,
     *,
     include_system_rag: bool = True,
+    profile_subjects: Sequence[str] = (),
 ) -> ResponseContextBundle:
-    """Fetch all user-context injections for the response prompt.
+    """Fetch every user-context injection of the response prompt.
+
+    The six injections of :func:`_fetch_injections`, then what the turn recalls of
+    earlier exchanges (ADR-417). The recall reads the vector the injections computed
+    for the person's message, so it runs after them: one short read of the exchange
+    history, no model call, and — like every injection — never a raise.
+
+    Args:
+        state: Current graph state (messages, query_intelligence, timezone).
+        config: RunnableConfig carrying user/thread ids and feature flags.
+        run_id: Current run identifier: the turn whose own message is never recalled.
+        include_system_rag: See :func:`_fetch_injections`.
+        profile_subjects: See :func:`_fetch_injections`.
+
+    Returns:
+        Fully resolved :class:`ResponseContextBundle` (``prefetched=False``;
+        the prefetch registry flips it on a hit).
+    """
+    bundle = await _fetch_injections(
+        state,
+        config,
+        run_id,
+        include_system_rag=include_system_rag,
+        profile_subjects=profile_subjects,
+    )
+    bundle.past_exchanges = await past_exchanges_for_turn(
+        user_id=runtime_user_id_str(None),
+        run_id=run_id,
+        vector=bundle.user_message_embedding,
+        discussion=runtime_source_conversation_id(runtime_context_if_running()),
+        zone=resolve_zone(state.get("user_timezone")),
+    )
+    return bundle
+
+
+async def _fetch_injections(
+    state: MessagesState,
+    config: RunnableConfig,
+    run_id: str,
+    *,
+    include_system_rag: bool = True,
+    profile_subjects: Sequence[str] = (),
+) -> ResponseContextBundle:
+    """Fetch the six injections every turn asks at once.
 
     Computes the user-message embedding once, then resolves the six
     injections concurrently (briefing pattern: each acquires its OWN
@@ -268,6 +420,8 @@ async def fetch_response_context(
             system-RAG injection is skipped and the bundle is flagged
             ``system_rag_deferred`` so the response node resolves it inline
             via :func:`fetch_app_knowledge_context`.
+        profile_subjects: The people the turn designates, looked up for the
+            profile; known only once the router ran, so a prefetch passes none.
 
     Returns:
         Fully resolved :class:`ResponseContextBundle` (``prefetched=False``;
@@ -333,51 +487,19 @@ async def fetch_response_context(
     # default, and cancellation (CancelledError) propagates through gather
     # untouched.
     _ctx = runtime_context_if_running()
-    user_memory_enabled = _ctx.memory_enabled if _ctx is not None else True
     user_journals_enabled = _ctx.journals_enabled if _ctx is not None else False
     user_psyche_enabled = _ctx.psyche_enabled if _ctx is not None else False
 
     async def _inject_memory() -> tuple[str | None, dict[str, Any] | None]:
         """Long-term memory injection: psychological profile from semantic memory."""
-        if not user_memory_enabled:
-            return None, None
-        user_id = runtime_user_id_str(None)
-        if not (user_id and last_user_message):
-            return None, None
-        try:
-            thread_id_for_memory = config.get("configurable", {}).get("thread_id")
-            (
-                profile_result,
-                emotional_state,
-                memory_debug_details,
-            ) = await build_psychological_profile(
-                user_id=user_id,
-                query=last_user_message,
-                query_embedding=user_message_embedding,
-                limit=settings.memory_max_results,
-                min_score=settings.memory_min_search_score,
-                session_id=thread_id_for_memory,
-                conversation_id=runtime_source_conversation_id(_ctx),
-                include_debug=True,
-            )
-            logger.info(
-                "memory_injection_completed",
-                run_id=run_id,
-                user_id=user_id,
-                has_profile=profile_result is not None,
-                emotional_state=emotional_state.value if profile_result else None,
-                used_embedding=user_message_embedding is not None,
-            )
-            return profile_result, None
-        except (ValueError, KeyError, RuntimeError, AttributeError, OSError) as e:
-            logger.warning(
-                "memory_injection_failed",
-                run_id=run_id,
-                user_id=user_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            return None, None
+        profile = await fetch_memory_profile(
+            config,
+            run_id,
+            last_user_message=last_user_message,
+            user_message_embedding=user_message_embedding,
+            subjects=profile_subjects,
+        )
+        return profile, None
 
     async def _inject_user_rag() -> tuple[str | None, dict[str, Any] | None]:
         """RAG Spaces context injection (user documents, own DB session)."""
@@ -626,6 +748,7 @@ async def fetch_response_context(
         user_msg_is_trivial=user_msg_is_trivial,
         user_message_embedding=user_message_embedding,
         system_rag_deferred=not include_system_rag,
+        profile_subjects=tuple(profile_subjects),
     )
 
 

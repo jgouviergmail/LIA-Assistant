@@ -71,6 +71,11 @@ export interface WorkbenchMailState {
     add: readonly string[],
     remove: readonly string[]
   ) => Promise<void>;
+  /**
+   * Puts labels on mails named by their ids — the inbox analysis' proposal, whose mail the
+   * listing may not show —, the listed ones relabelled where they stand.
+   */
+  labelMessages: (ids: readonly string[], add: readonly string[]) => Promise<void>;
   createLabel: (name: string) => Promise<MailFolder | undefined>;
   /** @returns The folder as it is now: a path changes with its name. */
   renameLabel: (labelId: string, name: string) => Promise<MailFolder | undefined>;
@@ -251,6 +256,20 @@ export function useWorkbenchMail(
     [folder, postOutcome, replaceItem]
   );
 
+  const labelMessages = useCallback(
+    async (ids: readonly string[], add: readonly string[]) => {
+      await postOutcome(`${MAIL}/labels/apply`, {
+        message_ids: [...ids],
+        add: [...add],
+        remove: [],
+      });
+      for (const row of messages.items) {
+        if (ids.includes(row.id)) replaceItem(row.id, relabelled(row, add, []));
+      }
+    },
+    [messages.items, postOutcome, replaceItem]
+  );
+
   // The act landed; a failed re-read of the pane is the pane's own error, said there.
   const reread = useCallback(() => rereadFolders().catch(() => undefined), [rereadFolders]);
 
@@ -300,6 +319,7 @@ export function useWorkbenchMail(
     deleteForever,
     emptyTrash,
     applyLabels,
+    labelMessages,
     createLabel,
     renameLabel,
     deleteLabel,

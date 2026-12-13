@@ -723,6 +723,41 @@ tests:
         alertname: LLMCallsWithoutUsage
         exp_alerts: []
 
+  # ===== SemanticLinkRefusedAtExecution: a meaning refusal reached the guard =====
+  # One chained value refused at execution inside the hour must fire (zero
+  # threshold), whatever the pre-execution check caught beside it.
+  - interval: 30s
+    input_series:
+      - series: 'semantic_link_refusals_total{door="runtime"}'
+        values: '0+0x60 1+0x180'
+      - series: 'semantic_link_refusals_total{door="pre_execution"}'
+        values: '0+0x60 4+0x180'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SemanticLinkRefusedAtExecution
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: agents
+              tier: core
+            exp_annotations:
+              summary: "Chained values refused for their meaning at execution"
+              description: "1 chained value(s) reached the runtime guard in the last hour although their source field does not mean what the parameter accepts (threshold: 0). Each one lost a step of a plan: a routine or a turn answered without it. The pre-execution check re-plans such a chain from the manifests: either the replan budget was spent, or the card read at execution is not the kind its tool's manifest declares."
+              runbook: "docs/runbooks/alerts/SemanticLinkRefusedAtExecution.md"
+
+  # ===== …while chains caught before execution stay silent =====
+  # The check re-planned them: nothing was lost, nothing pages.
+  - interval: 30s
+    input_series:
+      - series: 'semantic_link_refusals_total{door="runtime"}'
+        values: '0+0x240'
+      - series: 'semantic_link_refusals_total{door="pre_execution"}'
+        values: '0+0x60 4+0x180'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SemanticLinkRefusedAtExecution
+        exp_alerts: []
+
   # ===== GoogleApiCallsUnaccounted: a paid Maps call reached no ledger =====
   # One unaccounted Routes call inside the hour must fire (zero threshold).
   - interval: 30s
@@ -784,6 +819,38 @@ tests:
     alert_rule_test:
       - eval_time: 70m
         alertname: StructuredOutputFormRefused
+        exp_alerts: []
+
+  # ===== WebAnswerRefused: a page refused an answer its own server sent =====
+  # The counter carries no label and exists at zero from boot, so the FIRST
+  # refusal inside the hour must fire (zero threshold), whichever worker counted it.
+  - interval: 30s
+    input_series:
+      - series: 'product_answer_refusals_total{instance="api:8000"}'
+        values: '0+0x60 1+0x180'
+      - series: 'product_answer_refusals_total{instance="api:8001"}'
+        values: '0+0x240'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: WebAnswerRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: web
+              tier: core
+            exp_annotations:
+              summary: "A page refused an answer its own server sent"
+              description: "1 answer(s) to a successful request were refused by the page's schema in the last hour (threshold: 0). The person sees a failure where the server sees none; the `web_answer_refused` log line names the route and the issue code."
+              runbook: "docs/runbooks/alerts/WebAnswerRefused.md"
+
+  # ===== …and a flat counter stays silent =====
+  - interval: 30s
+    input_series:
+      - series: 'product_answer_refusals_total{instance="api:8000"}'
+        values: '0+0x240'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: WebAnswerRefused
         exp_alerts: []
 
   # ===== LLMCacheWriteLifetimeUnreported: a write priced without its lifetime =====
@@ -2480,6 +2547,32 @@ tests:
         alertname: OrphanWorkRecovered
         exp_alerts: []
 
+  # ===== ExternalAccessAuthRefusalsHigh: a run of refused keys within the hour =====
+  - interval: 1m
+    input_series:
+      - series: 'external_access_refusals_total{code="external_access_key_refused"}'
+        values: '0 0 10 20 30x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ExternalAccessAuthRefusalsHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: auth
+              tier: core
+            exp_annotations:
+              summary: "30 external access calls refused for their key in the last hour"
+              description: "In the last hour, at least 30 calls to /api/v1/assistant carried no key, an unknown one or a revoked one. A device whose key was revoked keeps calling, or someone is trying keys: read external_access_refused (code external_access_key_refused) in the API log, by client address."
+              runbook: "docs/runbooks/alerts/ExternalAccessAuthRefusalsHigh.md"
+  # ===== …a device with a revoked key calling a few times stays silent =====
+  - interval: 1m
+    input_series:
+      - series: 'external_access_refusals_total{code="external_access_key_refused"}'
+        values: '0 0 1 2 3x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ExternalAccessAuthRefusalsHigh
+        exp_alerts: []
   # ===== OAuthCallbacksRefused: three refused states of one provider within the hour =====
   - interval: 1m
     input_series:
@@ -2571,4 +2664,128 @@ tests:
     alert_rule_test:
       - eval_time: 10m
         alertname: OutOfTurnRunsFailing
+        exp_alerts: []
+
+  # ===== DevOpsRunOutcomeUntold: closed runs whose outcome reached nobody (ADR-408) =====
+  # The recovery pass sets the figure from the rows at every round. Two outcomes
+  # the notification door keeps refusing stay above zero: ten minutes later the
+  # rule fires, with the count.
+  - interval: 1m
+    input_series:
+      - series: 'lia_devops_runs_untold'
+        values: '2x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: DevOpsRunOutcomeUntold
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: devops
+              tier: core
+            exp_annotations:
+              summary: "2 operations run(s) closed, their outcome told to nobody"
+              description: "For 10 minutes, 2 operations run(s) have been closed without their outcome reaching the administrator who asked: no message archived in the discussion, no notification. The recovery pass tells a late outcome at every round, so the notification door is refusing it. The outcome itself is kept: read it in Administration > Operations, in the runs' journal."
+              runbook: "docs/runbooks/alerts/DevOpsRuns.md"
+
+  # ===== …an outcome told at the next round is the normal course =====
+  # A run closed after its turn is counted untold for one round, then told.
+  - interval: 1m
+    input_series:
+      - series: 'lia_devops_runs_untold'
+        values: '0 1 0x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: DevOpsRunOutcomeUntold
+        exp_alerts: []
+
+  # ===== DevOpsRunStuckOpen: a run open longer than a host lets one live (ADR-408) =====
+  # The oldest open run is 6000 s old and ages a minute a minute: past 5400 s the
+  # rule pends, five minutes later it fires (6360 s at the sixth minute).
+  - interval: 1m
+    input_series:
+      - series: 'lia_devops_oldest_open_run_seconds'
+        values: '6000+60x30'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DevOpsRunStuckOpen
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: devops
+              tier: core
+            exp_annotations:
+              summary: "An operations run has been open for 1h 46m 0s"
+              description: "The oldest open operations run has been open for more than 5400 seconds, longer than a host lets a run live: no pass will close it. Its host no longer answers or is no longer declared, or the worker that followed it died where its death could not be attested. The administrator who asked is waiting for an answer: close the run from Administration > Operations (the runs' journal, open runs)."
+              runbook: "docs/runbooks/alerts/DevOpsRuns.md"
+
+  # ===== …a long run that ends within its hour stays silent =====
+  # Fifty minutes of a run still going on its host, then its verdict closes it.
+  - interval: 1m
+    input_series:
+      - series: 'lia_devops_oldest_open_run_seconds'
+        values: '0+60x50 0x20'
+    alert_rule_test:
+      - eval_time: 49m
+        alertname: DevOpsRunStuckOpen
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: DevOpsRunStuckOpen
+        exp_alerts: []
+
+  # ===== DevOpsRecoveryStalled: the pass no longer completes a round (ADR-408) =====
+  # The stamp is exported at zero where the pass is registered and promtool's
+  # clock starts at 0: a stamp that stays at zero is a pass that never completed
+  # a round since the API started. Past 600 s the rule pends, five minutes later
+  # it fires.
+  - interval: 1m
+    input_series:
+      - series: 'lia_devops_recovery_last_pass_timestamp_seconds'
+        values: '0x30'
+      - series: 'up{job="lia-api"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: DevOpsRecoveryStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: devops
+              tier: core
+            exp_annotations:
+              summary: "The operations runs' recovery pass no longer completes its rounds"
+              description: "No round of the operations runs' recovery pass has completed for more than 600 seconds while the API is up: every round fails, or the job is not running (no scheduler leader, a round blocked on the database). A run that outlives its turn is then never closed and its answer never told, and the figures of the two other operations alerts are no longer refreshed."
+              runbook: "docs/runbooks/alerts/DevOpsRuns.md"
+
+  # ===== …a pass that keeps completing its rounds stays silent =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_devops_recovery_last_pass_timestamp_seconds'
+        values: '0+60x30'
+      - series: 'up{job="lia-api"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: DevOpsRecoveryStalled
+        exp_alerts: []
+
+  # ===== …a deployment without operations has no stamp and never fires =====
+  - interval: 1m
+    input_series:
+      - series: 'up{job="lia-api"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: DevOpsRecoveryStalled
+        exp_alerts: []
+
+  # ===== …and an API that is down is ServiceDown's to say, not this rule's =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_devops_recovery_last_pass_timestamp_seconds'
+        values: '0x30'
+      - series: 'up{job="lia-api"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: DevOpsRecoveryStalled
         exp_alerts: []

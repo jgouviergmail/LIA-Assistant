@@ -230,6 +230,8 @@ class ModelCapabilitiesCache:
             reasoning_enum_values=row.reasoning_enum_values,
             reasoning_doc_i18n_key=row.reasoning_doc_i18n_key,
             capability_provenance=row.capability_provenance.value,
+            supports_deferred_tools=row.supports_deferred_tools,
+            max_tools=row.max_tools,
             metadata={"pricing_source": "capabilities_cache"},
         )
 

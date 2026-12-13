@@ -193,7 +193,10 @@ write_spreadsheet_catalogue_manifest = ToolManifest(
             name="a1_range",
             type="string",
             required=False,
-            description="Target range WITHOUT sheet prefix, e.g. 'B2:B3' (update mode)",
+            description=(
+                "Target cells WITHOUT sheet prefix (update mode): one cell where the rows "
+                "start, e.g. 'B2', or a rectangle that holds every row and cell, e.g. 'B2:C3'"
+            ),
             semantic_disposition=SemanticDisposition(
                 "control", "A cell range of the same sheet, in A1 notation"
             ),

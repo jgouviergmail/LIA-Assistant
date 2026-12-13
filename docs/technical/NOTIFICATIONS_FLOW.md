@@ -441,6 +441,13 @@ moments already past. Past the lifetime Firebase drops the push; what LIA archiv
 app (the thread, the broadcasts) stays there. The administrator's broadcast
 (`build_broadcast_message`) carries the same lifetime.
 
+A notification that names an instant ends with it (2026-12-08): `build_message(expires_at=…)`
+shortens the lifetime to what is left before that instant — never lengthens it, and `0` once
+it has passed — so « leave by 13:30 » does not light up a phone switched on at 19:00. A
+notification the person should see now adds web push's `Urgency: high`. A proactive task says
+both on its result (`ProactiveTaskResult.delivery`); the heartbeat derives them from what its
+decision cites (`heartbeat/delivery.py`).
+
 ---
 
 ## SSE Real-time Flow
@@ -547,6 +554,28 @@ session's `after_commit` (a rollback drops it; one signal per account per
 transaction, a reset winning), carries no content, and every outcome is counted
 (`conversation_sync_signals_total{kind,outcome}`, dashboard 09). A hidden row
 (the synthetic question of an out-of-turn run) announces nothing.
+
+### A notice the page cannot read is said
+
+A notice's `type` is a member of `ChannelNotice`
+(`apps/api/src/infrastructure/cache/user_channel.py`) or carries the proactive
+prefix. The page validates it against a closed list of its own, held to that
+vocabulary by `apps/api/tests/unit/test_web_closed_lists_guard.py`, and no
+module types a member by hand, on the channel or in the push that carries the
+same notice
+(`apps/api/tests/unit/infrastructure/cache/test_user_channel_notices_guard.py`).
+
+A notice the page still cannot read (a type it does not know, a field of
+another shape) is refused whole: no toast is shown. The server published it and
+saw nothing go wrong, so the page reports it as a refused answer of
+`GET /notifications/stream`, counted by `product_answer_refusals_total` and
+raised by the alert `WebAnswerRefused`
+([runbook](../runbooks/alerts/WebAnswerRefused.md)). The signals the page routes
+itself (news, SMS, the companion's weather, the banner, the inbox analysis, the
+conversation sync) are matched by name before that reading. They are declared in
+`ChannelSignal`, beside `ChannelNotice`: every spelling the server keeps and every
+page constant that routes one are held equal to it by the same guard. One renamed on
+a single side anyway reaches the notice reader and is refused the same way.
 
 ### Client Implementation
 

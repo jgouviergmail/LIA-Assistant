@@ -305,6 +305,8 @@ Tous les endpoints sont sous `/api/v1/mcp/servers` :
 | `DELETE` | `/{server_id}` | Supprime un serveur |
 | `PATCH` | `/{server_id}/toggle` | Active/desactive un serveur |
 | `POST` | `/{server_id}/test` | Teste la connexion + decouvre les outils |
+| `PUT` | `/{server_id}/tool-states` | Active ou désactive un outil du serveur (ADR-413) |
+| `POST` | `/{server_id}/icon` | Recherche l'icône du produit (une fois par adresse, ADR-413) |
 | `POST` | `/{server_id}/generate-description` | Force la (re)generation de la description |
 | `POST` | `/{server_id}/oauth/authorize` | Demarre le flow OAuth 2.1 |
 | `POST` | `/{server_id}/oauth/disconnect` | Purge les tokens OAuth |
@@ -318,6 +320,7 @@ class UserMCPAuthType(str, Enum):
     API_KEY = "api_key"     # Header custom (defaut: X-API-Key)
     BEARER = "bearer"       # Authorization: Bearer <token>
     OAUTH2 = "oauth2"       # OAuth 2.1 flow complet
+    MANAGED = "managed"     # Géré par une plateforme (managed_by) : sa clé, jamais celle du serveur
 ```
 
 ### Creer un serveur per-user (exemple)
@@ -368,6 +371,27 @@ Le pool utilise :
 ```
 
 **Securite du callback** : Pas de session auth requise (l'utilisateur est en mid-redirect). L'identite vient du parametre `state` signe stocke dans Redis (usage unique, supprime apres consommation).
+
+### Plateformes gérées : Composio (ADR-413)
+
+Un serveur personnel peut être **géré par une plateforme** (`managed_by`, `managed_item`, `managed_state`, `auth_type = managed`). La plateforme est déclarée une fois dans `user_mcp/platforms.PLATFORMS` (assertion de complétude au démarrage) ; sa clé est celle du connecteur de la personne, lue par une seule porte. Une plateforme inutilisable (connecteur absent, désactivé, capacité coupée) rend ses serveurs **inertes**, jamais supprimés. Un serveur de plateforme désactivé quitte la liste de LIA et reste, désactivé, dans le catalogue de la plateforme.
+
+Composio est la première plateforme : le connecteur « MCP Composio » porte la clé du projet *Platform* de la personne. Routes sous `/api/v1/mcp/composio` (montées si `MCP_USER_ENABLED` et `COMPOSIO_ENABLED`, capacité `COMPOSIO`) :
+
+| Methode | Endpoint | Description |
+|---------|----------|-------------|
+| `GET` | `/toolkits` | Catalogue filtré (recherche, catégorie, état), total exact |
+| `POST` | `/toolkits/{slug}/connect` | Connecte une application (prête, ou lien d'autorisation) |
+| `GET` | `/toolkits/{slug}/setup` | Ce que demande la configuration d'authentification d'une application « setup » |
+| `POST` | `/toolkits/{slug}/setup` | Crée cette configuration dans le projet de la personne (valeurs envoyées une fois, jamais gardées) |
+| `GET` | `/callback` | Retour de l'autorisation (sans session : `state` à usage unique) |
+| `POST` | `/servers/{server_id}/verify` | Relit l'état de l'autorisation chez Composio |
+| `POST` | `/servers/{server_id}/repair` | Recrée la session perdue, garde les outils encore offerts |
+| `GET` | `/servers/{server_id}/tools` | Outils offerts, choisis et plafond |
+| `PUT` | `/servers/{server_id}/tools` | Choisit les outils exposés à LIA |
+| `DELETE` | `/servers/{server_id}` | Déconnecte : Composio oublie le compte lié, puis la ligne disparaît |
+
+L'assistant passe par le port `infrastructure/mcp/composio_contract` (lecture du catalogue, connexion, déconnexion, choix des outils, toujours confirmés) ; aucun lien du fournisseur n'entre dans la discussion. Détails : [ADR-413](../architecture/ADR-413-A-Personal-MCP-Server-May-Be-Managed-By-A-Platform.md), [MCP_INTEGRATION.md](../technical/MCP_INTEGRATION.md).
 
 ---
 

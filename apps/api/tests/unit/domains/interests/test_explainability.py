@@ -55,6 +55,7 @@ async def _explain(interest: UserInterest, *, caller: uuid.UUID | None = None):
         real = InterestRepository(AsyncMock())
         repo_cls.return_value.calculate_weight = real.calculate_weight
         repo_cls.return_value.calculate_effective_weight = real.calculate_effective_weight
+        repo_cls.return_value.days_without_a_sign = real.days_without_a_sign
         db = AsyncMock()
 
         async def owned_selection(statement):
@@ -89,7 +90,7 @@ class TestTheWeightCanBeRecomputed:
         )
         expected_decay = max(
             explanation.decay_floor,
-            1 - explanation.decay_rate_per_day * explanation.days_since_last_mention,
+            1 - explanation.decay_rate_per_day * explanation.days_since_last_sign,
         )
 
         assert explanation.base_weight == pytest.approx(expected_base)
@@ -132,7 +133,29 @@ class TestTheWeightCanBeRecomputed:
 
         explanation = await _explain(interest)
 
-        assert explanation.days_since_last_mention == 0
+        assert explanation.days_since_last_sign == 0
+        # The applied weight reads the same clamp: it used to read « minus one day »
+        # and come out above its own base, a figure the published formula could not rebuild.
+        assert explanation.effective_weight == pytest.approx(explanation.base_weight)
+
+    async def test_a_liked_notification_is_the_last_sign_the_decay_reads(self) -> None:
+        """ADR-407: the reader sees the thumbs-up that keeps the weight up, and can rebuild it."""
+        owner = uuid.uuid4()
+        interest = _interest(owner, positives=6, days=90)
+        interest.last_thumbs_up_at = datetime.now(UTC) - timedelta(days=3, hours=1)
+
+        explanation = await _explain(interest)
+
+        assert explanation.last_thumbs_up_at == interest.last_thumbs_up_at
+        assert explanation.days_since_last_sign == 3
+        assert explanation.effective_weight == pytest.approx(
+            explanation.base_weight * (1 - explanation.decay_rate_per_day * 3)
+        )
+
+    async def test_the_bound_on_the_two_counts_is_published(self) -> None:
+        explanation = await _explain(_interest(uuid.uuid4()))
+
+        assert explanation.evidence_cap == settings.interest_evidence_cap
 
 
 class TestItExplainsRatherThanScores:

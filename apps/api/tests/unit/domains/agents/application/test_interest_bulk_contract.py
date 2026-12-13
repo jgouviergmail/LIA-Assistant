@@ -17,6 +17,7 @@ from src.domains.agents.application.interest_bulk_schemas import (
 from src.domains.agents.application.interest_spec import INTEREST_BULK_DELETE_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
 from src.domains.agents.application.state_changes import changed_resources
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -62,9 +63,15 @@ def test_global_preview_contains_complete_counts_without_saved_facts_or_private_
     preview = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
-    assert labels["application_interest_bulk_note"] in str(preview)
-    assert "603" in str(preview) and "blocked" in str(preview) and "dormant" in str(preview)
-    assert snapshot.selection_digest not in str(preview)
+    card = said(preview)
+    # The exact count, each state in the card's own words, and what an erasure warns of.
+    assert "603" in card
+    assert all(
+        f"{labels[f'card.choice.interest_status.{state}']} (201)" in card
+        for state in ("active", "blocked", "dormant")
+    )
+    assert labels["card.note.permanent"] in card and labels["card.note.blocks_lifted"] in card
+    assert snapshot.selection_digest not in card and "by_status" not in card
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Confirm this scope")
     assert json.loads(prompt[1]["content"])["intent"] == {"scope": "all_owned"}
     assert snapshot.selection_digest not in json.dumps(prompt)

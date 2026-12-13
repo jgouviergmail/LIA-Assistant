@@ -7,6 +7,12 @@ assistant's confirmed ones — say it here at once. Those domains cannot import 
 reads the Tools' doors): the analysis installs its listener at import, and a move with no listener
 (the analysis not mounted) is nobody's business.
 
+A label of the person's own put on mails by LIA's hand (the Tools, the assistant) is said here
+too: the analysis' proposal of a label for those mails is settled — they are filed (owner request
+2026-12-12). A label is not a move: the mail stays in the inbox. And a label or folder of the
+person's own made, renamed or deleted by LIA's hand is said here, naming no mail: the analysis
+keeps their listing an hour per mailbox, and forgets it then.
+
 A move is out of the inbox wherever it goes but the inbox itself — every provider agrees: Gmail
 takes the inbox's label off whatever label it adds, Graph and IMAP move the item — and a mail
 deleted for good is out of it too. The mailbox is named as the analysis names it: the client's
@@ -40,6 +46,8 @@ class InboxMoves:
         binding: The account its client read (``content_source_binding``).
         left: The mails that left the inbox, by the ids they had in it.
         back: The mails that came into it, by their ids now.
+        labelled: The mails given a label of the person's own, by their ids.
+        labels_changed: A label or folder of the person's own was made, renamed or deleted.
     """
 
     user_id: UUID
@@ -47,6 +55,8 @@ class InboxMoves:
     binding: str
     left: tuple[str, ...] = ()
     back: tuple[str, ...] = ()
+    labelled: tuple[str, ...] = ()
+    labels_changed: bool = False
 
 
 def _mailbox(client: object) -> tuple[str, str]:
@@ -97,6 +107,35 @@ def deleted_from(user_id: UUID, client: object, message_ids: Iterable[str]) -> I
     return InboxMoves(user_id, provider, binding, left=tuple(message_ids))
 
 
+def labelled_with(user_id: UUID, client: object, message_ids: Iterable[str]) -> InboxMoves:
+    """Mails given a label of the person's own: still in the inbox, filed.
+
+    Args:
+        user_id: Whose mailbox.
+        client: The mail client that labelled them.
+        message_ids: The mails labelled.
+
+    Returns:
+        The mails labelled.
+    """
+    provider, binding = _mailbox(client)
+    return InboxMoves(user_id, provider, binding, labelled=tuple(message_ids))
+
+
+def relabelled(user_id: UUID, client: object) -> InboxMoves:
+    """A label or folder of the person's own made, renamed or deleted: their listing changed.
+
+    Args:
+        user_id: Whose mailbox.
+        client: The mail client that changed it.
+
+    Returns:
+        The change, naming no mail.
+    """
+    provider, binding = _mailbox(client)
+    return InboxMoves(user_id, provider, binding, labels_changed=True)
+
+
 InboxListener = Callable[[InboxMoves], Awaitable[None]]
 #: No listener: the analysis is not mounted, and a move is nobody's business (a unit test's start).
 _NOBODY: InboxListener | None = None
@@ -115,7 +154,9 @@ async def note_inbox_moves(moves: InboxMoves) -> None:
     Args:
         moves: The mails that left the inbox and came into it.
     """
-    if _listener is None or not (moves.left or moves.back):
+    if _listener is None or not (
+        moves.left or moves.back or moves.labelled or moves.labels_changed
+    ):
         return
     try:
         await _listener(moves)
@@ -129,6 +170,8 @@ __all__ = [
     "InboxMoves",
     "deleted_from",
     "install_inbox_listener",
+    "labelled_with",
     "moved_to",
     "note_inbox_moves",
+    "relabelled",
 ]

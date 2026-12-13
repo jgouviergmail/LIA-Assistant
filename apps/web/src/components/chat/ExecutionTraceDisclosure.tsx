@@ -12,14 +12,18 @@
  *
  * Rendered INSIDE the bubble action row (QA feedback 2026-07-23): a fragment
  * whose toggle is pushed right by `ml-auto` in the row's flex-wrap, and whose
- * expanded panel wraps to a full-width line beneath the row.
+ * expanded panel wraps to a full-width line beneath the row. A phone reads the
+ * summary as the count alone (« 2 · 41,9 s »), so the row holds on one line
+ * (owner request 2026-12-12).
  */
 
 import { useState } from 'react';
 import { ChevronRight, Cog } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
+import { languageOf } from '@/i18n/settings';
 import { outcomeText, settledLabel } from '@/lib/execution-outcome';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
   ExecutionTrace,
@@ -69,7 +73,7 @@ function TraceStepItem({ step }: { step: ExecutionTraceStep }) {
 }
 
 export function ExecutionTraceDisclosure({ trace }: ExecutionTraceDisclosureProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
 
   if (!trace || trace.steps.length === 0) return null;
@@ -78,8 +82,12 @@ export function ExecutionTraceDisclosure({ trace }: ExecutionTraceDisclosureProp
   // (Lot C, 2026-09 — head+tail retention in capTraceSteps).
   const omitted = trace.omittedSteps ?? 0;
   const stepCount = trace.steps.length + omitted;
+  const language = languageOf(i18n.language);
+  // Written in the app's language, one decimal: « 41,9 » in French, « 41.9 » in English.
   const seconds =
-    typeof trace.durationMs === 'number' ? (trace.durationMs / 1000).toFixed(1) : null;
+    typeof trace.durationMs === 'number'
+      ? formatNumber(trace.durationMs / 1000, language, 1)
+      : null;
   const groups = groupByCategory(trace.steps);
 
   return (
@@ -92,10 +100,14 @@ export function ExecutionTraceDisclosure({ trace }: ExecutionTraceDisclosureProp
         aria-expanded={open}
         aria-label={t('chat.trace.aria_toggle')}
         onClick={() => setOpen(o => !o)}
-        className="ml-auto flex items-center gap-1.5 text-px-11 text-muted-foreground transition-colors hover:text-foreground"
+        className="ml-auto flex items-center gap-1 text-px-11 text-muted-foreground transition-colors hover:text-foreground sm:gap-1.5"
       >
         <Cog className="h-3 w-3" aria-hidden="true" />
-        <span>{t('chat.trace.summary', { count: stepCount })}</span>
+        {/* A phone reads the count alone, its parts a little closer, so a 390 px
+            row holds on one line (owner request 2026-12-12; measured in
+            e2e/smoke/chat-reply-context.spec.ts); from `sm` up, the count's word too. */}
+        <span className="sm:hidden">{formatNumber(stepCount, language)}</span>
+        <span className="hidden sm:inline">{t('chat.trace.summary', { count: stepCount })}</span>
         {seconds !== null && (
           <>
             <span aria-hidden="true">·</span>

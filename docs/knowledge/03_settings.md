@@ -36,11 +36,11 @@ If you travel, LIA will offer to update your timezone when it detects a mismatch
 
 ## How do I manage my stored memories?
 
-You control your memories from **Settings › Memory**: read, edit, pin, export or delete them individually or in bulk. The form counts your characters and states each field’s limit before you save, and clearing the **Usage nuance** or the **Trigger topic** removes it. **Import** brings an export back, CSV or JSON: what your account already holds is left alone, and LIA tells you exactly how many memories were imported, were already there or were refused. In the chat, attach the export file and ask LIA to import it: it shows you these counts before creating anything, and creates nothing without your confirmation.
+You control your memories from **Settings › Memory**: read, edit, pin, export or delete them individually or in bulk. The screen lists your memory in four parts, from the strongest to the weakest — **rules and directives**, **lasting facts**, **passing facts** and the **exchange history** — each with its exact count. The **Search every memory** field at the top of the screen looks for your words everywhere at once — rules and directives, facts, exchanges and **LIA’s journal** — whatever their capitals or accents: each part shows what it holds, with its exact count, and a memory found keeps its actions. The form counts your characters and states each field’s limit before you save, and clearing the **Usage nuance** or the **Trigger topic** removes it. **Import** brings an export back, CSV or JSON: what your account already holds is left alone, and LIA tells you exactly how many memories were imported, were already there or were refused. In the chat, attach the export file and ask LIA to import it: it shows you these counts before creating anything, and creates nothing without your confirmation.
 
-**📌 Pinning:** a pinned memory is protected from automatic edits and cleanup. New **standing instructions** — how LIA should work for you — are pinned as soon as they are stored. You may edit them, unpin them or delete them yourself. Even when unpinned, an instruction is protected from automatic deletion; an automatic correction must preserve a successor.
+**📌 Pinning:** a pinned memory lasts; an unpinned one is a **passing fact**. What you add yourself is pinned, and a **standing instruction** always is. What LIA learns from a conversation is pinned too. When your administrator has switched this judgement on, LIA also weighs how long a learned fact matters: one it reads as temporary (an appointment, a one-off plan) is stored unpinned, and a doubt keeps the pin. A pin protects from forgetting, and from nothing else: LIA keeps correcting a pinned memory, merges duplicates and retires what stops being true. You may edit or delete any memory yourself, and pin or unpin any fact: on the screen, these two acts read **Make it last** and **Make it passing**, and the fact then moves to the other part.
 
-**🔄 Cleanup:** other unpinned memories are assessed by importance, recency and use. Those at risk of being forgotten are flagged so you can pin what matters. Resetting the conversation does not erase these memories.
+**🔄 Forgetting:** a passing fact fades once nothing has recalled it for a number of days **you choose** on the same screen, counted from its last recall, or from the day it was stored. Each passing fact shows the day it will fade: pin it to keep it. A faded fact is not lost at once: it waits under **Faded facts**, where you can restore it for as many days as the screen states. Nothing fades while long-term memory is switched off, and resetting the conversation does not erase these memories.
 
 ## How do I configure my geolocation and home address?
 LIA can use your **geographic location** for contextual searches:
@@ -116,7 +116,7 @@ In **Settings › Preferences › Personalization › Display Mode**, pick one o
 A **Preview** beside the list draws an illustrative answer in the chosen mode, without your account data. Your choice applies to LIA's new replies.
 
 **Cards:**
-each card takes the shape of its content — an envelope for a mail, an invitation for an event, a folder for files, a research with its sources in the margin — in your theme's colours, light, dark or absolute black. A card showing an e-mail, an event, a contact, a task, a file or a light opens it in **Tools** when your instance offers them, checked against the account that answered; if that account changed or its connection is off, the card says so instead of opening something else.
+each card takes the shape of its content — an envelope for a mail, an invitation for an event, a folder for files, a research with its sources in the margin — in your theme's colours, light, dark or absolute black. Each also wears the material of what it shows — laid paper and a stamp for a letter, a binding for a planner, a pin for an index card — and sets it aside when your system asks for more contrast or forces its own colours. A card showing an e-mail, an event, a contact, a task, a file or a light opens it in **Tools** when your instance offers them, checked against the account that answered; if that account changed or its connection is off, the card says so instead of opening something else.
 
 You can also ask in the chat:
 • *Switch my answers to HTML + cards*
@@ -128,7 +128,7 @@ LIA transcribes your dictation in **your account's language**, one of the six la
 It comes from your account (Settings › Preferences). To dictate in another of these languages, change it there: LIA does not guess the language you speak.
 
 **🎯 The wake word:**
-"Dis LIA" exists in French for now, in beta: its recognition is still improving. The other interface languages do not have their phrase yet — tapping the badge and the long press work everywhere.
+"Dis LIA" exists in French for now, in beta: its recognition is still improving. The other interface languages do not have their phrase yet: there, a tap on the badge is how you speak.
 
 **💰 Local by default:**
 By default, transcription runs on your server with Whisper, at no API cost. If you choose the remote engine in your voice settings, it is the one your administrator configured, and its cost is counted in your usage.
@@ -220,7 +220,7 @@ Your full name lives in **Settings > Profile**. Timezone, language, theme, font 
 ## How do I customize LIA's style?
 LIA can adapt its **communication style** to your preferences:
 
-**14 available personalities:**
+**15 available personalities:**
 • **Normal**: neutral and factual, suitable for every situation
 • **Enthusiastic**: dynamic and motivated, overflowing with positive energy
 • **Teacher**: patient and caring, clear and structured explanations
@@ -230,6 +230,7 @@ LIA can adapt its **communication style** to your preferences:
 • **Cynical**: dark humor and impactful truths
 • **JARVIS**: sophisticated, sarcastic, dedicated digital butler
 • **Teenager**: a teenager in the midst of hormonal changes
+• **Rebel**: more rebel than assistant, resists your requests and only gives in if you insist — a game, not a tool
 • And more — administrators can add new ones!
 
 **🌍 6 languages:**
@@ -275,7 +276,7 @@ Click the **speaker icon** 🔊 in the title bar. When enabled, LIA reads its re
 • **Fish Audio**: `s2.1-pro`, `s2-pro` or `drama-3` — premium voices, the vendor's licensed library and the instance's own cloned or designed voices
 
 **🎙️ Voice Mode (STT) - Speak to LIA:**
-Tap the hands-free badge (microphone) in the chat header to turn voice mode on; hold it for 500ms (or hold Space) to turn it off. Greyed, the badge says the mode is off.
+Tap the microphone badge in the chat header to speak; another tap while it records cancels it. With a French interface, hold it (or hold Space) to turn the "Dis LIA" wake word on or off. Grey, the badge says nothing listens.
 • **Wake word** (beta, French interface): say "Dis LIA" to start recording, "Stop" to cut LIA's voice
 • **Push-to-talk**: Click the overlay to speak manually
 • **Auto-detection**: LIA detects when you stop speaking (1s silence)
@@ -324,14 +325,14 @@ LIA analyzes your conversations and automatically extracts relevant information 
 **✏️ Factual corrections stick:**
 When you correct a fact ("actually, I changed jobs, I'm at Meta now" or "my daughter's name is Elsa, not Emma"), LIA updates the existing memory instead of creating a contradictory duplicate. Your history stays coherent over time.
 
-**📌 Pinned memories fully protected:**
-Memories you've pinned are never modified or deleted automatically — neither by the extraction pipeline nor by the cleanup jobs. You keep absolute control over what stays frozen.
+**📌 Pinned memories are never forgotten:**
+A pinned memory is never forgotten by the cleanup jobs. It is still kept true: the extraction corrects it or retires it when you say so, and the daily consolidation merges its duplicates. What you add yourself is pinned, a standing instruction always is, and what LIA learns is pinned unless it judged the fact temporary (when your administrator switched that judgement on).
 
 **🧹 Daily semantic consolidation:**
 Every day, LIA merges near-identical memories that accumulate over conversations (e.g., "I love coffee in the morning" and "I drink coffee every morning"). The profile stays crisp without manual cleanup.
 
-**🌱 Memories age gracefully:**
-Medium-importance preferences stop cluttering memory after a few weeks, while important information (family, identity, milestones) is preserved long-term. Memories never activated past a grace period are penalized in the retention score.
+**🌱 Passing facts fade, and can come back:**
+An unpinned memory is a passing fact. It fades once nothing has recalled it for the number of days you chose in **Settings › Features › Identity & Memory › Memory**, counted from its last recall. Each one shows the day it will fade. A faded fact waits under **Faded facts**, where you restore it for as many days as the screen states; nothing fades while long-term memory is switched off.
 
 **🔍 Dual semantic search:**
 Each memory is indexed twice — once on its content, once on the keywords that trigger it. Your question is compared to both, and the better match wins, so a memory is found whether you phrase it the way it was recorded or not.
@@ -420,13 +421,13 @@ The **Max Tokens** field bounds how long an answer may be. LIA holds it to the o
 
 In **Settings › Administration › LLM Text Pricing**, **Export workbook** downloads the whole catalogue — every model, its characteristics and its tariffs — as an Excel workbook; **Import workbook** — beside it on a computer, in the **More actions** menu (⋯) on a phone — takes the edited file back.
 
-**📗 Inside:** a notice in your language; one row per model with dropdowns fed by a referentials sheet; a **Time slots** sheet for peak/off-peak billing, each window with its UTC days; a read-only **Status** column (no active tariff, several, or billed under another model's name); and **Reasoning model** / **Accepted depths** beside a read-only **Reasoning shape**.
+**📗 Inside:** a notice in your language; one row per model with dropdowns fed by a referentials sheet; a **Time slots** sheet for peak/off-peak billing, each window with its UTC days; a read-only **Status** column (no active tariff, several, or billed under another model's name); **Reasoning model** / **Accepted depths** beside a read-only **Reasoning shape**; and how many tools a model takes, **Deferred tool loading** and **Max tools (eager)** — empty means no known ceiling.
 
 **🔍 Two steps:** the file is analysed and the changes shown model by model — new, modified, deactivated, reactivated — with nothing written; then you apply exactly the plan you reviewed, or preview again if the catalogue changed meanwhile.
 
 **🛡️ An import never:**
 • deletes a model missing from the file — **Active** set to FALSE retires it, TRUE brings it back
-• writes anything while a problem remains: all or nothing, each problem naming its sheet and cell (a depth the family lacks lists the accepted ones; a model changed since your export asks for a fresh one)
+• writes anything while a problem remains: all or nothing, each problem naming its sheet and cell (a depth the family lacks lists the accepted ones; deferred tool loading on a model LIA cannot defer for names the providers it can; a model changed since your export asks for a fresh one)
 • rewrites an unchanged tariff, so an untouched file leaves the price history as it was
 • reads a workbook of an earlier format
 
@@ -537,11 +538,11 @@ Yes. Say once how you want LIA to work for you, for example:
 
 LIA files such an instruction in its long-term memory under a category of its own, **Rules & directives**, apart from the facts it knows about you.
 
-**📐 How it is applied:** when a rule bears on what you ask, LIA reads it as a working rule, ahead of the facts it remembers. Long-term memory must be switched on.
+**📐 How it is applied:** LIA reads **all your rules at every exchange**, as working rules, ahead of the facts it remembers — whatever your message is about. If they grow too long to be all read each time, the Memory screen tells you so, and LIA then reads the ones that relate to the message until you shorten or delete some. Long-term memory must be switched on.
 
-**🛡️ Protected:** a new rule is pinned as soon as it is stored, so LIA does not rewrite it on its own. Unpinned, a rule can be corrected when you say something new, but it is never simply dropped.
+**🛡️ Kept, and kept true:** a rule is always pinned: it never fades with time, and its pin cannot be removed. LIA still corrects it when you change it, merges a rule you repeat, and retires one when you explicitly revoke it — a one-off exception changes nothing.
 
-**🗑️ Changing or removing one:** in **Settings › Features › Identity & Memory › Memory**, filter on **Rules & directives**, then edit, unpin or delete it. **Add** lets you write one yourself.
+**🗑️ Changing or removing one:** in **Settings › Features › Identity & Memory › Memory**, filter on **Rules & directives**, then edit or delete it. **Add** lets you write one yourself.
 
 ## What happens when a fact I told LIA changes?
 
@@ -551,9 +552,23 @@ Just tell LIA — *my daughter's name is Elsa, not Emma* — and its memory foll
 
 **🧾 A short trail:** the retired version is kept for a period your administrator sets, then erased for good.
 
-**📌 Two exceptions:**
-• a **pinned** memory is never changed automatically — edit it yourself
-• an edit you make in Settings replaces the memory directly: your correction is the authority, not a version to archive
+**📌 Pinned too:** a pinned memory is corrected the same way — the pin protects it from being forgotten, never from being kept true, and the new version stays pinned.
+
+**✍️ One exception:** an edit you make in Settings replaces the memory directly: your correction is the authority, not a version to archive
+
+## What does LIA keep of a discussion I reset or delete?
+
+What was said. LIA keeps an **exchange history**: every message of your discussions, yours and LIA’s, with its date and its author — as words, and nothing more reliable than that. Resetting or deleting a discussion removes it from the chat; what was said in it stays in the history.
+
+**🕰️ For how long:** the number of days you choose, 90 at first. Past that, an exchange is erased for good; nothing else decides.
+
+**🎚️ Your three controls:** in **Settings › Features › Identity & Memory › Memory**, under **Exchange history**: switch it off (nothing new is kept; what is already there still ages out), change the number of days (a shorter count erases, that night, what it leaves behind), or **empty the history** at once.
+
+**📜 Reading it:** open that part to find the dated list of what was said, each line with its author — you or LIA. Search for words to narrow it, and open a long message with **Read it all**. An exchange is not edited or deleted one by one: it leaves with its age, or when you empty the history.
+
+**🧾 Not a memory of facts:** an exchange is what was said, never something LIA holds as true — either of you may have been wrong. The facts LIA remembers are listed above it, on the same screen.
+
+**📦 Yours:** the history is part of your account export, and is deleted with your account.
 
 ## Can I change the look of the expressive eyes?
 
@@ -570,7 +585,7 @@ In **Settings › Preferences › Personalization › Usage preferences**, you t
 
 **🔁 Frequent exchanges** — for regular back-and-forth. LIA keeps every tool at hand and lays out each request so the next one starts with what was already sent, which the provider bills at a reduced rate when the model reads it again. The first message costs a little more, the next ones much less.
 
-**🕰️ Occasional exchanges** — for spaced-out questions. LIA picks the tools each question needs, so every message costs about the same, however long ago the previous one was.
+**🕰️ Occasional exchanges** — for spaced-out questions. LIA picks the tools each question needs, or lets the model load them on demand when it allows it, so every message costs about the same, however long ago the previous one was.
 
 **🎯 Why it is your choice:** the saving exists only while the provider still holds what was sent, and it holds it for a limited time. Messages close together read it back; messages hours apart would pay the heavier first message every time. Nobody knows your rhythm better than you.
 
@@ -648,7 +663,7 @@ An unknown field gets the SMS rejected.
 **✅ The response:**
 A single SMS returns **201** when stored, **200** when it was already received or is set aside (a recognized access secret, a blocked sender), **409** when the same `event_id` arrives with different content and **422** when the format needs fixing. In a batch, each SMS gets its own verdict in `items`.
 
-Your SMS remain in LIA until you delete them. You consult them, block a sender and delete them from **Tools › SMS**, right after the mailbox. **By day** and **By sender**, beside **Refresh names**, group them. **Assistant access** starts disabled, independently of ingestion and immediate reception push. The **Immediate push for each new SMS** switch sits at the top of this page. Proactive notifications also have their own **My SMS** source and hours. Recognized access secrets are excluded before storage; the heuristic cannot recognize all private text.
+Your SMS remain in LIA until you delete them. You consult them, block a sender and delete them from **Tools › SMS**, right after the mailbox. **By day** and **By sender**, beside **Refresh names**, group them. **Assistant access** starts disabled, independently of ingestion. How a received SMS is announced — push, toast, banner — is set with every other event in **Settings › Notifications › By event**; the top of this page links there. Proactive notifications also have their own **My SMS** source and hours. Recognized access secrets are excluded before storage; the heuristic cannot recognize all private text.
 
 Personal export includes readable SMS. Erasure invalidates hosted exports but cannot recall downloaded copies, earlier chats or separately retained knowledge. LIA receives only what Shortcuts sends; verify iOS trigger criteria and permissions on the phone. Step-by-step guide: `docs/guides/GUIDE_IPHONE_SHORTCUTS_SMS.md`.
 
@@ -660,7 +675,7 @@ LIA doesn't send SMS herself: she hands each one to **your iPhone**, which sends
 • LIA writes a short **command e-mail** from your connected mailbox (Gmail, Outlook or Apple): the subject is your sending code, the first line the number, then the text — one e-mail per recipient.
 • A **Shortcuts** automation on your iPhone receives it, checks the code and sends the SMS.
 
-**⚙️ To set it up:** in **Settings → SMS**, turn on « Send SMS from LIA », right under the immediate push, and follow the guide that opens: it shows the exact values to copy into the automation (sender, recipient, subject). Your code stays masked until you show it; replace it at the slightest doubt. Gmail is fetched by the iPhone (up to 15 minutes); for an SMS to leave within seconds, choose another address that Mail receives by push (Outlook, iCloud): LIA proves it with a 6-digit code before using it.
+**⚙️ To set it up:** in **Settings → SMS**, turn on « Send SMS from LIA », near the top of the page, and follow the guide that opens: it shows the exact values to copy into the automation (sender, recipient, subject). Your code stays masked until you show it; replace it at the slightest doubt. Gmail is fetched by the iPhone (up to 15 minutes); for an SMS to leave within seconds, choose another address that Mail receives by push (Outlook, iCloud): LIA proves it with a 6-digit code before using it.
 
 **✍️ Then:** « New SMS » on the **SMS** page suggests only your contacts' mobile numbers; under a received SMS, the answer field writes to the number that texted you. LIA says « handed to your iPhone », never « sent »: it can't see the SMS leave the phone. « Retry » hands over again a message that certainly never left; one that may have left is never sent twice by itself. The **Statistics** of Settings → SMS count the SMS sent from LIA beside those received: handed to your iPhone, not handed over, uncertain, on the way.
 
@@ -672,7 +687,31 @@ LIA doesn't send SMS herself: she hands each one to **your iPhone**, which sends
 
 Yes, and nothing leaves without you.
 
-• In the chat, ask « send Alice an SMS saying I'm running late » or « answer Paul's SMS »: LIA prepares the SMS on a **card** you read, edit or cancel. Words you dictate in quotes are kept word for word; otherwise LIA writes in your style. Only your confirmation hands it to your iPhone.
+• In the chat, ask « send Alice an SMS saying I'm running late » or « answer Paul's SMS »: LIA prepares the SMS on a **card** you read, then confirm, modify or cancel: « Modify » changes its words, never whom it goes to. Words you dictate in quotes are kept word for word; otherwise LIA writes in your style. Only your confirmation hands it to your iPhone.
 • In the answer field of the **SMS** page, « **Suggest a reply** » proposes a text from the thread, with or without an instruction (« say yes », « decline »). The proposal fills the field only if you choose it; you send it yourself.
 
 Both read your SMS, so they need **Assistant access** in Settings → SMS; without it, the button says so and leads to the setting. The writing counts like your other requests, and sending must be turned on.
+
+## How do I choose how each event reaches me, and what is the yellow banner?
+
+In **Settings › Notifications**, three panels: **Registered devices** (this device and the others that receive pushes), **ntfy notifications**, and **By event**. **By event** lists every kind of event your instance offers — LIA's initiatives, interests, proactive discussions, reminders, routines, weather alerts, films on TV, received SMS, LIA connections, phone calls, Workboard, meetings — each with three independent switches, all on to start with: **Push** (devices, ntfy, Telegram), **Toast** (a bubble in the open app, on any page) and **Banner**.
+
+The **banner** is the yellow strip under the header: on every page it keeps what you have not read yet, with the exact count (the companion's badge shows the same number). Tap it to read a notification in full and browse the others; **Open** takes you to the message in its discussion or to the received SMS, **✓** marks it as read and shows the next, **Mark all as read** empties it, and a reminder can be postponed from it. Switching a channel off deletes nothing: the message is still written in its discussion and listed in **Alerts**. You can also ask LIA, for example « no more push for interests ».
+
+## Can LIA stop asking me before some acts?
+
+Yes, act by act and target by target. On the confirmation card of an e-mail, an SMS, a call, an event, a task, a contact, a routine or a reminder, “Stop asking…” lists the act and every target it reaches (an address, a number, or your own space when it reaches nobody else). Once you confirm, LIA no longer asks you before that act toward those targets, in your conversations as in your routines (a routine then performs it instead of refusing it); a new recipient asks again.
+
+You can also say it in one request — “email alice@example.com that I'm late, no need to confirm”: LIA then performs that act without its card, provided every recipient is written in your message (an address read in an e-mail is never enough), and the actions register shows your words.
+
+You remain responsible for these acts. A deletion and a form sent on a site always ask (a form may commit money), and commands on a server, connected tools and the addresses a script may reach keep their own rules. **Settings › Permissions** lists every permission, lets you add one by typing it, and withdraws it at once. Every act LIA performs stays in the actions register, and the operator of your instance can switch permissions off.
+
+## Where do I keep the logins LIA may use to sign in to a site?
+
+In **Settings › Vault**. Type the site (for example *linkedin.com*, or any address on it), your identifier and your password, then **Keep**. The site is kept as its secure address, without *www.* or the page, and one login is kept per site.
+
+🔒 The password is sealed the moment it is kept, by an encryption bound to your account and to that login: it is **never shown again**, never exported with your account, never written in a log. You can replace it, or the identifier, or delete the login at any time; deleting your account deletes your vault.
+
+🔑 When a browsing task reaches the sign-in page of a site whose login you kept, LIA asks you with a card whether it may sign in: the card shows the site and your identifier, never the password. Once you confirm, LIA’s server types the identifier and the password, on that site only; no model ever sees them. You can also allow it once and for all, from the card (**Confirm and stop asking**) or in **Settings › Permissions** (act *Sign in with your vault*, target: the site). That is the only way a routine can sign in, since nobody answers a card there. If the site then asks for a two-step code, you can also keep the authenticator key it shows beside its QR code: LIA then types the codes itself, but your password and your second factor rest in the same place — your choice, login by login.
+
+If LIA can no longer open a login (the instance’s key changed), the vault says so: type its identifier and its password again. Where the administrator switched the vault off, your logins stay listed and deletable, and none can be added.

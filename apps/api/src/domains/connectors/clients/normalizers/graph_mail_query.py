@@ -42,13 +42,21 @@ draft's last save, the mail on its reception.
 A folder the query names is routed by endpoint: a well-known one by its Graph
 id, a folder of the person's own by its NAME, which the client resolves among
 the mailbox's folders (``mail_folders``) — never the inbox in its place.
+
+Gmail's ``in:anywhere`` is no folder: it reads every folder of the mailbox
+(``/me/messages``, Deleted Items included). It used to be read as a folder of
+the person's own named « anywhere », and the search answered NOT_FOUND
+(measured 2026-12-06). KQL documents no folder and a ``$search`` combines with
+no ``$filter``, so a folder the query excludes is then set aside on each page by
+the ``parentFolderId`` every message carries (:meth:`GraphMailQuery.outside`,
+its ids resolved by the client), as any condition the request cannot carry.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Final
 
@@ -81,12 +89,15 @@ _OPPOSITES: Final[dict[tuple[str, str], tuple[str, str]]] = {
 }
 _DATE_FORMATS: Final = ("%Y/%m/%d", "%Y-%m-%d", "%Y/%m/%d %H:%M:%S")
 
+#: The Sent folder's Graph id: every message it lists is one the person sent (ADR-412).
+GRAPH_SENT_FOLDER: Final = "sentitems"
+
 #: Well-known folder names (the ``label:`` / ``in:`` values) → Graph folder ids.
 _FOLDERS: Final[dict[str, str]] = {
     "inbox": "inbox",
-    "sent": "sentitems",
-    "sentitems": "sentitems",
-    "sent messages": "sentitems",
+    "sent": GRAPH_SENT_FOLDER,
+    "sentitems": GRAPH_SENT_FOLDER,
+    "sent messages": GRAPH_SENT_FOLDER,
     "drafts": "drafts",
     "draft": "drafts",
     "trash": "deleteditems",
@@ -97,6 +108,8 @@ _FOLDERS: Final[dict[str, str]] = {
     "junkemail": "junkemail",
     "archive": "archive",
 }
+#: The ``in:`` value Gmail reads as every folder of the mailbox.
+_ANYWHERE: Final = "anywhere"
 
 type _Check = Callable[[Mapping[str, Any]], bool]
 
@@ -119,20 +132,51 @@ class GraphMailQuery:
     """One Graph request for a Gmail-style query, and what its pages still owe it.
 
     Attributes:
-        folder: The well-known folder the request routes to.
+        folder: The well-known folder the request routes to; None when it reads
+            every folder of the mailbox (``in:anywhere``).
         params: ``{"$search": …}``, or ``{"$filter": …, "$orderby": …}``, or
             ``{"$orderby": …}`` alone.
         folder_name: A folder of the person's own the query names, which the
             client must resolve; None when the folder is well-known.
         excludes_its_folder: Whether a negated ``in:``/``label:`` names the
             very folder the request reads — a question one folder cannot serve.
+        excluded_folders: The values its negated ``in:``/``label:`` name, as
+            written: reading one folder excludes them all, reading every folder
+            sets their messages aside (:meth:`outside`).
     """
 
-    folder: str
+    folder: str | None
     params: Mapping[str, str]
     folder_name: str | None = None
     excludes_its_folder: bool = False
+    excluded_folders: tuple[str, ...] = ()
     _unsent: tuple[_Condition, ...] = field(default=(), repr=False)
+
+    @property
+    def reads_whole_mailbox(self) -> bool:
+        """Whether the request reads every folder (``/me/messages``): Gmail's ``in:anywhere``."""
+        return self.folder is None
+
+    @property
+    def reads_sent_folder(self) -> bool:
+        """Whether the request reads the Sent folder alone: each hit is one the person sent."""
+        return self.folder == GRAPH_SENT_FOLDER and self.folder_name is None
+
+    def outside(self, folder_ids: Collection[str]) -> GraphMailQuery:
+        """This query, the messages of ``folder_ids`` set aside on each of its pages.
+
+        Args:
+            folder_ids: The Graph ids of the folders the query excludes.
+
+        Returns:
+            The same query when there is nothing to set aside, else one whose page
+            checks also read each message's ``parentFolderId``.
+        """
+        if not folder_ids:
+            return self
+        ids = frozenset(folder_ids)
+        aside = _Condition(lambda message: message.get("parentFolderId") not in ids)
+        return replace(self, _unsent=(*self._unsent, aside))
 
     def screen[M: Mapping[str, Any]](self, messages: Sequence[M]) -> tuple[list[M], int]:
         """The page's messages that meet what the request could not carry.
@@ -153,14 +197,17 @@ class _Parsed:
 
     terms: list[str] = field(default_factory=list)
     conditions: list[_Condition] = field(default_factory=list)
-    folder: str = "inbox"
+    folder: str | None = "inbox"
     folder_name: str | None = None
     excluded: list[str] = field(default_factory=list)
 
     @property
     def excludes_its_folder(self) -> bool:
-        """Whether an excluded folder is the one the request reads."""
-        return any(_routes_to(value, self.folder, self.folder_name) for value in self.excluded)
+        """Whether an excluded folder is the one the request reads (never every folder)."""
+        folder = self.folder
+        if folder is None:
+            return False
+        return any(_routes_to(value, folder, self.folder_name) for value in self.excluded)
 
 
 def graph_mail_query(text: str, *, sort_property: str = RECEIVED) -> GraphMailQuery:
@@ -169,8 +216,8 @@ def graph_mail_query(text: str, *, sort_property: str = RECEIVED) -> GraphMailQu
     Args:
         text: The query (``from:``, ``to:``, ``cc:``, ``subject:``, ``after:``,
             ``before:``, ``is:read``/``is:unread``/``is:starred``,
-            ``has:attachment``, ``label:``/``in:``, each negated by a leading
-            ``-``, and words).
+            ``has:attachment``, ``label:``/``in:`` — ``in:anywhere`` for every
+            folder —, each negated by a leading ``-``, and words).
         sort_property: The date the listing sorts on, newest first — and the
             one its date conditions read.
 
@@ -198,7 +245,12 @@ def graph_mail_query(text: str, *, sort_property: str = RECEIVED) -> GraphMailQu
         unsent = tuple(c for c in conditions if c.kql is None)
         params = {"$search": f'"{" ".join(kql)}"'}
     return GraphMailQuery(
-        parsed.folder, params, parsed.folder_name, parsed.excludes_its_folder, unsent
+        folder=parsed.folder,
+        params=params,
+        folder_name=parsed.folder_name,
+        excludes_its_folder=parsed.excludes_its_folder,
+        excluded_folders=tuple(parsed.excluded),
+        _unsent=unsent,
     )
 
 
@@ -219,13 +271,36 @@ def _parse(text: str, sort_property: str) -> _Parsed:
         elif condition := _condition(operator, value, sort_property):
             parsed.conditions.append(condition)
         elif operator in ("label", "in"):
-            well_known = _FOLDERS.get(value.lower())
-            parsed.folder, parsed.folder_name = (
-                (well_known, None) if well_known else ("inbox", value)
-            )
+            parsed.folder, parsed.folder_name = _scope(value)
     if words := text[last_end:].strip():
         parsed.terms.append(words)
     return parsed
+
+
+def _scope(value: str) -> tuple[str | None, str | None]:
+    """Where a ``label:`` / ``in:`` value reads: every folder, a well-known one, or a name.
+
+    Returns:
+        The well-known folder (None for every folder), and the name of a folder of the
+        person's own the client resolves (None otherwise).
+    """
+    if value.lower() == _ANYWHERE:
+        return None, None
+    well_known = well_known_folder(value)
+    return (well_known, None) if well_known else ("inbox", value)
+
+
+def well_known_folder(value: str) -> str | None:
+    """The Graph well-known name a ``label:`` / ``in:`` value designates, else None.
+
+    Args:
+        value: The value as written (``trash``, ``Spam``, ``sent messages``…).
+
+    Returns:
+        Its well-known name (``deleteditems``, ``junkemail``…); None for a folder of
+        the person's own.
+    """
+    return _FOLDERS.get(value.lower())
 
 
 def _negate(parsed: _Parsed, operator: str, value: str, sort_property: str) -> None:
@@ -389,4 +464,4 @@ def _instant(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-__all__ = ["RECEIVED", "GraphMailQuery", "graph_mail_query"]
+__all__ = ["RECEIVED", "GraphMailQuery", "graph_mail_query", "well_known_folder"]

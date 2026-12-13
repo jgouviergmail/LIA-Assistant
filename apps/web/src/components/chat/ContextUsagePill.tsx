@@ -5,8 +5,20 @@
  * Rendered in the chat header's CENTRED group, at the right of the
  * active-spaces (RAG) indicator, at every viewport width (owner arbitration
  * 2026-08-05 — it was desktop-only for a while and users missed it on
- * phones). Refreshes on every `done` SSE event; tap toggles the tooltip on
- * touch screens.
+ * phones). Refreshes on every `done` SSE event.
+ *
+ * Its panel opens on a mouse's hover and on a tap, and a tap elsewhere or
+ * Escape closes what a tap opened. The hover answers a MOUSE only: a finger's
+ * tap also reports a hover, so the click after it toggled the panel shut the
+ * instant it opened (a touch Chromium never showed it), and Safari's sticky
+ * first-tap hover held it open with no way out but the badge.
+ *
+ * The panel stands centred in the DISCUSSION, under its header, never against
+ * the pill: anchored to the pill's right edge it ran off a phone's left edge
+ * and could not be read (owner, 2026-12-06). It is laid against its nearest
+ * positioned ancestor, the header's root (`ChatWorkspaceToolbar`), so the pill
+ * itself is never positioned; `chat-header-reachability.spec.ts` holds the
+ * geometry on a touch phone.
  *
  * Chrome: the SAME neutral shell as its neighbour the knowledge badge
  * (`ActiveSpacesIndicator`) — `bg-muted/50`, `border-border/60`,
@@ -24,7 +36,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { languageOf } from '@/i18n/settings';
 
@@ -78,6 +90,26 @@ function formatTokens(n: number): string {
 export function ContextUsagePill({ usage, totals }: Props) {
   const { t, i18n } = useTranslation();
   const [showTooltip, setShowTooltip] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // What a tap opened, a tap anywhere else or Escape closes: a finger has no
+  // pointer that leaves.
+  useEffect(() => {
+    if (!showTooltip) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
+      setShowTooltip(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowTooltip(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [showTooltip]);
 
   // Clamp the visual ratio at 1.0 for the ring even if the backend reported
   // a brief overshoot (compaction window). The actual figure stays in the
@@ -114,11 +146,16 @@ export function ContextUsagePill({ usage, totals }: Props) {
   return (
     // role="presentation": hover handlers only toggle the visual tooltip —
     // the semantic control is the labelled button inside (audit F012/F045).
+    // Never positioned: the panel is laid against the header's root.
     <div
+      ref={rootRef}
       role="presentation"
-      className="relative"
-      onMouseEnter={() => setShowTooltip(true)}
-      onMouseLeave={() => setShowTooltip(false)}
+      onPointerEnter={event => {
+        if (event.pointerType === 'mouse') setShowTooltip(true);
+      }}
+      onPointerLeave={event => {
+        if (event.pointerType === 'mouse') setShowTooltip(false);
+      }}
     >
       <button
         type="button"
@@ -158,9 +195,11 @@ export function ContextUsagePill({ usage, totals }: Props) {
       </button>
 
       {showTooltip && (
+        // Centred in the discussion, as wide as its words and never wider than
+        // the header: a line that cannot fit breaks between its figures.
         <div
           role="tooltip"
-          className="absolute right-0 top-full mt-1 z-50 rounded-xl bg-popover text-popover-foreground border border-border shadow-md px-2 py-1 text-xs"
+          className="absolute left-1/2 top-full z-50 mt-1 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded-xl border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md"
         >
           <span className="whitespace-nowrap">
             {t('chat.context_usage.tooltip_compact', {
@@ -176,23 +215,31 @@ export function ContextUsagePill({ usage, totals }: Props) {
               data-testid="context-usage-totals"
               className="mt-1 pt-1 border-t border-border flex flex-col gap-0.5"
             >
-              <span className="whitespace-nowrap">
-                🔢 {formatNumber(totals.tokensIn + totals.tokensOut + totals.tokensCache)} TOTAL
+              <span>
+                <span className="whitespace-nowrap">
+                  🔢 {formatNumber(totals.tokensIn + totals.tokensOut + totals.tokensCache)} TOTAL
+                </span>
                 {' · '}
-                <span className="text-orange-500">🟠 {formatNumber(totals.tokensIn)} IN</span>
+                <span className="whitespace-nowrap text-orange-500">
+                  🟠 {formatNumber(totals.tokensIn)} IN
+                </span>
                 {' · '}
-                <span className="text-green-600">🟢 {formatNumber(totals.tokensOut)} OUT</span>
+                <span className="whitespace-nowrap text-green-600">
+                  🟢 {formatNumber(totals.tokensOut)} OUT
+                </span>
               </span>
-              <span className="whitespace-nowrap">
-                <span className="text-blue-500">🔵 {formatNumber(totals.tokensCache)} CACHE</span>
+              <span>
+                <span className="whitespace-nowrap text-blue-500">
+                  🔵 {formatNumber(totals.tokensCache)} CACHE
+                </span>
                 {' · '}
-                <span className="text-purple-500">
+                <span className="whitespace-nowrap text-purple-500">
                   🟣 {formatNumber(totals.googleApiRequests)} GOOGLE
                 </span>
               </span>
-              <span className="whitespace-nowrap font-semibold">
+              <span className="font-semibold">
                 <UserMessageCount count={totals.userMessageCount} />
-                {formatEuro(totals.costEur)}
+                <span className="whitespace-nowrap">{formatEuro(totals.costEur)}</span>
               </span>
             </div>
           )}

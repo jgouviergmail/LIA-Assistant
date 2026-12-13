@@ -13,8 +13,10 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+import { fireEvent } from '@testing-library/react';
 import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import { makeMessage, makeAttachment, makeUser } from '@/__tests__/factories';
+import { ReplyThreadProvider } from '../reply-thread';
 import { usePsycheStore } from '@/stores/psycheStore';
 import type { Message } from '@/types/chat';
 
@@ -854,6 +856,109 @@ describe('ChatMessage — a message said on the phone (phone as a channel)', () 
   it('an ordinary typed message wears none', () => {
     renderMessage(makeMessage({ role: 'user', content: 'hello' }), true);
     expect(screen.queryByLabelText('chat.phone_call_badge')).not.toBeInTheDocument();
+  });
+});
+
+describe('Reply under every archived answer (ADR-381 amendment 2026-12-11)', () => {
+  const ARCHIVED = '00000000-0000-4000-8000-0000000000a1';
+  const onReply = vi.fn();
+
+  function renderInThread(message: Message, props: Partial<ChatMessageProps> = {}) {
+    return renderWithProviders(
+      <ReplyThreadProvider value={{ available: true, onReply }}>
+        <ChatMessage message={message} isUser={message.role === 'user'} {...props} />
+      </ReplyThreadProvider>
+    );
+  }
+
+  it('opens the action row, before Copy; the trace summary ends it (2026-12-12)', () => {
+    renderInThread(
+      makeMessage({
+        content: 'Il pleuvra à 18 h.',
+        metadata: { message_db_id: ARCHIVED },
+        executionTrace: {
+          steps: [{ emoji: '🧭', label: 'Analyse', category: 'system' }],
+          reasoning: '',
+          durationMs: 1200,
+        },
+      })
+    );
+    const reply = screen.getByRole('button', { name: 'chat.reply.action' });
+    const actionRow = reply.closest('.border-t')!;
+    expect(actionRow.firstElementChild).toBe(reply);
+    expect(reply.nextElementSibling).toBe(
+      screen.getByRole('button', { name: 'chat.message.copy' })
+    );
+    expect(actionRow.lastElementChild).toBe(
+      screen.getByRole('button', { name: 'chat.trace.aria_toggle' })
+    );
+  });
+
+  it('opens the action row on an answer with no trace too', () => {
+    renderInThread(
+      makeMessage({ content: 'Il pleuvra à 18 h.', metadata: { message_db_id: ARCHIVED } })
+    );
+    const reply = screen.getByRole('button', { name: 'chat.reply.action' });
+    expect(screen.queryByRole('button', { name: 'chat.trace.aria_toggle' })).toBeNull();
+    expect(reply.closest('.border-t')!.firstElementChild).toBe(reply);
+  });
+
+  it('is absent from a message still being written and from one never archived', () => {
+    renderInThread(makeMessage({ content: 'Écriture…', metadata: { message_db_id: ARCHIVED } }), {
+      isActiveStream: true,
+    });
+    expect(screen.queryByRole('button', { name: 'chat.reply.action' })).toBeNull();
+  });
+
+  it('gives a proactive opening one Reply, first, before its reactions', () => {
+    renderInThread(
+      makeMessage({
+        content: 'Comment s’est passée la randonnée ?',
+        metadata: {
+          message_db_id: ARCHIVED,
+          type: 'proactive_discussion',
+          discussion_id: '10000000-0000-4000-8000-000000000001',
+        },
+      }),
+      // The composer prefill the opening's former chip used: never a second Reply.
+      { onPrefillComposer: vi.fn() }
+    );
+    const replies = screen.getAllByRole('button', { name: /reply/i });
+    expect(replies).toHaveLength(1);
+    const useful = screen.getByRole('button', { name: 'discussions.feedback.useful' });
+    expect(
+      useful.compareDocumentPosition(replies[0]) & Node.DOCUMENT_POSITION_PRECEDING
+    ).toBeTruthy();
+    expect(replies[0].closest('.border-t')!.firstElementChild).toBe(replies[0]);
+  });
+
+  it('shows on a sent reply what it answered', () => {
+    renderInThread(
+      makeMessage({
+        role: 'user',
+        content: 'oui, ce soir',
+        metadata: {
+          reply_to: { version: 1, message_id: ARCHIVED, excerpt: 'Tu as prévu de lui écrire ?' },
+        },
+      })
+    );
+    expect(screen.getByText('chat.reply.quote_label')).toBeInTheDocument();
+    expect(screen.getByText('Tu as prévu de lui écrire ?')).toBeInTheDocument();
+    expect(screen.getByText('oui, ce soir')).toBeInTheDocument();
+  });
+
+  it('retries a failed reply with the message it answered', () => {
+    const onRetry = vi.fn();
+    const reply = { message_id: ARCHIVED, excerpt: 'Tu as prévu ?' };
+    renderInThread(
+      makeMessage({
+        content: 'Le service est indisponible.',
+        metadata: { type: 'error', retryPrompt: 'oui, ce soir', retryReply: reply },
+      }),
+      { onRetry }
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'chat.message.retry' }));
+    expect(onRetry).toHaveBeenCalledWith('oui, ce soir', undefined, reply);
   });
 });
 

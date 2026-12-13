@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, Final
 from uuid import UUID
 
@@ -31,14 +31,15 @@ from src.domains.connectors.clients.brave_search_client import BraveSearchClient
 from src.domains.connectors.clients.perplexity_client import PerplexityClient
 from src.domains.connectors.models import ConnectorType
 from src.domains.interests.helpers import get_connector_api_key
+from src.domains.interests.stories import (
+    InterestStory,
+    brave_day_range,
+    brave_news_stories,
+    perplexity_stories,
+)
 from src.domains.radio.consultations import collecting, recorder_for
 from src.domains.radio.editorial import NEWS_MAX_AGE_S
-from src.domains.radio.interests import (
-    InterestSearch,
-    InterestStory,
-    interest_story,
-    refresh_interest_stories,
-)
+from src.domains.radio.interests import InterestSearch, refresh_interest_stories
 from src.domains.radio.repository import file_interest_stories
 
 logger = structlog.get_logger(__name__)
@@ -52,38 +53,9 @@ def brave_freshness(found_at: datetime) -> str:
     """The UTC days a Brave news search covers: the desk's horizon, never the week.
 
     A result older than any programme may air is dropped unfiled, so a week's window
-    bought results nobody could hear; Brave takes a custom day range
-    (``YYYY-MM-DDtoYYYY-MM-DD``).
+    bought results nobody could hear.
     """
-    until = found_at.astimezone(UTC)
-    since = until - timedelta(seconds=NEWS_MAX_AGE_S)
-    return f"{since:%Y-%m-%d}to{until:%Y-%m-%d}"
-
-
-def _brave_date(value: object) -> datetime | None:
-    """A Brave news date (``page_age``), read as UTC when it names no zone."""
-    if not isinstance(value, str):
-        return None
-    try:
-        stamp = datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    return stamp.replace(tzinfo=UTC) if stamp.tzinfo is None else stamp.astimezone(UTC)
-
-
-def _day(value: object) -> datetime | None:
-    """A ``YYYY-MM-DD`` date as its midnight in UTC."""
-    if not isinstance(value, str):
-        return None
-    try:
-        return datetime.fromisoformat(value[:10]).replace(tzinfo=UTC)
-    except ValueError:
-        return None
-
-
-def _text(entry: dict[str, Any], key: str) -> str:
-    value = entry.get(key)
-    return value if isinstance(value, str) else ""
+    return brave_day_range(found_at, timedelta(seconds=NEWS_MAX_AGE_S))
 
 
 class BraveInterestSearch:
@@ -115,28 +87,7 @@ class BraveInterestSearch:
             await client.close()
         if data is None:
             raise ConnectionError("the search service did not answer")
-        stories: list[InterestStory] = []
-        for entry in data.get("results") or []:
-            if not isinstance(entry, dict):
-                continue
-            profile = entry.get("profile")
-            site = entry.get("meta_url")
-            outlet = (
-                _text(profile, "name")
-                if isinstance(profile, dict)
-                else _text(site, "hostname") if isinstance(site, dict) else ""
-            )
-            story = interest_story(
-                url=_text(entry, "url"),
-                title=_text(entry, "title"),
-                summary=_text(entry, "description"),
-                outlet=outlet,
-                published_at=_brave_date(entry.get("page_age")),
-                found_at=found_at,
-            )
-            if story is not None:
-                stories.append(story)
-        return stories[: self._stories_max]
+        return brave_news_stories(data, found_at=found_at)[: self._stories_max]
 
 
 class PerplexityInterestSearch:
@@ -158,21 +109,7 @@ class PerplexityInterestSearch:
             )
         finally:
             await client.close()
-        stories: list[InterestStory] = []
-        for entry in result.get("search_results") or []:
-            if not isinstance(entry, dict):
-                continue
-            story = interest_story(
-                url=_text(entry, "url"),
-                title=_text(entry, "title"),
-                summary=_text(entry, "snippet"),
-                outlet="",
-                published_at=_day(entry.get("date")),
-                found_at=found_at,
-            )
-            if story is not None:
-                stories.append(story)
-        return stories[: self._stories_max]
+        return perplexity_stories(result, found_at=found_at)[: self._stories_max]
 
 
 async def listener_interest_search(user_id: UUID, *, stories_max: int) -> InterestSearch | None:

@@ -5,7 +5,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.core.exceptions import ResourceConflictError, ResourceNotFoundError
+from src.domains.interests.feedback_policy import bounded_evidence
 from src.domains.interests.management_schemas import InterestConfiguration
 from src.domains.interests.models import InterestCategory, UserInterest
 from src.domains.interests.repository import InterestRepository
@@ -50,7 +52,15 @@ def preview_interest_update(row: UserInterest, data: InterestUpdate) -> Interest
     changes = InterestUpdate.model_validate(data.model_dump(exclude_unset=True)).model_dump(
         exclude_unset=True, exclude_none=True
     )
-    return InterestConfiguration.model_validate({**configuration, **changes})
+    merged = {**configuration, **changes}
+    # The preview states what the write stores: counts typed above the bounded
+    # memory are brought back under it by both (ADR-407).
+    merged["positive_signals"], merged["negative_signals"] = bounded_evidence(
+        merged["positive_signals"],
+        merged["negative_signals"],
+        cap=settings.interest_evidence_cap,
+    )
+    return InterestConfiguration.model_validate(merged)
 
 
 def require_interest_snapshot(

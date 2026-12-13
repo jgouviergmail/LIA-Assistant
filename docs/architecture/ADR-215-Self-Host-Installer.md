@@ -51,6 +51,9 @@ statically against the audited snapshots (`1c1c5d66`, re-verified on `c5955b73`)
 8. **The Docker socket is opt-in** (B15): script-skill sandboxing moves to a dedicated
    `docker-compose.skill-sandbox.yml` overlay; generic installs run with script skills off.
    Maintainer-only Claude-CLI mounts move to `docker-compose.devops.yml`.
+   *Amended 2026-12-08 (ADR-408): the Claude CLI left the production image and runs on the
+   host under the operations kit; that overlay now only names the API's own host and mounts,
+   read-only, the key pair and the pinned host key the kit's installer wrote.*
 9. **Resume is fail-closed and secret-free** (B13/B14): versioned state stores only non-secret
    facts plus SHA-256 fingerprints; a mismatch stops before any Compose mutation; incomplete
    bootstrap re-prompts exactly the three ephemeral secrets (admin password, OpenAI and

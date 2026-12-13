@@ -115,9 +115,7 @@ class SmsIngestionService:
         results: list[IngestItemReceipt] = []
         for index, entry in enumerate(entries):
             results.append(
-                await self._item(
-                    principal, source, entry, index, blocked, budget, prefs.push_enabled, key=key
-                )
+                await self._item(principal, source, entry, index, blocked, budget, key=key)
             )
         await invalidate_sms_debriefs(self.db, principal.user_id, results)
         token.last_used_at = source.last_seen_at = datetime.now(UTC)
@@ -133,7 +131,6 @@ class SmsIngestionService:
         index: int,
         blocked: set[str],
         budget: IngestionBudget,
-        push: bool,
         *,
         key: bytes,
     ) -> IngestItemReceipt:
@@ -187,7 +184,7 @@ class SmsIngestionService:
         if projection is None:
             return IngestItemReceipt(index=index, verdict=verdict)
         message_id = await self._store(
-            principal.user_id, receipt.id, item, sender_hash, push, projection=projection
+            principal.user_id, receipt.id, item, sender_hash, projection=projection
         )
         return IngestItemReceipt(index=index, verdict="stored", message_id=message_id)
 
@@ -203,7 +200,6 @@ class SmsIngestionService:
         receipt_id: UUID,
         item: SmsIngestItem,
         sender_hash: str,
-        push: bool,
         *,
         projection: SmsIndexProjection,
     ) -> UUID:
@@ -232,8 +228,8 @@ class SmsIngestionService:
                 display_complete=projection.display_complete,
             )
         )
-        if push:
-            self.db.add(IngestionDelivery(user_id=owner, receipt_id=receipt_id))
+        # Every stored SMS is announced; the delivery decides its channels (ADR-406).
+        self.db.add(IngestionDelivery(user_id=owner, receipt_id=receipt_id))
         await self.db.flush()
         return message.id
 

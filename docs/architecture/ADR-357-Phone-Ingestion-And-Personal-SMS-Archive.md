@@ -173,3 +173,11 @@ ADR keeps holds for both directions:
 - [Recovery runbook](../runbooks/SMS_INGESTION_RECOVERY.md)
 - [Qualification matrix](../technical/SMS_QUALIFICATION.md)
 - [Approved design](../superpowers/specs/2026-10-19-phone-ingestion-sms-design.md)
+
+
+## Amendment 2026-12-07 (ADR-406)
+
+The SMS preference `push_enabled` is withdrawn: a received SMS is the grid's `sms` event, its push,
+toast and banner switched with every other event. An account that had switched the push off was
+migrated to no push and no toast. The wire stays content-free: the banner reads the SMS through
+the SMS route.

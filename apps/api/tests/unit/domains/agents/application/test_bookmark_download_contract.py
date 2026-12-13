@@ -57,10 +57,6 @@ def test_download_consent_checkpoint_and_editor_keep_export_witness_private(lang
     )
     assert ApplicationActionDraftContent.model_validate(draft.model_dump(mode="json")) == draft
     labels = get_draft_preview_labels(language)
-    assert (
-        labels["application_bookmark_download_note"]
-        and labels["application_field_saved_answer_to_download"]
-    )
     prompt = str(
         build_application_edit_prompt(
             draft.model_dump(mode="json"), "Download the same saved answer"
@@ -70,6 +66,7 @@ def test_download_consent_checkpoint_and_editor_keep_export_witness_private(lang
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
+    assert labels["application_unavailable"] not in str(rows)
     assert "f" * 64 not in str(rows)
     label = build_effect_label(
         "draft:application_action",

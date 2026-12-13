@@ -43,6 +43,7 @@ from src.infrastructure.llm.structured_output import (
 )
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.observability.metrics_meetings import meeting_failures_total
+from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.proactive.tracking import bill_captured_usage, capture_spend_on_failure
 
 logger = structlog.get_logger(__name__)
@@ -147,6 +148,7 @@ async def _prepare_regeneration(
         calendar_attendees=[],
         gaps=meeting.audio_gaps,
         diarized=meeting.stt_diarized,
+        owner_identity=await load_owner_identity(meeting.user_id),
     )
     # The reads end before the model is asked (ADR-304): this session is
     # the job's own, and the synthesis can take minutes.

@@ -9,7 +9,6 @@ Created: 2026-04-01
 
 from __future__ import annotations
 
-import re
 from enum import StrEnum
 
 # =============================================================================
@@ -161,22 +160,23 @@ BIG_FIVE_TRAITS: list[str] = [
 ]
 
 # =============================================================================
-# Psyche eval tag pattern (self-report from LLM response)
+# The self-report the answering model declares after its answer
 # =============================================================================
 
-PSYCHE_EVAL_TAG_PATTERN: re.Pattern[str] = re.compile(
-    r"<psyche_eval\s+([^/]*?)\s*/>",
-    re.DOTALL | re.IGNORECASE,
-)
-
-# Attribute extraction from tag
-PSYCHE_EVAL_ATTR_PATTERN: re.Pattern[str] = re.compile(
-    r'(\w+)\s*=\s*"([^"]*)"',
-)
+#: The self-report's name, declared once: its opening and the declarations registry
+#: derive from it (agents/services/answer_declarations.py).
+PSYCHE_EVAL_TAG_NAME: str = "psyche_eval"
 
 #: The tag's opening, as the token stream recognises it before the tag is
 #: complete: the stream never shows or speaks it (agents/services/streaming/machine_tags.py).
-PSYCHE_EVAL_TAG_MARKER: str = "<psyche_eval"
+PSYCHE_EVAL_TAG_MARKER: str = f"<{PSYCHE_EVAL_TAG_NAME}"
+
+#: Every attribute the self-report may carry — the v2 multi-emotion set and the
+#: v1 single-emotion pair. A line made of these alone is a self-report whatever
+#: envelope the model gave it (ADR-253 amendment 2026-12-13).
+PSYCHE_EVAL_ATTRIBUTES: frozenset[str] = frozenset(
+    {"valence", "arousal", "dominance", "emotions", "quality", "emotion", "intensity"}
+)
 
 # =============================================================================
 # Snapshot types (for PsycheHistory records)

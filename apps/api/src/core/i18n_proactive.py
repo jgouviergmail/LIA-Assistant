@@ -448,6 +448,111 @@ class ProactiveMessages:
         },
     }
 
+    #: The title of a heartbeat notification, by what it is about. Every
+    #: heartbeat push used to carry the one generic title above: a departure, a
+    #: birthday and a thought about the weather looked the same on a lock
+    #: screen. Keyed by ``heartbeat.delivery.HeartbeatNature``, whose boot
+    #: assert refuses a nature this table does not hold.
+    _HEARTBEAT_TITLES: dict[str, dict[str, str]] = {
+        "departure": {
+            "fr": "Heure de partir",
+            "en": "Time to leave",
+            "es": "Hora de salir",
+            "de": "Zeit aufzubrechen",
+            "it": "È ora di partire",
+            "zh-CN": "该出发了",
+        },
+        "agenda": {
+            "fr": "Agenda",
+            "en": "Calendar",
+            "es": "Agenda",
+            "de": "Kalender",
+            "it": "Agenda",
+            "zh-CN": "日程",
+        },
+        "birthday": {
+            "fr": "Anniversaire",
+            "en": "Birthday",
+            "es": "Cumpleaños",
+            "de": "Geburtstag",
+            "it": "Compleanno",
+            "zh-CN": "生日",
+        },
+        "commitment": {
+            "fr": "À suivre",
+            "en": "To follow up",
+            "es": "Para seguir",
+            "de": "Offene Punkte",
+            "it": "Da seguire",
+            "zh-CN": "待跟进",
+        },
+        "mail": {
+            "fr": "E-mail",
+            "en": "Email",
+            "es": "Correo",
+            "de": "E-Mail",
+            "it": "E-mail",
+            "zh-CN": "邮件",
+        },
+        "message": {
+            "fr": "Message",
+            "en": "Message",
+            "es": "Mensaje",
+            "de": "Nachricht",
+            "it": "Messaggio",
+            "zh-CN": "消息",
+        },
+        "task": {
+            "fr": "Tâche",
+            "en": "Task",
+            "es": "Tarea",
+            "de": "Aufgabe",
+            "it": "Attività",
+            "zh-CN": "任务",
+        },
+        "weather": {
+            "fr": "Météo",
+            "en": "Weather",
+            "es": "Tiempo",
+            "de": "Wetter",
+            "it": "Meteo",
+            "zh-CN": "天气",
+        },
+        "health": {
+            "fr": "Santé",
+            "en": "Health",
+            "es": "Salud",
+            "de": "Gesundheit",
+            "it": "Salute",
+            "zh-CN": "健康",
+        },
+        "for_you": {
+            "fr": "Pour toi",
+            "en": "For you",
+            "es": "Para ti",
+            "de": "Für dich",
+            "it": "Per te",
+            "zh-CN": "为你推荐",
+        },
+    }
+
+    @staticmethod
+    def heartbeat_title(nature: str, language: str) -> str | None:
+        """The title of a heartbeat notification about one thing.
+
+        Args:
+            nature: What the notification is about (a ``HeartbeatNature`` value).
+            language: Any locale spelling; normalized internally.
+
+        Returns:
+            The localized title, or None for a nature this table does not hold
+            — the caller then keeps the task type's own title.
+        """
+        from src.core.i18n import normalize_language
+
+        titles = ProactiveMessages._HEARTBEAT_TITLES.get(nature)
+        return None if titles is None else titles.get(normalize_language(language), titles["en"])
+
     @staticmethod
     def notification_title(task_type: str, language: str) -> str:
         """Localized push/chat title for a proactive task type.

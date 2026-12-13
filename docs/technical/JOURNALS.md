@@ -19,13 +19,19 @@ entries and does not invalidate an extraction from another discussion. Source
 references to the retired messages become dated tombstones; paid work remains
 accounted even when its result can no longer be applied.
 
-Optional consolidation history is loaded by `conversation_sources.py` across all
-active discussions of the account. One global message limit applies, with a
-stable timestamp/primary-key order, SQL-bounded body excerpts, an exact total and
-an explicit cut. Independent dialogues are grouped separately. Hidden automated
-rows and foreign-account rows are excluded. The usage rhythm aggregates visible
-human messages across those discussions in the account's timezone. An unreadable
-source is explicitly marked unavailable, not interpreted as inactivity.
+The consolidation reads the last days of the account's EXCHANGE history as one
+block (ADR-416 amendment 2026-12-10): what was said, by the person and by LIA,
+which outlives a reset or a deletion of its discussion — the archived messages do
+not. `conversation_sources.py` asks one door, `conversations/exchange_period.py`:
+the period's exchanges in the order they were said, the turns a routine replayed
+left out and counted, a long text by its beginning. Two bounds, both stated in the
+block's header: the most exchanges one read loads, and a share of the slot's
+context window under which the NEWEST exchanges that fit are kept, whole. Each
+line is dated in the person's zone through the one stamp of a stored row
+(ADR-381), and says who said it; a discussion's exchanges read together. The
+history of an account that switched it off is not read; an unreadable one is
+SAID, never read as silence. The usage rhythm still aggregates the visible human
+messages of the active discussions, in the account's timezone.
 
 The source reference is the stable business conversation identifier. The rotating
 runtime identifier remains available for execution tracing and must never be used
@@ -73,7 +79,7 @@ apps/api/src/domains/journals/
 ├── maintenance_actions.py   # Validate supports/merges, prepare embeddings, count actual mutations
 ├── consolidation_settlement.py # Prepared embeddings then one atomic maintenance/portrait transaction
 ├── portrait_sources.py      # Authorized source sections and provenance
-├── source_state.py          # Source identities, gates, the window share and daily expiry
+├── source_state.py          # Source identities, gates, the window share and age windows
 ├── context_builder.py       # Prompt injection via semantic relevance (with debug data)
 ├── search.py                # The journal LOOKUP door (ADR-318): a subject embedded, L1-L3 above the configured floor
 ├── portrait_builder.py      # Standalone build_journal_user_model_block (ADR-079, symmetric to build_psyche_prompt_block)
@@ -117,7 +123,7 @@ Each row identifies one outcome by `journal_entry_id`, `rule_revision` and `even
 **User model additions**:
 - `journals_enabled` (bool) — User feature toggle
 - `journal_consolidation_enabled` (bool) — Periodic consolidation toggle
-- `journal_consolidation_with_history` (bool) — Include conversation history
+- `journal_consolidation_with_history` (bool) — Let the consolidation read the last days of the exchange history; true by default since 2026-12-10 (migration `c7e4a19d5b30` switched every existing account on), and it reads nothing while `exchange_history_enabled` is false
 - `journal_max_total_chars` (int) — Max size limit (user-configurable)
 - `journal_context_max_chars` (int) — Injection budget (user-configurable)
 - `journal_max_entry_chars` (int) — Max chars per entry (user-configurable)
@@ -147,18 +153,20 @@ Each entry carries a `level` field that captures its abstraction depth:
 
 | Level | Role | Created by |
 |---|---|---|
-| **L0** | Raw observation, pre-directive — open phrasing, ephemeral | Extraction (rare, when material is too ambiguous to formulate a directive) |
+| **L0** | Observation, pre-directive — `Observed: [what the person said or did] ([context])`, never injected | Extraction, whenever the last turn shows something observable (at most one per turn — ADR-088 amendment 2026-12-10) |
 | **L1** | Operational directive — `WHEN [context] → DO [action] (BECAUSE [evidence])` | Extraction (default) |
 | **L2** | Transversal pattern — synthesis of multiple convergent L1 directives | **Consolidation only** (active grouping by underlying topic) |
 | **L3** | Portrait facet — traits, current phase, contexts, contradictions, blind spots, evolution | **Consolidation only** (alimentation du portrait) |
 
-The default at extraction is L1. L0 is rare. Conversational extraction cannot create L2/L3. A consolidation that creates or materially revises an L2/L3 synthesis must provide `support_ids` for multiple distinct current, high-confidence, uncontradicted L1/L2 entries with distinct complete propositions. Those supports must survive every batch mutation unchanged, including absorption as merge losers; `maintenance_actions.validate_maintenance` enforces this before embedding work. A consolidation's abstraction whose supports do not qualify is REPAIRED before that check, never the batch refused (`repair_maintenance`, ADR-343 amendment 2026-10-13): a new entry is created at L1, an update keeps the entry's level, a rewrite of a validated L2/L3 keeps its words — counted (`journal_maintenance_abstractions_repaired`). L3 belongs to `user_observations`: a method lesson cannot become an identity facet. Manual CRUD remains an explicit user control.
+An extraction writes a directive (L1) rarely, an observation (L0) whenever the last turn shows something observable about the person: a reaction to what LIA delivered, a way of working, a need that comes back, a context that explains the request (dated), a preference stated in passing (ADR-088 amendment 2026-12-10; measured with `scripts/journals/measure_observations.py`). Conversational extraction cannot create L2/L3. A consolidation that creates or materially revises an L2/L3 synthesis must provide `support_ids` for multiple distinct current, high-confidence, uncontradicted L1/L2 entries with distinct complete propositions. Those supports must survive every batch mutation unchanged, including absorption as merge losers; `maintenance_actions.validate_maintenance` enforces this before embedding work. A consolidation's abstraction whose supports do not qualify is REPAIRED before that check, never the batch refused (`repair_maintenance`, ADR-343 amendment 2026-10-13): a new entry is created at L1, an update keeps the entry's level, a rewrite of a validated L2/L3 keeps its words — counted (`journal_maintenance_abstractions_repaired`). L3 belongs to `user_observations`: a method lesson cannot become an identity facet. Manual CRUD remains an explicit user control.
 
 This is a structural precondition for synthesis, not a proof that its text follows semantically from the selected supports. New abstractions do not yet persist links to each support's proposition version: there is no complete synthesis-dependency graph for automatic downstream revalidation. The merge event/provenance ledger preserves admitted event identities, origin references and descriptive totals, but that ledger does not establish such abstraction edges. Semantic convergence and the effect of later support changes therefore remain separate evaluation and maintenance concerns.
 
 ### Epistemic status (ADR-079)
 
 `confidence` ∈ {low, medium, high} classifies a hypothesis, provisional rule or validated rule. The model proposes confidence, while `evidence.clamp_confidence` enforces the current-version evidence bar for L0/L1 and lowers contradicted rules. Old aggregate counters cannot satisfy that bar.
+
+**Two sources of evidence.** The extraction's deferred self-evaluation (below) records how the person reacted to a rule LIA applied. The consolidation records a RECURRENCE (ADR-079 amendment 2026-12-10, `journals/recurrence.py`): each line of the PERSON in its history block carries a reference (`x1`…), and an `update` of an unchanged rule may cite references with `recurrence_outcome` `evidence` or `contradiction` (at most `JOURNAL_RECURRENCE_REFS_MAX`, published in the prompt). Code checks that a reference names a line THIS pass showed and an exchange said after the rule was written, then records one event per exchange (`exchange:<id>`), certified like a reaction: two distinct exchanges carry a rule to `high`. An action whose reference fails is dropped alone; a recurrence never rides on new words, a new level or a new theme.
 
 Deferred self-evaluation carries the exact previous prompt exposure map `{entry_id: revision}` even when diagnostics are disabled. An outcome needs a stable event identity and the exposed revision must still be current. Replays are idempotent; an outcome for an edited rule is refused. Content replacement advances the proposition revision, resets its evidence/contradiction totals and starts provisional confidence. A title or search-hint edit preserves the proposition version. A confirming event can preserve an already-current portrait's selected words while advancing its corpus lineage; contradiction invalidates that portrait. These SQL guarantees establish bookkeeping integrity, not the semantic correctness of a model's inferred reaction.
 
@@ -224,6 +232,7 @@ Conversation
 - **Search hints**: LLM-generated keywords in user vocabulary, also embedded as a separate vector
 - **Min score prefilter**: entries below the floor are discarded before reaching the model. The injection's floor is learned per account within `threshold_controller.JOURNAL_INJECTION_PERIMETER`, starting from `JOURNAL_CONTEXT_MIN_SCORE`; explicit lookup keeps the configured floor. This controller optimizes exposure frequency, not answer correctness.
 - **Level routing (ADR-088)**: the operational chokepoint `build_journal_context` injects **only L1/L2 behavioural directives**. L0 (private feedstock) and L3 (carried by the compiled portrait) are excluded by default via `JOURNAL_OPERATIONAL_INJECTION_EXCLUDE_LEVELS = ["L0", "L3"]`. The repository methods (`search_by_relevance`, `get_recent_for_user`) take an optional `exclude_levels` param whose **default `None` preserves the all-levels view** — extraction and consolidation call the repository directly and still see every level.
+- **Patterns in every turn (ADR-088 amendment 2026-12-10, J4)**: the trusted L2 patterns (`get_operational_patterns`: no low confidence, no contradiction, most trusted then newest, at most `JOURNAL_CONTEXT_PATTERNS_MAX`) are read FIRST whatever the message, labelled `[pattern]`, BESIDE the relevant directives (they take none of the account's result count) and before them in the character budget; a pattern also found by similarity is read once; a reader excluding L2 reads none. The block's header lives in `prompts/v1/journal_context_lines.txt`. All four readers of the block (response, planner, ReAct loop, heartbeat) read them; a pattern's `uses` therefore counts turns (the consolidation prompt says so), and the deferred self-evaluation lists the patterns at every turn.
 - **Operational qualification**: semantic and recency injection both request repository `operational_only=True`, excluding low-confidence and contradicted versions. Explicit lookup retains hypotheses with metadata for deliberate inspection.
 - **Temporal continuity**: optional `JOURNAL_CONTEXT_RECENT_ENTRIES` bypasses the similarity floor, while retaining the same level/confidence/contradiction guards. The default disables this route; see `core/constants.py`.
 - **Whole-entry budget**: the full rendered header, separators and entry metadata count within `journal_context_max_chars`. An oversized entry is omitted whole and later shorter entries may still fit; zero admitted entries produce no journal block. The rendered entry carries confidence and revision. ReAct deliberately retains its count-only, whole-entry path.
@@ -276,7 +285,8 @@ Defaults and bounds are owned by [`core/config/journals.py`](../../apps/api/src/
 - `JOURNAL_CONSOLIDATION_INTERVAL_HOURS` / `JOURNAL_CONSOLIDATION_COOLDOWN_HOURS` — Scheduler interval and per-account attempt pacing
 - `JOURNAL_CONSOLIDATION_TIMEOUT_SECONDS` — Backend timeout and lease horizon input
 - `JOURNAL_CONSOLIDATION_MIN_ENTRIES` — Entry-count nomination for legacy unversioned work; corpus/source changes independently nominate accounts
-- `JOURNAL_CONSOLIDATION_HISTORY_MAX_MESSAGES` / `JOURNAL_CONSOLIDATION_HISTORY_MAX_DAYS` — Optional conversation-history bounds
+- `JOURNAL_CONSOLIDATION_HISTORY_MAX_DAYS` / `JOURNAL_CONSOLIDATION_HISTORY_MAX_EXCHANGES` / `JOURNAL_CONSOLIDATION_HISTORY_WINDOW_FRACTION` — The period of the exchange history the consolidation reads as one block: its days, the most exchanges one read loads, and its share of the slot's context window
+- `JOURNAL_CONSOLIDATION_BACKGROUND_HOURS` — The background period: BACKGROUND matter (what a portrait source gained, what was said since the last consolidation) is paid for at most once in it, counted from the last successful consolidation (see « Two rhythms » below)
 - `JOURNAL_DEFAULT_MAX_TOTAL_CHARS` / `JOURNAL_DEFAULT_CONTEXT_MAX_CHARS` / `JOURNAL_MAX_ENTRY_CHARS` — Default corpus, context and complete-entry ceilings
 - `JOURNAL_CONTEXT_MAX_RESULTS` — Default semantic result count
 - `JOURNAL_REACT_CONTEXT_MAX_ENTRIES` — ReAct and heartbeat semantic count cap; ReAct preserves full entries without a character cut — ADR-088
@@ -290,7 +300,7 @@ Defaults and bounds are owned by [`core/config/journals.py`](../../apps/api/src/
 
 - Enable/disable journals (data preserved when disabled)
 - Enable/disable periodic consolidation
-- Enable/disable conversation history analysis (with cost warning)
+- Let the consolidation read the exchange history (on by default; nothing is read when the exchange history itself is off, on the memory screen)
 - Max total chars (cannot be set below current usage)
 - Context injection budget (chars injected into prompts)
 - Max entry chars (cannot be set below largest existing entry)
@@ -325,7 +335,9 @@ A journal change, a settings change or a pass that compiled nothing never wipes 
 
 `consolidation_settlement.settle_maintenance` applies all maintenance, the validated portrait, its provenance and the successful revision watermark in one SQL transaction. A pass that compiled nothing — no proposal, a proposal whose every claim was dropped, or one whose only surviving claims are `brief` (a brief alone would replace a good full with nothing) — keeps the previous words under their OWN provenance (re-stamped, they would read as current), and reports `no_op` when it applied nothing. A successful no-op still advances the successful read watermark. Failed, stale or invalid attempts update attempt status/pacing and release their own lease, but never consume the successful watermark.
 
-The scheduler's query cheaply nominates corpus/source work and `consolidation_needed` confirms source identity before calling a model. Last-entry deletion remains work via the corpus revision. `journal_last_attempted_at` paces retries independently from `journal_last_consolidated_at`, while manual triggering bypasses scheduler pacing and still respects the lease, consent and timeout.
+The scheduler's query cheaply nominates corpus/source work and `consolidation_needed` confirms source identity before calling a model. Last-entry deletion remains work via the corpus revision. What was SAID since the last consolidation nominates an account too, when it lets its exchanges be read and keeps them. `journal_last_attempted_at` paces retries independently from `journal_last_consolidated_at`, while manual triggering bypasses scheduler pacing and still respects the lease, consent and timeout.
+
+**Two rhythms** (ADR-343 amendment 2026-12-10). `consolidation_needed` settles at the next paced pass what must not wait: a journal that changed (`journal_revision`), an attempt to take again, a portrait still owed (`portrait_pending`), a rendering setting, a gate that moved, a source that reads FEWER rows (something removed, or a row that aged out of its window: `_presses`). BACKGROUND matter — what a source GAINED, a row that changed without leaving its source, what was said since (`conversations/exchange_period.said_since`, never a routine's turn alone) — is paid for once per `JOURNAL_CONSOLIDATION_BACKGROUND_HOURS`, counted from `journal_last_consolidated_at`; an account never consolidated has no period to wait. The person's two immediate levers (feedback, « Consolider maintenant ») bypass both rhythms.
 
 Actual maintenance mutations also set provenance `portrait_pending`, nominating a subsequent paced pass that can synthesize from those now-current rules without allowing a batch to cite its own changes — only an action that CHANGED its entry bars the claims citing it; a zero-effect update bars nothing. The successful watermark still consumes that batch's writes. A portrait grounded in unchanged evidence may remain current while the follow-up is pending. Omitting portrait claims keeps outstanding or stale-policy portrait work pending. An explicit portrait proposal, including an empty list, clears pending work when no actual maintenance remains. A cosmetic no-op neither reopens work nor erases an already-current portrait. This follow-up is a separate scheduler/manual operation, not an automatic reprompt within the original operation.
 
@@ -356,7 +368,7 @@ fields are flattened before rendering, so they cannot introduce extra bullet ite
 eligibility protocol as well as the natural rendering policy; a portrait compiled
 under an earlier policy reads as stale until recompiled.
 
-`source_state.py` records authorization gates, the window share, row counts and canonical fingerprints of all row identities and qualified semantic fields, plus the person's language and timezone used in rendering and the portrait compiler-policy identity. Access counters, notification cooldowns, billing metadata and recompute timestamps do not invalidate unchanged evidence. Every row of a source is read (no page since ADR-343), so the row identities alone describe what the prompt received. Habits also bind the consumed `user_habit_profiles` payload; mirror rows alone cannot describe the learned rhythm. Non-maximal edits, deletion followed by replacement, source opt-out, locale/timezone changes and a compiler-policy change therefore move the lineage. Daily material also carries the person's local day and its natural expiry setting. `lifecycle.portrait_is_current` compares that state and the corpus revision when the journals page reads the portrait (`read_managed_portrait`); the ambient block carries its compilation date instead of running the probe (ADR-343 § 7); there is no arbitrary age TTL. A portrait whose lineage moved is served `stale` until successfully recompiled (ADR-343); a usage counter never moves it, the learned-habit profile's payload does (the consumed windows live in it). A stored extractive or unversioned portrait cannot be made current by stamping new-policy provenance onto its old words. `GET /journals/portrait` publishes current text and typed provenance; unavailable sources remain distinguishable from empty ones.
+`source_state.py` records authorization gates, the window share, row counts and canonical fingerprints of all row identities and qualified semantic fields, plus the person's language and timezone used in rendering and the portrait compiler-policy identity. Access counters, notification cooldowns, billing metadata and recompute timestamps do not invalidate unchanged evidence. Every row of a source is read (no page since ADR-343), so the row identities alone describe what the prompt received. Habits also bind the consumed `user_habit_profiles` payload; mirror rows alone cannot describe the learned rhythm. Non-maximal edits, deletion followed by replacement, source opt-out, locale/timezone changes and a compiler-policy change therefore move the lineage. A source read only while its rows are young declares that age (`AgeWindow`): its identity counts the rows still within it, so it moves the day a row ages out and never with the date alone (ADR-343 amendment 2026-12-10). `lifecycle.portrait_is_current` compares that state and the corpus revision when the journals page reads the portrait (`read_managed_portrait`); the ambient block carries its compilation date instead of running the probe (ADR-343 § 7); there is no arbitrary age TTL. A portrait whose lineage moved is served `stale` until successfully recompiled (ADR-343); a usage counter never moves it, the learned-habit profile's payload does (the consumed windows live in it). A stored extractive or unversioned portrait cannot be made current by stamping new-policy provenance onto its old words. `GET /journals/portrait` publishes current text and typed provenance; unavailable sources remain distinguishable from empty ones.
 
 An authorized source that cannot be read defers consolidation before the paid call with `sources_unavailable`; attempt pacing applies and the scheduler retries it without consuming the successful watermark. A deliberately omitted section that exceeds the shared source budget instead carries explicit provenance `reason="over_budget"`. That bounded omission may proceed, and no passage from the omitted section is available for portrait selection.
 

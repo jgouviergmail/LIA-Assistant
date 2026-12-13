@@ -17,6 +17,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.consumer_roles import CHAIN_AN_EMAIL, EMAIL
 from src.domains.agents.registry.value_contracts import SemanticDisposition
 
 #: What a person may be given on a file; nobody is made its owner.
@@ -24,7 +25,7 @@ FILE_SHARE_ROLES: Final = ("reader", "writer")
 
 SHARE_FILE_ID_DESCRIPTION: Final = "The file or folder's id (from get_files_tool or CONTEXT)."
 SHARE_EMAIL_DESCRIPTION: Final = (
-    "The address of the person it is shared with: the drive tells them."
+    f"The address of the person it is shared with: the drive tells them. {CHAIN_AN_EMAIL}"
 )
 SHARE_ROLE_DESCRIPTION: Final = "reader (they read it) or writer (they may change it)."
 
@@ -61,6 +62,7 @@ share_file_catalogue_manifest = ToolManifest(
             required=True,
             description=SHARE_EMAIL_DESCRIPTION,
             semantic_type="email_address",
+            semantic_role=EMAIL,
         ),
         ParameterSchema(
             name="role",

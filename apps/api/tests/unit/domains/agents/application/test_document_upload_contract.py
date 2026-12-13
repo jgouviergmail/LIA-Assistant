@@ -60,10 +60,10 @@ def test_upload_preview_and_amendment_never_reveal_private_proof(language):
         {"document_to_upload": selected.public_scope()},
     )
     labels = get_draft_preview_labels(language)
-    assert labels["application_document_upload_note"]
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
+    assert labels["application_unavailable"] not in str(rows)
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
     assert "<script>" not in html and "&lt;script&gt;" in html
     prompt = str(build_application_edit_prompt(draft.model_dump(mode="json"), "Change destination"))

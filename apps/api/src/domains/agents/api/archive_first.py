@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 from src.core.card_composition import CardCompositionRequest
+from src.core.reply_context import ReplyContext
 from src.domains.agents.api.trigger_note import archived_request
 
 if TYPE_CHECKING:
@@ -83,6 +84,7 @@ async def archive_user_message_first(
     live_session_id: str | None = None,
     spoken_text: str | None = None,
     card_composition: CardCompositionRequest | None = None,
+    reply: ReplyContext | None = None,
 ) -> uuid.UUID | None:
     """Persist the user message BEFORE graph execution (archive-first).
 
@@ -109,6 +111,10 @@ async def archive_user_message_first(
         live_session_id: Live mode (ADR-299): the session the turn was spoken
             in, stamped on the row so the session's end can add up its turns.
         spoken_text: The person's transcribed words, kept beside the request.
+        card_composition: The card composition the client requested, kept so a
+            retry of the turn names it again.
+        reply: The message of LIA's the request answers, as the server read it;
+            stamped beside the person's words, never into them.
 
     Returns:
         The archived row id, or None when archiving failed (best-effort:
@@ -135,9 +141,10 @@ async def archive_user_message_first(
     # would leave the synthetic question in the chat, which is the half a
     # reader would find hardest to explain.
     metadata = with_origin_stamp(metadata)
-    from src.domains.agents.api.archive_metadata import with_live_stamp
+    from src.domains.agents.api.archive_metadata import with_live_stamp, with_reply_stamp
 
     metadata = with_live_stamp(metadata, live_session_id, spoken_text)
+    metadata = with_reply_stamp(metadata, reply)
     try:
         async with get_db_context() as archive_db:
             authority = current_run_authority()

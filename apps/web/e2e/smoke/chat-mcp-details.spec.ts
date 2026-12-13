@@ -75,21 +75,24 @@ for (const sample of [
       await expect(card.locator('.lia-mcp__metadata code')).toHaveText('list_items');
       await expect(card.locator('.lia-mcp__metadata code')).toBeVisible();
       await expect(card.getByText('Received field 8', { exact: true })).toBeHidden();
-      await resultTrigger.focus();
-      await resultTrigger.press('Enter');
+      // A finger opens a phone's disclosures, the keyboard a desk's: a keyboard focus left in
+      // the bubble holds its icons open, and the first tap would fold them under the finger.
+      const open = async (summary: typeof resultTrigger) => {
+        if (sample.width < 500) await summary.tap();
+        else {
+          await summary.focus();
+          await summary.press('Enter');
+        }
+      };
+      await open(resultTrigger);
       await expect(result).toHaveAttribute('open', '');
       const description = result.locator('details').first().locator(':scope > summary');
-      await description.focus();
-      await description.press('Enter');
+      await open(description);
       await expect(
         card.locator('.lia-card-text').filter({ hasText: 'MCP_LAST_DESCRIPTION' })
       ).toBeVisible();
       const fields = result.locator('details').nth(1).locator(':scope > summary');
-      if (sample.width < 500) await fields.tap();
-      else {
-        await fields.focus();
-        await fields.press('Enter');
-      }
+      await open(fields);
       await expect(card.getByText('Received field 8', { exact: true })).toBeVisible();
       const nested = card.locator('dd details > summary').first();
       await nested.focus();

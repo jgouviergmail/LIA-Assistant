@@ -1,4 +1,4 @@
-"""Private passive scenery: native cached weather and a server civil-clock anchor."""
+"""Private passive scenery: native cached weather, the sun and a server civil-clock anchor."""
 
 import asyncio
 from datetime import UTC, datetime
@@ -12,6 +12,7 @@ from src.core.private_input_route import PrivateApplicationInputRoute
 from src.core.session_dependencies import get_current_active_session_for_stream
 from src.domains.briefing.companion import CompanionEnvironment, project_weather
 from src.domains.briefing.service import BriefingService
+from src.domains.connectors.companion_sun import read_companion_sun
 from src.domains.feature_switches.guard import (
     capability_dependencies,
     require_capability_fresh,
@@ -29,7 +30,11 @@ class WorldEnvironment(CompanionEnvironment):
 
 
 async def read_environment(user: User) -> WorldEnvironment:
-    """Borrow cached weather and the owner's timezone with a server clock anchor; call no provider."""
+    """Borrow cached weather, the kept sun and the owner's timezone with a server clock anchor.
+
+    Calls no provider: the sun is the one the companion follows (ADR-294, 2026-12-11), so the
+    world's night falls at the sunset the face's does.
+    """
     async with asyncio.timeout(settings.world_policy_timeout):
         async with get_db_context() as db:
             await require_capability_fresh(db, PlatformCapability.WORLD)
@@ -39,6 +44,7 @@ async def read_environment(user: User) -> WorldEnvironment:
         return WorldEnvironment(
             timezone=str(service.user_tz),
             weather=project_weather(weather, now),
+            sun=await read_companion_sun(user.id, now),
             server_time=now.timestamp(),
         )
 

@@ -18,7 +18,6 @@ from src.domains.agents.registry.value_dispositions import (
     EXACT_COUNT,
     FREE_QUERY,
     RESULT_BOUND,
-    RESULT_COLLECTION,
 )
 
 # ============================================================================
@@ -76,7 +75,7 @@ brave_search_catalogue_manifest = ToolManifest(
             path="braves",
             type="array",
             description="Search results",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="WebSearchResult",
         ),
         OutputFieldSchema(
             path="braves[].title", type="string", description="Result title", semantic_type="Text"
@@ -177,7 +176,7 @@ brave_news_catalogue_manifest = ToolManifest(
             path="braves",
             type="array",
             description="News articles",
-            semantic_disposition=RESULT_COLLECTION,
+            semantic_type="WebSearchResult",
         ),
         OutputFieldSchema(
             path="braves[].title", type="string", description="Article title", semantic_type="Text"

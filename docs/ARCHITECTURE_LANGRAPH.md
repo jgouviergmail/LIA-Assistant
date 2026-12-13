@@ -1782,7 +1782,8 @@ completed_steps[step_id]
 #### API: StandardToolOutput
 
 ```python
-from src.domains.agents.tools.output import StandardToolOutput, REGISTRY_TYPE_TO_KEY
+from src.domains.agents.data_registry.card_keys import REGISTRY_TYPE_TO_KEY
+from src.domains.agents.tools.output import StandardToolOutput
 
 output = StandardToolOutput(
     summary_for_llm="Found 3 calendars",
@@ -1819,6 +1820,7 @@ output.get_step_output()
 #### Mapping Type → Clé
 
 ```python
+# data_registry/card_keys.py (depuis le 2026-12-06)
 REGISTRY_TYPE_TO_KEY = {
     CONTACT: "contacts",
     EMAIL: "emails",

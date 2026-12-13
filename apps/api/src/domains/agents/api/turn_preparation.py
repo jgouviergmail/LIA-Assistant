@@ -28,9 +28,10 @@ from typing import TYPE_CHECKING, Any
 from src.core.card_composition import CardCompositionRequest
 from src.core.config import settings
 from src.core.conversation_target import ConversationKind, ConversationRef
+from src.core.reply_context import ReplyContext
 from src.domains.agents.api.archive_first import archive_user_message_first, turn_attachment_meta
 from src.domains.agents.api.attachments_injection import inject_attachments_into_state
-from src.domains.agents.api.run_origin import current_origin, plain_surface_ctx
+from src.domains.agents.api.run_origin import current_origin, renders_markup
 from src.domains.agents.api.schemas import (
     ChatStreamChunk,
     MCPPreparationKey,
@@ -43,6 +44,7 @@ from src.domains.agents.services.streaming.latency_sli import (
     observe_pre_graph_phase,
 )
 from src.domains.conversations.auto_title import title_waiting_discussion
+from src.domains.heartbeat.engagement import note_reply
 from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -82,6 +84,8 @@ class TurnStateRequest:
         live_session_id: The live session the request was spoken in, if any.
         spoken_text: The person's transcribed words, kept beside the request.
         card_composition: The card composition the client requested.
+        reply: The message of LIA's the request answers, read before the request
+            is archived (ADR-381 amendment 2026-12-11).
     """
 
     target: ConversationRef
@@ -104,6 +108,7 @@ class TurnStateRequest:
     live_session_id: str | None = None
     spoken_text: str | None = None
     card_composition: CardCompositionRequest | None = None
+    reply: ReplyContext | None = None
 
     @property
     def conversation_id(self) -> uuid.UUID:
@@ -162,6 +167,7 @@ async def prepare_turn_state(
         is_hitl_resumption=request.is_hitl_resumption,
         user_display_name=request.user_display_name,
         hitl_decision=request.hitl_decision,
+        reply=request.reply,
     )
     # Only the checkpoint can authorize resumption; Redis alone can be stale.
     if state.get("_interrupt_resume_data") is not None:
@@ -207,6 +213,9 @@ async def _archive_request(
     """
     if not request.archive_user_message:
         return None
+    if _answers_what_stands_last(request):
+        # Asked BEFORE the archive: afterwards the newest row is the request itself.
+        await note_reply(request.conversation_id, request.user_id)
     archived_user_msg_id = await archive_user_message_first(
         conv_service=conv_service,
         conversation_id=request.conversation_id,
@@ -219,6 +228,7 @@ async def _archive_request(
         live_session_id=request.live_session_id,
         spoken_text=request.spoken_text,
         card_composition=request.card_composition,
+        reply=request.reply,
     )
     # POINT at what was asked; never copy it (ADR-263, lot 6).
     note_request_message(archived_user_msg_id)
@@ -229,6 +239,22 @@ async def _archive_request(
             request.conversation_id, request.spoken_text or request.user_message
         )
     return archived_user_msg_id
+
+
+def _answers_what_stands_last(request: TurnStateRequest) -> bool:
+    """Whether this request is the person writing under what was last said to them.
+
+    A notification they answer in the chat keeps that instant (ADR-375 amendment
+    2026-12-08). Nobody wrote a routine's instruction, and an approval answers
+    the card it was shown, not whatever arrived since.
+
+    Args:
+        request: What the turn asks for.
+
+    Returns:
+        True when the request may answer the last thing said in its discussion.
+    """
+    return not request.is_hitl_resumption and not request.is_automated_source
 
 
 def _names_its_discussion(request: TurnStateRequest) -> bool:
@@ -295,7 +321,7 @@ def notices_reach_the_person(live_session_id: str | None) -> bool:
     return (
         a_person_is_waiting()
         and current_origin() is None
-        and not plain_surface_ctx.get()
+        and renders_markup()
         and live_session_id is None
     )
 

@@ -17,12 +17,17 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
+from structlog.testing import capture_logs
 
 import src.domains.product.repository as repo_module
 import src.infrastructure.database as db_module
 from src.core.session_dependencies import get_optional_session
+from src.domains.product.constants import (
+    ANSWER_REFUSAL_PATH_MAX_CHARS,
+    MAX_ANSWER_REFUSALS_PER_BATCH,
+)
 from src.domains.product.router import _rate_limit_product_events, router
 from src.domains.product.schemas import MAX_EVENTS_PER_BATCH
 
@@ -247,3 +252,188 @@ async def test_a_rotated_forwarded_header_buys_no_fresh_budget(
         )
 
     assert keys == ["product:events:203.0.113.9", "product:events:203.0.113.9"]
+
+
+# --- A refused answer: the request succeeded, the page's own schema did not accept it ---
+
+
+def _serving(client: TestClient) -> TestClient:
+    """Give the application one route of its own for a report to name."""
+    app = client.app
+    assert isinstance(app, FastAPI)
+
+    @app.get("/api/v1/things/{thing_id}")
+    async def _thing(thing_id: str) -> dict[str, str]:  # pragma: no cover - never requested
+        return {"id": thing_id}
+
+    return client
+
+
+def _refusals_counted() -> float:
+    from src.infrastructure.observability.metrics_product import product_answer_refusals_total
+
+    return product_answer_refusals_total._value.get()
+
+
+def _refusal(**fields: str) -> dict[str, str]:
+    return {
+        "kind": "refusal",
+        "method": "GET",
+        "path": "/api/v1/things/8c0f5f0e-6b1f-4f0e-9d53-0f6a4f1f2b10",
+        "code": "invalid_value",
+        **fields,
+    }
+
+
+def test_a_refused_answer_is_counted_and_filed_under_the_servers_own_route(
+    client: TestClient,
+) -> None:
+    before = _refusals_counted()
+    report = _refusal(path="/api/v1/things/8c0f5f0e-6b1f-4f0e-9d53-0f6a4f1f2b10?q=private+words")
+
+    with capture_logs() as logs:
+        resp = _authed(_serving(client)).post("/product/events", json={"events": [report]})
+
+    assert resp.status_code == 202
+    assert resp.json() == {"accepted": 1, "dropped": 0}
+    assert _refusals_counted() == before + 1
+    # The line carries the server's own template: neither the identifier nor the
+    # query the page sent reaches it.
+    assert [entry for entry in logs if entry["event"] == "web_answer_refused"] == [
+        {
+            "event": "web_answer_refused",
+            "log_level": "warning",
+            "method": "GET",
+            "endpoint": "/api/v1/things/{thing_id}",
+            "code": "invalid_value",
+        }
+    ]
+
+
+def test_a_refused_part_is_filed_with_the_reader_that_refused_it(client: TestClient) -> None:
+    before = _refusals_counted()
+
+    with capture_logs() as logs:
+        resp = _authed(_serving(client)).post(
+            "/product/events", json={"events": [_refusal(part="discussion_actions")]}
+        )
+
+    assert resp.json() == {"accepted": 1, "dropped": 0}
+    assert _refusals_counted() == before + 1
+    # Several readers share an answer: the part says which one refused its piece.
+    assert [entry for entry in logs if entry["event"] == "web_answer_refused"] == [
+        {
+            "event": "web_answer_refused",
+            "log_level": "warning",
+            "method": "GET",
+            "endpoint": "/api/v1/things/{thing_id}",
+            "code": "invalid_value",
+            "part": "discussion_actions",
+        }
+    ]
+
+
+def test_a_socket_frame_is_filed_under_the_sockets_own_route(client: TestClient) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+
+    @app.websocket("/api/v1/views/{view_id}/live")
+    async def _view(websocket: WebSocket, view_id: str) -> None:  # pragma: no cover - never opened
+        await websocket.close()
+
+    before = _refusals_counted()
+    frame = _refusal(path="/api/v1/views/7/live", part="live_frame")
+
+    with capture_logs() as logs:
+        resp = _authed(client).post(
+            "/product/events", json={"events": [frame, {**frame, "method": "POST"}]}
+        )
+
+    # A socket is opened by a GET: a frame the page could not read is said under its
+    # template; no other method serves it.
+    assert resp.json() == {"accepted": 1, "dropped": 1}
+    assert _refusals_counted() == before + 1
+    assert [entry for entry in logs if entry["event"] == "web_answer_refused"] == [
+        {
+            "event": "web_answer_refused",
+            "log_level": "warning",
+            "method": "GET",
+            "endpoint": "/api/v1/views/{view_id}/live",
+            "code": "invalid_value",
+            "part": "live_frame",
+        }
+    ]
+
+
+def test_an_anonymous_refusal_is_dropped(client: TestClient) -> None:
+    before = _refusals_counted()
+
+    resp = _serving(client).post("/product/events", json={"events": [_refusal()]})
+
+    assert resp.json() == {"accepted": 0, "dropped": 1}
+    assert _refusals_counted() == before
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        _refusal(path="/api/v1/nowhere"),  # no such route
+        _refusal(method="DELETE"),  # the route does not serve that method
+        {"kind": "refusal", "method": "GET", "code": "invalid_value"},  # no path
+        {"kind": "refusal", "path": "/api/v1/things/1", "code": "invalid_value"},  # no method
+        {"kind": "refusal", "method": "GET", "path": "/api/v1/things/1"},  # no code
+    ],
+)
+def test_a_refusal_the_server_cannot_file_is_dropped_never_counted(
+    client: TestClient, report: dict[str, str]
+) -> None:
+    before = _refusals_counted()
+
+    with capture_logs() as logs:
+        resp = _authed(_serving(client)).post("/product/events", json={"events": [report]})
+
+    assert resp.json() == {"accepted": 0, "dropped": 1}
+    assert _refusals_counted() == before
+    assert not [entry for entry in logs if entry["event"] == "web_answer_refused"]
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        _refusal(method="TRACE"),
+        _refusal(code="Invalid value!"),
+        _refusal(code="x" * 41),
+        _refusal(part="Discussion actions"),
+        _refusal(part="x" * 41),
+        _refusal(path="/" + "p" * ANSWER_REFUSAL_PATH_MAX_CHARS),
+    ],
+)
+def test_a_refusal_outside_its_bounds_is_schema_rejected(
+    client: TestClient, report: dict[str, str]
+) -> None:
+    assert _authed(client).post("/product/events", json={"events": [report]}).status_code == 422
+
+
+def test_one_batch_files_a_bounded_number_of_refusals(client: TestClient) -> None:
+    before = _refusals_counted()
+    reports = [_refusal()] * (MAX_ANSWER_REFUSALS_PER_BATCH + 2)
+
+    resp = _authed(_serving(client)).post("/product/events", json={"events": reports})
+
+    assert resp.json() == {"accepted": MAX_ANSWER_REFUSALS_PER_BATCH, "dropped": 2}
+    assert _refusals_counted() == before + MAX_ANSWER_REFUSALS_PER_BATCH
+
+
+def test_refusals_ride_a_batch_beside_the_other_kinds(client: TestClient) -> None:
+    resp = _authed(_serving(client)).post(
+        "/product/events",
+        json={
+            "events": [
+                {"kind": "event", "event_type": "pwa_installed"},
+                _refusal(),
+                {"kind": "search", "surface": "settings", "outcome": "results"},
+            ]
+        },
+    )
+
+    assert resp.json() == {"accepted": 3, "dropped": 0}

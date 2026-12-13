@@ -11,6 +11,7 @@ from langgraph.errors import GraphInterrupt
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.react_runner import ReactSubAgentRunner
 from src.domains.agents.tools.react_tool_wrapper import ReactToolWrapper
 from tests.unit.domains.agents.tools.test_react_runner_closing import ScriptedModel
@@ -48,6 +49,10 @@ async def _invoke(route: Route, tool: BaseTool, arguments: dict[str, object]) ->
     with (
         patch("src.domains.agents.tools.react_runner.get_llm", return_value=model),
         patch("src.domains.agents.tools.react_runner.load_prompt", return_value="Read the fact."),
+        patch(
+            "src.domains.agents.tools.react_runner.get_effective_context_window_for_slot",
+            return_value=128_000,
+        ),
     ):
         result = await ReactSubAgentRunner("admission", "subagent_react_prompt").run(
             task="Read the supplied value.", tools=[offered], prompt_vars={}, recursion_limit=6
@@ -113,6 +118,26 @@ async def test_nested_diagnostic_withholds_private_keys(route: Route) -> None:
     assert "INVALID_INPUT" in result.text
     assert private not in result.text
     assert "not-an-integer" not in result.text
+
+
+@pytest.mark.parametrize("route", ["runner", "wrapped_runner"])
+@pytest.mark.parametrize("succeeded", [False, True])
+async def test_a_declared_failure_is_marked_an_error(route: Route, succeeded: bool) -> None:
+    """R7, ADR-303: the sub-loop's model reads a declared failure as the main loop does."""
+
+    async def click(ref: str) -> UnifiedToolOutput:
+        if succeeded:
+            return UnifiedToolOutput.action_success(message="Clicked the element.")
+        return UnifiedToolOutput.failure(
+            message="No element has this reference.", error_code="NOT_FOUND"
+        )
+
+    tool = StructuredTool.from_function(coroutine=click, name="click", description="Click")
+    result = await _invoke(route, tool, {"ref": "e12"})
+    assert result.status == ("success" if succeeded else "error")
+    assert (
+        "Clicked the element." if succeeded else "No element has this reference."
+    ) in result.text
 
 
 @pytest.mark.parametrize("route", ["runner", "wrapped_runner"])

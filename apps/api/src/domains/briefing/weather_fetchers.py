@@ -55,6 +55,7 @@ from src.domains.briefing.weather_page_schemas import (
     WeatherPageData,
 )
 from src.domains.briefing.weather_section import format_weather_data, official_alerts_data
+from src.domains.connectors.companion_sun import publish_companion_sun
 from src.domains.connectors.companion_weather import publish_companion_weather
 from src.domains.connectors.geocoding import cached_city_name, resolve_city_name
 from src.domains.connectors.models import ConnectorType
@@ -138,7 +139,9 @@ async def fetch_weather(
         raise ConnectorAccessError(_WEATHER_SOURCE, _classify_http_error(exc), str(exc)) from exc
     finally:
         await client.close()
-    # The person's place, read now: the companion shows it too (ADR-294, 2026-11-13).
+    # The person's place, read now: the companion shows it too (ADR-294, 2026-11-13) —
+    # its sun first, so the weather's signal brings the open page both (2026-12-11).
+    await publish_companion_sun(user.id, daily)
     await publish_companion_weather(user.id, current)
 
     return format_weather_data(
@@ -295,7 +298,9 @@ async def fetch_weather_page(*, user: User, user_tz: ZoneInfo, language: str) ->
         raise ConnectorAccessError(_WEATHER_SOURCE, _classify_http_error(exc), str(exc)) from exc
     finally:
         await client.close()
-    # The person's place, read now: the companion shows it too (ADR-294).
+    # The person's place, read now: the companion shows it too (ADR-294) — its sun first,
+    # so the weather's signal brings the open page both (2026-12-11).
+    await publish_companion_sun(user.id, days)
     await publish_companion_weather(user.id, current)
     now = now_utc()
     return build_weather_page(
@@ -343,6 +348,9 @@ async def fetch_weather_days(*, user: User, user_tz: ZoneInfo, language: str) ->
         raise ConnectorAccessError(_WEATHER_SOURCE, _classify_http_error(exc), str(exc)) from exc
     finally:
         await client.close()
+    # The days of the person's place carry its sun: the companion's night follows it
+    # (ADR-294, 2026-12-11); its page reads it at the next quarter of an hour.
+    await publish_companion_sun(user.id, days)
     return build_weather_days(
         days=days,
         city=await cached_city_name(location.lat, location.lon),

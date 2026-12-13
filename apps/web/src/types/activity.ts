@@ -6,7 +6,11 @@
  * (label_key doctrine); `text` is the user's own persisted content.
  */
 
-/** Stable event kinds — keep in sync with backend `ALL_ACTIVITY_KINDS`. */
+/**
+ * Stable event kinds, in the API's order. Held equal to the backend's
+ * `ALL_ACTIVITY_KINDS` by `test_activity_kinds_frontend_sync.py`, with an icon and two
+ * labels for each.
+ */
 export const ACTIVITY_KINDS = [
   'heartbeat_notification',
   'interest_notification',
@@ -15,6 +19,8 @@ export const ACTIVITY_KINDS = [
   'open_loop_created',
   'open_loop_closed',
   'scheduled_action_run',
+  'memory_learned',
+  'memory_forgotten',
 ] as const;
 
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];

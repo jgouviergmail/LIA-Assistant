@@ -72,6 +72,8 @@ function newsCard(): CardSection<NewsData> {
         unread: 99,
         total: 105,
         unsearchable: 20,
+        // Of those, two refusals nothing will retry by itself (production, 2026-12-13).
+        untranslatable: 2,
         // The newest articles as the feed draws them: the first pictured, one without a picture.
         items: [readingPage.items[0], ...feedItems.slice(1, 4)].map((item, index) => ({
           ...item,
@@ -158,7 +160,10 @@ for (const width of [320, 390, 1280]) {
       card.getByRole('link', { name: 'Open the News page', exact: true })
     ).toHaveAttribute('href', '/en/dashboard/news');
     await expect(card.getByText('Sources temporarily unavailable: 2')).toBeVisible();
-    await expect(card.getByText('Articles awaiting preparation: 20')).toBeVisible();
+    // What waits for a translation, and what only the person can retry, said apart.
+    await expect(card.getByText('Articles awaiting preparation: 18')).toBeVisible();
+    await expect(card.getByText('Articles whose translation failed: 2')).toBeVisible();
+    await keepShot(card, `news-card-split-${width}.png`);
     const first = card.getByRole('link', { name: readingTitle, exact: true });
     await expect(first).toHaveAttribute(
       'href',

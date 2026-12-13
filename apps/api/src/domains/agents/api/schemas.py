@@ -15,6 +15,7 @@ from src.core.application_device_snapshot import RecordingDeviceSnapshot
 from src.core.card_composition import CardCompositionRequest
 from src.core.constants import CHAT_MESSAGE_MAX_LENGTH, ENTITY_RESOLUTION_MAX_CANDIDATES_CAP
 from src.core.conversation_selection import ConversationSelection
+from src.core.reply_context import ReplyToRequest
 from src.domains.agents.capability_directives import DirectiveCapability
 
 
@@ -45,6 +46,13 @@ class BrowserContext(BaseModel):
     """
 
     card_composition: CardCompositionRequest | None = None
+    reply_to: ReplyToRequest | None = Field(
+        default=None,
+        description=(
+            "LIA's archived message the person replies to; the server reads what it says "
+            "(ADR-381 amendment 2026-12-11)."
+        ),
+    )
     geolocation: BrowserGeolocation | None = Field(
         default=None, description="Browser geolocation (if permission granted)"
     )
@@ -67,6 +75,11 @@ class BrowserContext(BaseModel):
 
 def composition_request(context: BrowserContext | None) -> CardCompositionRequest | None:
     return context.card_composition if context else None
+
+
+def reply_request(context: BrowserContext | None) -> ReplyToRequest | None:
+    """The archived message a request replies to, as the browser named it, if any."""
+    return context.reply_to if context else None
 
 
 class HitlDecisionRequest(BaseModel):

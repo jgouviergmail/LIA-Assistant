@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -62,7 +63,8 @@ def test_grouping_confirmation_and_editor_hide_private_source_proof(language):
     rendered = str(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert labels["application_relation_grouping_note"] in rendered
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.label.record"] in rendered
     assert "Papa" in rendered and "Bob" in rendered
     assert "scope_digest" not in rendered
     editor = build_application_edit_prompt(draft.model_dump(mode="json"), "Choose Carol instead")

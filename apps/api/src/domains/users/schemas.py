@@ -15,7 +15,7 @@ from src.core.constants import (
     IconStyle,
 )
 from src.core.document_preferences import DocumentAnimations, DocumentIllustrations
-from src.core.exchange_rhythm import ExchangeRhythm
+from src.core.exchange_rhythm import ExchangeRhythm, frequent_exchanges_supported
 from src.core.i18n import _
 from src.domains.shared.schemas import (
     FontFamilyValidatorMixin,
@@ -187,6 +187,26 @@ class UserUpdate(
             raise ValueError("must not be null")
         return value
 
+    @field_validator("exchange_rhythm")
+    @classmethod
+    def frequent_needs_a_model_that_takes_every_tool(
+        cls, value: ExchangeRhythm | None
+    ) -> ExchangeRhythm | None:
+        """Refuse frequent exchanges while the ReAct model cannot take every tool (ADR-404).
+
+        The profile publishes the same answer (``frequent_exchanges_available``):
+        the screen never offers what this refuses. A choice already stored stays.
+
+        Raises:
+            ValueError: When frequent is asked and the ReAct model cannot hold it.
+        """
+        if value == ExchangeRhythm.FREQUENT and not frequent_exchanges_supported():
+            raise ValueError(
+                "frequent exchanges are unavailable: the ReAct model takes neither "
+                "deferred tools nor the whole catalogue"
+            )
+        return value
+
     @model_validator(mode="after")
     def validate_theme_boundaries(self) -> UserUpdate:
         """Refuse equal explicit boundaries; partial writes are merged by the service."""
@@ -286,6 +306,9 @@ class UserProfileWithStats(UserProfile):
     is_usage_blocked: bool = Field(False, description="Whether user is usage-blocked by admin")
     # The switches ``UserProfile`` does not carry (``admin_columns``). Required:
     # a builder that forgot one must fail, never report a default.
+    exchange_history_enabled: bool = Field(
+        ..., description="What is said in the discussions is kept in the exchange history"
+    )
     psyche_enabled: bool = Field(..., description="Psyche engine (mood, emotions) enabled")
     psyche_display_avatar: bool = Field(..., description="Emotional avatar shown in the chat")
     habits_enabled: bool = Field(..., description="Learned habits enabled")
@@ -294,7 +317,7 @@ class UserProfileWithStats(UserProfile):
         ..., description="Periodic journal consolidation enabled"
     )
     journal_consolidation_with_history: bool = Field(
-        ..., description="Journal consolidation may read the conversation history"
+        ..., description="Journal consolidation may read the last days of the exchange history"
     )
     writing_style_enabled: bool = Field(
         ..., description="E-mails LIA writes follow the style learned from the sent mail"

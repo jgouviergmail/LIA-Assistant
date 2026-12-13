@@ -1,0 +1,309 @@
+{
+  "description": "Marks of the services the home page's integrations section shows (owner request 2026-12-13). Each file is the logo Composio's catalogue serves for the app (logos.composio.dev) or the vendor's own published icon, copied once and served from this application; the marks remain their owners' trademarks (NOTICE.md).",
+  "fetched": "2026-12-13",
+  "marks": {
+    "anthropic": {
+      "file": "anthropic.svg",
+      "source": "https://logos.composio.dev/api/anthropic_administrator",
+      "bytes": 10614,
+      "sha256": "0a58b1691eaa2d6a1d69e4ee17057d4e7ea4f372d46ba26c5bb0a44fe0512611"
+    },
+    "brave-search": {
+      "file": "brave-search.svg",
+      "source": "https://logos.composio.dev/api/brave_search",
+      "bytes": 9712,
+      "sha256": "cb69efa90a96447de441be21b9a90419a18917908cf87e03878cbbb86db0dbba"
+    },
+    "composio": {
+      "file": "composio.svg",
+      "source": "https://brand.composio.dev/logos/Logomark-Black.svg",
+      "bytes": 1989,
+      "sha256": "54f2d0ed73bb9d6fc9bf52f288dc046a33d8d99b4819b1e4d1015434dc397817"
+    },
+    "confluence": {
+      "file": "confluence.svg",
+      "source": "https://logos.composio.dev/api/confluence",
+      "bytes": 1231,
+      "sha256": "601eb8992c5323e9889bfa569c0c0752c7c71112ddec70554546f05fa3473613"
+    },
+    "deepseek": {
+      "file": "deepseek.svg",
+      "source": "https://logos.composio.dev/api/deepseek",
+      "bytes": 2468,
+      "sha256": "05942ff3e3a6c0f4f488b7e4ec37ff63d2fa4a5a99e60708f25aea76ca975f02"
+    },
+    "discord": {
+      "file": "discord.svg",
+      "source": "https://logos.composio.dev/api/discord",
+      "bytes": 2394,
+      "sha256": "4c20518e5727daa79a04c351c3bf3e163754e02cbc00523b404512683cc5e23a"
+    },
+    "elevenlabs": {
+      "file": "elevenlabs.svg",
+      "source": "https://logos.composio.dev/api/elevenlabs",
+      "bytes": 1644,
+      "sha256": "2cd0e28c79f8376ac8a639118fe5774b3d6ecf599c1576cbcede63bdb4fb82e3"
+    },
+    "figma": {
+      "file": "figma.svg",
+      "source": "https://logos.composio.dev/api/figma",
+      "bytes": 4852,
+      "sha256": "98fc179b3fd807b2c053d9df800fb58b4d8e5966e13768dc5fc9075b7129ca90"
+    },
+    "fish-audio": {
+      "file": "fish-audio.svg",
+      "source": "https://logos.composio.dev/api/fish_audio",
+      "bytes": 15856,
+      "sha256": "599ee1a981b3146cd1a49010dc1412e24f7978cc8bda4faf3448c0b3ed82deae"
+    },
+    "gemini": {
+      "file": "gemini.svg",
+      "source": "https://logos.composio.dev/api/gemini",
+      "bytes": 10537,
+      "sha256": "bf2d89963694594e6f2ae7670f2f10f46096f158b7e58b2e37bbbde0440d9713"
+    },
+    "gmail": {
+      "file": "gmail.svg",
+      "source": "https://logos.composio.dev/api/gmail",
+      "bytes": 1298,
+      "sha256": "3fb6577179fc89b5d939eb7772364766fb407bfcc16f55c827fc0ef6a092ecbd"
+    },
+    "google-calendar": {
+      "file": "google-calendar.svg",
+      "source": "https://logos.composio.dev/api/googlecalendar",
+      "bytes": 6693,
+      "sha256": "5f79aa99ca6e197bb27c76e6c74a1c8fbdd35207804879d5936aa057a7eb99b9"
+    },
+    "google-contacts": {
+      "file": "google-contacts.svg",
+      "source": "https://logos.composio.dev/api/googlecontacts",
+      "bytes": 2998,
+      "sha256": "824ab528bb917d197c46afbd821c412cb6266db996e01df9a8c90342671b1bbe"
+    },
+    "google-docs": {
+      "file": "google-docs.svg",
+      "source": "https://logos.composio.dev/api/googledocs",
+      "bytes": 2032,
+      "sha256": "d6832fc80c226e49c9340125b82664830c8ce3cb94357ad0d26bf2fad042ca25"
+    },
+    "google-drive": {
+      "file": "google-drive.svg",
+      "source": "https://logos.composio.dev/api/googledrive",
+      "bytes": 1516,
+      "sha256": "54a9341537bef548a09fd9402770564d7bc017b1bbcf6de5e3989fc81088cd14"
+    },
+    "google-maps": {
+      "file": "google-maps.svg",
+      "source": "https://logos.composio.dev/api/google_maps",
+      "bytes": 790,
+      "sha256": "0d32d5faa6b64e075778fc2d2ffceccfe0289a95a3227f83b3916d3392127ea8",
+      "note": "an empty <script/> element removed from the served file"
+    },
+    "google-sheets": {
+      "file": "google-sheets.svg",
+      "source": "https://logos.composio.dev/api/googlesheets",
+      "bytes": 1476,
+      "sha256": "095aeb63c674ac01348e6ba5f1c661f0d1c6a96dc096f9fe22876ac2e724cd8a"
+    },
+    "google-tasks": {
+      "file": "google-tasks.svg",
+      "source": "https://logos.composio.dev/api/googletasks",
+      "bytes": 1410,
+      "sha256": "925b3d0acbf7a2c8efbef754d43966976556a990c078832cbff6e6474199b92f"
+    },
+    "hubspot": {
+      "file": "hubspot.svg",
+      "source": "https://logos.composio.dev/api/hubspot",
+      "bytes": 4682,
+      "sha256": "14ecd8400dd658af99222112ad0c6e675c38dc249290e484a690a4dc35cd793d"
+    },
+    "icloud": {
+      "file": "icloud.png",
+      "source": "https://www.icloud.com/system/icloud.com/2642Build35/favicons/default-favicon-light-180x180.png",
+      "bytes": 10389,
+      "sha256": "79014afb1026e39715d9927337cccfc655c8b0db337ba4f878bb90bae0134f3f",
+      "note": "the vendor apple-touch icon (180x180), downscaled to 128x128"
+    },
+    "jira": {
+      "file": "jira.svg",
+      "source": "https://logos.composio.dev/api/jira",
+      "bytes": 1050,
+      "sha256": "b27341d267876f455f3e8b78716d2595b36ef7d59a55979ae42a32fe6b5a619c"
+    },
+    "linkedin": {
+      "file": "linkedin.svg",
+      "source": "https://logos.composio.dev/api/linkedin",
+      "bytes": 5224,
+      "sha256": "8dea8f2583274f5561dcae4db69872b577189f7da8a98c75ed7c869ecae2e02f"
+    },
+    "mailchimp": {
+      "file": "mailchimp.svg",
+      "source": "https://logos.composio.dev/api/mailchimp",
+      "bytes": 13221,
+      "sha256": "e06abba45c05e39d1b6bafb0937a7064cd7a1ab06cb086b868fc8c73984a7893"
+    },
+    "microsoft-teams": {
+      "file": "microsoft-teams.svg",
+      "source": "https://logos.composio.dev/api/microsoft_teams",
+      "bytes": 3698,
+      "sha256": "8d80af781fa7345ab413443941a048ae2445df69290bbc6b1b05bbc5167cc9b9"
+    },
+    "microsoft-todo": {
+      "file": "microsoft-todo.svg",
+      "source": "https://logos.composio.dev/api/microsoft_todo",
+      "bytes": 2470,
+      "sha256": "2cab2fe2dbb6dde49bce4deded92941a4dcfbf529a6e80da90aecbdb7caa4e8a"
+    },
+    "miro": {
+      "file": "miro.svg",
+      "source": "https://logos.composio.dev/api/miro",
+      "bytes": 980,
+      "sha256": "b204a117beaa68001a868041965c5333540509e014d61eb75424ec51d37009ec"
+    },
+    "monday": {
+      "file": "monday.svg",
+      "source": "https://logos.composio.dev/api/monday",
+      "bytes": 1240,
+      "sha256": "d60798bd663c08dd107828e06868cff9aa4b719e6244767a5a40c179398816d0"
+    },
+    "ntfy": {
+      "file": "ntfy.svg",
+      "source": "https://logos.composio.dev/api/ntfy",
+      "bytes": 9262,
+      "sha256": "1764630607e800ed424e072b61844c0f4f35f864bfa37455ff0ae7b3ae1698d9"
+    },
+    "ollama": {
+      "file": "ollama.svg",
+      "source": "https://logos.composio.dev/api/ollama",
+      "bytes": 15977,
+      "sha256": "129df09898f073528cb0ae497ea3f3a38c2002d380f429bd7b14c6709f4969e8"
+    },
+    "onedrive": {
+      "file": "onedrive.svg",
+      "source": "https://logos.composio.dev/api/one_drive",
+      "bytes": 2498,
+      "sha256": "0545797bf89ac055d969143eb01b7312d75e5ac4157fc1b48894a510e8b7d4e7"
+    },
+    "openai": {
+      "file": "openai.svg",
+      "source": "https://logos.composio.dev/api/openai",
+      "bytes": 11025,
+      "sha256": "c04f218c17795b1cace143789b2bd4d220212f21ee1d9e91b266a513c87c8e4c"
+    },
+    "outlook": {
+      "file": "outlook.svg",
+      "source": "https://logos.composio.dev/api/outlook",
+      "bytes": 13141,
+      "sha256": "1f763338c1f8e692769e731fac9540d9cae82f934f12f3753aeb79118471a80c"
+    },
+    "perplexity": {
+      "file": "perplexity.svg",
+      "source": "https://logos.composio.dev/api/perplexityai",
+      "bytes": 11830,
+      "sha256": "38e71d534d3824496c29b75746f44216e6ee442807ce9075978b9be55a0407ed"
+    },
+    "philips-hue": {
+      "file": "philips-hue.svg",
+      "source": "https://www.philips-hue.com/etc.clientlibs/signify-brand-hue/clientlibs/clientlib-main-v2/resources/favicons/favicon.svg",
+      "bytes": 4499,
+      "sha256": "04467cb1903e0c086d4c9ab35fa7538cfbf81d9f1382defc269945e50b1694fc"
+    },
+    "qwen": {
+      "file": "qwen.png",
+      "source": "https://chat.qwen.ai/static/favicon.png",
+      "bytes": 13522,
+      "sha256": "3280bdbfc37040994a563c4a32762851bf48e4c9d9aea6f8db0895df4c51cafc",
+      "note": "downscaled from (406, 406) to (128, 128)"
+    },
+    "salesforce": {
+      "file": "salesforce.svg",
+      "source": "https://logos.composio.dev/api/salesforce",
+      "bytes": 12495,
+      "sha256": "b8d14f2b18d4984abeaec61a49b2bf4fbf63bbf39879d55035ce6f55d0c76c39"
+    },
+    "shopify": {
+      "file": "shopify.svg",
+      "source": "https://logos.composio.dev/api/shopify",
+      "bytes": 2226,
+      "sha256": "5742f66b2b0f0eb4d5bcaa958ce4517d569f8699196bc08639db1bc1c4980481"
+    },
+    "slack": {
+      "file": "slack.svg",
+      "source": "https://logos.composio.dev/api/slack",
+      "bytes": 2109,
+      "sha256": "e830e224a020d33dd2d70cb2234d1a0184fdb49ec1c01735f001396ece25f417"
+    },
+    "spotify": {
+      "file": "spotify.svg",
+      "source": "https://logos.composio.dev/api/spotify",
+      "bytes": 1384,
+      "sha256": "06a7b6d8dbcbce5cacb0314de24422e0f1765f28e8b390eb67b2e96a8a7164b1"
+    },
+    "supabase": {
+      "file": "supabase.svg",
+      "source": "https://logos.composio.dev/api/supabase",
+      "bytes": 768,
+      "sha256": "2249d6323b090ffc07499510919d98210f6a94456ebdc9554d4faaf19af5be53"
+    },
+    "telegram": {
+      "file": "telegram.svg",
+      "source": "https://logos.composio.dev/api/telegram",
+      "bytes": 4040,
+      "sha256": "776401536106164c7673526f91df9ace38d32e7dceb80a94d1f3af0d3e295d3a"
+    },
+    "trello": {
+      "file": "trello.svg",
+      "source": "https://logos.composio.dev/api/trello",
+      "bytes": 1398,
+      "sha256": "d646b92a8f428eda01b1f4436972f31ac3705e983d027996700fcaba2ec41f08"
+    },
+    "typeform": {
+      "file": "typeform.svg",
+      "source": "https://logos.composio.dev/api/typeform",
+      "bytes": 3250,
+      "sha256": "4847ca40cbeeae1b6383907255b7e06184e1e367c0edb6c18fcb0c50b13226e4"
+    },
+    "vercel": {
+      "file": "vercel.svg",
+      "source": "https://logos.composio.dev/api/vercel",
+      "bytes": 1069,
+      "sha256": "8b2f2f20e4b2bf945481646ceea9300cf6d5a1713f705321c2251a84063897ff"
+    },
+    "whatsapp": {
+      "file": "whatsapp.svg",
+      "source": "https://logos.composio.dev/api/whatsapp",
+      "bytes": 1826,
+      "sha256": "e4f48bfae01494a82c69abd17fffaea0df60dffc7cfd877bf9437f84ccecfdb6"
+    },
+    "wikipedia": {
+      "file": "wikipedia.png",
+      "source": "https://www.wikipedia.org/static/apple-touch/wikipedia.png",
+      "bytes": 1313,
+      "sha256": "4c8bf96d667fa2e9f072bdd8e9f25c8ba6ba2ad55df1af7d9ea0dd575c12abee"
+    },
+    "x": {
+      "file": "x.svg",
+      "source": "https://logos.composio.dev/api/twitter",
+      "bytes": 3384,
+      "sha256": "94bf401d8d243c6073975ebbcf10552121f61b29fa62ecb0a18aad36a3f126d8"
+    },
+    "youtube": {
+      "file": "youtube.svg",
+      "source": "https://logos.composio.dev/api/youtube",
+      "bytes": 874,
+      "sha256": "99e6e5fc80ec98ad5b3698213701247380ede5a4cd54df678e06c03ea1b94ea1"
+    },
+    "zendesk": {
+      "file": "zendesk.svg",
+      "source": "https://logos.composio.dev/api/zendesk",
+      "bytes": 4447,
+      "sha256": "8b7061e008f84b7c6bb1aa1e88d20b65c1a8a1d7241c56820e6109baa9e2abc8"
+    },
+    "zoom": {
+      "file": "zoom.svg",
+      "source": "https://logos.composio.dev/api/zoom",
+      "bytes": 1718,
+      "sha256": "801660df31a521ee4952027fdcec6287d68297add5efd30dc4c8bec1b129a591"
+    }
+  }
+}

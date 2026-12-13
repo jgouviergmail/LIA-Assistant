@@ -25,12 +25,22 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from src.core.config import settings
-from src.domains.connectors.calendar_access import CalendarAccess, CalendarUnavailable
+from src.core.exceptions import ConnectorAPIError
+from src.domains.moments.detection import CalendarUnreadable, DetectionPass, window_bounds
 from src.domains.moments.detectors import event_followup
+from src.domains.shared.consultation_surfaces import SourceNotOpened
+from tests.helpers.moment_calendars import (
+    MAIN_CALENDAR,
+    calendar_opener,
+    event_reader,
+    owned_calendar_client,
+    unavailable_calendar,
+)
 
 pytestmark = pytest.mark.unit
 
 _MODULE = "src.domains.moments.detectors.event_followup"
+_DETECTION = "src.domains.moments.detection"
 NOW = datetime(2026, 9, 11, 16, 0, tzinfo=UTC)
 UTC_TZ = ZoneInfo("UTC")
 ME = "moi@example.com"
@@ -86,63 +96,7 @@ def _db_ctx() -> Any:
     return _ctx
 
 
-#: The account's main calendar, under the id Google lists it by: an ADDRESS.
-_MAIN = "moi@example.com"
-
-
-def _client(
-    items: list[dict[str, Any]] | Exception,
-    *,
-    held: dict[str, list[dict[str, Any]]] | None = None,
-) -> MagicMock:
-    """A calendar client: the main calendar holds ``items`` unless ``held`` says more."""
-    calendars: dict[str, Any] = {_MAIN: items} if held is None else held
-    client = MagicMock()
-    client.list_calendars = AsyncMock(
-        return_value={
-            "items": [
-                {"id": key, "accessRole": "owner", "primary": key == _MAIN} for key in calendars
-            ]
-        }
-    )
-
-    async def window(calendar_id: str, *_: Any, **__: Any) -> dict[str, Any]:
-        answer = calendars.get(calendar_id, [])
-        if isinstance(answer, Exception):
-            raise answer
-        return {"events": answer, "truncated": False}
-
-    client.list_events_window = AsyncMock(side_effect=window)
-    client.close = AsyncMock()
-    return client
-
-
-def _calendar(
-    items: list[dict[str, Any]] | Exception,
-    *,
-    default: str = "primary",
-    held: dict[str, list[dict[str, Any]]] | None = None,
-    client: MagicMock | None = None,
-) -> Any:
-    from contextlib import asynccontextmanager
-
-    opened = client or _client(items, held=held)
-
-    @asynccontextmanager
-    async def _open(_user_id: Any):
-        yield CalendarAccess(client=opened, calendar_id=default, connector_type=None)
-
-    return _open
-
-
-def _no_calendar() -> Any:
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def _open(_user_id: Any):
-        yield CalendarUnavailable.NO_CONNECTOR
-
-    return _open
+_MAIN = MAIN_CALENDAR
 
 
 def _local(
@@ -165,21 +119,25 @@ async def _detect(
 ) -> list[Any]:
     with (
         patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
-        patch(f"{_MODULE}.open_active_calendar", new=opener or _calendar(items)),
+        patch(f"{_DETECTION}.open_active_calendar", new=opener or calendar_opener(items)),
         patch(f"{_MODULE}._local_context", new=local or _local()),
     ):
-        return await event_followup.detect(_user(), NOW)
+        return await event_followup.detect(DetectionPass(_user(), NOW))
 
 
 class TestWhenNothingIsFound:
-    async def test_no_calendar_connector_files_nothing(self) -> None:
-        assert await _detect([], opener=_no_calendar()) == []
+    async def test_no_calendar_connector_opens_nothing(self) -> None:
+        """Said, never an empty calendar: the register files nothing for it."""
+        with pytest.raises(SourceNotOpened):
+            await _detect([], opener=unavailable_calendar())
 
     async def test_an_empty_window_files_nothing(self) -> None:
         assert await _detect([]) == []
 
-    async def test_a_provider_failure_costs_one_pass_not_the_sweep(self) -> None:
-        assert await _detect(RuntimeError("calendar down")) == []
+    async def test_a_provider_failure_is_said_never_read_as_an_empty_calendar(self) -> None:
+        """« Could not look » is not « nothing ended »: the sweep files it failed."""
+        with pytest.raises(CalendarUnreadable):
+            await _detect(RuntimeError("calendar down"))
 
     async def test_an_event_still_running_is_not_finished(self) -> None:
         """Google's timeMin filter is end-time based; an overlapping event slips
@@ -245,7 +203,7 @@ class TestEveryOwnedCalendar:
     async def test_a_meeting_in_the_main_calendar_is_filed_with_a_digest_of_it(self) -> None:
         from src.domains.connectors.clients.calendar_lists import calendar_ref
 
-        opener = _calendar([], default="famille", held={"famille": [], _MAIN: [_event()]})
+        opener = calendar_opener([], default="famille", held={"famille": [], _MAIN: [_event()]})
 
         [candidate] = await _detect([], opener=opener)
 
@@ -254,14 +212,16 @@ class TestEveryOwnedCalendar:
         assert "@" not in str(candidate.payload)
 
     async def test_a_meeting_in_the_default_calendar_names_none(self) -> None:
-        opener = _calendar([], default="famille", held={"famille": [_event()], _MAIN: []})
+        opener = calendar_opener([], default="famille", held={"famille": [_event()], _MAIN: []})
 
         [candidate] = await _detect([], opener=opener)
 
         assert "calendar_ref" not in candidate.payload
 
     async def test_a_meeting_two_calendars_hold_is_filed_once(self) -> None:
-        opener = _calendar([], default="famille", held={"famille": [_event()], _MAIN: [_event()]})
+        opener = calendar_opener(
+            [], default="famille", held={"famille": [_event()], _MAIN: [_event()]}
+        )
 
         assert len(await _detect([], opener=opener)) == 1
 
@@ -314,7 +274,7 @@ class TestRevalidation:
     async def _revalidate(self, event: Any, *, opener: Any = None) -> Any:
         with (
             patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
-            patch(f"{_MODULE}.open_active_calendar", new=opener or _reader(event)),
+            patch(f"{_DETECTION}.open_active_calendar", new=opener or event_reader(event)),
         ):
             return await event_followup.revalidate(_user(), "evt-1", {"title": "Point budget"})
 
@@ -337,24 +297,19 @@ class TestRevalidation:
         assert facts.still_valid is False
 
     async def test_no_calendar_says_nothing(self) -> None:
-        facts = await self._revalidate(self._live(), opener=_no_calendar())
+        facts = await self._revalidate(self._live(), opener=unavailable_calendar())
 
         assert facts.still_valid is False
 
-    async def test_a_provider_failure_says_nothing_rather_than_guessing(self) -> None:
-        from contextlib import asynccontextmanager
+    async def test_a_provider_failure_is_said_never_read_as_a_meeting_gone(self) -> None:
+        """A failed re-read settles as a failed revalidation, never as « it never happened »."""
+        with pytest.raises(CalendarUnreadable):
+            await self._revalidate(ConnectorAPIError("google_calendar", 503, "Backend Error"))
 
-        client = MagicMock()
-        client.get_event = AsyncMock(side_effect=RuntimeError("gone"))
-        client.close = AsyncMock()
+    async def test_a_deleted_meeting_leaves_nothing_to_ask(self) -> None:
+        gone = ConnectorAPIError("google_calendar", 404, "Not Found")
 
-        @asynccontextmanager
-        async def _open(_user_id: Any):
-            yield CalendarAccess(client=client, calendar_id="primary", connector_type=None)
-
-        facts = await self._revalidate(self._live(), opener=_open)
-
-        assert facts.still_valid is False
+        assert (await self._revalidate(gone)).still_valid is False
 
     async def test_the_lines_name_people_by_first_name_and_never_by_address(self) -> None:
         """The prompt needs enough to write « with Marc »; a full address in a
@@ -374,20 +329,6 @@ class TestRevalidation:
         assert "@" not in joined
 
 
-def _reader(event: dict[str, Any]) -> Any:
-    from contextlib import asynccontextmanager
-
-    client = MagicMock()
-    client.get_event = AsyncMock(return_value=event)
-    client.close = AsyncMock()
-
-    @asynccontextmanager
-    async def _open(_user_id: Any):
-        yield CalendarAccess(client=client, calendar_id="primary", connector_type=None)
-
-    return _open
-
-
 class TestTheWindowTheChainRuleNeeds:
     """The chain rule can only break a block it can SEE.
 
@@ -403,20 +344,22 @@ class TestTheWindowTheChainRuleNeeds:
     in-meeting guard. LIA therefore asked « how did it go? » in the middle of
     the next meeting — the exact thing the block rule exists to prevent.
 
-    The window must reach exactly as far ahead as the rule tests, and no
-    further: everything beyond the gap is irrelevant to it.
+    The window must reach at least as far ahead as the rule tests. The pass
+    shares one read between every calendar kind and reaches further for an
+    invitation that starts soon; beyond the gap the rule ignores what it gets,
+    and ``_candidate_for`` refuses whatever has not ended.
     """
 
     @staticmethod
     async def _captured_window(items: list[dict[str, Any]]) -> tuple[str, str]:
         """The window the detector really asked the provider for."""
-        client = _client(items)
+        client = owned_calendar_client(items)
         with (
             patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
-            patch(f"{_MODULE}.open_active_calendar", new=_calendar(items, client=client)),
+            patch(f"{_DETECTION}.open_active_calendar", new=calendar_opener(items, client=client)),
             patch(f"{_MODULE}._local_context", new=_local()),
         ):
-            await event_followup.detect(_user(), NOW)
+            await event_followup.detect(DetectionPass(_user(), NOW))
 
         _, time_min, time_max = client.list_events_window.await_args.args
         return time_min, time_max
@@ -425,7 +368,8 @@ class TestTheWindowTheChainRuleNeeds:
         _, time_max = await self._captured_window([_event()])
 
         gap = timedelta(minutes=settings.moments_event_chain_gap_minutes)
-        assert datetime.fromisoformat(time_max) == NOW + gap
+        assert datetime.fromisoformat(time_max) >= NOW + gap
+        assert datetime.fromisoformat(time_max) == window_bounds(NOW)[1]
 
     async def test_it_still_starts_at_the_lookback(self) -> None:
         time_min, _ = await self._captured_window([_event()])
@@ -472,19 +416,9 @@ class TestDecliningAfterTheMomentWasFiled:
 
     @staticmethod
     async def _revalidate(event: dict[str, Any] | None) -> Any:
-        from contextlib import asynccontextmanager
-
-        client = MagicMock()
-        client.get_event = AsyncMock(return_value=event)
-        client.close = AsyncMock()
-
-        @asynccontextmanager
-        async def _open(_user_id: Any):
-            yield CalendarAccess(client=client, calendar_id="primary", connector_type=None)
-
         with (
             patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
-            patch(f"{_MODULE}.open_active_calendar", new=_open),
+            patch(f"{_DETECTION}.open_active_calendar", new=event_reader(event)),
         ):
             return await event_followup.revalidate(_user(), "evt-1", {"title": "Point budget"})
 
@@ -543,13 +477,13 @@ class TestTheReReadAsksTheCalendarTheMeetingSitsIn:
 
     @staticmethod
     async def _revalidate(payload: dict[str, Any]) -> tuple[Any, MagicMock]:
-        client = _client([], held={"famille": [], _MAIN: []})
+        client = owned_calendar_client([], held={"famille": [], _MAIN: []})
         client.get_event = AsyncMock(return_value=_event(anchor=datetime.now(UTC)))
         with (
             patch(f"{_MODULE}.get_db_context", new=_db_ctx()),
             patch(
-                f"{_MODULE}.open_active_calendar",
-                new=_calendar([], default="famille", client=client),
+                f"{_DETECTION}.open_active_calendar",
+                new=calendar_opener([], default="famille", client=client),
             ),
         ):
             facts = await event_followup.revalidate(_user(), "evt-1", payload)

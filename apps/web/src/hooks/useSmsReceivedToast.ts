@@ -81,6 +81,8 @@ export function useSmsReceivedToast(ownerId: string | undefined) {
     (signal: SmsReceivedSignal) => {
       const scope = notices.current;
       if (!scope || !offered || !isCurrent() || signal.user_id !== ownerId) return;
+      // The person switched the SMS toast off (ADR-406): the lists still follow, no toast.
+      if (signal.toast === false) return;
       const id = `sms:${signal.occurrence_id}`;
       scope.ids.add(id);
       const opened = `/dashboard/sms?message=${encodeURIComponent(signal.message_id)}`;

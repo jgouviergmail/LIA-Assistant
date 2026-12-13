@@ -17,8 +17,10 @@ from src.domains.agents.application.journal_update_schemas import (
 )
 from src.domains.agents.application.journal_update_spec import JOURNAL_UPDATE_OPERATION
 from src.domains.agents.application.prompts import build_application_edit_prompt
+from src.domains.agents.application.setting_choices import setting_choices
 from src.domains.journals.removal_snapshot import JournalRemovalSnapshot
 from src.domains.journals.schemas import JournalEntryResponse, JournalEntryUpdate
+from tests.unit.domains.agents.application.cards.reading import said
 
 pytestmark = pytest.mark.unit
 
@@ -87,14 +89,16 @@ def test_edit_approval_shows_effective_values_and_editor_only_public_request(lan
         {"journal_entry": after},
     )
     labels = get_draft_preview_labels(language)
-    preview = str(
+    preview = said(
         render_application_preview(draft.model_dump(mode="json"), labels, lambda value: value or "")
     )
-    assert (
-        labels["application_journal_update_note"] in preview
-        and "Effective" in preview
-        and "medium" in preview
-    )
+    # The text reads old then new. The confidence was asked « high » and the
+    # service keeps « medium »: the EFFECTIVE value is said, never the asked one.
+    confidences = setting_choices()["journals.confidence"][language]
+    kept = confidences["medium"]
+    assert "Original → Effective" in preview
+    assert f"{labels['card.label.confidence']} {kept}" in preview
+    assert confidences["high"] not in preview
     assert expected.digest not in preview and "digest" not in preview
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Edit the title")
     assert json.loads(prompt[1]["content"])["intent"] == {

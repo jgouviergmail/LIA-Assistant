@@ -47,6 +47,7 @@ from src.domains.agents.registry.value_dispositions import (
     RESULT_BOUND,
     RESULT_COLLECTION,
 )
+from src.domains.agents.semantic.card_entities import card_entity
 from src.domains.media.cinema_origins import CinemaOrigin
 from src.domains.media.countries import MEDIA_COUNTRIES
 from src.domains.media.stream_models import StreamView
@@ -124,7 +125,8 @@ def _outputs(kind: WorkKind, *, single: bool = False) -> list[OutputFieldSchema]
             path=root,
             type="object" if single else "array",
             description="Typed source facts; offers are dated regional observations, never a permanent availability claim",
-            semantic_disposition=RESULT_COLLECTION,
+            # The work's own class: its fields mean what it relates (ADR-335, 2026-12-06).
+            semantic_type=card_entity(vocabulary.item_type),
         ),
         OutputFieldSchema(
             path=prefix + "tmdb_id",
@@ -172,7 +174,7 @@ def _manifest(
                     path="series",
                     type="object",
                     description="Typed reference acted on",
-                    semantic_disposition=RESULT_COLLECTION,
+                    semantic_type="TVSeries",
                 ),
                 OutputFieldSchema(
                     path="series.tmdb_id",

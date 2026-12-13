@@ -163,6 +163,11 @@ const ACTIONS_STEPS: readonly TimelineStep<ActionsPhase>[] = [
   { at: 2000, state: 'copied' },
 ];
 
+/**
+ * An answer's icons on demand (ADR-208 amendment 2026-12-12): the bubble stays clean until a
+ * pointer, a click, a touch or the keyboard shows its row — Reply first, then Copy and the two
+ * verdicts — and copying gives clean text. Resting frame: the row shown, the copy confirmed.
+ */
 function BubbleActionsScene({ active, labels }: SceneProps) {
   const phase = useLoopedTimeline(ACTIONS_STEPS, { active });
   return (
@@ -177,6 +182,7 @@ function BubbleActionsScene({ active, labels }: SceneProps) {
           phase === 'bubble' ? 'translate-y-1 opacity-0' : 'translate-y-0 opacity-100'
         )}
       >
+        <Reply className="h-3 w-3" />
         {phase === 'copied' ? (
           <Check className="h-3 w-3 text-primary" />
         ) : (
@@ -185,6 +191,12 @@ function BubbleActionsScene({ active, labels }: SceneProps) {
         <ThumbsUp className="h-3 w-3" />
         <ThumbsDown className="h-3 w-3" />
       </div>
+      <Cursor
+        className={cn(
+          'transition-all duration-300',
+          phase === 'bubble' ? 'left-[70%] top-[75%] opacity-0' : 'left-[38%] top-[42%] opacity-100'
+        )}
+      />
       <MiniToast
         icon={Check}
         tone="success"

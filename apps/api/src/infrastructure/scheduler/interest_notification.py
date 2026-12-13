@@ -123,8 +123,8 @@ async def process_interest_notifications() -> dict[str, Any]:
             interval_minutes=settings.interest_notification_interval_minutes,
         )
 
+        task = InterestProactiveTask()
         try:
-            task = InterestProactiveTask()
             eligibility_checker = _create_interest_eligibility_checker()
 
             stats = await execute_proactive_task(
@@ -147,3 +147,8 @@ async def process_interest_notifications() -> dict[str, Any]:
                 error_type=type(e).__name__,
             )
             raise
+
+        finally:
+            # The sweep's task owns the search clients it opened for the accounts
+            # it served: they are closed with the sweep, on its own loop.
+            await task.close()

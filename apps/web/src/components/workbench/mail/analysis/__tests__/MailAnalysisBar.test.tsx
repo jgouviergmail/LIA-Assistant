@@ -28,7 +28,12 @@ import type { ApplicationHandoff, ApplicationHandoffKind } from '@/lib/workbench
 import type { ComposerTarget } from '@/lib/workbench/mail-compose';
 import type { MailSourceRef, RecordRef } from '@/lib/workbench/record-sources';
 import type { MailMessage } from '@/lib/workbench/types';
-import type { MailAnalysisPanel, MailAnalysisWholeInbox, MailItem } from '@/types/mail-analysis';
+import type {
+  MailAnalysisPanel,
+  MailAnalysisWholeInbox,
+  MailItem,
+  MailLabel,
+} from '@/types/mail-analysis';
 
 import enTranslations from '../../../../../../locales/en/translation.json';
 import frTranslations from '../../../../../../locales/fr/translation.json';
@@ -82,6 +87,7 @@ let estimate: MailAnalysisWholeInbox;
 /** What the analysis says to remember of the invitation. */
 const INVITE_SUMMARY = 'The Martins invite you on Saturday the 5th; bring them flowers.';
 const trashMail = vi.fn<(messageIds: string[]) => Promise<readonly string[]>>();
+const fileMail = vi.fn<(messageId: string, label: MailLabel) => Promise<boolean>>();
 const gestures = {
   go: vi.fn<(handoff: ApplicationHandoff) => void>(),
   offers: vi.fn<(kind: ApplicationHandoffKind) => boolean>(),
@@ -103,6 +109,7 @@ function Harness({ mounted = true, actsOpen = true }: { mounted?: boolean; actsO
       actsOpen={actsOpen}
       openHref={id => `/en/dashboard/tools/mail?id=${id}`}
       trashMail={trashMail}
+      fileMail={fileMail}
       gestures={gestures}
     />
   );
@@ -339,6 +346,66 @@ describe('MailAnalysisBar', () => {
     // panel reads itself again, it has posted nothing of its own.
     await waitFor(() => expect(panelReads()).toBeGreaterThan(before));
     expect(itemPosts()).toEqual([]);
+  });
+
+  describe('filing a mail under the label LIA proposes', () => {
+    const label: MailLabel = { kind: 'label', ref: 'Label_1', name: 'Invoices' };
+
+    beforeEach(() => {
+      panel = { ...panel, rows: [panel.rows[0], { ...panel.rows[1], label }] };
+    });
+
+    it('offers the label by its name, and files the mail through the Tools’ own act', async () => {
+      fileMail.mockImplementation(() => {
+        // The Tools' act told the analysis: its next reading has the proposal settled.
+        panel = { ...panel, rows: [panel.rows[0], { ...panel.rows[1], label: null }] };
+        return Promise.resolve(true);
+      });
+      const region = await unfolded();
+
+      const chip = within(region).getByRole('button', {
+        name: 'Apply the label “Invoices” to the e-mail from Fibre Plus',
+      });
+      expect(chip).toHaveTextContent('Apply the label “Invoices”');
+      // The other row proposes none.
+      expect(within(region).getAllByRole('button', { name: /^Apply the label/ })).toHaveLength(1);
+      act(() => chip.click());
+
+      await waitFor(() => expect(fileMail).toHaveBeenCalledWith('m-bill', label));
+      await waitFor(() =>
+        expect(within(region).queryByRole('button', { name: /^Apply the label/ })).toBeNull()
+      );
+      // Nothing of the analysis' own was posted: the Tools' act said it.
+      expect(itemPosts()).toEqual([]);
+    });
+
+    it('says a folder as a place to file the mail in', async () => {
+      panel = {
+        ...panel,
+        rows: [panel.rows[0], { ...panel.rows[1], label: { ...label, kind: 'folder' } }],
+      };
+      const region = await unfolded();
+
+      expect(
+        within(region).getByRole('button', {
+          name: 'File the e-mail from Fibre Plus in “Invoices”',
+        })
+      ).toHaveTextContent('File in “Invoices”');
+    });
+
+    it('keeps the proposal when the Tools refused the act', async () => {
+      fileMail.mockResolvedValue(false);
+      const region = await unfolded();
+
+      act(() =>
+        within(region)
+          .getByRole('button', { name: /^Apply the label “Invoices”/ })
+          .click()
+      );
+
+      await waitFor(() => expect(fileMail).toHaveBeenCalledTimes(1));
+      expect(within(region).getByRole('button', { name: /^Apply the label/ })).toBeInTheDocument();
+    });
   });
 
   it('draws the bills apart, with their money as the mail writes it', async () => {

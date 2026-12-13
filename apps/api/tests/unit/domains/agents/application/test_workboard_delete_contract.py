@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
 from src.core.i18n_drafts import get_draft_preview_labels
 from src.domains.agents.application.action_preparation import build_action_content
 from src.domains.agents.application.draft_rendering import render_application_preview
@@ -55,7 +56,9 @@ def test_deletion_preview_and_editor_privacy(language):
     )
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(lines)))
     assert "<script>" not in html and "&lt;script&gt;" in html
-    assert labels["application_workboard_delete_note"] in str(lines)
+    words = APPLICATION_CARD_WORDS[language]
+    assert words["card.note.permanent"] in str(lines)
+    assert words["card.note.running_not_stopped"] in str(lines)
     assert "state_digest" not in str(lines) and "owned_count" not in str(lines)
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Refresh the proposal")
     assert json.loads(prompt[1]["content"])["intent"] == request_data.model_dump(mode="json")

@@ -47,7 +47,11 @@ def test_preview_names_all_local_deletion_scope_and_editor_gets_only_the_source_
     selected = SpaceDeleteSelection(
         request=SpaceDeleteInput(space_id=identity),
         space=SpaceUpdateTarget(
-            id=identity, name="My corpus", description=None, is_active=True, kind=None
+            id=identity,
+            name="<script>My corpus</script>",
+            description=None,
+            is_active=True,
+            kind=None,
         ),
         items=[
             SpaceDeleteDocument(
@@ -72,13 +76,15 @@ def test_preview_names_all_local_deletion_scope_and_editor_gets_only_the_source_
         {"space_delete": selected.public_scope(after=True)},
     )
     labels = get_draft_preview_labels(language)
-    assert labels["application_space_delete_note"] and labels["application_field_space_delete"]
     rows = render_application_preview(
         draft.model_dump(mode="json"), labels, lambda value: value or ""
     )
     html = to_html_card(CardSpec(emoji="", title="", separator=": ", lines=tuple(rows)))
-    assert "<script>Literal</script>" not in html and "&lt;script&gt;Literal&lt;/script&gt;" in html
+    assert "<script>" not in html and "&lt;script&gt;My corpus&lt;/script&gt;" in html
+    # The space by its name, what goes counted, what it followed named, and
+    # the originals said to stay (ADR-410).
     assert "My folder" in html and "My label" in html
+    assert labels["card.label.documents"] in html and labels["card.note.originals_kept"] in html
     prompt = build_application_edit_prompt(draft.model_dump(mode="json"), "Confirm this space")
     assert json.loads(prompt[1]["content"])["intent"] == {"space_id": str(identity)}
     assert "state_digest" not in str(prompt) and "owned_spaces" not in str(prompt)

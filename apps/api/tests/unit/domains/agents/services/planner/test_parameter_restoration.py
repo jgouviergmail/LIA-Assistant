@@ -227,3 +227,59 @@ class TestWhatIsDeliberatelyNotRestatedToThePlanner:
             "only user-provided content is worth restating; internal ids would "
             "invite the planner to reuse a resource from the previous attempt"
         )
+
+
+class TestAnAddressThePersonWroteIsNeverRepairedAway:
+    """Fabricated means invented by the planner (2026-12-10): their own words outrank the repair.
+
+    A replan that carries an address the person typed — of a reserved domain or not — is
+    their change of mind, and the previous plan's value must not come back over it.
+    """
+
+    def test_the_repair_reads_what_the_person_said(self) -> None:
+        new = _plan(_step("s2", "send_email_tool", to="jean.test@example.org"))
+        previous = _plan(_step("s2", "send_email_tool", to="marie@client.fr"))
+
+        restored = restore_and_report(new, previous, said=("write to jean.test@example.org",))
+
+        assert restored == []
+        assert new.steps[0].parameters["to"] == "jean.test@example.org"
+
+    def test_the_planner_hands_the_persons_own_words_to_the_repair(self) -> None:
+        """Through the plan's own construction: the request vouches, in either of its forms."""
+        from unittest.mock import MagicMock, patch
+
+        from src.domains.agents.analysis.query_intelligence import UserGoal
+        from src.domains.agents.services.smart_planner_service import SmartPlannerService
+
+        intelligence = MagicMock()
+        intelligence.primary_domain = "email"
+        intelligence.domains = ["email"]
+        intelligence.original_query = "finalement, écris à jean.test@example.org"
+        intelligence.english_query = "finally, write to him"
+        intelligence.english_enriched_query = "finally, write to him"
+        intelligence.user_goal = UserGoal.FIND_INFORMATION
+        settings = MagicMock(
+            for_each_max_default=10,
+            for_each_max_hard_limit=100,
+            planner_auto_correct_for_each_max=True,
+            planner_auto_correct_for_each_misplacement=True,
+        )
+        config = {"configurable": {"user_id": "u", "thread_id": "t", "run_id": "r"}}
+        previous = _plan(_step("step_1", "send_email_tool", to="marie@client.fr", subject="S"))
+        plan_data = {
+            "steps": [
+                {
+                    "id": "step_1",
+                    "tool_name": "send_email_tool",
+                    "parameters": {"to": "jean.test@example.org", "subject": "S"},
+                }
+            ]
+        }
+
+        with patch("src.core.config.get_settings", return_value=settings):
+            plan = SmartPlannerService()._build_plan(
+                plan_data, intelligence, config, existing_plan=previous  # type: ignore[arg-type]
+            )
+
+        assert plan.steps[0].parameters["to"] == "jean.test@example.org"

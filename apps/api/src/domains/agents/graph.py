@@ -17,7 +17,6 @@ Phase 5.2B-asyncio - Asyncio Pattern:
                                   Response → END
 """
 
-from contextlib import suppress
 from typing import Any
 
 from langgraph.graph import END, StateGraph
@@ -27,7 +26,6 @@ from src.core.config import Settings, settings
 from src.core.constants import NODE_INITIATIVE
 from src.domains.agents.constants import (
     # Agent constants (v3.2 convention: singular domain names)
-    AGENT_BROWSER,
     NODE_APPROVAL_GATE,
     NODE_CLARIFICATION,
     NODE_COMPACTION,
@@ -52,9 +50,6 @@ from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.effects.decisions import note_route
 
 # Phase 2.1.6 - SubGraph Callback Propagation Fix
-from src.domains.agents.graphs.base_agent_builder import (
-    create_agent_wrapper_node as build_agent_wrapper,
-)
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes import (
     approval_gate_node,
@@ -484,12 +479,10 @@ async def build_graph(
         - Checkpoints retrieved via thread_id in RunnableConfig
         - Enables conversation continuity across sessions
 
-    Agent Registry Pattern:
-        - Agents obtained via get_global_registry().get_agent(name)
-        - Lazy initialization (built on first access)
-        - Automatic dependency injection (checkpointer, store)
-        - A compiled agent registers in startup/agents.py and gets its node here; a domain
-          is its manifests and calls its tools from the plan (ADR-371)
+    Agents:
+        - No compiled agent is a node: a domain is its manifests and calls its tools from
+          the plan (ADR-371), and the browser runs its own loop inside browser_task_tool
+          (ADR-371 amendment 2026-12-06)
     """
     logger.info(
         "building_graph",
@@ -538,26 +531,8 @@ async def build_graph(
     # ADR-367: « which of the items shown did you mean? », before planning.
     graph.add_node(NODE_REFERENCE_DISAMBIGUATION, reference_disambiguation_node)
 
-    # ✅ Add agent nodes dynamically from registry
-    # Phase 2.1.6 - SubGraph Callback Propagation Fix
-    # Use base_agent_builder's create_agent_wrapper_node with full callback propagation
-    # This ensures TokenTrackingCallback, LangFuseHandler, and MetricsCallback
-    # propagate to all LLM calls inside the agent subgraphs (ReAct loop)
-    # NAMING: domain=entity(singular), agent=domain+"_agent"
-    registry_for_wrapper = get_global_registry()
-
-    # Browser agent (F7 - auto-detected, registered if Playwright available)
-    _browser_registered = False
-    # Browser agent not registered (Playwright not installed)
-    with suppress(Exception):
-        browser_agent_runnable = registry_for_wrapper.get_agent("browser_agent")
-        browser_agent_node = build_agent_wrapper(
-            agent_runnable=browser_agent_runnable,
-            agent_name="browser_agent",
-            agent_constant=AGENT_BROWSER,
-        )
-        graph.add_node(AGENT_BROWSER, browser_agent_node)
-        _browser_registered = True
+    # No domain agent is a node (ADR-371): a plan calls the tools directly, and the
+    # browser runs its own loop inside ``browser_task_tool`` (ADR-371 amendment 2026-12-06).
 
     graph.add_node(NODE_RESPONSE, response_node)
 
@@ -665,8 +640,6 @@ async def build_graph(
             NODE_DRAFT_CRITIQUE: NODE_DRAFT_CRITIQUE,  # LOT 6: Draft HITL
             NODE_FOR_EACH_CONFIRM: NODE_FOR_EACH_CONFIRM,  # 2026-07: replay-safe bulk HITL
             NODE_REFERENCE_DISAMBIGUATION: NODE_REFERENCE_DISAMBIGUATION,  # ADR-367 amendment
-            # Browser agent (F7 - conditional)
-            **({AGENT_BROWSER: AGENT_BROWSER} if _browser_registered else {}),
             # Terminal → initiative evaluation (ADR-062)
             NODE_INITIATIVE: NODE_INITIATIVE,
         },
@@ -683,6 +656,8 @@ async def build_graph(
         route_from_hitl_dispatch,
         {
             NODE_DRAFT_CRITIQUE: NODE_DRAFT_CRITIQUE,  # Self-loop: draft still pending
+            # ADR-059 (k): the ReAct call that asked the act runs its next part.
+            NODE_REACT_EXECUTE_TOOLS: NODE_REACT_EXECUTE_TOOLS,
             NODE_TASK_ORCHESTRATOR: NODE_TASK_ORCHESTRATOR,  # Spec D7: waiting steps resume
             NODE_INITIATIVE: NODE_INITIATIVE,  # Done: proceed to initiative
         },
@@ -703,10 +678,6 @@ async def build_graph(
             NODE_INITIATIVE: NODE_INITIATIVE,  # Cancelled
         },
     )
-
-    # The browser agent goes to initiative for post-execution evaluation (ADR-062)
-    if _browser_registered:
-        graph.add_edge(AGENT_BROWSER, NODE_INITIATIVE)
 
     # ADR-062: Initiative node evaluates results, optionally executes read-only
     # actions, then routes to response. Pass-through when feature flag is off.
@@ -752,6 +723,7 @@ async def build_graph(
         NODE_REACT_CALL_MODEL,
         route_from_react_call_model,
         {
+            NODE_REACT_CALL_MODEL: NODE_REACT_CALL_MODEL,  # A paused reply continues (ADR-404)
             NODE_REACT_EXECUTE_TOOLS: NODE_REACT_EXECUTE_TOOLS,
             NODE_REACT_FINALIZE: NODE_REACT_FINALIZE,
             NODE_REACT_RECOVERY: NODE_REACT_RECOVERY,

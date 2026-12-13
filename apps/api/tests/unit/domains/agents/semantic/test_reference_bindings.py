@@ -11,11 +11,9 @@ from __future__ import annotations
 import pytest
 
 from src.domains.agents.registry.value_contracts import SemanticContractError
-from src.domains.agents.semantic import reference_bindings
-from src.domains.agents.semantic.reference_bindings import (
-    plain_reference,
-    preserve_reference_values,
-)
+from src.domains.agents.semantic import reference_sites
+from src.domains.agents.semantic.reference_bindings import preserve_reference_values
+from src.domains.agents.semantic.reference_sites import plain_reference
 
 pytestmark = pytest.mark.unit
 
@@ -58,5 +56,5 @@ def test_a_pure_access_the_resolver_cannot_represent_is_refused() -> None:
 
 def test_the_parser_could_not_render_raw_markup() -> None:
     """It only parses today; an environment that escapes stays harmless the day it renders."""
-    template = reference_bindings._REFERENCE_PARSER.from_string("{{ value }}")
+    template = reference_sites._REFERENCE_PARSER.from_string("{{ value }}")
     assert template.render(value="<b>") == "&lt;b&gt;"

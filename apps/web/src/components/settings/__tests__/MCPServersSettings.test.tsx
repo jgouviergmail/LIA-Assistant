@@ -30,28 +30,31 @@ type BehaviorQuery = ReturnType<typeof import('@/hooks/useMCPServerBehavior').us
 
 // The page reads each server's synthesis and previews changes (spec 2026-10-30);
 // these tests leave it empty and every preview without a question lost.
-const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice } = vi.hoisted(() => {
-  const previews = {
-    previewServer: vi.fn(async () => ({ behavior: undefined, questions_lost: [] })),
-    previewStrategy: vi.fn(async () => ({ questions_lost: [] })),
-  };
-  return {
-    useMCPServerBehavior: vi.fn(
-      (): BehaviorQuery => ({
-        behavior: undefined,
-        loading: false,
-        error: null,
-        refetch: vi.fn(),
-      })
-    ),
-    useMCPBehaviorPreview: vi.fn(() => previews),
-    useMCPToolChoice: vi.fn(() => ({ setToolChoice: vi.fn() })),
-  };
-});
+const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice, useMCPToolState } =
+  vi.hoisted(() => {
+    const previews = {
+      previewServer: vi.fn(async () => ({ behavior: undefined, questions_lost: [] })),
+      previewStrategy: vi.fn(async () => ({ questions_lost: [] })),
+    };
+    return {
+      useMCPServerBehavior: vi.fn(
+        (): BehaviorQuery => ({
+          behavior: undefined,
+          loading: false,
+          error: null,
+          refetch: vi.fn(),
+        })
+      ),
+      useMCPBehaviorPreview: vi.fn(() => previews),
+      useMCPToolChoice: vi.fn(() => ({ setToolChoice: vi.fn() })),
+      useMCPToolState: vi.fn(() => ({ setToolState: vi.fn() })),
+    };
+  });
 vi.mock('@/hooks/useMCPServerBehavior', () => ({
   useMCPServerBehavior,
   useMCPBehaviorPreview,
   useMCPToolChoice,
+  useMCPToolState,
 }));
 const { toast } = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -93,6 +96,8 @@ function hook(over: Partial<McpHook> = {}) {
     testing: false,
     disconnecting: false,
     generatingDescription: false,
+    // The managed platforms the listing tells (ADR-413): none here.
+    platforms: [],
     ...over,
   };
 }
@@ -102,6 +107,10 @@ function render() {
 }
 
 const TOGGLE = 'settings.mcp.toggle_server';
+// A state chip's name: its label and how many servers it keeps.
+const ACTIVE_CHIP = /^settings\.mcp\.list\.only_active common\.count_parenthesized$/;
+const INACTIVE_CHIP = /^settings\.mcp\.list\.only_inactive common\.count_parenthesized$/;
+const TOOLS = 'settings.mcp.tools.action';
 const TEST = 'settings.mcp.test_connection';
 const DELETE = 'common.delete';
 
@@ -240,7 +249,10 @@ describe('MCPServersSettings — deletion', () => {
     const servers = [server(), server({ id: 's2', name: 'Calendar MCP' })];
     useUserMCPServers.mockReturnValue(hook({ servers, deleteServer }));
     const { user, rerender } = render();
-    const [first, second] = screen.getAllByRole('button', { name: DELETE });
+    // By card, never by position: the list is ordered by name.
+    const cardOf = (name: string) => screen.getByRole('heading', { name }).closest('li')!;
+    const first = within(cardOf('Weather MCP')).getByRole('button', { name: DELETE });
+    const second = within(cardOf('Calendar MCP')).getByRole('button', { name: DELETE });
     await user.click(first);
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: DELETE })
@@ -545,5 +557,128 @@ describe('MCPServersSettings — the server cards', () => {
       const less = screen.getByRole('button', { name: 'common.show_less' });
       expect(less).toHaveAttribute('aria-expanded', 'true');
     });
+  });
+});
+
+describe('MCPServersSettings — narrowing the list', () => {
+  const ON = server({ id: 'on', name: 'Notes', is_enabled: true });
+  const OFF = server({ id: 'off', name: 'Bank', is_enabled: false, status: 'inactive' });
+
+  function names() {
+    return screen.getAllByRole('heading', { level: 4 }).map(heading => heading.textContent);
+  }
+
+  it('keeps the servers switched on, or the ones switched off', async () => {
+    useUserMCPServers.mockReturnValue(hook({ servers: [ON, OFF], total: 2 }));
+    const { user } = render();
+
+    await user.click(screen.getByRole('button', { name: ACTIVE_CHIP }));
+    expect(names()).toEqual(['Notes']);
+
+    await user.click(screen.getByRole('button', { name: INACTIVE_CHIP }));
+    expect(names()).toEqual(['Bank']);
+    expect(screen.getByRole('button', { name: ACTIVE_CHIP })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+  });
+
+  it('says when nothing matches, and its action brings every server back', async () => {
+    useUserMCPServers.mockReturnValue(hook({ servers: [ON, OFF], total: 2 }));
+    const { user } = render();
+
+    await user.type(screen.getByRole('searchbox'), 'zzz');
+    expect(await screen.findByText('settings.mcp.list.no_matches')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'settings.mcp.list.clear' }));
+    expect(names()).toEqual(['Bank', 'Notes']);
+  });
+});
+
+describe('MCPServersSettings — the page as the owner asked it (2026-12-09)', () => {
+  const ON = server({ id: 'on', name: 'Notes', is_enabled: true, status: 'active' });
+  const OFF = server({ id: 'off', name: 'Bank', is_enabled: false, status: 'inactive' });
+
+  it('counts no servers on a line of its own', () => {
+    useUserMCPServers.mockReturnValue(hook({ servers: [ON, OFF], total: 2 }));
+    render();
+
+    expect(screen.queryByText('settings.mcp.server_count')).toBeNull();
+  });
+
+  it('says on each state filter how many servers it keeps, for the words searched', async () => {
+    useUserMCPServers.mockReturnValue(hook({ servers: [ON, OFF], total: 2 }));
+    const { user } = render();
+
+    const active = screen.getByRole('button', { name: ACTIVE_CHIP });
+    expect(within(active).getByText('common.count_parenthesized')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox'), 'Notes');
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: INACTIVE_CHIP })).toHaveAttribute('data-count', '0')
+    );
+    expect(screen.getByRole('button', { name: ACTIVE_CHIP })).toHaveAttribute('data-count', '1');
+  });
+
+  it('shows no state badge the switch already says, and keeps the one that asks for a fix', () => {
+    const failing = server({ id: 'err', name: 'Broken', is_enabled: true, status: 'error' });
+    useUserMCPServers.mockReturnValue(hook({ servers: [ON, OFF, failing], total: 3 }));
+    render();
+
+    expect(screen.queryByText('settings.mcp.status_active')).toBeNull();
+    expect(screen.queryByText('settings.mcp.status_disabled')).toBeNull();
+    expect(screen.getByText('settings.mcp.status_error')).toBeInTheDocument();
+  });
+
+  it('orders the card acts as the owner reads them', () => {
+    useUserMCPServers.mockReturnValue(hook({ servers: [ON], total: 1 }));
+    render();
+
+    const card = screen.getByRole('listitem');
+    const named = (name: string) => within(card).getByRole('button', { name });
+    const order = [TEST, TOOLS, 'common.edit', 'settings.mcp.behavior.action', DELETE].map(named);
+    for (const [earlier, later] of order.slice(0, -1).map((button, i) => [button, order[i + 1]])) {
+      expect(
+        earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+  });
+
+  it('offers every server its tools, each switch saying what it does', async () => {
+    const setToolState = vi.fn().mockResolvedValue(undefined);
+    useMCPToolState.mockReturnValue({ setToolState });
+    useMCPServerBehavior.mockReturnValue({
+      behavior: mcpBehaviorFixture({
+        tools: [
+          mcpToolBehaviorFixture({ tool_name: 'delete_note', title: 'Delete a note' }),
+          mcpToolBehaviorFixture({ tool_name: 'read_note', enabled: false }),
+        ],
+      }),
+      loading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    useUserMCPServers.mockReturnValue(hook({ servers: [ON], total: 1 }));
+    const { user } = render();
+
+    await user.click(within(screen.getByRole('listitem')).getByRole('button', { name: TOOLS }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'settings.mcp.tools.title' });
+    expect(within(dialog).getByText('settings.mcp.tools.description')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('settings.mcp.tools.use')).toHaveLength(2);
+    expect(within(dialog).getByText('settings.mcp.behavior.tool_state.off')).toBeInTheDocument();
+    const switches = within(dialog).getAllByRole('switch');
+    expect(switches.map(control => control.getAttribute('aria-checked'))).toEqual([
+      'true',
+      'false',
+    ]);
+
+    await user.click(switches[0]);
+
+    expect(setToolState).toHaveBeenCalledWith('on', 'delete_note', false);
+    // A server that is not a platform's offers no platform picker.
+    expect(
+      within(dialog).queryByRole('button', { name: 'settings.mcp.tools.composio' })
+    ).toBeNull();
   });
 });

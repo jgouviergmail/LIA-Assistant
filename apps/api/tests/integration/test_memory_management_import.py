@@ -108,8 +108,10 @@ async def test_an_export_comes_back_whole_into_an_account_that_was_emptied(
     )
     pinned = await _create(async_session, test_user, "A fact the person pinned")
     pinned.pinned = True
-    unpinned = await _create(async_session, test_user, "Never do that", category="procedural")
-    unpinned.pinned = False  # a directive is pinned at creation; the person unpinned this one
+    unpinned = await _create(async_session, test_user, "A passing fact")
+    unpinned.pinned = False  # the person let this one fade
+    old_rule = await _create(async_session, test_user, "Never do that", category="procedural")
+    old_rule.pinned = False  # as an export written before ADR-415 could hold a directive
     await async_session.commit()
     exported = await _export(client, export_format)
     assert (
@@ -121,8 +123,8 @@ async def test_an_export_comes_back_whole_into_an_account_that_was_emptied(
 
     assert response.status_code == 200, response.text
     assert response.json() == {
-        "total": 3,
-        "imported": 3,
+        "total": 4,
+        "imported": 4,
         "already_present": 0,
         "duplicates": 0,
         "invalid": 0,
@@ -137,9 +139,11 @@ async def test_an_export_comes_back_whole_into_an_account_that_was_emptied(
     )
     assert tea.importance == pytest.approx(0.25)
     assert tea.embedding is not None and tea.keyword_embedding is not None
-    # The pin is the person's choice, both ways: it travels with the memory.
+    # The pin of a fact is the person's choice, both ways: it travels with the memory.
     assert stored["A fact the person pinned"].pinned is True
-    assert stored["Never do that"].pinned is False
+    assert stored["A passing fact"].pinned is False
+    # A directive is always pinned (ADR-415), whatever an older export says of it.
+    assert stored["Never do that"].pinned is True
 
 
 async def test_what_the_account_already_holds_is_left_alone_and_not_paid_for(
@@ -167,6 +171,8 @@ async def test_what_the_account_already_holds_is_left_alone_and_not_paid_for(
     stored = await _stored(async_session, test_user)
     assert set(stored) == {"Already here", "Brought by the file"}
     assert stored["Already here"].id == kept.id
+    # The file states no pin for it: the creation pin applies (ADR-405).
+    assert stored["Brought by the file"].pinned is True
     # Only the new memory reached the provider.
     assert [call.args[0] for call in provider.await_args_list] == [["Brought by the file"]]
 

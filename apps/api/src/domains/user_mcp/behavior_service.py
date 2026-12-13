@@ -33,6 +33,7 @@ from src.domains.user_mcp.behavior_schemas import (
 from src.domains.user_mcp.models import UserMCPServer
 from src.domains.user_mcp.service import UserMCPServerService
 from src.domains.user_mcp.tool_choice_repository import UserMCPToolChoiceRepository
+from src.domains.user_mcp.tool_disable_repository import UserMCPToolDisableRepository
 from src.domains.users.models import User
 from src.infrastructure.mcp.confirmation import (
     StoredToolChoice,
@@ -50,19 +51,26 @@ class MCPBehaviorService:
         self.db = db
         self.servers = UserMCPServerService(db)
         self.choices = UserMCPToolChoiceRepository(db)
+        self.disables = UserMCPToolDisableRepository(db)
 
     async def inputs(self, server: UserMCPServer) -> BehaviorInputs:
-        """What the synthesis of one server reads: the row and its tools' choices."""
+        """What the synthesis of one server reads: the row, its tools' choices and states."""
         stored: Mapping[UUID, dict[str, StoredToolChoice]] = await self.choices.choices_for(
             [server.id]
         )
-        return behavior_inputs(server, stored.get(server.id))
+        disabled = await self.disables.disabled_for([server.id])
+        return behavior_inputs(server, stored.get(server.id), disabled.get(server.id))
 
     async def account_inputs(self, owner_id: UUID) -> list[BehaviorInputs]:
         """Every server of the account (a disabled one may be enabled later), choices read once."""
         servers = await self.servers.list_servers(owner_id)
-        stored = await self.choices.choices_for([server.id for server in servers])
-        return [behavior_inputs(server, stored.get(server.id)) for server in servers]
+        server_ids = [server.id for server in servers]
+        stored = await self.choices.choices_for(server_ids)
+        disabled = await self.disables.disabled_for(server_ids)
+        return [
+            behavior_inputs(server, stored.get(server.id), disabled.get(server.id))
+            for server in servers
+        ]
 
     async def behavior(self, server_id: UUID, user: User) -> ServerBehavior:
         """What one of the person's servers will do, as stored.
@@ -140,6 +148,32 @@ class MCPBehaviorService:
             changed = True
         return changed
 
+    async def switch_off(self, server: UserMCPServer, tool_names: Iterable[str]) -> bool:
+        """Switch off tools of the server's last catalogue (the assistant's card writes).
+
+        The caller has judged the change; a tool already off stays off.
+
+        Args:
+            server: The person's server, locked by the caller.
+            tool_names: Raw tool names, as the last catalogue lists them.
+
+        Returns:
+            Whether a tool's state changed.
+
+        Raises:
+            ResourceConflictError: The catalogue no longer lists one of them.
+        """
+        names = tuple(tool_names)
+        if not names:
+            return False
+        inputs = await self.inputs(server)
+        if any(catalogue_tool(inputs, name) is None for name in names):
+            raise ResourceConflictError("user_mcp_server", detail={"error_code": "STALE_STATE"})
+        newly = [name for name in names if name not in inputs.disabled_tools]
+        for name in newly:
+            await self.disables.disable(server.id, name)
+        return bool(newly)
+
     async def set_tool_choice(
         self, server_id: UUID, user: User, tool_name: str, choice: ToolChoice | None
     ) -> ServerBehavior:
@@ -178,4 +212,38 @@ class MCPBehaviorService:
             server_id=str(server.id),
             choice=choice.value if choice else "default",
         )
+        return describe_server_behavior(await self.inputs(server), user.mcp_hitl_required)
+
+    async def set_tool_enabled(
+        self, server_id: UUID, user: User, tool_name: str, enabled: bool
+    ) -> ServerBehavior:
+        """Switch one tool of the person's server off or back on, then say what it will do.
+
+        Args:
+            server_id: The server.
+            user: The person, owner of the server.
+            tool_name: The tool's raw name.
+            enabled: False switches it off (a tool the last catalogue lists); True switches
+                it back on (any name: one the server stopped listing can be cleared).
+
+        Returns:
+            The synthesis with the tool's state applied.
+
+        Raises:
+            StructuredValidationError: Switching off a tool the last catalogue does not list.
+        """
+        server = await self.servers.get_with_ownership_check(server_id, user.id)
+        if enabled:
+            await self.disables.enable(server.id, tool_name)
+        else:
+            if catalogue_tool(await self.inputs(server), tool_name) is None:
+                raise_structured_validation_error(
+                    error_type="tool_not_in_catalogue",
+                    loc=["body", "tool_name"],
+                    msg="The server's last catalogue lists no tool of this name.",
+                    input_value=None,
+                    ctx={},
+                )
+            await self.disables.disable(server.id, tool_name)
+        logger.info("mcp_tool_state_recorded", server_id=str(server.id), enabled=enabled)
         return describe_server_behavior(await self.inputs(server), user.mcp_hitl_required)

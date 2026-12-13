@@ -13,6 +13,7 @@ from src.domains.agents.application.draft_models import ApplicationActionDraftCo
 from src.domains.agents.application.skill_file_upload import read_skill_file_selection
 from src.domains.agents.application.skill_file_upload_schemas import (
     SkillFileUploadPatch,
+    SkillFileUploadReceipt,
     canonical_skill_file_upload,
 )
 from src.domains.agents.application.skill_import_state import (
@@ -33,7 +34,10 @@ FileCheck = Callable[[AsyncSession], Awaitable[None]]
 def _accepted_values(receipt: PreferenceWriteReceipt) -> dict[str, JsonValue]:
     if not receipt.committed or receipt.values is None:
         raise CommandRejected("COMPLETION_UNKNOWN")
-    receipt.values["upload_accepted"] = True
+    # Read through the page's contract: a receipt it could not read fails here, committed.
+    receipt.values = SkillFileUploadReceipt.model_validate(
+        {**receipt.values, "upload_accepted": True}
+    ).model_dump(mode="json")
     return receipt.values
 
 

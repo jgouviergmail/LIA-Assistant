@@ -16,9 +16,49 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Mapping
+from enum import StrEnum
 from typing import Any
 
 from src.infrastructure.cache.redis import get_redis_cache
+
+
+class ChannelNotice(StrEnum):
+    """The notices a person's open page shows, by their ``type``.
+
+    The page validates a notice's type against a closed list of its own
+    (``sseNotice`` in ``apps/web/src/hooks/useNotifications.ts``): a type it does
+    not know is refused whole, and no toast is shown. On the channel and in the
+    push that carries the same notice, a notice is named by a member here, never by
+    a string typed in place (``test_user_channel_notices_guard.py``), and the page's
+    list is held to these members (``test_web_closed_lists_guard.py``). A proactive
+    notification rides beside them by its prefix; a signal the page routes itself
+    is no notice.
+    """
+
+    REMINDER = "reminder"
+    SCHEDULED_ACTION = "scheduled_action"
+    ADMIN_BROADCAST = "admin_broadcast"
+    OAUTH_HEALTH_CRITICAL = "oauth_health_critical"
+
+
+class ChannelSignal(StrEnum):
+    """What the person's open page routes itself from the channel, by its ``type``.
+
+    A signal is never shown as a notice: the page matches it by name, with a constant
+    of its own module, before it reads a notice. Every spelling the server keeps beside
+    a member, and every page constant that routes one, is held equal to it
+    (``test_user_channel_notices_guard.py``). A signal spelled differently on one side
+    falls to the notice reader, which refuses it and says so.
+    """
+
+    CONVERSATION_UPDATED = "conversation_updated"
+    CONVERSATION_RESET = "conversation_reset"
+    CONVERSATION_METADATA = "conversation_metadata"
+    NEWS_CHANGED = "news_changed"
+    NOTICES_CHANGED = "notices_changed"
+    COMPANION_WEATHER = "companion_weather"
+    MAIL_ANALYSIS = "mail_analysis"
+    SMS_RECEIVED = "sms_received"
 
 
 def user_notifications_channel(user_id: uuid.UUID | str) -> str:

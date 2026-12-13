@@ -37,7 +37,7 @@ import {
 } from '@/lib/reminder-firing';
 
 // The height of the bubble's icon chips (`ActionChipButton`: 14 px glyph, 6 px
-// padding, 1 px border = 28 px): the delays sit in the same row, centred on it.
+// padding, 1 px border = 28 px): the delays are drawn at the height of the icons.
 const CHIP =
   'inline-flex h-7 items-center gap-1.5 rounded-lg border border-border/30 bg-background/80 ' +
   'px-2 text-xs font-medium text-foreground/90 transition-colors hover:bg-background ' +
@@ -212,9 +212,10 @@ export function ReminderFiringButtons({ firingId, trailing = false }: ReminderFi
   const view = firingView(firing.state, firing.verdict, windowClosed);
   const status = statusOf(view, notice, t, at);
 
-  // Inside the bubble's action row, the delays AND the verdict are items of
-  // that row: no margin of their own, centred with its icons, at its right end
-  // on a desktop. Silent, the live region stays mounted but out of the flow.
+  // Inside the bubble's row of what stays in sight (its icons fold apart since
+  // 2026-12-12), the delays AND the verdict are items of that row: no margin of
+  // their own, at its right end on a desktop. Silent, the live region stays
+  // mounted but out of the flow.
   return (
     <div
       role="group"

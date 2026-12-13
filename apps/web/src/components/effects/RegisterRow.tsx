@@ -54,6 +54,8 @@ export interface RegisterRowProps {
   durationMs: number | null;
   /** Who set the turn in motion. */
   source: EffectSource;
+  /** A register-specific line under the details (how an act was approved). */
+  note?: ReactNode;
 }
 
 export function RegisterRow({
@@ -67,6 +69,7 @@ export function RegisterRow({
   capability,
   durationMs,
   source,
+  note,
 }: RegisterRowProps) {
   const { t } = useTranslation();
 
@@ -104,6 +107,9 @@ export function RegisterRow({
             {t(`effects.journal.source.${source}`)}
           </span>
         </span>
+        {note && (
+          <span className="mt-1 block break-words text-xs text-muted-foreground">{note}</span>
+        )}
       </span>
     </li>
   );

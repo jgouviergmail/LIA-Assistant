@@ -1,5 +1,6 @@
 /** Measured landmarks of the immutable front art, shared by cloth and CSS fallback. */
 import { WEATHER_COLD_MAX } from '../rig/ambient';
+import { WEATHER_PROP_SHOWN } from '../rig/ambient-prop-writer';
 
 export const SCARF_ART = {
   url: '/avatars/scarf/v1/front.webp',
@@ -12,7 +13,9 @@ export const SCARF_ART = {
 
 /** One activation/opacity rule for cloth allocation and complete-avatar readiness. */
 export function scarfOpacity(cold: number): number {
-  return Number.isFinite(cold) && cold > 0.02 ? Math.min(1, cold / WEATHER_COLD_MAX) : 0;
+  return Number.isFinite(cold) && cold > WEATHER_PROP_SHOWN
+    ? Math.min(1, cold / WEATHER_COLD_MAX)
+    : 0;
 }
 
 export interface ScarfFit {

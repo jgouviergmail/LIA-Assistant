@@ -10,9 +10,13 @@ import pytest
 
 from src.infrastructure.cache.invalidation import (
     _handle_message,
+    _kinds,
     _registry,
     publish_cache_invalidation,
+    publish_message,
     register_cache,
+    register_message_kind,
+    unregister_message_kind,
     verify_registry_completeness,
 )
 
@@ -155,3 +159,51 @@ class TestVerifyRegistryCompleteness:
         register_cache("google_api_pricing", AsyncMock())
         # Should pass — skills not expected when disabled
         verify_registry_completeness()
+
+
+# ── Other kinds of message (ADR-059 amendment (i)) ───────────────────────
+
+
+class TestMessageKinds:
+    """The channel carries more than cache invalidations: each kind reaches its handler."""
+
+    @pytest.fixture(autouse=True)
+    def _clean_kinds(self):
+        _kinds.clear()
+        yield
+        _kinds.clear()
+
+    async def test_a_kind_reaches_its_handler_whole_and_reloads_no_cache(self) -> None:
+        handler, cache = AsyncMock(), AsyncMock()
+        register_message_kind("browser_handoff", handler)
+        register_cache("browser_handoff", cache)
+        message = {"kind": "browser_handoff", "scope": "a:b", "holder": "h", "asker": "t"}
+
+        await _handle_message(json.dumps(message))
+
+        handler.assert_awaited_once_with(message)
+        cache.assert_not_awaited()
+
+    async def test_a_failing_handler_is_said_and_the_subscriber_goes_on(self) -> None:
+        register_message_kind("browser_handoff", AsyncMock(side_effect=RuntimeError("boom")))
+
+        await _handle_message(json.dumps({"kind": "browser_handoff"}))  # does not raise
+
+    async def test_an_owner_that_closed_unregisters_only_its_own_handler(self) -> None:
+        first, second = AsyncMock(), AsyncMock()
+        register_message_kind("browser_handoff", first)
+        register_message_kind("browser_handoff", second)  # a newer pool of the same worker
+
+        unregister_message_kind("browser_handoff", first)  # the older one closes late
+
+        assert _kinds["browser_handoff"] is second
+
+    async def test_a_message_is_published_with_its_kind_to_every_subscriber(self) -> None:
+        redis = AsyncMock()
+        redis.publish.return_value = 3
+        with patch("src.infrastructure.cache.invalidation.get_redis_cache", return_value=redis):
+            receivers = await publish_message("browser_handoff", {"scope": "a:b"})
+
+        assert receivers == 3
+        (_channel, payload), _ = redis.publish.call_args
+        assert json.loads(payload) == {"scope": "a:b", "kind": "browser_handoff"}

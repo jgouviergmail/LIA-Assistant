@@ -15,6 +15,7 @@ from src.domains.shared.discussion_sources import (
     SourceKey,
     semantic_version,
 )
+from src.infrastructure.owner_identity import OwnerIdentity
 
 
 class ReadyCheckpoint(DiscussionValue):
@@ -24,18 +25,24 @@ class ReadyCheckpoint(DiscussionValue):
     references: Annotated[dict[str, str], Field(max_length=100)]
 
 
-def interpretation_signature(policy: DiscussionPolicy, language: str) -> str:
+def interpretation_signature(
+    policy: DiscussionPolicy, language: str, *, identity: OwnerIdentity
+) -> str:
     """Sign what an interpretation's meaning depends on in the policy.
 
-    The readable sources, the consented and the refused topics, the clock and the
-    language the summaries are written in. The hours, the daily limit and a pause
-    change when LIA may speak, never what a fact means: editing them no longer makes
-    every fact interpreted, and paid, again.
+    The readable sources, the consented and the refused topics, the clock, the
+    language the summaries are written in, and who the person is (ADR-412: a mail
+    from their own address is theirs; ``v2`` re-reads, once, every fact interpreted
+    before the identity was told). The hours, the daily limit and a pause change when
+    LIA may speak, never what a fact means: editing them no longer makes every fact
+    interpreted, and paid, again.
 
     Args:
         policy: The policy the interpretation runs under (its sources narrowed by the
             person's rules).
         language: The language the interpretation writes in.
+        identity: Who the person is; its fingerprint leaves out what changes nothing
+            of who they are (a number verified).
 
     Returns:
         The signature.
@@ -45,12 +52,13 @@ def interpretation_signature(policy: DiscussionPolicy, language: str) -> str:
     readable = effective_sources(policy.model_copy(update={"enabled": True}), frozenset(SourceKey))
     return semantic_version(
         (
-            "interpretation-v1",
+            "interpretation-v2",
             _listed(key.value for key in readable),
             _listed(policy.sensitive_topics),
             _listed({topic.strip().casefold() for topic in policy.forbidden_topics}),
             policy.timezone,
             language,
+            identity.fingerprint(),
         )
     )
 

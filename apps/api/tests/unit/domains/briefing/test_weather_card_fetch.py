@@ -188,11 +188,16 @@ async def test_a_failing_weather_call_waits_for_its_siblings_before_the_card_fai
 
 
 async def test_the_cards_read_of_the_present_feeds_the_companion() -> None:
-    """The card read the person's place: what it observed is offered to the companion."""
+    """The card read the person's place: what it observed is offered to the companion,
+    its days' sun first so the weather's signal brings the open page both (2026-12-11)."""
     current = {"dt": 1_763_035_200, "main": {"temp": 4.0}, "weather": [{"main": "Rain"}]}
     client = _client(AsyncMock(return_value=current))
+    client.get_daily_summaries = AsyncMock(return_value=_DAYS)
     user = SimpleNamespace(id=uuid4())
     patches = _card_patches(client, AsyncMock(return_value=None), {})
+    order = MagicMock()
+    order.weather = AsyncMock(return_value=True)
+    order.sun = AsyncMock(return_value=True)
     with (
         patches[0],
         patches[1],
@@ -201,11 +206,14 @@ async def test_the_cards_read_of_the_present_feeds_the_companion() -> None:
         patches[4],
         patches[5],
         patches[6],
-        patch(f"{_FETCHERS}.publish_companion_weather", AsyncMock(return_value=True)) as offer,
+        patch(f"{_FETCHERS}.publish_companion_weather", order.weather),
+        patch(f"{_FETCHERS}.publish_companion_sun", order.sun),
     ):
         await fetch_weather(user=user, user_tz=ZoneInfo("UTC"), language="fr")
 
-    offer.assert_awaited_once_with(user.id, current)
+    order.weather.assert_awaited_once_with(user.id, current)
+    order.sun.assert_awaited_once_with(user.id, _DAYS)
+    assert [call[0] for call in order.mock_calls] == ["sun", "weather"]
 
 
 async def test_a_failed_read_offers_nothing_to_the_companion() -> None:
@@ -220,6 +228,7 @@ async def test_a_failed_read_offers_nothing_to_the_companion() -> None:
         patches[5],
         patches[6],
         patch(f"{_FETCHERS}.publish_companion_weather", AsyncMock()) as offer,
+        patch(f"{_FETCHERS}.publish_companion_sun", AsyncMock()) as sun,
         pytest.raises(ConnectorAccessError),
     ):
         await fetch_weather(
@@ -227,3 +236,4 @@ async def test_a_failed_read_offers_nothing_to_the_companion() -> None:
         )
 
     offer.assert_not_awaited()
+    sun.assert_not_awaited()

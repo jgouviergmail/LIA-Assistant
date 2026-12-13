@@ -85,7 +85,7 @@ describe.each(['en', 'fr'] as const)('reconstruction status in %s', lng => {
 
   it('does not assert that a request can run while settings are unavailable', () => {
     render(<DiscussionRebuildStatus lng={lng} settings={undefined} requested />);
-    expect(screen.getByRole('status')).toHaveTextContent(messages.load_error);
+    expect(screen.getByRole('status')).toHaveTextContent(messages.operation_unconfirmed);
     expect(screen.queryByText(messages.rebuild_pending)).not.toBeInTheDocument();
   });
 });

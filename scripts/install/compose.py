@@ -63,6 +63,10 @@ def build_invocation(
 
 #: Dependency services always started (no profile) in the base file.
 BASE_DEPENDENCY_SERVICES: tuple[str, ...] = ("postgres", "postgres-backup", "redis")
+#: The browser agent's core services (ADR-059 amendment (h)): ``browser`` runs the API's
+#: image under its own entrypoint, ``browser-egress`` its pinned egress proxy. Both start
+#: with every install, so a prebuilt install pins them like the API and the base services.
+BROWSER_SERVICES: tuple[str, ...] = ("browser", "browser-egress")
 
 #: Dependency services behind the ``observability`` profile in the base file.
 OBSERVABILITY_SERVICES: tuple[str, ...] = (
@@ -105,7 +109,7 @@ def locked_services(public: PublicAnswers) -> tuple[str, ...]:
     Passing the selected layers' own names (never a superset) keeps the lock
     from introducing Caddy into a LAN/proxy scenario.
     """
-    services = ["api", "web", *BASE_DEPENDENCY_SERVICES]
+    services = ["api", "web", *BROWSER_SERVICES, *BASE_DEPENDENCY_SERVICES]
     if public.observability:
         services.extend(OBSERVABILITY_SERVICES)
     if public.web_search:

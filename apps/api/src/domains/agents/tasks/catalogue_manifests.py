@@ -261,6 +261,7 @@ _create_desc = (
 
 create_task_catalogue_manifest = ToolManifest(
     name="create_task_tool",
+    result_class="Task",
     tool_category="create",
     mutation_policy="draft",
     agent="task_agent",
@@ -367,6 +368,7 @@ _complete_desc = (
 
 complete_task_catalogue_manifest = ToolManifest(
     name="complete_task_tool",
+    result_class="Task",
     mutation_policy="reversible",
     mutation_policy_reason=REASON_REOPENED_BY_AN_UPDATE,
     agent="task_agent",
@@ -431,6 +433,7 @@ _update_desc = (
 
 update_task_catalogue_manifest = ToolManifest(
     name="update_task_tool",
+    result_class="Task",
     tool_category="update",
     mutation_policy="draft",
     agent="task_agent",
@@ -545,6 +548,7 @@ _delete_desc = "**Tool: delete_task_tool** - Delete task. **REQUIRES HITL**. Irr
 
 delete_task_catalogue_manifest = ToolManifest(
     name="delete_task_tool",
+    result_class="Task",
     tool_category="delete",
     mutation_policy="draft",
     agent="task_agent",

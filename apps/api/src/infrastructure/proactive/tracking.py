@@ -170,7 +170,10 @@ async def capture_spend_on_failure(
         raise
 
 
-def out_of_turn_spend(run_id: str, user_id: UUID, session_id: str) -> TrackingContext:
+@asynccontextmanager
+async def out_of_turn_spend(
+    run_id: str, user_id: UUID, session_id: str
+) -> AsyncIterator[TrackingContext]:
     """The accounting an out-of-turn surface opens around its whole act.
 
     A ``TrackingContext`` on the surface's own run id, persisted when it
@@ -180,19 +183,32 @@ def out_of_turn_spend(run_id: str, user_id: UUID, session_id: str) -> TrackingCo
     run id, additive UPSERT). One of the ``ACCOUNTING_DOORS`` the Google spend
     roads guard checks for.
 
+    When it is the run's first context, the door owns the run and removes its
+    published records once the act ended, its commit included: they were read
+    inside the act or not at all, and left behind they were evicted with a
+    warning (328 in a production week). A door opened on a run another context
+    began leaves them to that owner.
+
     Args:
         run_id: The act's correlation key (the run everything it costs files under).
         user_id: The account that benefits.
         session_id: The synthetic session label of the summary row.
 
-    Returns:
-        An entered-by-the-caller tracker (``async with``).
+    Yields:
+        The entered tracker.
     """
     # Runtime import: the chat service imports this package's siblings, and
     # the module-level edge would be a cycle for the domains that read it.
+    from src.domains.chat import run_records
     from src.domains.chat.service import TrackingContext
 
-    return TrackingContext(run_id, user_id, session_id, None)
+    owns_the_run = not run_records.run_is_anchored(run_id)
+    try:
+        async with TrackingContext(run_id, user_id, session_id, None) as tracker:
+            yield tracker
+    finally:
+        if owns_the_run:
+            run_records.cleanup_run(run_id)
 
 
 def ambient_run_id() -> str | None:

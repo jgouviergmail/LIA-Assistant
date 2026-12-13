@@ -600,9 +600,15 @@ for (const variant of variants)
         });
         const memories = page.locator('#settings-section-memories');
         await expect(memories).toBeVisible();
+        // The facts stand under their part, each folded: the two parts are opened, and the
+        // rules — a part of their own, with no category under it — are left out.
+        for (const part of ['memories.parts.lasting_title', 'memories.lifetimes.title'])
+          await memories.locator('summary', { hasText: label(part, true) }).click();
         await assertCategoryGeometry(
           memories,
-          surfaceMemoryCategories.map(key => label(`memories.categories.${key}`, true))
+          surfaceMemoryCategories
+            .filter(key => key !== 'procedural')
+            .map(key => label(`memories.categories.${key}`, true))
         );
         const firstCategory = memories.getByRole('button', {
           name: new RegExp(label('memories.categories.preference', true)),

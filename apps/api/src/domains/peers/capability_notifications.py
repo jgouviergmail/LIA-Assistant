@@ -13,9 +13,11 @@ from src.domains.peers.capability_contracts import TransferStatus
 from src.domains.peers.capability_models import PeerCapabilityTransfer
 from src.domains.peers.constants import PEER_META_SENDER_NAME
 from src.domains.shared.markdown_literal import markdown_data_literal
+from src.domains.shared.notification_events import NotificationEvent
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.proactive.channel_decisions import decide_channels, queue_notice
 from src.infrastructure.proactive.notification import NotificationDispatcher
 
 logger = get_logger(__name__)
@@ -81,7 +83,15 @@ async def deliver_capability_receipt(transfer_id: UUID) -> None:
             if sender_name:
                 metadata[PEER_META_SENDER_NAME] = sender_name
             dispatcher = NotificationDispatcher()
-            await dispatcher._archive_message(recipient, body, metadata, db)
+            archived = await dispatcher._archive_message(recipient, body, metadata, db)
+            # The person's switches for a contact's news (ADR-406): the banner keeps
+            # it beside the archived message, in the receipt's transaction.
+            channels = await decide_channels(db, recipient.id, NotificationEvent.PEERS)
+            message_id = archived.get("message_id")
+            if channels.queues_notice and isinstance(message_id, UUID):
+                await queue_notice(
+                    db, user_id=recipient.id, event=NotificationEvent.PEERS, message_id=message_id
+                )
             receipt.notification_sent = True
             recipient_id = receipt.recipient_id
     except Exception as exc:
@@ -94,7 +104,7 @@ async def deliver_capability_receipt(transfer_id: UUID) -> None:
     # No transaction, row lock, model or second action record around the publish.
     try:
         await dispatcher._publish_sse(
-            recipient_id, body, body, TASK_TYPE, str(transfer_id), metadata
+            recipient_id, body, body, TASK_TYPE, str(transfer_id), metadata, toast=channels.toast
         )
     except Exception as exc:
         logger.warning(

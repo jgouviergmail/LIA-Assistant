@@ -15,7 +15,7 @@ import { mergeRegistryWithHistory } from '@/lib/message-widgets';
 import { ChatMessageList } from '@/components/chat/ChatMessageList';
 import { PsycheMilestoneWatcher } from '@/components/psyche/PsycheMilestoneWatcher';
 import { useLiveTabTitle } from '@/hooks/useLiveTabTitle';
-import { ChatInput } from '@/components/chat/ChatInput';
+import { ChatInput, type ChatInputProps } from '@/components/chat/ChatInput';
 import { ChatSearchBar } from '@/components/chat/search/ChatSearchBar';
 import { useChatHistorySearch } from '@/hooks/useChatHistorySearch';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
@@ -58,8 +58,10 @@ import { EmailShareAvailabilityProvider } from '@/lib/email-share/availability-c
 import { emailShareAvailable } from '@/lib/email-share/share';
 import { peersAvailable } from '@/lib/peers/image-share';
 import { useInputDraft } from '@/hooks/useInputDraft';
-import { useCardComposition, cardCompositionDisabled } from '@/hooks/useCardComposition';
+import { useComposerContext, composerContextDisabled } from '@/hooks/useComposerContext';
 import { CardCompositionChip } from '@/components/chat/CardCompositionChip';
+import { ReplyContextChip } from '@/components/chat/ReplyContextChip';
+import type { RetryTurn } from '@/lib/card-actions';
 import { useSkills } from '@/hooks/useSkills';
 import {
   buildStaticSlashCommands,
@@ -71,14 +73,17 @@ import { useChatShortcuts } from '@/hooks/useChatShortcuts';
 import { useChatSuggestions } from '@/hooks/useChatSuggestions';
 import { useAutoSendIntent } from '@/hooks/useAutoSendIntent';
 import { useDeepLinkParams } from '@/hooks/useDeepLinkParams';
-import { resolveInitialComposition, resolveInitialMessage } from '@/lib/chat-initial-message';
+import {
+  resolveInitialComposition,
+  resolveInitialMessage,
+  resolveInitialReply,
+} from '@/lib/chat-initial-message';
 import type { CapabilityDirectiveWire } from '@/types/directive';
 import { useUsageLimits } from '@/hooks/useUsageLimits';
 import { UsageBanners } from '@/components/usage/UsageBanners';
 import { WaitingMessageSlot } from '@/components/chat/WaitingMessageBubble';
 import { useWaitingComposer } from '@/hooks/useWaitingComposer';
-import type { SendExtras } from '@/lib/waiting-message';
-import type { UseChatReturn } from '@/hooks/useChat';
+import { sendExtrasOf, type SendOptions } from '@/hooks/useChat';
 import { ActiveCallBanner } from '@/components/telephony/ActiveCallBanner';
 import { LiveBanner } from '@/components/live/LiveBanner';
 import { useLiveHoldsMicrophone } from '@/stores/liveStore';
@@ -124,24 +129,6 @@ export function composerLocks(flags: {
     voice: !apiAvailable || isTyping || isUsageBlocked || liveOpen || waitingForHistory,
     apiUsable: apiAvailable && !isUsageBlocked,
     reasonKey: liveOpen ? 'live.composer_locked' : null,
-  };
-}
-
-/**
- * What a composer send carries beyond its words (module-level — CC
- * discipline): anything here keeps the live request (ADR-384).
- */
-function sendExtrasOf(
-  args: Parameters<UseChatReturn['sendMessage']>,
-  composition: unknown
-): SendExtras {
-  return {
-    attachmentIds: args[1],
-    sttProvider: args[3]?.stt_provider,
-    hitlDecision: args[4],
-    directive: args[5],
-    live: args[6],
-    composition,
   };
 }
 
@@ -228,7 +215,7 @@ function ChatWorkspaceView({
     limits: usageLimits,
   } = useUsageLimits();
 
-  const { initialDraft, initialComposition, saveDraft } = useInputDraft(
+  const { initialDraft, initialComposition, initialReply, saveDraft } = useInputDraft(
     user,
     true,
     target ?? undefined,
@@ -325,11 +312,18 @@ function ChatWorkspaceView({
     embedded,
     openingDraft
   );
-  const cardComposition = useCardComposition({
+  const composerContext = useComposerContext({
     initialMessage: initialComposerMessage,
     initialComposition: resolveInitialComposition(initialComposition, embedded, openingDraft),
+    initialReply: resolveInitialReply(
+      initialReply,
+      initialDraft,
+      initialComposerMessage,
+      embedded,
+      openingDraft
+    ),
     saveDraft,
-    disabled: cardCompositionDisabled(
+    disabled: composerContextDisabled(
       { input: locks.composition, apiUsable: locks.apiUsable },
       hitlAwaitsUser(hitl.status)
     ),
@@ -343,14 +337,14 @@ function ChatWorkspaceView({
     runStreamId,
     joinRun: resumeActiveRun,
     joinRunningAnswer: checkAndResumeActiveRun,
-    restoreText: cardComposition.prefillText,
+    restoreText: composerContext.prefillText,
   });
   const { onBusyRefusal, takes: waitingTakes } = waitingComposer;
   useEffect(() => {
     registerBusyRefusal(onBusyRefusal);
     return () => registerBusyRefusal(undefined);
   }, [registerBusyRefusal, onBusyRefusal]);
-  const { onTextChange } = cardComposition;
+  const { onTextChange } = composerContext;
   const [currentMessage, setCurrentMessage] = useState(() => initialComposerMessage ?? '');
 
   // Expressive eyes: per-turn signal wiring (new turn, post-response reaction,
@@ -418,8 +412,6 @@ function ChatWorkspaceView({
   } = useChatHistorySearch({
     messages,
     isTyping,
-    hasMoreOlder,
-    hasOtherDiscussions: reach.hasOtherDiscussions,
     currentDiscussionId: reach.currentId,
     openDiscussion: reach.openResult,
     historyReady: historySettled,
@@ -479,30 +471,39 @@ function ChatWorkspaceView({
   // first returns to the present so the new turn lands at the bottom of the
   // real conversation, never inside a jumped-to page.
   const sendMessageFromPresent = useCallback(
-    async (...args: Parameters<typeof sendMessage>) => {
+    async (content: string, options?: SendOptions) => {
       await ensurePresent();
       setOwnSendTick(tick => tick + 1);
-      return sendMessage(...args);
+      return sendMessage(content, options);
     },
     [ensurePresent, sendMessage]
   );
 
-  const sendComposerMessage = useCallback(
-    async (...args: Parameters<typeof sendMessage>) => {
-      const composition = cardComposition.composition?.selection;
-      if (waitingTakes(args[0], sendExtrasOf(args, composition))) return;
-      return sendMessageFromPresent(
-        args[0],
-        args[1],
-        args[2],
-        args[3],
-        args[4],
-        args[5],
-        args[6],
-        composition
-      );
+  const { reply: composerReply, releaseSentReply } = composerContext;
+  const sendComposerMessage = useCallback<ChatInputProps['onSendMessage']>(
+    async (content, attachmentIds, attachmentsMeta, sttMeta) => {
+      const options: SendOptions = {
+        attachmentIds,
+        attachmentsMeta,
+        sttMeta,
+        cardComposition: composerContext.composition?.selection,
+        // The band lets the reply go when its send leaves, never before: a send
+        // that never leaves (the thread returning to the present failed) keeps it.
+        ...(composerReply
+          ? { reply: composerReply, onDeparture: () => releaseSentReply(composerReply) }
+          : {}),
+      };
+      // A reply keeps the live request (ADR-384 queues plain words only).
+      if (waitingTakes(content, sendExtrasOf(options))) return;
+      return sendMessageFromPresent(content, options);
     },
-    [sendMessageFromPresent, cardComposition.composition, waitingTakes]
+    [
+      sendMessageFromPresent,
+      composerContext.composition,
+      composerReply,
+      releaseSentReply,
+      waitingTakes,
+    ]
   );
 
   // Widgets persisted on their message (ADR-137) are merged UNDER the live
@@ -522,18 +523,9 @@ function ChatWorkspaceView({
   // exact path a typed message takes — the retry must not be a second, subtly
   // different send route (history view, own-send tick, HITL resolution all
   // depend on it).
-  const handleRetry = useCallback(
-    (prompt: string, selection?: import('@/types/card-actions').CardCompositionWire) => {
-      void sendMessageFromPresent(
-        prompt,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        selection
-      );
+  const handleRetry = useCallback<RetryTurn>(
+    (prompt, selection, reply) => {
+      void sendMessageFromPresent(prompt, { cardComposition: selection, reply });
     },
     [sendMessageFromPresent]
   );
@@ -548,12 +540,11 @@ function ChatWorkspaceView({
     },
     [saveDraft, t]
   );
-  // The auto-send's `send` takes (text, directive) — the directive is the SIXTH
-  // positional argument of `sendMessage`, so this adapter names the gap rather
-  // than making the hook know about attachments and STT metadata it has none of.
+  // The auto-send's `send` takes (text, directive): the directive is the one option
+  // it carries, so the hook knows nothing of attachments or STT metadata.
   const sendIntent = useCallback(
     (text: string, directive?: CapabilityDirectiveWire) =>
-      sendMessageFromPresent(text, undefined, undefined, undefined, undefined, directive),
+      sendMessageFromPresent(text, { directive }),
     [sendMessageFromPresent]
   );
   useAutoSendIntent({
@@ -671,8 +662,8 @@ function ChatWorkspaceView({
       followupSuggestions.length,
     ]
   );
-  const chipPrefill = cardComposition.prefill;
-  const handleFollowupPick = cardComposition.prefillText;
+  const chipPrefill = composerContext.prefill;
+  const handleFollowupPick = composerContext.prefillText;
 
   // ``setMessages`` accepts only ``Message[]`` (the underlying reducer doesn't
   // support a functional updater). To prepend without staleness we read the
@@ -835,9 +826,9 @@ function ChatWorkspaceView({
 
           `--connector-banner-h` is the height of the connector-health banner
           the dashboard layout may insert ABOVE this shell, and
-          `--meeting-banner-h` the height of the sticky recording banner
-          (ADR-259) and `--radio-banner-h` the radio's bar under it (ADR-324),
-          both placed above the page content; each defaults to 0px,
+          `--dashboard-bars-h` the stacked height of the bars that stick under
+          the header — notices (ADR-406), recording (ADR-259), radio (ADR-324),
+          all placed above the page content (`globals.css`); each defaults to 0px,
           so this arithmetic is unchanged whenever no banner is mounted. Without
           it, a broken connector would push the composer below the fold — the
           constant above cannot know about a block added after it was written. */}
@@ -845,7 +836,7 @@ function ChatWorkspaceView({
         className={
           embedded
             ? 'flex h-full min-h-0 gap-4'
-            : 'flex h-[calc(100vh-5.25rem-var(--connector-banner-h,0px)-var(--meeting-banner-h,0px)-var(--radio-banner-h,0px))] supports-[height:100dvh]:h-[calc(100dvh-5.25rem-var(--connector-banner-h,0px)-var(--meeting-banner-h,0px)-var(--radio-banner-h,0px))] gap-4'
+            : 'flex h-[calc(100vh-5.25rem-var(--connector-banner-h,0px)-var(--dashboard-bars-h,0px))] supports-[height:100dvh]:h-[calc(100dvh-5.25rem-var(--connector-banner-h,0px)-var(--dashboard-bars-h,0px))] gap-4'
         }
       >
         {/* Main Chat Area: a LIGHT frosted glass over the page's cosmos
@@ -881,8 +872,7 @@ function ChatWorkspaceView({
                 switcher={switcher}
                 typing={isTyping}
                 voice={{
-                  onTranscription: (text, meta) =>
-                    sendMessageFromPresent(text, undefined, undefined, meta),
+                  onTranscription: (text, meta) => sendMessageFromPresent(text, { sttMeta: meta }),
                   onInterrupt: stopVoice,
                   disabled: locks.voice,
                 }}
@@ -1007,7 +997,9 @@ function ChatWorkspaceView({
                         scrollUiSlot={scrollUiSlot}
                         onRetry={handleRetry}
                         onPrefillComposer={handleFollowupPick}
-                        onCardCompose={cardComposition.onAvailableCompose}
+                        onCardCompose={composerContext.onAvailableCompose}
+                        onReply={composerContext.chooseReply}
+                        replyAvailable={composerContext.replyAvailable}
                         // W8: an empty chat offers three ways in. Same rail as the
                         // follow-up chips — it prefills the composer, never sends.
                         onStarterPick={handleFollowupPick}
@@ -1062,10 +1054,16 @@ function ChatWorkspaceView({
                   observeAttachmentLink={!embedded}
                   initialMessage={initialComposerMessage}
                   compositionContext={
-                    <CardCompositionChip
-                      composition={cardComposition.composition}
-                      onRemove={cardComposition.removeComposition}
-                    />
+                    <>
+                      <CardCompositionChip
+                        composition={composerContext.composition}
+                        onRemove={composerContext.removeComposition}
+                      />
+                      <ReplyContextChip
+                        reply={composerContext.reply}
+                        onRemove={composerContext.removeReply}
+                      />
+                    </>
                   }
                   sentHistory={sentHistory}
                   prefill={chipPrefill}
@@ -1087,7 +1085,7 @@ function ChatWorkspaceView({
           </div>
         </div>
 
-        {cardComposition.confirmDialog}
+        {composerContext.confirmDialog}
 
         <DebugPanelSlot ownerId={user.id} selection={selection} />
       </div>

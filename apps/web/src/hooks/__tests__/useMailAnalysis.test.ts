@@ -109,18 +109,6 @@ describe('useMailAnalysis', () => {
     await waitFor(() => expect(reads()).toBe(before + 1));
   });
 
-  it('keeps the person’s channel heard while the panel is open, and only then', async () => {
-    const listeners = () => useMailAnalysisSignalStore.getState().listeners;
-    const before = listeners();
-    const { unmount } = await rendered();
-
-    expect(listeners()).toBe(before + 1);
-    unmount();
-    expect(listeners()).toBe(before);
-    renderHook(() => useMailAnalysis(false));
-    expect(listeners()).toBe(before);
-  });
-
   it('takes a removed mail out at once, with the counts it stood in', async () => {
     let answer!: () => void;
     api.post.mockImplementation((path: string) =>
@@ -205,6 +193,50 @@ describe('useMailAnalysis', () => {
     // The act told the analysis itself (`shared/inbox_moves`, 2026-12-03): the panel posts
     // nothing of its own.
     expect(api.post.mock.calls.filter(([path]) => String(path).includes('/items/'))).toEqual([]);
+    await act(async () => answer({ ...panel, rows: panel.rows.slice(1) }));
+  });
+
+  it('files a mail under its proposed label through the Tools, its proposal settled at once', async () => {
+    const label = { kind: 'label' as const, ref: 'Label_1', name: 'Factures' };
+    panel = { ...panel, rows: [{ ...panel.rows[0], label }, panel.rows[1]] };
+    const { result } = await rendered();
+    const refused = vi.fn().mockResolvedValue(false);
+    // The Tools' act told the analysis, which settled the proposal: the server reads it so.
+    const filed = vi.fn(() => {
+      panel = { ...panel, rows: [{ ...panel.rows[0], label: null }, panel.rows[1]] };
+      return Promise.resolve(true);
+    });
+    const before = reads();
+
+    await act(async () => {
+      await result.current.file('urgent', refused);
+    });
+    // The Tools' act refused (and said why): the proposal stands.
+    expect(refused).toHaveBeenCalledWith('m-urgent', label);
+    expect(result.current.panel?.rows[0].label).toEqual(label);
+    expect(reads()).toBe(before);
+
+    await act(async () => {
+      await result.current.file('urgent', filed);
+    });
+    // A label keeps the mail in the inbox: its row stays, its proposal settled, read again.
+    expect(result.current.panel?.rows.map(row => row.id)).toEqual(['urgent', 'failed']);
+    expect(result.current.panel?.rows[0].label).toBeNull();
+    expect(reads()).toBe(before + 1);
+  });
+
+  it('files a mail into its proposed folder: it leaves the inbox, and the panel', async () => {
+    const label = { kind: 'folder' as const, ref: 'Factures/2026', name: '2026' };
+    panel = { ...panel, rows: [{ ...panel.rows[0], label }, panel.rows[1]] };
+    const { result } = await rendered();
+    let answer!: (read: MailAnalysisPanel) => void;
+    api.get.mockImplementation(() => new Promise<MailAnalysisPanel>(resolve => (answer = resolve)));
+
+    act(() => {
+      void result.current.file('urgent', vi.fn().mockResolvedValue(true));
+    });
+
+    await waitFor(() => expect(result.current.panel?.rows.map(row => row.id)).toEqual(['failed']));
     await act(async () => answer({ ...panel, rows: panel.rows.slice(1) }));
   });
 

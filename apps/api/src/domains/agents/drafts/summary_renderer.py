@@ -127,6 +127,24 @@ def _summarize_mailbox_draft_send(content: dict[str, Any], format_dt: _FormatDt)
     return "email_to", {"to": _shown(recipient), "subject": _text(content, "subject")}
 
 
+def _summarize_browser_commitment(content: dict[str, Any], format_dt: _FormatDt) -> _SummarySpec:
+    """A form the browser is about to send, named by its control and its site (ADR-059)."""
+    return "browser_commitment", {"label": _text(content, "label"), "site": _text(content, "site")}
+
+
+def _summarize_browser_takeover(content: dict[str, Any], format_dt: _FormatDt) -> _SummarySpec:
+    """A page handed to the person, named by its site alone (ADR-403)."""
+    return "browser_takeover", {"site": _text(content, "site")}
+
+
+def _summarize_browser_sign_in(content: dict[str, Any], format_dt: _FormatDt) -> _SummarySpec:
+    """A sign-in with a kept login, named by its site and the identifier it uses (ADR-419)."""
+    return "browser_sign_in", {
+        "site": _text(content, "site"),
+        "identifier": _text(content, "identifier"),
+    }
+
+
 def _summarize_email_delete(content: dict[str, Any], format_dt: _FormatDt) -> _SummarySpec:
     """An email about to be deleted."""
     return "email_delete", {"subject": _text(content, "subject")}
@@ -328,6 +346,9 @@ _SUMMARY_RENDERERS: dict[DraftType, _SummaryRenderer] = {
     DraftType.EMAIL_FORWARD: _summarize_email_forward,
     DraftType.EMAIL_DELETE: _summarize_email_delete,
     DraftType.MAILBOX_DRAFT_SEND: _summarize_mailbox_draft_send,
+    DraftType.BROWSER_COMMITMENT: _summarize_browser_commitment,
+    DraftType.BROWSER_TAKEOVER: _summarize_browser_takeover,
+    DraftType.BROWSER_SIGN_IN: _summarize_browser_sign_in,
     DraftType.EVENT: _summarize_event,
     DraftType.EVENT_UPDATE: _summarize_event_update,
     DraftType.EVENT_DELETE: _summarize_event_delete,

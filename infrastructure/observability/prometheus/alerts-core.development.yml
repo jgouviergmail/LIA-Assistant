@@ -494,6 +494,27 @@ groups:
           description: "{{ $value | humanize }} structured call(s) for {{ $labels.schema }} had their request form refused by {{ $labels.provider }} in the last hour (threshold: 0). The door sent each once without a grammar; a form_refused outcome means the feature got no answer."
           runbook: "docs/runbooks/alerts/StructuredOutputFormRefused.md"
 
+      # A request succeeded and the page's own schema did not accept what the
+      # server sent: the person sees a failure sentence, the server a 200 and
+      # no error (measured 2026-12-08: the discussions settings stayed unreadable
+      # for ten days behind one list the page held shorter than the server's).
+      # The counter carries no label, so its first event is counted; the
+      # `web_answer_refused` log line names the route and the issue code. Zero
+      # is the honest threshold: a refusal is a defect, or a page older than
+      # the server it talks to.
+      - alert: WebAnswerRefused
+        expr: |
+          sum(increase(product_answer_refusals_total[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: web
+          tier: core
+        annotations:
+          summary: "A page refused an answer its own server sent"
+          description: "{{ $value | humanize }} answer(s) to a successful request were refused by the page's schema in the last hour (threshold: 0). The person sees a failure where the server sees none; the `web_answer_refused` log line names the route and the issue code."
+          runbook: "docs/runbooks/alerts/WebAnswerRefused.md"
+
       # ADR-362. A streamed Claude response says which of its prompt-cache
       # writes were for the hour at its START only, and LIA copies that
       # breakdown into the stream's usage (providers/anthropic_hooks). A start
@@ -514,6 +535,28 @@ groups:
           summary: "Streamed Claude responses writing to the prompt cache without their lifetime on {{ $labels.model }}"
           description: "{{ $value | humanize }} streamed response(s) of {{ $labels.model }} reported prompt-cache writes without saying which were for the hour in the last hour (threshold: 0). Their writes were priced at the five-minute rate: an hour-long write is under-billed in token_usage_logs, the instance spend ceiling and the cost dashboards."
           runbook: "docs/runbooks/alerts/LLMCacheWriteLifetimeUnreported.md"
+
+      # ADR-335 amendment 2026-12-06. A chained value whose source field the
+      # ontology does not relate to what its parameter accepts (an event's free
+      # location label chained into a weather location) is caught BEFORE
+      # execution: the plan check rejects the plan and the planner re-plans with
+      # the fields that pass. A refusal at the runtime guard means that net was
+      # missed (the replan budget spent, or a card whose kind its tool's manifest
+      # does not declare) and the step is lost. Measured 2026-12-02 → 06: a morning routine lost its
+      # only data step four times out of five to a refused chain, and nothing
+      # said so. Zero is the honest threshold.
+      - alert: SemanticLinkRefusedAtExecution
+        expr: |
+          sum(increase(semantic_link_refusals_total{door="runtime"}[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: agents
+          tier: core
+        annotations:
+          summary: "Chained values refused for their meaning at execution"
+          description: "{{ $value | humanize }} chained value(s) reached the runtime guard in the last hour although their source field does not mean what the parameter accepts (threshold: 0). Each one lost a step of a plan: a routine or a turn answered without it. The pre-execution check re-plans such a chain from the manifests: either the replan budget was spent, or the card read at execution is not the kind its tool's manifest declares."
+          runbook: "docs/runbooks/alerts/SemanticLinkRefusedAtExecution.md"
 
   # ===== SPEND — the instance's daily ceiling (ADR-272) =====
   # Past INSTANCE_DAILY_BUDGET_EUR every platform-paid model call is refused,
@@ -1352,3 +1395,95 @@ groups:
           summary: "{{ $value | printf \"%.0f\" }} {{ $labels.provider }} OAuth callbacks refused in the last hour"
           description: "In the last hour, at least 10 {{ $labels.provider }} OAuth callbacks carried a state the API does not hold (expired, already spent, forged, or another provider's), or one carried a state stored without its PKCE verifier. No token was exchanged for them. Sign-in and connector authorisations may be failing for everyone, or someone is replaying callbacks: read oauth_invalid_state, oauth_provider_mismatch and oauth_missing_code_verifier in the API log."
           runbook: "docs/runbooks/alerts/OAuthCallbacksRefused.md"
+
+  # ===== EXTERNAL ACCESS — a person's own devices, by personal key (spec 2026-11-29) =====
+  - name: core_external_access
+    interval: 1m
+    rules:
+      # A device calls with a key; a missing, unknown or revoked key answers one 401
+      # (external_access_key_refused). A device whose key was revoked, or a typo in a
+      # Shortcut, refuses a few calls; a run of them within the hour is someone trying keys.
+      - alert: ExternalAccessAuthRefusalsHigh
+        expr: |
+          round(sum(increase(external_access_refusals_total{code="external_access_key_refused"}[1h])))
+            >= 30
+        for: 0m
+        labels:
+          severity: warning
+          component: auth
+          tier: core
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} external access calls refused for their key in the last hour"
+          description: "In the last hour, at least 30 calls to /api/v1/assistant carried no key, an unknown one or a revoked one. A device whose key was revoked keeps calling, or someone is trying keys: read external_access_refused (code external_access_key_refused) in the API log, by client address."
+          runbook: "docs/runbooks/alerts/ExternalAccessAuthRefusalsHigh.md"
+
+  # ===== OPERATIONS RUNS — an answer owed to an administrator (ADR-408) =====
+  - name: core_devops
+    interval: 1m
+    rules:
+      # An operations run is a task the Claude CLI carries out on a host for an
+      # administrator. It outlives the worker that asked for it — it may restart
+      # LIA itself — and its answer is brought back by a pass of the scheduler's
+      # leader (devops_run_recovery, every few seconds): the pass closes each run
+      # from its host's verdict, tells its outcome where it was asked, then sets
+      # three figures FROM THE ROWS and stamps its own end.
+      #
+      # lia_devops_runs_untold counts the closed runs whose outcome reached
+      # nobody. An outcome told in its turn is marked as it is closed, so the
+      # figure leaves zero only between a late close and the next round, seconds
+      # later. One that stays is an answer the notification door keeps refusing:
+      # the class of the 2026-12-06 incident (a confirmed task, « executed », no
+      # answer). Zero is the honest threshold, in every environment: no threshold
+      # file.
+      - alert: DevOpsRunOutcomeUntold
+        expr: max(lia_devops_runs_untold) > 0
+        for: 10m
+        labels:
+          severity: warning
+          component: devops
+          tier: core
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} operations run(s) closed, their outcome told to nobody"
+          description: "For 10 minutes, {{ $value | printf \"%.0f\" }} operations run(s) have been closed without their outcome reaching the administrator who asked: no message archived in the discussion, no notification. The recovery pass tells a late outcome at every round, so the notification door is refusing it. The outcome itself is kept: read it in Administration > Operations, in the runs' journal."
+          runbook: "docs/runbooks/alerts/DevOpsRuns.md"
+
+      # A host stops a run at its wall clock — one hour at the most, the kit's
+      # own bound — so a run open for longer will not be closed by itself: its
+      # host no longer answers or is no longer declared, or its follower died
+      # where PostgreSQL could not attest it (ADR-378: what is unattested waits
+      # for an operator). The administrator who asked was told an answer would
+      # come. Closing the run from Administration > Operations asks its host one
+      # last time, then tells that person.
+      - alert: DevOpsRunStuckOpen
+        expr: max(lia_devops_oldest_open_run_seconds) > 5400
+        for: 5m
+        labels:
+          severity: warning
+          component: devops
+          tier: core
+        annotations:
+          summary: "An operations run has been open for {{ $value | humanizeDuration }}"
+          description: "The oldest open operations run has been open for more than 5400 seconds, longer than a host lets a run live: no pass will close it. Its host no longer answers or is no longer declared, or the worker that followed it died where its death could not be attested. The administrator who asked is waiting for an answer: close the run from Administration > Operations (the runs' journal, open runs)."
+          runbook: "docs/runbooks/alerts/DevOpsRuns.md"
+
+      # lia_devops_recovery_last_pass_timestamp_seconds is stamped by a round
+      # that ran to its end and by nothing else; it is exported at zero where the
+      # pass is registered — only where DEVOPS_ENABLED is on — so that a pass that
+      # never ran since the API started is an age too. Its AGE covers every way
+      # the pass falls silent (every round failing, the job not running, no
+      # scheduler leader) and, with it, the two figures above, which nothing
+      # else refreshes. The threshold stands above the longest interval the pass
+      # can be given (DEVOPS_RECOVERY_INTERVAL_SECONDS, 300 s at the most).
+      - alert: DevOpsRecoveryStalled
+        expr: |
+          ((time() - max(lia_devops_recovery_last_pass_timestamp_seconds)) > 600)
+          and on() (max(up{job="lia-api"}) == 1)
+        for: 5m
+        labels:
+          severity: warning
+          component: devops
+          tier: core
+        annotations:
+          summary: "The operations runs' recovery pass no longer completes its rounds"
+          description: "No round of the operations runs' recovery pass has completed for more than 600 seconds while the API is up: every round fails, or the job is not running (no scheduler leader, a round blocked on the database). A run that outlives its turn is then never closed and its answer never told, and the figures of the two other operations alerts are no longer refreshed."
+          runbook: "docs/runbooks/alerts/DevOpsRuns.md"

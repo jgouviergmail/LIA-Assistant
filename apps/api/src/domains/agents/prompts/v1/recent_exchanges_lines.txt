@@ -1,0 +1,17 @@
+# One-line scaffolds of the conversation a proactive notification opens from,
+# `key|template` per line; blank lines and #-comments are ignored (ADR-284: prose never
+# lives in a .py). Read by the one door (src/domains/shared/conversation_opening.py,
+# render_exchanges) for every writer that opens from where the conversation stands — the
+# interest notification and the heartbeat's; the instruction on how to USE them is each
+# writer's prompt's, one instruction per context.
+#
+# What only the model reads is technical English (ADR-323).
+
+# Where the conversation stands: its last exchanges, oldest first, each with when it was
+# written (the one stamp of ADR-381) and who wrote it; what stands there when the
+# conversation holds none, and when it could not be read (never read as empty).
+exchange|{stamp}{speaker}: {text}
+speaker_user|The person
+speaker_assistant|You
+no_recent_exchange|(no exchange yet)
+exchanges_unreadable|(the conversation could not be read: it may be going on)

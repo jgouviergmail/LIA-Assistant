@@ -49,11 +49,13 @@ declaration does not name.
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from contextlib import suppress
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from src.core.llm_config_helper import run_bound_seconds
 from src.domains.agents.utils.react_execution_contracts import CachedRead, ReadObservation
+from src.infrastructure.llm.output_truncation import is_turn_paused
 
 if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
@@ -117,6 +119,8 @@ class ReactTurnReset(TypedDict):
     react_recovery_passes: list[dict[str, Any]]
     react_output_truncated: bool
     react_turn_notes: list[dict[str, Any]]
+    react_asking_call: dict[str, Any] | None
+    react_message_handoff: dict[str, Any] | None
 
 
 def react_turn_reset() -> ReactTurnReset:
@@ -172,6 +176,12 @@ def react_turn_reset() -> ReactTurnReset:
         # ADR-385: the notes of a turn were folded into ITS question at the loop's
         # exit; carried over, each later call would show them again in place.
         react_turn_notes=[],
+        # ADR-059 (k): a journey belongs to its turn. Carried over, the next turn's
+        # first browsing call would be refused as « already answered ».
+        react_asking_call=None,
+        # ADR-288 amendment 2026-12-12: a message's hand-off belongs to its turn.
+        # Carried over, the next turn's first draft would join a sequence long answered.
+        react_message_handoff=None,
     )
 
 
@@ -217,7 +227,7 @@ def effective_react_budget(
     return max(1, min(budget, ceiling))
 
 
-def react_iteration_budget(state: MessagesState) -> int:
+def react_iteration_budget(state: Mapping[str, Any]) -> int:
     """Iterations this turn may spend (ADR-238 adaptive value, else the ceiling).
 
     Args:
@@ -245,7 +255,7 @@ def react_iteration_budget(state: MessagesState) -> int:
     return min(budget, ceiling)
 
 
-def react_exit_reason(state: MessagesState) -> str | None:
+def react_exit_reason(state: Mapping[str, Any]) -> str | None:
     """Why the loop must stop now — ONE predicate, two readers.
 
     The router applies it to decide, ``react_finalize_node`` applies it to
@@ -291,9 +301,10 @@ def loop_cut_reason(state: MessagesState, last_message: BaseMessage | None) -> s
     ``react_finalize_node``'s reading of :func:`react_exit_reason` — the same
     predicate the router decided on, never a second one. Two ways to stop short:
 
-    - the last message still carries tool calls nobody will run: the stop
-      condition that ended the loop, or ``pending_tool_calls`` when none did (a
-      draft hand-off, a graph interrupt);
+    - the last message still carries tool calls nobody will run, or is a reply
+      the provider paused mid-turn (ADR-404 amendment): the stop condition that
+      ended the loop, or ``pending_tool_calls`` when none did (a draft hand-off,
+      a graph interrupt);
     - the provider cut the model's output at its budget: the cut message never
       entered the thread, so the last message is whatever preceded it.
 
@@ -309,7 +320,7 @@ def loop_cut_reason(state: MessagesState, last_message: BaseMessage | None) -> s
         The stop condition to report, or None.
     """
     exit_reason = react_exit_reason(state)
-    if getattr(last_message, "tool_calls", None):
+    if getattr(last_message, "tool_calls", None) or is_turn_paused(last_message):
         return exit_reason or "pending_tool_calls"
     return exit_reason if exit_reason == "output_truncated" else None
 

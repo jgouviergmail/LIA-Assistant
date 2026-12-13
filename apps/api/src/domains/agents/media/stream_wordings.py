@@ -6,6 +6,7 @@ from src.core.constants import (
     MEDIA_TMDB_ID_MAX,
     MEDIA_TOOL_FILM_SEARCH_DEFAULT,
 )
+from src.domains.media.stream_models import stream_views_line
 from src.domains.media.stream_platforms import STREAM_PLATFORMS
 
 SERIES_ID_DESCRIPTION = (
@@ -20,5 +21,5 @@ PLATFORM_DESCRIPTION = (
     + ", ".join(STREAM_PLATFORMS)
     + ". Omitted: all brands; never an inferred subscription."
 )
-VIEW_DESCRIPTION = "all, recent, best_rated or gems. Omitted: the person's Stream view."
+VIEW_DESCRIPTION = stream_views_line() + ". Omitted: the person's Stream view."
 KEEP_DESCRIPTION = "true: keep this series once; false: remove it without reading the provider. The opposite call undoes it."

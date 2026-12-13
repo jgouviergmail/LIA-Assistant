@@ -229,6 +229,8 @@ Chaque type d'interaction déclare sa réponse (`hitl_keyboard._HITL_TYPE_BUTTON
 3. SSE real-time (existant)
 4. **Channels** : `_send_channels()` → `send_notification_to_channels()` → `_send_to_channel()` → `TelegramSender.send_notification()` (contenu complet, non tronqué)
 
+**Le choix de la personne d'abord** ([ADR-406](../architecture/ADR-406-Each-Event-Has-Its-Channels-And-A-Banner-Keeps-The-Unread.md)) : Telegram suit l'interrupteur **Push** de l'événement dans Réglages › Notifications › Par événement, demandé à la porte unique `notifications/channel_policy.channels_for` ; un événement dont le push est coupé n'atteint ni les appareils, ni ntfy, ni Telegram. Le bandeau des non-lus n'existe que dans l'application.
+
 **Point d'entrée public** : `send_notification_to_channels()` (fonction module-level dans `notification.py`) est réutilisable par tout système de notification (proactive, reminders, scheduled actions). Les canaux reçoivent le contenu intégral ; seul FCM est tronqué (preview mobile).
 
 **Callers** :
@@ -363,6 +365,17 @@ Chacun de ces points doit être généralisé avant qu'un second canal fonctionn
 | `infrastructure/proactive/notification.py` | `_send_to_channel()` n'a qu'une branche ; tout autre type est journalisé `channel_type_unsupported` et rien n'est envoyé |
 | Démarrage et arrêt | `init_telegram_bot()` (`infrastructure/startup/integrations.py`), la pose du webhook par le leader (`infrastructure/startup/schedulers.py`), `shutdown_telegram_bot()` (`infrastructure/startup/shutdown.py`) |
 | Écran des réglages | `ChannelSettings.tsx` et `useChannelBindings.ts` ne connaissent que `telegram` |
+
+### La surface de la réponse, partagée avec l'accès externe
+
+La surface sur laquelle un tour répond est une valeur de `answer_surface_ctx`
+(`agents/api/run_origin.py`) : `TELEGRAM` posé par la passerelle, `EXTERNAL` par l'accès externe
+(ADR-420), aucune dans le chat. `renders_markup()` en est le seul lecteur pour les cartes et les
+avis. La section `AnswerSurface` du prompt de réponse (texte brut, chaque fait demandé dit dans la
+phrase) n'est émise que pour un appareil de la personne : Telegram garde son rendu actuel
+(spécification D4 resserrée le 11/12, sans régression sur l'existant). Les morceaux de texte d'une
+réponse (`agents/display/answer_text.py`) et l'arrêt d'un tour (`agents/api/turn_stop.py`) servent
+les deux canaux.
 
 ### Transport
 

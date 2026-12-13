@@ -26,7 +26,13 @@ import type { WorkbenchMailState } from '@/hooks/useWorkbenchMail';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { workbenchRefusal } from '@/lib/workbench/errors';
-import { actReport, isPlace, SEND_PLACES, type MailSendAct } from '@/lib/workbench/mail';
+import {
+  actReport,
+  isPlace,
+  SEND_PLACES,
+  type MailMoveSeen,
+  type MailSendAct,
+} from '@/lib/workbench/mail';
 import type {
   MailMessage,
   MailMoveOutcome,
@@ -49,6 +55,12 @@ const SENT_KEYS: Readonly<Record<MailSendAct, string>> = {
   restore: 'workbench.mail.restored',
   move: 'workbench.mail.moved',
 };
+
+/** The rows of the messages an act took, as listed; null when one of them was not listed. */
+function rowsOf(rows: readonly MailSummary[], ids: readonly string[]): MailSummary[] | null {
+  const found = ids.map(id => rows.find(row => row.id === id));
+  return found.every((row): row is MailSummary => row !== undefined) ? found : null;
+}
 
 /** The open message as a row, for an act that changes both. */
 function asRow(message: MailMessage, rows: readonly MailSummary[]): MailSummary {
@@ -79,6 +91,8 @@ export interface MailActs {
   deleteForever: (ids: readonly string[]) => Promise<readonly string[]>;
   emptyTrash: () => Promise<void>;
   labelSelection: (rows: readonly MailSummary[], add: string[], remove: string[]) => Promise<void>;
+  /** Puts labels on mails by their ids; whether it went (a refusal is told). */
+  labelMessages: (ids: readonly string[], add: string[]) => Promise<boolean>;
   setOpenRead: (read: boolean, quiet?: boolean) => Promise<void>;
   setOpenStarred: (starred: boolean) => Promise<void>;
   labelOpen: (add: string[], remove: string[]) => Promise<void>;
@@ -91,7 +105,8 @@ export interface MailActs {
  * @param folder - The listing: where a message sent away comes back to.
  * @param onUnread - What changed in the listing's unread figure, by how much.
  * @param onSent - A message left a folder, or was deleted for good: what showed it (the
- *   figures, the inbox analysis) is read again.
+ *   figures, the inbox analysis) is read again — told the move as the screen saw it, so
+ *   only the figures it may have changed are; null when it cannot say.
  */
 export function useMailActs(
   lng: Language,
@@ -99,7 +114,7 @@ export function useMailActs(
   open: WorkbenchItemState<MailMessage>,
   folder: string,
   onUnread: (delta: number) => void,
-  onSent: () => void
+  onSent: (move: MailMoveSeen | null) => void
 ): MailActs {
   const { t } = useTranslation(lng);
   const [bulkBusy, setBulkBusy] = useState<MailBulkAct | null>(null);
@@ -171,11 +186,12 @@ export function useMailActs(
   );
 
   const undo = useCallback(
-    async (ids: readonly string[], from: string) => {
+    async (ids: readonly string[], from: string, moved: readonly MailSummary[] | null) => {
       try {
         report(await mail.move(ids, folder, from), 'workbench.mail.undone');
         await mail.messages.refresh();
-        onSent();
+        // They come back from where they went, with the labels they carried then.
+        onSent({ from, to: folder, rows: moved });
       } catch (error: unknown) {
         tell(error);
       }
@@ -187,12 +203,14 @@ export function useMailActs(
     async (ids: readonly string[], act: MailSendAct, to?: string) => {
       const place = act === 'move' ? to : SEND_PLACES[act];
       if (!place) return [];
+      const listed = mail.messages.items;
       const outcome: MailMoveOutcome | undefined = await bulk(act, () => mail.move(ids, place));
       if (!outcome) return [];
+      const moved = rowsOf(listed, outcome.done);
       const named = outcome.moved.flatMap(item => (item.new_id ? [item.new_id] : []));
       const back = isPlace(folder) && named.length === outcome.done.length && named.length > 0;
-      report(outcome, SENT_KEYS[act], back ? () => void undo(named, place) : undefined);
-      onSent();
+      report(outcome, SENT_KEYS[act], back ? () => void undo(named, place, moved) : undefined);
+      onSent({ from: folder, to: place, rows: moved });
       return outcome.done;
     },
     [bulk, folder, mail, onSent, report, undo]
@@ -200,14 +218,15 @@ export function useMailActs(
 
   const deleteForever = useCallback(
     async (ids: readonly string[]) => {
+      const listed = mail.messages.items;
       const outcome = await bulk('forever', () => mail.deleteForever(ids));
       if (!outcome) return [];
       report(outcome, 'workbench.mail.deleted_forever');
       // Gone for good: whatever showed it — a figure, the inbox analysis — is read again.
-      onSent();
+      onSent({ from: folder, to: null, rows: rowsOf(listed, outcome.done) });
       return outcome.done;
     },
-    [bulk, mail, onSent, report]
+    [bulk, folder, mail, onSent, report]
   );
 
   const emptyTrash = useCallback(async () => {
@@ -223,6 +242,17 @@ export function useMailActs(
   const labelSelection = useCallback(
     async (selected: readonly MailSummary[], add: string[], remove: string[]) => {
       await bulk('labels', () => mail.applyLabels(selected, add, remove));
+    },
+    [bulk, mail]
+  );
+
+  const labelMessages = useCallback(
+    async (ids: readonly string[], add: string[]) => {
+      const went = await bulk('labels', async () => {
+        await mail.labelMessages(ids, add);
+        return true;
+      });
+      return went === true;
     },
     [bulk, mail]
   );
@@ -243,7 +273,7 @@ export function useMailActs(
           onUnread(read ? -1 : 1);
         } else {
           // Opened from its conversation, it may live elsewhere: the server knows which figure.
-          onSent();
+          onSent(null);
         }
       } catch (error: unknown) {
         setItem(current => ({ ...current, is_read: !read }));
@@ -310,6 +340,7 @@ export function useMailActs(
     deleteForever,
     emptyTrash,
     labelSelection,
+    labelMessages,
     setOpenRead,
     setOpenStarred,
     labelOpen,

@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -12,8 +12,10 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from src.domains.interests.models import InterestNotification, UserInterest
+from src.domains.interests.notification_repository import InterestNotificationRepository
 from src.domains.interests.proactive_task import InterestProactiveTask
-from src.domains.interests.repository import InterestNotificationRepository
+from src.domains.interests.telling import InterestTelling
+from src.domains.interests.writer import WritingSpend
 from src.domains.users.models import User
 from src.infrastructure.proactive.base import ProactiveTaskResult
 from tests.integration.test_application_memory_independent_transactions import (
@@ -21,6 +23,13 @@ from tests.integration.test_application_memory_independent_transactions import (
 )
 
 pytestmark = pytest.mark.integration
+
+
+def _telling(interest: UserInterest) -> InterestTelling:
+    """What the sweep delivered about an interest (a note from knowledge: no story)."""
+    return InterestTelling(
+        interest=interest, message="", stories=(), source="test", spend=WritingSpend()
+    )
 
 
 @pytest.mark.parametrize("target_scope", ["deleted", "foreign"])
@@ -55,16 +64,10 @@ async def test_delivered_content_is_retained_without_an_unowned_or_deleted_targe
     async def session() -> AsyncIterator[AsyncSession]:
         yield async_session
 
-    with (
-        patch("src.domains.interests.proactive_task.get_db_context", session),
-        patch(
-            "src.domains.interests.helpers.generate_interest_embedding",
-            new=AsyncMock(return_value=None),
-        ),
-    ):
+    with patch("src.domains.interests.proactive_task.get_db_context", session):
         await InterestProactiveTask().on_notification_sent(
             owner,
-            target,
+            _telling(target),
             ProactiveTaskResult(success=True, content="Actually delivered text", source="test"),
         )
     audit = await async_session.scalar(
@@ -120,7 +123,7 @@ async def test_protocol_feedback_invalidates_old_learning_runs_and_refuses_forei
     assert target.positive_signals == 5
 
 
-async def test_delivery_embedding_precedes_locks_and_audit_insert_holds_the_parent(
+async def test_the_audit_insert_holds_the_parent(
     async_engine: AsyncEngine,
 ) -> None:
     owner, identity = uuid4(), uuid4()
@@ -152,17 +155,6 @@ async def test_delivery_embedding_precedes_locks_and_audit_insert_holds_the_pare
             async def session() -> AsyncIterator[AsyncSession]:
                 yield db
 
-            async def embedding(topic: str):
-                async with AsyncSession(async_engine) as observer:
-                    assert (
-                        await observer.scalar(
-                            select(User.id).where(User.id == owner).with_for_update(nowait=True)
-                        )
-                        == owner
-                    )
-                    await observer.rollback()
-                return None
-
             original = InterestNotificationRepository.create
 
             async def insert(repository, *args, **kwargs):
@@ -179,15 +171,11 @@ async def test_delivery_embedding_precedes_locks_and_audit_insert_holds_the_pare
 
             with (
                 patch("src.domains.interests.proactive_task.get_db_context", session),
-                patch(
-                    "src.domains.interests.helpers.generate_interest_embedding",
-                    side_effect=embedding,
-                ),
                 patch.object(InterestNotificationRepository, "create", insert),
             ):
                 await InterestProactiveTask().on_notification_sent(
                     owner,
-                    row,
+                    _telling(row),
                     ProactiveTaskResult(success=True, content="Delivered text", source="test"),
                 )
             audit = await db.scalar(

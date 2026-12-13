@@ -11,16 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from src.core.constants import (
-    CONVERSATION_OWNER_LOCK_SCOPE,
     SCHEDULER_JOB_UNVERIFIED_CLEANUP,
     UNVERIFIED_ACCOUNT_CLEANUP_BATCH_SIZE,
     UNVERIFIED_ACCOUNT_CLEANUP_DAYS,
 )
+from src.core.exceptions import ResourceNotFoundError
 from src.domains.users.account_deletion_service import AccountDeletionService
 from src.domains.users.account_erasure import erase_purged_account
 from src.domains.users.models import User
 from src.infrastructure.cache.redis import get_redis_cache
-from src.infrastructure.database.owner_lock import hold_owner_lock
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.locks import SchedulerLock
 from src.infrastructure.observability.metrics import (
@@ -54,19 +53,29 @@ def _eligible(cutoff: datetime) -> ColumnElement[bool]:
 
 
 async def purge_unverified_account(db: AsyncSession, owner: UUID, cutoff: datetime) -> bool:
-    """Revalidate before irreversible cleanup; never infer absence of personal data."""
-    await hold_owner_lock(db, CONVERSATION_OWNER_LOCK_SCOPE, owner)
-    user = await db.scalar(
-        select(User)
-        .where(User.id == owner, _eligible(cutoff))
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if user is None:
-        await db.commit()
+    """Revalidate before irreversible cleanup; never infer absence of personal data.
+
+    The purge holds no lock of its own across the deletion: the deletion frees
+    what dead workers left BEFORE any lock, in sessions of their own (ADR-378),
+    and a lock held here made that release wait for its own caller — 30 s, then
+    skipped, at every purged signup. The signup policy is rechecked instead under
+    the deletion's lock, in the transaction that stages it; the erasure takes its
+    own lock and rechecks the account is deleted and inactive.
+    """
+    eligible = _eligible(cutoff)
+    selected = (
+        await db.execute(select(User.id, User.deleted_at).where(User.id == owner, eligible))
+    ).first()
+    await db.commit()
+    if selected is None:
         return False
-    if not user.is_deleted:
-        await AccountDeletionService(db).delete_account(owner, None, reason="unverified_signup")
+    if selected.deleted_at is None:
+        try:
+            await AccountDeletionService(db).delete_account(
+                owner, None, reason="unverified_signup", still_eligible=eligible
+            )
+        except ResourceNotFoundError:
+            return False  # verified, or gone, between the selection and the deletion's lock
     await erase_purged_account(db, owner)
     await db.commit()
     return True

@@ -1992,12 +1992,82 @@
       "type": "timeseries"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "What became of each heartbeat decision, by what woke it (tick, push, moment). 'notify' against the rest is the share of decisions that spoke. The four grounds the model names (nothing_notable, low_value, already_covered, bad_timing) say why it stayed silent: a ground that grows after a prompt or a model change is the drift to look at. 'failed' is a decision that could not be taken, never a silence.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 80
+      },
+      "id": 98,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (trigger, outcome) (increase(heartbeat_decisions_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{trigger}} · {{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Heartbeat decisions by outcome (24h)",
+      "type": "timeseries"
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 80
+        "y": 88
       },
       "id": 50,
       "panels": [],
@@ -2043,7 +2113,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 81
+        "y": 89
       },
       "id": 51,
       "options": {
@@ -2096,7 +2166,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 81
+        "y": 89
       },
       "id": 52,
       "options": {
@@ -2166,7 +2236,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 81
+        "y": 89
       },
       "id": 53,
       "options": {
@@ -2236,7 +2306,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 89
+        "y": 97
       },
       "id": 54,
       "options": {
@@ -2306,7 +2376,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 89
+        "y": 97
       },
       "id": 55,
       "options": {
@@ -2376,7 +2446,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 89
+        "y": 97
       },
       "id": 56,
       "options": {
@@ -2446,7 +2516,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 97
+        "y": 105
       },
       "id": 57,
       "options": {
@@ -2516,7 +2586,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 97
+        "y": 105
       },
       "id": 58,
       "options": {
@@ -2586,7 +2656,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 97
+        "y": 105
       },
       "id": 59,
       "options": {
@@ -2656,7 +2726,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 105
+        "y": 113
       },
       "id": 63,
       "options": {
@@ -2693,7 +2763,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 113
+        "y": 121
       },
       "id": 60,
       "panels": [],
@@ -2717,7 +2787,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 114
+        "y": 122
       },
       "id": 61,
       "options": {
@@ -2765,7 +2835,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 114
+        "y": 122
       },
       "id": 62,
       "options": {
@@ -2802,7 +2872,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 122
+        "y": 130
       },
       "id": 70,
       "panels": [],
@@ -2848,7 +2918,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 123
+        "y": 131
       },
       "id": 71,
       "options": {
@@ -2896,7 +2966,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 131
+        "y": 139
       },
       "id": 72,
       "panels": [],
@@ -2942,7 +3012,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 132
+        "y": 140
       },
       "id": 73,
       "options": {
@@ -2990,7 +3060,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 140
+        "y": 148
       },
       "id": 74,
       "panels": [],
@@ -3036,7 +3106,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 141
+        "y": 149
       },
       "id": 75,
       "options": {
@@ -3106,7 +3176,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 141
+        "y": 149
       },
       "id": 76,
       "options": {
@@ -3143,7 +3213,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 149
+        "y": 157
       },
       "id": 77,
       "panels": [],
@@ -3189,7 +3259,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 150
+        "y": 158
       },
       "id": 78,
       "options": {
@@ -3259,7 +3329,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 150
+        "y": 158
       },
       "id": 79,
       "options": {
@@ -3329,7 +3399,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 150
+        "y": 158
       },
       "id": 80,
       "options": {
@@ -3366,7 +3436,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 158
+        "y": 166
       },
       "id": 83,
       "panels": [
@@ -3411,7 +3481,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 159
+            "y": 167
           },
           "id": 84,
           "options": {
@@ -3464,7 +3534,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 159
+            "y": 167
           },
           "id": 85,
           "options": {
@@ -3547,7 +3617,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 159
+            "y": 167
           },
           "id": 86,
           "options": {
@@ -3602,7 +3672,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 167
+            "y": 175
           },
           "id": 87,
           "options": {
@@ -3674,7 +3744,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 167
+            "y": 175
           },
           "id": 88,
           "options": {
@@ -3729,7 +3799,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 167
+            "y": 175
           },
           "id": 89,
           "options": {
@@ -3801,7 +3871,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 175
+            "y": 183
           },
           "id": 90,
           "options": {
@@ -3873,7 +3943,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 175
+            "y": 183
           },
           "id": 91,
           "options": {
@@ -3945,7 +4015,7 @@
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 175
+            "y": 183
           },
           "id": 92,
           "options": {
@@ -3998,7 +4068,7 @@
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 183
+            "y": 191
           },
           "id": 93,
           "options": {
@@ -4064,7 +4134,7 @@
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 183
+            "y": 191
           },
           "id": 94,
           "options": {
@@ -4105,9 +4175,228 @@
           ],
           "title": "Recurrence ledger writes against extractions scheduled",
           "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "What each draw of the interest sweep came to (ADR-407): nothing drawable (every interest resting: no draw was possible); told; nothing new (its sources hold nothing the person was not told); not worth (the writer read what was found and abstained); unavailable (sources may serve the person and none could answer, or tell); failed (the writing broke). A pass may draw several interests.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 191
+          },
+          "id": 99,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(interest_telling_outcomes_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Interest notifications prepared, by outcome",
+          "type": "timeseries"
         }
       ],
       "title": "Interests, initiative and adaptive thresholds",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 199
+      },
+      "id": 95,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Notifications whose channel the person switched off in the per-event grid (push, toast, banner), per event (ADR-406).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "stacking": {
+                  "mode": "normal"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 200
+          },
+          "id": 96,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (event, channel) (rate(notification_channel_withheld_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{event}} · {{channel}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Channels withheld by the grid",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Notices queued on the banner of unread notifications, per event, and notices read off it, one by one or all at once (ADR-406).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "stacking": {
+                  "mode": "normal"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 200
+          },
+          "id": 97,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (event) (rate(notification_notices_posted_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "queued · {{event}}",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (mode) (rate(notification_notices_dismissed_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "read · {{mode}}",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Banner notices: queued and read",
+          "type": "timeseries"
+        }
+      ],
+      "title": "Notification channels and banner (ADR-406)",
       "type": "row"
     }
   ],

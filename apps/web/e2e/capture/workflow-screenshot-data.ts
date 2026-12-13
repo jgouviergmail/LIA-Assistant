@@ -55,6 +55,7 @@ const availability: WorkbenchAvailability = {
         body_max_chars: 100000,
         attachments_max: 10,
         attachments_max_bytes: 26214400,
+        counts_folders_max: 40,
       },
     },
     {
@@ -620,7 +621,7 @@ export function workflowScreenshotRoutes(): { url: string; json: unknown }[] {
       },
     },
     {
-      url: '**/api/v1/workbench/mail/counts',
+      url: '**/api/v1/workbench/mail/counts*',
       json: { counts: { 'system:inbox': 3, atlas: 3 }, truncated: false },
     },
     {

@@ -4,8 +4,9 @@
  *
  *  - rest    : default — the current psyche mood emoji, gently floating.
  *  - working : a background run is in progress (ADR-117 GET /agents/runs/active).
- *  - notification (overlay badge) : unread proactive / reminder / subagent /
- *              scheduled-action notifications, with a one-shot attention wobble.
+ *  - notification (overlay badge) : the notice banner's exact unread total (ADR-406);
+ *              without the banner, the proactive / reminder / scheduled-action
+ *              notifications since the chat was open. A one-shot attention wobble.
  *
  * Hidden on the chat page (the real AssistantAvatar already lives there); while
  * hidden it also disables its SSE + polling, so exactly one notifications
@@ -30,7 +31,10 @@ import { useCompanionActivityStore, COMPANION_WORK_POLL_MS } from '@/stores/comp
 import { useSmsReceivedToast } from '@/hooks/useSmsReceivedToast';
 import { useNotifications, type NotificationType } from '@/hooks/useNotifications';
 import { fetchActiveRun } from '@/lib/api/chat';
-import { useMailAnalysisSignalStore } from '@/stores/mailAnalysisStore';
+import { useNoticeSignalStore } from '@/stores/noticeStore';
+import { useLocalizedRouter } from '@/hooks/useLocalizedRouter';
+import { useNotificationToasts, type PlaceNotification } from '@/hooks/useNotificationToasts';
+import { discussionRoute, notificationAnnexOf } from '@/lib/notification-discussion';
 import { getLanguageFromPath, buildLocalizedPath } from '@/utils/i18n-path-utils';
 import { fallbackLng } from '@/i18n/settings';
 import { gazeTargetProps } from '@/components/eyes/gaze-target';
@@ -41,7 +45,6 @@ const COUNTED_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   'proactive_heartbeat',
   'proactive_discussion',
   'reminder',
-  'subagent_result',
   'scheduled_action',
 ]);
 
@@ -90,7 +93,6 @@ export function deriveCompanionState(input: {
 
 interface CompanionPresenceProps {
   ownerId?: string;
-  smsEnabled?: boolean;
   /** Only render/subscribe when the user is authenticated. */
   isAuthenticated: boolean;
   /** The application widget already carries the face; retain only its chat action. */
@@ -138,19 +140,15 @@ function CompanionActionVisual({
 }
 
 /**
- * Whether the companion is shown, and whether the person's channel is heard: with the companion
- * minimized, it stays open for what still needs it — the SMS it receives, an inbox analysis
- * panel that listens for its signal (`needed`).
+ * Whether the companion is shown, and whether the person's channel is heard. Toasts are owed
+ * on every page (ADR-406, decision Q2), and the banner, the SMS and an open inbox analysis
+ * listen for their signals: off the chat, the channel stays open whether the avatar shows or
+ * is minimized. The chat page holds its own channel.
  */
-function companionActivity(
-  authenticated: boolean,
-  onChat: boolean,
-  dismissed: boolean,
-  needed: boolean
-) {
+function companionActivity(authenticated: boolean, onChat: boolean, dismissed: boolean) {
   return {
     active: authenticated && !onChat && !dismissed,
-    receptionActive: authenticated && !onChat && (!dismissed || needed),
+    receptionActive: authenticated && !onChat,
   };
 }
 
@@ -174,7 +172,6 @@ function companionPresentationVisible(input: {
 export function CompanionPresence({
   isAuthenticated,
   ownerId,
-  smsEnabled = false,
   renderAvatar = true,
   attentionOnly = false,
   onWorkingChange,
@@ -202,21 +199,36 @@ export function CompanionPresence({
   }, [onWorkingChange, working]);
   useEffect(() => () => workingCallback.current?.(false), []);
 
-  const analysisListening = useMailAnalysisSignalStore(state => state.listeners > 0);
-  const { active, receptionActive } = companionActivity(
-    isAuthenticated,
-    onChat,
-    dismissed,
-    smsEnabled || analysisListening
-  );
+  // Decision Q3 (ADR-406): while the banner reads its notices, the badge is ITS exact total;
+  // an instance without the banner keeps the count of arrivals since the chat was open.
+  const noticeTotal = useNoticeSignalStore(state => state.total);
+  const { active, receptionActive } = companionActivity(isAuthenticated, onChat, dismissed);
   const onSmsReceived = useSmsReceivedToast(ownerId);
+
+  // The toasts off the chat (ADR-406): the same door as the chat's, « open » leading to the
+  // discussion the notification went to. A reminder's toast opens Main, whose bubble offers
+  // every « later »: no verdict is dated here, so no zone is needed.
+  const localized = useLocalizedRouter();
+  const placeOffChat = useCallback<PlaceNotification>(
+    (metadata, description) => ({
+      description,
+      action: {
+        label: t('chat.discussions.notification_open'),
+        onClick: () => localized.push(discussionRoute(notificationAnnexOf(metadata))),
+      },
+    }),
+    [t, localized]
+  );
+  // The door's builders take the route handlers' own arguments, and keep their identity.
+  const toasts = useNotificationToasts(placeOffChat, undefined);
 
   // Stable callback — an inline one would change identity every render and make
   // useNotifications tear down + rebuild its EventSource on each render (a
   // reconnect storm). Uses only stable setters/refs, so [] deps are safe.
   const handleNotification = useCallback(
-    (n: { type: NotificationType }) => {
-      if (!COUNTED_TYPES.has(n.type)) return;
+    (n: { type: NotificationType; toast?: boolean }) => {
+      // A notification whose toast the person switched off does not ring either.
+      if (!COUNTED_TYPES.has(n.type) || n.toast === false) return;
       useEyesSignalsStore.getState().recordNotification();
       setUnread(c => c + 1);
       setRinging(true);
@@ -235,6 +247,9 @@ export function CompanionPresence({
     enableSSE: receptionActive,
     enableFCM: false,
     onNotification: handleNotification,
+    onReminder: toasts.reminder,
+    onProactiveNotification: toasts.proactive,
+    onScheduledAction: toasts.scheduled,
   });
   useEffect(() => {
     return () => {
@@ -284,13 +299,13 @@ export function CompanionPresence({
       onChat,
       attentionOnly,
       working,
-      unread,
+      unread: noticeTotal ?? unread,
       dismissed,
     })
   )
     return null;
 
-  const state = deriveCompanionState({ working, unreadCount: unread });
+  const state = deriveCompanionState({ working, unreadCount: noticeTotal ?? unread });
 
   // Dismissed → a tiny restore dot in the corner (never fully gone).
   if (dismissed) {

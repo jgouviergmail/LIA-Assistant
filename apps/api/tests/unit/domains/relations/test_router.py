@@ -250,72 +250,98 @@ class TestRouteDeclarationOrder:
 
 
 @pytest.mark.unit
-class TestPhotoEndpoint:
-    """The contact's photo (owner request 2026-12-05): an image, or a 404 — never a guess."""
+class TestFaceEndpoint:
+    """A relationship's face (owner requests 2026-12-05 and 2026-12-11): the photo and the
+    job line the person's own address book holds, in one read kept by no cache."""
 
-    async def test_serves_the_photo_of_the_folded_name_kept_by_no_cache(self) -> None:
-        from src.domains.relations.providers.contacts import RelationPhoto
-        from src.domains.relations.router import get_relation_photo
+    async def test_serves_the_job_line_and_the_photo_of_the_folded_name(self) -> None:
+        from src.domains.relations.providers.contacts import RelationFace, RelationPhoto
+        from src.domains.relations.router import get_relation_face
 
-        photo = RelationPhoto(data=b"\xff\xd8\xff-jpeg", mime_type="image/jpeg")
+        face = RelationFace(
+            organization="Acme",
+            occupation="Directeur commercial",
+            photo=RelationPhoto(data=b"\xff\xd8\xff-jpeg", mime_type="image/jpeg"),
+        )
         user = _user()
-        fetch = AsyncMock(return_value=photo)
-        with patch("src.domains.relations.router.fetch_contact_photo", fetch):
-            response = await get_relation_photo(name="Gérard Dupont", current_user=user)
+        response = MagicMock(headers={})
+        fetch = AsyncMock(return_value=face)
+        with patch("src.domains.relations.router.fetch_contact_face", fetch):
+            read = await get_relation_face(
+                name="Gérard Dupont", response=response, current_user=user
+            )
         fetch.assert_awaited_once_with(
             user.id, target_key="gerard dupont", search_name="Gérard Dupont"
         )
-        assert response.body == photo.data
-        assert response.media_type == "image/jpeg"
-        assert response.headers["cache-control"] == "no-store"
-        assert response.headers["x-content-type-options"] == "nosniff"
+        assert read.model_dump(mode="json") == {
+            "organization": "Acme",
+            "occupation": "Directeur commercial",
+            # The image travels whole, in base64: the bytes the provider holds.
+            "photo": {"mime_type": "image/jpeg", "data": "/9j/LWpwZWc="},
+        }
+        assert response.headers["Cache-Control"] == "no-store"
 
     @pytest.mark.parametrize("unplugged", [False, True])
-    async def test_no_photo_and_no_address_book_answer_404(self, unplugged: bool) -> None:
-        from src.core.exceptions import BaseAPIException
+    async def test_no_contact_and_no_address_book_show_an_empty_face(self, unplugged: bool) -> None:
+        """Nothing to show is an answer, never an error: the avatar keeps its initials."""
         from src.domains.relations.providers.client import ProviderNotConfigured
-        from src.domains.relations.router import get_relation_photo
+        from src.domains.relations.router import get_relation_face
 
         fetch = (
             AsyncMock(side_effect=ProviderNotConfigured("contacts"))
             if unplugged
             else AsyncMock(return_value=None)
         )
+        with patch("src.domains.relations.router.fetch_contact_face", fetch):
+            read = await get_relation_face(
+                name="Gérard Dupont", response=MagicMock(headers={}), current_user=_user()
+            )
+        assert read.model_dump() == {"organization": None, "occupation": None, "photo": None}
+
+    async def test_a_provider_failure_is_said_never_read_as_an_empty_face(self) -> None:
+        from src.core.exceptions import ConnectorAPIError
+        from src.domains.relations.router import get_relation_face
+
+        fetch = AsyncMock(
+            side_effect=ConnectorAPIError(
+                connector_type="google_contacts", status_code=503, detail="unavailable"
+            )
+        )
         with (
-            patch("src.domains.relations.router.fetch_contact_photo", fetch),
-            pytest.raises(BaseAPIException) as refused,
+            patch("src.domains.relations.router.fetch_contact_face", fetch),
+            pytest.raises(ConnectorAPIError),
         ):
-            await get_relation_photo(name="Gérard Dupont", current_user=_user())
-        assert refused.value.status_code == 404
+            await get_relation_face(
+                name="Gérard Dupont", response=MagicMock(headers={}), current_user=_user()
+            )
 
     async def test_the_provider_sections_off_ask_no_provider(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from src.core.config import settings
-        from src.core.exceptions import BaseAPIException
-        from src.domains.relations.router import get_relation_photo
+        from src.domains.relations.router import get_relation_face
 
         monkeypatch.setattr(settings, "relations_provider_sections_enabled", False)
         fetch = AsyncMock()
-        with (
-            patch("src.domains.relations.router.fetch_contact_photo", fetch),
-            pytest.raises(BaseAPIException) as refused,
-        ):
-            await get_relation_photo(name="Gérard Dupont", current_user=_user())
+        with patch("src.domains.relations.router.fetch_contact_face", fetch):
+            read = await get_relation_face(
+                name="Gérard Dupont", response=MagicMock(headers={}), current_user=_user()
+            )
         fetch.assert_not_awaited()
-        assert refused.value.status_code == 404
+        assert read.model_dump() == {"organization": None, "occupation": None, "photo": None}
 
     def test_declared_before_the_catch_all_on_a_budget_of_its_own(self) -> None:
         from src.domains.relations import router as router_module
 
         paths = [getattr(route, "path", "") for route in served_routes(router)]
-        assert paths.index("/relations/photo") < paths.index("/relations/{name}")
-        route = next(route for route in served_routes(router) if route.path == "/relations/photo")
+        assert paths.index("/relations/face") < paths.index("/relations/{name}")
+        assert "/relations/photo" not in paths
+        route = next(route for route in served_routes(router) if route.path == "/relations/face")
         guards = {
             getattr(dependency.call, "__name__", "") for dependency in route.dependant.dependencies
         }
         assert "rate_limit_dependency" in guards
-        assert router_module.rate_limit_relation_photo is not (
+        assert router_module.rate_limit_relation_face is not (
             router_module.rate_limit_relation_context
         )
 
@@ -324,13 +350,13 @@ class TestPhotoEndpoint:
         from src.core.constants import RELATION_NAME_MAX_CHARS
 
         bounds = {}
-        for path in ("/relations/photo", "/relations/lookup/name"):
+        for path in ("/relations/face", "/relations/lookup/name"):
             route = next(route for route in served_routes(router) if route.path == path)
             field = next(field for field in route.dependant.query_params if field.name == "name")
             bounds[path] = [
                 meta.max_length for meta in field.field_info.metadata if hasattr(meta, "max_length")
             ]
         assert bounds == {
-            "/relations/photo": [RELATION_NAME_MAX_CHARS],
+            "/relations/face": [RELATION_NAME_MAX_CHARS],
             "/relations/lookup/name": [RELATION_NAME_MAX_CHARS],
         }

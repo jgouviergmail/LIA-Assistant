@@ -58,10 +58,13 @@ def memory_context_facts(
     emotion: str,
     limit: int,
     min_score: float,
+    *,
+    directive_count: int = 0,
 ) -> dict[str, object]:
     """The injection's observed selections and bounds; no second search."""
     return {
         "memory_count": len(results),
+        "directive_count": directive_count,
         "emotional_state": emotion,
         "max_results": limit,
         "min_score": min_score,

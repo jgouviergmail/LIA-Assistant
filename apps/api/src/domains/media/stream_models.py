@@ -7,7 +7,7 @@ the same deadlines as populated ones; a provider failure cannot construct one.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Final, Literal, get_args
 
 from pydantic import (
     AwareDatetime,
@@ -31,6 +31,27 @@ from src.domains.media.stream_platforms import Monetization, PlatformKey
 from src.domains.media.works import TMDBId, WorkKind, WorkRef, WorkSnapshot
 
 type StreamView = Literal["all", "recent", "best_rated", "gems"]
+
+#: What each view selects, as `stream_selection._ranked` applies it — told to every
+#: model choosing a view (the tools' schemas, the plain-words search): a code a
+#: model cannot read the meaning of is chosen blind (ADR-184 amendment 2026-12-13).
+STREAM_VIEW_MEANINGS: Final[dict[StreamView, str]] = {
+    "all": "every title, the most popular first",
+    "recent": "recent releases only, the most popular first",
+    "best_rated": "the best rated among titles with enough votes",
+    "gems": "well rated but less seen",
+}
+
+
+def stream_views_line() -> str:
+    """Each Stream view and its meaning, in declared order (``code: meaning; …``).
+
+    Walks the type, never the table: a view added without its meaning fails the
+    import of every manifest reading this line.
+    """
+    return "; ".join(
+        f"{view}: {STREAM_VIEW_MEANINGS[view]}" for view in get_args(StreamView.__value__)
+    )
 
 
 class Observation(BaseModel):

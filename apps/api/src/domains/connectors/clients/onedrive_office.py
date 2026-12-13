@@ -13,7 +13,6 @@ no content API anywhere. What differs is the write:
 from __future__ import annotations
 
 import asyncio
-import re
 from collections.abc import Mapping
 from typing import Any, Final
 
@@ -29,70 +28,41 @@ from src.domains.connectors.clients.office_files import (
 )
 from src.domains.connectors.clients.path_segments import path_segment
 from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.sheet_ranges import cells, column_letters, width
 
 WORD_MIME_TYPE: Final = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 #: The files each parser reads; a legacy ``.xls`` or ``.doc`` is no archive.
 _WORKBOOK_SUFFIXES: Final = (".xlsx", ".xlsm")
 _WORD_SUFFIXES: Final = (".docx",)
 _PERSONAL_DRIVE: Final = "personal"
-#: A cell, or a rectangle of cells: an address travels in a path, so nothing else passes.
-_ADDRESS: Final = re.compile(
-    r"([A-Za-z]{1,3})([1-9][0-9]{0,6})(?::([A-Za-z]{1,3})([1-9][0-9]{0,6}))?"
-)
-_ALPHABET: Final = 26
-
-
-def _column_number(letters: str) -> int:
-    number = 0
-    for letter in letters.upper():
-        number = number * _ALPHABET + ord(letter) - ord("A") + 1
-    return number
-
-
-def _column_letters(number: int) -> str:
-    letters = ""
-    while number:
-        number, rest = divmod(number - 1, _ALPHABET)
-        letters = chr(ord("A") + rest) + letters
-    return letters
-
-
-def _width(values: list[list[str]]) -> int:
-    return max((len(row) for row in values), default=0)
 
 
 def _rectangle(column: int, row: int, values: list[list[str]]) -> str:
     """The address of ``values`` from a cell: Graph asks a range the size of its values."""
-    last_column = _column_letters(column + _width(values) - 1)
-    return f"{_column_letters(column)}{row}:{last_column}{row + len(values) - 1}"
+    last_column = column_letters(column + width(values) - 1)
+    return f"{column_letters(column)}{row}:{last_column}{row + len(values) - 1}"
 
 
 def _written_address(a1_range: str, values: list[list[str]]) -> str:
     """The cells ``values`` take from ``a1_range``.
 
     One cell names where they start. A rectangle holds them or refuses them, as Sheets does: past
-    it would be cells the card did not show.
+    it would be cells the card did not show. Only a plain cell or rectangle travels in Graph's
+    path (``sheet_ranges``).
 
     Raises:
         OfficeContentRefusedError: This is no plain range, or the values overflow it.
     """
-    match = _ADDRESS.fullmatch(a1_range)
-    if match is None:
+    named = cells(a1_range)
+    if named is None or not named.holds(values):
         raise OfficeContentRefusedError(OfficeRefusal.RANGE_REFUSED)
-    first_letters, first_row, last_letters, last_row = match.groups()
-    column, row = _column_number(first_letters), int(first_row)
-    if last_letters is not None:
-        rows = int(last_row) - row + 1
-        columns = _column_number(last_letters) - column + 1
-        if len(values) > rows or _width(values) > columns:
-            raise OfficeContentRefusedError(OfficeRefusal.RANGE_REFUSED)
-    return _rectangle(column, row, values)
+    return _rectangle(named.column, named.row, values)
 
 
 def _as_rectangle(values: list[list[str]]) -> list[list[str | None]]:
     """Rows of one width: Graph ignores a null, and reads an empty string as « clear this »."""
-    width = _width(values)
-    return [[*row, *([None] * (width - len(row)))] for row in values]
+    widest = width(values)
+    return [[*row, *([None] * (widest - len(row)))] for row in values]
 
 
 def _sheet_path(sheet: str) -> str:

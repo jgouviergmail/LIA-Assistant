@@ -14,11 +14,15 @@ notification we are not sure about.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.domains.interests.repository import InterestNotificationRepository
+from src.domains.interests.models import UserInterest
+from src.domains.interests.notification_repository import InterestNotificationRepository
+from src.domains.interests.read_models import interest_to_response
+from src.domains.interests.repository import InterestRepository
 from src.domains.interests.router import submit_feedback
 from src.domains.interests.schemas import InterestFeedbackRequest
 
@@ -81,12 +85,35 @@ def _user() -> MagicMock:
     return user
 
 
-def _interest_of(owner_id: uuid.UUID, identity: uuid.UUID | None = None) -> MagicMock:
-    interest = MagicMock()
+def _interest_of(owner_id: uuid.UUID, identity: uuid.UUID | None = None) -> UserInterest:
+    now = datetime.now(UTC)
+    interest = UserInterest(
+        user_id=owner_id,
+        topic="a subject",
+        category="science",
+        positive_signals=3,
+        negative_signals=0,
+        status="active",
+        last_mentioned_at=now,
+    )
     interest.id = identity or uuid.uuid4()
-    interest.user_id = owner_id
-    interest.status = "active"
+    interest.created_at = now
+    interest.last_notified_at = None
     return interest
+
+
+@pytest.fixture(autouse=True)
+def _the_answer_reads_the_real_arithmetic(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The route tests mock the repository CLASS; the answer's weight stays the real one.
+
+    The route answers the interest as the verdict left it: with a mocked
+    repository its weight would be a mock, and the answer could not be built.
+    """
+    real = InterestRepository(AsyncMock())
+    monkeypatch.setattr(
+        "src.domains.interests.router._interest_to_response",
+        lambda interest, _repo: interest_to_response(interest, real),
+    )
 
 
 def _db(user: MagicMock) -> AsyncMock:
@@ -191,6 +218,35 @@ class TestSubmitFeedbackRoute:
             )
 
             repo_cls.return_value.apply_feedback.assert_awaited_once_with(interest, "thumbs_down")
+
+    async def test_the_answer_carries_the_interest_as_the_verdict_left_it(self) -> None:
+        """The screen used to guess « two signals more, a tenth of weight »: it now reads it."""
+        user = _user()
+        interest = _interest_of(user.id)
+        real = InterestRepository(AsyncMock())
+        before = real.calculate_effective_weight(interest)
+
+        with (
+            patch("src.domains.interests.router.InterestRepository") as repo_cls,
+            patch("src.domains.interests.management_feedback.InterestRepository", repo_cls),
+            patch("src.domains.interests.management_feedback.InterestNotificationRepository"),
+            patch("src.domains.interests.management_feedback.ConversationRepository") as conv_cls,
+        ):
+            repo_cls.return_value.get_by_id = AsyncMock(return_value=interest)
+            repo_cls.return_value.apply_feedback = real.apply_feedback
+            conv_cls.return_value.mark_proactive_feedback_submitted = AsyncMock(return_value=0)
+
+            answer = await submit_feedback(
+                interest_id=interest.id,
+                data=InterestFeedbackRequest(feedback="thumbs_down"),
+                user=user,
+                db=_db(user),
+            )
+
+        assert answer.interest.id == interest.id
+        assert answer.interest.negative_signals == 2
+        assert answer.interest.weight == pytest.approx(real.calculate_effective_weight(interest))
+        assert answer.interest.weight < before
 
     async def test_the_archived_card_is_marked_so_the_buttons_stay_hidden(self) -> None:
         user = _user()

@@ -57,7 +57,7 @@ from src.domains.connectors.clients.mail_moves import MailPlace
 from src.domains.connectors.clients.mail_read_state import READ_STATE_NOT_FOUND, unique_ids
 from src.domains.connectors.clients.protocols import MailFolderClientProtocol
 from src.domains.connectors.models import ConnectorType
-from src.domains.shared.inbox_moves import InboxMoves, moved_to, note_inbox_moves
+from src.domains.shared.inbox_moves import InboxMoves, moved_to, note_inbox_moves, relabelled
 
 logger = structlog.get_logger(__name__)
 
@@ -210,6 +210,8 @@ class ManageMailFolderTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             return refusal_for(error)
         except (*MAIL_SEARCH_REFUSALS, *MAILBOX_REFUSALS) as error:
             return refusal_for(error)
+        # The inbox analysis forgets the listing of the person's folders it keeps (2026-12-12).
+        await note_inbox_moves(relabelled(user_id, client))
         logger.info("mail_folder_managed", user_id=str(user_id), action=action)
         return {"action": action, "folder": now}
 

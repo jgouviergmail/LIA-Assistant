@@ -25,6 +25,7 @@ from src.domains.agents.registry.value_dispositions import (
 
 send_email_to_me_catalogue_manifest = ToolManifest(
     name="send_email_to_me_tool",
+    result_class="EmailMessage",
     # No confirmation card, by construction: the recipient is the account holder
     # and never a parameter, so the one who would confirm is the one who
     # receives. ``reversible`` is also what lets a routine run it unattended —

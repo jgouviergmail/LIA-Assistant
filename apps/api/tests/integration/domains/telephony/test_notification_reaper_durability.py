@@ -129,6 +129,8 @@ class _ArchiveFailsInSQL(ScriptedDispatcher):
         db: AsyncSession,
         conversation_id: UUID | None = None,
         origin: ConversationOrigin | None = None,
+        *,
+        administration_notice: bool = False,
     ) -> dict[str, object]:
         await db.execute(text("SELECT 1 / 0"))
         raise AssertionError("unreachable: the statement above raises")

@@ -373,8 +373,13 @@ export function ConversationSwitcher({
         >
           <MessageSquare aria-hidden="true" />
           {/* Under 19rem of header the centre group wraps as a net
-              (`ChatWorkspaceToolbar`): a short title keeps it on one line. */}
-          <bdi title={title} className="max-w-24 truncate @max-[19rem]:max-w-6 lg:max-w-40">
+              (`ChatWorkspaceToolbar`): a short title keeps it on one line. On a
+              phone the title gives the hands-free badge its wider target (owner,
+              2026-12-06). */}
+          <bdi
+            title={title}
+            className="max-w-20 truncate sm:max-w-24 lg:max-w-40 @max-[19rem]:max-w-6"
+          >
             {title}
           </bdi>
           {/* The title needs the room more than the pill needs its arrow

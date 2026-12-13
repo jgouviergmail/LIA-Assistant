@@ -44,6 +44,8 @@ const domainFacts: Record<string, string[]> = {
   // The Media section's cards (lots F-K): a broadcast and the guide's night news; four films.
   broadcasts: ['Le Bureau des légendes', 'Journal de la nuit', 'Guide public'],
   films: ['Matrix', 'Keanu Reeves', 'Les Enfants du paradis', 'TMDB'],
+  // A prepared article in the reader's language: its title and its source, never its body.
+  news: ['Lyon ouvre une nouvelle ligne de tramway vers le Grand Parc', "Journal de la Presqu'île"],
 };
 
 function expectedDomains(id: string): string[] {

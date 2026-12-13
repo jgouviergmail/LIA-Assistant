@@ -27,7 +27,7 @@ from src.domains.agents.registry.catalogue import (
     ToolManifest,
 )
 from src.domains.agents.registry.input_requirements import REQUIRED_PARAMS_BY_TOOL
-from src.domains.agents.semantic.reference_bindings import selected_reference_sources
+from src.domains.agents.semantic.reference_sites import selected_reference_sources
 from src.domains.agents.tools import tool_registry
 from src.domains.agents.tools.react_tool_wrapper import ReactToolWrapper
 

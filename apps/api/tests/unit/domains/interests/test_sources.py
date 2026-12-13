@@ -4,8 +4,12 @@ import pytest
 
 from src.core.i18n_drafts import label_separator
 from src.core.i18n_proactive import ProactiveMessages
-from src.domains.interests.sources import build_sources_block
-from src.infrastructure.proactive.notification import markdown_links_to_plain
+from src.domains.agents.display.plain_text import markdown_links_to_plain
+from src.domains.interests.sources import (
+    build_sources_block,
+    sources_block_urls,
+    without_sources_block,
+)
 
 
 @pytest.mark.unit
@@ -42,6 +46,34 @@ class TestBuildSourcesBlock:
         label = ProactiveMessages.sources_label(language)
 
         assert block == f"\n\n{label}{label_separator(language)}[ok.com](https://ok.com/a)"
+
+
+@pytest.mark.unit
+class TestReadingTheBlockBack:
+    """What a delivered notification linked is read back from the block it was sent with."""
+
+    @pytest.mark.parametrize("language", ["en", "fr", "zh-CN"])
+    def test_the_addresses_a_notification_linked_are_read_back_in_order(
+        self, language: str
+    ) -> None:
+        urls = ["https://www.example.org/a?utm_source=feed", "https://example.net/b_(c)"]
+        message = "The message.\n\nIts second paragraph."
+        delivered = message + build_sources_block(urls, language=language, max_links=3)
+
+        assert sources_block_urls(delivered) == urls
+        assert without_sources_block(delivered) == message
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "A message with no block.",
+            "A message.\n\nWhose last paragraph [cites](https://example.org) in prose,\nover two lines.",
+            "",
+        ],
+        ids=["no_block", "a_link_in_a_paragraph_of_its_own", "empty"],
+    )
+    def test_a_message_sent_without_a_block_linked_nothing(self, content: str) -> None:
+        assert sources_block_urls(content) == []
 
 
 @pytest.mark.unit

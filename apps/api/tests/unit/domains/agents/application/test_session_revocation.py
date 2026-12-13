@@ -8,6 +8,9 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.i18n import Language
+from src.core.i18n_application_cards import APPLICATION_CARD_WORDS
+
 pytestmark = pytest.mark.unit
 
 
@@ -80,20 +83,21 @@ def test_modifier_exposes_only_the_selectable_display_identity() -> None:
 
 
 @pytest.mark.parametrize("language", ["fr", "en", "de", "es", "it", "zh-CN"])
-def test_confirmation_identifies_the_device_and_consequence_in_every_locale(language: str) -> None:
+def test_confirmation_identifies_the_device_and_consequence_in_every_locale(
+    language: Language,
+) -> None:
     from src.core.i18n_drafts import DRAFT_PREVIEW_LABELS
     from src.domains.agents.application.draft_rendering import render_application_preview
     from src.domains.agents.drafts.card_spec import Note, Row
 
     labels = DRAFT_PREVIEW_LABELS[language]
     preview = render_application_preview(prepared_content(), labels, lambda value: value or "")
+    words = APPLICATION_CARD_WORDS[language]
     assert any(
-        isinstance(line, Note) and line.text == labels["application_session_revoke"]
+        isinstance(line, Note) and line.text == words["card.note.background_runs_continue"]
         for line in preview
     )
-    assert any(
-        isinstance(line, Row) and "My laptop" in str(line.value) and "a" * 16 in str(line.value)
-        for line in preview
-    )
-    assert labels["application_session_closed"] in str(preview)
+    assert any(isinstance(line, Row) and line.value == "My laptop" for line in preview)
+    # A session's own identifier names nothing the person reads.
+    assert "a" * 16 not in str(preview)
     assert "auth_methods" not in str(preview) and "session_to_revoke" not in str(preview)

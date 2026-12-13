@@ -1,4 +1,9 @@
-/** Passive ambient context: observed weather and the account's civil clock. */
+/**
+ * Passive ambient context: observed weather, the sun LIA read at the person's place, and the
+ * account's civil clock — the night follows the sunset when the sun is known (owner request
+ * 2026-12-11), the clock's fixed bands when it is not.
+ */
+import { tryReadAnswer, type AnswerOrigin } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 
 export type WeatherFeeling =
@@ -24,7 +29,14 @@ function validTimezone(timezone: string): boolean {
   }
 }
 
-const environmentSchema = z.object({
+/** One day's sun at the person's place, as LIA read it from the provider's days. */
+const sunDaySchema = z.object({
+  sunrise: z.iso.datetime({ offset: true }),
+  sunset: z.iso.datetime({ offset: true }),
+});
+
+/** The person's place as the API's companion and world reads carry it. */
+export const companionEnvironmentSchema = z.object({
   timezone: z.string().max(100).refine(validTimezone),
   weather: z
     .object({
@@ -35,13 +47,26 @@ const environmentSchema = z.object({
       expires_at: z.iso.datetime({ offset: true }),
     })
     .nullable(),
+  // Optional: a server that predates the sun still answers a readable environment.
+  sun: z.array(sunDaySchema).max(10).optional(),
 });
 
-export type CompanionEnvironment = z.infer<typeof environmentSchema>;
+export type SunDay = z.infer<typeof sunDaySchema>;
 
-export function parseEnvironment(input: unknown): CompanionEnvironment | null {
-  const result = environmentSchema.safeParse(input);
-  return result.success ? result.data : null;
+export type CompanionEnvironment = z.infer<typeof companionEnvironmentSchema>;
+
+/**
+ * The environment an answer carries, read through the door: refused is said, never guessed.
+ *
+ * @param input - The answer as its request returned it.
+ * @param origin - The request it answers.
+ * @returns The environment, or null when the page cannot read it.
+ */
+export function parseEnvironment(
+  input: unknown,
+  origin: AnswerOrigin
+): CompanionEnvironment | null {
+  return tryReadAnswer(companionEnvironmentSchema, input, origin);
 }
 
 const CONDITIONS: Readonly<Record<string, WeatherFeeling>> = {
@@ -158,7 +183,74 @@ export function localHourAt(now: number, timezone: string): number {
   return hour;
 }
 
-export function dayPhaseAt(now: number, timezone: string): DayPhase {
+const DAY_MS = 86_400_000;
+/** The first hour of a day's light is its dawn, the last its evening. */
+const SUN_DAWN_MS = 60 * 60_000;
+const SUN_EVENING_MS = 60 * 60_000;
+/** Noon spans the hour and a half on each side of the sun's highest point. */
+const SUN_NOON_HALF_MS = 90 * 60_000;
+
+interface SunInstants {
+  rise: number;
+  set: number;
+}
+
+// Parsed once per answer, never per animation frame: the arrays are the store's own.
+const parsedSuns = new WeakMap<readonly SunDay[], readonly SunInstants[]>();
+
+function sunInstants(sun: readonly SunDay[]): readonly SunInstants[] {
+  const known = parsedSuns.get(sun);
+  if (known) return known;
+  const days = sun
+    .map(day => ({ rise: Date.parse(day.sunrise), set: Date.parse(day.sunset) }))
+    // A day whose times are unreadable or impossible says nothing.
+    .filter(day => day.rise < day.set && day.set - day.rise < DAY_MS)
+    .sort((a, b) => a.rise - b.rise);
+  parsedSuns.set(sun, days);
+  return days;
+}
+
+/** The phase within a day's light, from its sunrise, its highest point and its sunset. */
+function daylightPhase(now: number, day: SunInstants): DayPhase {
+  const noon = (day.rise + day.set) / 2;
+  if (now < Math.min(day.rise + SUN_DAWN_MS, noon)) return 'dawn';
+  if (now >= Math.max(day.set - SUN_EVENING_MS, noon)) return 'evening';
+  if (now < noon - SUN_NOON_HALF_MS) return 'morning';
+  return now < noon + SUN_NOON_HALF_MS ? 'noon' : 'afternoon';
+}
+
+/** After a known sunset, the night lasts until about the next sunrise: a day after this one. */
+function nightAfter(day: SunInstants | null, now: number): boolean {
+  return day !== null && now < day.rise + DAY_MS;
+}
+
+/** The phase the kept sun says, or null when no kept day speaks of `now`. */
+function solarPhase(now: number, sun: readonly SunDay[]): DayPhase | null {
+  let previous: SunInstants | null = null;
+  for (const day of sunInstants(sun)) {
+    if (now >= day.set) {
+      previous = day;
+      continue;
+    }
+    if (now >= day.rise) return daylightPhase(now, day);
+    // Before this day's sunrise: the night of its eve, unless it is too far to be.
+    return day.rise - now <= DAY_MS || nightAfter(previous, now) ? 'night' : null;
+  }
+  return nightAfter(previous, now) ? 'night' : null;
+}
+
+/**
+ * The phase of the day: by the sun LIA read at the person's place when it speaks of now
+ * (owner request 2026-12-11) — night from sunset to sunrise, dawn the first hour of light,
+ * evening the last — else by the account clock's civil bands.
+ *
+ * @param now - The instant, in epoch milliseconds.
+ * @param timezone - The account's IANA timezone, for the civil bands.
+ * @param sun - The kept days of sun, when the environment carries them.
+ */
+export function dayPhaseAt(now: number, timezone: string, sun?: readonly SunDay[]): DayPhase {
+  const solar = sun?.length && Number.isFinite(now) ? solarPhase(now, sun) : null;
+  if (solar) return solar;
   const hour = localHourAt(now, timezone);
   const bands: readonly [number, DayPhase][] = [
     [5, 'night'],

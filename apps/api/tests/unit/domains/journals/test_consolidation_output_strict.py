@@ -229,3 +229,136 @@ def test_claims_past_the_cap_are_counted_not_fatal():
     assert result.rejected_claims == [
         {"claim_index": PORTRAIT_CLAIMS_MAX, "reason": "beyond the claims cap"}
     ]
+
+
+# Recurrence (J7): what the person said again, in the history the consolidation read, is
+# evidence about an unchanged rule. The parser reads its shape; the admission resolves it.
+
+
+def _update(**fields: object) -> dict[str, object]:
+    return {"action": "update", "entry_id": str(uuid4()), **fields}
+
+
+def _parsed(*actions: dict[str, object]):
+    return parse_maintenance_output(json.dumps({"actions": list(actions)}))
+
+
+def test_a_recurrence_cites_the_exchanges_of_an_unchanged_rule():
+    output = _parsed(_update(recurrence_outcome="evidence", recurrence_refs=["x1", "x3"]))
+
+    assert output.valid
+    (action,) = output.actions
+    assert (action.recurrence_outcome, action.recurrence_refs) == ("evidence", ["x1", "x3"])
+
+
+def test_a_recurrence_may_ask_for_the_confidence_it_brings():
+    output = _parsed(
+        _update(confidence="high", recurrence_outcome="contradiction", recurrence_refs=["x2"])
+    )
+
+    assert output.valid and output.actions[0].recurrence_outcome == "contradiction"
+
+
+def test_references_past_the_published_cap_are_cut_and_repeated_ones_folded():
+    from src.domains.journals.constants import JOURNAL_RECURRENCE_REFS_MAX
+
+    refs = ["x1", "x1"] + [f"x{index}" for index in range(2, JOURNAL_RECURRENCE_REFS_MAX + 3)]
+
+    output = _parsed(_update(recurrence_outcome="evidence", recurrence_refs=refs))
+
+    assert output.valid
+    assert output.actions[0].recurrence_refs == [
+        f"x{index}" for index in range(1, JOURNAL_RECURRENCE_REFS_MAX + 1)
+    ]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        pytest.param({"recurrence_outcome": "evidence"}, id="an outcome with no exchange"),
+        pytest.param(
+            {"recurrence_outcome": "evidence", "title": "A clearer title"},
+            id="an outcome with no exchange beside a real edit",
+        ),
+        pytest.param({"recurrence_refs": ["x1"]}, id="exchanges with no outcome"),
+        pytest.param(
+            {"recurrence_outcome": "maybe", "recurrence_refs": ["x1"]}, id="an unknown outcome"
+        ),
+        pytest.param(
+            {"recurrence_outcome": "evidence", "recurrence_refs": ["1"]}, id="not a reference"
+        ),
+        pytest.param(
+            {"recurrence_outcome": "evidence", "recurrence_refs": ["x0"]}, id="reference zero"
+        ),
+        pytest.param(
+            {"recurrence_outcome": "evidence", "recurrence_refs": ["x1"], "content": "New words"},
+            id="new words start without evidence",
+        ),
+        pytest.param(
+            {"recurrence_outcome": "evidence", "recurrence_refs": ["x1"], "level": "L2"},
+            id="a new level starts without evidence",
+        ),
+        pytest.param(
+            {"recurrence_outcome": "evidence", "recurrence_refs": ["x1"], "theme": "learnings"},
+            id="a new theme starts without evidence",
+        ),
+    ],
+)
+def test_a_recurrence_that_cannot_be_trusted_is_refused(fields):
+    output = _parsed(_update(**fields))
+
+    assert not output.valid
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        pytest.param(
+            {
+                "action": "create",
+                "theme": "learnings",
+                "title": "A rule",
+                "content": "WHEN a -> DO b BECAUSE c",
+                "recurrence_outcome": "evidence",
+                "recurrence_refs": ["x1"],
+            },
+            id="create",
+        ),
+        pytest.param(
+            {
+                "action": "delete",
+                "entry_id": str(uuid4()),
+                "recurrence_outcome": "contradiction",
+                "recurrence_refs": ["x1"],
+            },
+            id="delete",
+        ),
+        pytest.param(
+            {
+                "action": "merge",
+                "entry_id": str(uuid4()),
+                "merge_source_ids": [str(uuid4())],
+                "recurrence_outcome": "evidence",
+                "recurrence_refs": ["x1"],
+            },
+            id="merge",
+        ),
+    ],
+)
+def test_only_an_update_cites_a_recurrence(action):
+    assert not _parsed(action).valid
+
+
+def test_a_refused_recurrence_leaves_the_rest_of_the_batch():
+    output = _parsed(
+        _update(recurrence_outcome="evidence", recurrence_refs=["x1"], content="New words"),
+        _update(title="A clearer title"),
+    )
+
+    assert output.valid and len(output.actions) == 1
+    assert output.rejected_actions[0]["action_index"] == 0
+
+
+def test_maintenance_still_cannot_invent_a_reaction_event():
+    """A reaction is the extraction's to observe, even beside a real edit."""
+    assert not _parsed(_update(evidence_outcome="evidence", title="A clearer title")).valid

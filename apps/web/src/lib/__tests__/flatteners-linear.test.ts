@@ -30,6 +30,12 @@ import { readAsMarkdown } from '../markdown-references';
 import { prepareMarkdownSource } from '../markdown-source';
 import { messageToPlainText } from '../message-clipboard';
 import { toPlainPreview } from '../notification-preview';
+import {
+  buildSearchExcerpt,
+  plainTextLines,
+  plainTextPiece,
+  searchPlainText,
+} from '../search-excerpt';
 import { linkSegments } from '../text-links';
 
 const SMALL = 8_000;
@@ -57,6 +63,11 @@ const FLATTENERS: Record<string, (text: string) => unknown> = {
   toPlainPreview: text => toPlainPreview(text, 120),
   linkSegments,
   prepareMarkdownSource: text => prepareMarkdownSource(text, false),
+  // The history search draws one excerpt per result, from a message as stored.
+  buildSearchExcerpt: text => buildSearchExcerpt(text, 'a'),
+  searchPlainText,
+  plainTextLines,
+  plainTextPiece: text => plainTextPiece(text, { before: true, after: true }),
 };
 
 const WITNESSES: Record<string, (n: number) => string> = {

@@ -1,6 +1,6 @@
 """Claim and financial reservation commit before any source or model call."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
@@ -35,6 +35,8 @@ from src.domains.proactive_discussions.schemas import DiscussionPolicy
 from src.domains.usage_limits.service import UsageLimitService
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.owner_identity import OwnerIdentity
+from src.infrastructure.owner_identity_reader import read_owner_identity
 from src.infrastructure.proactive.discussion_attention import attention_hold
 from src.infrastructure.proactive.discussion_bounds import discussion_lease_seconds
 from src.infrastructure.proactive.discussion_control import ControlSnapshot, load_controls
@@ -61,7 +63,8 @@ RunNotStarted = (
 class DiscussionRunSetup:
     """What a claimed, funded run holds: claim, policy, controls, reservation, voice.
 
-    ``context_only`` marks a rebuild the person asked for.
+    ``context_only`` marks a rebuild the person asked for; ``identity`` is who the person
+    is, told to every phase (ADR-412).
     """
 
     claim: RunClaim
@@ -71,6 +74,7 @@ class DiscussionRunSetup:
     language: str
     personality: str
     context_only: bool = False
+    identity: OwnerIdentity = field(default_factory=OwnerIdentity.empty)
 
 
 def configured_limits() -> BudgetLimits | None:
@@ -86,7 +90,12 @@ def configured_limits() -> BudgetLimits | None:
 
 
 def first_call_bound(
-    rules: str, policy: DiscussionPolicy, language: str, *, now: datetime
+    rules: str,
+    policy: DiscussionPolicy,
+    language: str,
+    *,
+    now: datetime,
+    identity: OwnerIdentity | None = None,
 ) -> Decimal:
     """The most a run's first model call can cost: a context call on the rules alone.
 
@@ -98,6 +107,7 @@ def first_call_bound(
         policy: The person's policy.
         language: The person's language.
         now: The clock the payload states.
+        identity: Who the person is, which every context call states (ADR-412).
 
     Returns:
         The bound in USD; zero when the call could not be prepared or priced, so
@@ -114,7 +124,7 @@ def first_call_bound(
         research_waves=max(0, settings.discussion_context_calls_per_run - 1),
     )
     try:
-        call = prepare_call("context", payload, ContextInterpretation)
+        call = prepare_call("context", payload, ContextInterpretation, identity=identity)
         return upper_model_cost(call.config, call.input_tokens)
     except PromptBudgetExceeded, DiscretionaryBudgetRefused:
         return Decimal(0)
@@ -181,12 +191,13 @@ async def initialize_run(
             await db.scalar(select(User.language).where(User.id == owner))
         )
         now = datetime.now(UTC)
+        identity = await read_owner_identity(db, owner)
         reservation = await SpendRepository(db).reserve(
             claim,
             estimate=limits.run_max,
             limits=limits,
             now=now,
-            minimum=first_call_bound(controls.text, policy, language, now=now),
+            minimum=first_call_bound(controls.text, policy, language, now=now, identity=identity),
         )
         if reservation in ("no_room", "ceiling_too_low"):
             # Checked again when the UTC day turns, or at once after a settings edit or
@@ -204,7 +215,14 @@ async def initialize_run(
             return "stale_claim"
         personality = await PersonalityService(db).get_prompt_instruction_for_user(owner) or ""
         return DiscussionRunSetup(
-            claim, policy, controls, reservation, language, personality, rebuild_epoch is not None
+            claim,
+            policy,
+            controls,
+            reservation,
+            language,
+            personality,
+            rebuild_epoch is not None,
+            identity,
         )
 
 

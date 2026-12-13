@@ -19,6 +19,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { Language } from '@/i18n/settings';
 import { sameLanguage } from '@/lib/language-match';
 import { NEWS_PHONE_QUERY, type NewsLayout } from '@/lib/news/presentation';
+import { untranslatedCounts } from '@/lib/news/translation-counts';
 import type { NewsItem, NewsPageData } from '@/types/news';
 import { NewsArticleRow, NewsArticleTile, type NewsArticleProps } from './NewsArticleCard';
 import { NewsMagazine } from './NewsMagazine';
@@ -70,12 +71,17 @@ export function NewsFeed({ page, lng, layout, onOpen, saveAllowed = false }: New
     return <InfoBox role="status">{t('news.feed.language_pending')}</InfoBox>;
   }
   const shared: Shared = { lng, saveAllowed, onOpen };
+  const { waiting, untranslatable } = untranslatedCounts(page);
   return (
     <div className="min-w-0 space-y-3" data-news-layout={layout}>
-      {page.unsearchable > 0 ? (
-        <p className="text-xs text-muted-foreground" role="status">
-          {t('news.feed.unsearchable', { count: page.unsearchable })}
-        </p>
+      {waiting > 0 || untranslatable > 0 ? (
+        // What waits for a translation, and what only the person can retry, said apart.
+        <div className="space-y-0.5 text-xs text-muted-foreground" role="status">
+          {waiting > 0 ? <p>{t('news.feed.unsearchable', { count: waiting })}</p> : null}
+          {untranslatable > 0 ? (
+            <p>{t('news.feed.untranslatable', { count: untranslatable })}</p>
+          ) : null}
+        </div>
       ) : null}
       {/* A page without an article draws no frame: the selection says it is empty. */}
       {page.items.length === 0 ? null : layout === 'list' ? (

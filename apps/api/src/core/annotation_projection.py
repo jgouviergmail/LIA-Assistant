@@ -1,7 +1,8 @@
 """Every annotation a published item carries, as a MODEL reads it — one registry, one walk.
 
 An item may carry closed annotations beside its own fields: a JEV qualification
-(``classification``) and, for an e-mail, where it stands in its conversation
+(``classification``) and, for an e-mail, whether the person wrote it
+(``mail_authorship``, ADR-412) and where it stands in its conversation
 (``reply_state``). Each owns a VIEW that decides, at the moment the item is shown,
 what a model is told — its labels and a state the code computes, never the instants
 of the reading (``classification_projection``, ``mail_reply_state``).
@@ -36,6 +37,11 @@ from src.core.classification_projection import (
     classification_text,
     classification_view,
 )
+from src.core.mail_authorship import (
+    MAIL_AUTHORSHIP_KEY,
+    mail_authorship_text,
+    mail_authorship_view,
+)
 from src.core.mail_reply_state import REPLY_STATE_KEY, reply_state_text, reply_state_view
 
 _View = Callable[[object, datetime | None], dict[str, str] | None]
@@ -45,6 +51,9 @@ _Text = Callable[[object, datetime | None], str]
 #: its view (structured) and its one-line form. The order is the order a payload's
 #: lines are stated in.
 _ANNOTATIONS: Final[Mapping[str, tuple[_View, _Text]]] = {
+    # Who wrote an e-mail comes first: the rest of what a message says is read from
+    # the side the person is on (ADR-412).
+    MAIL_AUTHORSHIP_KEY: (mail_authorship_view, mail_authorship_text),
     CLASSIFICATION_KEY: (classification_view, classification_text),
     REPLY_STATE_KEY: (reply_state_view, reply_state_text),
 }

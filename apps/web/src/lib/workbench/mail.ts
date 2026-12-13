@@ -521,29 +521,79 @@ export function lineMembers(lines: readonly MailLine[], id: string): string[] {
   return line ? line.members.map(member => member.id) : [id];
 }
 
+/** The message a conversation is read from, and the thread it names (ADR-414). */
+export interface ConversationAnchor {
+  id: string;
+  /** Asked with the message: the provider is never asked the message again to learn it. */
+  thread: string;
+}
+
 /**
  * Which message a conversation is read from: the reader's, unless it walks inside what was
- * read already, where nothing new would come of asking.
+ * read already, where nothing new would come of asking. The same anchor is answered as long as
+ * it holds, never a copy: the screen sets its state only when it changes.
  *
  * @param anchor - The message it is read from now.
  * @param rows - What that read answered, once it did.
  * @param reading - The reader is open.
- * @param landedId - The message on screen, once it landed.
+ * @param landed - The message on screen, once it landed.
  */
 export function conversationAnchor(
-  anchor: string | null,
+  anchor: ConversationAnchor | null,
   rows: readonly MailSummary[] | undefined,
   reading: boolean,
-  landedId: string | undefined
-): string | null {
+  landed: Pick<MailSummary, 'id' | 'thread_id'> | undefined
+): ConversationAnchor | null {
   if (!reading) return null;
-  if (landedId === undefined) return anchor;
-  return rows?.some(row => row.id === landedId) ? anchor : landedId;
+  if (landed === undefined || anchor?.id === landed.id) return anchor;
+  if (rows?.some(row => row.id === landed.id)) return anchor;
+  return { id: landed.id, thread: landed.thread_id };
 }
 
 /** Whether a listing is a place, which holds what it lists: where a move can come back to. */
 export function isPlace(folder: string): boolean {
   return !folder.startsWith(SYSTEM_PREFIX) || PLACES.includes(folder);
+}
+
+/** A move as the screen saw it: where the messages were listed, where they went, which rows. */
+export interface MailMoveSeen {
+  /** The listing they were acted on from. */
+  from: string;
+  /** Where they went; null when they were deleted for good. */
+  to: string | null;
+  /** The rows moved, as the listing showed them; null when one of them was not listed there. */
+  rows: readonly MailSummary[] | null;
+}
+
+/**
+ * The unread figures a move may have changed, among those the pane draws (ADR-369 amendment
+ * 2026-12-09): where the messages were, where they went and — on a mailbox of labels, where a
+ * message sits in several places at once — every label they carry, the inbox and the spam (a
+ * row names its own labels, never those two). A Gmail label's figure costs a call of its own:
+ * read again whole after each act, the pane spent the account's provider budget, and the next
+ * act waited behind it.
+ *
+ * @param move - What the act did.
+ * @param labels - The mailbox speaks in labels (a message sits in several places at once).
+ * @param drawn - The figures on screen; nothing is asked of a place that has none.
+ * @param bound - The most figures one read names (`bounds.counts_folders_max`, published).
+ * @returns The pane ids to read again (none: nothing drawn could have moved); null when the move
+ *   cannot say which — a view of a mailbox of folders lists messages of any folder, a message the
+ *   listing does not show says nothing of where it was — and every figure is read again.
+ */
+export function figuresMoved(
+  move: MailMoveSeen,
+  labels: boolean,
+  drawn: Readonly<Record<string, number>> | undefined,
+  bound: number
+): readonly string[] | null {
+  if (drawn === undefined || move.rows === null) return null;
+  if (move.rows.length === 0) return [];
+  if (!labels && !isPlace(move.from)) return null;
+  const sat = labels ? [MAIL_INBOX, MAIL_SPAM, ...move.rows.flatMap(row => row.label_ids)] : [];
+  const touched = new Set([move.from, ...(move.to === null ? [] : [move.to]), ...sat]);
+  const figures = [...touched].filter(id => id in drawn);
+  return figures.length > bound ? null : figures;
 }
 
 /** What can be done to a message from where it is listed. */

@@ -1,5 +1,8 @@
 import { z } from '@/lib/zod';
 
+// Every closed list below is the server's: a member the server publishes and
+// this file does not know refuses the WHOLE answer it rides in. Each one is held
+// to its source by `apps/api/tests/unit/test_web_closed_lists_guard.py`.
 export const discussionSourceSchema = z.enum([
   'calendar',
   'emails',
@@ -23,6 +26,8 @@ export const discussionSourceSchema = z.enum([
   'scheduled_actions',
   'workboard',
   'sms',
+  'focus',
+  'theatre',
 ]);
 export const discussionTopics = [
   'health',
@@ -58,6 +63,7 @@ export const discussionOpeningPageSchema = z.object({
   next_cursor: z.string().uuid().nullable(),
 });
 export type DiscussionFeedback = z.infer<typeof discussionFeedbackSchema>;
+export type DiscussionOpening = z.infer<typeof discussionOpeningSchema>;
 export type DiscussionOpeningPage = z.infer<typeof discussionOpeningPageSchema>;
 export const discussionPurgePreviewSchema = z.object({
   context_epoch: z.number().int().nonnegative(),

@@ -4,7 +4,9 @@ Two sources, never a fetch: the dashboard card's cached weather, and the newest
 observation any other read of the person's place left (``connectors.companion_weather``:
 the heartbeat, the proactive discussions, the weather routines, the chat's own-place
 weather). The companion shows the newer of the two while it is still the present
-(ADR-294, follow-up of 2026-11-13).
+(ADR-294, follow-up of 2026-11-13). Beside it, the sun of the days still to set at the
+person's place (``connectors.companion_sun``), which the face's night follows
+(follow-up of 2026-12-11).
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from src.core.constants import PRESENT_WEATHER_FRESH_SECONDS
 from src.domains.briefing.constants import SECTION_WEATHER
 from src.domains.briefing.schemas import CardSection, CardStatus, WeatherData
 from src.domains.connectors.clients.weather_normalization import canonical_weather_main
+from src.domains.connectors.companion_sun import CompanionSunDay
 from src.domains.connectors.companion_weather import (
     CompanionObservation,
     is_present,
@@ -40,8 +43,19 @@ class CompanionWeather(CompanionObservation):
 
 
 class CompanionEnvironment(BaseModel):
-    timezone: str
-    weather: CompanionWeather | None = None
+    """The companion's passive context: the account's clock, the present, the sun."""
+
+    timezone: str = Field(description="The account's IANA timezone: the civil clock's bands.")
+    weather: CompanionWeather | None = Field(
+        default=None, description="The newest present weather LIA read at the person's place."
+    )
+    sun: list[CompanionSunDay] = Field(
+        default_factory=list,
+        description=(
+            "The sun of the days still to set at the person's place, the next first: the "
+            "face's night follows it, and the civil bands when it is empty."
+        ),
+    )
 
 
 def project_weather(section: CardSection | None, now: datetime) -> CompanionWeather | None:

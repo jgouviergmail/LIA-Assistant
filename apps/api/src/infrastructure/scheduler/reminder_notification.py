@@ -57,12 +57,13 @@ from src.core.recurrence import RecurrenceSpec, describe
 from src.domains.agents.prompts.prompt_loader import (
     load_prompt,
 )
+from src.domains.reminders.models import Reminder  # noqa: F401
 
 # CRITICAL: Import Reminder model at module level to register it with SQLAlchemy
 # before any database query is executed. This fixes the mapper initialization error:
 # "expression 'Reminder' failed to locate a name" when User.reminders relationship
 # is resolved during the first DB query.
-from src.domains.reminders.models import Reminder  # noqa: F401
+from src.domains.shared.notification_events import NotificationEvent
 from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot, get_cached_cost_usd_eur
 from src.infrastructure.llm.message_text import coerce_content_to_text
 from src.infrastructure.llm.output_truncation import is_output_truncated
@@ -75,6 +76,9 @@ from src.infrastructure.observability.metrics import (
     background_job_errors_total,
 )
 from src.infrastructure.observability.metrics_reminders import reminder_firings_unrecorded_total
+from src.infrastructure.owner_identity import owner_identity_block
+from src.infrastructure.owner_identity_reader import load_owner_identity
+from src.infrastructure.proactive.channel_decisions import decide_channels_now, queue_notice
 from src.infrastructure.scheduler.reminder_delivery import (
     deliver_reminder,
     get_localized_title,
@@ -118,6 +122,21 @@ class ReminderMessageResult:
         self.billing_records = billing_records
         self.billing_capture = billing_capture
         self.run_id = run_id
+
+
+async def _identity_section(user_id: str | None) -> str:
+    """Who the person is (ADR-412), as a section: their own note may name them, or others.
+
+    Args:
+        user_id: The account, or None when the caller names none.
+
+    Returns:
+        The block after a blank line, or an empty string when nothing is known.
+    """
+    if not user_id:
+        return ""
+    told = owner_identity_block(await load_owner_identity(UUID(user_id)))
+    return f"\n\n{told}" if told else ""
 
 
 async def generate_reminder_message(
@@ -252,6 +271,7 @@ async def generate_reminder_message(
     )
     if user_model_block:
         system_prompt += "\n\n" + user_model_block
+    system_prompt += await _identity_section(user_id)
 
     capture: TokenCaptureHandler | None = None
     operation_run_id = run_id or f"reminder_message_{uuid.uuid4().hex[:8]}"
@@ -755,11 +775,22 @@ async def _notify(reminder: Reminder) -> str:
     title = get_localized_title(language)
     await _bill_before_delivery(reminder, result, operation_run_id)
     offer = await _record_firing(reminder)
+    # The person's switches for a reminder (ADR-406): push, toast and banner.
+    channels = await decide_channels_now(reminder.user_id, NotificationEvent.REMINDER)
     fcm_result = await deliver_reminder(
-        reminder, title=title, message=message, language=language, offer=offer
+        reminder, title=title, message=message, language=language, offer=offer, channels=channels
     )
-    await _archive(reminder, message=message, result=result, language=language, offer=offer)
-    await publish_reminder(reminder, title=title, message=message, offer=offer)
+    await _archive(
+        reminder,
+        message=message,
+        result=result,
+        language=language,
+        offer=offer,
+        banner=channels.queues_notice,
+    )
+    await publish_reminder(
+        reminder, title=title, message=message, offer=offer, toast=channels.toast
+    )
 
     next_at = await _settle(reminder.id, _rearm_or_drop)
     logger.info(
@@ -767,8 +798,9 @@ async def _notify(reminder: Reminder) -> str:
         reminder_id=str(reminder.id),
         user_id=str(reminder.user_id),
         rearmed_at=next_at.isoformat() if next_at else None,
-        fcm_success=fcm_result.success_count,
-        fcm_failed=fcm_result.failure_count,
+        push_withheld=fcm_result is None,
+        fcm_success=fcm_result.success_count if fcm_result else 0,
+        fcm_failed=fcm_result.failure_count if fcm_result else 0,
     )
     return "notified"
 
@@ -836,11 +868,13 @@ async def _archive(
     result: ReminderMessageResult,
     language: str,
     offer: FiringOffer | None = None,
+    banner: bool = False,
 ) -> None:
     """Archive the notification in the person's conversation, with its cost.
 
     With an offer, the bubble names its occurrence and until when it can be
-    postponed: the chat draws the « later » from them, nothing else.
+    postponed: the chat draws the « later » from them, nothing else. With the
+    banner switched on, its notice joins the archive's transaction (ADR-406).
     """
     from src.domains.conversations.service import ConversationService
     from src.infrastructure.database.session import get_db_context
@@ -862,7 +896,7 @@ async def _archive(
             )
             # Archive with run_id: the message and its token summary point at
             # each other.
-            await conv_service.archive_message(
+            archived = await conv_service.archive_message(
                 conversation_id=CurrentPrimaryPublication(reminder.user_id),
                 role="assistant",
                 content=message,
@@ -883,6 +917,13 @@ async def _archive(
                 },
                 db=db,
             )
+            if banner:
+                await queue_notice(
+                    db,
+                    user_id=reminder.user_id,
+                    event=NotificationEvent.REMINDER,
+                    message_id=archived.id,
+                )
         logger.debug(
             "reminder_message_archived",
             reminder_id=str(reminder.id),

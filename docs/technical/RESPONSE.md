@@ -28,14 +28,15 @@ and [ADR-368](../architecture/ADR-368-The-Person-Decides-When-LIA-Asks-Before-An
 2. [Architecture Response Node](#-architecture-response-node)
 3. [Prompt Response (v3 → v1)](#-prompt-response-v3--consolidated-v1)
 4. [Format Agent Results](#-format-agent-results)
-5. [Post-Processing](#-post-processing)
-6. [Voice/TTS Integration](#-voicetts-integration) - NEW
-7. [Message Windowing](#-message-windowing)
-8. [Anti-Hallucination](#-anti-hallucination)
-9. [Multilingual Support](#-multilingual-support)
-10. [Métriques & Observabilité](#-métriques--observabilité)
-11. [Testing](#-testing)
-12. [Troubleshooting](#-troubleshooting)
+5. [Media in the answer (ADR-421)](#media-in-the-answer-adr-421)
+6. [Post-Processing](#-post-processing)
+7. [Voice/TTS Integration](#-voicetts-integration) - NEW
+8. [Message Windowing](#-message-windowing)
+9. [Anti-Hallucination](#-anti-hallucination)
+10. [Multilingual Support](#-multilingual-support)
+11. [Métriques & Observabilité](#-métriques--observabilité)
+12. [Testing](#-testing)
+13. [Troubleshooting](#-troubleshooting)
 
 ---
 
@@ -774,6 +775,65 @@ scaffolding lines, and only on turns whose read steps produced such data.
 
 ---
 
+## Media in the answer (ADR-421)
+
+The pictures, videos and maps a turn's results carry are shown IN the answer, where
+the response model put them and at the size it gave, in every display mode
+([ADR-421](../architecture/ADR-421-The-Answer-Places-Its-Media-And-The-Response-Model-Sizes-Them.md)).
+
+**Where they come from.** Any producer stores what it found in its item's display
+fields (`_media`, `FIELD_DISPLAY_ONLY`), which no model reads:
+`data_registry/media.find_media` walks a result generically (an MCP item, a Brave
+result and its thumbnail, a fetched page and its `og:image`), and
+`infrastructure/mcp/result_media` keeps the pictures an MCP tool SENT, re-encoded as
+bounded WebP off the event loop. No provider call is added.
+
+**What the model is told.** `display/answer_media.turn_media` catalogues the turn's
+media by short ID (`m1`, `m2`…), with kind, caption and item. The `<AnswerMedia>`
+section (`response_context_sections.txt`, emitted only when the catalogue is not
+empty) lists it and teaches the display mode's marker, from `answer_media_lines.txt`:
+
+| Display mode | Marker the model writes |
+|---|---|
+| `html`, `html_cards` | `<div class="lia-media" data-media="m1 m2" data-layout="small end"></div>`, in the item it shows or between blocks |
+| `markdown`, `cards` | `![](media:m1 "small end")` on a line of its own, or at the start of its list entry's line |
+
+The model places a medium where it serves its words, at most once; a medium it does
+not place is not shown, and the model never writes an address. In an HTML answer the
+marker is a component of the declared vocabulary (`response_vocabulary`, `lia-media`),
+taught by the HTML directive's data-to-component table: a model shown media under a
+closed vocabulary that did not name it placed none (measured on dev, 2026-12-12). The marker's layout
+words, in any order, lay the block out (amendment 2026-12-12): a size
+(`ANSWER_MEDIA_SIZES`, the block's share of the width it stands in, `medium` by
+default), a side (`ANSWER_MEDIA_SIDES`: beside the words that follow it), `whole` or
+`crop` (`ANSWER_MEDIA_FITS`) and `bare` (no caption); an unknown word is ignored.
+Several IDs in one marker (or markers on one Markdown line) form a group. A block set
+to a side stands first in the list entry that holds it, wherever the model wrote it
+there (HTML: the innermost entry still open, by a bounded scan; Markdown: the entry
+followed by its indentation), since a float stands beside what follows it; outside
+any entry it stays where it was written. A rows list takes it in an edge track of its
+own (`edge-before`, `edge-after`).
+
+**What the host does.** `_render_response_html` settles the answer's structure,
+strips the widget sentinels, then `with_placed_media` replaces each marker with its
+block (`display/components/media_block.render_media_block`: the set as
+`data-media-set` and a static fallback), before any widget, Position map or card is
+added: in the card modes the media stay in the words while the cards fold. A marker
+naming nothing shown is removed; past `ANSWER_MEDIA_MAX` the block says how many
+were left out.
+
+**What the page draws** (`components/chat/markdown-answer-media.tsx`, the « Answer
+media » rules of `lia-components.css`): it decides nothing, it honours each word on
+the width the block stands in. A size is a share of that width between a floor and a
+cap; a side is a float in a flowing entry and a track of its own in a `lia-rows`
+list; one medium is whole at its own proportions (learnt on load, never more than twice its
+pixels nor taller than its size allows) and a group cropped to one frame, unless the
+words say otherwise; a video is framed as a 16:9 player opening its own site. On a
+narrow answer (under 30rem) a block on its own row takes a larger share and a block
+beside words stays beside them as a thumbnail. A bubble holding media spans its column.
+
+---
+
 ## 🎨 Post-Processing
 
 In `cards` and `html_cards` modes, data cards reflect the final answer's selection. Whenever
@@ -1309,6 +1369,14 @@ fermait jamais, et tout le briefing devenait les cellules de sa grille).
   n'est lu.
 - Les réparations se lisent dans `html_response_structure_answers_total{verdict}` et
   `html_response_structure_repairs_total{kind}` (`StructureRepair`).
+- Un composant aux pistes nommées (`lia-rows`, `lia-timeline`) déclare où un élément écrit les
+  mots placés hors de ses parties (`ItemRuns`) : une feuille place un élément, jamais un nœud
+  texte. Le normaliseur écrit une telle suite dans la ligne de texte d'une rangée
+  (`lia-rows__text`) tant qu'elle n'a pas de titre, puis dans sa ligne de détail
+  (`lia-rows__meta`), et dans un `<p>` d'une entrée de frise ; un `<p>` de rangée devient la
+  partie, un `<br>` posé dans l'élément est retiré (`run_wrapped`, `break_dropped`). Une
+  seconde ligne de même nature s'empile sous la première (amendement d'ADR-177 du
+  2026-12-13).
 - Le garde `test_html_directive_css_sync.py` tient la directive, le vocabulaire et la feuille
   dans les deux sens, et les noms d'icônes cités au catalogue du chat
   (`components/chat/material-symbol-icons.ts`).

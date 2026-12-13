@@ -545,6 +545,15 @@ class HtmlRenderer:
             "calendars": Icons.CALENDAR,
             "hues": Icons.INTERESTS,
             "tickets": "view_kanban",
+            "locations": Icons.MAP,
+            "sms_messages": Icons.SMS,
+            "news_articles": "newspaper",
+            "broadcasts": Icons.TV_BROADCAST,
+            "films": Icons.VIDEO,
+            "series": Icons.VIDEO,
+            "querys": Icons.SEARCH,
+            "page_apps": "web",
+            "skill_apps": Icons.SKILLS,
         }
 
         # Get translated label from i18n

@@ -25,8 +25,6 @@ export function leavingCancelsTurn(
 export interface DiscussionReach {
   /** The discussion on screen; `null` for Main before its first message. */
   currentId: string | null;
-  /** Whether the account holds discussions besides the one on screen. */
-  hasOtherDiscussions: boolean;
   /** Opens the discussion holding a result; absent while leaving would cancel a turn. */
   openResult?: (row: DiscussionSearchResult) => void;
   /**
@@ -37,12 +35,12 @@ export interface DiscussionReach {
 }
 
 /**
- * How far the history search reaches beyond the discussion on screen.
+ * Where the history search may lead beyond the discussion on screen.
  *
- * The other discussions are counted from the switcher's catalogue, which holds
- * the discussion on screen once it exists (Main before its first message does
- * not); an unread catalogue counts as « some », since the search is a read. A
- * result found elsewhere opens through the switcher's own door, `open`.
+ * The search itself always reaches the whole account (every discussion, and what
+ * the exchange history kept of one since reset or deleted, ADR-417); what this
+ * decides is whether a result found in ANOTHER discussion may open it — through
+ * the switcher's own door, `open`.
  */
 export function discussionReach(args: {
   switcher: { rules: ConversationCatalogueConfig; page?: ConversationCataloguePage } | undefined;
@@ -52,13 +50,9 @@ export function discussionReach(args: {
 }): DiscussionReach {
   const { switcher, current, typing, open } = args;
   const currentId = current?.id ?? null;
-  if (!switcher) return { currentId, hasOtherDiscussions: false };
-  const total = switcher.page?.total_count;
-  const hasOtherDiscussions = total === undefined || total > (current ? 1 : 0);
-  if (leavingCancelsTurn(typing, switcher.rules)) return { currentId, hasOtherDiscussions };
+  if (!switcher || leavingCancelsTurn(typing, switcher.rules)) return { currentId };
   return {
     currentId,
-    hasOtherDiscussions,
     openResult: row => open(row.conversation_kind === 'secondary' ? row.conversation_id : null),
     // Main is opened as Main (no coordinates), never as a selection of its id.
     openById: id =>

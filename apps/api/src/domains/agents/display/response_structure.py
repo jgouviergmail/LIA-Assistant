@@ -13,6 +13,10 @@ declares, by rules that name no incident:
   it: the loss an unclosed component can cause stops at one section;
 - a component opened first thing inside its twin is one component written
   twice, and is written once;
+- in an item laid out on named tracks, a run of words written outside the
+  item's parts is written inside the part its component declares for it, and a
+  line break written straight in the item is removed: a stylesheet places an
+  element, never a text node;
 - an element closed by implication is closed in writing, and an end tag that
   closes nothing is removed, so a reader that counts tags and a reader that
   builds a tree read the same answer.
@@ -43,6 +47,7 @@ from src.domains.agents.display.response_vocabulary import (
     COMPONENT_BY_CLASS,
     RESPONSE_ROOT_CLASS,
     SECTION_HEADINGS,
+    ItemRuns,
     ResponseComponent,
 )
 from src.infrastructure.observability.logging import get_logger
@@ -66,6 +71,8 @@ class StructureRepair(StrEnum):
     STRAY_END_DROPPED = "stray_end_dropped"
     SELF_CLOSING_EXPANDED = "self_closing_expanded"
     DUPLICATE_WRAPPER_DROPPED = "duplicate_wrapper_dropped"
+    RUN_WRAPPED = "run_wrapped"
+    BREAK_DROPPED = "break_dropped"
 
 
 #: Elements that never hold content: they open nothing.
@@ -173,9 +180,26 @@ _COMMENT_ENDING: Final = "-->"
 class _Open:
     """An element the answer has opened and not yet ended."""
 
-    __slots__ = ("component", "name", "touched", "twin_ends", "written")
+    __slots__ = (
+        "component",
+        "name",
+        "runs",
+        "synthetic",
+        "titled",
+        "touched",
+        "twin_ends",
+        "written",
+    )
 
-    def __init__(self, name: str, written: str, component: ResponseComponent | None) -> None:
+    def __init__(
+        self,
+        name: str,
+        written: str,
+        component: ResponseComponent | None,
+        *,
+        runs: ItemRuns | None = None,
+        synthetic: bool = False,
+    ) -> None:
         #: The element as it is emitted.
         self.name = name
         #: The element as the model wrote it: what its end tag may still name.
@@ -185,6 +209,13 @@ class _Open:
         self.touched = False
         #: The end tags of the twins dropped inside it, each still to be dropped.
         self.twin_ends: list[str] = []
+        #: For an item laid out on named tracks: where it writes its runs of words.
+        self.runs = runs
+        #: Whether the item has a title yet: its next run is then its detail.
+        self.titled = False
+        #: Whether the normaliser opened it around a run of words: it ends where the
+        #: run does, and no end tag the model writes ever names it.
+        self.synthetic = synthetic
 
 
 class ResponseStructureNormalizer:
@@ -251,7 +282,18 @@ class ResponseStructureNormalizer:
         return "".join(out)
 
     def _write_text(self, text: str, out: list[str]) -> None:
-        """Write the answer's text, and note that the innermost open element holds some."""
+        """Write the answer's text, and note that the innermost open element holds some.
+
+        Words written straight in an item laid out on named tracks open the part it
+        writes its runs in, at their first visible character: the decision is the
+        same however the provider cut its tokens.
+        """
+        top = self._stack[-1] if self._stack else None
+        if top is not None and top.runs is not None and not self._quoting and text.strip():
+            lead = len(text) - len(text.lstrip())
+            out.append(text[:lead])
+            self._open_run(top, out)
+            text = text[lead:]
         out.append(text)
         if self._stack and not self._stack[-1].touched and not text.isspace() and text:
             self._stack[-1].touched = True
@@ -291,7 +333,7 @@ class ResponseStructureNormalizer:
             if self._may_become_a_tag(data, mark):
                 self._pending = data[mark:]
                 return len(data)
-            out.append("<")
+            self._write_text("<", out)
             return mark + 1
         closing, name, _attributes, self_closing = tag.groups()
         if closing:
@@ -327,8 +369,12 @@ class ResponseStructureNormalizer:
         target = component.element if component else name
         if not self._quoting:
             self._make_room_for(target, out)
+            settled = self._settle_run(target, classes, raw, out)
+            if settled is None:
+                return
+            target, raw = settled
         self._stack[-1].touched = True
-        if target != name:
+        if component is not None and target != name:
             raw = f"<{target}{raw[1 + len(name) :]}"
             self.repairs[StructureRepair.REHOMED] += 1
         if target in _VOID:
@@ -339,7 +385,69 @@ class ResponseStructureNormalizer:
             self.repairs[StructureRepair.SELF_CLOSING_EXPANDED] += 1
             return
         out.append(raw)
-        self._push(_Open(target, name, component))
+        self._push(_Open(target, name, component, runs=self._item_runs_of(target)))
+
+    def _item_runs_of(self, target: str) -> ItemRuns | None:
+        """Where an arriving element writes its runs: an item of a track layout only."""
+        parent = self._stack[-1].component
+        return parent.item_runs if target == "li" and parent is not None else None
+
+    def _settle_run(
+        self, name: str, classes: list[str], raw: str, out: list[str]
+    ) -> tuple[str, str] | None:
+        """Keep an item's words inside its parts as an element arrives (``ItemRuns``).
+
+        A run the normaliser opened ends before a part or a block; in an item, a line
+        break is dropped (the tracks already separate its parts), a paragraph that is
+        a run is renamed into the item's part, and an inline element opens a run.
+
+        Args:
+            name: The element as it will be written.
+            classes: The classes its start tag carries.
+            raw: Its start tag.
+            out: The text written so far.
+
+        Returns:
+            The element and start tag to write, or None when the tag is dropped.
+        """
+        top = self._stack[-1]
+        if top.synthetic:
+            item = self._stack[-2]
+            if item.runs is not None and _continues_run(item.runs, name, classes):
+                return name, raw
+            self._close_top(out, StructureRepair.RUN_WRAPPED)
+            top = item
+        runs = top.runs
+        if runs is None:
+            return name, raw
+        if name == "br":
+            self.repairs[StructureRepair.BREAK_DROPPED] += 1
+            return None
+        if _listed(runs.parts | runs.titles, name, classes):
+            top.titled = top.titled or _listed(runs.titles, name, classes)
+            return name, raw
+        if name == "p" and runs.paragraph_is_a_run:
+            element, css_class = self._run_part(top)
+            self.repairs[StructureRepair.RUN_WRAPPED] += 1
+            return element, _renamed(raw, len(name), element, css_class)
+        if name not in _BLOCKS:
+            self._open_run(top, out)
+        return name, raw
+
+    def _run_part(self, item: _Open) -> tuple[str, str | None]:
+        """The part an item's next run takes: its title line first, then its detail."""
+        assert item.runs is not None
+        part = item.runs.detail_run if item.titled else item.runs.title_run
+        item.titled = True
+        return part
+
+    def _open_run(self, item: _Open, out: list[str]) -> None:
+        """Open, around a run of an item's words, the part the run takes."""
+        element, css_class = self._run_part(item)
+        out.append(f'<{element} class="{css_class}">' if css_class else f"<{element}>")
+        item.touched = True
+        self.repairs[StructureRepair.RUN_WRAPPED] += 1
+        self._push(_Open(element, "", None, synthetic=True))
 
     def _is_its_own_wrapper(self, component: ResponseComponent | None) -> bool:
         """Whether an arriving component opens first thing inside its twin.
@@ -368,8 +476,16 @@ class ResponseStructureNormalizer:
         if target in SECTION_HEADINGS:
             while self._components_open:
                 self._close_top(out, StructureRepair.CLOSED_AT_HEADING)
-        while len(self._stack) > 1 and target in _ENDED_BY.get(self._stack[-1].name, ()):
-            self._pop()
+        while len(self._stack) > 1 and not self._stack[-1].synthetic:
+            top = self._stack[-1]
+            ended_by = _ENDED_BY.get(top.name) or _ENDED_BY.get(top.written) or frozenset()
+            if target not in ended_by:
+                break
+            if top.name in _OPTIONAL_END:
+                self._pop()
+            else:
+                # A paragraph renamed into an item's part, ended as a paragraph is.
+                self._close_top(out, StructureRepair.CLOSED_BEFORE_FOREIGN_BLOCK)
         if target not in _BLOCKS:
             return
         while len(self._stack) > 1 and not _may_hold(self._stack[-1].component, target):
@@ -403,13 +519,20 @@ class ResponseStructureNormalizer:
             return None
         for index in range(len(self._stack) - 1, -1, -1):
             element = self._stack[index]
-            if name in (element.name, element.written):
+            if not element.synthetic and name in (element.name, element.written):
                 return index
         return None
 
     def _close_top(self, out: list[str], repair: StructureRepair) -> None:
-        """End the innermost open element, in writing unless HTML implies its end."""
+        """End the innermost open element, in writing unless HTML implies its end.
+
+        A run the normaliser opened is always ended in writing, and counted when it
+        was opened, never again here.
+        """
         ended = self._pop()
+        if ended.synthetic:
+            out.append(f"</{ended.name}>")
+            return
         if ended.name in _OPTIONAL_END:
             return
         out.append(f"</{ended.name}>")
@@ -417,13 +540,15 @@ class ResponseStructureNormalizer:
 
     def _push(self, opened: _Open) -> None:
         self._stack.append(opened)
-        self._ended_by.update({opened.name, opened.written})
+        if not opened.synthetic:
+            self._ended_by.update({opened.name, opened.written})
         self._components_open += opened.component is not None
         self._quoting += opened.name in _QUOTING
 
     def _pop(self) -> _Open:
         ended = self._stack.pop()
-        self._ended_by.subtract({ended.name, ended.written})
+        if not ended.synthetic:
+            self._ended_by.subtract({ended.name, ended.written})
         self._components_open -= ended.component is not None
         self._quoting -= ended.name in _QUOTING
         return ended
@@ -442,6 +567,36 @@ def _component_of(classes: list[str]) -> ResponseComponent | None:
         if component is not None:
             return component
     return None
+
+
+def _listed(entries: frozenset[str], name: str, classes: list[str]) -> bool:
+    """Whether an element is one of ``entries``, by its name or by one of its classes."""
+    return name in entries or any(css_class in entries for css_class in classes)
+
+
+def _continues_run(runs: ItemRuns, name: str, classes: list[str]) -> bool:
+    """Whether an element arriving inside a run of an item's words belongs to the run.
+
+    An inline element does — emphasis within the words included, even when the item
+    reads that element as a title elsewhere — unless it is one of the item's parts.
+    """
+    return (
+        name not in _BLOCKS
+        and not _listed(runs.parts, name, classes)
+        and not any(css_class in runs.titles for css_class in classes)
+    )
+
+
+def _renamed(raw: str, name_length: int, element: str, css_class: str | None) -> str:
+    """A start tag renamed to ``element``, its attributes kept, ``css_class`` added first."""
+    rest = raw[1 + name_length :]
+    if css_class is None:
+        return f"<{element}{rest}"
+    match = _CLASS.search(rest)
+    if match is None:
+        return f'<{element} class="{css_class}"{rest}'
+    start = match.start(1) if match.group(1) is not None else match.start(2)
+    return f"<{element}{rest[:start]}{css_class} {rest[start:]}"
 
 
 def _may_hold(component: ResponseComponent | None, block: str) -> bool:

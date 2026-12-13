@@ -1,4 +1,10 @@
-"""A native event's free label is not a physical destination by declaration."""
+"""Where an event takes place: a structured address by declaration, else its label.
+
+A free label is never projected as a physical address (``location_address``). It is,
+with the address when there is one, what ``event_place`` names: the one text a
+geocoder reads for the event (ADR-335 amendment 2026-12-06, owner directive: a free
+entry naming a correct city must resolve).
+"""
 
 from copy import deepcopy
 from uuid import uuid4
@@ -6,6 +12,7 @@ from uuid import uuid4
 import pytest
 
 from src.domains.connectors.clients.microsoft_calendar_client import MicrosoftCalendarClient
+from src.domains.connectors.clients.normalizers.event_location import event_place
 from src.domains.connectors.clients.normalizers.microsoft_calendar_normalizer import (
     normalize_graph_event,
 )
@@ -133,3 +140,66 @@ async def test_the_real_graph_read_requests_all_locations_before_qualifying_one(
         assert "location_address" not in normalized
     finally:
         await client.close()
+
+
+@pytest.mark.parametrize(
+    ("event", "place"),
+    [
+        # A structured address follows the room the label names: one text, both facts.
+        (
+            {"location": "Meeting room", "location_address": "12 rue de Metz, 54000 Nancy, France"},
+            "Meeting room, 12 rue de Metz, 54000 Nancy, France",
+        ),
+        # A label that is the address itself is said once.
+        (
+            {"location": "12 rue de Metz, Nancy", "location_address": "12 rue de Metz, Nancy"},
+            "12 rue de Metz, Nancy",
+        ),
+        # A link beside a structured address: the address alone.
+        (
+            {"location": "https://meet.example.invalid/x", "location_address": "12 rue de Metz"},
+            "12 rue de Metz",
+        ),
+        # Without one, the label is the place as the person wrote it.
+        ({"location": "  Brasserie Georges, Lyon  "}, "Brasserie Georges, Lyon"),
+        ({"location": "Room 2"}, "Room 2"),
+        # A place written on several lines (a venue picked in an address book) is one text.
+        (
+            {"location": "Brasserie Georges\n30 Cours de Verdun\r\n\n69002 Lyon"},
+            "Brasserie Georges, 30 Cours de Verdun, 69002 Lyon",
+        ),
+    ],
+)
+def test_the_event_place_is_its_label_then_its_address(
+    event: dict[str, object], place: str
+) -> None:
+    assert event_place(event) == place
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"location": "https://meet.example.invalid/room"},
+        {"location": "Room 2 - https://meet.example.invalid/room"},
+        {"location": "Room\x002"},
+        {"location": ""},
+        {"location": " \n "},
+        {"location": 7},
+        {"location": None},
+        {"location_address": "", "location": ""},
+        {},
+    ],
+)
+def test_a_link_or_an_empty_label_names_no_place(event: dict[str, object]) -> None:
+    assert event_place(event) is None
+
+
+def test_each_calendar_shape_names_its_place_in_the_same_way() -> None:
+    """Graph separates name and address; Google and CalDAV give one label."""
+    with_address = normalize_graph_event({"id": "m1", "location": _location()})
+    label_only = normalize_graph_event(
+        {"id": "m2", "location": {"displayName": "Brasserie Georges, Lyon"}}
+    )
+    assert event_place(with_address) == "Meeting room, 12 rue de Metz, 54000 Nancy, France"
+    assert event_place(label_only) == "Brasserie Georges, Lyon"
+    assert event_place({"location": "Brasserie Georges, Lyon"}) == "Brasserie Georges, Lyon"

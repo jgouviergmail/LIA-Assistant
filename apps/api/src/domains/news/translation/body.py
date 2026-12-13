@@ -1,4 +1,9 @@
-"""Explicit public article acquisition, before any translation admission or provider spend."""
+"""Explicit public article acquisition, before any translation admission or provider spend.
+
+A feed never proves that its body is the whole article: a teaser, a beginning or a picture's
+caption reads the same (ADR-402 amendment 2026-12-13). The publisher's page decides, read on
+the person's explicit opening through the same robots and pinned-hop policy as collection.
+"""
 
 import asyncio
 
@@ -11,29 +16,47 @@ from src.domains.news.schemas import NewsStoredContent
 from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 from src.infrastructure.web_content.fetch import FetchOutcome, fetch_public
 from src.infrastructure.web_content.html import (
+    ExtractedArticle,
     ExtractionLimits,
     ImageCandidate,
+    NewsBlock,
     extract_article_blocks,
 )
 
 
 async def acquire_body(source: NewsStoredContent) -> NewsStoredContent:
-    """Retain a complete feed body, else extract a public page without holding a DB session.
+    """The publisher's page decides what the article holds; the feed's own body is the fallback.
 
-    An unavailable page never becomes a supposedly full translated article. A
-    feed-only excerpt remains readable under its explicit excerpt completeness.
+    A complete page is the article, its blocks carrying the structure a feed flattens, unless
+    the feed's own body holds more than `news_feed_body_page_ratio` times its visible
+    characters (a reading that lost the text). An unreadable page leaves the feed's own body readable as an excerpt; a feed that
+    gave nothing beyond its lead is refused, and its lead stays shown. With no page to read,
+    the record stays what it is.
+
+    Args:
+        source: The immutable revision or kept copy, as stored.
+
+    Returns:
+        The words to prepare, with the completeness the page established.
+
+    Raises:
+        BaseAPIException: ``NEWS_CONTENT_UNAVAILABLE`` (409), nothing readable beyond the lead.
     """
-    if source.content_kind == NewsContentKind.FULL or source.url is None:
+    if source.url is None:
         return source
     try:
-        return await _read_page(source)
+        page = await _read_page(source.url)
     except TimeoutError:
-        refuse(NewsError.CONTENT_UNAVAILABLE, 409)
+        page = None
+    if page is not None and page.complete:
+        return _with_page(source, page)
+    if _has_own_body(source):
+        return source.model_copy(update={"content_kind": NewsContentKind.EXCERPT})
+    refuse(NewsError.CONTENT_UNAVAILABLE, 409)
 
 
-async def _read_page(source: NewsStoredContent) -> NewsStoredContent:
+async def _read_page(url: str) -> ExtractedArticle | None:
     """One bounded extraction, with the same robots and pinned-hop policy as collection."""
-    assert source.url is not None
     async with asyncio.timeout(settings.news_collection_timeout_seconds):
         async with PinnedAsyncClient(timeout=settings.news_http_timeout_seconds) as client:
             robots = news_robots()
@@ -43,29 +66,42 @@ async def _read_page(source: NewsStoredContent) -> NewsStoredContent:
 
             fetched = await fetch_public(
                 client,
-                source.url,
+                url,
                 max_bytes=settings.news_http_max_bytes,
                 user_agent=NEWS_USER_AGENT,
                 may_fetch=allowed,
             )
         if fetched.outcome != FetchOutcome.OK:
-            refuse(NewsError.CONTENT_UNAVAILABLE, 409)
-        extracted = await asyncio.to_thread(
+            return None
+        return await asyncio.to_thread(
             extract_article_blocks,
             fetched.content,
             charset=fetched.charset,
             source_url=fetched.final_url,
             limits=ExtractionLimits(),
         )
-    if not extracted.complete:
-        refuse(NewsError.CONTENT_UNAVAILABLE, 409)
+
+
+def _visible_length(blocks: tuple[NewsBlock, ...]) -> int:
+    """Characters a reader sees, spaces aside: one measure for a flattened feed and a page."""
+    return sum(len("".join(block.text.split())) for block in blocks)
+
+
+def _with_page(source: NewsStoredContent, page: ExtractedArticle) -> NewsStoredContent:
+    images = _with_page_pictures(source.images, page.images)
+    if _visible_length(page.blocks) * settings.news_feed_body_page_ratio < _visible_length(
+        source.blocks
+    ):
+        return source.model_copy(update={"images": images, "content_kind": NewsContentKind.FULL})
     return source.model_copy(
-        update={
-            "blocks": extracted.blocks,
-            "images": _with_page_pictures(source.images, extracted.images),
-            "content_kind": NewsContentKind.FULL,
-        }
+        update={"blocks": page.blocks, "images": images, "content_kind": NewsContentKind.FULL}
     )
+
+
+def _has_own_body(source: NewsStoredContent) -> bool:
+    """Whether the feed gave words beyond its lead: a lead alone is what the reader already shows."""
+    words = "".join(" ".join(block.text for block in source.blocks).split())
+    return bool(words) and words != "".join(source.summary.split())
 
 
 def _with_page_pictures(

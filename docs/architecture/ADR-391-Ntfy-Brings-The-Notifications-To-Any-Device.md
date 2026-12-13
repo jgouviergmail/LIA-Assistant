@@ -153,3 +153,9 @@ questions, answers, state, environment, compose, report) and its compose matrix.
   entrypoint and keeps a password nobody uses. The password-less account is declarative.
 - **Relaying iPhones through ntfy.sh by default**: it tells a third party when each notification
   leaves; the operator decides.
+
+
+## Amendment 2026-12-07 (ADR-406)
+
+ntfy is one of the push channel's destinations: an event whose push the person switched off reaches
+no ntfy subscription, like the devices and Telegram.

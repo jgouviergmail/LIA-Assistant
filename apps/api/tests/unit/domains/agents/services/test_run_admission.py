@@ -22,10 +22,10 @@ import pytest
 from src.core.config import settings
 from src.core.field_names import FIELD_ERROR, FIELD_ERROR_CODE, FIELD_SUCCESS
 from src.domains.agents.services import nothing_new
+from src.domains.agents.services.answer_annotations import take_answer_declarations
 from src.domains.agents.services.nothing_new import (
     attach_nothing_new_to_done,
     quiet_run_scope,
-    take_nothing_new,
 )
 from src.domains.agents.services.runtime_failure_directive import build_run_honesty_block
 from src.domains.diagnostics import failure_context
@@ -75,7 +75,7 @@ def _degraded(platform: list[CapabilityDegradation]) -> None:
 
 def _declares(run_id: str) -> bool:
     """Whether a run's « nothing new » reached its ``done`` chunk."""
-    take_nothing_new(_DECLARED, run_id)
+    take_answer_declarations(_DECLARED, run_id, psyche_enabled=False)
     metadata: dict[str, Any] = {}
     attach_nothing_new_to_done(metadata, run_id)
     return metadata.get("nothing_new") is True

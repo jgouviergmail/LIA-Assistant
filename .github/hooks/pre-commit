@@ -357,6 +357,24 @@ if [ -n "$PYTHON_FILES" ]; then
         # v6.0.0 commit). A runtime read of the same name is still caught,
         # because the runtime file stays in the scan.
         SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '^docs/superpowers/qualification/' || true)
+        # A SERVICE given none of the instance's environment is not configured by
+        # it either. The browser service (ADR-059 amendment (h)) runs the API's
+        # image with ONLY what compose writes into its container — by design, so
+        # that a renderer that escaped finds no secret — and its entry point
+        # reads that alone: literals of compose, so a value in `.env` reaches
+        # nothing, and `.env.example` forbids BROWSER_CHROMIUM_EXECUTABLE in so
+        # many words. The one an operator chooses (BROWSER_CHROMIUM_SANDBOX) is
+        # compose's substitution and stays declared there; what the API reads
+        # (the endpoint file, the engine) goes through its settings. It aborted
+        # the v7.0.0 commit. A runtime read of the same name is still caught,
+        # because every other runtime file stays in the scan.
+        SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '^apps/api/src/infrastructure/browser/server[.]py$' || true)
+        # The HOST KIT is not the instance either (ADR-408): it runs on the host,
+        # under the operator's account, never in a container of LIA's, and reads
+        # no variable an operator sets — the two it reads (the approved commands,
+        # the hook log) its own runner wrote for one run (`lia_ops/cli.py`), like
+        # the sandbox's per-run tokens below. It aborted the v7.0.0 commit.
+        SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '^infrastructure/claude-cli/host/' || true)
 
         # Search for os.environ / os.getenv references in those files.
         # Two shapes reach this scan and only one names a variable directly:

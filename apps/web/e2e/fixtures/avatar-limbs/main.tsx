@@ -59,18 +59,22 @@ function Bench() {
   );
   useEffect(() => {
     const now = Date.now();
-    const observation = parseEnvironment({
-      timezone: 'UTC',
-      weather: cold
-        ? {
-            temperature_c: 5,
-            condition_code: 'Clear',
-            wind_speed_kmh: 0,
-            observed_at: new Date(now - 1000).toISOString(),
-            expires_at: new Date(now + 3_600_000).toISOString(),
-          }
-        : null,
-    });
+    const observation = parseEnvironment(
+      {
+        timezone: 'UTC',
+        weather: cold
+          ? {
+              temperature_c: 5,
+              condition_code: 'Clear',
+              wind_speed_kmh: 0,
+              observed_at: new Date(now - 1000).toISOString(),
+              expires_at: new Date(now + 3_600_000).toISOString(),
+            }
+          : null,
+      },
+      // The door names where an answer came from (ADR-411): the route the page reads.
+      { method: 'GET', endpoint: '/briefing/companion-context' }
+    );
     if (!observation)
       throw new Error('The audit weather observation must satisfy the native contract');
     useCompanionEnvironmentStore.getState().setEnvironment(observation);

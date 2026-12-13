@@ -448,5 +448,2331 @@
       "true": "是",
       "false": "否"
     }
+  },
+  "memories.category": {
+    "fr": {
+      "preference": "Préférences",
+      "personal": "Personnel",
+      "relationship": "Relations",
+      "event": "Événements",
+      "pattern": "Patterns",
+      "sensitivity": "Zones sensibles",
+      "procedural": "Règles et directives"
+    },
+    "en": {
+      "preference": "Preferences",
+      "personal": "Personal",
+      "relationship": "Relationships",
+      "event": "Events",
+      "pattern": "Patterns",
+      "sensitivity": "Sensitive Areas",
+      "procedural": "Rules & directives"
+    },
+    "de": {
+      "preference": "Präferenzen",
+      "personal": "Persönlich",
+      "relationship": "Beziehungen",
+      "event": "Ereignisse",
+      "pattern": "Muster",
+      "sensitivity": "Sensible Bereiche",
+      "procedural": "Regeln & Anweisungen"
+    },
+    "es": {
+      "preference": "Preferencias",
+      "personal": "Personal",
+      "relationship": "Relaciones",
+      "event": "Eventos",
+      "pattern": "Patrones",
+      "sensitivity": "Zonas sensibles",
+      "procedural": "Reglas y directrices"
+    },
+    "it": {
+      "preference": "Preferenze",
+      "personal": "Personale",
+      "relationship": "Relazioni",
+      "event": "Eventi",
+      "pattern": "Pattern",
+      "sensitivity": "Zone sensibili",
+      "procedural": "Regole e direttive"
+    },
+    "zh-CN": {
+      "preference": "偏好",
+      "personal": "个人信息",
+      "relationship": "人际关系",
+      "event": "事件",
+      "pattern": "行为模式",
+      "sensitivity": "敏感区域",
+      "procedural": "规则与指令"
+    }
+  },
+  "interests.category": {
+    "fr": {
+      "technology": "Technologie",
+      "science": "Science",
+      "culture": "Culture",
+      "sports": "Sports",
+      "finance": "Finance",
+      "travel": "Voyages",
+      "nature": "Nature",
+      "health": "Santé",
+      "entertainment": "Divertissement",
+      "other": "Autre"
+    },
+    "en": {
+      "technology": "Technology",
+      "science": "Science",
+      "culture": "Culture",
+      "sports": "Sports",
+      "finance": "Finance",
+      "travel": "Travel",
+      "nature": "Nature",
+      "health": "Health",
+      "entertainment": "Entertainment",
+      "other": "Other"
+    },
+    "de": {
+      "technology": "Technologie",
+      "science": "Wissenschaft",
+      "culture": "Kultur",
+      "sports": "Sport",
+      "finance": "Finanzen",
+      "travel": "Reisen",
+      "nature": "Natur",
+      "health": "Gesundheit",
+      "entertainment": "Unterhaltung",
+      "other": "Sonstiges"
+    },
+    "es": {
+      "technology": "Tecnología",
+      "science": "Ciencia",
+      "culture": "Cultura",
+      "sports": "Deportes",
+      "finance": "Finanzas",
+      "travel": "Viajes",
+      "nature": "Naturaleza",
+      "health": "Salud",
+      "entertainment": "Entretenimiento",
+      "other": "Otro"
+    },
+    "it": {
+      "technology": "Tecnologia",
+      "science": "Scienza",
+      "culture": "Cultura",
+      "sports": "Sport",
+      "finance": "Finanza",
+      "travel": "Viaggi",
+      "nature": "Natura",
+      "health": "Salute",
+      "entertainment": "Intrattenimento",
+      "other": "Altro"
+    },
+    "zh-CN": {
+      "technology": "科技",
+      "science": "科学",
+      "culture": "文化",
+      "sports": "体育",
+      "finance": "金融",
+      "travel": "旅游",
+      "nature": "自然",
+      "health": "健康",
+      "entertainment": "娱乐",
+      "other": "其他"
+    }
+  },
+  "interests.feedback": {
+    "fr": {
+      "thumbs_up": "J'aime ce sujet",
+      "thumbs_down": "Moins intéressé",
+      "block": "Ne plus jamais suggérer"
+    },
+    "en": {
+      "thumbs_up": "I like this topic",
+      "thumbs_down": "Less interested",
+      "block": "Never suggest again"
+    },
+    "de": {
+      "thumbs_up": "Dieses Thema gefällt mir",
+      "thumbs_down": "Weniger interessiert",
+      "block": "Nicht mehr vorschlagen"
+    },
+    "es": {
+      "thumbs_up": "Me gusta este tema",
+      "thumbs_down": "Menos interesado",
+      "block": "No sugerir más"
+    },
+    "it": {
+      "thumbs_up": "Mi piace questo argomento",
+      "thumbs_down": "Meno interessato",
+      "block": "Non suggerire più"
+    },
+    "zh-CN": {
+      "thumbs_up": "喜欢这个主题",
+      "thumbs_down": "不太感兴趣",
+      "block": "不再建议"
+    }
+  },
+  "habits.status": {
+    "fr": {
+      "active": "Active",
+      "paused": "En pause",
+      "blocked": "Bloquée"
+    },
+    "en": {
+      "active": "Active",
+      "paused": "Paused",
+      "blocked": "Blocked"
+    },
+    "de": {
+      "active": "Aktiv",
+      "paused": "Pausiert",
+      "blocked": "Blockiert"
+    },
+    "es": {
+      "active": "Activo",
+      "paused": "En pausa",
+      "blocked": "Bloqueado"
+    },
+    "it": {
+      "active": "Attiva",
+      "paused": "In pausa",
+      "blocked": "Bloccata"
+    },
+    "zh-CN": {
+      "active": "启用",
+      "paused": "已暂停",
+      "blocked": "已屏蔽"
+    }
+  },
+  "habits.day_class": {
+    "fr": {
+      "weekday": "Semaine",
+      "weekend": "Week-end"
+    },
+    "en": {
+      "weekday": "Weekdays",
+      "weekend": "Weekend"
+    },
+    "de": {
+      "weekday": "Wochentags",
+      "weekend": "Wochenende"
+    },
+    "es": {
+      "weekday": "Entre semana",
+      "weekend": "Fin de semana"
+    },
+    "it": {
+      "weekday": "Feriali",
+      "weekend": "Weekend"
+    },
+    "zh-CN": {
+      "weekday": "工作日",
+      "weekend": "周末"
+    }
+  },
+  "habits.part": {
+    "fr": {
+      "morning": "matin",
+      "afternoon": "après-midi",
+      "evening": "soir",
+      "night": "nuit"
+    },
+    "en": {
+      "morning": "morning",
+      "afternoon": "afternoon",
+      "evening": "evening",
+      "night": "night"
+    },
+    "de": {
+      "morning": "Morgen",
+      "afternoon": "Nachmittag",
+      "evening": "Abend",
+      "night": "Nacht"
+    },
+    "es": {
+      "morning": "mañana",
+      "afternoon": "tarde",
+      "evening": "noche",
+      "night": "madrugada"
+    },
+    "it": {
+      "morning": "mattina",
+      "afternoon": "pomeriggio",
+      "evening": "sera",
+      "night": "notte"
+    },
+    "zh-CN": {
+      "morning": "上午",
+      "afternoon": "下午",
+      "evening": "晚上",
+      "night": "夜间"
+    }
+  },
+  "routines.condition": {
+    "fr": {
+      "birthday_upcoming": "L'anniversaire d'un contact approche",
+      "calendar_event": "Un événement approche",
+      "document_added": "Un document a été ajouté",
+      "health_threshold": "Une mesure de santé atteint un seuil",
+      "mail_match": "Un mail correspond",
+      "news_match": "Un article de mes News correspond",
+      "page_change": "Une page web change",
+      "sms_received": "Un SMS est reçu",
+      "task_overdue": "Une tâche est en retard",
+      "ticket_needs_me": "Un ticket du Workboard m'attend",
+      "weather_change": "Changement de météo"
+    },
+    "en": {
+      "birthday_upcoming": "A contact's birthday is coming",
+      "calendar_event": "An event is coming up",
+      "document_added": "A document was added",
+      "health_threshold": "A health measure reaches a level",
+      "mail_match": "An email matches",
+      "news_match": "An article of my News matches",
+      "page_change": "A web page changes",
+      "sms_received": "An SMS is received",
+      "task_overdue": "A task is overdue",
+      "ticket_needs_me": "A Workboard ticket is waiting on me",
+      "weather_change": "Weather change"
+    },
+    "de": {
+      "birthday_upcoming": "Der Geburtstag eines Kontakts steht bevor",
+      "calendar_event": "Ein Termin steht bevor",
+      "document_added": "Ein Dokument wurde hinzugefügt",
+      "health_threshold": "Ein Gesundheitswert erreicht eine Schwelle",
+      "mail_match": "Eine E-Mail passt",
+      "news_match": "Ein Artikel meiner News passt",
+      "page_change": "Eine Webseite ändert sich",
+      "sms_received": "Eine SMS wird empfangen",
+      "task_overdue": "Eine Aufgabe ist überfällig",
+      "ticket_needs_me": "Ein Workboard-Ticket wartet auf mich",
+      "weather_change": "Wetterwechsel"
+    },
+    "es": {
+      "birthday_upcoming": "Se acerca el cumpleaños de un contacto",
+      "calendar_event": "Un evento se acerca",
+      "document_added": "Se añadió un documento",
+      "health_threshold": "Una medida de salud alcanza un umbral",
+      "mail_match": "Un correo coincide",
+      "news_match": "Un artículo de mis News coincide",
+      "page_change": "Una página web cambia",
+      "sms_received": "Se recibe un SMS",
+      "task_overdue": "Una tarea está vencida",
+      "ticket_needs_me": "Un ticket del Workboard me espera",
+      "weather_change": "Cambio de tiempo"
+    },
+    "it": {
+      "birthday_upcoming": "Si avvicina il compleanno di un contatto",
+      "calendar_event": "Un evento è imminente",
+      "document_added": "È stato aggiunto un documento",
+      "health_threshold": "Una misura di salute raggiunge una soglia",
+      "mail_match": "Un'email corrisponde",
+      "news_match": "Un articolo delle mie News corrisponde",
+      "page_change": "Una pagina web cambia",
+      "sms_received": "Arriva un SMS",
+      "task_overdue": "Un'attività è in ritardo",
+      "ticket_needs_me": "Un ticket del Workboard mi aspetta",
+      "weather_change": "Cambio di meteo"
+    },
+    "zh-CN": {
+      "birthday_upcoming": "联系人生日将至",
+      "calendar_event": "有即将到来的日程",
+      "document_added": "新增了文档",
+      "health_threshold": "健康数据达到阈值",
+      "mail_match": "有邮件匹配",
+      "news_match": "我的 News 中有文章匹配",
+      "page_change": "网页发生变化",
+      "sms_received": "收到短信",
+      "task_overdue": "有任务逾期",
+      "ticket_needs_me": "工作看板有工单等我处理",
+      "weather_change": "天气变化"
+    }
+  },
+  "routines.weather_kind": {
+    "fr": {
+      "drizzle": "de la bruine",
+      "rain": "de la pluie",
+      "snow": "de la neige",
+      "thunderstorm": "un orage"
+    },
+    "en": {
+      "drizzle": "drizzle",
+      "rain": "rain",
+      "snow": "snow",
+      "thunderstorm": "a thunderstorm"
+    },
+    "de": {
+      "drizzle": "Nieselregen",
+      "rain": "Regen",
+      "snow": "Schnee",
+      "thunderstorm": "ein Gewitter"
+    },
+    "es": {
+      "drizzle": "llovizna",
+      "rain": "lluvia",
+      "snow": "nieve",
+      "thunderstorm": "tormenta"
+    },
+    "it": {
+      "drizzle": "pioviggine",
+      "rain": "pioggia",
+      "snow": "neve",
+      "thunderstorm": "un temporale"
+    },
+    "zh-CN": {
+      "drizzle": "毛毛雨",
+      "rain": "雨",
+      "snow": "雪",
+      "thunderstorm": "雷暴"
+    }
+  },
+  "routines.health_metric": {
+    "fr": {
+      "heart_rate": "Fréquence cardiaque moyenne du jour",
+      "steps": "Pas du jour"
+    },
+    "en": {
+      "heart_rate": "Average heart rate of the day",
+      "steps": "Steps of the day"
+    },
+    "de": {
+      "heart_rate": "Durchschnittliche Herzfrequenz des Tages",
+      "steps": "Schritte des Tages"
+    },
+    "es": {
+      "heart_rate": "Frecuencia cardíaca media del día",
+      "steps": "Pasos del día"
+    },
+    "it": {
+      "heart_rate": "Frequenza cardiaca media del giorno",
+      "steps": "Passi del giorno"
+    },
+    "zh-CN": {
+      "heart_rate": "当日平均心率",
+      "steps": "当日步数"
+    }
+  },
+  "routines.health_unit": {
+    "fr": {
+      "heart_rate": "bpm",
+      "steps": "pas"
+    },
+    "en": {
+      "heart_rate": "bpm",
+      "steps": "steps"
+    },
+    "de": {
+      "heart_rate": "bpm",
+      "steps": "Schritte"
+    },
+    "es": {
+      "heart_rate": "bpm",
+      "steps": "pasos"
+    },
+    "it": {
+      "heart_rate": "bpm",
+      "steps": "passi"
+    },
+    "zh-CN": {
+      "heart_rate": "bpm",
+      "steps": "步"
+    }
+  },
+  "journals.theme": {
+    "fr": {
+      "self_reflection": "Réflexion personnelle",
+      "user_observations": "Observations utilisateur",
+      "ideas_analyses": "Idées et analyses",
+      "learnings": "Apprentissages"
+    },
+    "en": {
+      "self_reflection": "Self Reflection",
+      "user_observations": "User Observations",
+      "ideas_analyses": "Ideas & Analyses",
+      "learnings": "Learnings"
+    },
+    "de": {
+      "self_reflection": "Selbstreflexion",
+      "user_observations": "Benutzerbeobachtungen",
+      "ideas_analyses": "Ideen & Analysen",
+      "learnings": "Erkenntnisse"
+    },
+    "es": {
+      "self_reflection": "Autorreflexión",
+      "user_observations": "Observaciones del usuario",
+      "ideas_analyses": "Ideas y análisis",
+      "learnings": "Aprendizajes"
+    },
+    "it": {
+      "self_reflection": "Autoriflessione",
+      "user_observations": "Osservazioni utente",
+      "ideas_analyses": "Idee e analisi",
+      "learnings": "Apprendimenti"
+    },
+    "zh-CN": {
+      "self_reflection": "自我反思",
+      "user_observations": "用户观察",
+      "ideas_analyses": "想法与分析",
+      "learnings": "学习心得"
+    }
+  },
+  "journals.mood": {
+    "fr": {
+      "reflective": "Réflexif",
+      "curious": "Curieux",
+      "satisfied": "Satisfait",
+      "concerned": "Préoccupé",
+      "inspired": "Inspiré"
+    },
+    "en": {
+      "reflective": "Reflective",
+      "curious": "Curious",
+      "satisfied": "Satisfied",
+      "concerned": "Concerned",
+      "inspired": "Inspired"
+    },
+    "de": {
+      "reflective": "Nachdenklich",
+      "curious": "Neugierig",
+      "satisfied": "Zufrieden",
+      "concerned": "Besorgt",
+      "inspired": "Inspiriert"
+    },
+    "es": {
+      "reflective": "Reflexivo",
+      "curious": "Curioso",
+      "satisfied": "Satisfecho",
+      "concerned": "Preocupado",
+      "inspired": "Inspirado"
+    },
+    "it": {
+      "reflective": "Riflessivo",
+      "curious": "Curioso",
+      "satisfied": "Soddisfatto",
+      "concerned": "Preoccupato",
+      "inspired": "Ispirato"
+    },
+    "zh-CN": {
+      "reflective": "沉思的",
+      "curious": "好奇的",
+      "satisfied": "满意的",
+      "concerned": "担忧的",
+      "inspired": "受启发的"
+    }
+  },
+  "journals.confidence": {
+    "fr": {
+      "low": "hypothèse",
+      "medium": "observée",
+      "high": "validée"
+    },
+    "en": {
+      "low": "hypothesis",
+      "medium": "observed",
+      "high": "validated"
+    },
+    "de": {
+      "low": "Hypothese",
+      "medium": "beobachtet",
+      "high": "validiert"
+    },
+    "es": {
+      "low": "hipótesis",
+      "medium": "observada",
+      "high": "validada"
+    },
+    "it": {
+      "low": "ipotesi",
+      "medium": "osservata",
+      "high": "validata"
+    },
+    "zh-CN": {
+      "low": "假设",
+      "medium": "已观察",
+      "high": "已验证"
+    }
+  },
+  "meetings.status": {
+    "fr": {
+      "uploading": "Envoi en cours",
+      "recording": "Enregistrement",
+      "interrupted": "Interrompu",
+      "stopped": "En file d'attente",
+      "processing": "En traitement",
+      "ready": "Prêt",
+      "failed": "Échec"
+    },
+    "en": {
+      "uploading": "Uploading",
+      "recording": "Recording",
+      "interrupted": "Interrupted",
+      "stopped": "Queued",
+      "processing": "Processing",
+      "ready": "Ready",
+      "failed": "Failed"
+    },
+    "de": {
+      "uploading": "Wird hochgeladen",
+      "recording": "Aufnahme",
+      "interrupted": "Unterbrochen",
+      "stopped": "In Warteschlange",
+      "processing": "In Verarbeitung",
+      "ready": "Fertig",
+      "failed": "Fehlgeschlagen"
+    },
+    "es": {
+      "uploading": "Subiendo",
+      "recording": "Grabando",
+      "interrupted": "Interrumpida",
+      "stopped": "En cola",
+      "processing": "Procesando",
+      "ready": "Lista",
+      "failed": "Fallida"
+    },
+    "it": {
+      "uploading": "Caricamento",
+      "recording": "Registrazione",
+      "interrupted": "Interrotta",
+      "stopped": "In coda",
+      "processing": "In elaborazione",
+      "ready": "Pronto",
+      "failed": "Fallita"
+    },
+    "zh-CN": {
+      "uploading": "上传中",
+      "recording": "录音中",
+      "interrupted": "已中断",
+      "stopped": "排队中",
+      "processing": "处理中",
+      "ready": "已就绪",
+      "failed": "失败"
+    }
+  },
+  "meetings.engine": {
+    "fr": {
+      "auto": "Automatique (le meilleur disponible)",
+      "remote": "Fournisseur distant uniquement",
+      "local": "Moteur local uniquement (gratuit, plus lent)"
+    },
+    "en": {
+      "auto": "Automatic (best available)",
+      "remote": "Remote provider only",
+      "local": "Local engine only (free, slower)"
+    },
+    "de": {
+      "auto": "Automatisch (beste verfügbare)",
+      "remote": "Nur externer Anbieter",
+      "local": "Nur lokale Engine (kostenlos, langsamer)"
+    },
+    "es": {
+      "auto": "Automático (el mejor disponible)",
+      "remote": "Solo proveedor remoto",
+      "local": "Solo motor local (gratis, más lento)"
+    },
+    "it": {
+      "auto": "Automatico (il migliore disponibile)",
+      "remote": "Solo provider remoto",
+      "local": "Solo motore locale (gratuito, più lento)"
+    },
+    "zh-CN": {
+      "auto": "自动（可用的最佳引擎）",
+      "remote": "仅远程服务商",
+      "local": "仅本地引擎（免费，较慢）"
+    }
+  },
+  "meetings.template_category": {
+    "fr": {
+      "custom": "Mes modèles",
+      "meeting": "Réunions et équipes",
+      "transcript": "Transcriptions",
+      "analysis": "Analyse de conversation",
+      "business": "Commercial et conseil",
+      "technical": "Technique",
+      "personal": "Rendez-vous personnels",
+      "learning": "Cours et formations"
+    },
+    "en": {
+      "custom": "My templates",
+      "meeting": "Meetings and teams",
+      "transcript": "Transcripts",
+      "analysis": "Conversation analysis",
+      "business": "Sales and consulting",
+      "technical": "Technical",
+      "personal": "Personal appointments",
+      "learning": "Courses and training"
+    },
+    "de": {
+      "custom": "Meine Vorlagen",
+      "meeting": "Besprechungen und Teams",
+      "transcript": "Transkripte",
+      "analysis": "Gesprächsanalyse",
+      "business": "Vertrieb und Beratung",
+      "technical": "Technik",
+      "personal": "Persönliche Termine",
+      "learning": "Kurse und Schulungen"
+    },
+    "es": {
+      "custom": "Mis modelos",
+      "meeting": "Reuniones y equipos",
+      "transcript": "Transcripciones",
+      "analysis": "Análisis de conversación",
+      "business": "Comercial y consultoría",
+      "technical": "Técnico",
+      "personal": "Citas personales",
+      "learning": "Cursos y formación"
+    },
+    "it": {
+      "custom": "I miei modelli",
+      "meeting": "Riunioni e team",
+      "transcript": "Trascrizioni",
+      "analysis": "Analisi della conversazione",
+      "business": "Commerciale e consulenza",
+      "technical": "Tecnico",
+      "personal": "Appuntamenti personali",
+      "learning": "Corsi e formazione"
+    },
+    "zh-CN": {
+      "custom": "我的模板",
+      "meeting": "会议与团队",
+      "transcript": "转录",
+      "analysis": "对话分析",
+      "business": "销售与咨询",
+      "technical": "技术",
+      "personal": "个人预约",
+      "learning": "课程与培训"
+    }
+  },
+  "mcp.status": {
+    "fr": {
+      "active": "Connecté",
+      "inactive": "Inactif",
+      "auth_required": "Auth requise",
+      "error": "Erreur"
+    },
+    "en": {
+      "active": "Connected",
+      "inactive": "Inactive",
+      "auth_required": "Auth required",
+      "error": "Error"
+    },
+    "de": {
+      "active": "Verbunden",
+      "inactive": "Inaktiv",
+      "auth_required": "Auth erforderlich",
+      "error": "Fehler"
+    },
+    "es": {
+      "active": "Conectado",
+      "inactive": "Inactivo",
+      "auth_required": "Auth requerida",
+      "error": "Error"
+    },
+    "it": {
+      "active": "Connesso",
+      "inactive": "Inattivo",
+      "auth_required": "Auth richiesta",
+      "error": "Errore"
+    },
+    "zh-CN": {
+      "active": "已连接",
+      "inactive": "未激活",
+      "auth_required": "需要认证",
+      "error": "错误"
+    }
+  },
+  "plugins.issue": {
+    "fr": {
+      "manifest_not_an_object": "plugin.json n'est pas un objet JSON",
+      "manifest_schema_unsupported": "Version de spécification non prise en charge",
+      "manifest_name_invalid": "Nom de plugin invalide",
+      "manifest_field_invalid": "Champ de manifeste invalide",
+      "manifest_unknown_field": "Champ de manifeste inconnu (ignoré)",
+      "manifest_extensions_not_object": "Champ extensions invalide (ignoré)",
+      "mcp_config_invalid": "mcp.json invalide — serveurs MCP ignorés",
+      "mcp_schema_unsupported": "Version de spécification mcp.json non prise en charge",
+      "server_entry_invalid": "Entrée de serveur invalide",
+      "server_transport_unsupported": "Transport non pris en charge par LIA (stdio/sse)",
+      "server_url_policy_https": "Point d'accès HTTP refusé — LIA exige HTTPS",
+      "component_location_invalid": "Emplacement de composant invalide",
+      "skill_invalid": "Skill invalide",
+      "skill_name_conflict": "Nom déjà utilisé par un autre skill",
+      "server_name_conflict": "Nom déjà utilisé par un autre serveur",
+      "server_create_failed": "Le serveur n'a pas pu être enregistré"
+    },
+    "en": {
+      "manifest_not_an_object": "plugin.json is not a JSON object",
+      "manifest_schema_unsupported": "Unsupported specification version",
+      "manifest_name_invalid": "Invalid plugin name",
+      "manifest_field_invalid": "Invalid manifest field",
+      "manifest_unknown_field": "Unknown manifest field (ignored)",
+      "manifest_extensions_not_object": "Invalid extensions field (ignored)",
+      "mcp_config_invalid": "Invalid mcp.json — MCP servers skipped",
+      "mcp_schema_unsupported": "Unsupported mcp.json specification version",
+      "server_entry_invalid": "Invalid server entry",
+      "server_transport_unsupported": "Transport not supported by LIA (stdio/sse)",
+      "server_url_policy_https": "HTTP endpoint refused — LIA requires HTTPS",
+      "component_location_invalid": "Invalid component location",
+      "skill_invalid": "Invalid skill",
+      "skill_name_conflict": "Name already used by another skill",
+      "server_name_conflict": "Name already used by another server",
+      "server_create_failed": "Server could not be registered"
+    },
+    "de": {
+      "manifest_not_an_object": "plugin.json ist kein JSON-Objekt",
+      "manifest_schema_unsupported": "Nicht unterstützte Spezifikationsversion",
+      "manifest_name_invalid": "Ungültiger Plugin-Name",
+      "manifest_field_invalid": "Ungültiges Manifestfeld",
+      "manifest_unknown_field": "Unbekanntes Manifestfeld (ignoriert)",
+      "manifest_extensions_not_object": "Ungültiges extensions-Feld (ignoriert)",
+      "mcp_config_invalid": "Ungültige mcp.json — MCP-Server übersprungen",
+      "mcp_schema_unsupported": "Nicht unterstützte mcp.json-Spezifikationsversion",
+      "server_entry_invalid": "Ungültiger Servereintrag",
+      "server_transport_unsupported": "Transport von LIA nicht unterstützt (stdio/sse)",
+      "server_url_policy_https": "HTTP-Endpunkt abgelehnt — LIA verlangt HTTPS",
+      "component_location_invalid": "Ungültiger Komponentenpfad",
+      "skill_invalid": "Ungültiger Skill",
+      "skill_name_conflict": "Name wird bereits von einem anderen Skill verwendet",
+      "server_name_conflict": "Name wird bereits von einem anderen Server verwendet",
+      "server_create_failed": "Server konnte nicht registriert werden"
+    },
+    "es": {
+      "manifest_not_an_object": "plugin.json no es un objeto JSON",
+      "manifest_schema_unsupported": "Versión de especificación no compatible",
+      "manifest_name_invalid": "Nombre de plugin no válido",
+      "manifest_field_invalid": "Campo de manifiesto no válido",
+      "manifest_unknown_field": "Campo de manifiesto desconocido (ignorado)",
+      "manifest_extensions_not_object": "Campo extensions no válido (ignorado)",
+      "mcp_config_invalid": "mcp.json no válido — servidores MCP omitidos",
+      "mcp_schema_unsupported": "Versión de especificación de mcp.json no compatible",
+      "server_entry_invalid": "Entrada de servidor no válida",
+      "server_transport_unsupported": "Transporte no compatible con LIA (stdio/sse)",
+      "server_url_policy_https": "Endpoint HTTP rechazado — LIA exige HTTPS",
+      "component_location_invalid": "Ubicación de componente no válida",
+      "skill_invalid": "Skill no válido",
+      "skill_name_conflict": "Nombre ya utilizado por otro skill",
+      "server_name_conflict": "Nombre ya utilizado por otro servidor",
+      "server_create_failed": "No se pudo registrar el servidor"
+    },
+    "it": {
+      "manifest_not_an_object": "plugin.json non è un oggetto JSON",
+      "manifest_schema_unsupported": "Versione della specifica non supportata",
+      "manifest_name_invalid": "Nome del plugin non valido",
+      "manifest_field_invalid": "Campo del manifest non valido",
+      "manifest_unknown_field": "Campo del manifest sconosciuto (ignorato)",
+      "manifest_extensions_not_object": "Campo extensions non valido (ignorato)",
+      "mcp_config_invalid": "mcp.json non valido — server MCP ignorati",
+      "mcp_schema_unsupported": "Versione della specifica mcp.json non supportata",
+      "server_entry_invalid": "Voce del server non valida",
+      "server_transport_unsupported": "Trasporto non supportato da LIA (stdio/sse)",
+      "server_url_policy_https": "Endpoint HTTP rifiutato — LIA richiede HTTPS",
+      "component_location_invalid": "Percorso del componente non valido",
+      "skill_invalid": "Skill non valida",
+      "skill_name_conflict": "Nome già utilizzato da un'altra skill",
+      "server_name_conflict": "Nome già utilizzato da un altro server",
+      "server_create_failed": "Impossibile registrare il server"
+    },
+    "zh-CN": {
+      "manifest_not_an_object": "plugin.json 不是 JSON 对象",
+      "manifest_schema_unsupported": "不支持的规范版本",
+      "manifest_name_invalid": "插件名称无效",
+      "manifest_field_invalid": "清单字段无效",
+      "manifest_unknown_field": "未知的清单字段（已忽略）",
+      "manifest_extensions_not_object": "extensions 字段无效（已忽略）",
+      "mcp_config_invalid": "mcp.json 无效 — 已跳过 MCP 服务器",
+      "mcp_schema_unsupported": "不支持的 mcp.json 规范版本",
+      "server_entry_invalid": "服务器条目无效",
+      "server_transport_unsupported": "LIA 不支持该传输方式（stdio/sse）",
+      "server_url_policy_https": "已拒绝 HTTP 端点 — LIA 要求使用 HTTPS",
+      "component_location_invalid": "组件位置无效",
+      "skill_invalid": "技能无效",
+      "skill_name_conflict": "名称已被其他技能使用",
+      "server_name_conflict": "名称已被其他服务器使用",
+      "server_create_failed": "无法注册服务器"
+    }
+  },
+  "relations.section": {
+    "fr": {
+      "open_loops": "Engagements",
+      "calls": "Appels récents",
+      "memories": "Souvenirs",
+      "peer_messages": "Messages",
+      "sms": "SMS",
+      "contact": "Fiche contact",
+      "emails": "Emails",
+      "events": "Rendez-vous"
+    },
+    "en": {
+      "open_loops": "Commitments",
+      "calls": "Recent calls",
+      "memories": "Memories",
+      "peer_messages": "Messages",
+      "sms": "SMS",
+      "contact": "Contact card",
+      "emails": "Emails",
+      "events": "Appointments"
+    },
+    "de": {
+      "open_loops": "Zusagen",
+      "calls": "Letzte Anrufe",
+      "memories": "Erinnerungen",
+      "peer_messages": "Nachrichten",
+      "sms": "SMS",
+      "contact": "Kontaktkarte",
+      "emails": "E-Mails",
+      "events": "Termine"
+    },
+    "es": {
+      "open_loops": "Compromisos",
+      "calls": "Llamadas recientes",
+      "memories": "Recuerdos",
+      "peer_messages": "Mensajes",
+      "sms": "SMS",
+      "contact": "Ficha de contacto",
+      "emails": "Correos",
+      "events": "Citas"
+    },
+    "it": {
+      "open_loops": "Impegni",
+      "calls": "Chiamate recenti",
+      "memories": "Ricordi",
+      "peer_messages": "Messaggi",
+      "sms": "SMS",
+      "contact": "Scheda contatto",
+      "emails": "Email",
+      "events": "Appuntamenti"
+    },
+    "zh-CN": {
+      "open_loops": "承诺",
+      "calls": "近期通话",
+      "memories": "记忆",
+      "peer_messages": "消息",
+      "sms": "短信",
+      "contact": "联系人卡片",
+      "emails": "电子邮件",
+      "events": "日程"
+    }
+  },
+  "relations.direction": {
+    "fr": {
+      "received": "Reçu",
+      "sent": "Envoyé"
+    },
+    "en": {
+      "received": "Received",
+      "sent": "Sent"
+    },
+    "de": {
+      "received": "Erhalten",
+      "sent": "Gesendet"
+    },
+    "es": {
+      "received": "Recibido",
+      "sent": "Enviado"
+    },
+    "it": {
+      "received": "Ricevuto",
+      "sent": "Inviato"
+    },
+    "zh-CN": {
+      "received": "收到",
+      "sent": "已发送"
+    }
+  },
+  "relations.role": {
+    "fr": {
+      "attendee": "Participant",
+      "organizer": "Organisateur"
+    },
+    "en": {
+      "attendee": "Attendee",
+      "organizer": "Organizer"
+    },
+    "de": {
+      "attendee": "Teilnehmer",
+      "organizer": "Organisator"
+    },
+    "es": {
+      "attendee": "Participante",
+      "organizer": "Organizador"
+    },
+    "it": {
+      "attendee": "Partecipante",
+      "organizer": "Organizzatore"
+    },
+    "zh-CN": {
+      "attendee": "参与者",
+      "organizer": "组织者"
+    }
+  },
+  "relations.provider_section": {
+    "fr": {
+      "contact": "Fiche contact",
+      "emails": "Emails",
+      "events": "Rendez-vous"
+    },
+    "en": {
+      "contact": "Contact card",
+      "emails": "Emails",
+      "events": "Appointments"
+    },
+    "de": {
+      "contact": "Kontaktkarte",
+      "emails": "E-Mails",
+      "events": "Termine"
+    },
+    "es": {
+      "contact": "Ficha de contacto",
+      "emails": "Correos",
+      "events": "Citas"
+    },
+    "it": {
+      "contact": "Scheda contatto",
+      "emails": "Email",
+      "events": "Appuntamenti"
+    },
+    "zh-CN": {
+      "contact": "联系人卡片",
+      "emails": "电子邮件",
+      "events": "日程"
+    }
+  },
+  "health.kind": {
+    "fr": {
+      "heart_rate": "Fréquence cardiaque",
+      "steps": "Nombre de pas"
+    },
+    "en": {
+      "heart_rate": "Heart rate",
+      "steps": "Step count"
+    },
+    "de": {
+      "heart_rate": "Herzfrequenz",
+      "steps": "Schrittzahl"
+    },
+    "es": {
+      "heart_rate": "Frecuencia cardíaca",
+      "steps": "Número de pasos"
+    },
+    "it": {
+      "heart_rate": "Frequenza cardiaca",
+      "steps": "Numero di passi"
+    },
+    "zh-CN": {
+      "heart_rate": "心率",
+      "steps": "步数总计"
+    }
+  },
+  "discussions.source": {
+    "fr": {
+      "calendar": "Rendez-vous",
+      "emails": "Emails",
+      "contacts": "Contacts",
+      "tasks": "Tâches",
+      "weather": "Météo",
+      "location": "Localisation",
+      "memories": "Mémoires",
+      "journals": "Journal de LIA",
+      "portrait": "Comment LIA te perçoit",
+      "open_loops": "Engagements",
+      "habits": "Habitudes",
+      "relations": "Relations",
+      "health": "Santé",
+      "conversations": "Échanges récents",
+      "meetings": "Réunions",
+      "peers": "Peers",
+      "peer_messages": "Messages avec des peers",
+      "interests": "Centres d’intérêt",
+      "reminders": "Rappels",
+      "scheduled_actions": "Actions planifiées",
+      "workboard": "Tickets Workboard",
+      "sms": "SMS",
+      "focus": "Séances de concentration",
+      "theatre": "Répétitions du Théâtre"
+    },
+    "en": {
+      "calendar": "Appointments",
+      "emails": "Emails",
+      "contacts": "Contacts",
+      "tasks": "Tasks",
+      "weather": "Weather",
+      "location": "Location",
+      "memories": "Memories",
+      "journals": "LIA journal",
+      "portrait": "How LIA sees you",
+      "open_loops": "Commitments",
+      "habits": "Habits",
+      "relations": "Relationships",
+      "health": "Health",
+      "conversations": "Recent conversations",
+      "meetings": "Meetings",
+      "peers": "Peers",
+      "peer_messages": "Peer messages",
+      "interests": "Interests",
+      "reminders": "Reminders",
+      "scheduled_actions": "Scheduled actions",
+      "workboard": "Workboard tickets",
+      "sms": "SMS",
+      "focus": "Focus sessions",
+      "theatre": "Theatre rehearsals"
+    },
+    "de": {
+      "calendar": "Termine",
+      "emails": "E-Mails",
+      "contacts": "Kontakte",
+      "tasks": "Aufgaben",
+      "weather": "Wetter",
+      "location": "Standort",
+      "memories": "Erinnerungen",
+      "journals": "LIA-Tagebuch",
+      "portrait": "Wie LIA dich wahrnimmt",
+      "open_loops": "Zusagen",
+      "habits": "Gewohnheiten",
+      "relations": "Beziehungen",
+      "health": "Gesundheit",
+      "conversations": "Letzte Gespräche",
+      "meetings": "Besprechungen",
+      "peers": "Peers",
+      "peer_messages": "Peer-Nachrichten",
+      "interests": "Interessen",
+      "reminders": "Erinnerungsaufgaben",
+      "scheduled_actions": "Geplante Aktionen",
+      "workboard": "Workboard-Tickets",
+      "sms": "SMS",
+      "focus": "Fokus-Sitzungen",
+      "theatre": "Theater-Proben"
+    },
+    "es": {
+      "calendar": "Citas",
+      "emails": "Correos",
+      "contacts": "Contactos",
+      "tasks": "Tareas",
+      "weather": "Tiempo",
+      "location": "Ubicación",
+      "memories": "Memorias",
+      "journals": "Diario de LIA",
+      "portrait": "Cómo te percibe LIA",
+      "open_loops": "Compromisos",
+      "habits": "Hábitos",
+      "relations": "Relaciones",
+      "health": "Salud",
+      "conversations": "Conversaciones recientes",
+      "meetings": "Reuniones",
+      "peers": "Peers",
+      "peer_messages": "Mensajes con peers",
+      "interests": "Intereses",
+      "reminders": "Recordatorios",
+      "scheduled_actions": "Acciones programadas",
+      "workboard": "Tickets de Workboard",
+      "sms": "SMS",
+      "focus": "Sesiones de concentración",
+      "theatre": "Ensayos del Teatro"
+    },
+    "it": {
+      "calendar": "Appuntamenti",
+      "emails": "Email",
+      "contacts": "Contatti",
+      "tasks": "Attività",
+      "weather": "Meteo",
+      "location": "Posizione",
+      "memories": "Memorie",
+      "journals": "Diario di LIA",
+      "portrait": "Come LIA ti percepisce",
+      "open_loops": "Impegni",
+      "habits": "Abitudini",
+      "relations": "Relazioni",
+      "health": "Salute",
+      "conversations": "Conversazioni recenti",
+      "meetings": "Riunioni",
+      "peers": "Peer",
+      "peer_messages": "Messaggi con i peer",
+      "interests": "Interessi",
+      "reminders": "Promemoria",
+      "scheduled_actions": "Azioni pianificate",
+      "workboard": "Ticket Workboard",
+      "sms": "SMS",
+      "focus": "Sessioni di concentrazione",
+      "theatre": "Prove del Teatro"
+    },
+    "zh-CN": {
+      "calendar": "约会",
+      "emails": "电子邮件",
+      "contacts": "联系人",
+      "tasks": "任务",
+      "weather": "天气",
+      "location": "位置",
+      "memories": "记忆",
+      "journals": "LIA 日记",
+      "portrait": "LIA 如何看待你",
+      "open_loops": "承诺",
+      "habits": "习惯",
+      "relations": "人际关系",
+      "health": "健康",
+      "conversations": "最近的对话",
+      "meetings": "会议",
+      "peers": "伙伴",
+      "peer_messages": "伙伴消息",
+      "interests": "兴趣",
+      "reminders": "提醒",
+      "scheduled_actions": "计划操作",
+      "workboard": "Workboard 工单",
+      "sms": "短信",
+      "focus": "专注时段",
+      "theatre": "剧场演练"
+    }
+  },
+  "discussions.topic": {
+    "fr": {
+      "health": "Santé",
+      "relationships": "Relations personnelles",
+      "finances": "Finances",
+      "grief": "Deuil",
+      "intimacy": "Intimité"
+    },
+    "en": {
+      "health": "Health",
+      "relationships": "Personal relationships",
+      "finances": "Finances",
+      "grief": "Grief",
+      "intimacy": "Intimacy"
+    },
+    "de": {
+      "health": "Gesundheit",
+      "relationships": "Persönliche Beziehungen",
+      "finances": "Finanzen",
+      "grief": "Trauer",
+      "intimacy": "Intimität"
+    },
+    "es": {
+      "health": "Salud",
+      "relationships": "Relaciones personales",
+      "finances": "Finanzas",
+      "grief": "Duelo",
+      "intimacy": "Intimidad"
+    },
+    "it": {
+      "health": "Salute",
+      "relationships": "Relazioni personali",
+      "finances": "Finanze",
+      "grief": "Lutto",
+      "intimacy": "Intimità"
+    },
+    "zh-CN": {
+      "health": "健康",
+      "relationships": "私人关系",
+      "finances": "财务",
+      "grief": "哀伤",
+      "intimacy": "亲密生活"
+    }
+  },
+  "weather_alerts.metric": {
+    "fr": {
+      "temperature": "Température",
+      "precipitation_probability": "Probabilité de pluie",
+      "wind_speed": "Vitesse du vent",
+      "wind_gust": "Rafales",
+      "uv_index": "Indice UV",
+      "humidity": "Humidité",
+      "thunderstorm_probability": "Probabilité d'orage",
+      "cloud_cover": "Couverture nuageuse"
+    },
+    "en": {
+      "temperature": "Temperature",
+      "precipitation_probability": "Chance of rain",
+      "wind_speed": "Wind speed",
+      "wind_gust": "Wind gusts",
+      "uv_index": "UV index",
+      "humidity": "Humidity",
+      "thunderstorm_probability": "Chance of thunderstorm",
+      "cloud_cover": "Cloud cover"
+    },
+    "de": {
+      "temperature": "Temperatur",
+      "precipitation_probability": "Regenwahrscheinlichkeit",
+      "wind_speed": "Windgeschwindigkeit",
+      "wind_gust": "Windböen",
+      "uv_index": "UV-Index",
+      "humidity": "Luftfeuchtigkeit",
+      "thunderstorm_probability": "Gewitterwahrscheinlichkeit",
+      "cloud_cover": "Bewölkung"
+    },
+    "es": {
+      "temperature": "Temperatura",
+      "precipitation_probability": "Probabilidad de lluvia",
+      "wind_speed": "Velocidad del viento",
+      "wind_gust": "Rachas de viento",
+      "uv_index": "Índice UV",
+      "humidity": "Humedad",
+      "thunderstorm_probability": "Probabilidad de tormenta",
+      "cloud_cover": "Nubosidad"
+    },
+    "it": {
+      "temperature": "Temperatura",
+      "precipitation_probability": "Probabilità di pioggia",
+      "wind_speed": "Velocità del vento",
+      "wind_gust": "Raffiche di vento",
+      "uv_index": "Indice UV",
+      "humidity": "Umidità",
+      "thunderstorm_probability": "Probabilità di temporale",
+      "cloud_cover": "Copertura nuvolosa"
+    },
+    "zh-CN": {
+      "temperature": "气温",
+      "precipitation_probability": "降雨概率",
+      "wind_speed": "风速",
+      "wind_gust": "阵风",
+      "uv_index": "紫外线指数",
+      "humidity": "湿度",
+      "thunderstorm_probability": "雷暴概率",
+      "cloud_cover": "云量"
+    }
+  },
+  "weather_alerts.window": {
+    "fr": {
+      "now": "Maintenant",
+      "next_24h": "Dans les 24 heures"
+    },
+    "en": {
+      "now": "Right now",
+      "next_24h": "In the next 24 hours"
+    },
+    "de": {
+      "now": "Jetzt",
+      "next_24h": "In den nächsten 24 Stunden"
+    },
+    "es": {
+      "now": "Ahora",
+      "next_24h": "En las próximas 24 horas"
+    },
+    "it": {
+      "now": "Adesso",
+      "next_24h": "Nelle prossime 24 ore"
+    },
+    "zh-CN": {
+      "now": "现在",
+      "next_24h": "未来 24 小时内"
+    }
+  },
+  "weather_alerts.place": {
+    "fr": {
+      "all": "Tous mes lieux",
+      "position": "Ma position actuelle",
+      "home": "Mon domicile"
+    },
+    "en": {
+      "all": "All my places",
+      "position": "My current position",
+      "home": "My home"
+    },
+    "de": {
+      "all": "Alle meine Orte",
+      "position": "Meine aktuelle Position",
+      "home": "Mein Zuhause"
+    },
+    "es": {
+      "all": "Todos mis lugares",
+      "position": "Mi posición actual",
+      "home": "Mi casa"
+    },
+    "it": {
+      "all": "Tutti i miei luoghi",
+      "position": "La mia posizione attuale",
+      "home": "Casa mia"
+    },
+    "zh-CN": {
+      "all": "我的所有地点",
+      "position": "我的当前位置",
+      "home": "我的住址"
+    }
+  },
+  "weather_alerts.severity": {
+    "fr": {
+      "info": "Information",
+      "warning": "Avertissement",
+      "critical": "Critique"
+    },
+    "en": {
+      "info": "Information",
+      "warning": "Warning",
+      "critical": "Critical"
+    },
+    "de": {
+      "info": "Information",
+      "warning": "Warnung",
+      "critical": "Kritisch"
+    },
+    "es": {
+      "info": "Información",
+      "warning": "Advertencia",
+      "critical": "Crítica"
+    },
+    "it": {
+      "info": "Informazione",
+      "warning": "Avvertimento",
+      "critical": "Critica"
+    },
+    "zh-CN": {
+      "info": "信息",
+      "warning": "警告",
+      "critical": "关键"
+    }
+  },
+  "meetings.language": {
+    "fr": {
+      "en": "Anglais",
+      "fr": "Français",
+      "de": "Allemand",
+      "es": "Espagnol",
+      "it": "Italien",
+      "zh": "Chinois",
+      "pt": "Portugais",
+      "nl": "Néerlandais",
+      "auto": "Détecter automatiquement"
+    },
+    "en": {
+      "en": "English",
+      "fr": "French",
+      "de": "German",
+      "es": "Spanish",
+      "it": "Italian",
+      "zh": "Chinese",
+      "pt": "Portuguese",
+      "nl": "Dutch",
+      "auto": "Detect automatically"
+    },
+    "de": {
+      "en": "Englisch",
+      "fr": "Französisch",
+      "de": "Deutsch",
+      "es": "Spanisch",
+      "it": "Italienisch",
+      "zh": "Chinesisch",
+      "pt": "Portugiesisch",
+      "nl": "Niederländisch",
+      "auto": "Automatisch erkennen"
+    },
+    "es": {
+      "en": "Inglés",
+      "fr": "Francés",
+      "de": "Alemán",
+      "es": "Español",
+      "it": "Italiano",
+      "zh": "Chino",
+      "pt": "Portugués",
+      "nl": "Neerlandés",
+      "auto": "Detectar automáticamente"
+    },
+    "it": {
+      "en": "Inglese",
+      "fr": "Francese",
+      "de": "Tedesco",
+      "es": "Spagnolo",
+      "it": "Italiano",
+      "zh": "Cinese",
+      "pt": "Portoghese",
+      "nl": "Olandese",
+      "auto": "Rileva automaticamente"
+    },
+    "zh-CN": {
+      "en": "英语",
+      "fr": "法语",
+      "de": "德语",
+      "es": "西班牙语",
+      "it": "意大利语",
+      "zh": "中文",
+      "pt": "葡萄牙语",
+      "nl": "荷兰语",
+      "auto": "自动检测"
+    }
+  },
+  "mcp.driver": {
+    "fr": {
+      "direct": "LIA utilise ses outils directement",
+      "pipeline_agent": "Agent en Pipeline, outils directs en ReAct",
+      "agent_everywhere": "Un agent dédié dans les deux modes"
+    },
+    "en": {
+      "direct": "LIA uses its tools directly",
+      "pipeline_agent": "Agent in Pipeline, tools directly in ReAct",
+      "agent_everywhere": "A dedicated agent in both modes"
+    },
+    "de": {
+      "direct": "LIA nutzt seine Werkzeuge direkt",
+      "pipeline_agent": "Agent in Pipeline, Werkzeuge direkt in ReAct",
+      "agent_everywhere": "Ein eigener Agent in beiden Modi"
+    },
+    "es": {
+      "direct": "LIA usa sus herramientas directamente",
+      "pipeline_agent": "Agente en Pipeline, herramientas directas en ReAct",
+      "agent_everywhere": "Un agente dedicado en ambos modos"
+    },
+    "it": {
+      "direct": "LIA usa direttamente i suoi strumenti",
+      "pipeline_agent": "Agente in Pipeline, strumenti diretti in ReAct",
+      "agent_everywhere": "Un agente dedicato in entrambe le modalità"
+    },
+    "zh-CN": {
+      "direct": "LIA 直接使用其工具",
+      "pipeline_agent": "Pipeline 中用智能体，ReAct 中直接用工具",
+      "agent_everywhere": "两种模式都用专属智能体"
+    }
+  },
+  "mcp.confirmation": {
+    "fr": {
+      "always": "Toujours demander",
+      "as_declared": "Suivre ses déclarations",
+      "inherit": "Comme ma stratégie"
+    },
+    "en": {
+      "always": "Always ask",
+      "as_declared": "Follow its declarations",
+      "inherit": "Like my strategy"
+    },
+    "de": {
+      "always": "Immer fragen",
+      "as_declared": "Seinen Angaben folgen",
+      "inherit": "Wie meine Strategie"
+    },
+    "es": {
+      "always": "Preguntar siempre",
+      "as_declared": "Seguir sus declaraciones",
+      "inherit": "Como mi estrategia"
+    },
+    "it": {
+      "always": "Chiedere sempre",
+      "as_declared": "Seguire le sue dichiarazioni",
+      "inherit": "Come la mia strategia"
+    },
+    "zh-CN": {
+      "always": "始终询问",
+      "as_declared": "遵循其声明",
+      "inherit": "与我的策略相同"
+    }
+  },
+  "peers.calendar_level": {
+    "fr": {
+      "none": "Non partagé",
+      "availability": "Disponibilités uniquement (libre/occupé)",
+      "details": "Disponibilités et titres des événements"
+    },
+    "en": {
+      "none": "Not shared",
+      "availability": "Availability only (free/busy)",
+      "details": "Availability and event titles"
+    },
+    "de": {
+      "none": "Nicht geteilt",
+      "availability": "Nur Verfügbarkeit (frei/belegt)",
+      "details": "Verfügbarkeit und Termintitel"
+    },
+    "es": {
+      "none": "No compartido",
+      "availability": "Solo disponibilidad (libre/ocupado)",
+      "details": "Disponibilidad y títulos de eventos"
+    },
+    "it": {
+      "none": "Non condiviso",
+      "availability": "Solo disponibilità (libero/occupato)",
+      "details": "Disponibilità e titoli degli eventi"
+    },
+    "zh-CN": {
+      "none": "不共享",
+      "availability": "仅空闲状态（忙/闲）",
+      "details": "空闲状态和事件标题"
+    }
+  },
+  "peers.task_level": {
+    "fr": {
+      "titles": "Partagé",
+      "none": "Non partagé"
+    },
+    "en": {
+      "titles": "Shared",
+      "none": "Not shared"
+    },
+    "de": {
+      "titles": "Geteilt",
+      "none": "Nicht geteilt"
+    },
+    "es": {
+      "titles": "Compartido",
+      "none": "No compartido"
+    },
+    "it": {
+      "titles": "Condiviso",
+      "none": "Non condiviso"
+    },
+    "zh-CN": {
+      "titles": "已共享",
+      "none": "未共享"
+    }
+  },
+  "peers.share": {
+    "fr": {
+      "calendar_availability": "Calendrier — disponibilités",
+      "calendar_details": "Calendrier — détails",
+      "task_titles": "Tâches — titres"
+    },
+    "en": {
+      "calendar_availability": "Calendar — availability",
+      "calendar_details": "Calendar — details",
+      "task_titles": "Tasks — titles"
+    },
+    "de": {
+      "calendar_availability": "Kalender — Verfügbarkeit",
+      "calendar_details": "Kalender — Details",
+      "task_titles": "Aufgaben — Titel"
+    },
+    "es": {
+      "calendar_availability": "Calendario — disponibilidad",
+      "calendar_details": "Calendario — detalles",
+      "task_titles": "Tareas — títulos"
+    },
+    "it": {
+      "calendar_availability": "Calendario — disponibilità",
+      "calendar_details": "Calendario — dettagli",
+      "task_titles": "Attività — titoli"
+    },
+    "zh-CN": {
+      "calendar_availability": "日历——空闲状态",
+      "calendar_details": "日历——详情",
+      "task_titles": "任务——标题"
+    }
+  },
+  "peers.domain": {
+    "fr": {
+      "calendar": "Calendrier",
+      "task": "Tâches (titres uniquement, toutes les listes)"
+    },
+    "en": {
+      "calendar": "Calendar",
+      "task": "Tasks (titles only, every list)"
+    },
+    "de": {
+      "calendar": "Kalender",
+      "task": "Aufgaben (nur Titel, alle Listen)"
+    },
+    "es": {
+      "calendar": "Calendario",
+      "task": "Tareas (solo títulos, todas las listas)"
+    },
+    "it": {
+      "calendar": "Calendario",
+      "task": "Attività (solo titoli, tutti gli elenchi)"
+    },
+    "zh-CN": {
+      "calendar": "日历",
+      "task": "任务（仅标题，所有列表）"
+    }
+  },
+  "peers.response": {
+    "fr": {
+      "accepted": "Accepter",
+      "declined": "Refuser"
+    },
+    "en": {
+      "accepted": "Accept",
+      "declined": "Decline"
+    },
+    "de": {
+      "accepted": "Annehmen",
+      "declined": "Ablehnen"
+    },
+    "es": {
+      "accepted": "Aceptar",
+      "declined": "Rechazar"
+    },
+    "it": {
+      "accepted": "Accetta",
+      "declined": "Rifiuta"
+    },
+    "zh-CN": {
+      "accepted": "接受",
+      "declined": "拒绝"
+    }
+  },
+  "relations.grouping": {
+    "fr": {
+      "merge": "Fusionner",
+      "split": "Séparer"
+    },
+    "en": {
+      "merge": "Merge",
+      "split": "Split"
+    },
+    "de": {
+      "merge": "Zusammenführen",
+      "split": "Trennen"
+    },
+    "es": {
+      "merge": "Fusionar",
+      "split": "Separar"
+    },
+    "it": {
+      "merge": "Unisci",
+      "split": "Separa"
+    },
+    "zh-CN": {
+      "merge": "合并",
+      "split": "拆分"
+    }
+  },
+  "phone.call_mode": {
+    "fr": {
+      "delegated": "Live",
+      "direct": "Live direct"
+    },
+    "en": {
+      "delegated": "Live",
+      "direct": "Live direct"
+    },
+    "de": {
+      "delegated": "Live",
+      "direct": "Live direkt"
+    },
+    "es": {
+      "delegated": "Live",
+      "direct": "Live directo"
+    },
+    "it": {
+      "delegated": "Live",
+      "direct": "Live diretto"
+    },
+    "zh-CN": {
+      "delegated": "Live",
+      "direct": "Live 直连"
+    }
+  },
+  "phone.domain": {
+    "fr": {
+      "news_article": "Actualités",
+      "activity": "Activité de LIA",
+      "automation": "Automatisations",
+      "brave": "Recherche Brave",
+      "browser": "Navigateur web",
+      "calculation": "Calculs",
+      "contact": "Contacts",
+      "context": "Mémoire",
+      "devops": "Administration du serveur",
+      "document": "Documents",
+      "document_generation": "Génération de documents",
+      "interactive_page": "Pages interactives",
+      "email": "E-mails",
+      "event": "Agenda",
+      "file": "Fichiers",
+      "generated_file": "Fichiers produits par LIA",
+      "sms": "SMS",
+      "health": "Données de santé",
+      "hue": "Éclairage connecté",
+      "image_generation": "Génération d'images",
+      "interest": "Centres d'intérêt",
+      "journal": "Journal",
+      "mcp": "Serveur externe (MCP)",
+      "memory": "Mémoire à long terme",
+      "peer": "Pairs",
+      "perplexity": "Recherche Perplexity",
+      "place": "Lieux",
+      "python_sandbox": "Calcul Python isolé",
+      "query": "Recherche dans tes données",
+      "reminder": "Rappels",
+      "route": "Itinéraires",
+      "skill": "Compétences",
+      "sub_agent": "Sous-agent",
+      "task": "Tâches",
+      "telephony": "Téléphonie",
+      "ticket": "Tableau de bord",
+      "focus": "Concentration",
+      "theatre": "Théâtre",
+      "unknown": "Capacité non identifiée",
+      "weather": "Météo",
+      "web_fetch": "Page web",
+      "web_search": "Recherche web",
+      "wikipedia": "Wikipédia",
+      "setting": "Réglages de l’application",
+      "broadcast": "TV",
+      "film": "Cinéma",
+      "series": "Séries"
+    },
+    "en": {
+      "news_article": "News",
+      "activity": "LIA's activity",
+      "automation": "Automations",
+      "brave": "Brave search",
+      "browser": "Web browser",
+      "calculation": "Calculations",
+      "contact": "Contacts",
+      "context": "Memory",
+      "devops": "Server administration",
+      "document": "Documents",
+      "document_generation": "Document generation",
+      "interactive_page": "Interactive pages",
+      "email": "Emails",
+      "event": "Calendar",
+      "file": "Files",
+      "generated_file": "Files LIA produced",
+      "sms": "SMS",
+      "health": "Health data",
+      "hue": "Smart lighting",
+      "image_generation": "Image generation",
+      "interest": "Interests",
+      "journal": "Journal",
+      "mcp": "External server (MCP)",
+      "memory": "Long-term memory",
+      "peer": "Peers",
+      "perplexity": "Perplexity search",
+      "place": "Places",
+      "python_sandbox": "Sandboxed Python",
+      "query": "Search in your data",
+      "reminder": "Reminders",
+      "route": "Routes",
+      "skill": "Skills",
+      "sub_agent": "Sub-agent",
+      "task": "Tasks",
+      "telephony": "Telephony",
+      "ticket": "Workboard",
+      "focus": "Focus",
+      "theatre": "Theatre",
+      "unknown": "Unidentified capability",
+      "weather": "Weather",
+      "web_fetch": "Web page",
+      "web_search": "Web search",
+      "wikipedia": "Wikipedia",
+      "setting": "Application settings",
+      "broadcast": "TV",
+      "film": "Cinema",
+      "series": "Series"
+    },
+    "de": {
+      "news_article": "Nachrichten",
+      "activity": "Aktivität von LIA",
+      "automation": "Automatisierungen",
+      "brave": "Brave-Suche",
+      "browser": "Webbrowser",
+      "calculation": "Berechnungen",
+      "contact": "Kontakte",
+      "context": "Gedächtnis",
+      "devops": "Serververwaltung",
+      "document": "Dokumente",
+      "document_generation": "Dokumentenerstellung",
+      "interactive_page": "Interaktive Seiten",
+      "email": "E-Mails",
+      "event": "Kalender",
+      "file": "Dateien",
+      "generated_file": "Von LIA erstellte Dateien",
+      "sms": "SMS",
+      "health": "Gesundheitsdaten",
+      "hue": "Intelligente Beleuchtung",
+      "image_generation": "Bilderzeugung",
+      "interest": "Interessen",
+      "journal": "Tagebuch",
+      "mcp": "Externer Server (MCP)",
+      "memory": "Langzeitgedächtnis",
+      "peer": "Peers",
+      "perplexity": "Perplexity-Suche",
+      "place": "Orte",
+      "python_sandbox": "Isoliertes Python",
+      "query": "Suche in deinen Daten",
+      "reminder": "Erinnerungen",
+      "route": "Routen",
+      "skill": "Fähigkeiten",
+      "sub_agent": "Sub-Agent",
+      "task": "Aufgaben",
+      "telephony": "Telefonie",
+      "ticket": "Aufgabenboard",
+      "focus": "Fokus",
+      "theatre": "Theater",
+      "unknown": "Nicht identifizierte Fähigkeit",
+      "weather": "Wetter",
+      "web_fetch": "Webseite",
+      "web_search": "Websuche",
+      "wikipedia": "Wikipedia",
+      "setting": "Anwendungseinstellungen",
+      "broadcast": "TV",
+      "film": "Kino",
+      "series": "Serien"
+    },
+    "es": {
+      "news_article": "Noticias",
+      "activity": "Actividad de LIA",
+      "automation": "Automatizaciones",
+      "brave": "Búsqueda Brave",
+      "browser": "Navegador web",
+      "calculation": "Cálculos",
+      "contact": "Contactos",
+      "context": "Memoria",
+      "devops": "Administración del servidor",
+      "document": "Documentos",
+      "document_generation": "Generación de documentos",
+      "interactive_page": "Páginas interactivas",
+      "email": "Correos electrónicos",
+      "event": "Calendario",
+      "file": "Archivos",
+      "generated_file": "Archivos creados por LIA",
+      "sms": "SMS",
+      "health": "Datos de salud",
+      "hue": "Iluminación conectada",
+      "image_generation": "Generación de imágenes",
+      "interest": "Intereses",
+      "journal": "Diario",
+      "mcp": "Servidor externo (MCP)",
+      "memory": "Memoria a largo plazo",
+      "peer": "Pares",
+      "perplexity": "Búsqueda Perplexity",
+      "place": "Lugares",
+      "python_sandbox": "Python aislado",
+      "query": "Búsqueda en tus datos",
+      "reminder": "Recordatorios",
+      "route": "Rutas",
+      "skill": "Habilidades",
+      "sub_agent": "Subagente",
+      "task": "Tareas",
+      "telephony": "Telefonía",
+      "ticket": "Tablero de trabajo",
+      "focus": "Concentración",
+      "theatre": "Teatro",
+      "unknown": "Capacidad no identificada",
+      "weather": "Meteorología",
+      "web_fetch": "Página web",
+      "web_search": "Búsqueda web",
+      "wikipedia": "Wikipedia",
+      "setting": "Ajustes de la aplicación",
+      "broadcast": "TV",
+      "film": "Cine",
+      "series": "Series"
+    },
+    "it": {
+      "news_article": "Notizie",
+      "activity": "Attività di LIA",
+      "automation": "Automazioni",
+      "brave": "Ricerca Brave",
+      "browser": "Browser web",
+      "calculation": "Calcoli",
+      "contact": "Contatti",
+      "context": "Memoria",
+      "devops": "Amministrazione del server",
+      "document": "Documenti",
+      "document_generation": "Generazione di documenti",
+      "interactive_page": "Pagine interattive",
+      "email": "E-mail",
+      "event": "Calendario",
+      "file": "File",
+      "generated_file": "File creati da LIA",
+      "sms": "SMS",
+      "health": "Dati sulla salute",
+      "hue": "Illuminazione smart",
+      "image_generation": "Generazione di immagini",
+      "interest": "Interessi",
+      "journal": "Diario",
+      "mcp": "Server esterno (MCP)",
+      "memory": "Memoria a lungo termine",
+      "peer": "Peer",
+      "perplexity": "Ricerca Perplexity",
+      "place": "Luoghi",
+      "python_sandbox": "Python isolato",
+      "query": "Ricerca nei tuoi dati",
+      "reminder": "Promemoria",
+      "route": "Itinerari",
+      "skill": "Competenze",
+      "sub_agent": "Sotto-agente",
+      "task": "Attività",
+      "telephony": "Telefonia",
+      "ticket": "Bacheca",
+      "focus": "Concentrazione",
+      "theatre": "Teatro",
+      "unknown": "Capacità non identificata",
+      "weather": "Meteo",
+      "web_fetch": "Pagina web",
+      "web_search": "Ricerca web",
+      "wikipedia": "Wikipedia",
+      "setting": "Impostazioni dell’applicazione",
+      "broadcast": "TV",
+      "film": "Cinema",
+      "series": "Serie"
+    },
+    "zh-CN": {
+      "news_article": "新闻",
+      "activity": "LIA 的活动",
+      "automation": "自动化",
+      "brave": "Brave 搜索",
+      "browser": "网页浏览器",
+      "calculation": "计算",
+      "contact": "联系人",
+      "context": "记忆",
+      "devops": "服务器管理",
+      "document": "文档",
+      "document_generation": "文档生成",
+      "interactive_page": "交互页面",
+      "email": "电子邮件",
+      "event": "日历",
+      "file": "文件",
+      "generated_file": "LIA 生成的文件",
+      "sms": "短信",
+      "health": "健康数据",
+      "hue": "智能照明",
+      "image_generation": "图像生成",
+      "interest": "兴趣",
+      "journal": "日记",
+      "mcp": "外部服务器（MCP）",
+      "memory": "长期记忆",
+      "peer": "联结伙伴",
+      "perplexity": "Perplexity 搜索",
+      "place": "地点",
+      "python_sandbox": "隔离的 Python 计算",
+      "query": "在你的数据中搜索",
+      "reminder": "提醒",
+      "route": "路线",
+      "skill": "技能",
+      "sub_agent": "子代理",
+      "task": "任务",
+      "telephony": "电话",
+      "ticket": "工作看板",
+      "focus": "专注",
+      "theatre": "剧场",
+      "unknown": "未识别的能力",
+      "weather": "天气",
+      "web_fetch": "网页",
+      "web_search": "网页搜索",
+      "wikipedia": "维基百科",
+      "setting": "应用设置",
+      "broadcast": "电视",
+      "film": "影院",
+      "series": "剧集"
+    }
+  },
+  "workboard.status": {
+    "fr": {
+      "idea": "Idée",
+      "todo": "À faire",
+      "in_progress": "En cours",
+      "waiting": "En attente",
+      "confirming": "À confirmer",
+      "validating": "En validation",
+      "done": "Terminé"
+    },
+    "en": {
+      "idea": "Idea",
+      "todo": "To do",
+      "in_progress": "In progress",
+      "waiting": "Waiting",
+      "confirming": "To confirm",
+      "validating": "To validate",
+      "done": "Done"
+    },
+    "de": {
+      "idea": "Idee",
+      "todo": "Zu erledigen",
+      "in_progress": "In Arbeit",
+      "waiting": "Wartet",
+      "confirming": "Zu bestätigen",
+      "validating": "Zu prüfen",
+      "done": "Erledigt"
+    },
+    "es": {
+      "idea": "Idea",
+      "todo": "Por hacer",
+      "in_progress": "En curso",
+      "waiting": "En espera",
+      "confirming": "Por confirmar",
+      "validating": "Por validar",
+      "done": "Terminado"
+    },
+    "it": {
+      "idea": "Idea",
+      "todo": "Da fare",
+      "in_progress": "In corso",
+      "waiting": "In attesa",
+      "confirming": "Da confermare",
+      "validating": "Da validare",
+      "done": "Completato"
+    },
+    "zh-CN": {
+      "idea": "想法",
+      "todo": "待办",
+      "in_progress": "进行中",
+      "waiting": "等待中",
+      "confirming": "待确认",
+      "validating": "待确认",
+      "done": "已完成"
+    }
+  },
+  "workboard.priority": {
+    "fr": {
+      "low": "Basse",
+      "medium": "Moyenne",
+      "high": "Élevée",
+      "urgent": "Urgente"
+    },
+    "en": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "de": {
+      "low": "Niedrig",
+      "medium": "Mittel",
+      "high": "Hoch",
+      "urgent": "Dringend"
+    },
+    "es": {
+      "low": "Baja",
+      "medium": "Media",
+      "high": "Alta",
+      "urgent": "Urgente"
+    },
+    "it": {
+      "low": "Bassa",
+      "medium": "Media",
+      "high": "Alta",
+      "urgent": "Urgente"
+    },
+    "zh-CN": {
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "urgent": "紧急"
+    }
+  },
+  "workboard.party": {
+    "fr": {
+      "me": "Moi",
+      "lia": "LIA",
+      "unknown": "Quelqu'un d'autre",
+      "held_by": "Détenu par {{name}}",
+      "owned_by": "De {{name}}"
+    },
+    "en": {
+      "me": "Me",
+      "lia": "LIA",
+      "unknown": "Someone else",
+      "held_by": "Held by {{name}}",
+      "owned_by": "From {{name}}"
+    },
+    "de": {
+      "me": "Ich",
+      "lia": "LIA",
+      "unknown": "Jemand anderes",
+      "held_by": "Gehalten von {{name}}",
+      "owned_by": "Von {{name}}"
+    },
+    "es": {
+      "me": "Yo",
+      "lia": "LIA",
+      "unknown": "Otra persona",
+      "held_by": "En manos de {{name}}",
+      "owned_by": "De {{name}}"
+    },
+    "it": {
+      "me": "Io",
+      "lia": "LIA",
+      "unknown": "Qualcun altro",
+      "held_by": "In carico a {{name}}",
+      "owned_by": "Da {{name}}"
+    },
+    "zh-CN": {
+      "me": "我",
+      "lia": "LIA",
+      "unknown": "其他人",
+      "held_by": "由 {{name}} 负责",
+      "owned_by": "来自 {{name}}"
+    }
+  },
+  "workboard.lane": {
+    "fr": {
+      "unfiled": "À catégoriser"
+    },
+    "en": {
+      "unfiled": "To categorize"
+    },
+    "de": {
+      "unfiled": "Zu kategorisieren"
+    },
+    "es": {
+      "unfiled": "Por categorizar"
+    },
+    "it": {
+      "unfiled": "Da categorizzare"
+    },
+    "zh-CN": {
+      "unfiled": "待分类"
+    }
+  },
+  "open_loops.closure": {
+    "fr": {
+      "api": "Fait",
+      "dismissed": "Plus d'actualité"
+    },
+    "en": {
+      "api": "Done",
+      "dismissed": "No longer relevant"
+    },
+    "de": {
+      "api": "Erledigt",
+      "dismissed": "Nicht mehr aktuell"
+    },
+    "es": {
+      "api": "Hecho",
+      "dismissed": "Ya no es relevante"
+    },
+    "it": {
+      "api": "Fatto",
+      "dismissed": "Non più attuale"
+    },
+    "zh-CN": {
+      "api": "已完成",
+      "dismissed": "不再相关"
+    }
+  },
+  "channel.state": {
+    "fr": {
+      "true": "Actif",
+      "false": "Inactif"
+    },
+    "en": {
+      "true": "Active",
+      "false": "Inactive"
+    },
+    "de": {
+      "true": "Aktiv",
+      "false": "Inaktiv"
+    },
+    "es": {
+      "true": "Activo",
+      "false": "Inactivo"
+    },
+    "it": {
+      "true": "Attivo",
+      "false": "Inattivo"
+    },
+    "zh-CN": {
+      "true": "已启用",
+      "false": "已禁用"
+    }
+  },
+  "live.end_of_speech": {
+    "fr": {
+      "calm": "Calme",
+      "normal": "Normale",
+      "lively": "Vive"
+    },
+    "en": {
+      "calm": "Calm",
+      "normal": "Normal",
+      "lively": "Lively"
+    },
+    "de": {
+      "calm": "Ruhig",
+      "normal": "Normal",
+      "lively": "Lebhaft"
+    },
+    "es": {
+      "calm": "Tranquilo",
+      "normal": "Normal",
+      "lively": "Vivo"
+    },
+    "it": {
+      "calm": "Calmo",
+      "normal": "Normale",
+      "lively": "Vivace"
+    },
+    "zh-CN": {
+      "calm": "从容",
+      "normal": "正常",
+      "lively": "敏捷"
+    }
+  },
+  "live.result_delivery": {
+    "fr": {
+      "interrupt": "Le dire tout de suite",
+      "when_idle": "Attendre la prochaine pause"
+    },
+    "en": {
+      "interrupt": "Say it right away",
+      "when_idle": "Wait for the next pause"
+    },
+    "de": {
+      "interrupt": "Sofort sagen",
+      "when_idle": "Auf die nächste Pause warten"
+    },
+    "es": {
+      "interrupt": "Decirlo enseguida",
+      "when_idle": "Esperar a la siguiente pausa"
+    },
+    "it": {
+      "interrupt": "Dirlo subito",
+      "when_idle": "Aspettare la prossima pausa"
+    },
+    "zh-CN": {
+      "interrupt": "立即说出",
+      "when_idle": "等待下次停顿"
+    }
+  },
+  "mcp_hitl_required": {
+    "fr": {
+      "true": "Toujours demander",
+      "false": "Suivre les déclarations",
+      "inherit": "Valeur par défaut de l’instance"
+    },
+    "en": {
+      "true": "Always ask",
+      "false": "Follow the declarations",
+      "inherit": "Instance default"
+    },
+    "de": {
+      "true": "Immer fragen",
+      "false": "Den Angaben folgen",
+      "inherit": "Standard der Instanz"
+    },
+    "es": {
+      "true": "Preguntar siempre",
+      "false": "Seguir las declaraciones",
+      "inherit": "Valor predeterminado de la instancia"
+    },
+    "it": {
+      "true": "Chiedere sempre",
+      "false": "Seguire le dichiarazioni",
+      "inherit": "Predefinito dell'istanza"
+    },
+    "zh-CN": {
+      "true": "始终询问",
+      "false": "遵循声明",
+      "inherit": "实例默认值"
+    }
+  },
+  "image_generation_default_quality": {
+    "fr": {
+      "low": "Basse",
+      "medium": "Moyenne",
+      "high": "Haute",
+      "standard": "Standard"
+    },
+    "en": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "standard": "Standard"
+    },
+    "de": {
+      "low": "Niedrig",
+      "medium": "Mittel",
+      "high": "Hoch",
+      "standard": "Standard"
+    },
+    "es": {
+      "low": "Baja",
+      "medium": "Media",
+      "high": "Alta",
+      "standard": "Estándar"
+    },
+    "it": {
+      "low": "Bassa",
+      "medium": "Media",
+      "high": "Alta",
+      "standard": "Standard"
+    },
+    "zh-CN": {
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "standard": "标准"
+    }
   }
 }

@@ -37,8 +37,14 @@ function row(overrides: Partial<DiscussionSearchResult>): DiscussionSearchResult
     conversation_kind: 'main',
     conversation_title: null,
     conversation_revision: 0,
+    in_discussion: true,
     ...overrides,
   };
+}
+
+/** A result the chat no longer shows: the exchange history alone holds its words. */
+function kept(overrides: Partial<DiscussionSearchResult>): DiscussionSearchResult {
+  return row({ message_id: 'k1', in_discussion: false, ...overrides });
 }
 
 function makeProps(overrides: Partial<ChatSearchBarProps> = {}): ChatSearchBarProps {
@@ -124,7 +130,11 @@ describe('ChatSearchBar', () => {
   });
 
   it('keeps a result found elsewhere open while a stream runs here, when this discussion may be left', () => {
-    const elsewhere = row({ conversation_id: 'annex-1', conversation_kind: 'secondary', conversation_title: 'T' });
+    const elsewhere = row({
+      conversation_id: 'annex-1',
+      conversation_kind: 'secondary',
+      conversation_title: 'T',
+    });
     const props = makeProps({
       searchQuery: 'reunion',
       panelOpen: true,
@@ -157,11 +167,15 @@ describe('ChatSearchBar', () => {
     });
     render(<ChatSearchBar {...props} />);
 
-    const annex = screen.getByRole('button', { name: /chat\.search\.jump_other_aria\|name=Travaux/ });
+    const annex = screen.getByRole('button', {
+      name: /chat\.search\.jump_other_aria\|name=Travaux/,
+    });
     expect(annex.textContent).toContain('chat.search.in_discussion|name=Travaux');
     // Main's name is the reader's translation, never a stored title.
     expect(
-      screen.getByRole('button', { name: /chat\.search\.jump_other_aria\|name=chat\.discussions\.main/ })
+      screen.getByRole('button', {
+        name: /chat\.search\.jump_other_aria\|name=chat\.discussions\.main/,
+      })
     ).toBeTruthy();
     fireEvent.click(annex);
     expect(props.onJump).toHaveBeenCalledWith(elsewhere);
@@ -172,7 +186,13 @@ describe('ChatSearchBar', () => {
       searchQuery: 'reunion',
       panelOpen: true,
       excerptTerm: 'reunion',
-      serverResults: [row({ conversation_id: 'annex-1', conversation_kind: 'secondary', conversation_title: 'T' })],
+      serverResults: [
+        row({
+          conversation_id: 'annex-1',
+          conversation_kind: 'secondary',
+          conversation_title: 'T',
+        }),
+      ],
       canOpenOtherDiscussions: false,
     });
     render(<ChatSearchBar {...props} />);
@@ -181,6 +201,87 @@ describe('ChatSearchBar', () => {
     expect(jump).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(jump);
     expect(props.onJump).not.toHaveBeenCalled();
+  });
+
+  it('lists what a reset discussion said as words to read, with who said it, and nothing to open', () => {
+    const before = kept({
+      role: 'user',
+      content: 'Tu confirmes la réunion de mardi ?',
+      conversation_id: HERE,
+    });
+    const props = makeProps({
+      searchQuery: 'reunion',
+      panelOpen: true,
+      excerptTerm: 'reunion',
+      serverResults: [before, row({ message_id: 'r1' })],
+    });
+    render(<ChatSearchBar {...props} />);
+
+    const list = screen.getByRole('list');
+    const [first, second] = Array.from(list.querySelectorAll('li'));
+    // The chat no longer shows it: no control stands there, the words are the result.
+    expect(first.querySelector('button')).toBeNull();
+    expect(first.textContent).toContain('chat.search.said_by_person');
+    expect(first.textContent).toContain('chat.search.kept_in|name=chat.discussions.main');
+    expect(first.querySelector('mark.lia-search-mark')?.textContent).toBe('réunion');
+    // The message the chat still shows keeps its jump.
+    expect(second.querySelector('button')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: /chat\.search\.jump_aria/ })).toHaveLength(1);
+  });
+
+  it('names a reset annex by its title and says LIA said it', () => {
+    const props = makeProps({
+      searchQuery: 'reunion',
+      panelOpen: true,
+      excerptTerm: 'reunion',
+      serverResults: [
+        kept({
+          role: 'assistant',
+          conversation_id: 'annex-1',
+          conversation_kind: 'secondary',
+          conversation_title: 'Travaux',
+        }),
+      ],
+    });
+    render(<ChatSearchBar {...props} />);
+
+    const item = screen.getByRole('listitem');
+    expect(item.textContent).toContain('chat.search.said_by_lia');
+    expect(item.textContent).toContain('chat.search.kept_in|name=Travaux');
+  });
+
+  it('says a deleted discussion is gone, without a name it no longer has', () => {
+    const props = makeProps({
+      searchQuery: 'reunion',
+      panelOpen: true,
+      excerptTerm: 'reunion',
+      serverResults: [
+        kept({
+          conversation_id: 'gone-1',
+          conversation_kind: null,
+          conversation_title: null,
+          conversation_revision: null,
+        }),
+      ],
+    });
+    render(<ChatSearchBar {...props} />);
+
+    const item = screen.getByRole('listitem');
+    expect(item.textContent).toContain('chat.search.kept_deleted');
+    expect(item.textContent).not.toContain('chat.search.kept_in');
+  });
+
+  it('shows the beginning of kept words that the excerpt cannot locate', () => {
+    const props = makeProps({
+      searchQuery: 'reunion',
+      panelOpen: true,
+      // The term matched markup the excerpt strips: the words are still shown.
+      excerptTerm: 'introuvable',
+      serverResults: [kept({ content: 'Les mots gardés de la discussion' })],
+    });
+    render(<ChatSearchBar {...props} />);
+
+    expect(screen.getByRole('listitem').textContent).toContain('Les mots gardés de la discussion');
   });
 
   it('counts the results as all there are only once no more follow (ADR-185)', () => {

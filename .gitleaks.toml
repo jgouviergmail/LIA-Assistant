@@ -33,3 +33,12 @@ regexes = [
   # apps/api/tests/unit/test_verify_installation_script.py — decryption canary
   '''sk-DECRYPTED-CANARY-77aa''',
 ]
+
+# LIA's own external-access keys (ADR-420): `lak_` followed by `secrets.token_urlsafe(32)`, 43
+# URL-safe base64 characters (domains/external_access/keys.py). A key found in a file is a key
+# to revoke. The guides write `lak_…`, and every test fixture stays shorter than a real key.
+[[rules]]
+id = "lia-external-access-key"
+description = "LIA external-access personal key"
+regex = '''\blak_[A-Za-z0-9_-]{40,}'''
+keywords = ["lak_"]

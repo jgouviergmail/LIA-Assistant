@@ -23,12 +23,20 @@ from pydantic import BaseModel, Field
 from src.core.field_names import (
     FIELD_CORRELATED_TO,
     FIELD_ERROR_CODE,
+    FIELD_REFUSED_BEFORE_RUN,
     FIELD_REGISTRY_ID,
     FIELD_RESULT,
+    FIELD_RETRY_AFTER_SECONDS,
+    FIELD_STANDING_APPROVAL,
+    FIELD_STANDING_APPROVALS,
     FIELD_STEP_ID,
+    FIELD_STEP_WORDS,
 )
+from src.core.tool_outcome import refusal_wait_of
 from src.domains.agents.data_registry.models import RegistryItemType, generate_registry_id
+from src.domains.agents.drafts.result_channel import resumes_its_call
 from src.domains.agents.orchestration.tool_data_projection import tool_data_fields
+from src.domains.agents.tools.call_resume import CALL_REPORT_FIELD, call_report_of
 from src.domains.agents.tools.output import StandardToolOutput, UnifiedToolOutput
 
 if TYPE_CHECKING:
@@ -38,6 +46,50 @@ logger = structlog.get_logger(__name__)
 
 #: Where an output that asks for several confirmations lists them.
 PENDING_DRAFTS_KEY = "pending_drafts"
+
+
+class PendingDraftInfo(BaseModel):
+    """
+    Information about a draft requiring user confirmation.
+
+    Data Registry LOT 4.3: Captures draft details for HITL draft_critique flow.
+
+    When a tool creates a draft (email, event, contact) with requires_confirmation=True,
+    this structure holds the information needed by draft_critique_node to:
+    1. Generate a contextual review question
+    2. Present options to user (confirm/edit/cancel)
+    3. Process user decision
+
+    Attributes:
+        draft_id: Unique draft identifier (e.g., "draft_abc123")
+        draft_type: Type of draft ("email", "event", "contact")
+        draft_content: Draft content dict (to, subject, body for email, etc.)
+        draft_summary: Pre-generated summary for LLM context
+        registry_ids: Data registry IDs associated with this draft
+        tool_name: Name of the tool that created the draft
+        step_id: ExecutionPlan step that created the draft
+    """
+
+    draft_id: str
+    draft_type: str
+    draft_content: dict[str, Any]
+    draft_summary: str
+    registry_ids: list[str]
+    tool_name: str | None = None
+    step_id: str | None = None
+    # ADR-059 (k): the record of the call this act is one step of. It may quote a
+    # third party's page, so it reaches the plan's resume and no payload or dump.
+    call_report: dict[str, Any] | None = Field(default=None, exclude=True)
+    # ADR-418: the person's grants were read for this draft in a node execution of their
+    # own, before its card (``nodes/draft_standing``); the card's execution never reads them.
+    standing_checked: bool = Field(
+        default=False, description="Whether the grants were already read for this draft"
+    )
+    # ADR-418: the act whose grants answered this draft in a routine, stamped by the gate
+    # that let the routine's tool build it; the dispatch node confirms it from the stamp.
+    standing_approval: str | None = Field(
+        default=None, description="The act whose grants answered it unattended, if any"
+    )
 
 
 class ToolExecutionResult(BaseModel):
@@ -94,8 +146,14 @@ def drafts_of(result: object, tool_name: str, step_id: str | None) -> list[dict[
         return []
     listed = metadata.get(PENDING_DRAFTS_KEY)
     if isinstance(listed, list):
+        stated = call_report_of(result)
         return [
-            {**draft, "step_id": step_id}
+            {
+                **draft,
+                "step_id": step_id,
+                **_call_record(draft, stated),
+                **_standing_stamp(metadata, draft.get("draft_id")),
+            }
             for draft in listed
             if isinstance(draft, dict) and draft.get("draft_id")
         ]
@@ -115,7 +173,71 @@ def drafts_of(result: object, tool_name: str, step_id: str | None) -> list[dict[
             "registry_ids": list(registry.keys()),
             "tool_name": tool_name,
             "step_id": step_id,
+            **_standing_stamp(metadata, draft_id),
         }
+    ]
+
+
+def _standing_stamp(metadata: dict[str, Any], draft_id: object) -> dict[str, str]:
+    """The act whose grants answered this draft in a run nobody answers (ADR-418), if any.
+
+    Two writers stamp, each in such a run and each from the grants read on the very content
+    the draft carries: the effect gate, on the output it let a routine's draft tool build
+    (``effects/standing_unattended``), and the browsing task, on the sign-in its routine
+    asked (``tools/browser_sign_in.standing_stamps``, ADR-419). The dispatch node confirms a
+    stamped draft without a card.
+    """
+    stamps = metadata.get(FIELD_STANDING_APPROVALS)
+    act = stamps.get(draft_id) if isinstance(stamps, dict) else None
+    return {FIELD_STANDING_APPROVAL: act} if isinstance(act, str) and act else {}
+
+
+def _call_record(draft: dict[str, Any], stated: dict[str, Any] | None) -> dict[str, Any]:
+    """The record of the call a listed draft belongs to, for an act declared to resume it.
+
+    The declaration decides, the output only supplies (ADR-059 amendment (k)): a draft
+    whose result is its card never resumes a call, whatever the output states — and a
+    resuming act whose output states nothing ends with its card, said here rather than
+    guessed later.
+
+    Args:
+        draft: One draft the output lists.
+        stated: The record the output states (``tools/call_resume``), None when none.
+
+    Returns:
+        The field to add to the draft's entry, empty when its call ends with it.
+    """
+    if not resumes_its_call(str(draft.get("draft_type") or "")):
+        return {}
+    if stated is None:
+        logger.warning("resuming_act_without_call_record", draft_type=draft.get("draft_type"))
+        return {}
+    return {CALL_REPORT_FIELD: stated}
+
+
+def pending_draft_infos(entries: list[dict[str, Any]] | None) -> list[PendingDraftInfo]:
+    """The drafts a pass asks the person to confirm, from the entries its steps handed up.
+
+    Args:
+        entries: What :func:`drafts_of` returned for each step, in order; None when the
+            pass collected none.
+
+    Returns:
+        One :class:`PendingDraftInfo` per entry, a missing field read as empty.
+    """
+    return [
+        PendingDraftInfo(
+            draft_id=entry.get("draft_id", ""),
+            draft_type=entry.get("draft_type", ""),
+            draft_content=entry.get("draft_content", {}),
+            draft_summary=entry.get("draft_summary", ""),
+            registry_ids=entry.get("registry_ids", []),
+            tool_name=entry.get("tool_name"),
+            step_id=entry.get("step_id"),
+            call_report=entry.get(CALL_REPORT_FIELD),
+            standing_approval=entry.get(FIELD_STANDING_APPROVAL),
+        )
+        for entry in entries or []
     ]
 
 
@@ -372,6 +494,13 @@ def _jinja_data(
         for key, value in result.structured_data.items():
             if key not in structured_data:
                 structured_data[key] = value
+        # ADR-074 amendment 2026-12-12: ``result`` above is only the words' placeholder.
+        # A tool that publishes its own result (an MCP answer, the calculator's value)
+        # keeps it — its manifest declares that path — and its words move beside it,
+        # under a reserved key every reader of a step's words reads (``step_words``).
+        if FIELD_RESULT in result.structured_data:
+            structured_data[FIELD_STEP_WORDS] = result.summary_for_llm
+            structured_data[FIELD_RESULT] = result.structured_data[FIELD_RESULT]
     return structured_data
 
 
@@ -481,4 +610,9 @@ def _result_payload(
         result_payload["error"] = result.error_message or result.summary_for_llm
         if result.error_code:
             result_payload[FIELD_ERROR_CODE] = result.error_code
+        # A refusal of the tool's own rate window says when to come back: the step
+        # runner re-runs a pure read then (ADR-017 amendment 2026-12-13).
+        if (wait := refusal_wait_of(result)) is not None:
+            result_payload[FIELD_REFUSED_BEFORE_RUN] = True
+            result_payload[FIELD_RETRY_AFTER_SECONDS] = wait
     return result_payload

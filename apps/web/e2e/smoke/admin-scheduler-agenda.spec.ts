@@ -111,7 +111,9 @@ test.describe('admin jobs agenda (superuser)', () => {
     await expect(rows.nth(0)).toContainText('Envoi des rappels dus');
     await expect(rows.nth(0)).toContainText('Toutes les minutes');
     await expect(rows.nth(0)).toContainText("jusqu'à 9 s de décalage");
-    await expect(rows.nth(1)).toContainText('Nettoyage des souvenirs inutilisés');
+    await expect(rows.nth(1)).toContainText(
+      "Effacement des faits ponctuels que rien n'a rappelés et des échanges arrivés à échéance"
+    );
     await expect(rows.nth(1)).toContainText('Tous les jours à 03:00 (Etc/UTC)');
     await expect(rows.nth(2)).toContainText('Récit hebdomadaire de la psyché');
     await expect(rows.nth(2)).toContainText('Chaque dimanche à 03:00 (Etc/UTC)');

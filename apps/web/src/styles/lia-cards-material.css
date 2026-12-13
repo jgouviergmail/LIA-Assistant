@@ -1,0 +1,687 @@
+/* The material of each family of cards (owner 2026-12-12, ADR-332 amendment).
+
+   A card keeps the ONE shell every card wears (lia-cards-craft.css): its edge,
+   corners, inset and its ONE paper. Over that paper a family lays the texture
+   and the illustrations of the thing it shows — a letter's laid paper and its
+   stamp, a planner's binding, a notepad's squares, a postcard's stamp — and it
+   does so only through the shell's doors:
+   - `--lia-card-art`: background layers over the paper (a texture drawn in the
+     theme's ink, a picture);
+   - `--lia-card-cut`: the holes cut through the card, whatever stands behind
+     it showing through them;
+   - `--lia-card-room-top`: the room a picture needs at the top of a padded
+     card. A family that zeroes its padding makes that room on its own band.
+   A picture that must stand on a part (a stamp on an envelope, a ribbon under
+   a cover) hangs on a pseudo-element of an element the application leaves
+   free, never on the card itself.
+
+   What holds every rule below (card-material.guard.test.ts, and the painted
+   result in e2e/smoke/chat-card-material.spec.ts):
+   - colours are the account's theme (its ink, its accent) or a colour the card
+     already carries (a reading's, a calendar's); a fixed hue lives only inside
+     an illustration;
+   - a hue meets the paper in oklab, a night value sits under `.dark &`, no
+     `light-dark()`;
+   - a cut, and a picture drawn through a mask, sit behind
+     `@supports (mask-image: none)`, and every hole falls in the band the card
+     keeps free of text;
+   - nothing moves, no typeface, no title size;
+   - the whole sheet sits under ONE query: forced colours and a request for
+     more contrast take the material off at once, and the card reads as it
+     did before. */
+
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  /* The inks and textures every family draws with, from the account's theme. */
+  :is(.lia-response-wrapper[data-card-version='2'], .lia-card:is(.lia-draft, .lia-draft-result)) {
+    --lia-material-ink-faint: color-mix(in oklab, var(--lia-craft-ink) 3%, transparent);
+    --lia-material-ink-soft: color-mix(in oklab, var(--lia-craft-ink) 4.5%, transparent);
+    --lia-material-ink-line: color-mix(in oklab, var(--lia-craft-ink) 8%, transparent);
+    --lia-material-ink-strong: color-mix(in oklab, var(--lia-craft-ink) 16%, transparent);
+    --lia-material-accent-line: color-mix(in oklab, var(--lia-craft-accent) 11%, transparent);
+    --lia-material-grain: url('/cards/v1/grain.webp');
+    --lia-material-fibres: url('/cards/v1/fibres.webp');
+
+    .dark & {
+      --lia-material-accent-line: color-mix(in oklab, var(--lia-craft-accent) 9%, transparent);
+      --lia-material-grain: url('/cards/v1/grain-dark.webp');
+      --lia-material-fibres: url('/cards/v1/fibres-dark.webp');
+    }
+  }
+
+  .lia-response-wrapper[data-card-version='2'] {
+    /* ── People ─────────────────────────────────────────────────────────── */
+
+    /* A mail: a letter that came by post. Laid paper (fine lines and spaced
+       chain lines), and on its envelope a perforated stamp, cancelled. */
+    .lia-card.lia-email {
+      --lia-card-art:
+        repeating-linear-gradient(0deg, var(--lia-material-ink-faint) 0 1px, transparent 1px 5px),
+        repeating-linear-gradient(90deg, var(--lia-material-ink-soft) 0 1px, transparent 1px 34px),
+        var(--lia-material-grain);
+    }
+
+    /* The envelope draws its letter and pocket with its own pseudo-elements:
+       the stamp and its postmark hang on the initials' span, placed on the
+       envelope (its positioned box), clear of the initials. */
+    @supports (mask-image: none) {
+      .lia-email__overview > .lia-email__head > .lia-illus > span::before {
+        content: '';
+        position: absolute;
+        z-index: 3;
+        right: 0.2rem;
+        top: 60%;
+        width: 1.1rem;
+        height: 1.35rem;
+        transform: rotate(5deg);
+        background:
+          radial-gradient(circle at 50% 58%, #fff 0 18%, transparent 19%) center / calc(100% - 6px)
+            calc(100% - 6px) no-repeat,
+          linear-gradient(160deg, #e0574a, #b8322a) center / calc(100% - 6px) calc(100% - 6px)
+            no-repeat,
+          #fffaf0;
+        mask: url('/cards/v1/stamp.svg') center / 100% 100% no-repeat;
+        pointer-events: none;
+      }
+
+      .lia-email__overview > .lia-email__head > .lia-illus > span::after {
+        content: '';
+        position: absolute;
+        z-index: 4;
+        right: 0.55rem;
+        top: 63%;
+        width: 2.9rem;
+        height: 1.45rem;
+        transform: scaleX(-1) rotate(4deg);
+        background: var(--lia-material-postmark);
+        mask: url('/cards/v1/postmark.svg') center / 100% 100% no-repeat;
+        pointer-events: none;
+      }
+    }
+
+    /* A night value is set on the element a picture hangs on: `&` cannot stand
+       for a pseudo-element. */
+    .lia-email__overview > .lia-email__head > .lia-illus > span {
+      --lia-material-postmark: rgb(40 36 60 / 0.42);
+
+      .dark & {
+        --lia-material-postmark: rgb(220 225 245 / 0.42);
+      }
+    }
+
+    /* An SMS: a message on a phone's screen. The application already draws it
+       as a received bubble with its tail, in the accent's tint; the screen
+       glows in that tint at the top. */
+    .lia-card.lia-sms {
+      --lia-card-art: linear-gradient(180deg, var(--lia-craft-tint), transparent 75%);
+    }
+
+    /* An appointment: a planner's page, its spiral binding through holes cut
+       in the page, the leaf's weekday on a band of the account's colour. */
+    .lia-card.lia-event {
+      --lia-material-coil: #9aa1ab;
+      --lia-card-room-top: 0.9rem;
+      --lia-card-art:
+        repeating-linear-gradient(
+            90deg,
+            transparent 0 8px,
+            var(--lia-material-coil) 8px 10px,
+            transparent 10px 18px
+          )
+          0 0 / 100% 12px no-repeat,
+        var(--lia-material-grain);
+
+      .dark & {
+        --lia-material-coil: #707784;
+      }
+
+      @supports (mask-image: none) {
+        --lia-card-cut: radial-gradient(circle at 9px 16px, transparent 3.4px, #000 3.9px) 0 0 /
+          18px 100% repeat-x;
+      }
+    }
+
+    /* The leaf keeps its shape and its torn foot (its own `::after`): the
+       weekday's band takes its top corners, nothing clips the leaf. */
+    .lia-event__date-sheet {
+      padding-top: 0;
+    }
+
+    .lia-event__date-sheet > .lia-event__date-weekday {
+      align-self: stretch;
+      margin: 0 calc(-1 * var(--lia-event-leaf-inline)) 0.3rem;
+      padding: 0.3rem var(--lia-event-leaf-inline);
+      border-radius: 0.5rem 0.5rem 0 0;
+      background: var(--lia-craft-accent);
+      color: var(--lia-craft-on-accent);
+    }
+
+    /* A calendar: a notebook's cloth cover (the cover's own colour, woven), an
+       elastic down its right edge and a ribbon peeking out under it. The
+       elastic runs down the right-hand block: the access block beside the
+       cover on a wide card, both blocks stacked on a phone, the cover alone
+       when there is no access block. The room on the right keeps the elastic
+       and the ribbon off the words; the ribbon hangs no lower than the space
+       before the next line. */
+    :is(.lia-calendar__cover, .lia-calendar__access) {
+      position: relative;
+      padding-right: calc(var(--lia-craft-pad) + 2rem);
+      background-image:
+        repeating-linear-gradient(45deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 4px),
+        repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.09) 0 1px, transparent 1px 4px);
+    }
+
+    .lia-calendar__cover::after,
+    .lia-calendar__access::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: 1.15rem;
+      width: 0.6rem;
+      background: linear-gradient(
+        90deg,
+        rgb(0 0 0 / 0.5),
+        rgb(0 0 0 / 0.28) 40%,
+        rgb(255 255 255 / 0.14) 55%,
+        rgb(0 0 0 / 0.45)
+      );
+      pointer-events: none;
+    }
+
+    @container card (width > 27.5rem) {
+      .lia-calendar:has(> .lia-calendar__access) > .lia-calendar__cover {
+        padding-right: var(--lia-craft-pad);
+      }
+
+      .lia-calendar:has(> .lia-calendar__access) > .lia-calendar__cover::after {
+        content: none;
+      }
+    }
+
+    .lia-calendar__access::after {
+      content: '';
+      position: absolute;
+      z-index: 1;
+      right: 1.95rem;
+      bottom: -0.7rem;
+      width: 0.75rem;
+      height: 1.7rem;
+      background: linear-gradient(90deg, #d98c1b, #f2b33d 50%, #d98c1b);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+      pointer-events: none;
+    }
+
+    /* A contact: a rotary file's card. Linen bristol, two notches cut at its
+       foot (inside the last band's own inset), the face an identity photo: a
+       white edge and four photo corners. */
+    .lia-card.lia-contact {
+      --lia-card-art:
+        repeating-linear-gradient(45deg, var(--lia-material-ink-faint) 0 1px, transparent 1px 4px),
+        var(--lia-material-grain);
+
+      @supports (mask-image: none) {
+        --lia-card-cut:
+          radial-gradient(
+              0.62rem 0.38rem at calc(50% - 1.7rem) calc(100% - 0.5rem),
+              transparent 96%,
+              #000 100%
+            )
+            intersect,
+          radial-gradient(
+            0.62rem 0.38rem at calc(50% + 1.7rem) calc(100% - 0.5rem),
+            transparent 96%,
+            #000 100%
+          );
+      }
+    }
+
+    .lia-contact > .lia-card-top > .lia-illus {
+      --lia-material-photo-edge: color-mix(in oklab, var(--lia-craft-paper) 55%, white);
+      --lia-material-corner: rgb(40 36 32 / 0.82);
+      position: relative;
+      overflow: visible;
+      box-shadow:
+        0 0 0 3px var(--lia-material-photo-edge),
+        0 0 0 4px var(--lia-material-ink-line);
+
+      .dark & {
+        --lia-material-photo-edge: color-mix(in oklab, var(--lia-craft-paper) 82%, white);
+        --lia-material-corner: rgb(214 218 226 / 0.55);
+      }
+    }
+
+    .lia-contact > .lia-card-top > .lia-illus::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+      pointer-events: none;
+      background:
+        linear-gradient(135deg, var(--lia-material-corner) 0 50%, transparent 50%) top left / 13px
+          13px no-repeat,
+        linear-gradient(225deg, var(--lia-material-corner) 0 50%, transparent 50%) top right / 13px
+          13px no-repeat,
+        linear-gradient(45deg, var(--lia-material-corner) 0 50%, transparent 50%) bottom left / 13px
+          13px no-repeat,
+        linear-gradient(315deg, var(--lia-material-corner) 0 50%, transparent 50%) bottom right /
+          13px 13px no-repeat;
+    }
+
+    /* A task: a page of a squared notepad, in the account's colour, torn off
+       along its micro-perforation. */
+    .lia-card.lia-task {
+      --lia-card-room-top: 0.4rem;
+      --lia-card-art:
+        linear-gradient(90deg, var(--lia-material-accent-line) 1px, transparent 1px) 0 0 / 18px 18px,
+        linear-gradient(180deg, var(--lia-material-accent-line) 1px, transparent 1px) 0 0 / 18px
+          18px;
+
+      @supports (mask-image: none) {
+        --lia-card-cut: radial-gradient(circle at 6px 7px, transparent 2.1px, #000 2.6px) 0 0 / 12px
+          100% repeat-x;
+      }
+    }
+
+    /* A reminder: a note on the paper (2026-11-23), held by a strip of amber
+       tape (the reminder's colour in the design system), its foot curling a
+       little. The room keeps the tape off the first line. At night the tape
+       covers more, or the dark paper turns its amber to olive. */
+    .lia-card.lia-reminder {
+      --lia-material-tape: url('/cards/v1/tape.svg');
+      --lia-card-room-top: 0.45rem;
+      --lia-card-art:
+        var(--lia-material-tape) 50% -0.3rem / 5.8rem 1.7rem no-repeat,
+        linear-gradient(180deg, transparent 72%, var(--lia-material-ink-faint)),
+        var(--lia-material-grain);
+
+      .dark & {
+        --lia-material-tape: url('/cards/v1/tape-dark.svg');
+      }
+    }
+
+    /* A ticket of the workboard: an index card, pinned. The room keeps the pin
+       off the title. */
+    .lia-card.lia-tickets {
+      --lia-card-room-top: 0.8rem;
+      --lia-card-art:
+        url('/cards/v1/pin.svg') 50% 0.15rem / 1.6rem 1.6rem no-repeat, var(--lia-material-grain);
+    }
+
+    /* ── World ──────────────────────────────────────────────────────────── */
+
+    /* The weather: the reading's own colour, never a drawn sky (withdrawn
+       2026-11-20, « does not return » 2026-12-06). On a phone the card's top
+       takes a wash of that colour, the device the wide band has worn since
+       2026-12-06, which keeps its own from 36rem; the condition's glyph stays,
+       on a disc of its colour as the readings' tiles. A series (hourly, daily)
+       keeps today's look. */
+    .lia-card.lia-weather:not(.lia-weather--hourly, .lia-weather--forecast) {
+      --lia-material-sky: var(--lia-weather-condition-color, var(--lia-craft-accent));
+      --lia-card-art: linear-gradient(
+          180deg,
+          color-mix(in oklab, var(--lia-material-sky) 24%, transparent),
+          color-mix(in oklab, var(--lia-material-sky) 8%, transparent) 50%,
+          transparent
+        )
+        0 0 / 100% 13rem no-repeat;
+
+      .dark & {
+        --lia-card-art: linear-gradient(
+            180deg,
+            color-mix(in oklab, var(--lia-material-sky) 17%, transparent),
+            color-mix(in oklab, var(--lia-material-sky) 5%, transparent) 50%,
+            transparent
+          )
+          0 0 / 100% 13rem no-repeat;
+      }
+
+      .lia-weather__icon {
+        border-radius: 50%;
+        background: radial-gradient(
+          circle,
+          color-mix(in oklab, var(--lia-material-sky) 26%, transparent) 0 52%,
+          transparent 71%
+        );
+      }
+    }
+
+    @container card (min-width: 36rem) {
+      .lia-card.lia-weather:not(.lia-weather--hourly, .lia-weather--forecast) {
+        --lia-card-art: none;
+
+        .dark & {
+          --lia-card-art: none;
+        }
+      }
+    }
+
+    /* A route: an unfolded road map, its contour lines in the theme's ink and
+       two folds at a third and two thirds. */
+    .lia-card.lia-route {
+      --lia-material-fold-shade: color-mix(in oklab, var(--lia-craft-ink) 6%, transparent);
+      --lia-material-fold-light: rgb(255 255 255 / 0.5);
+      --lia-material-topo: url('/cards/v1/topo-light.svg');
+      --lia-card-art:
+        linear-gradient(
+          90deg,
+          transparent calc(33.33% - 1px),
+          var(--lia-material-fold-shade) calc(33.33% - 1px) 33.33%,
+          var(--lia-material-fold-light) 33.33% calc(33.33% + 2px),
+          transparent calc(33.33% + 2px)
+        ),
+        linear-gradient(
+          90deg,
+          transparent calc(66.66% - 1px),
+          var(--lia-material-fold-shade) calc(66.66% - 1px) 66.66%,
+          var(--lia-material-fold-light) 66.66% calc(66.66% + 2px),
+          transparent calc(66.66% + 2px)
+        ),
+        var(--lia-material-topo) 0 0 / 240px 240px, var(--lia-material-grain);
+
+      .dark & {
+        --lia-material-fold-shade: rgb(0 0 0 / 0.28);
+        --lia-material-fold-light: rgb(255 255 255 / 0.04);
+        --lia-material-topo: url('/cards/v1/topo-dark.svg');
+      }
+    }
+
+    /* A place: a postcard, a stamp holding a small landscape in its header's
+       corner and a round postmark on it, in the room the header keeps free on
+       its right. The stamp rises into the sheet's inset above the header and
+       never hangs below it: the line under a one-line title runs the whole
+       width (measured 2026-12-12: a 3rem stamp reached 24 px into it). */
+    .lia-card.lia-place:not(.lia-location) {
+      --lia-card-art: var(--lia-material-grain);
+    }
+
+    .lia-place:not(.lia-location) .lia-place__sheet > .lia-card-top {
+      --lia-material-postmark: rgb(40 36 60 / 0.42);
+      position: relative;
+      padding-right: 2.9rem;
+
+      .dark & {
+        --lia-material-postmark: rgb(220 225 245 / 0.42);
+      }
+    }
+
+    @supports (mask-image: none) {
+      .lia-place:not(.lia-location) .lia-place__sheet > .lia-card-top::after {
+        content: '';
+        position: absolute;
+        z-index: 2;
+        right: 0;
+        top: -0.55rem;
+        width: 1.85rem;
+        height: 2.2rem;
+        transform: rotate(4deg);
+        background:
+          linear-gradient(170deg, transparent 58%, #2f7d4f 59%) center / calc(100% - 7px)
+            calc(100% - 7px) no-repeat,
+          radial-gradient(circle at 66% 36%, #ffd45a 0 13%, transparent 14%) center /
+            calc(100% - 7px) calc(100% - 7px) no-repeat,
+          linear-gradient(#7fbdf5, #d4ebff) center / calc(100% - 7px) calc(100% - 7px) no-repeat,
+          #fffaf0;
+        mask: url('/cards/v1/stamp.svg') center / 100% 100% no-repeat;
+        pointer-events: none;
+      }
+
+      .lia-place:not(.lia-location) .lia-place__sheet > .lia-card-top::before {
+        content: '';
+        position: absolute;
+        z-index: 3;
+        right: 1.15rem;
+        top: 0.05rem;
+        width: 1.4rem;
+        height: 1.4rem;
+        transform: rotate(-8deg);
+        background: var(--lia-material-postmark);
+        mask: url('/cards/v1/postmark-round.svg') center / 100% 100% no-repeat;
+        pointer-events: none;
+      }
+    }
+
+    /* An address: an envelope's paper, the place's name in its window. */
+    .lia-card.lia-location {
+      --lia-card-art: var(--lia-material-fibres), var(--lia-material-grain);
+    }
+
+    .lia-location__label > .lia-card-top {
+      padding: 0.6rem 0.75rem;
+      border: 1px solid var(--lia-material-ink-line);
+      border-radius: 0.5rem;
+      background: color-mix(in oklab, var(--lia-craft-paper) 60%, white);
+
+      .dark & {
+        background: color-mix(in oklab, var(--lia-craft-paper) 94%, white);
+      }
+    }
+
+    /* A lamp of the house: a corner of a room in the half-light; under the
+       shade a cone of warm light, only for a lamp declared on. */
+    .lia-hues__scene {
+      overflow: hidden;
+      background:
+        radial-gradient(70% 26% at 50% 100%, rgb(0 0 0 / 0.28), transparent 70%),
+        linear-gradient(180deg, #3b3631, #2b2723);
+      border-block-end-color: transparent;
+
+      .dark & {
+        background:
+          radial-gradient(70% 26% at 50% 100%, rgb(0 0 0 / 0.28), transparent 70%),
+          linear-gradient(180deg, #1e1b18, #131210);
+      }
+    }
+
+    .lia-hues__scene--on::before {
+      content: '';
+      position: absolute;
+      inset: 62px 8% 0;
+      background: url('/cards/v1/cone.svg') center top / 100% 100% no-repeat;
+      pointer-events: none;
+    }
+
+    .lia-hues__scene--on .lia-hues__shade {
+      background: #f6c453;
+      border-color: #f6c453;
+      box-shadow: 0 8px 26px rgb(255 200 90 / 0.5);
+    }
+
+    .lia-hues__scene :is(.lia-hues__stem, .lia-hues__foot) {
+      border-color: #8b8279;
+    }
+
+    /* ── Knowledge and media ────────────────────────────────────────────── */
+
+    /* A file: a folder of fibrous board, its labels on the folder's tab and a
+       band under it in the account's tint, a paper clip in the corner. The
+       tab keeps clear of the clip. */
+    .lia-card.lia-file {
+      --lia-material-folder: color-mix(
+        in oklab,
+        var(--lia-craft-accent) 14%,
+        var(--lia-craft-paper)
+      );
+      --lia-material-clip: url('/cards/v1/clip-light.svg');
+      --lia-card-art:
+        var(--lia-material-clip) right 1rem top 0.35rem / 0.95rem 2.55rem no-repeat,
+        var(--lia-material-fibres);
+
+      .dark & {
+        --lia-material-folder: color-mix(
+          in oklab,
+          var(--lia-craft-accent) 20%,
+          var(--lia-craft-paper)
+        );
+        --lia-material-clip: url('/cards/v1/clip-dark.svg');
+      }
+    }
+
+    .lia-file__tab {
+      max-inline-size: calc(100% - 2.6rem);
+      margin-top: calc(-1 * var(--lia-craft-pad) + 0.45rem);
+      padding: 0.35rem 0.85rem 0.45rem;
+      border-radius: 0.6rem 0.6rem 0 0;
+      background: var(--lia-material-folder);
+    }
+
+    .lia-file__tab > .lia-chip-row {
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    .lia-file__sheet {
+      padding-top: 0.6rem;
+      border-top: 0.4rem solid var(--lia-material-folder);
+    }
+
+    /* An article: an encyclopedia's grained page, its reading opening on a
+       drop cap (size, weight and the account's colour, in the person's font).
+       A search: a research notebook's dotted page. */
+    .lia-card.lia-article {
+      --lia-card-art: var(--lia-material-grain);
+    }
+
+    .lia-article__body > .lia-card-text:first-child::first-letter {
+      float: left;
+      margin: 0.08em 0.1em 0 0;
+      font-size: 3.2em;
+      font-weight: 650;
+      line-height: 0.85;
+      color: var(--lia-craft-accent);
+    }
+
+    .lia-card:is(.lia-search, .lia-web-search) {
+      --lia-card-art: radial-gradient(circle, var(--lia-material-ink-line) 0 1px, transparent 1.4px)
+        0 0 / 16px 16px;
+    }
+
+    /* News: a newspaper clipping, its paper's print screen and coarse grain,
+       its dateline in spaced capitals (case and spacing, never a typeface). */
+    .lia-card.lia-news {
+      --lia-card-art:
+        radial-gradient(circle, var(--lia-material-ink-soft) 0 0.9px, transparent 1.3px) 0 0 / 4px
+          4px,
+        var(--lia-material-grain), var(--lia-material-grain) 40px 60px;
+    }
+
+    .lia-news .lia-card-top__subtitle {
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    /* What an application answered: a till receipt, its barcode printed at the
+       foot (the header keeps its whole width for the server's name), the room
+       for it made on the receipt's last band (its padding is zeroed). The
+       dashed rule stays the receipt's mark. */
+    .lia-card.lia-mcp {
+      --lia-material-bars: var(--lia-material-ink-strong);
+      --lia-card-art: repeating-linear-gradient(
+          90deg,
+          var(--lia-material-bars) 0 2px,
+          transparent 2px 3px,
+          var(--lia-material-bars) 3px 4px,
+          transparent 4px 6px,
+          var(--lia-material-bars) 6px 9px,
+          transparent 9px 10px,
+          var(--lia-material-bars) 10px 11px,
+          transparent 11px 14px,
+          var(--lia-material-bars) 14px 15px,
+          transparent 15px 17px
+        )
+        center bottom 1rem / 7.5rem 1.6rem no-repeat;
+
+      .dark & {
+        --lia-material-bars: color-mix(in oklab, var(--lia-craft-ink) 26%, transparent);
+      }
+    }
+
+    .lia-card.lia-mcp > :last-child {
+      margin-block-end: 2.9rem;
+    }
+
+    /* A programme: a glossy guide's page, the still whole in a television's
+       bezel on its stand. */
+    .lia-card.lia-broadcast {
+      --lia-material-sheen: rgb(255 255 255 / 0.5);
+      --lia-card-art:
+        linear-gradient(118deg, transparent 36%, var(--lia-material-sheen) 50%, transparent 64%),
+        var(--lia-material-grain);
+
+      .dark & {
+        --lia-material-sheen: rgb(255 255 255 / 0.035);
+      }
+    }
+
+    .lia-broadcast__picture {
+      position: relative;
+      overflow: visible;
+      margin-bottom: 1.1rem;
+      padding: 0.45rem;
+      border-radius: 0.9rem;
+      background: linear-gradient(#2c2f36, #16181c);
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+    }
+
+    .lia-broadcast__picture > .lia-broadcast__image {
+      border-radius: 0.5rem;
+    }
+
+    .lia-broadcast__picture::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      bottom: -0.7rem;
+      width: 3.4rem;
+      height: 0.7rem;
+      transform: translateX(-50%);
+      background: linear-gradient(#2c2f36, #16181c);
+      clip-path: polygon(32% 0, 68% 0, 100% 100%, 0 100%);
+      pointer-events: none;
+    }
+
+    /* A film: a cinema ticket's guilloched paper. */
+    .lia-card.lia-film {
+      --lia-material-guilloche: url('/cards/v1/guilloche-light.svg');
+      --lia-card-art: var(--lia-material-guilloche) 0 0 / 80px 24px, var(--lia-material-grain);
+
+      .dark & {
+        --lia-material-guilloche: url('/cards/v1/guilloche-dark.svg');
+      }
+    }
+  }
+
+  /* A confirmation stands outside the answer's wrapper: a form before its
+     stamp. Its sheet keeps the soft framed ground (2026-11-23), squared in the
+     account's colour; a round rubber stamp in that colour stands in the room
+     its header keeps free. */
+  .lia-card.lia-draft {
+    > .lia-card-top {
+      position: relative;
+      padding-right: 3.6rem;
+    }
+
+    .lia-draft__paper {
+      background:
+        linear-gradient(90deg, var(--lia-material-accent-line) 1px, transparent 1px) 0 0 / 20px 20px,
+        linear-gradient(180deg, var(--lia-material-accent-line) 1px, transparent 1px) 0 0 / 20px
+          20px,
+        var(--lia-craft-soft);
+    }
+
+    @supports (mask-image: none) {
+      > .lia-card-top::after {
+        content: '';
+        position: absolute;
+        right: 0.1rem;
+        top: 50%;
+        width: 2.9rem;
+        height: 2.9rem;
+        transform: translateY(-50%) rotate(-14deg);
+        background: var(--lia-craft-accent);
+        opacity: 0.6;
+        mask: url('/cards/v1/rubber-stamp.svg') center / 100% 100% no-repeat;
+        pointer-events: none;
+      }
+    }
+  }
+}

@@ -180,7 +180,13 @@ function MainTable({
               </Td>
               <Td>
                 <RowSummary row={row} context={context} />
-                <RowProposals row={row} lng={lng} gestures={context.gestures} />
+                <RowProposals
+                  row={row}
+                  lng={lng}
+                  gestures={context.gestures}
+                  onFile={context.onFile}
+                  busy={context.busy}
+                />
               </Td>
               <Td>
                 <RowGestures row={row} context={context} />

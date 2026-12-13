@@ -28,6 +28,12 @@ infrastructure/logwatch/scripts/** text eol=lf
 # last argument in "\r" (guard: test_tunnel_metrics_wiring_guard.py).
 infrastructure/logwatch/systemd/* text eol=lf
 
+# The operations kit (ADR-408) runs on the host and is bind-mounted, as it is,
+# into the development API container: its extensionless entries (`#!`) and the
+# files they read must reach both with LF. The host's installer strips CR; a
+# bind mount does not.
+infrastructure/claude-cli/host/** text eol=lf
+
 # Container-mounted config templates (rendered by sed/Go templating inside
 # Linux containers — CRLF would corrupt the rendered config)
 *.template text eol=lf

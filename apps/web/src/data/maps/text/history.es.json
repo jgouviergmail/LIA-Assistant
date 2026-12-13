@@ -2100,8 +2100,98 @@
     },
     "402": {
       "title": "News: fuentes elegidas y costes registrados",
-      "summary": "News reúne tus fuentes, temas y copias guardadas en un flujo en tu idioma. Los textos ya escritos en él no cambian. Cada ayuda de IA se elige, sus citas se comprueban y su coste se registra; un resultado desconocido del proveedor nunca se repite automáticamente. El presupuesto de la cuenta es la única palanca de todo lo que paga News, y el trabajo pagado sigue el ritmo de un flujo intenso.",
-      "src": "310e99af5778"
+      "summary": "News reúne tus fuentes, temas y copias guardadas en un flujo en tu idioma. Los textos ya escritos en él no cambian. Cada ayuda de IA se elige, sus citas se comprueban y su coste se registra; un resultado desconocido del proveedor nunca se repite automáticamente. El presupuesto de la cuenta es la única palanca de todo lo que paga News, y el trabajo pagado sigue el ritmo de un flujo intenso. Un artículo abierto se lee completo en la página del editor, nunca reducido al extracto del flujo, y una traducción rechazada se vuelve a intentar sola, un número limitado de veces.",
+      "src": "df8c99039d8c"
+    },
+    "403": {
+      "title": "Navegador: la persona toma el control",
+      "summary": "Ante un inicio de sesión o una verificación humana, el agente entrega la página a la persona y pone su tarea en pausa. Una tarjeta abre la vista en directo de la página: inicia sesión ella misma, y lo que escribe nunca se registra, se guarda ni se muestra a la IA. Cuando termina, la tarea continúa por sí sola. Si lo pide, LIA guarda esa sesión, cifrada, solo para ese sitio, y los ajustes la olvidan en cualquier momento.",
+      "src": "b53bad9cfb1e"
+    },
+    "404": {
+      "title": "Herramientas: cargadas bajo demanda, o limitadas, según el modelo",
+      "summary": "Para cada modelo de IA, LIA sabe ahora si puede cargar sus herramientas bajo demanda y cuántas acepta a la vez: consultado en los proveedores y medido. Un modelo que carga bajo demanda tiene todas las herramientas a mano y solo lee las que busca; donde el modelo no puede ni lo uno ni lo otro, los intercambios frecuentes se retiran, indicando el motivo.",
+      "src": "91b16732b4b9"
+    },
+    "405": {
+      "title": "Memoria: fijada desde el principio, olvidada solo si tú lo eliges",
+      "summary": "Cada recuerdo e instrucción se fija al crearse, tanto si lo añades tú como si LIA lo aprende de una conversación. Fijar solo protege del olvido: LIA sigue corrigiendo, fusionando duplicados y retirando lo que deja de ser cierto, esté fijado o no. Desfija un recuerdo para que se desvanezca con el tiempo si no se usa.",
+      "src": "e56a333873e8"
+    },
+    "406": {
+      "title": "Notificaciones: tú eliges cómo te llega cada evento",
+      "summary": "Para cada tipo de evento (recordatorios, rutinas, SMS recibidos, iniciativas de LIA…), eliges por separado el push en tus dispositivos, la burbuja en la app y el banner. Un banner amarillo bajo el encabezado guarda lo que aún no has leído, en todas las páginas, hasta que lo leas o lo abras donde se escribió. El asistente también puede cambiar estos ajustes por ti.",
+      "src": "d05583f48983"
+    },
+    "407": {
+      "title": "Intereses: noticias realmente nuevas y una puntuación que sigue tus reacciones",
+      "summary": "Cuando LIA te habla de uno de tus intereses, ahora parte de un artículo fechado que todavía no te ha contado, dice lo esencial en pocas frases y calla cuando no hay nada nuevo. Todos tus intereses van turnándose, los que más te gustan un poco más a menudo, sin que uno solo ocupe todo el espacio. Un pulgar arriba mantiene la puntuación de un interés; un pulgar abajo la baja de verdad.",
+      "src": "4f0054a8e1e9"
+    },
+    "408": {
+      "title": "Operaciones: la CLI de Claude actúa en el servidor y su respuesta siempre vuelve",
+      "summary": "Un administrador pide a LIA, desde el chat, que mire el servidor o que actúe en él. Lo que solo lee se ejecuta enseguida; toda acción espera tu confirmación, en una tarjeta que enumera los comandos exactos; algunas nunca se ejecutan. La CLI funciona en el propio servidor, bajo reglas que no puede cambiar, y la respuesta se publica en la conversación aunque la acción haya reiniciado LIA.",
+      "src": "ba8bdc081f4c"
+    },
+    "410": {
+      "title": "Cada ajuste que LIA te pide confirmar tiene su propia tarjeta legible",
+      "summary": "Cuando LIA te pedía confirmar un cambio en un ajuste, la tarjeta mostraba datos en bruto, ilegibles. Ahora cada acción posible tiene su propia tarjeta, con las palabras de la pantalla que cambia: qué cambia, de qué a qué, y una frase corta para lo que ninguna línea muestra. Una vez hecha la acción, la misma tarjeta te da su resultado, con lo que la acción produjo, como un resumen escrito.",
+      "src": "613766dfa70f"
+    },
+    "411": {
+      "title": "Lo que una página rechaza de su servidor: sujeto, dicho y sin bloqueo",
+      "summary": "Una página comprueba lo que el servidor le envía; cuando el servidor aprendía una palabra nueva que la página no conocía, esta rechazaba toda la respuesta y nadie lo veía: así los ajustes de las conversaciones estuvieron ilegibles diez días. Ahora cada lista de la página se ajusta a la del servidor antes de publicar nada, y un rechazo que ocurre de todos modos se cuenta y se avisa. Si tu página es anterior a una actualización, LIA te lo dice y te propone recargarla, y nunca lo hace por ti.",
+      "src": "6791545a5b95"
+    },
+    "412": {
+      "title": "Quién eres y de qué lado de un mensaje estás",
+      "summary": "Una conversación proactiva te presentó un correo que tú habías enviado como si un amigo te lo hubiera escrito: nada le decía a la IA quién eras, y la etiqueta «enviado» se perdía por el camino. Ahora LIA conoce tu nombre, tus direcciones y tu número, y cada llamada a un modelo declara lo que sabe de ellos; cada correo dice si viene de ti, sea cual sea tu buzón, y cada cita dice si la organizas tú. Nada de ello se entrega nunca a lo que escribe a otra persona.",
+      "src": "ab3047cdd842"
+    },
+    "413": {
+      "title": "Composio: tus aplicaciones se convierten en servidores MCP",
+      "summary": "Con tu propia clave de Composio, eliges en un catálogo de más de dos mil aplicaciones (Gmail, Slack, Notion…) las que LIA puede usar: cada una se convierte en uno de tus servidores MCP, marcado «Composio», cuyas herramientas eliges. También puedes apagar una herramienta concreta de cualquier servidor, cada servidor muestra el icono de su producto y LIA te avisa cuando un servidor cambia lo que ofrece.",
+      "src": "2c6d5842f48c"
+    },
+    "414": {
+      "title": "Volver a preguntar solo lo que ha cambiado",
+      "summary": "Borrar unos cuantos correos seguidos dejaba la pantalla bloqueada varios segundos: tras cada gesto, LIA volvía a pedir a Google todas las cifras de no leídos, una carpeta tras otra, y acababa esperando detrás de su propio límite. Ahora un gesto solo hace releer lo que ha podido cambiar, la misma información se pide una sola vez y nada se guarda tanto tiempo como para que un cambio se te escape. Una auditoría de todas las herramientas, en todos los proveedores, marca lo que sigue.",
+      "src": "8a574348b128"
+    },
+    "415": {
+      "title": "Memoria: un recuerdo perdura o pasa, y tus instrucciones siempre se leen",
+      "summary": "Un recuerdo fijado perdura; uno sin fijar es pasajero: se borra cuando nada lo ha recordado durante los días que tú eliges, y puedes restaurarlo durante un tiempo. Tus instrucciones están siempre fijadas, y LIA las lee todas en cada intercambio en lugar de encontrar solo algunas. Cuando el administrador lo activa, LIA valora además, al aprender un dato, si es duradero o pasajero.",
+      "src": "47d5cc79e53c"
+    },
+    "416": {
+      "title": "Memoria: lo que se dice se conserva más allá de su conversación",
+      "summary": "LIA lleva ahora un historial de intercambios: cada mensaje de tus conversaciones, los tuyos y los suyos, con su fecha y su autor. Sobrevive tanto al restablecimiento como a la eliminación de una conversación, y se borra al cabo de los días que tú eliges (90 al principio). Puedes desactivarlo o vaciarlo desde la pantalla de la memoria; no es un hecho que LIA retenga, solo lo que se dijo.",
+      "src": "b8461a0d8b44"
+    },
+    "417": {
+      "title": "Memoria: lo que se dijo se vuelve a encontrar, y regresa cuando vuelves sobre ello",
+      "summary": "La búsqueda del chat y el asistente encuentran ahora un intercambio incluso después de restablecer o eliminar su conversación: cada resultado dice quién lo dijo, cuándo y dónde. Y cuando tu mensaje se parece a un intercambio pasado, LIA vuelve a leer hasta tres, con su fecha y su autor, como lo que se dijo entonces, nunca como un hecho establecido. Una petición que repites tal cual recibe una respuesta nueva, no la de la última vez, y nada de esto añade una llamada a un modelo.",
+      "src": "0d53b939741e"
+    },
+    "418": {
+      "title": "Confirmaciones: eliges lo que LIA ya no te pregunta",
+      "summary": "En la tarjeta de un correo, un SMS, una llamada, un evento, una tarea, un contacto, una rutina o un recordatorio, «No volver a preguntar…» enumera el acto y a todos los que alcanza; una vez que confirmas, LIA ya no te pregunta antes de ese acto hacia esas personas o tu propio espacio. También puedes decirlo en tu petición, escribiendo en ella cada destinatario; el registro guarda tus palabras. Un borrado y un formulario enviado en un sitio siempre preguntan. Ajustes › Permisos enumera tus permisos, te deja añadir uno y lo retira al momento.",
+      "src": "b0c4bc1c8ffa"
+    },
+    "419": {
+      "title": "La caja fuerte: tus accesos a sitios, sellados",
+      "summary": "En Ajustes › Caja fuerte guardas el identificador y la contraseña de un sitio para que LIA pueda iniciar sesión en él. En la página de inicio de sesión de ese sitio, LIA te pregunta con una tarjeta si puede iniciar sesión y luego su servidor escribe el acceso: ningún modelo lo ve, y una rutina solo lo hace si lo has autorizado. La contraseña se sella en cuanto se guarda: nunca se vuelve a mostrar, nunca se exporta y nunca se escribe en un registro, y el sello solo se abre para tu cuenta y ese acceso. La reemplazas o la eliminas cuando quieras; eliminar tu cuenta elimina tu caja fuerte.",
+      "src": "639080d095f2"
+    },
+    "420": {
+      "title": "Acceso externo: tus dispositivos hablan con LIA en texto plano",
+      "summary": "Un atajo de iPhone lanzado por Siri, una app de Android, un ESP32 o el servidor de tu sitio envían tu mensaje como texto con una clave que creas en Ajustes › Acceso externo, y LIA responde en texto, como si lo hubieras escrito. Una clave solo lee, actúa como en la app o, en el nivel Completo, ya no pregunta antes de los actos que puedes dispensar; una eliminación siempre espera en LIA. Las respuestas pueden ser concisas, y la guía da la receta de cada dispositivo.",
+      "src": "2f42399d95ab"
+    },
+    "421": {
+      "title": "Las imágenes y los vídeos de una herramienta, en su sitio en la respuesta",
+      "summary": "Cuando una herramienta trae fotos, vídeos o un gráfico (un servidor MCP como YouTube o AllTrails, una búsqueda web), LIA los muestra en su respuesta, junto a lo que ilustran: el modelo que redacta la respuesta elige cuáles mostrar, dónde y con qué tamaño, de la miniatura al ancho completo. La visualización se adapta a tu pantalla, también la del teléfono; una imagen sola se muestra entera y un vídeo se abre en su sitio. Mostrarlos no cuesta ninguna llamada más.",
+      "src": "23aae1d80ba2"
     }
   }
 }

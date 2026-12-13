@@ -62,6 +62,8 @@ from src.infrastructure.observability.metrics_telephony import (
     telephony_call_duration_seconds,
     telephony_calls_total,
 )
+from src.infrastructure.owner_identity import owner_identity_block
+from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.proactive.notification import NotificationDispatcher
 from src.infrastructure.proactive.tracking import bill_captured_usage, capture_spend_on_failure
 
@@ -175,6 +177,9 @@ async def synthesize_return(
         reports none).
     """
     system = load_telephony_prompt("telephony_synthesis_prompt", "v1")
+    # Who the person is (ADR-412): the callee may have named them, or their own number.
+    if user_id is not None and (told := owner_identity_block(await load_owner_identity(user_id))):
+        system = f"{system}\n\n{told}"
     context = _render_context(
         objective=objective,
         callee_display=callee_display,

@@ -56,6 +56,7 @@ _ROUTER_MODULES: dict[PlatformCapability, str] = {
     PlatformCapability.RAG_SPACES: "src.domains.rag_spaces.router",
     PlatformCapability.SKILLS: "src.domains.skills.router",
     PlatformCapability.MCP: "src.domains.user_mcp.router",
+    PlatformCapability.COMPOSIO: "src.domains.user_mcp.composio.router",
     PlatformCapability.TELEPHONY: "src.domains.telephony.router",
     PlatformCapability.MEETINGS: "src.domains.meetings.router",
     PlatformCapability.SMS: "src.domains.sms.router",
@@ -109,6 +110,9 @@ _ROUTER_MODULES: dict[PlatformCapability, str] = {
     PlatformCapability.HABITS: "src.domains.habits.router",
     # Guarded at the synthesis chokepoint and on the routes that speak a sample.
     PlatformCapability.TTS: "src.domains.voice.lia_voices_router",
+    # Spec 2026-11-29 — the settings acts that add or widen a door; the keys stay
+    # listed, revocable and their switch can be turned off.
+    PlatformCapability.EXTERNAL_ACCESS: "src.domains.external_access.settings_router",
 }
 
 

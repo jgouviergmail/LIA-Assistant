@@ -26,6 +26,19 @@ GLOBAL_TABLE_RULES: dict[str, TableRule] = {
         export=ExportPolicy.EXCLUDED,
         reason="Admin-authored announcements, not user data.",
     ),
+    "devops_runs": TableRule(
+        data_class=TableDataClass.GLOBAL,
+        export=ExportPolicy.EXCLUDED,
+        reason="The instance's operations journal (ADR-408): what an administrator had the "
+        "Claude CLI do on a host. It describes the deployment, not the person, and stays as "
+        "the record of what was done to it; task and report are encrypted.",
+    ),
+    "devops_credentials": TableRule(
+        data_class=TableDataClass.GLOBAL,
+        export=ExportPolicy.EXCLUDED,
+        reason="The Claude CLI's credential for operations runs: one encrypted row an "
+        "administrator sets for the instance.",
+    ),
     "system_settings": TableRule(
         data_class=TableDataClass.GLOBAL,
         export=ExportPolicy.EXCLUDED,

@@ -32,6 +32,7 @@ from src.domains.user_mcp.models import (
     UserMCPServerStatus,
     UserMCPTestErrorCode,
 )
+from src.domains.user_mcp.platforms import available_platforms, platform_usable
 from src.domains.user_mcp.repository import UserMCPServerRepository
 from src.domains.user_mcp.response_metadata import build_response_metadata
 from src.domains.user_mcp.schemas import UserMCPServerCreate, UserMCPServerUpdate
@@ -39,6 +40,23 @@ from src.infrastructure.mcp.security import validate_http_endpoint
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
+
+#: What a platform owns on its servers (ADR-413): the person changes none of it here.
+_PLATFORM_OWNED_FIELDS: frozenset[str] = frozenset(
+    {
+        "url",
+        "auth_type",
+        "api_key",
+        "header_name",
+        "bearer_token",
+        "oauth_client_id",
+        "oauth_client_secret",
+        "oauth_scopes",
+    }
+)
+
+#: A test that never reached the server: nothing discovered, nothing to write.
+_NOT_TESTED: dict = {"success": False, "tools": [], "tool_count": 0, "error": None}
 
 
 def _authorization_awaited(user_id: UUID, server_id: UUID) -> tuple[dict, dict]:
@@ -225,6 +243,11 @@ class UserMCPServerService:
         update_data = data.model_dump(exclude_unset=True)
         if not update_data:
             return server
+        if server.managed_by and _PLATFORM_OWNED_FIELDS & update_data.keys():
+            raise ValidationError(
+                f"The MCP server '{server.name}' is managed by a platform: its address and "
+                "authentication are the platform's"
+            )
 
         # Check name uniqueness if name is being changed
         if "name" in update_data and update_data["name"] != server.name:
@@ -298,6 +321,7 @@ class UserMCPServerService:
         user_id: UUID,
         *,
         allow_plugin_owned: bool = False,
+        allow_platform_owned: bool = False,
         before_write: Callable[[AsyncSession], Awaitable[None]] | None = None,
     ) -> None:
         """
@@ -311,6 +335,8 @@ class UserMCPServerService:
             allow_plugin_owned: True only for the plugin group uninstall
                 (ADR-225 arbitrage F) — individual deletion of a plugin's
                 server is refused so the plugin never gets silently amputated.
+            allow_platform_owned: True only for a platform's own disconnection
+                (ADR-413), which first removes what the platform holds.
 
         Raises:
             ResourceNotFoundError: If server not found or wrong owner.
@@ -325,6 +351,13 @@ class UserMCPServerService:
             raise ValidationError(
                 f"The MCP server '{server.name}' belongs to an installed "
                 "plugin — uninstall the plugin instead"
+            )
+        if server.managed_by and not allow_platform_owned:
+            # ADR-413: a platform's server leaves through the platform's disconnection,
+            # which removes its session and its account there first.
+            raise ValidationError(
+                f"The MCP server '{server.name}' is managed by a platform — "
+                "disconnect it from the platform instead"
             )
 
         # Disconnect from pool first (releases MCP session)
@@ -460,6 +493,11 @@ class UserMCPServerService:
             ResourceNotFoundError: If server not found or wrong owner.
         """
         server = await self.get_with_ownership_check(server_id, user_id)
+        if server.managed_by and not platform_usable(
+            server, await available_platforms(self.db, user_id)
+        ):
+            # The platform is off, not the server: said, and its status left as it is.
+            return {**_NOT_TESTED, "error_code": "platform_unavailable"}
 
         from src.infrastructure.mcp.auth import build_auth_for_server
         from src.infrastructure.mcp.user_pool import get_user_mcp_pool

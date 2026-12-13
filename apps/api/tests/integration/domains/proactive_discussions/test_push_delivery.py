@@ -64,7 +64,9 @@ async def test_an_accepted_device_is_stamped_and_an_invalid_one_retired(
         return FCMSendResult(success=True, token=token, message_id="fictional")
 
     monkeypatch.setattr(FCMNotificationService, "send_to_device", send)
-    assert await discussion_delivery._send_pushes(_envelope(discussion_owner, sensitive=True))
+    assert await discussion_delivery._send_pushes(
+        _envelope(discussion_owner, sensitive=True), toast=True
+    )
     async with delivery_db() as db:
         rows = {row.token: row for row in await db.scalars(select(UserFCMToken))}
     assert rows["fictional-dead"].is_active is False and rows["fictional-dead"].last_error == "gone"
@@ -84,4 +86,6 @@ async def test_no_device_accepting_reads_as_not_delivered(
         "send_to_device",
         AsyncMock(return_value=FCMSendResult(success=False, token="x", token_invalid=True)),
     )
-    assert not await discussion_delivery._send_pushes(_envelope(discussion_owner, sensitive=False))
+    assert not await discussion_delivery._send_pushes(
+        _envelope(discussion_owner, sensitive=False), toast=True
+    )

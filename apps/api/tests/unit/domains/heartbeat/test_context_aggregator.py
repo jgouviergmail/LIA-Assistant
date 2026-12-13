@@ -12,9 +12,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from src.domains.heartbeat.calendar_context import format_event_time
 from src.domains.heartbeat.context_aggregator import (
     ContextAggregator,
-    _format_event_time,
     _format_utc_datetime,
 )
 from src.domains.heartbeat.schemas import HeartbeatContext, WeatherChange
@@ -28,6 +28,8 @@ def _make_settings(**overrides) -> SimpleNamespace:
     """Create a fake settings object with heartbeat defaults."""
     defaults = {
         "heartbeat_context_calendar_hours": 6,
+        # The period passes run at: the calendar read is sized on it (``quiet_band``).
+        "heartbeat_notification_interval_minutes": 30,
         "heartbeat_context_memory_limit": 5,
         "heartbeat_context_emails_max": 5,
         "heartbeat_weather_rain_threshold_high": 0.6,
@@ -103,11 +105,9 @@ class _FrozenDatetime(datetime):
 
 @pytest.fixture
 def frozen_clock(monkeypatch: pytest.MonkeyPatch) -> datetime:
-    """Pin the module clock of context_aggregator and return the frozen now."""
-    monkeypatch.setattr(
-        "src.domains.heartbeat.context_aggregator.datetime",
-        _FrozenDatetime,
-    )
+    """Pin the module clocks of the aggregator and of its calendar reading; return now."""
+    for module in ("context_aggregator", "calendar_context"):
+        monkeypatch.setattr(f"src.domains.heartbeat.{module}.datetime", _FrozenDatetime)
     return FROZEN_NOW
 
 
@@ -669,13 +669,13 @@ class TestDetectWeatherChanges:
 
 
 # ---------------------------------------------------------------------------
-# _format_event_time (timezone conversion for calendar events)
+# format_event_time (timezone conversion for calendar events)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
 class TestFormatEventTime:
-    """Tests for _format_event_time helper.
+    """Tests for format_event_time helper.
 
     The function accepts a start/end dict (Google/Microsoft/Apple format)
     and converts to a human-readable local time string. Runs under the pinned
@@ -692,26 +692,26 @@ class TestFormatEventTime:
         """Test Google format (offset in dateTime) converts to user timezone."""
         user_tz = ZoneInfo("Europe/Paris")
         # 14:00 UTC in winter = 15:00 CET (+1h)
-        result = _format_event_time({"dateTime": "2026-01-15T14:00:00Z"}, user_tz)
+        result = format_event_time({"dateTime": "2026-01-15T14:00:00Z"}, user_tz)
         assert result == "2026-01-15 15:00"
 
     def test_google_summer_time(self):
         """Test conversion during summer time (CEST, +2h)."""
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time({"dateTime": "2026-07-15T14:00:00Z"}, user_tz)
+        result = format_event_time({"dateTime": "2026-07-15T14:00:00Z"}, user_tz)
         assert result == "2026-07-15 16:00"
 
     def test_event_today_shows_time_only(self):
         """An event on the (frozen) current day shows HH:MM only."""
         user_tz = ZoneInfo("Europe/Paris")
         # FROZEN_NOW is 2026-02-02 12:00 Paris; 14:00Z the same day = 15:00 CET.
-        result = _format_event_time({"dateTime": "2026-02-02T14:00:00Z"}, user_tz)
+        result = format_event_time({"dateTime": "2026-02-02T14:00:00Z"}, user_tz)
         assert result == "15:00"
 
     def test_event_tomorrow_shows_full_date(self):
         """An event on the day after the (frozen) current day keeps the date."""
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time({"dateTime": "2026-02-03T08:00:00Z"}, user_tz)
+        result = format_event_time({"dateTime": "2026-02-03T08:00:00Z"}, user_tz)
         assert result == "2026-02-03 09:00"
 
     def test_day_boundary_crossing_conversion(self):
@@ -722,27 +722,27 @@ class TestFormatEventTime:
         be shown even though the UTC date matches the current one.
         """
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time({"dateTime": "2026-02-02T23:30:00Z"}, user_tz)
+        result = format_event_time({"dateTime": "2026-02-02T23:30:00Z"}, user_tz)
         assert result == "2026-02-03 00:30"
 
     def test_google_offset_to_new_york(self):
         """Test dateTime with explicit offset converted to another timezone."""
         user_tz = ZoneInfo("America/New_York")
         # 14:00 UTC = 09:00 EST (winter, -5h)
-        result = _format_event_time({"dateTime": "2026-01-15T14:00:00+00:00"}, user_tz)
+        result = format_event_time({"dateTime": "2026-01-15T14:00:00+00:00"}, user_tz)
         assert result == "2026-01-15 09:00"
 
     def test_google_same_timezone_no_shift(self):
         """Test dateTime already in user timezone shows correct time."""
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time({"dateTime": "2026-01-15T15:00:00+01:00"}, user_tz)
+        result = format_event_time({"dateTime": "2026-01-15T15:00:00+01:00"}, user_tz)
         assert result == "2026-01-15 15:00"
 
     def test_microsoft_naive_datetime_with_timezone_field(self):
         """Test Microsoft format (naive dateTime + separate timeZone field)."""
         user_tz = ZoneInfo("America/New_York")
         # Microsoft: 10:00 in Europe/Paris = 04:00 EST
-        result = _format_event_time(
+        result = format_event_time(
             {"dateTime": "2026-01-15T10:00:00", "timeZone": "Europe/Paris"}, user_tz
         )
         assert result == "2026-01-15 04:00"
@@ -750,7 +750,7 @@ class TestFormatEventTime:
     def test_microsoft_naive_datetime_same_timezone(self):
         """Test Microsoft format when user is in the same timezone as event."""
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time(
+        result = format_event_time(
             {"dateTime": "2026-01-15T10:00:00", "timeZone": "Europe/Paris"}, user_tz
         )
         assert result == "2026-01-15 10:00"
@@ -763,7 +763,7 @@ class TestFormatEventTime:
         """
         user_tz = ZoneInfo("Europe/Paris")
         # Naive 15:00 assumed Europe/Paris → displayed as 15:00 (no shift)
-        result = _format_event_time({"dateTime": "2026-01-15T15:00:00"}, user_tz)
+        result = format_event_time({"dateTime": "2026-01-15T15:00:00"}, user_tz)
         assert result == "2026-01-15 15:00"
 
     def test_today_event_shows_time_only(self):
@@ -774,51 +774,51 @@ class TestFormatEventTime:
         day (2026-02-02, CET → +01:00) instead of wall-clock arithmetic.
         """
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time({"dateTime": "2026-02-02T18:00:00+01:00"}, user_tz)
+        result = format_event_time({"dateTime": "2026-02-02T18:00:00+01:00"}, user_tz)
         assert result == "18:00"
 
     def test_all_day_event(self):
         """Test all-day event (date only) returns formatted date."""
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time({"date": "2026-03-15"}, user_tz)
+        result = format_event_time({"date": "2026-03-15"}, user_tz)
         assert result == "2026-03-15 (all day)"
 
     def test_all_day_event_with_empty_datetime(self):
         """Test all-day event where dateTime is absent but date is present."""
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time({"date": "2026-03-15", "dateTime": None}, user_tz)
+        result = format_event_time({"date": "2026-03-15", "dateTime": None}, user_tz)
         assert result == "2026-03-15 (all day)"
 
     def test_none_returns_question_mark(self):
         """Test None input returns '?'."""
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time(None, user_tz)
+        result = format_event_time(None, user_tz)
         assert result == "?"
 
     def test_empty_dict_returns_question_mark(self):
         """Test empty dict returns '?'."""
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time({}, user_tz)
+        result = format_event_time({}, user_tz)
         assert result == "?"
 
     def test_invalid_datetime_returns_raw(self):
         """Test unparseable dateTime returns the raw string."""
         user_tz = ZoneInfo("Europe/Paris")
-        result = _format_event_time({"dateTime": "not-a-datetime"}, user_tz)
+        result = format_event_time({"dateTime": "not-a-datetime"}, user_tz)
         assert result == "not-a-datetime"
 
     def test_cross_day_event_includes_date(self):
         """Test event crossing midnight in user timezone includes date."""
         user_tz = ZoneInfo("Pacific/Auckland")
         # 23:00 UTC on Jan 15 = 12:00 NZDT on Jan 16 (next day!)
-        result = _format_event_time({"dateTime": "2026-01-15T23:00:00Z"}, user_tz)
+        result = format_event_time({"dateTime": "2026-01-15T23:00:00Z"}, user_tz)
         assert result == "2026-01-16 12:00"
 
     def test_microsoft_invalid_timezone_falls_back_to_user_tz(self):
         """Test Microsoft format with invalid timeZone falls back to user timezone."""
         user_tz = ZoneInfo("Europe/Paris")
         # Invalid timezone → assume user tz → 14:00 in Europe/Paris = 14:00 CET
-        result = _format_event_time(
+        result = format_event_time(
             {"dateTime": "2026-01-15T14:00:00", "timeZone": "Invalid/Zone"}, user_tz
         )
         assert result == "2026-01-15 14:00"
@@ -1382,6 +1382,7 @@ class TestProviderClientLifecycle:
         user.timezone = "Europe/Paris"
         settings_view = SimpleNamespace(
             heartbeat_context_calendar_hours=4,
+            heartbeat_notification_interval_minutes=30,
             heartbeat_context_tasks_days=2,
             heartbeat_context_emails_max=5,
         )
@@ -1750,7 +1751,11 @@ class TestTheCalendarSourceReadsEveryOwnedCalendar:
         user.timezone = "Europe/Paris"
 
         events = await ContextAggregator(MagicMock())._fetch_calendar(
-            uuid4(), user, SimpleNamespace(heartbeat_context_calendar_hours=48)
+            uuid4(),
+            user,
+            SimpleNamespace(
+                heartbeat_context_calendar_hours=48, heartbeat_notification_interval_minutes=30
+            ),
         )
 
         assert events is not None

@@ -2,12 +2,10 @@
 Similarity threshold calibration script for Gemini embedding-001.
 
 Comprehensive test with large datasets to determine optimal values for:
-- MEMORY_MIN_SEARCH_SCORE (retrieval gate, query->doc asymmetric)
-- MEMORY_RELEVANCE_THRESHOLD (usage tracking, query->doc asymmetric)
+- MEMORY_MIN_SEARCH_SCORE (retrieval gate and recall floor, query->doc asymmetric)
 - JOURNAL_CONTEXT_MIN_SCORE (context injection, query->doc asymmetric)
 - JOURNAL_DEDUP_SIMILARITY_THRESHOLD (merge guard, doc->doc symmetric)
 - INTEREST_DEDUP_SIMILARITY_THRESHOLD (topic merge, doc->doc symmetric)
-- INTEREST_CONTENT_SIMILARITY_THRESHOLD (notif dedup, doc->doc symmetric)
 - RAG_SPACES_RETRIEVAL_MIN_SCORE (chunk retrieval, query->doc asymmetric)
 
 NOTE: the local query engine's similarity threshold (LocalQuery.similarity_threshold,
@@ -229,58 +227,7 @@ INTEREST_DEDUP_TESTS = [
 ]
 
 # =============================================================================
-# 5. INTEREST CONTENT DEDUP (doc -> doc) -- symmetric
-#    Impact: too low = missed legitimate content (false positive dedup)
-#            too high = notification spam (repetitive content sent)
-# =============================================================================
-INTEREST_CONTENT_TESTS = [
-    # --- MATCH (duplicate content, should skip) ---
-    TC("GPT5 same news", "OpenAI lance GPT-5 avec des capacites de raisonnement ameliorees et une fenetre de contexte de 1M tokens.",
-       "GPT-5 devoile par OpenAI: raisonnement avance et contexte d'un million de tokens.", "match"),
-    TC("iPhone same", "Apple annonce l'iPhone 16 avec une puce A18 et des fonctionnalites IA integrees.",
-       "Le nouvel iPhone 16 d'Apple embarque la puce A18 et mise sur l'intelligence artificielle.", "match"),
-    TC("Tesla earnings", "Tesla publie des resultats trimestriels records avec 25 milliards de revenus.",
-       "Resultats financiers de Tesla: chiffre d'affaires record de 25 milliards au Q3.", "match"),
-    TC("Python 3.13 same", "Python 3.13 est sorti avec le JIT compiler experimental et le no-GIL mode.",
-       "Sortie de Python 3.13: introduction du compilateur JIT et du mode sans GIL.", "match"),
-    TC("Docker sec same", "Une faille de securite critique decouverte dans Docker Desktop affecte les conteneurs Windows.",
-       "Vulnerabilite critique dans Docker Desktop: les conteneurs Windows sont compromis.", "match"),
-    TC("Climate same", "Le rapport du GIEC 2026 confirme l'acceleration du rechauffement climatique.",
-       "Nouveau rapport GIEC: le rechauffement climatique s'accelere plus vite que prevu.", "match"),
-    TC("EU AI Act same", "L'Union europeenne adopte l'AI Act, premiere reglementation mondiale de l'IA.",
-       "L'AI Act europeen entre en vigueur: premiere loi mondiale encadrant l'intelligence artificielle.", "match"),
-
-    # --- NEAR (same topic, different content -- should NOT skip) ---
-    TC("Gemini vs GPT5", "Google DeepMind publie Gemini 2.0 avec des benchmarks record en mathematiques.",
-       "OpenAI lance GPT-5 avec des capacites de raisonnement ameliorees.", "near"),
-    TC("GPU related", "Le marche des GPU est en penurie a cause de la demande en IA.",
-       "NVIDIA annonce la RTX 6090 avec 48GB de VRAM.", "near"),
-    TC("Tesla diff angle", "Tesla rappelle 500 000 vehicules pour un defaut de direction assistee.",
-       "Tesla publie des resultats trimestriels records avec 25 milliards de revenus.", "near"),
-    TC("Python diff versions", "Python 3.13 apporte le JIT compiler experimental.",
-       "Python 3.12 ameliore les messages d'erreur et introduit les type parameter syntax.", "near"),
-    TC("Docker diff topics", "Docker annonce Docker Scout pour l'analyse de vulnerabilites.",
-       "Kubernetes 1.30 introduit le sidecar containers pattern.", "near"),
-    TC("AI diff regulation", "La Chine publie ses propres regles de regulation de l'IA generative.",
-       "L'Union europeenne adopte l'AI Act, premiere reglementation mondiale de l'IA.", "near"),
-    TC("Climate diff aspect", "Les energies renouvelables depassent les fossiles en Europe pour la premiere fois.",
-       "Le rapport du GIEC 2026 confirme l'acceleration du rechauffement climatique.", "near"),
-
-    # --- UNRELATED ---
-    TC("Recipe vs sport", "Recette: comment faire un risotto aux champignons parfait.",
-       "Le PSG remporte la Ligue des Champions face au Real Madrid.", "unrelated"),
-    TC("Space vs cooking", "La NASA confirme la decouverte d'eau liquide sur Europa.",
-       "Le guide Michelin 2026 decerne 3 etoiles a un restaurant lyonnais.", "unrelated"),
-    TC("Crypto vs health", "Bitcoin atteint un nouveau record historique a 150 000 dollars.",
-       "L'OMS publie de nouvelles recommandations sur l'activite physique.", "unrelated"),
-    TC("Fashion vs tech", "La Fashion Week de Paris met en avant la mode durable.",
-       "Microsoft lance Windows 12 avec une integration IA native.", "unrelated"),
-    TC("Music vs science", "Beyonce annonce une tournee mondiale pour 2027.",
-       "Des chercheurs du CERN observent une nouvelle particule subatomique.", "unrelated"),
-]
-
-# =============================================================================
-# 6. RAG SPACES (query -> doc chunk) -- asymmetric
+# 5. RAG SPACES (query -> doc chunk) -- asymmetric
 #    Impact: too low = off-topic chunks confuse LLM (max 5 chunks, 2000 tok)
 #            too high = user knowledge underutilized
 # =============================================================================
@@ -337,7 +284,7 @@ RAG_TESTS = [
 ]
 
 # =============================================================================
-# 7. QUERY ENGINE DEDUP (string-based SequenceMatcher, NOT embeddings)
+# 6. QUERY ENGINE DEDUP (string-based SequenceMatcher, NOT embeddings)
 # =============================================================================
 QUERY_STRING_TESTS = [
     # --- MATCH (true duplicates) ---
@@ -463,8 +410,6 @@ def run_tests() -> None:
          "Merge guard: too low=contradictory merges, too high=journal bloat"),
         ("INTEREST_DEDUP_SIMILARITY_THRESHOLD", INTEREST_DEDUP_TESTS, False,
          "Topic merge: too low=lost granularity, too high=interest proliferation"),
-        ("INTEREST_CONTENT_SIMILARITY_THRESHOLD", INTEREST_CONTENT_TESTS, False,
-         "Notif dedup: too low=missed content, too high=notification spam"),
         ("RAG_SPACES_RETRIEVAL_MIN_SCORE", RAG_TESTS, True,
          "Chunk filter: too low=off-topic noise, too high=thin context"),
     ]
@@ -572,7 +517,6 @@ def run_tests() -> None:
         "JOURNAL_CONTEXT_MIN_SCORE": 0.75,
         "JOURNAL_DEDUP_SIMILARITY_THRESHOLD": 0.75,
         "INTEREST_DEDUP_SIMILARITY_THRESHOLD": 0.82,
-        "INTEREST_CONTENT_SIMILARITY_THRESHOLD": 0.81,
         "RAG_SPACES_RETRIEVAL_MIN_SCORE": 0.60,
         "LOCAL_QUERY_SIMILARITY_THRESHOLD": 0.85,
     }
@@ -594,7 +538,6 @@ def run_tests() -> None:
             elif var_name in [
                 "JOURNAL_DEDUP_SIMILARITY_THRESHOLD",
                 "INTEREST_DEDUP_SIMILARITY_THRESHOLD",
-                "INTEREST_CONTENT_SIMILARITY_THRESHOLD",
             ]:
                 # Dedup: prefer precision, use midpoint+ (avoid false merges)
                 chosen = rec["midpoint"]
@@ -607,13 +550,6 @@ def run_tests() -> None:
             # Round to 2 decimals
             chosen = round(chosen, 2)
             print(f"  {var_name:<45s} | {str(current):>12s} | {chosen:>10.2f} | {strategy}")
-
-    # Also print MEMORY_RELEVANCE_THRESHOLD recommendation
-    # (derived from MEMORY scores -- should be at p75 of match scores)
-    mem_data = all_results.get("MEMORY_MIN_SEARCH_SCORE")
-    if mem_data and "MATCH" in mem_data["stats"]:
-        p75 = mem_data["stats"]["MATCH"]["p75"]
-        print(f"  {'MEMORY_RELEVANCE_THRESHOLD':<45s} | {'0.70':>12s} | {round(p75, 2):>10.2f} | p75 of match scores")
 
     print()
 

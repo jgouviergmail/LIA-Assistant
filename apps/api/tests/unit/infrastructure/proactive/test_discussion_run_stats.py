@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from src.domains.proactive_discussions.contextualization.outcome import ContextTally
+from src.infrastructure.owner_identity import OwnerIdentity
 from src.infrastructure.proactive import discussion_runner
 from src.infrastructure.proactive.discussion_attention import InitiativeStopped
 
@@ -94,6 +95,7 @@ async def test_only_an_opening_reads_its_facts_again_around_each_call(monkeypatc
             controls=SimpleNamespace(text="rules"),
             language="en",
             context_only=context_only,
+            identity=OwnerIdentity.empty(),
         ),
         store=SimpleNamespace(proof_candidates=AsyncMock(return_value=())),
         gateway=object(),

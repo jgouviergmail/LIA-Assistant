@@ -1,0 +1,896 @@
+/* Proposal A — the material inside the shell (prototype, second pass).
+
+   What holds every rule below:
+   - the shell (edge, corners, inset) is untouched; a family paints its paper,
+     its lines and its picture INSIDE it;
+   - nothing is hung on the card itself: a picture is a background layer of the
+     card, or a pseudo-element of an element inside it the app leaves free;
+   - a hole is a real cut (a mask), so whatever stands behind the card shows;
+   - every colour has its light value, and its night value under `.dark`: no
+     `light-dark()`, so an engine that lacks it loses nothing;
+   - on a material the secondary ink moves toward the main ink, so a paper never
+     costs the contrast it reads with;
+   - a ruled line belongs to a row of content, never to a height measured by eye;
+   - the weather draws a sky for EVERY condition the renderer emits, and a
+     neutral sky for any it does not know;
+   - forced colours and a request for more contrast take the material off. */
+
+/* ───────────────────────── Shared ink ─────────────────────────────────────── */
+
+#app {
+  --a-muted-base: var(--color-muted-foreground);
+}
+
+#app [data-proto=A] {
+  --a-ink-faint: color-mix(in oklab, var(--color-foreground) 3%, transparent);
+  --a-ink-soft: color-mix(in oklab, var(--color-foreground) 4.5%, transparent);
+  --a-ink-line: color-mix(in oklab, var(--color-foreground) 8%, transparent);
+  --a-ink-strong: color-mix(in oklab, var(--color-foreground) 16%, transparent);
+  --a-rule: color-mix(in oklab, #3b6fd4 18%, transparent);
+  --a-grain: url(a/grain.png);
+}
+
+.dark #app [data-proto=A] {
+  --a-rule: color-mix(in oklab, #8fb0ff 14%, transparent);
+  --a-grain: url(a/grain-dark.png);
+}
+
+/* On a paper the secondary ink moves a quarter of the way toward the main ink. */
+#app [data-proto=A] .lia-card {
+  --a-muted: color-mix(in oklab, var(--a-muted-base) 74%, var(--color-foreground));
+  --color-muted-foreground: var(--a-muted);
+  --lia-craft-muted: var(--a-muted);
+  --lia-text-secondary: var(--a-muted);
+  --lia-text-muted: var(--a-muted);
+}
+
+/* ───────────────────────── Mail: a letter that came by post ───────────────── */
+
+#app [data-proto=A] .lia-card.lia-email {
+  --a-paper: color-mix(in oklab, #f1e2bf 40%, var(--color-card));
+  background:
+    repeating-linear-gradient(0deg, var(--a-ink-faint) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(90deg, var(--a-ink-soft) 0 1px, transparent 1px 34px),
+    var(--a-grain),
+    var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-email {
+  --a-paper: color-mix(in oklab, #d9c49a 7%, var(--color-card));
+}
+
+/* The stamp and its postmark hang on the initials' span, inside the envelope
+   (the envelope draws its letter and pocket with its own pseudo-elements). */
+@supports (mask-image: none) {
+  #app [data-proto=A] .lia-email__overview > .lia-email__head > .lia-illus > span::before {
+    content: '';
+    position: absolute;
+    z-index: 3;
+    right: 0.2rem;
+    top: 60%;
+    width: 1.1rem;
+    height: 1.35rem;
+    transform: rotate(5deg);
+    background:
+      radial-gradient(circle at 50% 58%, #fff 0 18%, transparent 19%) center / calc(100% - 6px) calc(100% - 6px) no-repeat,
+      linear-gradient(160deg, #e0574a, #b8322a) center / calc(100% - 6px) calc(100% - 6px) no-repeat,
+      #fffaf0;
+    mask: url(a/stamp.svg) center / 100% 100% no-repeat;
+  }
+
+  #app [data-proto=A] .lia-email__overview > .lia-email__head > .lia-illus > span::after {
+    content: '';
+    position: absolute;
+    z-index: 4;
+    right: 0.55rem;
+    top: 63%;
+    width: 2.9rem;
+    height: 1.45rem;
+    transform: scaleX(-1) rotate(4deg);
+    background: rgb(40 36 60 / 0.42);
+    mask: url(a/postmark.svg) center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+
+  .dark #app [data-proto=A] .lia-email__overview > .lia-email__head > .lia-illus > span::after {
+    background: rgb(220 225 245 / 0.42);
+  }
+}
+
+/* ───────────────────────── SMS: the app's own bubble, in a phone's blue ───── */
+
+/* The app already draws the text as a received bubble with its tail, both in
+   `--lia-craft-tint`: proposal A only gives that tint the colour of a phone. */
+#app [data-proto=A] .lia-card.lia-sms {
+  --lia-craft-tint: color-mix(in oklab, #2563eb 12%, var(--color-card));
+  background: linear-gradient(180deg, color-mix(in oklab, #2563eb 6%, var(--color-card)), var(--color-card) 80%);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-sms {
+  --lia-craft-tint: color-mix(in oklab, #2563eb 28%, var(--color-card));
+  background: linear-gradient(180deg, color-mix(in oklab, #2563eb 10%, var(--color-card)), var(--color-card) 80%);
+}
+
+/* ───────────────────────── Appointment: a planner's page ──────────────────── */
+
+#app [data-proto=A] .lia-card.lia-event {
+  --a-coil: #9aa1ab;
+  padding-top: calc(var(--lia-craft-pad) + 0.9rem);
+  background:
+    repeating-linear-gradient(90deg, transparent 0 8px, var(--a-coil) 8px 10px, transparent 10px 18px) 0 0 / 100% 12px no-repeat,
+    var(--a-grain),
+    var(--color-card);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-event {
+  --a-coil: #707784;
+}
+
+/* The binding's holes are cut through the page. */
+@supports (mask-image: none) {
+  #app [data-proto=A] .lia-card.lia-event {
+    mask: radial-gradient(circle at 9px 16px, transparent 3.4px, #000 3.9px) 0 0 / 18px 100% repeat-x;
+  }
+}
+
+/* The planner's lines are the rows': each row of the page stands on its line. */
+#app [data-proto=A] .lia-event :is(.lia-event__schedule, .lia-event__participants-heading, .lia-event__participant) {
+  box-shadow: inset 0 -1px 0 var(--a-rule);
+}
+
+/* The leaf's weekday on a band of the agenda's violet, as a tear-off calendar. */
+#app [data-proto=A] .lia-event__date-sheet {
+  padding-top: 0;
+  overflow: hidden;
+}
+
+#app [data-proto=A] .lia-event__date-sheet > .lia-event__date-weekday {
+  align-self: stretch;
+  margin: 0 -0.5rem 0.3rem;
+  padding: 0.3rem 0.5rem;
+  background: #7c3aed;
+  color: #fff;
+}
+
+.dark #app [data-proto=A] .lia-event__date-sheet > .lia-event__date-weekday {
+  background: #6d4bd8;
+}
+
+/* ───────────────────────── Calendar: a notebook's cloth cover ─────────────── */
+
+/* The cover is two blocks (the identity, then the access): both take the
+   cloth, the elastic runs down both, the ribbon hangs under the second. */
+#app [data-proto=A] :is(.lia-calendar__cover, .lia-calendar__access) {
+  position: relative;
+  padding-right: calc(var(--lia-craft-pad) + 2rem);
+  background-image:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.09) 0 1px, transparent 1px 4px);
+}
+
+#app [data-proto=A] .lia-calendar__cover::after,
+#app [data-proto=A] .lia-calendar__access::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 1.15rem;
+  width: 0.6rem;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.28) 40%, rgb(255 255 255 / 0.14) 55%, rgb(0 0 0 / 0.45));
+}
+
+#app [data-proto=A] .lia-calendar__access::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  right: 2.6rem;
+  bottom: -1.5rem;
+  width: 0.75rem;
+  height: 2.4rem;
+  background: linear-gradient(90deg, #d98c1b, #f2b33d 50%, #d98c1b);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+}
+
+/* ───────────────────────── Contact: a rotary file's card ──────────────────── */
+
+#app [data-proto=A] .lia-card.lia-contact {
+  --a-paper: color-mix(in oklab, #e6edf7 45%, var(--color-card));
+  padding-bottom: calc(var(--lia-craft-pad) + 0.9rem);
+  background:
+    repeating-linear-gradient(45deg, var(--a-ink-faint) 0 1px, transparent 1px 4px),
+    var(--a-grain),
+    var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-contact {
+  --a-paper: color-mix(in oklab, #8fa6c8 6%, var(--color-card));
+}
+
+/* The two notches of a rotary card, cut through. */
+@supports (mask-image: none) {
+  #app [data-proto=A] .lia-card.lia-contact {
+    mask:
+      radial-gradient(0.62rem 0.38rem at calc(50% - 1.7rem) calc(100% - 0.62rem), transparent 96%, #000 100%),
+      radial-gradient(0.62rem 0.38rem at calc(50% + 1.7rem) calc(100% - 0.62rem), transparent 96%, #000 100%);
+    mask-composite: intersect;
+  }
+}
+
+#app [data-proto=A] .lia-contact__directory .lia-d-row {
+  box-shadow: inset 0 -1px 0 var(--a-rule);
+}
+
+/* The portrait is an identity photo held by four photo corners: the app's arch
+   (`border-radius: 50% 50% .3rem .3rem`) read as a tombstone (owner, 12/12). */
+#app [data-proto=A] .lia-contact > .lia-card-top > .lia-illus {
+  --a-photo-edge: color-mix(in oklab, var(--color-card) 55%, white);
+  position: relative;
+  overflow: visible;
+  border-radius: 0.25rem;
+  transform: rotate(-2deg);
+  box-shadow: 0 0 0 3px var(--a-photo-edge), 0 0 0 4px var(--a-ink-line);
+}
+
+.dark #app [data-proto=A] .lia-contact > .lia-card-top > .lia-illus {
+  --a-photo-edge: color-mix(in oklab, var(--color-card) 82%, white);
+}
+
+#app [data-proto=A] .lia-contact > .lia-card-top > .lia-illus::after {
+  --a-corner: rgb(40 36 32 / 0.82);
+  content: '';
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  background:
+    linear-gradient(135deg, var(--a-corner) 0 50%, transparent 50%) top left / 14px 14px no-repeat,
+    linear-gradient(225deg, var(--a-corner) 0 50%, transparent 50%) top right / 14px 14px no-repeat,
+    linear-gradient(45deg, var(--a-corner) 0 50%, transparent 50%) bottom left / 14px 14px no-repeat,
+    linear-gradient(315deg, var(--a-corner) 0 50%, transparent 50%) bottom right / 14px 14px no-repeat;
+}
+
+.dark #app [data-proto=A] .lia-contact > .lia-card-top > .lia-illus::after {
+  --a-corner: rgb(214 218 226 / 0.55);
+}
+
+/* ───────────────────────── Task: a page of a squared notepad ──────────────── */
+
+#app [data-proto=A] .lia-card.lia-task {
+  --a-grid: color-mix(in oklab, #3b82c4 12%, transparent);
+  padding-top: calc(var(--lia-craft-pad) + 0.4rem);
+  background:
+    linear-gradient(90deg, var(--a-grid) 1px, transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(180deg, var(--a-grid) 1px, transparent 1px) 0 0 / 18px 18px,
+    var(--color-card);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-task {
+  --a-grid: color-mix(in oklab, #9cc2ea 9%, transparent);
+}
+
+/* The micro-perforation of a torn-off sheet, cut through. */
+@supports (mask-image: none) {
+  #app [data-proto=A] .lia-card.lia-task {
+    mask: radial-gradient(circle at 6px 7px, transparent 2.1px, #000 2.6px) 0 0 / 12px 100% repeat-x;
+  }
+}
+
+/* ───────────────────────── Reminder: a sticky note ────────────────────────── */
+
+#app [data-proto=A] .lia-card.lia-reminder {
+  --a-paper: color-mix(in oklab, #fde68a 55%, var(--color-card));
+  background:
+    url(a/tape.svg) 50% -0.25rem / 5.8rem 1.7rem no-repeat,
+    var(--a-grain),
+    linear-gradient(180deg, transparent 70%, rgb(160 110 0 / 0.06)),
+    var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-reminder {
+  --a-paper: color-mix(in oklab, #b7791f 15%, var(--color-card));
+}
+
+/* ───────────────────────── Ticket: an index card, pinned ──────────────────── */
+
+#app [data-proto=A] .lia-card.lia-tickets {
+  padding-top: calc(var(--lia-craft-pad) + 0.6rem);
+  background:
+    url(a/pin.svg) 50% 0.15rem / 1.6rem 1.6rem no-repeat,
+    var(--a-grain),
+    var(--color-card);
+}
+
+#app [data-proto=A] .lia-tickets > .lia-card-top {
+  border-bottom-color: color-mix(in oklab, #e5484d 60%, transparent);
+}
+
+.dark #app [data-proto=A] .lia-tickets > .lia-card-top {
+  border-bottom-color: color-mix(in oklab, #ff7a7a 50%, transparent);
+}
+
+/* The card's lines are its rows'. */
+#app [data-proto=A] .lia-tickets > :is(.lia-chip-row, .lia-d-item) {
+  padding-bottom: 0.35rem;
+  box-shadow: inset 0 -1px 0 var(--a-rule);
+}
+
+/* ───────────────────────── Lights: a corner of a room ─────────────────────── */
+
+#app [data-proto=A] .lia-hues__scene {
+  overflow: hidden;
+  background:
+    radial-gradient(70% 26% at 50% 100%, rgb(0 0 0 / 0.28), transparent 70%),
+    linear-gradient(180deg, #3b3631, #2b2723);
+  border-block-end-color: transparent;
+}
+
+.dark #app [data-proto=A] .lia-hues__scene {
+  background:
+    radial-gradient(70% 26% at 50% 100%, rgb(0 0 0 / 0.28), transparent 70%),
+    linear-gradient(180deg, #1e1b18, #131210);
+}
+
+#app [data-proto=A] .lia-hues__scene--on::before {
+  content: '';
+  position: absolute;
+  inset: 62px 8% 0;
+  background: url(a/cone.svg) center top / 100% 100% no-repeat;
+}
+
+#app [data-proto=A] .lia-hues__scene--on .lia-hues__shade {
+  background: #f6c453;
+  border-color: #f6c453;
+  box-shadow: 0 8px 26px rgb(255 200 90 / 0.5);
+}
+
+#app [data-proto=A] .lia-hues__scene .lia-hues__stem,
+#app [data-proto=A] .lia-hues__scene .lia-hues__foot {
+  border-color: #8b8279;
+}
+
+/* ───────────────────────── Weather: a piece of sky, for every condition ───── */
+
+/* The sky is the card's own top (the reading's band has no box of its own on
+   a phone), fading into the paper under the reading. Any condition gets a
+   neutral sky; the conditions below get their scene. */
+/* `:where` keeps this default below every scene, whatever the scene's selector. */
+#app [data-proto=A] :where(.lia-card.lia-weather:not(.lia-weather--hourly)) {
+  --a-sky-top: #cfe0ef;
+  --a-sky-mid: #eaf1f7;
+  --a-sky-art: none;
+  background:
+    var(--a-sky-art),
+    linear-gradient(180deg, var(--a-sky-top), var(--a-sky-mid) 45%, transparent) 0 0 / 100% 12.5rem no-repeat,
+    var(--color-card);
+}
+
+.dark #app [data-proto=A] :where(.lia-card.lia-weather:not(.lia-weather--hourly)) {
+  --a-sky-top: #1b2a3a;
+  --a-sky-mid: #18222d;
+}
+
+/* A wide card reads the weather as a band: the sky shows through it. */
+@container card (min-width: 36rem) {
+  #app [data-proto=A] .lia-card.lia-weather > .lia-weather__layout {
+    background: transparent;
+  }
+}
+
+/* Where a scene draws the condition, its icon goes; an unknown one keeps it, and
+   so does every card where the scene is not drawn (forced colours, more contrast). */
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  #app [data-proto=A] .lia-weather:is(
+    .lia-weather--sunny, .lia-weather--partly-cloudy, .lia-weather--cloudy, .lia-weather--overcast,
+    .lia-weather--rainy, .lia-weather--light-rain, .lia-weather--heavy-rain, .lia-weather--drizzle,
+    .lia-weather--stormy, .lia-weather--tropical-storm, .lia-weather--hurricane, .lia-weather--tornado,
+    .lia-weather--snowy, .lia-weather--light-snow, .lia-weather--heavy-snow, .lia-weather--sleet, .lia-weather--blizzard,
+    .lia-weather--foggy, .lia-weather--misty, .lia-weather--hazy, .lia-weather--smoky, .lia-weather--dusty,
+    .lia-weather--windy, .lia-weather--breezy, .lia-weather--gusty,
+    .lia-weather--clear-night, .lia-weather--night, .lia-weather--partly-cloudy-night
+  ) .lia-weather__icon {
+    display: none;
+  }
+}
+
+/* The art keeps to the sky's corner, away from the words, at every width. */
+#app [data-proto=A] .lia-weather--sunny {
+  --a-sky-top: #a8d3ff;
+  --a-sky-mid: #dbeeff;
+  --a-sky-art:
+    url(a/sky/sun-core.svg) right -0.5rem top -0.8rem / 7.4rem no-repeat,
+    url(a/sky/sun-rays.svg) right -0.5rem top -0.8rem / 7.4rem no-repeat,
+    url(a/sky/sun-glow.svg) right -2.4rem top -2.7rem / 11.2rem no-repeat;
+}
+
+#app [data-proto=A] .lia-weather--partly-cloudy {
+  --a-sky-top: #b2d6f7;
+  --a-sky-mid: #e2eefa;
+  --a-sky-art:
+    url(a/sky/cloud-fair.svg) right 0.2rem top 2.2rem / 5.4rem no-repeat,
+    url(a/sky/sun-core.svg) right 1.2rem top -0.9rem / 6.6rem no-repeat,
+    url(a/sky/sun-rays.svg) right 1.2rem top -0.9rem / 6.6rem no-repeat,
+    url(a/sky/sun-glow.svg) right -0.8rem top -2.8rem / 10.4rem no-repeat;
+}
+
+#app [data-proto=A] .lia-weather:is(.lia-weather--cloudy, .lia-weather--overcast) {
+  --a-sky-top: #c2ccd6;
+  --a-sky-mid: #e7ebef;
+  --a-sky-art:
+    url(a/sky/cloud-fair.svg) right 0.3rem top 0.4rem / 6.6rem no-repeat,
+    url(a/sky/cloud-rain.svg) right 4.4rem top 1.7rem / 5rem no-repeat;
+}
+
+#app [data-proto=A] .lia-weather:is(.lia-weather--rainy, .lia-weather--light-rain, .lia-weather--heavy-rain, .lia-weather--drizzle) {
+  --a-sky-top: #b8c6d4;
+  --a-sky-mid: #e3e9ef;
+  --a-sky-art:
+    url(a/sky/cloud-rain.svg) right 0.3rem top 0.2rem / 7rem no-repeat,
+    url(a/rain.svg) right 0.8rem top 3.7rem / 6rem no-repeat;
+}
+
+#app [data-proto=A] .lia-weather:is(.lia-weather--stormy, .lia-weather--tropical-storm, .lia-weather--hurricane, .lia-weather--tornado) {
+  --a-sky-top: #8f9cad;
+  --a-sky-mid: #d6dce3;
+  --a-sky-art:
+    url(a/sky/cloud-rain.svg) right 0.3rem top 0.2rem / 7rem no-repeat,
+    url(a/bolt.svg) right 3.3rem top 3.3rem / 1.5rem no-repeat,
+    url(a/rain.svg) right 0.8rem top 3.7rem / 6rem no-repeat;
+}
+
+#app [data-proto=A] .lia-weather:is(.lia-weather--snowy, .lia-weather--light-snow, .lia-weather--heavy-snow, .lia-weather--sleet, .lia-weather--blizzard) {
+  --a-sky-top: #d3dee9;
+  --a-sky-mid: #eef3f8;
+  --a-sky-art:
+    url(a/sky/cloud-snow.svg) right 0.3rem top 0.2rem / 7rem no-repeat,
+    url(a/flakes-light.svg) right 0.8rem top 3.8rem / 6rem 3.6rem no-repeat;
+}
+
+#app [data-proto=A] .lia-weather:is(.lia-weather--foggy, .lia-weather--misty, .lia-weather--hazy, .lia-weather--smoky, .lia-weather--dusty) {
+  --a-sky-top: #d1d6db;
+  --a-sky-mid: #eceff1;
+  --a-sky-art: repeating-linear-gradient(180deg, transparent 0 14px, rgb(255 255 255 / 0.32) 14px 20px) 0 0.6rem / 100% 7.5rem no-repeat;
+}
+
+#app [data-proto=A] .lia-weather:is(.lia-weather--windy, .lia-weather--breezy, .lia-weather--gusty) {
+  --a-sky-top: #a8d3ff;
+  --a-sky-mid: #dbeeff;
+  --a-sky-art:
+    url(a/wind.svg) right 0.5rem top 1.2rem / 6.8rem no-repeat,
+    url(a/sky/cloud-fair.svg) right 3.6rem top 0.3rem / 4rem no-repeat;
+}
+
+.dark #app [data-proto=A] .lia-weather--sunny { --a-sky-top: #133a63; --a-sky-mid: #182c43; }
+.dark #app [data-proto=A] .lia-weather--partly-cloudy { --a-sky-top: #173a5c; --a-sky-mid: #1a2b3e; }
+.dark #app [data-proto=A] .lia-weather:is(.lia-weather--cloudy, .lia-weather--overcast) { --a-sky-top: #222c38; --a-sky-mid: #1c242e; }
+.dark #app [data-proto=A] .lia-weather:is(.lia-weather--rainy, .lia-weather--light-rain, .lia-weather--heavy-rain, .lia-weather--drizzle) { --a-sky-top: #1d2835; --a-sky-mid: #1b232d; }
+.dark #app [data-proto=A] .lia-weather:is(.lia-weather--stormy, .lia-weather--tropical-storm, .lia-weather--hurricane, .lia-weather--tornado) { --a-sky-top: #141b25; --a-sky-mid: #18202a; }
+.dark #app [data-proto=A] .lia-weather:is(.lia-weather--snowy, .lia-weather--light-snow, .lia-weather--heavy-snow, .lia-weather--sleet, .lia-weather--blizzard) {
+  --a-sky-top: #1c2633;
+  --a-sky-mid: #19212b;
+  --a-sky-art:
+    url(a/sky/cloud-snow.svg) right 0.3rem top 0.2rem / 7rem no-repeat,
+    url(a/flakes.svg) right 0.8rem top 3.8rem / 6rem 3.6rem no-repeat;
+}
+.dark #app [data-proto=A] .lia-weather:is(.lia-weather--foggy, .lia-weather--misty, .lia-weather--hazy, .lia-weather--smoky, .lia-weather--dusty) {
+  --a-sky-top: #232a31;
+  --a-sky-mid: #1d2329;
+  --a-sky-art: repeating-linear-gradient(180deg, transparent 0 9px, rgb(255 255 255 / 0.07) 9px 15px) 0 0.6rem / 100% 7.5rem no-repeat;
+}
+.dark #app [data-proto=A] .lia-weather:is(.lia-weather--windy, .lia-weather--breezy, .lia-weather--gusty) { --a-sky-top: #133a63; --a-sky-mid: #182c43; }
+
+/* Night is the same card at night, whatever the theme: its own paper and inks. */
+#app [data-proto=A] .lia-weather:is(.lia-weather--clear-night, .lia-weather--night, .lia-weather--partly-cloudy-night),
+.dark #app [data-proto=A] .lia-weather:is(.lia-weather--clear-night, .lia-weather--night, .lia-weather--partly-cloudy-night) {
+  --color-card: #1b2547;
+  --color-foreground: #eef1ff;
+  --color-card-foreground: #eef1ff;
+  --color-muted-foreground: rgb(226 232 255 / 0.78);
+  --color-muted: rgb(226 232 255 / 0.1);
+  --color-border: rgb(226 232 255 / 0.18);
+  --lia-craft-paper: #1b2547;
+  --lia-craft-ink: #eef1ff;
+  --lia-craft-muted: rgb(226 232 255 / 0.78);
+  --lia-craft-line: rgb(226 232 255 / 0.18);
+  --lia-craft-tint: rgb(226 232 255 / 0.1);
+  --lia-craft-soft: rgb(226 232 255 / 0.06);
+  --lia-text: #eef1ff;
+  --lia-text-secondary: rgb(226 232 255 / 0.78);
+  --lia-text-muted: rgb(226 232 255 / 0.66);
+  --lia-surface: #1b2547;
+  --lia-surface-hover: rgb(226 232 255 / 0.08);
+  --lia-border: rgb(226 232 255 / 0.18);
+  --a-sky-top: #14204a;
+  --a-sky-mid: #1b2547;
+  color: #eef1ff;
+}
+
+#app [data-proto=A] .lia-weather:is(.lia-weather--clear-night, .lia-weather--night) {
+  --a-sky-art:
+    url(a/moon.svg) right -0.4rem top -0.6rem / 6.6rem no-repeat,
+    radial-gradient(1.4px 1.4px at 12% 6%, #fff 90%, transparent),
+    radial-gradient(1.1px 1.1px at 24% 15%, #fff 90%, transparent),
+    radial-gradient(1.6px 1.6px at 44% 4%, #fff 90%, transparent),
+    radial-gradient(1px 1px at 58% 12%, #fff 90%, transparent),
+    radial-gradient(1.3px 1.3px at 9% 19%, #fff 90%, transparent),
+    radial-gradient(1.2px 1.2px at 66% 21%, #fff 90%, transparent);
+}
+
+#app [data-proto=A] .lia-weather--partly-cloudy-night {
+  --a-sky-art:
+    url(a/sky/cloud-fair.svg) right 0.2rem top 2.4rem / 5rem no-repeat,
+    url(a/moon.svg) right 1.4rem top -0.7rem / 6.2rem no-repeat,
+    radial-gradient(1.4px 1.4px at 12% 6%, #fff 90%, transparent),
+    radial-gradient(1.6px 1.6px at 44% 4%, #fff 90%, transparent),
+    radial-gradient(1.2px 1.2px at 28% 17%, #fff 90%, transparent);
+}
+
+/* ───────────────────────── Route: an unfolded road map ────────────────────── */
+
+#app [data-proto=A] .lia-card.lia-route {
+  --a-paper: color-mix(in oklab, #e4ecd2 50%, var(--color-card));
+  --a-fold-dark: rgb(60 50 30 / 0.07);
+  --a-fold-light: rgb(255 255 255 / 0.55);
+  --a-topo: url(a/topo-light.svg);
+  background:
+    linear-gradient(90deg, transparent calc(33.33% - 1px), var(--a-fold-dark) calc(33.33% - 1px) 33.33%, var(--a-fold-light) 33.33% calc(33.33% + 2px), transparent calc(33.33% + 2px)),
+    linear-gradient(90deg, transparent calc(66.66% - 1px), var(--a-fold-dark) calc(66.66% - 1px) 66.66%, var(--a-fold-light) 66.66% calc(66.66% + 2px), transparent calc(66.66% + 2px)),
+    var(--a-topo) 0 0 / 240px 240px,
+    var(--a-grain),
+    var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-route {
+  --a-paper: color-mix(in oklab, #9fb889 8%, var(--color-card));
+  --a-fold-dark: rgb(0 0 0 / 0.28);
+  --a-fold-light: rgb(255 255 255 / 0.04);
+  --a-topo: url(a/topo-dark.svg);
+}
+
+/* A dotted track between departure and arrival. */
+#app [data-proto=A] .lia-route__endpoints:has(.lia-route__endpoint + .lia-route__endpoint) {
+  position: relative;
+}
+
+#app [data-proto=A] .lia-route__endpoints:has(.lia-route__endpoint + .lia-route__endpoint)::before {
+  content: '';
+  position: absolute;
+  left: 0.48rem;
+  top: 1.45rem;
+  bottom: 1.25rem;
+  border-left: 2px dotted var(--color-primary);
+  opacity: 0.7;
+}
+
+/* ───────────────────────── Place: a postcard ──────────────────────────────── */
+
+#app [data-proto=A] .lia-card.lia-place:not(.lia-location) {
+  --a-paper: color-mix(in oklab, #f2e5c9 48%, var(--color-card));
+  background: var(--a-grain), var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-place:not(.lia-location) {
+  --a-paper: color-mix(in oklab, #d9c39b 7%, var(--color-card));
+}
+
+#app [data-proto=A] .lia-place:not(.lia-location) .lia-card-top {
+  position: relative;
+  padding-right: 3.6rem;
+}
+
+@supports (mask-image: none) {
+  #app [data-proto=A] .lia-place:not(.lia-location) .lia-card-top::after {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    right: 0;
+    top: 0;
+    width: 2.5rem;
+    height: 3rem;
+    transform: rotate(4deg);
+    background:
+      linear-gradient(170deg, transparent 58%, #2f7d4f 59%) center / calc(100% - 7px) calc(100% - 7px) no-repeat,
+      radial-gradient(circle at 66% 36%, #ffd45a 0 13%, transparent 14%) center / calc(100% - 7px) calc(100% - 7px) no-repeat,
+      linear-gradient(#7fbdf5, #d4ebff) center / calc(100% - 7px) calc(100% - 7px) no-repeat,
+      #fffaf0;
+    mask: url(a/stamp.svg) center / 100% 100% no-repeat;
+  }
+
+  #app [data-proto=A] .lia-place:not(.lia-location) .lia-card-top::before {
+    content: '';
+    position: absolute;
+    z-index: 3;
+    right: 1.5rem;
+    top: 1.25rem;
+    width: 4.2rem;
+    height: 2.1rem;
+    transform: scaleX(-1) rotate(-6deg);
+    background: rgb(40 36 60 / 0.4);
+    mask: url(a/postmark.svg) center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+
+  .dark #app [data-proto=A] .lia-place:not(.lia-location) .lia-card-top::before {
+    background: rgb(220 225 245 / 0.4);
+  }
+}
+
+/* A photo takes a postcard's white margin. */
+#app [data-proto=A] .lia-place .lia-card-hero {
+  width: auto;
+  margin: 0.7rem 0.7rem 0;
+  border-radius: 0.3rem;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--a-ink-line);
+}
+
+/* ───────────────────────── Address: a kraft envelope ──────────────────────── */
+
+#app [data-proto=A] .lia-card.lia-location {
+  --a-paper: color-mix(in oklab, #c9a46b 22%, var(--color-card));
+  background: url(a/fibres.png), var(--a-grain), var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-location {
+  --a-paper: color-mix(in oklab, #9c7a45 12%, var(--color-card));
+}
+
+#app [data-proto=A] .lia-location .lia-card-top {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--a-ink-line);
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 0.72);
+}
+
+.dark #app [data-proto=A] .lia-location .lia-card-top {
+  background: rgb(255 255 255 / 0.05);
+}
+
+/* ───────────────────────── File: a manila folder ──────────────────────────── */
+
+#app [data-proto=A] .lia-card.lia-file {
+  --a-paper: color-mix(in oklab, #ecd08f 32%, var(--color-card));
+  --a-manila-back: color-mix(in oklab, #d9b15f 44%, var(--color-card));
+  --a-clip: url(a/clip-light.svg);
+  background: var(--a-clip) right 1rem top 0.35rem / 0.95rem 2.55rem no-repeat, url(a/fibres.png), var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-file {
+  --a-paper: color-mix(in oklab, #9a7b3c 12%, var(--color-card));
+  --a-manila-back: color-mix(in oklab, #b08a3e 20%, var(--color-card));
+  --a-clip: url(a/clip-dark.svg);
+}
+
+#app [data-proto=A] .lia-file__tab {
+  width: fit-content;
+  margin-top: calc(-1 * var(--lia-craft-pad) + 0.45rem);
+  padding: 0.35rem 0.85rem 0.45rem;
+  border-radius: 0.6rem 0.6rem 0 0;
+  background: url(a/fibres.png), var(--a-manila-back);
+}
+
+#app [data-proto=A] .lia-file__tab > .lia-chip-row {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#app [data-proto=A] .lia-file__sheet {
+  border-top: 0.4rem solid var(--a-manila-back);
+  padding-top: 0.6rem;
+}
+
+/* ───────────────────────── Research: encyclopedia and notebook ─────────────── */
+
+#app [data-proto=A] .lia-card.lia-article {
+  --a-paper: color-mix(in oklab, #eee7d6 45%, var(--color-card));
+  background: var(--a-grain), var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-article {
+  --a-paper: color-mix(in oklab, #d5c8aa 6%, var(--color-card));
+}
+
+#app [data-proto=A] .lia-article > .lia-card-top {
+  border-bottom: 3px double var(--a-ink-strong);
+}
+
+#app [data-proto=A] .lia-article .lia-card-text::first-letter {
+  float: left;
+  margin: 0.08em 0.1em 0 0;
+  font-size: 3.2em;
+  line-height: 0.85;
+  font-weight: 650;
+  color: var(--color-primary);
+}
+
+#app [data-proto=A] .lia-card:is(.lia-search, .lia-web-search) {
+  background:
+    radial-gradient(circle, var(--a-ink-line) 0 1px, transparent 1.4px) 0 0 / 16px 16px,
+    var(--color-card);
+}
+
+#app [data-proto=A] .lia-card:is(.lia-search, .lia-web-search) > .lia-card-top {
+  border-bottom: 3px double var(--a-ink-line);
+}
+
+/* ───────────────────────── News: a newspaper clipping ─────────────────────── */
+
+#app [data-proto=A] .lia-card.lia-news {
+  --a-paper: color-mix(in oklab, #e6e0d0 52%, var(--color-card));
+  background: var(--a-grain), var(--a-grain) 40px 60px, var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-news {
+  --a-paper: color-mix(in oklab, #cfc5ad 7%, var(--color-card));
+}
+
+#app [data-proto=A] .lia-news > .lia-card-top {
+  padding-bottom: 0.6rem;
+  border-bottom: 3px double var(--a-ink-strong);
+}
+
+#app [data-proto=A] .lia-news .lia-card-top__title {
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+/* ───────────────────────── MCP: a till receipt ────────────────────────────── */
+
+#app [data-proto=A] .lia-card.lia-mcp {
+  background: color-mix(in oklab, #eaf1f7 60%, var(--color-card));
+}
+
+.dark #app [data-proto=A] .lia-card.lia-mcp {
+  background: color-mix(in oklab, #9fb3c8 6%, var(--color-card));
+}
+
+#app [data-proto=A] .lia-mcp > .lia-card-top {
+  position: relative;
+  padding-right: calc(var(--lia-craft-pad) + 5.4rem);
+}
+
+#app [data-proto=A] .lia-mcp > .lia-card-top::after {
+  content: '';
+  position: absolute;
+  right: var(--lia-craft-pad);
+  top: 50%;
+  width: 4.6rem;
+  height: 1.7rem;
+  transform: translateY(-50%);
+  opacity: 0.55;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 2px, transparent 2px 3px, currentColor 3px 4px, transparent 4px 6px,
+    currentColor 6px 9px, transparent 9px 10px, currentColor 10px 11px, transparent 11px 14px,
+    currentColor 14px 15px, transparent 15px 17px
+  );
+}
+
+/* ───────────────────────── TV: a programme guide's page ───────────────────── */
+
+#app [data-proto=A] .lia-card.lia-broadcast {
+  --a-paper: color-mix(in oklab, #e9edf7 45%, var(--color-card));
+  --a-sheen: rgb(255 255 255 / 0.5);
+  background:
+    linear-gradient(118deg, transparent 36%, var(--a-sheen) 50%, transparent 64%),
+    var(--a-grain),
+    var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-broadcast {
+  --a-paper: var(--color-card);
+  --a-sheen: rgb(255 255 255 / 0.035);
+}
+
+#app [data-proto=A] .lia-broadcast__picture {
+  position: relative;
+  overflow: visible;
+  margin-bottom: 1.1rem;
+  padding: 0.45rem;
+  border-radius: 0.9rem;
+  background: linear-gradient(#2c2f36, #16181c);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+
+#app [data-proto=A] .lia-broadcast__picture .lia-broadcast__image {
+  display: block;
+  border-radius: 0.5rem;
+}
+
+#app [data-proto=A] .lia-broadcast__picture::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -0.7rem;
+  width: 3.4rem;
+  height: 0.7rem;
+  transform: translateX(-50%);
+  background: linear-gradient(#2c2f36, #16181c);
+  clip-path: polygon(32% 0, 68% 0, 100% 100%, 0 100%);
+}
+
+/* ───────────────────────── Film: a cinema ticket ──────────────────────────── */
+
+#app [data-proto=A] .lia-card.lia-film {
+  --a-paper: color-mix(in oklab, #7c3aed 5%, var(--color-card));
+  --a-guilloche: url(a/guilloche-light.svg);
+  background: var(--a-guilloche) 0 0 / 80px 24px, var(--a-grain), var(--a-paper);
+}
+
+.dark #app [data-proto=A] .lia-card.lia-film {
+  --a-paper: color-mix(in oklab, #7c3aed 9%, var(--color-card));
+  --a-guilloche: url(a/guilloche-dark.svg);
+}
+
+/* The stub's perforation, between the poster and the reading. */
+#app [data-proto=A] .lia-film__poster {
+  padding-right: 0.9rem;
+  border-right: 2px dashed var(--a-ink-strong);
+}
+
+/* ───────────────────────── Confirmation: a form before its stamp ──────────── */
+
+#app [data-proto=A] .lia-draft > .lia-card-top {
+  position: relative;
+  padding-right: 3.6rem;
+}
+
+#app [data-proto=A] .lia-draft > .lia-card-top::after {
+  content: 'edit_note';
+  position: absolute;
+  right: 0.1rem;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  transform: translateY(-50%) rotate(-14deg);
+  border: 2.5px solid var(--color-primary);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--color-card), inset 0 0 0 3.5px var(--color-primary);
+  color: var(--color-primary);
+  opacity: 0.6;
+  font-family: 'Material Symbols Outlined';
+  font-size: 1.45rem;
+  font-variation-settings: 'FILL' 1;
+}
+
+#app [data-proto=A] .lia-draft__paper {
+  --a-carbon: color-mix(in oklab, #3b5bdb 10%, transparent);
+  --a-carbon-paper: color-mix(in oklab, #dbe6ff 55%, var(--color-card));
+  background:
+    linear-gradient(90deg, var(--a-carbon) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(180deg, var(--a-carbon) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--a-carbon-paper);
+}
+
+.dark #app [data-proto=A] .lia-draft__paper {
+  --a-carbon: color-mix(in oklab, #9db0ff 8%, transparent);
+  --a-carbon-paper: color-mix(in oklab, #3b5bdb 12%, var(--color-card));
+}
+
+/* ───────────────────────── When colours are forced, or more contrast asked ── */
+
+@media (forced-colors: active), (prefers-contrast: more) {
+  #app [data-proto=A] .lia-card,
+  #app [data-proto=A] .lia-draft__paper,
+  #app [data-proto=A] .lia-hues__scene,
+  #app [data-proto=A] :is(.lia-calendar__cover, .lia-calendar__access) {
+    background-image: none !important;
+    mask: none !important;
+  }
+
+  #app [data-proto=A] .lia-contact > .lia-card-top > .lia-illus::after,
+  #app [data-proto=A] .lia-email__head > .lia-illus > span::before,
+  #app [data-proto=A] .lia-email__head > .lia-illus > span::after,
+  #app [data-proto=A] .lia-place .lia-card-top::before,
+  #app [data-proto=A] .lia-place .lia-card-top::after,
+  #app [data-proto=A] .lia-calendar__cover::after,
+  #app [data-proto=A] .lia-calendar__access::before,
+  #app [data-proto=A] .lia-calendar__access::after,
+  #app [data-proto=A] .lia-hues__scene--on::before,
+  #app [data-proto=A] .lia-mcp > .lia-card-top::after,
+  #app [data-proto=A] .lia-draft > .lia-card-top::after,
+  #app [data-proto=A] .lia-broadcast__picture::after {
+    display: none !important;
+  }
+}

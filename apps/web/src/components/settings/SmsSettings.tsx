@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { BarChart3, Bot, MessageSquareText, RefreshCw } from '@/lib/icons';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppConfig } from '@/hooks/useAppConfig';
@@ -6,6 +7,7 @@ import { useSmsSettings } from '@/hooks/useSmsSettings';
 import { useSmsManagement } from '@/hooks/useSmsManagement';
 import { useSmsPreferenceUpdate } from '@/hooks/useSmsPreferenceUpdate';
 import { formatFileSize } from '@/lib/format';
+import { settingsSectionHref } from '@/lib/settings-sections';
 import { smsAvailable, smsSendingAvailable } from '@/lib/sms/availability';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -78,27 +80,19 @@ function AccountSmsSettings({ lng, sendingOffered }: { lng: Language; sendingOff
         )}
         {settings && (
           <>
-            {/* The page's own switch, unfolded at its head like « Activer les
-                notifications proactives » on the notifications page: a fold
-                around one switch only hid it (owner request 2026-10-21). */}
-            <div className="flex items-center justify-between gap-4 pb-4">
-              <div className="min-w-0 space-y-0.5">
-                <Label htmlFor="sms-push_enabled" className="text-sm font-medium">
-                  {t('sms.push')}
-                </Label>
-                <p id="sms-push_enabled-hint" className="text-xs text-muted-foreground">
-                  {t('sms.push_hint')}
-                </p>
-              </div>
-              <Switch
-                id="sms-push_enabled"
-                aria-describedby="sms-push_enabled-hint"
-                checked={settings.preferences.push_enabled}
-                aria-disabled={busy}
-                onCheckedChange={value => save('push_enabled', value)}
-              />
-            </div>
-            {/* Sending SMS through the iPhone (spec 2026-11-18): after the push switch. */}
+            {/* At the page's head, unfolded (owner request 2026-10-21): how a received
+                SMS is announced — push, toast, banner — is a row of the notification
+                grid now, beside every other event (ADR-406). */}
+            <p className="pb-4 text-sm text-muted-foreground">
+              {t('sms.notifications_moved')}{' '}
+              <Link
+                href={settingsSectionHref(lng, 'notifications')}
+                className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {t('sms.notifications_link')}
+              </Link>
+            </p>
+            {/* Sending SMS through the iPhone (spec 2026-11-18). */}
             <SmsSendingSettings lng={lng} />
             <SmsTokenSettings data={data} actions={actions} />
             <Disclosure icon={Bot} title={t('sms.assistant')} surface="nested">

@@ -20,6 +20,12 @@ from pydantic import BaseModel
 from scripts.mail_analysis import measure_analysis as bench
 from scripts.mail_analysis.candidate import Kept, MailBrief, MailSort
 from scripts.mail_analysis.corpus import ACCEPTANCE, CASES
+from scripts.mail_analysis.label_corpus import (
+    CONCEPTS,
+    LABELS_EXPECTED,
+    READER_LABELS,
+    judge_label,
+)
 from src.core.exceptions_domains import UsageLimitExceededError
 from src.domains.mail_analysis.mail_block import lines
 
@@ -595,3 +601,100 @@ def test_a_past_run_is_read_again_against_the_corpus_as_it_is_now(
     assert bench.main(["--reread", str(written)]) == 0
     printed = capsys.readouterr().out
     assert "== m / brief" in printed and "V21" in printed and "FAILED" in printed
+
+
+# --------------------------------------------------------------------------- the reader's labels
+
+
+def test_every_mail_says_what_it_is_filed_under_in_its_reader_s_words() -> None:
+    """Declared before measuring: no mail is judged on an expectation nobody wrote."""
+    assert set(LABELS_EXPECTED) == set(BY_ID)
+    for case_id, expectation in LABELS_EXPECTED.items():
+        assert set(expectation.fits) <= set(CONCEPTS), case_id
+    for reader, names in READER_LABELS.items():
+        assert set(names) == set(CONCEPTS), reader
+        assert len({name.casefold() for name in names.values()}) == len(CONCEPTS), reader
+
+
+def test_the_sort_is_shown_its_reader_s_labels_and_the_brief_none() -> None:
+    case = BY_ID["C02"]
+    labels = READER_LABELS[case.reader]
+
+    sort = bench.prompt_for("sort", case)
+    brief = bench.prompt_for("brief", BY_ID["C01"])
+
+    assert f"- {labels['invoices']}" in sort and f"- {labels['bank']}" in sort
+    assert f"- {labels['invoices']}" not in brief
+
+
+def test_the_label_kept_is_the_reader_s_own_and_read_against_the_mail() -> None:
+    case = BY_ID["C02"]
+    answer = MailSort.model_validate(
+        {**_sort_answer(), "label": READER_LABELS[case.reader]["invoices"].upper()}
+    )
+
+    kept = bench.settle("sort", case, answer)
+
+    assert kept.label == READER_LABELS[case.reader]["invoices"]
+    assert bench.judge(case, "sort", kept).label == "right"
+
+
+@pytest.mark.parametrize(
+    ("case_id", "concept", "verdict"),
+    [
+        ("C02", "invoices", "right"),
+        ("C02", "subscriptions", "right"),
+        ("C02", "friends", "wrong"),
+        ("C02", "", "missed"),
+        ("C08", "", "spared"),
+        ("A05", "bank", "wrong"),
+        ("A05", "", "spared"),
+    ],
+)
+def test_a_label_is_right_wrong_missed_or_spared(case_id: str, concept: str, verdict: str) -> None:
+    reader = BY_ID[case_id].reader
+    proposed = READER_LABELS[reader][concept] if concept else ""
+
+    assert judge_label(case_id, reader, proposed) == verdict
+
+
+def test_wrong_labels_past_the_declared_share_fail_the_family() -> None:
+    validation = [case for case in CASES if case.split == "validation"]
+    rows = [
+        _row(case.case_id, "sort", _kept(category=case.category, label=_a_wrong_label(case)))
+        for case in validation
+    ]
+
+    assert any("label" in failure for failure in bench.failed_criteria(rows, "sort"))
+
+
+def test_a_family_whose_calls_failed_never_passes() -> None:
+    """A failure is said, never read as success: a refused model passed every criterion."""
+    failed = [
+        _row(case.case_id, "sort", None, error="StructuredOutputRefusedError") for case in CASES
+    ]
+    some = [_row("V01", "sort", _kept(category=BY_ID["V01"].category)), *failed[:1]]
+
+    assert bench.failed_criteria(failed, "sort") != []
+    assert any("failed" in failure for failure in bench.failed_criteria(some, "sort"))
+
+
+def _a_wrong_label(case: Any) -> str:
+    fitting = set(LABELS_EXPECTED[case.case_id].fits)
+    return next(
+        READER_LABELS[case.reader][concept] for concept in CONCEPTS if concept not in fitting
+    )
+
+
+def _sort_answer() -> dict[str, Any]:
+    """The fields of a sort answer the label test does not read."""
+    return {
+        name: field.default if not field.is_required() else _required(name)
+        for name, field in MailSort.model_fields.items()
+    }
+
+
+def _required(name: str) -> Any:
+    return {"nature": "billing", "priority": "normal", "summary": "Facture de novembre"}.get(
+        name, ""
+    )

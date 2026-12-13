@@ -53,7 +53,13 @@ def logged(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, dict[str, An
 
 
 def _levels(records: list[tuple[str, str, dict[str, Any]]]) -> list[str]:
-    return [level for level, _event, _fields in records]
+    """The levels a refusal was recorded at once answered (its construction traces at DEBUG)."""
+    return [level for level, _event, _fields in records if level != "debug"]
+
+
+def _answered(raised: pytest.ExceptionInfo[AuthenticationError]) -> None:
+    """Answer the refusal as the API's handler does (ADR-023 amendment 2026-12-13)."""
+    raised.value.record_answer("/api/v1/auth/me")
 
 
 class TestSessionLifecycleIsNotAWarning:
@@ -64,6 +70,7 @@ class TestSessionLifecycleIsNotAWarning:
     ) -> None:
         with pytest.raises(AuthenticationError) as raised:
             raise_session_invalid()
+        _answered(raised)
 
         assert raised.value.status_code == 401, "the HTTP contract must not change"
         assert _levels(logged) == ["info"], (
@@ -76,6 +83,7 @@ class TestSessionLifecycleIsNotAWarning:
     ) -> None:
         with pytest.raises(AuthenticationError) as raised:
             raise_user_not_authenticated()
+        _answered(raised)
 
         assert raised.value.status_code == 401
         assert _levels(logged) == ["info"], "an anonymous visitor is not a security event"
@@ -84,10 +92,11 @@ class TestSessionLifecycleIsNotAWarning:
         self, logged: list[tuple[str, str, dict[str, Any]]]
     ) -> None:
         """Only the level moves — dashboards and queries keep working."""
-        with pytest.raises(AuthenticationError):
+        with pytest.raises(AuthenticationError) as raised:
             raise_session_invalid()
+        _answered(raised)
 
-        assert logged[0][1] == "authentication_failed"
+        assert logged[-1][1] == "authentication_failed"
 
 
 class TestRejectedCredentialsStayWarnings:
@@ -98,8 +107,9 @@ class TestRejectedCredentialsStayWarnings:
     ) -> None:
         from src.core.exceptions import raise_token_already_used
 
-        with pytest.raises(AuthenticationError):
+        with pytest.raises(AuthenticationError) as raised:
             raise_token_already_used(token_type="refresh")
+        _answered(raised)
 
         assert _levels(logged) == [
             "warning"
@@ -108,8 +118,9 @@ class TestRejectedCredentialsStayWarnings:
     def test_a_refused_bearer_stays_a_warning(
         self, logged: list[tuple[str, str, dict[str, Any]]]
     ) -> None:
-        with pytest.raises(AuthenticationError):
+        with pytest.raises(AuthenticationError) as raised:
             raise_bearer_auth_failed("bad token")
+        _answered(raised)
 
         assert _levels(logged) == ["warning"]
 
@@ -117,7 +128,21 @@ class TestRejectedCredentialsStayWarnings:
         self, logged: list[tuple[str, str, dict[str, Any]]]
     ) -> None:
         """Any 401 raised without an explicit decision keeps the loud default."""
-        with pytest.raises(AuthenticationError):
+        with pytest.raises(AuthenticationError) as raised:
             raise AuthenticationError(detail="Invalid credentials")
+        _answered(raised)
 
         assert _levels(logged) == ["warning"]
+
+
+class TestARefusalNobodyAnswersIsATrace:
+    """Constructing a refusal is no answer: a probe that catches it logs nothing above DEBUG."""
+
+    def test_a_caught_refusal_leaves_only_its_trace(
+        self, logged: list[tuple[str, str, dict[str, Any]]]
+    ) -> None:
+        with pytest.raises(AuthenticationError):
+            raise_session_invalid()
+
+        assert _levels(logged) == []
+        assert [level for level, _event, _fields in logged] == ["debug"]

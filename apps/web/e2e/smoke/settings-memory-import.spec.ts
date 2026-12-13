@@ -51,6 +51,7 @@ const list = (count: number) => ({
   })),
   total: count,
   by_category: { preference: count },
+  parts: { directives: 0, lasting: 0, passing: count },
   limits: surfaceMemoryLimits,
 });
 const EXPORT = Buffer.from('content,category\nUn fait,personal\nUn autre,personal\n');

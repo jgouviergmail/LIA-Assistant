@@ -113,6 +113,32 @@ Immediate effect of the promotion, measured on the live catalogue: **0/14 → 7/
 - Instrument: executed in `lia-api-dev` against the real dev DB; output confirmed the lock on live data (4/14 moods, 100% P+A+D+, stickiness 99.3%) and the catalogue mean +0.216.
 - Suites: psyche domain 207/207; full lint + fast-unit gates green (see release notes).
 
+## Amendment 2026-12-12 — a fifteenth personality, the straddle re-measured
+
+The owner asked for a « Rebel » personality: intelligent, and defiant toward the person. Its
+profile is published by its own migration (`2026_12_12_0500-4d4dc839e9a2_rebel_personality.py`:
+O 0.80, C 0.30, E 0.70, A 0.10, N 0.55, arousal override +0.30), and the guard
+(`tests/unit/domains/psyche/test_mood_reachability.py`) now reads the catalogue from every
+migration that published one, the fourteen of `psyche_traits_001` then this one. Its raw resting
+point (damping 0.75, center 0.0) is P −0.029, A +0.159, D +0.275, frozen as a golden; at the
+shipped center 0.20 it rests at D +0.075, assertive like the cynic (+0.101). The catalogue of
+fifteen still straddles D = 0 — 7 personalities below, 8 above, against at least 5 each — with
+the ordering preserved and P and A untouched by the recentering. No coefficient, damping or
+center changed.
+
+Second version, the same day, before any deployment (the migration is edited in place). The
+owner tried the first: « quand je demande comment ça va ou d'exécuter une tâche rien ne le
+distingue d'un profil plus docile ». The Rebel is now a GAME the person chooses — more rebel than
+assistant: it answers small talk with attitude and resists a first request, giving in, and doing
+the work exactly, when the person insists. Three things stay outside the game, in its prompt:
+the truth (nothing done is denied, nothing undone is claimed, a confirmation card is the
+person's insistence), urgency and distress (the game stops), and backstage work (extraction,
+summaries, notifications keep its tone and never resist). A structural limit, said: the router
+and the planner never read a personality, so in Pipeline mode a plan runs before the answer and
+the Rebel can only withhold what was fetched; in ReAct mode the loop reads it and may truly
+decline to act until the person insists. The first profile (A 0.15, N 0.45, arousal +0.20)
+rested at P −0.0004, A +0.106, D +0.279.
+
 ## Related Decisions
 
 - [ADR-104](ADR-104-Psyche-De-Saturation.md) — the corrective this instruments and completes; its §Validation re-measurement is now executable.

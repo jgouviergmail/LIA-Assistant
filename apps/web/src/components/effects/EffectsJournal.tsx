@@ -21,6 +21,7 @@
 import { useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, ClipboardList, Clock, XCircle } from '@/lib/icons';
 import type { LucideIcon } from '@/lib/icons';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -182,8 +183,27 @@ function JournalRow({ entry, when }: JournalRowProps) {
       capability={entry.tool_name}
       durationMs={durationOf(entry)}
       source={entry.source}
+      note={approvalNote(entry, t)}
     />
   );
+}
+
+/**
+ * How an act that ran without its card was approved (ADR-418): the person's standing
+ * permission, their own words, or one of their Complete external-access keys (ADR-420).
+ * `null` for every other act — its card was answered.
+ */
+function approvalNote(entry: EffectEntry, t: TFunction): string | null {
+  if (entry.approval_kind === 'standing_authorization') {
+    return t('effects.journal.approval.standing_authorization');
+  }
+  if (entry.approval_kind === 'external_key_authorization') {
+    return t('effects.journal.approval.external_key_authorization');
+  }
+  if (entry.approval_kind === 'message_waiver' && entry.approval_words) {
+    return t('effects.journal.approval.message_waiver', { words: entry.approval_words });
+  }
+  return null;
 }
 
 /**

@@ -2100,8 +2100,98 @@
     },
     "402": {
       "title": "News: chosen sources and accountable costs",
-      "summary": "News gathers your sources, subjects and kept copies in a feed readable in your language. Words already in that language stay unchanged. Each AI assist is chosen, its quoted evidence is checked and its cost recorded; an unknown provider outcome is never automatically replayed. The account's budget is the one lever for everything News pays, and paid work keeps up with a heavy feed.",
-      "src": "310e99af5778"
+      "summary": "News gathers your sources, subjects and kept copies in a feed readable in your language. Words already in that language stay unchanged. Each AI assist is chosen, its quoted evidence is checked and its cost recorded; an unknown provider outcome is never automatically replayed. The account's budget is the one lever for everything News pays, and paid work keeps up with a heavy feed. An opened article is read whole on the publisher's page, never cut to the feed's excerpt, and a refused translation is tried again on its own, a limited number of times.",
+      "src": "df8c99039d8c"
+    },
+    "403": {
+      "title": "Browser: the person takes the wheel",
+      "summary": "At a sign-in or a human check, the agent hands the page to the person and pauses its task. A card opens a live view of the page: they sign in themselves, and what they type is never logged, stored or shown to the AI. When they are done, the task goes on by itself. If they ask, LIA keeps that sign-in, encrypted, for that site alone, and the settings forget it at any time.",
+      "src": "b53bad9cfb1e"
+    },
+    "404": {
+      "title": "Tools: loaded on demand, or capped, depending on the model",
+      "summary": "For each AI model, LIA now knows whether it can load its tools on demand and how many it accepts at once: read from the vendors and measured. A model that loads on demand keeps every tool at hand while reading only the ones it searches for; where the model can do neither, frequent exchanges are withdrawn, with the reason.",
+      "src": "91b16732b4b9"
+    },
+    "405": {
+      "title": "Memory: pinned from the start, forgotten only if you choose",
+      "summary": "Every memory and instruction is pinned when it is created, whether you add it or LIA learns it from a conversation. The pin only protects from forgetting: LIA keeps correcting, merging duplicates and retiring what stops being true, pinned or not. Unpin a memory to let it fade with time if it goes unused.",
+      "src": "e56a333873e8"
+    },
+    "406": {
+      "title": "Notifications: you choose how each event reaches you",
+      "summary": "For each kind of event (reminders, routines, received SMS, LIA’s initiatives…), you choose separately the push on your devices, the bubble in the app and the banner. A yellow banner under the header keeps what you have not read yet, on every page, until you read it or open it where it was written. The assistant can change these settings for you too.",
+      "src": "d05583f48983"
+    },
+    "407": {
+      "title": "Interests: news that is actually new, and a score that follows your reactions",
+      "summary": "When LIA tells you about one of your interests, it now starts from a dated article it has not told you yet, says what matters in a few sentences, and stays silent when nothing is new. All your interests take their turn, the ones you like a little more often, and no single one takes all the room. A thumbs-up keeps an interest’s score up; a thumbs-down really lowers it.",
+      "src": "4f0054a8e1e9"
+    },
+    "408": {
+      "title": "Operations: the Claude CLI acts on the server, and its answer always comes back",
+      "summary": "An administrator asks LIA, from the chat, to look at the server or to act on it. What only reads runs at once; every action waits for your confirmation, on a card that lists the exact commands; some never run. The CLI runs on the server itself, under rules it cannot change, and the answer is posted in the discussion even if the action restarted LIA.",
+      "src": "ba8bdc081f4c"
+    },
+    "410": {
+      "title": "Every setting LIA asks you to confirm has its own readable card",
+      "summary": "When LIA asked you to confirm a change to a setting, the card showed raw, unreadable data. Every possible action now has its own card, in the words of the screen it changes: what changes, from what to what, and a short sentence for what no line shows. Once the action is done, the same card gives you its outcome, with what the action produced, such as a written summary.",
+      "src": "613766dfa70f"
+    },
+    "411": {
+      "title": "What a page refuses of its server: held, said, and never a dead end",
+      "summary": "A page checks what the server sends it; when the server learned a new word the page did not know, the page refused the whole answer and nobody saw it: the discussion settings stayed unreadable for ten days that way. Every list of the page is now held to the server’s before anything ships, and a refusal that happens anyway is counted and raised. If your page dates from before an update, LIA tells you and offers to reload it, and never does so in your place.",
+      "src": "6791545a5b95"
+    },
+    "412": {
+      "title": "Who you are, and which side of a message you are on",
+      "summary": "A proactive discussion told you about a mail you had sent as if a friend had written it to you: nothing told the AI who you were, and the “sent” label got lost on the way. LIA now knows your name, your addresses and your number, and every model call declares what it learns of them; every mail says whether it came from you, whatever your mailbox, and every appointment says whether you organise it. None of it is ever handed to what writes to someone else.",
+      "src": "ab3047cdd842"
+    },
+    "413": {
+      "title": "Composio: your apps become MCP servers",
+      "summary": "With your own Composio key, you pick from a catalogue of more than two thousand apps (Gmail, Slack, Notion…) the ones LIA may use: each becomes one of your MCP servers, badged “Composio”, whose tools you choose. You can also switch off one tool of any server, every server shows its product’s icon, and LIA tells you when a server changes what it offers.",
+      "src": "2c6d5842f48c"
+    },
+    "414": {
+      "title": "Ask again only what changed",
+      "summary": "Deleting a few e-mails in a row froze the screen for seconds: after each gesture, LIA asked Google again for every unread figure, one folder after another, and ended up waiting behind its own limit. Now a gesture has only what it may have changed read again, the same information is asked once, and nothing is kept so long that a change would escape you. An audit of every tool, at every provider, sets what comes next.",
+      "src": "8a574348b128"
+    },
+    "415": {
+      "title": "Memory: a fact lasts or passes, and your instructions are always read",
+      "summary": "A pinned memory lasts; an unpinned one is a passing fact, which fades once nothing has recalled it for the number of days you choose, and which you can restore for a while. Your instructions are always pinned, and LIA reads all of them at every exchange instead of finding only a few. When the administrator switches it on, LIA also judges, as it learns a fact, whether it is lasting or passing.",
+      "src": "47d5cc79e53c"
+    },
+    "416": {
+      "title": "Memory: what was said is kept beyond its discussion",
+      "summary": "LIA now keeps an exchange history: every message of your discussions, yours and its own, dated and with its author. It outlives a reset as well as a deleted discussion, and is erased after the number of days you choose (90 at first). You can switch it off or empty it from the memory screen; it is no fact LIA retains, only what was said.",
+      "src": "b8461a0d8b44"
+    },
+    "417": {
+      "title": "Memory: what was said is found again, and comes back when you return to it",
+      "summary": "The chat's search and the assistant now find an exchange even after its discussion was reset or deleted: each result says who said it, when and where. And when your message resembles a past exchange, LIA reads up to three of them again, dated and attributed, as what was said then, never as an established fact. A request you repeat word for word gets a fresh answer, not last time's, and none of this adds a call to a model.",
+      "src": "0d53b939741e"
+    },
+    "418": {
+      "title": "Confirmations: you choose what LIA no longer asks about",
+      "summary": "On the card of an e-mail, an SMS, a call, an event, a task, a contact, a routine or a reminder, « Stop asking… » lists the act and everyone it reaches; once you confirm, LIA no longer asks you before that act toward those people or your own space. You can also say so in your request, writing every recipient in it; the register keeps your words. A deletion and a form sent on a site always ask. Settings › Permissions lists your permissions, lets you add one, and withdraws it at once.",
+      "src": "b0c4bc1c8ffa"
+    },
+    "419": {
+      "title": "The vault: your site logins, sealed",
+      "summary": "In Settings › Vault, you keep a site’s identifier and password so that LIA can sign in there. On that site’s sign-in page, LIA asks you with a card whether it may sign in, then its server types the login: no model sees it, and a routine does so only if you allowed it. The password is sealed the moment it is kept: it is never shown again, never exported, never written in a log, and the seal opens for your account and that login alone. You replace or delete it whenever you like; deleting your account deletes your vault.",
+      "src": "639080d095f2"
+    },
+    "420": {
+      "title": "External access: your devices talk to LIA in plain text",
+      "summary": "An iPhone Shortcut started by Siri, an Android app, an ESP32 or your website's server sends your message as text with a key you make in Settings › External access, and LIA answers in text, as if you had typed it. A key only reads, acts as in the app, or, at the Complete level, no longer asks before the acts you may dispense; a deletion still waits in LIA. Answers can be concise, and the guide gives each device's recipe.",
+      "src": "2f42399d95ab"
+    },
+    "421": {
+      "title": "A tool's pictures and videos, in their place in the answer",
+      "summary": "When a tool brings back photos, videos or a chart (an MCP server such as YouTube or AllTrails, a web search), LIA shows them in its answer, next to what they illustrate: the model writing the answer chooses which to show, where, and at what size, from a thumbnail to the full width. The display fits your screen, a phone included; a picture alone is shown whole, a video opens on its own site. Showing them costs no extra call.",
+      "src": "23aae1d80ba2"
     }
   }
 }

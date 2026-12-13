@@ -46,6 +46,7 @@ _desc = (
 
 get_email_attachment_catalogue_manifest = ToolManifest(
     name="get_email_attachment_tool",
+    result_class="EmailAttachment",
     tool_category="search",
     agent="email_agent",
     description=_desc,

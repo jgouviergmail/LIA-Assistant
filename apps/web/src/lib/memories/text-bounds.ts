@@ -58,6 +58,21 @@ export function isRefusedInput(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'status' in error && error.status === 422;
 }
 
+/** How many characters of a memory name its row. */
+const ROW_NAME_MAX_CHARS = 60;
+
+/**
+ * A memory's words as the accessible name of its row: an utterance, not a document.
+ *
+ * Cut on a character, never inside an emoji (the same count as everywhere here).
+ */
+export function rowName(content: string): string {
+  const characters = [...content];
+  return characters.length > ROW_NAME_MAX_CHARS
+    ? `${characters.slice(0, ROW_NAME_MAX_CHARS).join('')}…`
+    : content;
+}
+
 /**
  * Whether the form may submit these texts.
  *

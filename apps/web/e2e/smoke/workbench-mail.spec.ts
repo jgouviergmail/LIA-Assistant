@@ -19,7 +19,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import type { MailDraftSendBody } from '../../src/hooks/useWorkbenchMailWriting';
 
-import { test, expect, waitForHydration } from '../fixtures';
+import { test, expect, waitForHydration, waitForMockGate } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { keepShot } from '../fixtures/evidence';
@@ -71,6 +71,8 @@ const RAIL = {
             body_max_chars: 100000,
             attachments_max: 10,
             attachments_max_bytes: 26214400,
+            // As the server publishes it: how many figures one read may name (ADR-414).
+            counts_folders_max: 40,
           },
         }
       : { tool, state: 'not_connected', provider: null, features: [], bounds: {} }
@@ -187,6 +189,32 @@ interface Played {
   marksAsked: { id: string; thread_id: string }[][];
   /** The rows each read of what was made from them named (owner, 2026-12-02). */
   madeAsked: { id: string; rfc_id: string | null }[][];
+  /** Each read of the figures, in order: the folders it named, `null` for them all (ADR-414). */
+  figures: (string[] | null)[];
+  /** The most reads of the figures the server held at once. */
+  figuresMostAtOnce: number;
+}
+
+/** What the mailbox leaves unread on arrival. */
+const UNREAD: Readonly<Record<string, number>> = { 'system:inbox': 2, Label_7: 1 };
+
+/**
+ * What the mailbox leaves unread now, as the server would read it: the figures on arrival, less
+ * the unread messages moved out since; only those it was asked, when it was asked some.
+ */
+function unreadNow(
+  rows: typeof ROWS,
+  moved: ReadonlySet<string>,
+  named: readonly string[]
+): Record<string, number> {
+  const left = rows.filter(row => !row.is_read && moved.has(row.id));
+  const figures = Object.entries(UNREAD).map(([folder, figure]): [string, number] => {
+    const out = left.filter(row => folder === 'system:inbox' || row.label_ids.includes(folder));
+    return [folder, Math.max(0, figure - out.length)];
+  });
+  return Object.fromEntries(
+    named.length > 0 ? figures.filter(([folder]) => named.includes(folder)) : figures
+  );
 }
 
 async function playTheApi(
@@ -203,6 +231,8 @@ async function playTheApi(
     marks?: { id: string; status: string }[];
     /** What was made from each mail, as LIA's record answers it (none by default). */
     made?: { id: string; kinds: string[] }[];
+    /** A read of some figures is answered once this settles (all of them are never held). */
+    figuresHeld?: Promise<void>;
   } = {}
 ): Promise<Played> {
   const played: Played = {
@@ -214,7 +244,12 @@ async function playTheApi(
     signature: '',
     marksAsked: [],
     madeAsked: [],
+    figures: [],
+    figuresMostAtOnce: 0,
   };
+  // The messages the server moved, and the reads of the figures it holds now.
+  const moved = new Set<string>();
+  let figuresInFlight = 0;
   await mockApi([
     {
       url: '**/api/v1/config',
@@ -259,9 +294,22 @@ async function playTheApi(
     },
     { url: /\/api\/v1\/workbench\/mail\/folders$/, json: FOLDERS },
     {
-      url: /\/api\/v1\/workbench\/mail\/counts$/,
+      url: /\/api\/v1\/workbench\/mail\/counts(\?.*)?$/,
       method: 'GET',
-      json: { counts: { 'system:inbox': 2, Label_7: 1 }, truncated: false },
+      handler: async (route, signal) => {
+        const named = new URL(route.request().url()).searchParams.getAll('folder');
+        played.figures.push(named.length > 0 ? named : null);
+        figuresInFlight += 1;
+        played.figuresMostAtOnce = Math.max(played.figuresMostAtOnce, figuresInFlight);
+        try {
+          const held = named.length > 0 ? options.figuresHeld : undefined;
+          if (held && !(await waitForMockGate(held, signal))) return;
+          const counts = unreadNow(options.rows ?? ROWS, moved, named);
+          await route.fulfill({ json: { counts, truncated: false } });
+        } finally {
+          figuresInFlight -= 1;
+        }
+      },
     },
     {
       url: /\/api\/v1\/workbench\/mail\/messages(\?.*)?$/,
@@ -313,6 +361,7 @@ async function playTheApi(
         played.moves.push(body);
         const failed = body.message_ids.includes('m2') && body.message_ids.length > 1;
         const done = body.message_ids.filter(id => !(failed && id === 'm2'));
+        if (body.to !== 'system:inbox') done.forEach(id => moved.add(id));
         await route.fulfill({
           json: {
             done,
@@ -722,6 +771,16 @@ async function boxOf(target: Locator): Promise<Box> {
   const box = await target.boundingBox();
   if (box === null) throw new Error('not drawn');
   return box;
+}
+
+/** A control is in reach of the hand: what its middle meets is itself, never a notice over it. */
+async function expectInReach(control: Locator, what: string): Promise<void> {
+  const reached = await control.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    const met = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return met !== null && element.contains(met);
+  });
+  expect(reached, `${what} lies under something`).toBe(true);
 }
 
 const rowOf = (page: Page, subject: string) =>
@@ -1558,6 +1617,88 @@ test('the pane and the pill say what the mailbox leaves unread', async ({
   await expect(page.getByText('2 unread messages')).toBeAttached();
   await expect(page.getByRole('img', { name: 'Has attachments' }).first()).toBeVisible();
 });
+
+test('deletions in a row each act at once, the figures they touched read again one read at a time', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  // Incident 2026-12-09 (ADR-414): a few quick deletions stalled the Tools for seconds, each one
+  // reading every figure of the mailbox again. The first read of the figures is held here until
+  // every deletion is done: none waits for it, and what the later ones touched is read once after.
+  let release: () => void = () => undefined;
+  const figuresHeld = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await authenticate({ timezone: 'Europe/Paris' });
+  const played = await playTheApi(mockApi, { figuresHeld });
+
+  await page.goto('/en/dashboard/tools/mail');
+  await waitForHydration(page, 'a[data-mail-row]');
+  await expect(page.getByRole('link', { name: 'Inbox (2 unread)' })).toBeVisible();
+  expect(played.figures).toEqual([null]);
+
+  for (const row of ROWS) {
+    const control = page.getByRole('button', { name: `Delete: ${row.subject}` });
+    await expectInReach(control, `the delete of « ${row.subject} »`);
+    await control.click();
+  }
+
+  await expect
+    .poll(() => played.moves.map(move => [move.message_ids, move.to]))
+    .toEqual(ROWS.map(row => [[row.id], 'system:trash']));
+  await expect(page.locator('a[data-mail-row]')).toHaveCount(0);
+  // Only the figures a deletion touched, and only those on screen: the inbox and the label of
+  // the first mail, never the trash, the spam or « Home », which shows none. A figure is read,
+  // never estimated: until its read lands, the pane keeps the one it had.
+  expect(played.figures).toEqual([null, ['system:inbox', 'Label_7']]);
+  await expect(page.getByRole('link', { name: 'Inbox (2 unread)' })).toBeVisible();
+
+  release();
+
+  await expect.poll(() => played.figures.length).toBe(3);
+  expect([...(played.figures[2] ?? [])].sort()).toEqual(['Label_7', 'system:inbox']);
+  expect(played.figuresMostAtOnce).toBe(1);
+  await expect(page.getByRole('link', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Work', exact: true })).toBeVisible();
+  // Nothing is read again once what the deletions touched has been.
+  await page.waitForTimeout(500);
+  expect(played.figures).toHaveLength(3);
+});
+
+for (const width of [390, 1280]) {
+  test(`deletions in a row leave the next one in reach at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    // Incident 2026-12-09: unfolded, the notices of three deletions lay over the fourth one's
+    // control for five seconds (390, 1024 and 1280 px measured). Folded, they stay above the list.
+    const phone = width < 640;
+    await page.setViewportSize({ width, height: phone ? 844 : 900 });
+    await authenticate({ timezone: 'Europe/Paris' });
+    await playTheApi(mockApi);
+    await page.goto('/en/dashboard/tools/mail');
+    await waitForHydration(page, 'a[data-mail-row]');
+
+    for (const [done, row] of ROWS.entries()) {
+      // Every earlier deletion said itself before the next one is looked at.
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(done);
+      const control = page.getByRole('button', {
+        name: `${phone ? 'Actions' : 'Delete'}: ${row.subject}`,
+      });
+      await expectInReach(control, `deletion ${done + 1}`);
+      await control.click();
+      if (phone) await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+      await expect(control).toHaveCount(0);
+    }
+    // The newest one, in front, still offers to give its message back.
+    await expect(
+      page.locator('[data-sonner-toast][data-front="true"]').getByRole('button', { name: 'Undo' })
+    ).toBeVisible();
+  });
+}
 
 test('a filter is deleted after the question says what it does', async ({
   page,

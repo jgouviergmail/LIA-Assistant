@@ -6,13 +6,10 @@ import pytest
 from pydantic import ValidationError
 
 from src.core.application_tools import APPLICATION_TOOL_NAMES
-from src.core.i18n_personal_mcp import PERSONAL_MCP_STATE_COPY
+from src.domains.agents.application.cards.registry import OPERATION_VIEWS
 from src.domains.agents.application.catalogue_registration import APPLICATION_MANIFESTS
 from src.domains.agents.application.management_editors import MANAGEMENT_EDITORS
-from src.domains.agents.application.management_rendering import (
-    MANAGEMENT_CANONICAL,
-    MANAGEMENT_PREVIEW_NOTES,
-)
+from src.domains.agents.application.management_rendering import MANAGEMENT_CANONICAL
 from src.domains.agents.application.native_operations import NATIVE_OPERATIONS
 from src.domains.agents.application.personal_mcp_state_manifest import PERSONAL_MCP_STATE_MANIFEST
 from src.domains.agents.application.personal_mcp_state_schemas import PersonalMCPStateInput
@@ -31,7 +28,8 @@ def test_personal_mcp_state_requires_exact_one_consent_and_complete_registries()
         operation.operation_id in MANAGEMENT_CANONICAL
         and operation.operation_id in MANAGEMENT_EDITORS
     )
-    assert operation.operation_id in MANAGEMENT_PREVIEW_NOTES
+    # Its card is declared (ADR-410), never a dump with a note beside it.
+    assert operation.operation_id in OPERATION_VIEWS
     assert PERSONAL_MCP_STATE_MANIFEST in APPLICATION_MANIFESTS
     assert PERSONAL_MCP_STATE_MANIFEST.mutation_policy == "draft"
     assert not PERSONAL_MCP_STATE_MANIFEST.permissions.hitl_required
@@ -39,7 +37,6 @@ def test_personal_mcp_state_requires_exact_one_consent_and_complete_registries()
     assert set(set_lia_personal_mcp_server_enabled_tool.tool_call_schema.model_fields) == {
         "request"
     }
-    assert set(PERSONAL_MCP_STATE_COPY) == {"fr", "en", "es", "de", "it", "zh-CN"}
 
 
 def test_personal_mcp_state_does_not_accept_model_identity_or_an_inversion():

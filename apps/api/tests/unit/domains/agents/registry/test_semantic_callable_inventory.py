@@ -402,11 +402,11 @@ def test_all_optional_callables_and_internal_primitives_exist_in_a_fresh_offline
             "assert {m.name for m in declared} <= instances",
             "offered = {m.name for m in registry.list_tool_manifests()}",
             "internal = {m.name for m in declared} - offered",
-            "assert internal and internal <= instances",
+            "assert internal <= instances",
             "diagnostics = {m.name for m in declared if m.agent == DIAGNOSTICS_AGENT_NAME}",
             "assert diagnostics and diagnostics <= instances",
             "rows = collect_callable_fields(registry, declared)",
-            "assert rows and any(row.tool in internal for row in rows)",
+            "assert rows and {row.tool for row in rows} >= internal",
             "assert all(row.phase == 'callable_input' for row in rows)",
         ]
     )

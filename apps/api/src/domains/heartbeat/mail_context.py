@@ -9,7 +9,8 @@ Unread is not unanswered either (ADR-379): a message answered from a phone's not
 may stay marked unread. Each candidate is situated in its conversation through the one
 door (``connectors/mail_reply_states``, fail-open): one the person already ANSWERED is
 left out — there is nothing to tell them — and an answer written but never sent is said.
-The cap bounds what is announced, never what is looked at.
+The cap bounds what is announced, never what is looked at. A mail the person wrote
+themself (a note to self) says so (ADR-412).
 """
 
 from __future__ import annotations
@@ -23,13 +24,16 @@ from zoneinfo import ZoneInfo
 import structlog
 
 from src.core.constants import GMAIL_FORMAT_METADATA, PUSH_WAKE_MAIL_MAX_MESSAGES
+from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY
 from src.core.mail_reply_state import REPLY_STATE_KEY, ReplyState
 from src.core.mail_vocabulary import is_unread
+from src.domains.connectors.mail_authorship import attach_mail_authorship
 from src.domains.connectors.mail_reply_states import reply_states_of
 from src.domains.heartbeat.context_sources import resolve_user_tz
 from src.domains.heartbeat.wake_context import wake_or_delta_messages
 from src.domains.push_channels.wake import WakePayload
 from src.domains.shared.sms_command_mail import without_sms_commands
+from src.infrastructure.owner_identity_reader import load_owner_identity
 
 logger = structlog.get_logger(__name__)
 
@@ -96,6 +100,10 @@ def _summary(
         "date": format_email_date(message.get("internalDate"), user_tz),
         "snippet": message.get("snippet", ""),
     }
+    # A mail the person wrote themself is told as theirs (ADR-412); the words are the
+    # annotation's own, rendered by the section.
+    if authorship := message.get(MAIL_AUTHORSHIP_KEY):
+        summary[MAIL_AUTHORSHIP_KEY] = str(authorship)
     # The one standing worth a word here: answered mail is left out, and every other
     # listed mail is unanswered or not known.
     if state is not None and state.status == "answer_drafted":
@@ -146,6 +154,7 @@ async def unread_mail_summaries(
     # NEW is not UNREAD: a delta lists every message that reached the inbox, and a cached
     # page may hold one opened since.
     unread = [message for message in readable if is_unread(message)]
+    attach_mail_authorship(unread, await load_owner_identity(user_id))
     states = await reply_states_of(client, unread, user_timezone=user_tz.key)
     waiting = [
         message

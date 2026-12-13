@@ -228,3 +228,19 @@ L'arbitrage de cet ADR coûtait le mot-clé vocal sur iOS, parce que
 décidée ici ne retire donc plus le mot-clé à aucune plateforme ; elle reste
 servie pour les raisons qui lui sont propres. La phrase « Isoler le KWS dans un
 document dédié » des alternatives n'a plus d'objet.
+
+### Amendement 2026-12-11 : le cadre des widgets suit la posture de l'application ([ADR-421](ADR-421-The-Answer-Places-Its-Media-And-The-Response-Model-Sizes-Them.md))
+
+Le document coquille `/widget-frame.html` servait un
+`Cross-Origin-Embedder-Policy: require-corp` fixe. Mesuré sur le vrai widget
+AllTrails : son `mapbox-gl.js`, chargé sans CORS depuis un CDN qui n'envoie
+aucun en-tête CORP, était bloqué
+(`ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep`), et
+la carte ne s'affichait jamais (« mapboxgl is not defined »).
+
+L'en-tête de la coquille est désormais `widgetFrameCoep(resolveCoepMode())`
+(`apps/web/src/lib/csp.ts`, épinglé par `csp.test.ts`) : la posture de
+l'application, `credentialless` par défaut, où une requête no-cors part sans
+credentials au lieu d'être bloquée. L'isolation du widget reste celle de son
+`sandbox` ([ADR-098](ADR-098-CSP-Widget-Airlock.md)) ; le constat WebKit de cet
+ADR (aucun `credentialless`) est inchangé.

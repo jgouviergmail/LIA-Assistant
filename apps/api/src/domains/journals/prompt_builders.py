@@ -28,8 +28,10 @@ from src.domains.journals.consolidation_output import (
     PORTRAIT_CLAIM_SUPPORTS_MAX,
     PORTRAIT_CLAIMS_MAX,
 )
+from src.domains.journals.constants import JOURNAL_RECURRENCE_REFS_MAX
 from src.domains.journals.portrait_catalogue import render_catalogue_sections
 from src.domains.shared.portrait_sources import PORTRAIT_SOURCE_KEYS
+from src.infrastructure.owner_identity import OwnerIdentity, owner_identity_block
 
 # The persona is appended after the consolidation template, separated by a blank line.
 _PERSONA_SEPARATOR = "\n\n"
@@ -125,6 +127,7 @@ def build_introspection_prompt(
     inner_state_section: str,
     previous_turn_directives_section: str,
     personality_code: str | None,
+    identity: OwnerIdentity | None = None,
 ) -> str:
     """Load the shipped templates and render the extraction prompt.
 
@@ -141,11 +144,12 @@ def build_introspection_prompt(
         previous_turn_directives_section: Optional deferred self-evaluation
             block (may be empty).
         personality_code: Active conversational personality code, or None.
+        identity: Who the person is (ADR-412), stated last; None states nothing.
 
     Returns:
         The complete prompt string sent to the extraction LLM.
     """
-    return render_introspection_prompt(
+    rendered = render_introspection_prompt(
         str(load_prompt("journal_introspection_prompt")),
         str(load_prompt("journal_analyst_persona")),
         conversation=conversation,
@@ -160,6 +164,7 @@ def build_introspection_prompt(
         previous_turn_directives_section=previous_turn_directives_section,
         personality_code=personality_code,
     )
+    return _with_identity(rendered, identity)
 
 
 def render_consolidation_prompt(
@@ -183,6 +188,7 @@ def render_consolidation_prompt(
     portrait_brief_tokens: int,
     portrait_claims_max: int = PORTRAIT_CLAIMS_MAX,
     portrait_supports_max: int = PORTRAIT_CLAIM_SUPPORTS_MAX,
+    recurrence_refs_max: int = JOURNAL_RECURRENCE_REFS_MAX,
 ) -> str:
     """Render the periodic consolidation prompt from explicit templates.
 
@@ -209,6 +215,7 @@ def render_consolidation_prompt(
         portrait_brief_tokens: Budget the prompt states for the brief portrait.
         portrait_claims_max: The claims cap the parser enforces (published, ADR-184).
         portrait_supports_max: The supports cap the parser enforces (published).
+        recurrence_refs_max: The references one recurrence may cite (published, J7).
 
     Returns:
         The complete prompt string sent to the consolidation LLM.
@@ -234,6 +241,7 @@ def render_consolidation_prompt(
         portrait_brief_tokens=portrait_brief_tokens,
         portrait_claims_max=portrait_claims_max,
         portrait_supports_max=portrait_supports_max,
+        recurrence_refs_max=recurrence_refs_max,
     )
     return prompt + _PERSONA_SEPARATOR + _render_persona(persona_template, personality_code)
 
@@ -253,6 +261,7 @@ def build_consolidation_prompt(
     health_signals_section: str,
     personality_code: str | None,
     portrait_sources: Mapping[str, str],
+    identity: OwnerIdentity | None = None,
 ) -> str:
     """Load the shipped templates and render the consolidation prompt.
 
@@ -275,10 +284,12 @@ def build_consolidation_prompt(
         personality_code: Active conversational personality code, or None.
         portrait_sources: The source sections by key (part B, nine since 2026-10-12).
 
+        identity: Who the person is (ADR-412), stated last; None states nothing.
+
     Returns:
         The complete prompt string sent to the consolidation LLM.
     """
-    return render_consolidation_prompt(
+    rendered = render_consolidation_prompt(
         str(load_prompt("journal_consolidation_prompt")),
         str(load_prompt("journal_analyst_persona")),
         all_entries=all_entries,
@@ -297,3 +308,11 @@ def build_consolidation_prompt(
         portrait_full_tokens=settings.journal_portrait_full_max_tokens,
         portrait_brief_tokens=settings.journal_portrait_brief_max_tokens,
     )
+    return _with_identity(rendered, identity)
+
+
+def _with_identity(prompt: str, identity: OwnerIdentity | None) -> str:
+    """The prompt, then who the person is (ADR-412): the journal reflects on them, and
+    their own name, address or number is never a third party's."""
+    told = owner_identity_block(identity) if identity else ""
+    return f"{prompt}\n\n{told}" if told else prompt

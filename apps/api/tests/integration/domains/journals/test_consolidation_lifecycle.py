@@ -27,12 +27,14 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
 import pytest
 from langchain_core.messages import AIMessage
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.domains.conversations.exchange_history_models import ExchangeAuthor, ExchangeRecord
 from src.domains.conversations.models import Conversation, ConversationMessage
 from src.domains.journals import (
     consolidation_lifecycle,
@@ -602,13 +604,14 @@ class TestExecutionPreferences:
                 consolidation_with_history=True,
                 max_total_chars=5000,
                 max_entry_chars=500,
-                last_consolidated_at=datetime.now(UTC) - timedelta(days=200),
                 manual=True,
             )
             == 0
         )
         history.assert_not_awaited()
-        conversation.assert_awaited_once_with(user.id, None, enabled=False)
+        conversation.assert_awaited_once()
+        assert conversation.await_args.args == (user.id,)
+        assert conversation.await_args.kwargs["enabled"] is False
         assert len(prompts) == 1
         assert "Write in English." in prompts[0]
         assert "Write in French." not in prompts[0]
@@ -680,6 +683,50 @@ class TestSourceFreshness:
 
         assert user.id in await self._eligible(async_session)
 
+    async def test_an_account_that_only_talked_is_a_candidate_once_it_lets_its_exchanges_be_read(
+        self, async_session: AsyncSession
+    ) -> None:
+        """No entry, no portrait, no source that moved: what was said is the matter."""
+        now = datetime.now(UTC)
+        stamp = now - timedelta(hours=10)
+        user = await _make_user(async_session, journal_last_consolidated_at=stamp)
+        other = await _make_user(async_session, journal_last_consolidated_at=stamp)
+
+        def said(owner: User, words: str, at: datetime) -> ExchangeRecord:
+            return ExchangeRecord(
+                user_id=owner.id,
+                message_id=uuid.uuid4(),
+                conversation_id=uuid.uuid4(),
+                author=ExchangeAuthor.PERSON,
+                words=words,
+                written_at=at,
+            )
+
+        # What the last consolidation already read, and what another account said since.
+        async_session.add_all(
+            [
+                said(user, "A word said before the stamp", stamp - timedelta(hours=1)),
+                said(other, "Another account's word", now),
+            ]
+        )
+        await async_session.flush()
+        assert user.id not in await self._eligible(async_session)
+
+        async_session.add(said(user, "A word said since the stamp", now))
+        await async_session.flush()
+        assert user.id in await self._eligible(async_session)
+
+        # The person does not let the consolidation read their exchanges.
+        user.journal_consolidation_with_history = False
+        await async_session.flush()
+        assert user.id not in await self._eligible(async_session)
+
+        # A history switched off holds nothing an analysis may read.
+        user.journal_consolidation_with_history = True
+        user.exchange_history_enabled = False
+        await async_session.flush()
+        assert user.id not in await self._eligible(async_session)
+
     async def test_a_consolidation_s_own_run_never_retriggers_itself(
         self, async_session: AsyncSession
     ) -> None:
@@ -699,30 +746,6 @@ class TestSourceFreshness:
 
 class TestCooldownStamp:
     """`journal_last_consolidated_at` gates the scheduler — it must always move."""
-
-    async def test_stamp_helper_writes_the_timestamp(
-        self, async_session: AsyncSession, _redirect_db_context: None
-    ) -> None:
-        """The helper persists a fresh UTC timestamp on the user row."""
-        user = await _make_user(async_session, journal_last_consolidated_at=None)
-
-        await consolidation_service._stamp_last_consolidated(user.id)
-
-        await async_session.refresh(user)
-        assert user.journal_last_consolidated_at is not None
-        assert user.journal_last_consolidated_at.tzinfo is not None
-        age = datetime.now(UTC) - user.journal_last_consolidated_at
-        assert age < timedelta(minutes=5)
-
-    async def test_stamp_helper_is_a_noop_on_an_unknown_user(
-        self, _redirect_db_context: None
-    ) -> None:
-        """A user deleted between the run and the stamp must not raise.
-
-        The stamp runs after the LLM call, in its own session; the row can be
-        gone by then, and a raise there would be logged as a whole-run failure.
-        """
-        await consolidation_service._stamp_last_consolidated(uuid.uuid4())
 
     async def test_run_with_no_actions_still_consumes_the_cooldown(
         self,
@@ -1139,44 +1162,39 @@ class TestTheConversationReadsSpeakTheRepositorysVocabulary:
     rows as the person's words. Proven on PostgreSQL."""
 
     @pytest.mark.usefixtures("_redirect_db_context")
-    async def test_the_history_is_the_persons_visible_exchange(
+    async def test_the_history_is_what_the_person_and_lia_said(
         self, async_session: AsyncSession
     ) -> None:
+        """The block is read from the exchange history: who said it, in the order it
+        was said. A run's hidden brief never entered that history (ADR-416)."""
         user = await _make_user(async_session)
         conversation = await _make_conversation(async_session, user)
         now = datetime.now(UTC)
-        await _make_message(
-            async_session,
-            conversation,
-            role="user",
-            content="Bonjour",
-            at=now - timedelta(minutes=3),
-        )
-        await _make_message(
-            async_session,
-            conversation,
-            role="assistant",
-            content="Salut",
-            at=now - timedelta(minutes=2),
-        )
-        await _make_message(
-            async_session,
-            conversation,
-            role="user",
-            content="the brief of a run",
-            at=now - timedelta(minutes=1),
-            hidden=True,
-        )
+        for author, words, minutes in (
+            (ExchangeAuthor.PERSON, "Bonjour", 3),
+            (ExchangeAuthor.LIA, "Salut", 2),
+        ):
+            async_session.add(
+                ExchangeRecord(
+                    user_id=user.id,
+                    message_id=uuid.uuid4(),
+                    conversation_id=conversation.id,
+                    author=author,
+                    words=words,
+                    written_at=now - timedelta(minutes=minutes),
+                )
+            )
+        await async_session.flush()
 
-        history = await consolidation_service._load_conversation_history(
-            user.id, since=None, max_messages=10, max_days=7
+        block = await consolidation_service._load_conversation_history(
+            user.id, zone=ZoneInfo("UTC"), max_days=7, max_exchanges=10, budget_tokens=10_000
         )
+        history = block.text
 
-        assert "2 of 2" in history
+        assert "the 2 most recent of 2 exchanges" in history
         assert str(conversation.id) in history
-        assert "USER: Bonjour" in history and "ASSISTANT: Salut" in history
-        assert history.index("USER: Bonjour") < history.index("ASSISTANT: Salut")
-        assert "the brief of a run" not in history
+        assert "PERSON [x1]: Bonjour" in history and "LIA: Salut" in history
+        assert history.index("PERSON [x1]: Bonjour") < history.index("LIA: Salut")
 
     @pytest.mark.usefixtures("_redirect_db_context")
     async def test_usage_patterns_count_the_persons_messages_in_their_own_hours(
@@ -1201,3 +1219,230 @@ class TestTheConversationReadsSpeakTheRepositorysVocabulary:
         assert "User messages: 1." in section
         assert "morning 1" in section
         assert "evening" not in section
+
+
+class TestWhatThePersonSaidAgainIsEvidence:
+    """A recurrence the consolidation reads in the history confirms a rule (J7).
+
+    The references are the block's own (``x1`` is the person's first line it shows);
+    code bounds what may be cited, the model only says which line restates which rule.
+    """
+
+    @staticmethod
+    async def _rule(session: AsyncSession, user: User, *, written_hours_ago: float) -> JournalEntry:
+        entry = JournalEntry(
+            user_id=user.id,
+            theme=JournalTheme.USER_OBSERVATIONS.value,
+            title="Figures first",
+            content="WHEN recommending -> DO give the figures first BECAUSE asked for them.",
+            mood="reflective",
+            status="active",
+            source="conversation",
+            char_count=70,
+            level="L1",
+            confidence="medium",
+            created_at=datetime.now(UTC) - timedelta(hours=written_hours_ago),
+        )
+        session.add(entry)
+        await session.flush()
+        return entry
+
+    @staticmethod
+    def _said(user: User, words: str, *, hours_ago: float, author=ExchangeAuthor.PERSON):
+        return ExchangeRecord(
+            user_id=user.id,
+            message_id=uuid.uuid4(),
+            conversation_id=user.id,
+            author=author,
+            words=words,
+            written_at=datetime.now(UTC) - timedelta(hours=hours_ago),
+        )
+
+    @staticmethod
+    async def _consolidate(user: User) -> int:
+        return await consolidation_service.consolidate_journals_for_user(
+            user_id=user.id,
+            personality_instruction=None,
+            personality_code=None,
+            user_language="en",
+            manual=True,
+        )
+
+    @staticmethod
+    async def _events(session: AsyncSession, entry: JournalEntry) -> list[tuple[str, str]]:
+        from src.domains.journals.evidence_models import JournalEvidenceEvent
+
+        rows = (
+            await session.execute(
+                select(JournalEvidenceEvent.event_key, JournalEvidenceEvent.outcome).where(
+                    JournalEvidenceEvent.journal_entry_id == entry.id
+                )
+            )
+        ).all()
+        return sorted((key, outcome) for key, outcome in rows)
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_two_exchanges_that_restate_a_rule_carry_it_to_high(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        first = self._said(user, "Numbers first, please.", hours_ago=5)
+        answer = self._said(user, "Here they are.", hours_ago=4.9, author=ExchangeAuthor.LIA)
+        second = self._said(user, "Again: the figures, then the reasons.", hours_ago=2)
+        async_session.add_all([first, answer, second])
+        await async_session.flush()
+        cited = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "confidence": "high",
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1", "x2"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cited])
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(rule)
+        assert (rule.evidence_count, rule.confidence) == (2, "high")
+        assert await self._events(async_session, rule) == sorted(
+            [(f"exchange:{first.id}", "evidence"), (f"exchange:{second.id}", "evidence")]
+        )
+
+        # Cited again by a later pass, the same exchanges count for nothing more.
+        user.journal_last_attempted_at = None
+        await async_session.flush()
+        await self._consolidate(user)
+        await async_session.refresh(rule)
+        assert rule.evidence_count == 2
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_one_exchange_said_again_is_a_change_of_the_rule(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One recorded recurrence is an applied action: not yet « high », but owed a pass."""
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        async_session.add(self._said(user, "Numbers first, please.", hours_ago=1))
+        await async_session.flush()
+        cited = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cited])
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(rule)
+        await async_session.refresh(user)
+        assert (rule.evidence_count, rule.confidence) == (1, "medium")
+        assert user.journal_portrait_sources["portrait_pending"] is True
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_contradiction_said_again_lowers_the_rule(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        opposite = self._said(user, "Skip the numbers, just tell me.", hours_ago=1)
+        async_session.add(opposite)
+        await async_session.flush()
+        cited = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "recurrence_outcome": "contradiction",
+            "recurrence_refs": ["x1"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cited])
+        )
+
+        await self._consolidate(user)
+
+        await async_session.refresh(rule)
+        assert (rule.contradiction_count, rule.confidence) == (1, "low")
+        assert await self._events(async_session, rule) == [
+            (f"exchange:{opposite.id}", "contradiction")
+        ]
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_rule_is_never_confirmed_by_what_was_said_before_it(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The exchange a rule was written from cannot also prove it."""
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=1)
+        async_session.add(self._said(user, "Numbers first, please.", hours_ago=2))
+        await async_session.flush()
+        cited = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cited])
+        )
+
+        await self._consolidate(user)
+
+        await async_session.refresh(rule)
+        assert rule.evidence_count == 0
+        assert await self._events(async_session, rule) == []
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_a_line_the_block_did_not_show_drops_the_action_alone(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        other = await _make_entry(async_session, user, JournalTheme.LEARNINGS.value)
+        async_session.add(self._said(user, "Numbers first, please.", hours_ago=1))
+        await async_session.flush()
+        actions = [
+            {
+                "action": "update",
+                "entry_id": str(rule.id),
+                "recurrence_outcome": "evidence",
+                "recurrence_refs": ["x1", "x9"],
+            },
+            {"action": "update", "entry_id": str(other.id), "title": "A clearer title"},
+        ]
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=actions)
+        )
+
+        assert await self._consolidate(user) == 1
+
+        await async_session.refresh(rule)
+        await async_session.refresh(other)
+        assert rule.evidence_count == 0 and other.title == "A clearer title"
+
+    @pytest.mark.usefixtures("_redirect_db_context")
+    async def test_without_the_history_there_is_nothing_to_cite(
+        self, async_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        user = await _make_user(async_session, journal_consolidation_with_history=False)
+        rule = await self._rule(async_session, user, written_hours_ago=48)
+        async_session.add(self._said(user, "Numbers first, please.", hours_ago=1))
+        await async_session.flush()
+        cited = {
+            "action": "update",
+            "entry_id": str(rule.id),
+            "recurrence_outcome": "evidence",
+            "recurrence_refs": ["x1"],
+        }
+        monkeypatch.setattr(
+            consolidation_service, "invoke_with_instrumentation", _fake_llm(actions=[cited])
+        )
+
+        await self._consolidate(user)
+
+        await async_session.refresh(rule)
+        assert rule.evidence_count == 0

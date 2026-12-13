@@ -44,7 +44,7 @@ async def test_settings_audience_cannot_execute_an_approved_native_draft(
         db_session,
         test_user.id,
         "sms_preferences.update",
-        {"ingestion_enabled": True, "assistant_enabled": True, "push_enabled": False},
+        {"ingestion_enabled": True, "assistant_enabled": True},
     )
     monkeypatch.setattr(settings, "application_tools_enabled", False)
     with approved(draft), pytest.raises(CommandRejected, match="BROWSER_APPROVAL_REQUIRED"):
@@ -65,7 +65,7 @@ async def test_settings_preparation_always_requires_a_live_browser_origin(db_ses
             db_session,
             test_user.id,
             "sms_preferences.update",
-            {"ingestion_enabled": True, "assistant_enabled": True, "push_enabled": False},
+            {"ingestion_enabled": True, "assistant_enabled": True},
             audience=SmsManagementAudience.SETTINGS,
         )
 

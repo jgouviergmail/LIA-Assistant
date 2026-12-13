@@ -7,7 +7,8 @@ merging similar entries, summarizing verbose ones, and cleaning up obsolete note
 
 Key design decisions:
 - Loads ALL active entries for full review (unlike extraction which is targeted)
-- Optional conversation history analysis (user-configurable, higher cost)
+- Reads the last days of the exchange history as one block, unless the person
+  switched that reading off (ADR-416 amendment 2026-12-10)
 - Size enforcement: if over limit, the prompt instructs cleanup
 - Uses JournalService for CRUD (char_count + embedding consistency)
 - Token tracking via TrackingContext (real costs)
@@ -21,19 +22,21 @@ Key design decisions:
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from functools import lru_cache
 from time import time
 from typing import Any, Final
 from uuid import UUID, uuid4
 
 from src.core.config import settings
+from src.core.constants import JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT
 from src.core.i18n import get_language_name, normalize_language
 from src.core.llm_config_helper import (
     get_effective_context_window_for_slot,
     get_llm_config_for_agent,
 )
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+from src.core.time_utils import resolve_user_timezone
 from src.domains.agents.effects.decision_recorder import record_decision_once
 from src.domains.agents.effects.decisions import out_of_turn_decision
 from src.domains.agents.effects.models import DecisionOutcome, EffectSource
@@ -59,6 +62,7 @@ from src.domains.journals.consolidation_output import (
 )
 from src.domains.journals.consolidation_settlement import settle_maintenance
 from src.domains.journals.constants import JOURNAL_ENTRY_CONTENT_MAX_LENGTH
+from src.domains.journals.conversation_sources import HistoryBlock
 from src.domains.journals.conversation_sources import (
     build_usage_patterns_section as _build_usage_patterns_section,
 )
@@ -85,6 +89,7 @@ from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.llm.usage_metadata import model_name_of, model_name_of_response
 from src.infrastructure.observability.debug_model import ObservedModel
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.owner_identity_reader import load_owner_identity
 from src.infrastructure.proactive.tracking import settle_known_billing
 
 logger = get_logger(__name__)
@@ -135,90 +140,6 @@ def size_directives(usage_pct: float) -> tuple[str, str]:
     return "", lines["size_within"]
 
 
-async def _persist_compiled_portrait(
-    user_id: UUID,
-    portrait_full: str | None,
-    portrait_brief: str | None,
-    *,
-    provenance: dict[str, Any] | None = None,
-) -> None:
-    """Persist the compiled portrait pair on the user record.
-
-    Both fields are optional. If only one is provided, the other is left
-    untouched. Updates ``journal_portrait_compiled_at`` to NOW() whenever at
-    least one portrait was supplied — and writes the provenance in the SAME
-    update, so the words and their sources travel together (part B): a run
-    that produced no portrait leaves both untouched.
-
-    Args:
-        user_id: Owner user UUID.
-        portrait_full: Compiled full portrait or None.
-        portrait_brief: Compiled brief portrait or None.
-        provenance: What the portrait was compiled from (a NEW dict — the
-            JSONB column is reassigned, never mutated in place).
-    """
-    if not portrait_full and not portrait_brief:
-        return
-    try:
-        from sqlalchemy import select
-
-        from src.domains.users.models import User
-        from src.infrastructure.database import get_db_context
-
-        async with get_db_context() as db:
-            res = await db.execute(select(User).where(User.id == user_id))
-            user = res.scalar_one_or_none()
-            if not user:
-                return
-            if portrait_full:
-                user.journal_portrait_full = portrait_full
-            if portrait_brief:
-                user.journal_portrait_brief = portrait_brief
-            if provenance is not None:
-                user.journal_portrait_sources = dict(provenance)
-            user.journal_portrait_compiled_at = datetime.now(UTC)
-            await db.commit()
-
-        logger.info(
-            "journal_portrait_persisted",
-            user_id=str(user_id),
-            full_chars=len(portrait_full or ""),
-            brief_chars=len(portrait_brief or ""),
-        )
-    except Exception as exc:  # pragma: no cover - defensive
-        logger.warning(
-            "journal_portrait_persistence_failed",
-            user_id=str(user_id),
-            error=str(exc),
-        )
-
-
-async def _stamp_last_consolidated(user_id: UUID) -> None:
-    """Mark the user's consolidation cooldown as consumed.
-
-    Called on EVERY completed run, including runs whose LLM answer contained no
-    maintenance action. The scheduler's eligibility gate reads this column, so
-    skipping the stamp on a no-action run left the user permanently eligible and
-    the consolidation LLM re-ran at every tick — measured in dev on 2026-07-27,
-    where the portrait had been recompiled 40 h after the last stamp, i.e. eight
-    wasted runs at ``journal_consolidation_interval_hours=5``.
-
-    Args:
-        user_id: Owner user UUID.
-    """
-    from sqlalchemy import select
-
-    from src.domains.users.models import User
-    from src.infrastructure.database import get_db_context
-
-    async with get_db_context() as db:
-        user_result = await db.execute(select(User).where(User.id == user_id))
-        user = user_result.scalar_one_or_none()
-        if user:
-            user.journal_last_consolidated_at = datetime.now(UTC)
-            await db.commit()
-
-
 async def _maybe_build_health_signals_section(user_id: UUID) -> str:
     """Return the opted-in Health Metrics block for the consolidation prompt.
 
@@ -241,18 +162,30 @@ def _size_directives_for(total_chars: int, max_total_chars: int) -> tuple[str, s
     return size_directives(usage_pct)
 
 
-async def _conversation_section(user_id: UUID, since: datetime | None, *, enabled: bool) -> str:
+async def _conversation_section(
+    user_id: UUID, *, enabled: bool, zone: tzinfo, window_tokens: int
+) -> HistoryBlock:
+    """The last days of the exchange history, under its share of the slot's window.
+
+    Args:
+        user_id: The account.
+        enabled: The person's own choice to let the consolidation read their exchanges.
+        zone: The person's display zone, in which each line is dated.
+        window_tokens: The consolidation slot's effective context window.
+
+    Returns:
+        The block and the references a recurrence may cite; an empty block when the
+        person switched it off or nothing was said.
+    """
     if not enabled:
-        return ""
-    history = await _load_conversation_history(
-        user_id=user_id,
-        since=since,
-        max_messages=settings.journal_consolidation_history_max_messages,
+        return HistoryBlock()
+    return await _load_conversation_history(
+        user_id,
+        zone=zone,
         max_days=settings.journal_consolidation_history_max_days,
+        max_exchanges=settings.journal_consolidation_history_max_exchanges,
+        budget_tokens=int(window_tokens * settings.journal_consolidation_history_window_fraction),
     )
-    if not history:
-        return ""
-    return history
 
 
 def _sources_unavailable(provenance: dict[str, Any]) -> bool:
@@ -299,10 +232,9 @@ async def _run_consolidation(
     personality_instruction: str | None,
     personality_code: str | None,
     user_language: str,
-    consolidation_with_history: bool = False,
+    consolidation_with_history: bool = JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT,
     max_total_chars: int = 40000,
     max_entry_chars: int = JOURNAL_ENTRY_CONTENT_MAX_LENGTH,
-    last_consolidated_at: datetime | None = None,
     *,
     manual: bool = False,
     attempt: ConsolidationAttempt | None = None,
@@ -318,10 +250,9 @@ async def _run_consolidation(
         personality_instruction: Active personality prompt text
         personality_code: Active personality code (e.g., "cynic")
         user_language: User's configured language
-        consolidation_with_history: Whether to include conversation history
+        consolidation_with_history: Whether the last days of the exchange history are read
         max_total_chars: User's configured max total characters
         max_entry_chars: User's configured max characters per entry (prompt constraint)
-        last_consolidated_at: Timestamp of previous consolidation (for history lookback)
 
     Returns:
         Number of actions applied
@@ -357,9 +288,7 @@ async def _run_consolidation(
             )
             max_total_chars = getattr(user, "journal_max_total_chars", max_total_chars)
             max_entry_chars = getattr(user, "journal_max_entry_chars", max_entry_chars)
-            last_consolidated_at = getattr(
-                user, "journal_last_consolidated_at", last_consolidated_at
-            )
+            zone = resolve_user_timezone(user)
             personality_code = await _current_personality_code(db, user)
             service = JournalService(db)
             entries = await service.get_all_active(user_id)
@@ -376,9 +305,14 @@ async def _run_consolidation(
         # Observed usage patterns (factual, lightweight — no LLM, no PII reproduction)
         usage_patterns_section = await _build_usage_patterns_section(user_id)
 
-        # Optional conversation history
-        conversation_history_section = await _conversation_section(
-            user_id, last_consolidated_at, enabled=consolidation_with_history
+        # The last days of the exchange history, read as one block under its own
+        # share of the slot's window (ADR-416 amendment 2026-12-10).
+        context_window = get_effective_context_window_for_slot("journal_consolidation")
+        history = await _conversation_section(
+            user_id,
+            enabled=consolidation_with_history,
+            zone=zone,
+            window_tokens=context_window,
         )
 
         # Current datetime
@@ -390,7 +324,6 @@ async def _run_consolidation(
         # The portrait sources (part B, nine since 2026-10-12), each under its own
         # gates, whole, under one share of the slot's window, with the provenance
         # the portrait will be persisted with.
-        context_window = get_effective_context_window_for_slot("journal_consolidation")
         sources = await build_portrait_source_sections(
             user_id,
             user_language,
@@ -409,7 +342,7 @@ async def _run_consolidation(
             max_chars=max_total_chars,
             size_warning=size_warning,
             current_datetime=current_datetime,
-            conversation_history_section=conversation_history_section,
+            conversation_history_section=history.text,
             usage_patterns_section=usage_patterns_section,
             # The model reads the language's NAME, never a code (ADR-284).
             language_name=get_language_name(user_language),
@@ -418,6 +351,7 @@ async def _run_consolidation(
             health_signals_section=health_signals_section,
             personality_code=personality_code,
             portrait_sources=sources.sections,
+            identity=await load_owner_identity(user_id),
         )
 
         # Recheck the same consent/source snapshot immediately before paying.
@@ -487,7 +421,8 @@ async def _run_consolidation(
         # and an action the snapshot refuses is dropped alone: neither voids the paid
         # batch any more (measured 2026-10-12 c and 2026-10-13, ADR-343).
         parsed = repair_maintenance(parsed, entries)
-        parsed = admit_maintenance(parsed, entries, max_entry_chars)
+        # A recurrence cites the references of THIS pass's history block (J7).
+        parsed = admit_maintenance(parsed, entries, max_entry_chars, cited=history.refs)
         from src.infrastructure.llm.embedding_context import (
             get_embedding_context,
             restore_embedding_context,
@@ -508,6 +443,7 @@ async def _run_consolidation(
                 manual=manual,
                 personality_code=personality_code,
                 max_entry_chars=max_entry_chars,
+                cited=history.refs,
             )
         finally:
             restore_embedding_context(previous_embedding_context)
@@ -561,10 +497,9 @@ async def consolidate_journals_for_user(
     personality_instruction: str | None,
     personality_code: str | None,
     user_language: str,
-    consolidation_with_history: bool = False,
+    consolidation_with_history: bool = JOURNAL_CONSOLIDATION_WITH_HISTORY_DEFAULT,
     max_total_chars: int = 40000,
     max_entry_chars: int = JOURNAL_ENTRY_CONTENT_MAX_LENGTH,
-    last_consolidated_at: datetime | None = None,
     *,
     manual: bool = False,
     attempt: ConsolidationAttempt | None = None,
@@ -580,7 +515,6 @@ async def consolidate_journals_for_user(
                 consolidation_with_history,
                 max_total_chars,
                 max_entry_chars,
-                last_consolidated_at,
                 manual=manual,
                 attempt=attempt,
             )

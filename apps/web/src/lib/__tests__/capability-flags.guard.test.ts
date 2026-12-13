@@ -52,6 +52,8 @@ const OWN_DOORS: Readonly<Record<string, string>> = {
   media_enabled: 'lib/media/availability.ts',
   // The section's AI (lot H): its door is the section's, which composes both switches.
   media_ai_enabled: 'lib/media/availability.ts',
+  // ADR-403: the kept sign-ins are listed with the browser.
+  browser_enabled: 'lib/browser/availability.ts',
 };
 
 /** The generic door's flags: a capability with no published flag carries none. */
