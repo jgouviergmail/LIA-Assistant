@@ -11,6 +11,7 @@ import en from '../../../../locales/en/translation.json';
 import fr from '../../../../locales/fr/translation.json';
 import { meetingDetail } from '@/__tests__/fixtures/meeting-detail';
 import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { dismissAllToasts } from '@/__tests__/toasts';
 import { Toaster } from '@/components/ui/toaster';
 import { useMeetingRecorder } from '@/hooks/useMeetingRecorder';
 import { useMeetingRecorderStore } from '@/stores/meetingRecorderStore';
@@ -58,8 +59,9 @@ beforeAll(() => {
   document.head.append(style);
 });
 afterAll(() => style.remove());
-afterEach(() => {
-  act(() => toast.dismiss());
+afterEach(async () => {
+  // A dismissed toast is removed on a timer: it must land before the file lets go.
+  await dismissAllToasts();
   vi.clearAllMocks();
 });
 

@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '@/__tests__/test-utils';
+import { dismissAllToasts } from '@/__tests__/toasts';
 import { PageFreshnessWatch } from '@/components/PageFreshnessWatch';
 import { Toaster } from '@/components/ui/toaster';
 
@@ -72,11 +73,10 @@ beforeEach(() => {
   freshness.listeners.clear();
 });
 
-afterEach(() => {
-  // The notice stays until it is answered: it must not outlive the test that raised it.
-  act(() => {
-    toast.dismiss();
-  });
+afterEach(async () => {
+  // The notice stays until it is answered: it must not outlive the test that raised it,
+  // nor its removal the test file.
+  await dismissAllToasts();
   Reflect.deleteProperty(document, 'visibilityState');
 });
 

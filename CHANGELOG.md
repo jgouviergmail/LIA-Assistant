@@ -483,7 +483,8 @@ cards that wear their own material.
 - 🕛 The inbox analysis journeys play at a pinned clock: a mail dated from the real clock read
   « yesterday » from midnight to half past in Paris, and the CI run that reached them at 00:01 missed
   the « today » they read. A verification journey proves the single-use link is spent once, signed in
-  and signed out.
+  and signed out. A toast a test dismisses is removed before its file ends: sonner's removal timer,
+  left running past jsdom, failed a frontend run on `window is not defined`.
 - 🏗️ 25 migrations: the browser's kept sign-ins, the models' tool capacity, memories that only a pin
   protects from forgetting and their lifetimes, the notification channels and notices, the interest
   score and the told stories, the heartbeat's reply instant, the Operations runs and their read-only
