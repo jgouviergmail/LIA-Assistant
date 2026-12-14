@@ -142,10 +142,10 @@
  *   over the 471 of v1.29.0 (instance ceiling, administrable capabilities and
  *   demonstrator envelope, ADR-216/217/218; 466 at v1.27.7).
  * - tests: SUM of both suites, rounded DOWN (the landing renders it as "N+").
- *   Measured for v7.0.0: backend 88,727 in 5,461 files
+ *   Measured for v7.0.0: backend 88,741 in 5,463 files
  *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-13)
- *   + frontend 27,732 in 2,002 files (vitest list, 2026-12-13)
- *   = 116,459; rounded strictly down to 116,400.
+ *   + frontend 27,745 in 2,005 files (vitest list, 2026-12-13)
+ *   = 116,486; rounded strictly down to 116,400.
  *   Measured for v6.2.1: backend 78,544 in 5,090 files
  *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-05)
  *   + frontend 26,357 in 1,923 files (vitest, 2026-12-05)

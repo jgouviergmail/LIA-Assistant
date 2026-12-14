@@ -50,8 +50,19 @@ const RAIL = {
   },
 };
 
-const NOW = Date.now();
+/**
+ * The instant every journey of this file is played at, and the page's clock (`beforeEach`):
+ * a Wednesday at noon in Paris, the account's zone. Dated from the REAL clock, a mail received
+ * thirty minutes earlier read « yesterday » from 00:00 to 00:30 Paris and its card missed the
+ * « today » this file reads (the v7.0.0 CI run reached it at 00:01). Pinned, a mail's day is
+ * the same words whatever hour the suite runs; the clock still flows from there.
+ */
+const NOW = Date.parse('2026-12-02T11:00:00Z');
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: NOW });
+});
 
 function row(id: string, overrides: Record<string, unknown>) {
   return {

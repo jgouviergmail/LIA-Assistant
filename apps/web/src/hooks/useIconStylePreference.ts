@@ -13,7 +13,11 @@ export interface IconStylePreference {
   retry: () => void;
 }
 
-/** Mounted once per account; switching accounts cancels its queue and request. */
+/**
+ * Mounted once per account generation (`useAccountGeneration`): leaving an account
+ * cancels its queue and request. The first account learnt is served by the instance
+ * already mounted, which holds nothing: no style is chosen without an account.
+ */
 export function useIconStylePreference(
   user: User | null,
   applyUserUpdate: (updated: IconStyleUpdate) => boolean

@@ -18,8 +18,8 @@ Nearly all of the code was written by an AI. My job was to direct it: a written 
 | Indicator | Value |
 | --- | --- |
 | Code written by an AI that was directed, supervised and checked | **≈ 100%** |
-| Source lines (excluding tests), spread across some seventy backend domain packages | **1,558,147** |
-| Automated tests inventoried, in suites matched to commits and to releases | **116,459** |
+| Source lines (excluding tests), spread across some seventy backend domain packages | **1,558,280** |
+| Automated tests inventoried, in suites matched to commits and to releases | **116,486** |
 | Documented architecture decisions (ADR) | **418** |
 | Versions shipped at a steady pace | **303** |
 | Languages, with parity checked automatically | **6** |

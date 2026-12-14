@@ -21,6 +21,7 @@ from src.core.exceptions import (
     raise_invalid_input,
     raise_oauth_flow_failed,
     raise_rate_limit_exceeded,
+    raise_token_already_used,
     raise_token_invalid,
     raise_user_not_found,
 )
@@ -33,6 +34,7 @@ from src.core.security import (
     create_verification_token,
     get_password_hash,
     mark_token_used,
+    read_single_use_token,
     reset_token_matches_account,
     verify_password,
     verify_single_use_token,
@@ -249,15 +251,22 @@ class AuthService:
             Updated UserResponse
 
         Raises:
-            HTTPException: If token is invalid, expired, or already used (PROD)
+            HTTPException: If token is invalid or expired, or already used (PROD)
+                for an address that is still unverified
         """
-        # Verify token + JTI check (DRY helper)
-        payload, jti = await verify_single_use_token(token, "email_verification")
+        # The spent fact is weighed HERE: a link opened again — a second tab, a
+        # double click, another device, a mail scanner that ran the page first —
+        # finds its address verified, and refusing it would read a success as a
+        # failure. A password reset link stays strictly single-use.
+        payload, jti, spent = await read_single_use_token(token, "email_verification")
 
         email = str(payload.get("sub"))
         user = await self.repository.get_by_email(email)
 
         if not user:
+            if spent:
+                logger.warning("email_verification_token_reused", jti=jti)
+                raise_token_already_used("email_verification")
             raise_user_not_found(email)
 
         # Type narrowing: user is User (not None) after check
@@ -266,6 +275,17 @@ class AuthService:
         # The verification token may outlive the beginning of account cleanup.
         await self.db.refresh(user, with_for_update=True)
         assert_activation_allowed(user)
+
+        if spent:
+            if not user.is_verified:
+                logger.warning("email_verification_token_reused", jti=jti)
+                raise_token_already_used("email_verification")
+            # Nothing is written: the address was verified by the link's first
+            # use, and an account an administrator turned off since stays off.
+            logger.info("verification_link_reopened", user_id=str(user.id))
+            response = UserResponse.model_validate(user)
+            await self.db.commit()
+            return response
 
         if user.is_verified:
             logger.info("verification_already_verified", user_id=str(user.id))

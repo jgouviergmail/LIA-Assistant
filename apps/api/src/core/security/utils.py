@@ -109,15 +109,51 @@ def verify_token(token: str) -> dict[str, Any] | None:
         return None
 
 
+async def read_single_use_token(
+    token: str,
+    expected_type: str,
+) -> tuple[dict[str, Any], str | None, bool]:
+    """
+    Decode a single-use token and say whether it was already spent, deciding nothing.
+
+    A spent token is a FACT its caller weighs: a password reset refuses it
+    (``verify_single_use_token``), while an e-mail verification answers the
+    address's state once it is verified — a link opened again by a second tab,
+    a double click, another device or a mail scanner that ran the page first is
+    no failure of the person's.
+
+    Args:
+        token: JWT token string
+        expected_type: Expected token type ("email_verification" or "password_reset")
+
+    Returns:
+        Tuple of (payload, jti, spent): jti may be None in dev, and spent is
+        then False (the JTI check runs in PROD only).
+
+    Raises:
+        AuthenticationError: If the token is invalid, expired, or of another type
+    """
+    from src.core.exceptions import raise_token_invalid
+
+    payload = verify_token(token)
+
+    if not payload or payload.get("type") != expected_type:
+        raise_token_invalid(f"{expected_type.replace('_', ' ')} token")
+
+    jti = payload.get("jti")
+    spent = await is_token_used(jti) if jti else False
+    return payload, jti, spent
+
+
 async def verify_single_use_token(
     token: str,
     expected_type: str,
 ) -> tuple[dict[str, Any], str | None]:
     """
-    Verify a single-use token (email verification or password reset).
+    Verify a single-use token, refusing one already spent (PROD only).
 
-    Combines token verification + JTI reuse check (PROD only).
-    DRY helper to eliminate duplication in verify_email and reset_password.
+    The strict door: a password reset link serves once, whatever happens next.
+    An e-mail verification reads the spent fact itself (``read_single_use_token``).
 
     Args:
         token: JWT token string
@@ -129,16 +165,10 @@ async def verify_single_use_token(
     Raises:
         AuthenticationError: If token is invalid, expired, or already used (PROD)
     """
-    from src.core.exceptions import raise_token_already_used, raise_token_invalid
+    from src.core.exceptions import raise_token_already_used
 
-    payload = verify_token(token)
-
-    if not payload or payload.get("type") != expected_type:
-        raise_token_invalid(f"{expected_type.replace('_', ' ')} token")
-
-    # JTI single-use check (PROD only)
-    jti = payload.get("jti")
-    if jti and await is_token_used(jti):
+    payload, jti, spent = await read_single_use_token(token, expected_type)
+    if spent:
         logger.warning(f"{expected_type}_token_reused", jti=jti)
         raise_token_already_used(expected_type)
 

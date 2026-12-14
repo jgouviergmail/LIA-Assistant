@@ -1741,10 +1741,10 @@ The [full story](https://lia.jeyswork.com/story) covers the method, trade-offs a
 
 |                                |                                          |                                         |                                                      |
 | ------------------------------ | ---------------------------------------- | --------------------------------------- | ---------------------------------------------------- |
-| **75** backend domain packages | **1,558,147** source lines (excl. tests) | **116,459** inventoried automated tests | **418** ADRs                                         |
+| **75** backend domain packages | **1,558,280** source lines (excl. tests) | **116,486** inventoried automated tests | **418** ADRs                                         |
 | **303** versions shipped       | **6 languages**, parity enforced in CI   | **710** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
 
-Source-line figure: 1,558,147 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-13). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
+Source-line figure: 1,558,280 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-13). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
 
 - **The full story** — method, trade-offs, results and what remains to be done, weaknesses included: [lia.jeyswork.com/story](https://lia.jeyswork.com/story)
 - **The audit itself** — the method, executed evidence, open work and full report: [docs/audit/](docs/audit/README.md)

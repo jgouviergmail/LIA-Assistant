@@ -98,6 +98,26 @@ the navigation read as outlines beside coloured neighbours.
 What is lost: the recorder no longer shows a red dot at rest, and the line style's radio is no
 longer the glyph it had since the first version.
 
+## Amendment 2026-12-14 — the provider adopts the first account it learns
+
+Demonstrator report: a signed-in visitor opening the e-mail verification link read « invalid or
+expired » on an account the link had just verified. `IconStyleProvider` sits in the root layout,
+above the authentication gate, and keyed its subtree on `user?.id ?? 'anonymous'`: the account is
+`null` until `/auth/me` answers, so the key changed about a hundred milliseconds after every page
+load of a signed-in visitor and React remounted the whole application, replaying every mount
+effect. The verification page sent its single-use token a second time and showed the refusal.
+
+- **The key is the account's generation** (`useAccountGeneration`): it moves when an account the
+  subtree served is LEFT — another account, or none — so no optimistic choice outlives its
+  account, and it holds still when the first account is LEARNT. Nothing is chosen without an
+  account (`selectStyle` needs one), so the instance mounted before the answer holds nothing.
+- The other account keys of the application stay as they are: they are mounted below the
+  dashboard's gate, where the account is known before they mount.
+- Proven by a provider test (one mount when the account arrives; a remount when it is left) and
+  by the hermetic journey `e2e/smoke/verify-email.spec.ts`, signed in and signed out.
+
+What is lost: nothing; an account switch still remounts the preference.
+
 ## References
 
 - [ICON_STYLES.md](../technical/ICON_STYLES.md), [DISPLAY_PREFERENCES.md](../technical/DISPLAY_PREFERENCES.md),

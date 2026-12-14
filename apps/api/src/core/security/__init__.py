@@ -29,6 +29,7 @@ from src.core.security.utils import (
     get_password_hash,
     is_token_used,
     mark_token_used,
+    read_single_use_token,
     reset_token_matches_account,
     verify_password,
     verify_single_use_token,
@@ -63,7 +64,8 @@ __all__ = [
     # JTI blacklist (PROD only)
     "is_token_used",
     "mark_token_used",
-    # Single-use token verification (DRY helper)
+    # Single-use tokens: the spent fact, and the strict door refusing it
+    "read_single_use_token",
     "verify_single_use_token",
     # Password-reset token bound to its account (ADR-363)
     "reset_token_matches_account",

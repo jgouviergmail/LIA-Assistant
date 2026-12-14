@@ -364,47 +364,12 @@ class AuthService:
     # See /auth/refresh endpoint (now returns HTTP 410 Gone)
     # ========================================================================
 
-    async def verify_email(self, token: str) -> UserResponse:
-        """
-        Verify user email with verification token.
-
-        Args:
-            token: Email verification JWT token
-
-        Returns:
-            Updated UserResponse
-
-        Raises:
-            HTTPException: If token is invalid or expired
-        """
-        payload = verify_token(token)
-
-        if not payload or payload.get("type") != "email_verification":
-            raise_token_invalid("email verification token")
-
-        # Type narrowing: payload is dict (not None) after check
-        assert payload is not None
-
-        email = str(payload.get("sub"))
-        user = await self.repository.get_by_email(email)
-
-        if not user:
-            raise_user_not_found(email)
-
-        # Type narrowing: user is User (not None) after check
-        assert user is not None
-
-        if user.is_verified:
-            logger.info("verification_already_verified", user_id=str(user.id))
-            return UserResponse.model_validate(user)
-
-        # Activate user account
-        user = await self.repository.activate_user(user)
-        await self.db.commit()
-
-        logger.info("email_verified", user_id=str(user.id), email=user.email)
-
-        return UserResponse.model_validate(user)
+    # E-mail verification (ADR-034 amendment 2026-12-14) is not reproduced here either:
+    # verify_email reads the token's spent fact (read_single_use_token), verifies the
+    # address once (a demonstrator activates the account on it), and answers « verified »
+    # to a link opened again for an address already verified, writing nothing; a spent
+    # link for an address still unverified is refused. See
+    # apps/api/src/domains/auth/service.py for the code.
 
     # Password reset (ADR-363) is not reproduced here: request_password_reset,
     # _serve_password_reset_request, reset_password and their two senders decide who

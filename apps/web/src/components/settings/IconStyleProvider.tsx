@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
+import { useAccountGeneration } from '@/hooks/useAccountGeneration';
 import { useAuth } from '@/hooks/useAuth';
 import { useIconStylePreference, type IconStylePreference } from '@/hooks/useIconStylePreference';
 import type { User } from '@/lib/auth';
@@ -32,15 +33,19 @@ function AccountIconStyleProvider({
   );
 }
 
-/** The account key prevents any optimistic preference leaking across sign-ins. */
+/**
+ * The account's icon preference around the WHOLE application (the root layout,
+ * above the authentication gate). Its optimistic choice must not outlive the
+ * account it belongs to, so the preference remounts when an account is left;
+ * the first account learnt is adopted without remounting anything. Keyed on the
+ * account itself, it remounted every page of a signed-in visitor once
+ * `/auth/me` answered (demonstrator, 2026-12-14).
+ */
 export function IconStyleProvider({ children }: { children: ReactNode }) {
   const { user, applyUserUpdate } = useAuth();
+  const generation = useAccountGeneration(user?.id ?? null);
   return (
-    <AccountIconStyleProvider
-      key={user?.id ?? 'anonymous'}
-      user={user}
-      applyUserUpdate={applyUserUpdate}
-    >
+    <AccountIconStyleProvider key={generation} user={user} applyUserUpdate={applyUserUpdate}>
       {children}
     </AccountIconStyleProvider>
   );

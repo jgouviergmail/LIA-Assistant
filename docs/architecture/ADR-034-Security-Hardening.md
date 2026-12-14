@@ -131,13 +131,11 @@ Tokens de vérification d'email et password reset à usage unique via Redis blac
 ```python
 # apps/api/src/core/security/utils.py
 
+async def read_single_use_token(token: str, expected_type: str) -> tuple[dict, str | None, bool]:
+    """Decode the token and say whether its JTI was already spent, deciding nothing."""
+
 async def verify_single_use_token(token: str, expected_type: str) -> tuple[dict, str | None]:
-    """Verify token + check JTI not already used (PROD only)."""
-    payload = verify_token(token)
-    jti = payload.get("jti")
-    if jti and await is_token_used(jti):
-        raise_token_already_used(expected_type)
-    return payload, jti
+    """The strict door (password reset): a spent token is refused."""
 
 # Constants in src/core/constants.py
 JTI_BLACKLIST_REDIS_PREFIX = "jti:used:"
@@ -330,6 +328,33 @@ def raise_not_found_or_unauthorized(resource_type: str) -> NoReturn:
 **Negative**:
 - ⚠️ CSP headers not implemented
 - ⚠️ X-Frame-Options not set
+
+---
+
+## Amendment 2026-12-14 — a verification link opened again reads its verified address
+
+Reported on the demonstrator: a person opened their verification link and read « invalid or
+expired », although that very link had just verified and activated their account. The logs showed
+`email_verified`, then `email_verification_token_reused` 90 to 120 ms later, every time: the page,
+remounted by the root's account key (ADR-377 amendment of the same day), had sent the token again,
+and the second request was refused.
+
+- **The spent fact is read without deciding** (`read_single_use_token`). A password reset keeps the
+  strict door (`verify_single_use_token`): a spent link stays refused.
+- **The e-mail verification weighs it itself** (`AuthService.verify_email`): a spent link for an
+  address already verified answers « verified », writing nothing and never turning back on an
+  account an administrator turned off since; an account being deleted stays refused; a spent link
+  for an address still unverified, or for an account that is gone, stays refused as a used link. A
+  second tab, a double click, another device or a mail scanner that ran the page before the person
+  no longer makes them read a failure over a success.
+- **On the page, a single-use secret is spent once per page lifetime**, whatever React mounts
+  (`apps/web/src/lib/single-use.ts`): the e-mail verification and the native shell's code exchange
+  share it, in memory only, never persisted.
+
+Proven by unit tests, an integration test on real PostgreSQL and Redis
+(`tests/integration/domains/auth/test_verification_link_reopened.py`, production mode, a real
+JTI), a mutation restoring the former refusal that makes them fail, and the hermetic journey
+`e2e/smoke/verify-email.spec.ts`.
 
 ---
 

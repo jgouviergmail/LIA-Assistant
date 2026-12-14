@@ -42,27 +42,33 @@ function arrive(query: string) {
   new URLSearchParams(query).forEach((value, key) => searchParams.set(key, value));
 }
 
+// Each test brings its own code: a code spent stays spent for the page's lifetime.
+let handoffs = 0;
+let code = '';
+
 beforeEach(() => {
   vi.clearAllMocks();
+  handoffs += 1;
+  code = `handoff-${handoffs}`;
   arrive('');
 });
 
 describe('native sign-in landing', () => {
   it('spends the code and reaches the dashboard', async () => {
-    arrive('code=handoff-123');
+    arrive(`code=${code}`);
     takeNativeVerifier.mockReturnValue('verifier-abc');
     completeNativeSignIn.mockResolvedValue({ mfaRequired: false });
 
     renderWithProviders(<NativeAuthPage />);
 
     await waitFor(() =>
-      expect(completeNativeSignIn).toHaveBeenCalledWith('handoff-123', 'verifier-abc')
+      expect(completeNativeSignIn).toHaveBeenCalledWith(code, 'verifier-abc')
     );
     await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
   });
 
   it('goes to the code step when a second factor is still owed', async () => {
-    arrive('code=handoff-123');
+    arrive(`code=${code}`);
     takeNativeVerifier.mockReturnValue('verifier-abc');
     completeNativeSignIn.mockResolvedValue({ mfaRequired: true });
 
@@ -72,7 +78,7 @@ describe('native sign-in landing', () => {
   });
 
   it('spends the code once even if the effect runs twice', async () => {
-    arrive('code=handoff-123');
+    arrive(`code=${code}`);
     takeNativeVerifier.mockReturnValue('verifier-abc');
     completeNativeSignIn.mockResolvedValue({ mfaRequired: false });
 
@@ -80,6 +86,24 @@ describe('native sign-in landing', () => {
     rerender(<NativeAuthPage />);
 
     await waitFor(() => expect(completeNativeSignIn).toHaveBeenCalledTimes(1));
+  });
+
+  it('joins the exchange in flight when the page is mounted anew, and spends nothing again', async () => {
+    arrive(`code=${code}`);
+    takeNativeVerifier.mockReturnValue('verifier-abc');
+    const exchange = Promise.withResolvers<{ mfaRequired: boolean }>();
+    completeNativeSignIn.mockReturnValue(exchange.promise);
+
+    const first = renderWithProviders(<NativeAuthPage />);
+    first.unmount();
+    renderWithProviders(<NativeAuthPage />);
+    exchange.resolve({ mfaRequired: false });
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
+    expect(completeNativeSignIn).toHaveBeenCalledTimes(1);
+    expect(takeNativeVerifier).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('auth.oauth.error_message')).not.toBeInTheDocument();
   });
 
   it('offers a way back when no code arrived', async () => {
@@ -92,7 +116,7 @@ describe('native sign-in landing', () => {
   });
 
   it('offers a way back when no sign-in was in flight', async () => {
-    arrive('code=handoff-123');
+    arrive(`code=${code}`);
     takeNativeVerifier.mockReturnValue(null);
 
     renderWithProviders(<NativeAuthPage />);
@@ -104,7 +128,7 @@ describe('native sign-in landing', () => {
   });
 
   it('offers a way back when the exchange is refused', async () => {
-    arrive('code=handoff-123');
+    arrive(`code=${code}`);
     takeNativeVerifier.mockReturnValue('verifier-abc');
     completeNativeSignIn.mockRejectedValue(new Error('401'));
 
@@ -115,7 +139,7 @@ describe('native sign-in landing', () => {
   });
 
   it('shows progress while the exchange is in flight', async () => {
-    arrive('code=handoff-123');
+    arrive(`code=${code}`);
     takeNativeVerifier.mockReturnValue('verifier-abc');
     completeNativeSignIn.mockReturnValue(new Promise(() => {}));
 

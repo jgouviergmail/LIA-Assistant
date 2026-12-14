@@ -1,38 +1,40 @@
 'use client';
 
-import { useEffect, useRef, useState, Suspense } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, XCircle } from '@/lib/icons';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Button } from '@/components/ui/button';
 import { ApiError, apiClient } from '@/lib/api-client';
+import { singleUseSpender } from '@/lib/single-use';
 import { useTranslation } from 'react-i18next';
 
 type VerificationResult =
   | { token: string; status: 'success'; isActive: boolean }
   | { token: string; status: 'error'; message: string | null };
 
+/**
+ * The server consumes the link's token: it is sent once per page lifetime,
+ * whatever React mounts. A replayed effect, a translation change or a remounted
+ * page joins the SAME request, including after it settled, and reads its result.
+ */
+const spendVerification = singleUseSpender<boolean>();
+
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const { t } = useTranslation();
   const token = searchParams.get('token');
   const [result, setResult] = useState<VerificationResult | null>(null);
-  // Only this page lifetime remembers the outcome: never persist verification tokens.
-  const requests = useRef(new Map<string, Promise<boolean>>());
 
   useEffect(() => {
     if (!token) return;
     let active = true;
-    let pending = requests.current.get(token);
-    if (!pending) {
-      // The server consumes this token. Effect replays join the SAME request,
-      // including after it settled; changing the translation must never send it again.
-      pending = apiClient
+    const pending = spendVerification(token, () =>
+      apiClient
         .post<{ is_active?: boolean }>(`/auth/verify-email?token=${encodeURIComponent(token)}`)
-        .then(verified => Boolean(verified?.is_active));
-      requests.current.set(token, pending);
-    }
+        .then(verified => Boolean(verified?.is_active))
+    );
 
     void pending.then(
       isActive => {

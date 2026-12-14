@@ -180,8 +180,8 @@ async def _verify(demo: bool) -> MagicMock:
     with (
         patch("src.domains.auth.service.settings", _settings(demo=demo)),
         patch(
-            "src.domains.auth.service.verify_single_use_token",
-            AsyncMock(return_value=({"sub": user.email}, None)),
+            "src.domains.auth.service.read_single_use_token",
+            AsyncMock(return_value=({"sub": user.email}, None, False)),
         ),
         patch("src.domains.auth.schemas.UserResponse.model_validate", lambda value: value),
         patch.object(

@@ -18,8 +18,8 @@ Fast der gesamte Code wurde von einer KI geschrieben. Meine Arbeit bestand darin
 | Indikator | Wert |
 | --- | --- |
 | Code, geschrieben von einer KI, die geführt, in einen Rahmen eingebunden und kontrolliert wurde | **≈ 100 %** |
-| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.558.147** |
-| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **116.459** |
+| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.558.280** |
+| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **116.486** |
 | Dokumentierte Architekturentscheidungen (ADR) | **418** |
 | In regelmäßigem Rhythmus gelieferte Versionen | **303** |
 | Sprachen, mit automatisch geprüfter Parität | **6** |

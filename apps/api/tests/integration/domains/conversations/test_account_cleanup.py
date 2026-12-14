@@ -52,13 +52,13 @@ async def test_repeated_verification_releases_owner_before_blacklisting_token(
         email = user.email
         await db.commit()
 
-        async def token(_token: str, _kind: str) -> tuple[dict[str, str], str]:
-            return {"sub": email}, "fictional-jti"
+        async def token(_token: str, _kind: str) -> tuple[dict[str, str], str, bool]:
+            return {"sub": email}, "fictional-jti", False
 
         async def blacklist(_jti: str, _kind: str) -> None:
             assert not db.in_transaction(), "Owner lock spans external token blacklisting"
 
-        monkeypatch.setattr(auth_service, "verify_single_use_token", token)
+        monkeypatch.setattr(auth_service, "read_single_use_token", token)
         monkeypatch.setattr(auth_service, "mark_token_used", blacklist)
         response = await auth_service.AuthService(db).verify_email("fictional-token")
         assert response.id == owner

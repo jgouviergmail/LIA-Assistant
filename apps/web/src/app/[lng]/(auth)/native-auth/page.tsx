@@ -13,7 +13,7 @@
  * browser's could never be.
  */
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 
@@ -22,6 +22,16 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLocalizedRouter } from '@/hooks/useLocalizedRouter';
 import { logger } from '@/lib/logger';
 import { takeNativeVerifier } from '@/lib/native/shell';
+import { singleUseSpender } from '@/lib/single-use';
+
+/**
+ * The code is single-use and so is the verifier: they are spent once per page
+ * lifetime, whatever React mounts. A replayed effect or a page mounted anew —
+ * the sign-in itself teaches the application its account — joins the exchange
+ * already made, never spends a code already gone to report a failure that
+ * never happened.
+ */
+const spendHandoff = singleUseSpender<{ mfaRequired: boolean }>();
 
 function NativeAuthContent() {
   const router = useLocalizedRouter();
@@ -34,34 +44,35 @@ function NativeAuthContent() {
   const code = searchParams.get('code');
   const [exchangeFailed, setExchangeFailed] = useState(false);
 
-  // The code is single-use and so is the verifier: React may run an effect
-  // twice in development, and the second attempt would spend a code that is
-  // already gone and report a failure that never happened.
-  const started = useRef(false);
-
   useEffect(() => {
-    if (!code || started.current) return;
-    started.current = true;
+    if (!code) return;
+    let active = true;
 
-    // Everything that can go wrong ends in the same place. Reading the
-    // verifier inside the chain keeps a missing one from becoming a second,
-    // synchronous failure path saying the same thing.
-    Promise.resolve()
-      .then(() => {
-        const verifier = takeNativeVerifier();
-        if (!verifier) {
-          // A deep link arriving with no sign-in in flight.
-          throw new Error('no verifier for this handoff');
-        }
-        return completeNativeSignIn(code, verifier);
-      })
-      .then(({ mfaRequired }) => {
-        router.push(mfaRequired ? '/login?mfa=1' : '/dashboard');
-      })
-      .catch((error: unknown) => {
+    // Everything that can go wrong ends in the same place: a missing verifier
+    // is a refusal the spender keeps, never a second, synchronous failure path
+    // saying the same thing.
+    void spendHandoff(code, () => {
+      const verifier = takeNativeVerifier();
+      if (!verifier) {
+        // A deep link arriving with no sign-in in flight.
+        throw new Error('no verifier for this handoff');
+      }
+      return completeNativeSignIn(code, verifier);
+    }).then(
+      ({ mfaRequired }) => {
+        if (active) router.push(mfaRequired ? '/login?mfa=1' : '/dashboard');
+      },
+      (error: unknown) => {
+        if (!active) return;
         logger.error('native_sign_in_failed', error as Error, { component: 'NativeAuthPage' });
         setExchangeFailed(true);
-      });
+      }
+    );
+    // The exchange cannot be undone: a departed view ignores its answer, the
+    // page mounted after it reads the same one.
+    return () => {
+      active = false;
+    };
   }, [code, completeNativeSignIn, router]);
 
   if (!code || exchangeFailed) {

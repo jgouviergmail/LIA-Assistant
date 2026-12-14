@@ -425,19 +425,20 @@ class TestVerifyEmail:
         mock_repository.get_by_email.return_value = unverified_user
 
         with (
-            patch("src.domains.auth.service.verify_single_use_token") as mock_verify,
+            patch("src.domains.auth.service.read_single_use_token") as mock_verify,
             patch("src.domains.auth.service.mark_token_used") as mock_mark_used,
             patch.object(
                 service, "_notify_admins_of_new_registration", new_callable=AsyncMock
             ) as mock_notify,
         ):
-            # verify_single_use_token returns (payload, jti) tuple
+            # read_single_use_token returns (payload, jti, spent)
             mock_verify.return_value = (
                 {
                     "type": "email_verification",
                     "sub": unverified_user.email,
                 },
                 "test-jti-123",
+                False,
             )
 
             # Act
@@ -465,8 +466,8 @@ class TestVerifyEmail:
         # Arrange
         token = "invalid-token"
 
-        with patch("src.domains.auth.service.verify_single_use_token") as mock_verify:
-            # verify_single_use_token raises HTTPException for invalid tokens
+        with patch("src.domains.auth.service.read_single_use_token") as mock_verify:
+            # read_single_use_token raises HTTPException for invalid tokens
             mock_verify.side_effect = HTTPException(
                 status_code=401, detail="Invalid email verification token"
             )
@@ -483,8 +484,8 @@ class TestVerifyEmail:
         # Arrange
         token = "password-reset-token"
 
-        with patch("src.domains.auth.service.verify_single_use_token") as mock_verify:
-            # verify_single_use_token raises HTTPException for wrong type
+        with patch("src.domains.auth.service.read_single_use_token") as mock_verify:
+            # read_single_use_token raises HTTPException for wrong type
             mock_verify.side_effect = HTTPException(
                 status_code=401, detail="Invalid email verification token"
             )
@@ -503,14 +504,15 @@ class TestVerifyEmail:
 
         mock_repository.get_by_email.return_value = None
 
-        with patch("src.domains.auth.service.verify_single_use_token") as mock_verify:
-            # verify_single_use_token returns (payload, jti) tuple
+        with patch("src.domains.auth.service.read_single_use_token") as mock_verify:
+            # read_single_use_token returns (payload, jti, spent)
             mock_verify.return_value = (
                 {
                     "type": "email_verification",
                     "sub": "nonexistent@example.com",
                 },
                 None,
+                False,
             )
 
             # Act & Assert
@@ -529,16 +531,17 @@ class TestVerifyEmail:
         mock_repository.get_by_email.return_value = sample_user
 
         with (
-            patch("src.domains.auth.service.verify_single_use_token") as mock_verify,
+            patch("src.domains.auth.service.read_single_use_token") as mock_verify,
             patch("src.domains.auth.service.mark_token_used") as mock_mark_used,
         ):
-            # verify_single_use_token returns (payload, jti) tuple
+            # read_single_use_token returns (payload, jti, spent)
             mock_verify.return_value = (
                 {
                     "type": "email_verification",
                     "sub": sample_user.email,
                 },
                 "test-jti-456",
+                False,
             )
 
             # Act
@@ -549,6 +552,104 @@ class TestVerifyEmail:
         # Token should still be marked as used even if already verified
         mock_mark_used.assert_called_once_with("test-jti-456", "email_verification")
         assert result.email == sample_user.email
+
+    async def test_a_link_opened_again_reads_its_verified_address(
+        self, service, mock_repository, mock_db, sample_user
+    ):
+        """A spent link for a verified address answers the address, writing nothing.
+
+        A second tab, a double click, another device or a mail scanner that ran
+        the page first spends the link before the person's click: the address IS
+        verified, and refusing the click would read a success as a failure
+        (demonstrator, 2026-12-14).
+        """
+        sample_user.is_verified = True
+        sample_user.is_active = True
+        mock_repository.get_by_email.return_value = sample_user
+
+        with (
+            patch("src.domains.auth.service.read_single_use_token") as mock_read,
+            patch("src.domains.auth.service.mark_token_used") as mock_mark_used,
+            patch.object(
+                service, "_notify_admins_of_new_registration", new_callable=AsyncMock
+            ) as mock_notify,
+        ):
+            mock_read.return_value = (
+                {"type": "email_verification", "sub": sample_user.email},
+                "spent-jti",
+                True,
+            )
+            result = await service.verify_email("reopened-token")
+
+        assert result.email == sample_user.email
+        assert result.is_active is True
+        mock_mark_used.assert_not_called()
+        mock_notify.assert_not_called()
+        mock_db.commit.assert_called_once()
+
+    async def test_a_link_opened_again_never_turns_a_disabled_account_back_on(
+        self, service, mock_repository, sample_user
+    ):
+        """On a demonstrator, the FIRST verification activates; a reopened link never does."""
+        sample_user.is_verified = True
+        sample_user.is_active = False
+        mock_repository.get_by_email.return_value = sample_user
+
+        with (
+            patch("src.domains.auth.service.settings.demo_mode_enabled", True),
+            patch("src.domains.auth.service.read_single_use_token") as mock_read,
+            patch("src.domains.auth.service.mark_token_used"),
+        ):
+            mock_read.return_value = (
+                {"type": "email_verification", "sub": sample_user.email},
+                "spent-jti",
+                True,
+            )
+            result = await service.verify_email("reopened-token")
+
+        assert sample_user.is_active is False
+        assert result.is_active is False
+
+    async def test_a_spent_link_for_an_unverified_address_is_refused(
+        self, service, mock_repository
+    ):
+        """A link spent while its address is still unverified stays a spent link."""
+        unverified = UserFactory.create(is_active=False, is_verified=False)
+        unverified.id = uuid4()
+        mock_repository.get_by_email.return_value = unverified
+
+        with (
+            patch("src.domains.auth.service.read_single_use_token") as mock_read,
+            patch("src.domains.auth.service.mark_token_used") as mock_mark_used,
+        ):
+            mock_read.return_value = (
+                {"type": "email_verification", "sub": unverified.email},
+                "spent-jti",
+                True,
+            )
+            with pytest.raises(HTTPException) as refused:
+                await service.verify_email("spent-token")
+
+        assert refused.value.status_code == 401
+        assert unverified.is_verified is False
+        mock_mark_used.assert_not_called()
+
+    async def test_a_spent_link_for_a_missing_account_is_refused_as_spent(
+        self, service, mock_repository
+    ):
+        """A spent link whose account is gone says the link is spent, never more."""
+        mock_repository.get_by_email.return_value = None
+
+        with patch("src.domains.auth.service.read_single_use_token") as mock_read:
+            mock_read.return_value = (
+                {"type": "email_verification", "sub": "gone@example.com"},
+                "spent-jti",
+                True,
+            )
+            with pytest.raises(HTTPException) as refused:
+                await service.verify_email("spent-token")
+
+        assert refused.value.status_code == 401
 
 
 # ============================================================================
@@ -1004,16 +1105,17 @@ class TestIntegrationScenarios:
             patch.object(
                 service, "_notify_admins_of_new_registration", new_callable=AsyncMock
             ) as mock_notify,
-            patch("src.domains.auth.service.verify_single_use_token") as mock_verify,
+            patch("src.domains.auth.service.read_single_use_token") as mock_verify,
             patch("src.domains.auth.service.mark_token_used"),
         ):
-            # verify_single_use_token returns (payload, jti) tuple
+            # read_single_use_token returns (payload, jti, spent)
             mock_verify.return_value = (
                 {
                     "type": "email_verification",
                     "sub": register_data.email,
                 },
                 "test-jti-flow",
+                False,
             )
 
             # Act - Register

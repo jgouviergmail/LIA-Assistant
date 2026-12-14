@@ -28,8 +28,14 @@ function page(locale: Language = 'fr', strict = false) {
   return strict ? <StrictMode>{content}</StrictMode> : content;
 }
 
+// Each test opens its own link: a token spent stays spent for the page's lifetime.
+let links = 0;
+let link = '';
+
 beforeEach(() => {
-  route.token = 'verification+token/with=encoding';
+  links += 1;
+  link = `verification+token/with=encoding-${links}`;
+  route.token = link;
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockImplementation(async () => Response.json({}, { status: 401 }));
@@ -50,8 +56,9 @@ describe('email confirmation', () => {
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe(
-      '/api/v1/auth/verify-email?token=verification%2Btoken%2Fwith%3Dencoding'
+      `/api/v1/auth/verify-email?token=${encodeURIComponent(link)}`
     );
+    expect(fetchMock.mock.calls[0][0]).toContain('verification%2Btoken%2Fwith%3Dencoding');
     expect(fetchMock.mock.calls[0][1]?.method).toBe('POST');
   });
 
@@ -76,6 +83,33 @@ describe('email confirmation', () => {
     await act(async () => answer.resolve(Response.json({ is_active: true })));
 
     expect(sent).toBe(1);
+    expect(await screen.findByText(fr.auth.verify_email.success_title)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('spends nothing again when the page is mounted anew with the same link', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ is_active: true }));
+    const first = render(page());
+    await screen.findByText(fr.auth.verify_email.success_title);
+    first.unmount();
+
+    render(page());
+
+    expect(await screen.findByText(fr.auth.verify_email.success_title)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('joins the pending request when the page is mounted anew before the answer', async () => {
+    // The demonstrator's case (2026-12-14): the account key remounted the page while its
+    // request was in flight, and the second request was refused as a reused token.
+    const answer = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValueOnce(answer.promise);
+    const first = render(page());
+    first.unmount();
+    render(page());
+
+    await act(async () => answer.resolve(Response.json({ is_active: true })));
+
     expect(await screen.findByText(fr.auth.verify_email.success_title)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

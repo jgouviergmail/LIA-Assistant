@@ -444,6 +444,13 @@ cards that wear their own material.
 - 📈 Web Vitals reach the product dashboard: a measure past its bound is sent at the bound, and a
   largest paint drawn after the page was hidden is not sent, so a batch is no longer refused whole
   (ADR-178 amendment).
+- 🔗 **A verification link no longer says « invalid or expired » on the address it verified**: the
+  icon preference keyed the whole application on the account and remounted every page of a signed-in
+  visitor once `/auth/me` answered, so the verification page sent its single-use token twice and
+  showed the refusal (demonstrator). The key now moves only when an account is left (ADR-377
+  amendment); a page spends a single-use secret once per page lifetime, e-mail verification and the
+  native sign-in alike; and a link opened again for an address already verified answers « verified »,
+  writing nothing, while a password reset link stays strictly single-use (ADR-034 amendment).
 
 ### Security
 
@@ -473,6 +480,10 @@ cards that wear their own material.
 
 ### Tests and operations
 
+- 🕛 The inbox analysis journeys play at a pinned clock: a mail dated from the real clock read
+  « yesterday » from midnight to half past in Paris, and the CI run that reached them at 00:01 missed
+  the « today » they read. A verification journey proves the single-use link is spent once, signed in
+  and signed out.
 - 🏗️ 25 migrations: the browser's kept sign-ins, the models' tool capacity, memories that only a pin
   protects from forgetting and their lifetimes, the notification channels and notices, the interest
   score and the told stories, the heartbeat's reply instant, the Operations runs and their read-only
@@ -511,8 +522,8 @@ cards that wear their own material.
   and the browser pool's Redis journeys the session's whole surface (its quiet instant, a lost
   context, an adopted page, a let-go).
 - 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
-  pages, README, guides): 116,459 inventoried tests (88,727 backend and 27,732
-  frontend), 1,558,147 source lines across 75 backend domain packages, 42 agents and
+  pages, README, guides): 116,486 inventoried tests (88,741 backend and 27,745
+  frontend), 1,558,280 source lines across 75 backend domain packages, 42 agents and
   377 tools.
 
 ## [6.2.1] - 2026-12-06

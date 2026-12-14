@@ -1263,6 +1263,8 @@ services:
 
 **Décision**: Implémenter **BFF + Bcrypt + Fernet + Redis Rate Limiting** pour sécurité production.
 
+**Amendement 2026-12-14** : un lien de vérification rouvert dit l'adresse vérifiée. Le fait « jeton déjà dépensé » se lit sans décider (`read_single_use_token`) ; la vérification d'e-mail répond « vérifié » à un lien dépensé pour une adresse déjà vérifiée, sans rien écrire ni réactiver, la réinitialisation de mot de passe reste strictement à usage unique, et une page dépense un secret à usage unique une fois par vie de page (`lib/single-use.ts`).
+
 **Problème résolu**:
 - ❌ JWT vulnérable XSS
 - ❌ Passwords en clair
@@ -5728,6 +5730,8 @@ graph TD
 **Decision**: Every icon is imported from one generated facade, the only importer of the vendor's line artwork (check mode refuses another); `users.icon_style` holds `lucide`, `fluent` or `flex` (CHECK + closed API vocabulary), Fluent Color for every account. A correspondence keeps the object, action, direction and state; a missing concept gets an attributed LIA complement, never a silent monochrome fallback; vendor inputs are pinned by digest with their licences credited; forced colours draw the line glyph. The theme gains `auto`: two civil minutes in the account's zone bound a light interval that may cross midnight, merged under a row lock and bounded by constraints; one browser provider owns the clock, and a tick changes the rendering only, never the profile.
 
 **Amendment 2026-12-02**: the header's sound controls say what they are in every style — the recorder a cassette with a red dot while recording, the radio a boom box, the voice menu a speaking face marked when a voice is on.
+
+**Amendment 2026-12-14**: the icon preference adopts the first account it learns. Mounted in the root layout above the authentication gate, its account key changed when `/auth/me` answered and remounted every page of a signed-in visitor (a verification link spent twice on the demonstrator); the key is now the account's generation (`useAccountGeneration`), which moves only when an account is left.
 
 ### ADR-378: A permanent Main discussion and an isolated runtime for each discussion
 
