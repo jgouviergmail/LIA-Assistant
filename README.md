@@ -42,6 +42,57 @@ For a Linux host with Git, Python and Docker Compose. [Prerequisites and setup c
 
 **[Explore LIA](https://lia.jeyswork.com/) · [Try the interactive walkthrough](https://lia.jeyswork.com/demo) · [Installation guide](docs/guides/GUIDE_SELF_HOSTING.md) · [Documentation](#documentation)**
 
+## About the project
+
+I choose the product's direction, its architecture and the details of its everyday use. I use AI tools to help write the code, with a written engineering rulebook, automated checks, reviews and adversarial audits. I remain responsible for what ships.
+
+The [full story](https://lia.jeyswork.com/story) covers the method, trade-offs and work still to do.
+
+<details>
+<summary><strong>Development process, project figures and engineering evidence</strong></summary>
+
+<a id="built-by-an-ai-directed-by-a-human"></a>
+
+|                                |                                          |                                         |                                                      |
+| ------------------------------ | ---------------------------------------- | --------------------------------------- | ---------------------------------------------------- |
+| **76** backend domain packages | **1,590,370** source lines (excl. tests) | **118,441** inventoried automated tests | **422** ADRs                                         |
+| **304** versions shipped       | **6 languages**, parity enforced in CI   | **715** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
+
+Source-line figure: 1,590,370 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-19). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
+
+- **The full story** — method, trade-offs, results and what remains to be done, weaknesses included: [lia.jeyswork.com/story](https://lia.jeyswork.com/story)
+- **The audit itself** — the method, executed evidence, open work and full report: [docs/audit/](docs/audit/README.md)
+
+</details>
+
+<details>
+<summary><strong>Latest release — One LIA, wherever you are</strong></summary>
+
+<p align="center">
+  <strong>Version 7.1.0</strong> — <strong>One LIA, wherever you are.</strong> A companion on your desk that opens your own Live session with a key of its own, a feed of everything new that opens at once, GPT-Live-1.2 seeing through your camera, one voice session at a time, routines that run in the discussion you name and an export that carries everything that is yours — 19 December 2026.
+</p>
+
+[Full changelog](CHANGELOG.md)
+
+</details>
+
+<details>
+<summary><strong>Project identity</strong></summary>
+
+<p align="center"><img src="docs/assets/logo.png" alt="LIA — Your life. Your AI. Your rules." width="300" /></p>
+
+**Your day. LIA keeps up. You decide.** Designed in France, open source, self-hostable, with a six-language interface.
+
+<p align="center">
+  <a href="https://lia.jeyswork.com/"><img src="https://img.shields.io/badge/🚀_Explore_LIA-lia.jeyswork.com-0EA5E9?style=for-the-badge" alt="Explore LIA"></a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/jgouviergmail/LIA-Assistant/stargazers"><img src="https://img.shields.io/github/stars/jgouviergmail/LIA-Assistant?style=for-the-badge&logo=github&label=Star&color=gold" alt="GitHub Stars"></a>
+</p>
+
+</details>
+
+---
+
 ## Why LIA?
 
 The moment I wanted to improve is simple: **“I'm speaking with Claire. What did we agree, what changed, and what do I still owe her?”**
@@ -1749,57 +1800,6 @@ Instrumentation and caching are in place — per-node message windowing, LLM con
 - [ADR-070: ReAct Execution Mode](docs/architecture/ADR-070-ReAct-Execution-Mode.md) — why two execution modes rather than one
 - [ADR-263: Execution Authority Chain and Effect Register](docs/architecture/ADR-263-Execution-Authority-Chain-And-Effect-Register.md) — how every act is claimed, closed and recorded
 - [ADR-184: Published Bounds and Non-Prescriptive Verdicts](docs/architecture/ADR-184-Published-Bounds-And-Non-Prescriptive-Verdicts.md) — an enforced-but-hidden bound is a trap, not a contract
-
-</details>
-
----
-
-## About the project
-
-I choose the product's direction, its architecture and the details of its everyday use. I use AI tools to help write the code, with a written engineering rulebook, automated checks, reviews and adversarial audits. I remain responsible for what ships.
-
-The [full story](https://lia.jeyswork.com/story) covers the method, trade-offs and work still to do.
-
-<details>
-<summary><strong>Development process, project figures and engineering evidence</strong></summary>
-
-<a id="built-by-an-ai-directed-by-a-human"></a>
-
-|                                |                                          |                                         |                                                      |
-| ------------------------------ | ---------------------------------------- | --------------------------------------- | ---------------------------------------------------- |
-| **76** backend domain packages | **1,590,370** source lines (excl. tests) | **118,441** inventoried automated tests | **422** ADRs                                         |
-| **304** versions shipped       | **6 languages**, parity enforced in CI   | **715** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
-
-Source-line figure: 1,590,370 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-19). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
-
-- **The full story** — method, trade-offs, results and what remains to be done, weaknesses included: [lia.jeyswork.com/story](https://lia.jeyswork.com/story)
-- **The audit itself** — the method, executed evidence, open work and full report: [docs/audit/](docs/audit/README.md)
-
-</details>
-
-<details>
-<summary><strong>Latest release — One LIA, wherever you are</strong></summary>
-
-<p align="center">
-  <strong>Version 7.1.0</strong> — <strong>One LIA, wherever you are.</strong> A companion on your desk that opens your own Live session with a key of its own, a feed of everything new that opens at once, GPT-Live-1.2 seeing through your camera, one voice session at a time, routines that run in the discussion you name and an export that carries everything that is yours — 19 December 2026.
-</p>
-
-[Full changelog](CHANGELOG.md)
-
-</details>
-
-<details>
-<summary><strong>Project identity</strong></summary>
-
-<p align="center"><img src="docs/assets/logo.png" alt="LIA — Your life. Your AI. Your rules." width="300" /></p>
-
-**Your day. LIA keeps up. You decide.** Designed in France, open source, self-hostable, with a six-language interface.
-
-<p align="center">
-  <a href="https://lia.jeyswork.com/"><img src="https://img.shields.io/badge/🚀_Explore_LIA-lia.jeyswork.com-0EA5E9?style=for-the-badge" alt="Explore LIA"></a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/jgouviergmail/LIA-Assistant/stargazers"><img src="https://img.shields.io/github/stars/jgouviergmail/LIA-Assistant?style=for-the-badge&logo=github&label=Star&color=gold" alt="GitHub Stars"></a>
-</p>
 
 </details>
 
