@@ -1039,6 +1039,12 @@ test.describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () 
     // On a phone the banner holds the preview without a horizontal scroll.
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(banner.getByLabel('Ta caméra, telle que LIA la voit')).toBeVisible();
+    // The layout the resize produced, never the frame in between: the companion's dock
+    // re-measures on the resize event and the page re-renders after it, so its desktop place
+    // lingers one frame (measured: an extra-large BIP 3D then reaches 502 px of 390).
+    await page.evaluate(
+      () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    );
     await expectNoOverflow(page, 'live banner with its camera @390px');
     await keepShot(page, 'live-camera-on-390.png');
 

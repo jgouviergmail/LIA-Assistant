@@ -300,10 +300,13 @@ test.describe('chat live session on ElevenLabs', () => {
     await expect(banner).toBeVisible();
     // The signed URL is the socket's, opened as the API minted it.
     await expect.poll(() => openedUrl).toContain('conversation_signature=sig');
-    // The initiation the API rendered went out first, verbatim; the ping got its pong.
-    await expect.poll(() => received.length).toBeGreaterThanOrEqual(2);
+    // The initiation the API rendered went out first, verbatim; the ping got its pong, whatever
+    // the client sent in between (the pong is awaited, never its rank).
+    await expect.poll(() => received.length).toBeGreaterThanOrEqual(1);
     expect(received[0]).toEqual(SETUP);
-    expect(received.find(e => e.type === 'pong')).toEqual({ type: 'pong', event_id: 1 });
+    await expect
+      .poll(() => received.find(e => e.type === 'pong'))
+      .toEqual({ type: 'pong', event_id: 1 });
 
     // The client tool call is a delegation: the request lands in the thread, its answer streams.
     await expect(page.getByText('Quoi demain ?').first()).toBeVisible();
