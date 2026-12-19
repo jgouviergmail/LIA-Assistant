@@ -4,15 +4,19 @@
 Why
 ---
 ``next build`` keeps the type-definition globs of the dist dir it builds into in the
-tsconfig's ``include``: ``<distDir>/types/**/*.ts`` and ``<distDir>/dev/types/**/*.ts``,
-appended when missing and written back into the tracked file
-(``getTypeDefinitionGlobPatterns`` and ``writeConfigurationDefaults`` under
+``include`` of the configuration it reads: ``<distDir>/types/**/*.ts`` and
+``<distDir>/dev/types/**/*.ts``, appended when missing and written back into the tracked
+file (``getTypeDefinitionGlobPatterns`` and ``writeConfigurationDefaults`` under
 ``next/dist/lib/typescript/``, read on Next 16.4.5). The hermetic E2E proof server
 builds into ``NEXT_DIST_DIR=.next-e2e`` (``apps/web/e2e/README.md``), so every local
-proof leaves two ``.next-e2e`` lines in the working copy, and a commit made after it
-carries them. They outlive the directory they name: the list once held dead
+proof left two ``.next-e2e`` lines in the working copy, and a commit made after it
+carried them. They outlive the directory they name: the list once held dead
 ``.next-e2e-md`` and ``.next-e2e-cap`` entries, and the v6.1.0 release had to take two
-``.next-e2e`` ones out by hand before staging (2026-12-03).
+``.next-e2e`` ones out by hand before staging (2026-12-03). Since 2026-12-19 Next reads
+``apps/web/tsconfig.build.json`` (``typescript.tsconfigPath``), which extends this file,
+and ``writeConfigurationDefaults`` writes nothing into a configuration that extends
+another (read on Next 16.5.2): a build no longer appends here. The guard stays the net
+for a hand edit, or for a build pointed back at this file.
 
 Contract
 --------

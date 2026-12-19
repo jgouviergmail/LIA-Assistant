@@ -102,6 +102,12 @@ const nextConfig: NextConfig = {
   // Typed routes disabled due to incompatibility with i18n dynamic routes
   typedRoutes: false,
 
+  // The build type-checks the shipped code: tsconfig.json without the tests and the
+  // dev server's route types, which the lint checks whole (the reason is in the file).
+  typescript: {
+    tsconfigPath: 'tsconfig.build.json',
+  },
+
   // Turbopack configuration (default in Next.js 16)
   turbopack: {},
 

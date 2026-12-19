@@ -253,7 +253,7 @@ design, copy them in):
 ```bash
 docker exec -u node -e NODE_ENV=production -e NEXT_DIST_DIR=.next-e2e -e NEXT_PUBLIC_API_URL= \
   -e NEXT_PUBLIC_PRODUCT_TELEMETRY= -e NEXT_PUBLIC_PUBLIC_SHOWROOM_VARIANT= \
-  -e NEXT_PUBLIC_BUILD_STAMP=e2e \
+  -e NEXT_PUBLIC_BUILD_STAMP=e2e -e NODE_OPTIONS=--max-old-space-size=4096 \
   lia-web-dev sh -c "cd /monorepo/apps/web && pnpm build"
 docker exec -u node lia-web-dev sh -c "cd /monorepo/apps/web \
   && rm -rf .next-e2e/standalone/apps/web/.next-e2e/static .next-e2e/standalone/apps/web/public \
@@ -269,12 +269,24 @@ docker run --rm --network container:lia-web-dev -e E2E_BASE_URL=http://127.0.0.1
   sh -c "npm ci --no-audit --no-fund && npx playwright test --reporter=list"
 ```
 
-The build writes into a tracked file: `next build` adds the type globs of the
-dist dir it builds into to `apps/web/tsconfig.json`'s `include`, here
-`.next-e2e/types/**/*.ts` and `.next-e2e/dev/types/**/*.ts`. Delete those two
-lines once the build is done. `scripts/audit/tsconfig_dist_dirs.py` refuses
-any dist dir but `.next` there, in the pre-commit hook (on the file the commit
-carries) and in the backend unit suite.
+The build writes into no tracked file: `next build` reads
+`apps/web/tsconfig.build.json`, which extends `tsconfig.json`, and Next never
+writes into a configuration that extends another, so the `.next-e2e` type
+globs it used to append to `tsconfig.json` no longer appear.
+`scripts/audit/tsconfig_dist_dirs.py` still refuses any dist dir but `.next`
+there, in the pre-commit hook (on the file the commit carries) and in the
+backend unit suite.
+
+**Build under the CI's heap, never a larger one.** The CI runner gives
+`next build` V8's default heap, about 4 GB, and the build type-checks the
+shipped code only (`tsconfig.build.json`). The dev container exports
+`NODE_OPTIONS=--max-old-space-size=2048` for `next dev`, which a production
+build exceeds: pass `-e NODE_OPTIONS=--max-old-space-size=4096` to the build's
+`docker exec`, not more. A larger heap hid, on 2026-12-19, a type check the CI
+could no longer hold (it died at 4 GB in the E2E job and in the production
+image; 2.8 GB once the tests left it). Next's own invocation, from `apps/web`
+on the host: `node --max-old-space-size=4096 node_modules/typescript/bin/tsc
+--project tsconfig.build.json --noEmit`.
 
 **One e2e build directory: `.next-e2e`.** Build into it and reuse it — rebuild
 it in place when the app changed — never into a `.next-e2e-<topic>` or another

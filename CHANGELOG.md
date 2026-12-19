@@ -210,6 +210,11 @@ model, and your data export carries everything that is yours.
   is now held under its vendor's limit.
 - 🚀 A production build died on a type the end-to-end suite imported from a package the web build does
   not install; a guard now holds what `src/` may reach.
+- 🧠 **The production build checks the code it ships**: since Next.js 16.5 the build type-checks with
+  the project's own `tsc`, which read the whole project, its 2,093 test files included, and ran out of
+  the CI runner's 4 GB heap in the end-to-end job and in the production image. It now reads
+  `tsconfig.build.json`, the shipped code (2.8 GB measured), the tests staying checked whole by
+  `task lint:frontend`; a guard holds the split, and the local recipe builds under the CI's heap.
 - 📝 **Word documents on the new engine (SuperDoc 2.40)**: the « Link » button says at once the link
   just added or removed, and a link taken off right after it was made goes (the engine holds its own
   hyperlink reading for 6.5 s after an edit: LIA reads the document's links itself and names the text
@@ -250,6 +255,8 @@ model, and your data export carries everything that is yours.
   section (its figures and its states apart) and Fish Audio's Realtime transport (one handler per
   server event); MyPy strict follows asyncssh 2.25's typing of a bytes process; the firmware's
   tools read ESP-IDF's environment, declared by location, never in `.env.example`.
+- ⏱️ The backend suites' CI time limits re-measured on the last six green runs (AC-033a): up to
+  115.1 min for the units and 128.2 min for the integration suite, each limit about twice its measure.
 - 🤖 Next.js 16.5's « upgrade reminders » block for coding agents is switched off
   (`experimental.agentUpgrade: false`): versions move through the dependency watch and its
   cooldowns, and `AGENTS.md` stays the mirror of `CLAUDE.md`.

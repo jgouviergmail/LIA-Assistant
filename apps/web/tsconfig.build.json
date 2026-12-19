@@ -1,0 +1,25 @@
+{
+  // The configuration `next build` type-checks (next.config.ts `typescript.tsconfigPath`):
+  // the shipped code. Since 16.5 Next runs the project-local `tsc` on the configuration it
+  // is given (`experimental.useTypeScriptCli`, on by default), and that checker reads the
+  // whole project: the tests, and the route types of a dev server still running, both of
+  // which the in-process checker of 16.4 left out. Measured 2026-12-19 (Next's own `tsc`
+  // arguments, 4 GB heap, the CI runner's default): with the tests, the build ran out of
+  // memory in CI and in the production image; without them, 2.8 GB. The tests stay
+  // type-checked, whole and cold, by `task lint:frontend` (`tsc --noEmit
+  // --incremental false` on tsconfig.json). Next leaves a configuration that `extends`
+  // another untouched, so nothing a build does is ever written back here or there.
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "e2e",
+    "vitest.config.mts",
+    ".next/dev/types/**/*.ts",
+    "src/**/__tests__/**",
+    "src/**/__mocks__/**",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.spec.ts",
+    "src/**/*.spec.tsx"
+  ]
+}

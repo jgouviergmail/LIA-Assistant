@@ -237,7 +237,11 @@ assertions `as unknown as` par fichier, tests, E2E et production compris
 (AC-037 ; `--update` abaisse, n'ajoute jamais). Le typecheck est
 **non incremental** volontairement : `tsconfig.json` pose `"incremental": true`
 et `*.tsbuildinfo` est git-ignore, donc un run local sur cache pourrait passer
-la ou le runner, a froid, echoue.
+la ou le runner, a froid, echoue. C'est la seule verification de types qui lit
+les tests : `next build` (jobs E2E et Docker Build) verifie
+`apps/web/tsconfig.build.json`, le code livre. Depuis Next 16.5, le build lance
+le `tsc` du projet sur la configuration qu'on lui nomme, en entier : tests
+compris, il depassait le tas par defaut du runner (environ 4 Go) le 2026-12-19.
 
 #### Test Backend
 
