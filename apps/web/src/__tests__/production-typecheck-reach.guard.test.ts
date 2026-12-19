@@ -1,15 +1,17 @@
 /**
  * What the production build type-checks reaches only what it installs (deploy of 2026-12-15).
  *
- * `next build` type-checks the `include` of `tsconfig.json` — every file under `src/`, its tests
- * included — and every module those files import, wherever it lives: `exclude` keeps a file out
- * of the starting set, never out of an import's reach. A unit test sharing an e2e fixture pulls
- * the fixture, and whatever it imports, into the production check. The workstation resolves a
- * package the e2e suite installs (its `e2e/node_modules` sits in the tree, the dev container
- * mounts it); the production builder never does (`**\/node_modules` is outside its context, and
- * it installs the web package alone). Measured: `e2e/fixtures/clock.ts` imported
- * `@playwright/test` for one type, every local check passed, and the production build died at
- * « Running TypeScript » (TS2307).
+ * `next build` type-checks the shipped code under `src/` (`tsconfig.build.json`) and
+ * `task lint:frontend` every file under it, its tests included (`tsconfig.json`), and each checks
+ * every module those files import, wherever it lives: `exclude` keeps a file out of the starting
+ * set, never out of an import's reach. A unit test sharing an e2e fixture pulls the fixture, and
+ * whatever it imports, into the lint's check; a shipped module, into the build's. The workstation
+ * resolves a package the e2e suite installs (its `e2e/node_modules` sits in the tree, the dev
+ * container mounts it); neither the production builder (`**\/node_modules` is outside its context,
+ * and it installs the web package alone) nor the CI's lint (the pnpm workspace, which the e2e
+ * suite is not part of) ever does. Measured: `e2e/fixtures/clock.ts` imported `@playwright/test`
+ * for one type, every local check passed, and the production build died at « Running
+ * TypeScript » (TS2307), when it still checked the tests.
  *
  * From `src/`, the guard follows each relative import that leaves it, module after module, and
  * refuses a package a module it reached imports unless the web package declares it (or its
@@ -160,14 +162,16 @@ describe('what the production build type-checks reaches only what it installs', 
     ]);
   });
 
+  // It reads and pre-processes every file under src/ (5,100 on 2026-12-19): 21.6 s on the CI
+  // runner, past the suite's 15 s default. The limit is a hang detector sized from that measure.
   it('reaches, from src/, no package the web package does not install', () => {
     const starts = sourceFiles(path.join(WEB_ROOT, 'src'));
     expect(starts.length).toBeGreaterThan(0);
     expect(
       undeclaredReach(readFile, WEB_ROOT, starts, webPackages()),
       'A module outside src/ that a file under src/ imports is type-checked by the production ' +
-        'build, which installs the web package alone: type what it needs structurally, or move ' +
-        'the import out of the module src/ reaches.'
+        'build or the CI lint, which install the web package alone: type what it needs ' +
+        'structurally, or move the import out of the module src/ reaches.'
     ).toEqual([]);
-  });
+  }, 60_000);
 });
