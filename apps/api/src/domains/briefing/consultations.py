@@ -42,6 +42,28 @@ TEXT_READS: Final[frozenset[str]] = frozenset({"focus", "theatre"})
 type SectionReadObserver = Callable[[str, CardStatus], None]
 
 
+def read_outcome(status: CardStatus) -> bool | None:
+    """What a live read's status says to the consultation register (ADR-263).
+
+    ONE reading for the briefing's own recorder and for every surface that observes its
+    reads (the radio): ``NOT_CONFIGURED`` opened nothing — no connector, a capability the
+    operator switched off — so it is neither a read nor a failure (``SourceNotOpened``);
+    ``OK`` and ``EMPTY`` both mean the source answered; anything else that it could not be
+    read. « Nothing to report » is not « I could not look », and the register never merges
+    them.
+
+    Args:
+        status: The status the read ended on.
+
+    Returns:
+        None when nothing was opened, True when the source answered, False when it could
+        not be read.
+    """
+    if status is CardStatus.NOT_CONFIGURED:
+        return None
+    return status in (CardStatus.OK, CardStatus.EMPTY)
+
+
 class SelectedCardsReader(Protocol):
     """Read selected sources, reporting each live read before the bundle completes."""
 
@@ -72,4 +94,5 @@ __all__ = [
     "SectionReadObserver",
     "SelectedCardsReader",
     "consultation_capability",
+    "read_outcome",
 ]

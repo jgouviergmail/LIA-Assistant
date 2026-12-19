@@ -15,6 +15,7 @@ import type { MockRoute } from '../fixtures';
 import { installApiCatchAll, registerRoutes, stopApiRequests } from '../fixtures/api-mock';
 import { appConfig, dashboardShellMocks } from '../fixtures/dashboard-shell';
 import { smsSendingOff } from '../fixtures/sms-sending';
+import { suiteNow } from '../fixtures/clock';
 
 type Picture = 'light' | 'dark' | 'OLED';
 interface Reveal {
@@ -73,7 +74,7 @@ function schedule(night: boolean): {
   theme_light_start_minute: number;
   theme_dark_start_minute: number;
 } {
-  const now = new Date();
+  const now = new Date(suiteNow());
   const minute = now.getUTCHours() * 60 + now.getUTCMinutes();
   const before = (minute + 1440 - 120) % 1440;
   const after = (minute + 120) % 1440;

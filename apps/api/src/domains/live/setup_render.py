@@ -18,6 +18,7 @@ from src.domains.live.direct_mandate import build_direct_setup_inputs
 from src.domains.voice.expressive_cues import CueDialect
 
 if TYPE_CHECKING:
+    from src.domains.agents.telephony.live_tools import LiveToolSpec
     from src.domains.live.connector_service import LiveConnectorService
     from src.domains.live.providers import LiveProvider, LiveSetupInputs
     from src.domains.live.schemas import LiveConnectorSettings, LiveSessionMode
@@ -38,6 +39,8 @@ async def render_setup_inputs(
     personality: str,
     psyche_block: str,
     cue_dialect: CueDialect,
+    direct_specs: tuple[LiveToolSpec, ...] | None = None,
+    direct_context_text: str | None = None,
 ) -> LiveSetupInputs:
     """What the provider setup of a connection is rendered from.
 
@@ -59,6 +62,10 @@ async def render_setup_inputs(
         psyche_block: LIA's inner state, or "".
         cue_dialect: What the session's engine performs (ADR-373): read at the
             start, the RECORD's at a wake — the wire never changes mid-session.
+        direct_specs: A DIRECT session's tools already derived for this opening — the
+            agent is prepared on them while this renders —, or None to derive them.
+        direct_context_text: A DIRECT session's context block already read for this
+            opening, or None to read it here.
 
     Returns:
         The setup inputs, kept on the record for the connection's renewals.
@@ -79,6 +86,8 @@ async def render_setup_inputs(
             personality=personality,
             psyche_block=psyche_block,
             cue_dialect=cue_dialect,
+            specs=direct_specs,
+            context=direct_context_text,
         )
     else:
         inputs = connectors.setup_inputs(

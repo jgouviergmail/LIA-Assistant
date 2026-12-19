@@ -235,8 +235,11 @@ reminders, open threads, your last exchanges — and answers through the voice.
 what the chat would know; off, LIA knows only your availability. And if your
 administrator enabled live lookups, the voice reads your data itself during
 the call — the latest e-mails, a day of agenda, a contact, a file, a place
-nearby, the weather, what it retains about a topic — and reads the result to
-you in words. It reads and never acts: no message sent, no event created,
+nearby, the weather, what it retains about a topic, what was said in a past
+exchange and, where your instance offers Media and News, what is on TV
+tonight, a film, a series or an article of your News — and reads the result
+to you in words. It reads the titles and previews of articles aloud, never a
+whole article. It reads and never acts: no message sent, no event created,
 nothing deleted. In **My phone**, each domain has its switch — the same
 switches govern a direct live session in the browser. The assistant speaks
 with the personality you configured for LIA.

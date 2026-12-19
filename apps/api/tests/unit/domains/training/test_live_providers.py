@@ -9,6 +9,7 @@ import pytest
 from src.core.i18n_types import Language
 from src.core.training import TrainingFeature
 from src.domains.connectors.models import ConnectorType
+from src.domains.live import providers as live_providers
 from src.domains.live.preferences import LivePreferences
 from src.domains.live.providers import (
     ORDINARY_VOICE,
@@ -23,7 +24,6 @@ from src.domains.live.providers import (
     served_audio_transport,
 )
 from src.domains.live.schemas import LiveConnectorSettings
-from src.domains.training import live_offers
 from src.domains.training.live_inputs import input_digest, private_inputs
 from src.domains.training.live_offers import (
     assert_language_voices,
@@ -73,7 +73,7 @@ def test_an_agent_bound_provider_without_isolation_is_refused_and_blocks_startup
     assert not rehearses_privately(provider)
     assert voice_offer(provider).refusal == "training_live_unsupported"
     registered: dict[Any, Any] = {**PROVIDERS, "fixture": provider}
-    monkeypatch.setattr(live_offers, "PROVIDERS", registered)
+    monkeypatch.setattr(live_providers, "PROVIDERS", registered)
     with pytest.raises(ValueError, match="fixture"):
         assert_rehearsal_providers()
 
@@ -122,7 +122,7 @@ def test_a_provider_that_leaves_the_voice_unsaid_blocks_startup(
 ) -> None:
     assert not names_language_voices(provider)
     registered: dict[Any, Any] = {**PROVIDERS, "fixture": provider}
-    monkeypatch.setattr(live_offers, "PROVIDERS", registered)
+    monkeypatch.setattr(live_providers, "PROVIDERS", registered)
     with pytest.raises(ValueError, match=provider.provider_id):
         assert_language_voices()
 
@@ -525,6 +525,30 @@ def test_the_empty_fishaudio_agent_speaks_in_the_voice_the_rehearsal_names(
 def test_fishaudio_isolated_agent_without_a_platform_model_keeps_the_vendor_default() -> None:
     """No model named: no ``llm`` section, the vendor's own default runs."""
     assert "llm" not in fishaudio_isolated.isolated_agent_config({})
+
+
+@pytest.mark.parametrize(
+    ("stated", "written"),
+    [
+        ("realtime", "realtime"),
+        ("pipeline", "pipeline"),
+        (None, "pipeline"),
+        ("a-mode-the-vendor-never-documented", "pipeline"),
+    ],
+)
+def test_the_empty_fishaudio_agent_runs_on_the_mode_of_the_persons_agent(
+    stated: str | None, written: str
+) -> None:
+    """A realtime agent rehearses on its speech-to-speech model (docs.fish.audio « Realtime
+    mode », read 2026-12-17). The mode is always STATED: a refresh is merged into the empty
+    agent's draft, so an unsaid one would keep the realtime mode an earlier refresh wrote
+    after the person's agent went back to its pipeline."""
+    source = deepcopy(_FISH_SOURCE)
+    if stated is not None:
+        source["mode"] = stated
+    config = fishaudio_isolated.isolated_agent_config(source)
+    assert config["mode"] == written
+    assert fishaudio_isolated.is_isolated(config)
 
 
 @pytest.mark.parametrize(

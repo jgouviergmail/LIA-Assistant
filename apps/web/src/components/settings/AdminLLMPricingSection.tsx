@@ -62,6 +62,8 @@ import {
   utcOffsetLabel,
   validateAudioPair,
   validateTimeSlotRows,
+  videoRateApplies,
+  videoRateRequired,
   type ModelPricingFormData,
   type TimeSlotFormRow,
 } from '@/components/settings/admin-llm-pricing-helpers';
@@ -1552,7 +1554,7 @@ function PricingFields({
         />
       )}
 
-      {formData.pricing_unit === 'per_1m_tokens' && (
+      {videoRateApplies(formData) && (
         <PricingVideoField formData={formData} setFormData={setFormData} t={t} />
       )}
 
@@ -1615,14 +1617,21 @@ function PricingAudioFields({
   );
 }
 
-/** A live model's image rate (ADR-299 amendment 2026-12-04): one optional cell,
- * token-billed models only — what a camera's frames are billed at. */
+/** A live model's camera rate (ADR-299 amendments 2026-12-04 and 2026-12-18): one
+ * optional cell, in the tariff's unit — per million image tokens, or per minute (hour)
+ * of shared video on a time-billed tariff; offered where `videoRateApplies`. */
 function PricingVideoField({ formData, setFormData, t }: PricingSectionProps) {
-  const unitShort = t('settings.admin.llm.modal.pricing_unit_short_per_1m_tokens');
+  const unitShort = t(`settings.admin.llm.modal.video_unit_short_${formData.pricing_unit}`);
+  // A live model that sees is offered the camera: its price is typed, and the label says so.
+  const required = videoRateRequired(formData);
   return (
     <div>
       <label htmlFor="video-input-price" className="block text-sm font-medium text-foreground mb-3">
-        {t('settings.admin.llm.modal.video_input_label')}{' '}
+        {t(
+          required
+            ? 'settings.admin.llm.modal.video_input_label_required'
+            : 'settings.admin.llm.modal.video_input_label'
+        )}{' '}
         <span className="text-xs text-muted-foreground font-normal">({unitShort})</span>
       </label>
       <Input
@@ -1633,6 +1642,7 @@ function PricingVideoField({ formData, setFormData, t }: PricingSectionProps) {
         value={formData.video_input_unit_price}
         onChange={e => setFormData({ ...formData, video_input_unit_price: e.target.value })}
         placeholder={t('settings.admin.llm.modal.video_placeholder')}
+        required={required}
         aria-describedby="video-rate-hint"
       />
       <p id="video-rate-hint" className="mt-2 text-xs text-muted-foreground">

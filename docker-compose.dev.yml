@@ -481,7 +481,7 @@ services:
   # destinations only, judged AFTER resolution, TLS tunnelled and never opened,
   # nothing cached or logged (infrastructure/browser-egress/squid.conf).
   browser-egress:
-    image: ubuntu/squid:6.6-24.04_edge@sha256:8a3baed477e2c282ab8aa5edad442f69873246964f225c5c2ae8364b6610963c
+    image: ubuntu/squid:6.6-24.04_edge@sha256:d9c34c5ab74c6dd41cf1070d9b4221aac072e67e983527ca2d41512958f77506
     restart: unless-stopped
     volumes:
       - ./infrastructure/browser-egress/squid.conf:/etc/squid/squid.conf:ro
@@ -593,7 +593,7 @@ services:
   # target from BLACKBOX_PUBLIC_PROBE_URL at startup. Leave the variable unset
   # in development — zero probe targets, PublicEndpointDown stays silent.
   prometheus:
-    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     container_name: lia-prometheus-dev
     security_opt:
       - no-new-privileges:true

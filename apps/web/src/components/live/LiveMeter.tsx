@@ -26,10 +26,11 @@ import { describeMeter, formatClock } from '@/lib/live/meter-view';
 import { useLiveStore } from '@/stores/liveStore';
 
 /**
- * Whole seconds AWAKE (ADR-329): the banked stretches plus the current one,
- * ticking every second while awake and frozen while asleep.
+ * Whole seconds of a stretched state — AWAKE (ADR-329), or the camera SHARED
+ * (ADR-299 amendment 2026-12-18): the banked stretches plus the current one,
+ * ticking every second while it runs and frozen otherwise.
  */
-function useAwakeSeconds(bankedMs: number, since: number | null): number {
+function useTickingSeconds(bankedMs: number, since: number | null): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (since === null) return undefined;
@@ -48,9 +49,19 @@ export function LiveMeter() {
   const meter = useLiveStore(state => state.meter);
   const liveSince = useLiveStore(state => state.liveSince);
   const awakeMs = useLiveStore(state => state.awakeMs);
+  const videoSharedMs = useLiveStore(state => state.videoSharedMs);
+  const videoSharedSince = useLiveStore(state => state.videoSharedSince);
   const vendorBilled = useLiveStore(state => state.vendorBilled);
   const durationBilled = rates === null ? vendorBilled : rates.pricing_unit !== 'per_1m_tokens';
-  const elapsed = useAwakeSeconds(durationBilled ? awakeMs : 0, durationBilled ? liveSince : null);
+  const elapsed = useTickingSeconds(
+    durationBilled ? awakeMs : 0,
+    durationBilled ? liveSince : null
+  );
+  // The camera's minutes, priced by a duration-billed tariff that declares their rate.
+  const videoSeconds = useTickingSeconds(
+    durationBilled ? videoSharedMs : 0,
+    durationBilled ? videoSharedSince : null
+  );
   if (rates === null) {
     // A vendor-billed session (ElevenLabs Agents, on the person's key): the
     // platform prices nothing of it — the clock alone, and the vendor's own
@@ -70,7 +81,7 @@ export function LiveMeter() {
     );
   }
 
-  const view = describeMeter(meter, rates, elapsed, budgetEur, locale);
+  const view = describeMeter(meter, rates, elapsed, budgetEur, locale, videoSeconds);
   return (
     <div
       data-testid="live-meter"

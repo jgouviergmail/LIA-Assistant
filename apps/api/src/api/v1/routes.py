@@ -44,6 +44,7 @@ from src.domains.conversations.catalogue_router import router as conversations_c
 from src.domains.conversations.exchange_history_router import router as exchange_history_router
 from src.domains.conversations.lifecycle_router import router as conversations_lifecycle_router
 from src.domains.conversations.router import router as conversations_router
+from src.domains.external_access.audio_availability import audio_direct_deployed
 from src.domains.feature_switches.public_state import public_capability_states
 from src.domains.feature_switches.router import router as capability_switches_router
 from src.domains.focus.coach_router import router as focus_coach_router
@@ -274,6 +275,13 @@ if getattr(settings, "activity_timeline_enabled", False):
 
     api_router.include_router(activity_router)  # Proactive activity timeline (Lot 1-A1)
 
+if getattr(settings, "feed_enabled", False):
+    from src.domains.feed.router import router as feed_router
+
+    # The feed (ADR-422): the deployment ceiling mounts it; its routes need the FEED
+    # capability, read at call time (the operator's switch).
+    api_router.include_router(feed_router)
+
 if getattr(settings, "product_analytics_enabled", False):
     from src.domains.product.router import router as product_router
     from src.domains.product.showroom_telemetry import router as showroom_router
@@ -336,14 +344,31 @@ if getattr(settings, "channels_enabled", False):
     api_router.include_router(channels_router)
 if getattr(settings, "external_access_enabled", False):
     # External access (spec 2026-11-29): the settings routes; the device routes are below.
+    from src.domains.external_access.audio_settings_router import (
+        router as external_access_audio_settings_router,
+    )
     from src.domains.external_access.router import router as external_access_device_router
     from src.domains.external_access.settings_router import (
         router as external_access_settings_router,
     )
 
     api_router.include_router(external_access_settings_router)
+    # Audio Direct's keys (spec 2026-12-15): listed and revoked wherever external access is
+    # deployed; making or rotating one waits for ``audio_direct_deployed()``.
+    api_router.include_router(external_access_audio_settings_router)
     # The plain-text door a person's own device calls, by personal key alone.
     api_router.include_router(external_access_device_router)
+if (
+    getattr(settings, "external_access_audio_direct_enabled", False)
+    and getattr(settings, "live_enabled", False)
+    and getattr(settings, "external_access_enabled", False)
+):
+    # The Live door a person's own device opens by Audio Direct key alone: the three flags of
+    # ``audio_direct_deployed()``, written as the capability route table guard reads a mount
+    # (``test_audio_availability.py`` holds the two equal).
+    from src.domains.external_access.live_router import router as external_access_live_router
+
+    api_router.include_router(external_access_live_router)
 
 
 def _include_generated_assets() -> None:
@@ -668,6 +693,13 @@ async def get_client_config() -> dict:
             "ntfy_enabled": getattr(settings, "ntfy_enabled", False),
             # External access (spec 2026-11-29): gates the keys section of the settings.
             "external_access_enabled": getattr(settings, "external_access_enabled", False),
+            # Audio Direct (spec 2026-12-15 § 5.1): gates the Live door keys' section, on the
+            # one predicate that also mounts its routes.
+            "external_access_audio_direct_enabled": audio_direct_deployed(),
+            # The device door's contract (design 2026-12-17): from 2, a device declares the
+            # wires it speaks and is opened on the account's Live choice; below, it names its
+            # provider. Read by a device at boot, so firmware and server may differ in version.
+            "external_access_audio_direct_contract": constants.EXTERNAL_ACCESS_AUDIO_DIRECT_CONTRACT,
             # ADR-406: the banner under the header, and its column in the grid.
             "notification_banner_enabled": settings.notification_banner_enabled,
             "heartbeat_enabled": getattr(settings, "heartbeat_enabled", False),
@@ -684,6 +716,9 @@ async def get_client_config() -> dict:
             # Activity timeline (Lot 1-A1): gates its entry links (gate-keeper
             # rule, ADR-061 — never offer a disabled subsystem).
             "activity_timeline_enabled": getattr(settings, "activity_timeline_enabled", False),
+            # The feed (ADR-422): the deployment ceiling of its page and header door; the
+            # operator's switch is in `capabilities` (the effective state).
+            "feed_enabled": getattr(settings, "feed_enabled", False),
             # Meeting recording (ADR-258): gates the composer action, the
             # meetings pages and the settings section.
             "meetings_enabled": getattr(settings, "meetings_enabled", False),

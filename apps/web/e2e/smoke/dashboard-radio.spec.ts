@@ -399,14 +399,14 @@ test.describe('the radio from the dashboard', () => {
       await expect(next).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });
       await keepShot(page, `radio-next-${sample.width}-${sample.theme}.png`);
       await expectNoOverflow(page, `the radio's bar at ${sample.width}px`);
-      const pressed = Date.now();
+      const pressed = performance.now();
       await next.click();
 
       // The next programme airs at once — no rest of five seconds, no wait for the first to end.
       await expect(page.getByRole('heading', { name: 'The nine o’clock news' })).toBeVisible({
         timeout: 4_000,
       });
-      expect(Date.now() - pressed).toBeLessThan(4_000);
+      expect(performance.now() - pressed).toBeLessThan(4_000);
       // The server is told the listener moved past the programme left.
       await expect.poll(() => reports.some(report => report.seq === 2)).toBe(true);
       // Nothing left to skip to: the last programme still plays, and « Next » still offers to

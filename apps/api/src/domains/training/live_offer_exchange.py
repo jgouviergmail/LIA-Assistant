@@ -8,7 +8,7 @@ from src.core.conversation_execution import ExecutionRevoked, TrainingLiveTarget
 from src.domains.connectors.models import ConnectorType
 from src.domains.live.binding import session_work
 from src.domains.live.offer_exchange import exchange_owned_offer
-from src.domains.live.providers import PROVIDERS
+from src.domains.live.providers import live_provider_of
 from src.domains.live.schemas import LiveOfferRequest, LiveOfferResponse
 from src.domains.live.service import LiveService
 from src.domains.training.active_context import read_active_context
@@ -54,7 +54,7 @@ async def exchange_private_offer(
             ),
             audio_transport="webrtc",
         )
-        provider = PROVIDERS[ConnectorType(connector.connector_type)]
+        provider = live_provider_of(ConnectorType(connector.connector_type), chosen.model)
         key = await service.connectors.api_key_of(user.id, ConnectorType(connector.connector_type))
         # The voice the opening chose is chosen again by the same door: the
         # digest then covers it, and no transaction is held while it is read.

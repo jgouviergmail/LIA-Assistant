@@ -20,8 +20,10 @@ import { AppConfigSeedContext, useAppConfig, type AppConfig } from '@/hooks/useA
 import { useAuth } from '@/hooks/useAuth';
 import { useDebugPanelEnabled } from '@/hooks/useDebugPanelEnabled';
 import { capabilityAvailable, capabilityMounted } from '@/lib/capability-availability';
+import { externalAudioAccessMounted } from '@/lib/external-audio-access/availability';
 import { useHapticsSupported } from '@/lib/haptics';
 import { peersAvailable } from '@/lib/peers/image-share';
+import { feedAvailable } from '@/lib/feed/availability';
 import { mediaMounted } from '@/lib/media/availability';
 import { newsRecordsAvailable } from '@/lib/news/availability';
 import { radioAvailable } from '@/lib/radio/availability';
@@ -47,6 +49,8 @@ export function settingsCapabilityVerdicts(config: AppConfig | null): SettingsCa
     radioEnabled: radioAvailable(config),
     // The person's Media choices are a record: shown under the operator's switch (ADR-280).
     mediaEnabled: mediaMounted(config),
+    // The feed's routes refuse under the operator's switch: its effective state (ADR-422).
+    feedEnabled: feedAvailable(config),
     newsEnabled: newsRecordsAvailable(config),
     openLoopsEnabled: capabilityAvailable(config, 'open_loops'),
     peersEnabled: peersAvailable(config),
@@ -61,6 +65,8 @@ export function settingsCapabilityVerdicts(config: AppConfig | null): SettingsCa
     sandboxEgressEnabled: capabilityMounted(config, 'python_sandbox_egress'),
     // The keys stay listed and revocable under the operator's switch.
     externalAccessEnabled: capabilityMounted(config, 'external_access'),
+    // The same for the Live door's keys, under the deployment's own predicate.
+    externalAudioAccessEnabled: externalAudioAccessMounted(config),
     browserEnabled: browserMounted(config),
     telephonyEnabled: capabilityMounted(config, 'telephony'),
     // The routes these sections read refuse under the operator's switch:

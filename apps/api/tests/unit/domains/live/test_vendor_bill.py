@@ -57,6 +57,7 @@ class _Billing:
     """
 
     provider_id = "elevenlabs"
+    connector_type = "elevenlabs_live"
 
     def __init__(
         self,
@@ -87,7 +88,7 @@ class _Billing:
 async def test_the_bill_is_read_on_the_persons_key_under_the_conversation_the_wire_named() -> None:
     provider = _Billing()
     user = SimpleNamespace(id=uuid.uuid4())
-    with patch(f"{MODULE}.PROVIDERS", {"x": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"x": provider}):
         bill = await fetch_vendor_bill(_connectors(), user, _record("elevenlabs"), ["conv_42"])
     assert bill == BILL
     assert provider.asked == [("sk_test", "conv_42")]
@@ -95,9 +96,11 @@ async def test_the_bill_is_read_on_the_persons_key_under_the_conversation_the_wi
 
 async def test_no_conversation_no_billing_provider_or_a_vendor_failure_reads_as_no_bill() -> None:
     user = SimpleNamespace(id=uuid.uuid4())
-    silent = SimpleNamespace(provider_id="gemini")  # states no bill: not a VendorBilling
+    silent = SimpleNamespace(
+        provider_id="gemini", connector_type="gemini_live"
+    )  # not a VendorBilling
     failing = _Billing(error=RuntimeError("vendor down"))
-    with patch(f"{MODULE}.PROVIDERS", {"a": silent, "b": failing}):
+    with patch("src.domains.live.providers.PROVIDERS", {"a": silent, "b": failing}):
         assert await fetch_vendor_bill(_connectors(), user, _record("elevenlabs"), []) is None
         assert await fetch_vendor_bill(_connectors(), user, _record("gemini"), ["conv_1"]) is None
         assert (
@@ -122,7 +125,7 @@ async def test_a_vendor_still_settling_the_conversation_is_asked_again_briefly()
         sleeps.append(seconds)
 
     with (
-        patch(f"{MODULE}.PROVIDERS", {"x": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"x": provider}),
         patch(f"{MODULE}.asyncio.sleep", _sleep),
     ):
         bill = await fetch_vendor_bill(_connectors(), user, _record("elevenlabs"), ["conv_42"])
@@ -135,7 +138,7 @@ async def test_a_vendor_that_never_states_the_bill_is_asked_a_bounded_number_of_
     provider = _Billing(answers=[])  # None on every read
     user = SimpleNamespace(id=uuid.uuid4())
     with (
-        patch(f"{MODULE}.PROVIDERS", {"x": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"x": provider}),
         patch(f"{MODULE}.asyncio.sleep", AsyncMock()),
     ):
         bill = await fetch_vendor_bill(_connectors(), user, _record("elevenlabs"), ["conv_42"])
@@ -158,7 +161,7 @@ async def test_a_session_that_slept_states_the_sum_of_its_conversations() -> Non
     first = BILL.model_copy(update={"llm_model": "gpt-mini", "duration_seconds": 60})
     provider = _Billing(answers=[first, second])
     user = SimpleNamespace(id=uuid.uuid4())
-    with patch(f"{MODULE}.PROVIDERS", {"x": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"x": provider}):
         bill = await fetch_vendor_bill(
             _connectors(), user, _record("elevenlabs"), ["conv_1", "conv_2", "conv_1"]
         )
@@ -178,7 +181,7 @@ async def test_a_conversation_whose_bill_cannot_be_read_hides_the_total() -> Non
     provider = _Billing(answers=[BILL])  # the second read finds nothing
     user = SimpleNamespace(id=uuid.uuid4())
     with (
-        patch(f"{MODULE}.PROVIDERS", {"x": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"x": provider}),
         patch(f"{MODULE}.asyncio.sleep", AsyncMock()),
     ):
         bill = await fetch_vendor_bill(

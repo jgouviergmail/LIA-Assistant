@@ -6,9 +6,11 @@
  * kiosk), signing out of A and into B leaves A's data readable by B: the
  * browser has no notion of "the previous user".
  *
- * Per-user keys (e.g. the chat draft, keyed by user id) do not belong here —
- * they are cleared by their own owner at logout. This registry is specifically
- * for the keys that CANNOT be attributed to a user once written.
+ * Per-user keys (e.g. the chat draft, keyed by user id) are cleared by their
+ * own owner at logout. The global keys below are those that CANNOT be
+ * attributed to a user once written. A key named after its account that must
+ * outlive a tab, yet never its session, is registered by its prefix
+ * (`OWNED_LOCAL_STORAGE_PREFIXES`): the name says whose it is.
  *
  * Add every new sensitive client-side key here rather than sprinkling
  * `removeItem` calls across components: a purge that lives in one place is the
@@ -17,6 +19,7 @@
 
 import {
   DEBUG_METRICS_HISTORY_KEY,
+  FEED_KEPT_STORAGE_PREFIX,
   GEOLOCATION_CACHE_KEY,
   GEOLOCATION_ENABLED_KEY,
   GEOLOCATION_REACTIVATION_DISMISSED_KEY,
@@ -54,6 +57,44 @@ export const SENSITIVE_LOCAL_STORAGE_KEYS: readonly string[] = [
   // account B must never be offered to resume or finalize A's recording.
   MEETING_RECORDER_STATE_KEY,
 ];
+
+/**
+ * Prefixes of `localStorage` keys named after the account they belong to (`<prefix><user id>`).
+ *
+ * Unlike the global keys above, they outlive a tab and a restart of the browser — that is their
+ * point: the feed shows the last one it read at once (ADR-422 amendment 2026-12-19). They live as
+ * long as a session that can show them: they leave at logout, when the server ends the session
+ * (`redirectToLogin`), and as soon as another account signs in on this browser, whichever tab.
+ */
+export const OWNED_LOCAL_STORAGE_PREFIXES: readonly string[] = [FEED_KEPT_STORAGE_PREFIX];
+
+/**
+ * Remove every owned entry but those of the account that stays.
+ *
+ * Never throws: storage is unavailable in private mode and in SSR, and a failing purge must not
+ * prevent the logout itself from completing.
+ *
+ * @param keep - The account whose entries stay, or null: none stays (a logout, an ended session).
+ */
+export function purgeOwnedClientStorage(keep: string | null): void {
+  if (typeof window === 'undefined') return;
+  let keys: string[];
+  try {
+    keys = Object.keys(window.localStorage);
+  } catch {
+    // Storage unavailable: nothing was kept either.
+    return;
+  }
+  for (const key of keys) {
+    const prefix = OWNED_LOCAL_STORAGE_PREFIXES.find(owned => key.startsWith(owned));
+    if (!prefix || (keep !== null && key === `${prefix}${keep}`)) continue;
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Storage unavailable — nothing to purge.
+    }
+  }
+}
 
 /**
  * Marker recording which account the sensitive storage above belongs to.
@@ -117,6 +158,8 @@ export function purgeSensitiveClientStorage(): void {
  */
 export function purgeSensitiveClientStorageOnAccountChange(userId: string): void {
   if (typeof window === 'undefined' || !userId) return;
+  // Named after their account, the owned entries need no marker: another account's leave now.
+  purgeOwnedClientStorage(userId);
 
   let previousOwner: string | null = null;
   try {

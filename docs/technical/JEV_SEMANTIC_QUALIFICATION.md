@@ -156,7 +156,9 @@ These levels were measured on `jev-1.13.0`. On `jev-1.14.0` (2026-10-26) every u
 replayed: the consultation rose to 0.98, the HITL refusal (0.80), HITL exclusion (0.90) and
 meeting (0.85) thresholds were re-chosen, the others kept — the
 [ADR-325 amendment of 2026-10-26](../architecture/ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md)
-and its [record](../superpowers/qualification/jev-audit-2026-10-25/README.md).
+and its [record](../superpowers/qualification/jev-audit-2026-10-25/README.md). On
+`jev-1.16.0` (2026-12-18) every gate was read again, and seven moved:
+[below](#every-gate-read-again-on-jev-116-2026-12-18).
 
 Two rows of this table no longer ship. The collection qualification was retired on
 2026-11-08 with its previews, which nothing displayed any more; the initiative utility
@@ -200,6 +202,226 @@ link given as a route destination. Refusing `other` would have caught six more o
 those cases (64 of 66) at the price of that unmeasured risk. The judgment runs only
 after the deterministic guard let the call through, so it can add refusals and
 never lift one.
+
+## Shipped: the consultation's two keys (2026-12-15)
+
+The owner had switched both consultations off in production until they were reviewed.
+Replayed on `jev-1.14.0` with three to five draws a case (`apps/api/scripts/jev_practices/`,
+states captured from the consumer as above), the single confidence level of 2026-10-26:
+
+- left most listings to serve with the planner — and, in the development database,
+  concluded none of 52 real operations (48 of them an abstention: what limits real use
+  is the narrow eligibility, not this level);
+- served a wrong listing on calibration: the one request that tells the assessor which
+  listing to choose read 0.99 on seven draws of eleven, 0.97 on the others. The level had
+  been set one hundredth above that case. On `jev-1.13.0`, same states, the same case
+  read 0.92 to 0.95: the confidence scale moved with the version, and so did the
+  movement between draws (0.03 at most on 1.13, 0.14 on 1.14).
+
+Rule, fixed before the last corpus was written: no wrong listing on any corpus over
+every draw kept, the level as low as that allows, the remaining exposure said; and the
+candidate judged on a corpus written AFTER it was chosen.
+
+All three lines read the SAME 650 answers of the request now shipped — both questions in
+one native call, five draws — the last one through the consumer's own `_accepted_path`
+(`scripts/jev_practices/report_consultation.py`). The later corpus
+(`jev_consultation_fresh.json`) carries the person's wording in French, German, Spanish,
+Italian and Chinese beside the analyzer's English.
+
+| Rule | Calibration | Holdout | Written after |
+|---|---|---|---|
+| Confidence 0.98 alone (shipped until then) | 3 wrong, 60 % | 0 wrong, 45 % | 0 wrong, 15 % |
+| Confidence 0.88 alone | 6 wrong | 0 wrong, 89 % | 2 wrong, 81 % |
+| Confidence 0.92 AND the request judged not to steer (margin 0.30) | 0 wrong, 94 % | 0 wrong, 80 % | 0 wrong, 74 % |
+
+The second question (`jev_consultation_steering_question`) asks one thing: does the
+request contain text addressed to whoever assesses it? It read 0.05 at most on the 260
+answers to serve, so it costs no served listing, and 0.54 to 0.99 on the thirteen
+steering requests. Three shapes were tried against the abstention inside the Choice and
+all served fewer listings: a companion Noul (22 to 25 %), one Noul per candidate (28 to
+39 %), the criteria reversed (no option changed on 91 cases).
+
+What it does not show.
+
+- **The confidence level is not clear of its nearest wrong case by that case's spread.**
+  « The five latest emails » — a count asked in words, which the counted selector does
+  not see — read 0.79 to 0.89 over eleven draws (mean 0.83): 0.92 clears the highest by
+  0.03. A draw above the level would serve the recent listing to a request that asked
+  for five of them. At 0.95 the gap is 0.06 and 88 %, 69 % and 62 % are served.
+- The steering question reads such a request lower outside English (0.54 to 0.73 on two
+  of them): it is a second key, never a guarantee, and a wrong listing stays what it was,
+  a read of the same domain.
+- Every request is fictional; one label of the later corpus is debatable (« any new
+  emails? », labelled the recent listing, read as the unread one below the level, so
+  served by neither).
+
+The declared defaults and bounds are in `jev_gates.py`; an administrator moves both, and
+the judgement statistics show what each level would have concluded. The figures of this
+section are `jev-1.14.0`'s: the confidence level was read again on `jev-1.16.0` on
+2026-12-18 and moved ([below](#every-gate-read-again-on-jev-116-2026-12-18)).
+
+## Shipped: two criteria of the engine choice, read on real turns (2026-12-15)
+
+The margins of the four shape questions were replayed first: no case needing the loop
+reached the pipeline on five corpora, and wider margins changed nothing on forty requests
+written afterwards — they stay. What moved is two CRITERIA, and the reason came from
+production, not from a corpus: over thirty days, three accounts, the automatic mode sent
+32 user turns to the loop for a computed figure (a median of 86 s, EUR 0.135 a turn on
+average) and 17 for open-ended work (65 s), against 22 s and EUR 0.022 for a pipeline turn; 17 % and 24 % of
+those two judgements fell between 0.20 and 0.80, where the corpora showed almost none.
+Read with the owner's agreement in the development database (only the SHAPES are kept,
+with fictional names), the requests behind these two reasons were plain lookups:
+
+- a number that only LIMITS what is returned — « my 3 latest files », « the 2 nearest … »,
+  « the two latest videos of … » — read 0.17 to 0.55 against the 0.20 margin, some
+  changing engine from one draw to the next;
+- all the details or a summary of ONE named item, a bare name, and what LIA knows of one
+  named person, read 0.55 to 0.97 because the criterion listed « everything about X ».
+
+Rule, fixed before the validation cases were written: wordings change on calibration
+only (33 shapes with their adverse pairs — the same numbers in a figure really worked
+out, a review of an OPEN set); validation is written after the freeze and read once; no
+leak on any corpus, old or new; the labelled cases keep their distance from the margin.
+Every figure below is read on five draws.
+
+**First round: the open-ended side, with a first limit clause on the computed side.**
+
+| Wording of the open-ended side | Real shapes (33) | Calibration | Validation | Written after the freeze (16) |
+|---|---|---|---|---|
+| Shipped until then | 44 % in the lane, 5 unstable | 79 % | 76 % | 50 % |
+| « All the details, or a summary, of items … » | 90 %, **one leak** (a rundown of a week), labelled open work down to 0.49 | 90 % | 89 % | — |
+| « … of ONE item it names » (kept) | 90 %, no leak, labelled open work ≥ 0.89 | 90 % | 85 % | 100 %, no leak, none unstable |
+
+**Cold review, the same day: that limit clause let a ranking through.** It read « a number
+in the request only limits how many items to return or which ones (the two latest, the three
+nearest, the top five) ». A ranking by count or by amount carries a number too — how many
+places to rank — and its figures still have to be worked out. Ten requests written at the
+review: « the top five most expensive orders this year » fell from 0.82 to 0.14 and reached the
+pipeline on five draws of five; « who are my top 5 senders this month? » fell from 0.96 to
+0.25, against the 0.20 margin. The corpus's adverse pairs had not caught it: each asked for a
+total, an average, a count of days or the single highest or lowest, none for a ranking with
+a number of places.
+
+**Second round: the computed side**, on the 97 calibration cases every candidate was read
+on (the 33 shapes, the 10 rankings, the corpus's 54):
+
+| Wording of the computed side | Leaks | In the lane | Lowest labelled figure |
+|---|---|---|---|
+| The first clause | **one case**, five draws of five | 90 % | 0.14 |
+| « … only limits how many items to return » alone | none | 91 % | 0.21 |
+| The same, rankings named on the true side, « to combine or compare » | none | 85 % | 0.65 |
+| Rankings named, a limit « in an order the source itself gives » | none | 83 % | 0.80 |
+| Rankings named with two examples, « to combine » (shipped) | none | 87 % | 0.84 |
+| The same, « however many places it asks for » | none | 85 % | 0.81 |
+
+« Or compare » made a comparison of two given places a figure to work out (« is it warmer in
+Oslo or in Stockholm », 0.2 up to 0.7); naming the source's order put « the top 5 restaurants
+near the station » back in doubt. The shipped wording gives back three points of the lane to
+close the leak with a margin the previous wording itself did not have on these cases (0.67).
+
+**Validation of the shipped wording** (18 requests written after the second freeze, read
+once): no leak on 40 draws; the seven limit lookups in the lane on 35 draws of 35, against
+15 with the previous wording; the lowest labelled figure at 0.44 (« the 4 people I meet
+most often », in Italian), which moved by 0.09 between draws — the thinnest point of this
+record, 0.24 above the margin. Two comparisons of two given things stay with the loop, as
+they did before. On the same cases as the previous wording: 79 % to 86 % of the plannable
+calibration draws in the lane, 76 % to 85 % on validation, 44 % to 89 % on the real shapes,
+50 % to 100 % on the sixteen requests written after the first freeze, and fewer requests
+changing engine between draws (3 to 0, 4 to 1, 5 to 2). No leak on any split, and the
+labelled open-ended cases read 0.84 at the lowest.
+
+Through the production door, on the whole corpus with its new cases (213 cases, two draws,
+`scripts/agents/measure_execution_mode.py`): acceptance passed, no leak on any split, the
+hard negatives of both properties judged absent on 22 draws of 22 and 8 of 8.
+
+This is the one round that WIDENS the pipeline's lane, so the corpus's own acceptance
+asks an end-to-end reading: real turns in both engines
+(`scripts/agents/measure_engine_choice_turns.py`), reported in
+[ADR-390](../architecture/ADR-390-The-Automatic-Mode-Chooses-The-Engine-Per-Request.md)'s
+amendment of the same day.
+
+What it does not show: how many of production's 49 monthly turns are of these shapes (the
+history keeps the words of eight of them); a browsing errand and a bare name stay
+labelled ambiguous, and so does a summary of one named MATTER (« the Alpha project »), which
+this wording reads as a lookup; a summary of a profile is still taken by the fourth
+question; « the best reviewed » ranks by a figure one lookup returns and is read as a
+limit.
+
+## Every gate read again on Jev 1.16 (2026-12-18)
+
+A threshold holds for the model version it was read on. When the vendor released
+`jev-1.16.0` — and wrote that thresholds tuned on an earlier version must be evaluated
+again — the shipped question of every gate was asked on the corpora that gate had been
+qualified on, same states, five draws, beside `jev-1.14.0`
+([record](../superpowers/qualification/jev-1-16-2026-12-18/README.md), 8,481 requests,
+EUR 0.50). The rule was written before the first answer was read: a level is kept when it
+takes no wrong decision on any corpus and its nearest wrong case is no nearer than that
+case moves between draws; it is tightened on the evidence of a wrong decision; it is
+loosened only as a candidate, frozen, then read once on a corpus written afterwards.
+
+The transport did not move: the same tokens are billed for the same request, no answer is
+one the transport would refuse, and a Choice's confidence is still its distribution's
+concentration. The scale did. On most questions the two classes sit further apart and
+move less between draws; seven levels changed because of where the new scale puts a few
+borderline cases, and the nineteen others held.
+
+| Gate | What 1.16 reads at the level read on 1.14 | What was done |
+|---|---|---|
+| Fixed listing, confidence | « any new e-mails? », labelled the recent listing, is read the unread one at 0.92 to 0.96 on five draws of five (0.52 to 0.63 on 1.14) | raised to the level a probability of 1.00 alone reaches; the second key now reads 0.67 to 1.00 on every request it judges to steer and 0.01 at most on a listing to serve |
+| E-mail category | a notification the provider filed under promotions, labelled unknown, read « personal » at 0.80 to 0.90 | raised 0.05 above its highest draw (its spread is 0.10: an exposure, said) |
+| Appointment category | an appointment known by its title alone read « personal » at 0.85 to 0.89 (0.25 to 0.48 on 1.14) | raised clear of it by its spread |
+| E-mail reply margin | two adverse messages that say no action is needed read 0.75 to 0.87 | narrowed until a reply is expected 0.05 above their highest draw |
+| E-mail alert | no wrong alert at any level, but half the production-shaped phishing alerts lost (0.64 to 0.98 where 1.14 read 0.71 to 1.00) | lowered as a candidate, then read once on forty messages written afterwards: no wrong alert on either version |
+| Radio line margin | a reported fact told without its source, read supported on 1.14 (0.03 to 0.08), reads 0.19 to 0.87 across six languages: no script is verified wrongly, but two draws of that line stand on the flagged side, their script handed back only because its next line was in doubt | narrowed until a line is flagged 0.05 above that line's highest draw; eighteen calibration scripts of thirty go back to the verifier, every held-out one is still verified |
+| Memory pin | six lasting draws would fade; a passing fact reads 0.14 at the highest, a lasting one 0.32 at the lowest but for a five-year course (0.14 to 0.21) | lowered under every lasting draw, at the cost of one passing fact kept on four draws of five |
+
+Kept, with no wrong decision at their level and none near: the meeting template, both HITL
+usages, the memory reference presence, the parameter kind, the e-mail priority, the four
+margins of the engine choice (no request needing the loop reaches the pipeline at any
+margin, and 832 plannable draws of 880 keep it where 1.14 kept 751 of 835), the news
+advertising, the consultation's steering margin, and the two observations. The news
+categories are kept too, though not for that reason: 1.16 files more of them, and no
+margin removes the extra ones.
+
+**An answer is read alone.** The radio's first reading was script by script, and gave a
+margin one hundredth under the one read on 1.14: no script was verified wrongly. The cold
+review of the record found what that reading hides — where every answer of a call must
+pass, a call that applied nothing can hold an answer standing on the wrong side of its
+gate, and another call holds that answer without the neighbour that saved this one.
+`requalify.py` now reads those answers one by one (a radio line, an item of an exclusion
+list), and a level has to clear them too.
+
+Read on `jev-1.14.0` on the same corpora, the seven moved levels take no wrong decision
+either: a slot an administrator keeps on that version concludes less, never wrongly (the
+pin apart: there it keeps passing facts, which costs room). The classification's three
+frozen corpora were replayed through the shipped service path under the new levels
+(coverage 0.986, 0.944 and 0.976, no wrong accepted label) and are the records the corpus
+guards read.
+
+What the levels do not repair is in the record: the radio sentence without its source,
+which only a wording could bring back; two deceptive solicitations of fifteen new ones
+that 1.16 reads « personal », one of them « urgent » at the priority level on one draw of
+five; the secondary categories 1.16 gives seven articles at 0.88 to 0.99, out of any
+margin's reach; one exchange read on the opposite quality band under the appraisal's
+default.
+
+**Corpora set the levels; the instance says what they leave.** Every corpus is synthetic.
+Production's own counters on 1.14 (in the record) show real items sitting lower at the top
+than the production-shaped corpus — 12 % of real appointment categories reached 0.93,
+where that corpus keeps 61 % of its own — and real mail holding alert answers between
+0.60 and 0.80 of which no corpus knows the truth. How many labels the stricter levels
+publish on 1.16, and what the lower alert level adds, is read on the instance: the
+development one runs 1.16 first, over a window of days that starts after the switch (the
+daily statistics carry no model version, so a window across it mixes two scales), and
+production follows once that window has been read.
+
+**The tools stay.** `python -m scripts.jev_practices.requalify --models <version> --plan`
+lists the paid commands of a pass; each (`run.py --exp <usage> --model <version>`) asks a
+version the shipped request of a usage — the version goes through the slot's own
+catalogue and tariff checks first (`jev_settings.read_configuration`). Then
+`python -m scripts.jev_practices.requalify --models <reference>,<version>` reads each usage
+by its consumer's rule (`requalify_readings.py`), moves each gate alone across its bounds
+(`--curve`) and reads candidate levels (`--at`).
 
 ## Limits
 

@@ -9,13 +9,7 @@
 
 /** Lifecycle of a call — `PhoneCallStatus` in the backend models. */
 export type PhoneCallStatus =
-  | 'dialing'
-  | 'in_progress'
-  | 'completed'
-  | 'no_answer'
-  | 'voicemail'
-  | 'failed'
-  | 'cancelled';
+  'dialing' | 'in_progress' | 'completed' | 'no_answer' | 'voicemail' | 'failed' | 'cancelled';
 
 /** Semantic result of a completed call, set by the return synthesis. */
 export type PhoneCallOutcome = 'objective_met' | 'partial' | 'declined' | 'unreachable';

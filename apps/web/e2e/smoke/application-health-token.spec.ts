@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, chatRoutes, expectSessionCookie, waitForHydration } from '../fixtures';
+import { suiteIso } from '../fixtures/clock';
 
 const command = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const conversation = '00000000-0000-4000-8000-00000000c001';
@@ -35,7 +36,7 @@ for (const { width, lost } of [
     await mockApi(chatRoutes([]));
     let confirmed = false;
     let attempts = 0;
-    const expires = new Date(Date.now() + 300000).toISOString();
+    const expires = suiteIso(300_000);
     await mockApi([
       {
         url: '**/api/v1/agents/hitl/pending',
@@ -45,7 +46,7 @@ for (const { width, lost } of [
               ? null
               : {
                   message_id: 'health-token-hitl',
-                  interrupt_ts: new Date().toISOString(),
+                  interrupt_ts: suiteIso(),
                   generated_question: 'Confirmer la création d’un jeton santé dans ce navigateur ?',
                   action_requests: [
                     {
@@ -89,7 +90,7 @@ for (const { width, lost } of [
                       id: '00000000-0000-4000-8000-000000001001',
                       role: 'assistant',
                       content: 'Votre navigateur peut maintenant créer le jeton santé.',
-                      created_at: new Date().toISOString(),
+                      created_at: suiteIso(),
                       message_metadata: { application_interactions: refs },
                     },
                   ]
@@ -153,7 +154,7 @@ for (const { width, lost } of [
                 token: secret,
                 token_prefix: 'hm_public',
                 label: 'Watch',
-                created_at: new Date().toISOString(),
+                created_at: suiteIso(),
               },
             });
         },

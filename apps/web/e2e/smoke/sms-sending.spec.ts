@@ -9,14 +9,17 @@
  *   as « handed to your iPhone », never « sent »;
  * - a person's thread reads newest first like every SMS list, older pages below (owner,
  *   2026-11-19), and carries no answer field of its own (owner, 2026-11-24);
- * - a received SMS's « Reply » (`?reply=1`, a notification's button) closes its field once the
- *   answer is handed over: what became of it takes the focus, and a reload never reopens it.
+ * - a received SMS's « Reply » (`?reply=1`, a notification's button): once the answer is handed
+ *   over, the page returns to its normal display — the message lets go of the address, what
+ *   became of the answer is said by a notice, the keyboard lands on the archive, and a reload
+ *   never reopens anything (owner, 2026-12-14).
  */
 import { test, expect, idleNotificationStream } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
 import type { MockRoute } from '../fixtures/api-mock';
 import { smsSendingStatus } from '../fixtures/sms-sending';
 import { scanPage } from '../a11y/scan';
+import { keepShot } from '../fixtures/evidence';
 import { expectNoOverflow } from './overflow-report';
 import type { SmsSendingStatus } from '../../src/types/sms';
 
@@ -457,7 +460,7 @@ for (const width of [390, 1280]) {
     expect(errors).toEqual([]);
   });
 
-  test(`A notification's « Reply » closes once answered, keyboard only @ ${width}px`, async ({
+  test(`A notification's « Reply » returns to the page once answered, keyboard only @ ${width}px`, async ({
     page,
     authenticate,
     mockApi,
@@ -480,8 +483,8 @@ for (const width of [390, 1280]) {
     await focused.locator('button[type="submit"]').focus();
     await page.keyboard.press('Enter');
 
-    const outcomes = focused.getByRole('list', { name: 'What became of each SMS' });
-    await expect(outcomes).toContainText('Handed to your iPhone');
+    // What became of the answer is said once: « handed to your iPhone », never « sent ».
+    await expect(page.getByText('Handed to your iPhone', { exact: true })).toBeVisible();
     expect(sent).toEqual([
       {
         recipients: [line],
@@ -490,19 +493,20 @@ for (const width of [390, 1280]) {
         idempotency_key: expect.any(String),
       },
     ]);
-    // The field and its send button are gone; the focus they held reads what became of the answer.
+    // The message the notification named leaves with its answer: the page's normal display, the
+    // keyboard on the archive, never on the page.
+    await expect(focused).toHaveCount(0);
     await expect(field).toHaveCount(0);
-    await expect(focused.locator('button[type="submit"]')).toHaveCount(0);
-    await expect(outcomes.locator('..')).toBeFocused();
-    await expect(focused.getByRole('button', { name: 'Reply', exact: true })).toBeVisible();
-    // The address keeps the message and lets `reply` go: a reload shows it, its field closed.
-    await expect(page).toHaveURL(new RegExp(`/en/dashboard/sms\\?message=${id}$`));
+    await expect(page.locator('main div[tabindex="-1"][aria-label="View my SMS"]')).toBeFocused();
+    // The address lets go of what named the message: a reload shows the page as it is.
+    await expect(page).toHaveURL(/\/en\/dashboard\/sms$/);
     const { blocking, summary } = await scanPage(page, testInfo, `sms-reply-closed-${width}`);
     expect(blocking, summary).toHaveLength(0);
     await expectNoOverflow(page, `sms-reply-closed-${width}`);
+    await keepShot(page, `sms-reply-returned-${width}.png`);
     await page.reload();
-    await expect(focused.getByText('Are we still on for lunch?', { exact: true })).toBeVisible();
-    await expect(focused.getByRole('button', { name: 'Reply', exact: true })).toBeVisible();
+    await expect(page.locator('main div[tabindex="-1"][aria-label="View my SMS"]')).toBeVisible();
+    await expect(focused).toHaveCount(0);
     await expect(field).toHaveCount(0);
     expect(errors).toEqual([]);
   });

@@ -16,6 +16,7 @@ import { Film, Star } from '@/lib/icons';
 import { languageOf } from '@/i18n/settings';
 import { formatNumber } from '@/lib/format';
 import { mediumDate, ratingLabel } from '@/lib/media/format';
+import { cn } from '@/lib/utils';
 import type { CinemaFilm } from '@/types/media';
 import { MediaImage } from './MediaImage';
 import type { WatchlistWriter } from './use-watchlist-writer';
@@ -89,11 +90,14 @@ interface PosterCardProps {
   rating?: number | null;
   /** The first posters of a page load at once; the others when scrolled to. */
   eager: boolean;
-  onOpen: () => void;
+  /** Opens the work's sheet; none for a work already shown (its title is read, not followed). */
+  onOpen?: () => void;
   /** The list's writer: the bookmark is drawn once the films kept are read. */
   writer: WatchlistWriter | null;
   /** The lines under the title. */
   children?: ReactNode;
+  /** The title's level: a page's shelf is `h2`, a shelf inside a sheet stands lower. */
+  heading?: 'h2' | 'h3' | 'h4';
 }
 
 export function PosterCard({
@@ -107,10 +111,16 @@ export function PosterCard({
   onOpen,
   writer,
   children,
+  heading: Heading = 'h2',
 }: PosterCardProps) {
   return (
     <article className="group relative flex min-w-0 flex-col gap-1.5">
-      <div className="relative overflow-hidden rounded-surface border bg-card shadow-[var(--lia-shadow-sm)] transition-shadow group-hover:shadow-[var(--lia-shadow-md)]">
+      <div
+        className={cn(
+          'relative overflow-hidden rounded-surface border bg-card shadow-[var(--lia-shadow-sm)]',
+          onOpen && 'transition-shadow group-hover:shadow-[var(--lia-shadow-md)]'
+        )}
+      >
         <MediaImage
           src={posterUrl}
           icon={Film}
@@ -121,17 +131,21 @@ export function PosterCard({
         {rating !== null ? <PosterRating rating={rating} /> : null}
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 px-0.5">
-        <h2 className="text-sm font-semibold leading-snug">
-          <button
-            type="button"
-            onClick={onOpen}
-            {...focusKeyProps('film', identity ?? String(tmdbId))}
-            className="block w-full text-left transition-colors after:absolute after:inset-0 after:rounded-surface hover:text-primary focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
-          >
-            {/* WebKit does not clamp native button content; the text owns its line box. */}
-            <span className="line-clamp-3 break-words">{title}</span>
-          </button>
-        </h2>
+        <Heading className="text-sm font-semibold leading-snug">
+          {onOpen ? (
+            <button
+              type="button"
+              onClick={onOpen}
+              {...focusKeyProps('film', identity ?? String(tmdbId))}
+              className="block w-full text-left transition-colors after:absolute after:inset-0 after:rounded-surface hover:text-primary focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+            >
+              {/* WebKit does not clamp native button content; the text owns its line box. */}
+              <span className="line-clamp-3 break-words">{title}</span>
+            </button>
+          ) : (
+            <span className="line-clamp-3 block break-words">{title}</span>
+          )}
+        </Heading>
         {children}
       </div>
       {bookmark}

@@ -64,10 +64,19 @@ task or a call outside the graph contributes to the run total alone.
 A missing link or model identifier is shown explicitly. Reopening uses the recorded
 identifiers, so changing a slot later cannot rewrite a past execution.
 
-The visible panel owns both discussion and account-wide native leases, and follows
-both feeds whichever tab is selected. Switching tabs neither closes capture nor
-clears the in-memory discussion trace. The **JEV calls** view shows bounded native
-decision traces, including context limitations and omitted batch items. On attachment the
+The visible panel owns two leases of the discussion it shows, its events and its native
+decisions, and follows both feeds whichever tab is selected. Switching tabs neither closes
+capture nor clears the in-memory discussion trace. The **JEV calls** view shows bounded native
+decision traces, including context limitations and omitted batch items, of that discussion
+alone: the calls its turns make and those its turns launch after the answer (extraction
+observers, the psyche appraisal). Work bound to no discussion — a meeting, the radio, the
+news categories, an interest sweep — is captured nowhere; its statistics stay on the JEV
+administration screen ([ADR-325](../architecture/ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md),
+amendment 2026-12-16). The view groups them by chat turn, as **Execution** groups its own:
+one list names each turn (its run), newest first, dated as **Execution** dates it when the
+panel saw it start, with its call count and, when every call's cost is known, its cost; the
+turn chosen shows its calls and the cache reads it made (`components/debug/jev-turns.ts`).
+On attachment the
 panel reads recent history and receives each native attempt and its updates over the live
 feed. It merges both by call ID. A temporary history failure keeps the authorized
 calls on screen and the live feed can still add calls. Revoking access clears the

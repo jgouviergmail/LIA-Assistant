@@ -8,6 +8,7 @@ import { WORLD } from '../../src/features/world/definition';
 import type { WorldMessage } from '../../src/features/world/message-protocol';
 import type { LiveConnectorsResponse, LiveConfigResponse } from '../../src/lib/live/types';
 import en from '../../locales/en/translation.json';
+import { suiteIso, suiteNow } from '../fixtures/clock';
 
 const liveConnectors: LiveConnectorsResponse = {
   active_provider: 'gemini',
@@ -95,7 +96,7 @@ test('world widgets: deliberate phone choices and native SMS from the Actions me
       json: {
         items: [],
         total: 0,
-        as_of: new Date().toISOString(),
+        as_of: suiteIso(),
         revision: 1,
         next_cursor: null,
       },
@@ -211,7 +212,7 @@ test('world conversations: per-person unread counts, private drafts, mobile list
       walking: false,
     })),
   });
-  const now = Date.now() / 1000;
+  const now = suiteNow() / 1000;
   const messages: WorldMessage[] = peers.map((peer, index) => ({
     id: '7010c2c2-4bd0-4d21-9c08-' + String(index).padStart(12, '0'),
     sender_id: peer.id,

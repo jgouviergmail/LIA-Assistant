@@ -17,12 +17,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from src.core.config import settings
 from src.domains.account_export import builder, executor
+from src.domains.account_export.archive_stream import RAG_FILES_FOLDER, FileSelection
 from src.domains.account_export.models import ExportJobStatus
 
 pytestmark = pytest.mark.unit
@@ -71,6 +72,15 @@ def _isolated_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncMoc
     profile = {"language": "en", "extraction_revision": 0}
     monkeypatch.setattr(builder, "_fetch_user_profile", AsyncMock(return_value=profile))
     monkeypatch.setattr(builder, "exportable_tables", lambda: [])
+
+    # The roots the archive walks, without the database that chooses among the others.
+    async def whole_trees(owner: UUID) -> list[FileSelection]:
+        return [
+            FileSelection("files/attachments", tmp_path / "attachments" / str(owner)),
+            FileSelection(RAG_FILES_FOLDER, tmp_path / "spaces" / str(owner)),
+        ]
+
+    monkeypatch.setattr(builder, "file_selections", whole_trees)
     db = AsyncMock()
     db.scalar.side_effect = [
         SimpleNamespace(is_active=True, is_deleted=False, extraction_revision=0),

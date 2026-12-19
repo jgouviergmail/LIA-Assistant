@@ -110,6 +110,7 @@ const CONFIG = {
   delegation_lines: { timed_out: 'T', result_cut: 'C', superseded: 'X', empty_request: 'E' },
   direct_lines: { lookup_failed: 'F' },
   tone_lines: { warm: 'W' },
+  camera_lines: { camera_shared: 'S', camera_stopped: 'P' },
 };
 
 const PCM_AUDIO: LiveTransportAudio = {
@@ -174,15 +175,15 @@ class FakeTransport implements LiveTransport {
  * decides its answers per URL.
  */
 function fakeApi(
-  post: (url: string, body?: unknown) => Promise<unknown>,
+  post: (url: string, body?: unknown, options?: { keepalive?: boolean }) => Promise<unknown>,
   get: (url: string) => Promise<unknown> = async () => CONFIG
 ): LiveApi {
   return {
     async get<T>(url: string): Promise<T> {
       return (await get(url)) as T;
     },
-    async post<T>(url: string, body?: unknown): Promise<T> {
-      return (await post(url, body)) as T;
+    async post<T>(url: string, body?: unknown, options?: { keepalive?: boolean }): Promise<T> {
+      return (await (options ? post(url, body, options) : post(url, body))) as T;
     },
   };
 }
@@ -217,29 +218,31 @@ function build(overrides: Partial<LiveControllerDeps> = {}) {
     detach: vi.fn(async () => null),
   };
   let micChunk: ((pcm: ArrayBuffer) => void) | null = null;
-  const post = vi.fn(async (url: string, _body?: unknown): Promise<unknown> => {
-    if (url === '/live/sessions') return START;
-    if (url.endsWith('/credential')) return { ...START, credential: 'tok-2', setup: START.setup };
-    if (url.endsWith('/turns')) return { user_message_id: 'u1', assistant_message_id: 'a1' };
-    if (url.endsWith('/standby')) return asleepAnswer();
-    if (url.endsWith('/wake')) return wokenAnswer();
-    if (url.endsWith('/end'))
-      return {
-        summary_message_id: 's1',
-        duration_seconds: 10,
-        delegations: 1,
-        voice_turns: 1,
-        extensions: 2,
-        usage: {
-          tokens_in: 1,
-          tokens_out: 2,
-          tokens_cache: 0,
-          cost_eur: 0.01,
-          google_api_requests: 0,
-        },
-      };
-    return {};
-  });
+  const post = vi.fn(
+    async (url: string, _body?: unknown, _options?: { keepalive?: boolean }): Promise<unknown> => {
+      if (url === '/live/sessions') return START;
+      if (url.endsWith('/credential')) return { ...START, credential: 'tok-2', setup: START.setup };
+      if (url.endsWith('/turns')) return { user_message_id: 'u1', assistant_message_id: 'a1' };
+      if (url.endsWith('/standby')) return asleepAnswer();
+      if (url.endsWith('/wake')) return wokenAnswer();
+      if (url.endsWith('/end'))
+        return {
+          summary_message_id: 's1',
+          duration_seconds: 10,
+          delegations: 1,
+          voice_turns: 1,
+          extensions: 2,
+          usage: {
+            tokens_in: 1,
+            tokens_out: 2,
+            tokens_cache: 0,
+            cost_eur: 0.01,
+            google_api_requests: 0,
+          },
+        };
+      return {};
+    }
+  );
   const chat = {
     sendMessage: vi.fn(async () => {}),
     stop: vi.fn(async () => {}),
@@ -248,8 +251,9 @@ function build(overrides: Partial<LiveControllerDeps> = {}) {
     readAnswer: async () => ({ text: 'answer', pendingQuestion: null }),
   };
   const wakeWord: { listener: FakeWakeListener | null } = { listener: null };
+  const get = vi.fn(async (_url: string): Promise<unknown> => CONFIG);
   const deps: LiveControllerDeps = {
-    api: fakeApi(post),
+    api: fakeApi(post, get),
     createTransport: () => transport,
     createPlayer: () => player,
     startMic: vi.fn(async options => {
@@ -273,6 +277,7 @@ function build(overrides: Partial<LiveControllerDeps> = {}) {
     player,
     mic,
     post,
+    get,
     chat,
     deps,
     stream,
@@ -678,6 +683,52 @@ describe('LiveSessionController', () => {
     await h.controller.end();
   });
 
+  it('asks for the configuration while the player warms up', async () => {
+    const h = build();
+    let warmed = () => {};
+    h.player.warmup.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          warmed = resolve;
+        })
+    );
+    const starting = h.controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    // Latency lot (2026-12-17): the read does not wait for the warmup...
+    expect(h.get).toHaveBeenCalledWith('/live/config');
+    // ...and the start still waits for both.
+    expect(h.post).not.toHaveBeenCalled();
+    warmed();
+    await starting;
+    expect(h.post).toHaveBeenCalledWith('/live/sessions', expect.anything());
+    await h.controller.end();
+  });
+
+  it('ends the session on a request that outlives a closed page, once', async () => {
+    const h = build();
+    await h.controller.start();
+    h.post.mockClear();
+
+    h.controller.leavePage();
+    h.controller.leavePage();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(h.post.mock.calls).toEqual([
+      [
+        `/live/sessions/${SESSION}/end`,
+        expect.objectContaining({ outcome: 'ended', detail: 'page_closed' }),
+        { keepalive: true },
+      ],
+    ]);
+  });
+
+  it('sends nothing when a page closes with no session open', async () => {
+    const h = build();
+    h.controller.leavePage();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.post).not.toHaveBeenCalled();
+  });
+
   it('releases an opening player when its chat closes before sending the mint', async () => {
     const h = build();
     let warmed = () => {};
@@ -888,6 +939,54 @@ describe('LiveSessionController', () => {
     expect(h.mic.stop).toHaveBeenCalledOnce();
   });
 
+  it('cuts its provider connection at once when its session was ended elsewhere', async () => {
+    const h = build();
+    await h.controller.start();
+    expect(useLiveStore.getState().status).toBe('live');
+
+    h.controller.endedElsewhere('another-session');
+    expect(useLiveStore.getState().status).toBe('live');
+    expect(h.transport.closes).toBe(0);
+
+    h.controller.endedElsewhere(SESSION);
+    await vi.waitFor(() => expect(useLiveStore.getState().status).toBe('ended'));
+    expect(h.transport.closes).toBeGreaterThanOrEqual(1);
+    expect(h.mic.stop).toHaveBeenCalled();
+    expect(useLiveStore.getState().outcome).toBe('superseded');
+  });
+
+  it('reports how long each stage of the opening took, once, with the end', async () => {
+    let at = 50_000;
+    const h = build({ now: () => at });
+    const startMic = h.deps.startMic;
+    h.deps.startMic = async options => {
+      at += 200; // the microphone
+      return startMic(options);
+    };
+    const original = h.post.getMockImplementation();
+    h.post.mockImplementation(async (url: string, body?: unknown) => {
+      if (url === '/live/sessions') at += 2_400; // the API prepares the session
+      return original?.(url, body);
+    });
+    const connect = h.transport.connect.bind(h.transport);
+    h.transport.connect = async (options, events) => {
+      at += 2_500; // the provider's connection
+      return connect(options, events);
+    };
+
+    await h.controller.start();
+    // A later reconnection is not the opening: its stages keep their first figures.
+    at += 60_000;
+    await h.controller.end('ended');
+
+    expect(h.post).toHaveBeenCalledWith(
+      `/live/sessions/${SESSION}/end`,
+      expect.objectContaining({
+        opening: { minted_ms: 2_400, media_ms: 2_600, connected_ms: 5_100 },
+      })
+    );
+  });
+
   it('starts, archives a voice turn, delegates, reconnects on goAway and ends', async () => {
     const h = build();
     await h.controller.start();
@@ -973,6 +1072,7 @@ describe('LiveSessionController', () => {
       detail: null,
       audio_diagnostics: h.player.diagnostics(),
       provider_conversation_id: null,
+      opening: expect.objectContaining({ minted_ms: expect.any(Number) }),
     });
     const summary = h.chat.appendMessage.mock.calls.at(-1)?.[0];
     // The row drawn at once carries what the archived one does — the mode
@@ -1196,6 +1296,7 @@ describe('LiveSessionController', () => {
       detail: 'close 1006: gone',
       audio_diagnostics: h.player.diagnostics(),
       provider_conversation_id: null,
+      opening: expect.objectContaining({ minted_ms: expect.any(Number) }),
     });
 
     useLiveStore.getState().reset();
@@ -1612,6 +1713,9 @@ describe('LiveSessionController', () => {
         textIn: 100,
         audioIn: 20,
         videoIn: 0,
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 10,
         audioOut: 5,
         thoughts: 3,
@@ -1623,6 +1727,9 @@ describe('LiveSessionController', () => {
         textIn: 120,
         audioIn: 25,
         videoIn: 0,
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 12,
         audioOut: 8,
         thoughts: 0,
@@ -1633,6 +1740,9 @@ describe('LiveSessionController', () => {
       textIn: 220,
       audioIn: 45,
       videoIn: 0,
+      cachedTextIn: 0,
+      cachedAudioIn: 0,
+      cachedVideoIn: 0,
       textOut: 22,
       audioOut: 13,
       thoughts: 3,
@@ -1650,6 +1760,9 @@ describe('LiveSessionController', () => {
         textIn: 999,
         audioIn: 0,
         videoIn: 0,
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 0,
         audioOut: 0,
         thoughts: 0,
@@ -1687,6 +1800,9 @@ describe('LiveSessionController', () => {
         textIn: 500_000,
         audioIn: 0,
         videoIn: 0,
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 0,
         audioOut: 20_000,
         thoughts: 0,
@@ -1755,6 +1871,7 @@ describe('LiveSessionController', () => {
       detail: null,
       audio_diagnostics: h.player.diagnostics(),
       provider_conversation_id: null,
+      opening: expect.objectContaining({ minted_ms: expect.any(Number) }),
     });
     expect(useLiveStore.getState().status).toBe('ended');
   });
@@ -1960,6 +2077,7 @@ describe('LiveSessionController', () => {
       detail: null,
       audio_diagnostics: h.player.diagnostics(),
       provider_conversation_id: 'conv_42',
+      opening: expect.objectContaining({ minted_ms: expect.any(Number) }),
     });
     // Shown to the person (the banner tells it once), never on the card.
     expect(useLiveStore.getState().vendorBill).toEqual(bill);
@@ -1992,6 +2110,7 @@ describe('LiveSessionController', () => {
         max_gap_ms: 0,
       },
       provider_conversation_id: null,
+      opening: expect.objectContaining({ minted_ms: expect.any(Number) }),
     });
     expect(h.player.diagnostics).toHaveBeenCalledBefore(h.player.dispose);
   });
@@ -2209,12 +2328,39 @@ describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () => {
     jpeg_quality: 0.7,
     resolution: 'medium' as const,
   };
+  /** The camera's video track, as a track wire carries it. */
+  const CAMERA_TRACK = { kind: 'video', id: 'camera' } as MediaStreamTrack;
+
+  /** A wire that carries the camera as a track of its connection (GPT-Live over WebRTC). */
+  class FakeTrackTransport extends FakeTransport {
+    videoTrackReady = true;
+    /** What each connect was asked to negotiate. */
+    videoAsked: Array<LiveConnectOptions['video']> = [];
+    /** Each change the wire carried: the track (or null) and the notice the model was told. */
+    videoTracks: Array<[MediaStreamTrack | null, string | null]> = [];
+    async connect(options: LiveConnectOptions, events: LiveTransportEvents): Promise<void> {
+      this.videoAsked.push(options.video);
+      await super.connect(options, events);
+    }
+    async setVideoTrack(track: MediaStreamTrack | null, notice: string | null): Promise<void> {
+      if (track !== null && !this.videoTrackReady) throw new Error('live_video_unavailable');
+      this.videoTracks.push([track, notice]);
+    }
+  }
 
   beforeEach(() => {
     vi.useFakeTimers();
     useLiveStore.getState().reset();
-    // jsdom has no MediaStream: a bare one stands in, its identity all a preview reads.
-    vi.stubGlobal('MediaStream', class {});
+    // jsdom has no MediaStream: one holding the camera's track stands in, all a preview
+    // and a track wire read.
+    vi.stubGlobal(
+      'MediaStream',
+      class {
+        getVideoTracks(): MediaStreamTrack[] {
+          return [CAMERA_TRACK];
+        }
+      }
+    );
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -2227,7 +2373,8 @@ describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () => {
    */
   function seeing(
     start: LiveSessionStart = { ...START, video: VIDEO },
-    permission?: Promise<void>
+    permission?: Promise<void>,
+    transport?: FakeTransport
   ) {
     const opened: CameraCaptureOptions[] = [];
     const captures: Array<{ stopped: boolean }> = [];
@@ -2262,6 +2409,7 @@ describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () => {
         return capture;
       }),
       countCameras: async () => 2,
+      ...(transport ? { createTransport: () => transport } : {}),
     });
     return { h, opened, captures };
   }
@@ -2289,7 +2437,7 @@ describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () => {
     await h.controller.toggleCamera();
     const frame = new ArrayBuffer(4);
 
-    opened[0].onFrame(frame);
+    opened[0].onFrame?.(frame);
     expect(h.transport.sent.filter(sent => sent.kind === 'video')).toEqual([
       { kind: 'video', args: [frame, 'medium'] },
     ]);
@@ -2298,7 +2446,7 @@ describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () => {
     // Asleep, nothing is sent and nothing billed: the camera went with the socket.
     expect(captures[0].stopped).toBe(true);
     expect(useLiveStore.getState().camera.status).toBe('off');
-    opened[0].onFrame(new ArrayBuffer(4));
+    opened[0].onFrame?.(new ArrayBuffer(4));
     expect(h.transport.sent.filter(sent => sent.kind === 'video')).toHaveLength(1);
   });
 
@@ -2370,5 +2518,119 @@ describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () => {
 
     expect(captures[0].stopped).toBe(true);
     expect(opened.map(options => options.facing)).toEqual(['user', 'environment']);
+  });
+
+  describe('on a wire that carries it as a track (amendment 2026-12-18)', () => {
+    it('negotiates the camera only where the start published its policy', async () => {
+      const blind = new FakeTrackTransport();
+      const first = seeing(START, undefined, blind);
+      await first.h.controller.start();
+      expect(blind.videoAsked).toEqual([null]);
+      await first.h.controller.end('ended');
+
+      useLiveStore.getState().reset();
+      const wire = new FakeTrackTransport();
+      const { h } = seeing({ ...START, video: VIDEO }, undefined, wire);
+      await h.controller.start();
+      // The published policy itself: the wire holds the track to its pace and edge.
+      expect(wire.videoAsked).toEqual([VIDEO]);
+      await h.controller.end('ended');
+    });
+
+    it('hands the track to the wire, the model told, and counts the minutes it was shared', async () => {
+      const wire = new FakeTrackTransport();
+      // No silence clock: the session stays awake while the camera is shared.
+      const awake = { ...START, video: VIDEO, idle_timeout_seconds: 0 };
+      const { h, opened, captures } = seeing(awake, undefined, wire);
+      await h.controller.start();
+
+      await h.controller.toggleCamera();
+      // No image is encoded: the connection carries the camera itself.
+      expect(opened[0].onFrame).toBeUndefined();
+      expect(wire.videoTracks).toEqual([[CAMERA_TRACK, 'S']]);
+      expect(useLiveStore.getState().videoSharedSince).not.toBeNull();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      await h.controller.toggleCamera();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(wire.videoTracks).toEqual([
+        [CAMERA_TRACK, 'S'],
+        [null, 'P'],
+      ]);
+      expect(captures[0].stopped).toBe(true);
+      const { videoSharedMs, videoSharedSince } = useLiveStore.getState();
+      expect(videoSharedSince).toBeNull();
+      expect(videoSharedMs).toBe(30_000);
+      expect(wire.sent.filter(sent => sent.kind === 'video')).toEqual([]);
+      await h.controller.end('ended');
+    });
+
+    it('offers no camera on a connection whose provider took none', async () => {
+      const wire = new FakeTrackTransport();
+      wire.videoTrackReady = false;
+      const { h } = seeing({ ...START, video: VIDEO }, undefined, wire);
+      await h.controller.start();
+
+      expect(useLiveStore.getState().video).toBeNull();
+      await h.controller.toggleCamera();
+      expect(h.deps.startCamera).not.toHaveBeenCalled();
+      await h.controller.end('ended');
+    });
+
+    it('takes the camera off the wire and stops its minutes at a standby', async () => {
+      const wire = new FakeTrackTransport();
+      const { h, captures } = seeing({ ...START, video: VIDEO }, undefined, wire);
+      await h.controller.start();
+      await h.controller.toggleCamera();
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      await h.controller.standby('manual');
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(captures[0].stopped).toBe(true);
+      expect(wire.videoTracks.at(-1)).toEqual([null, 'P']);
+      expect(useLiveStore.getState()).toMatchObject({
+        videoSharedSince: null,
+        videoSharedMs: 10_000,
+      });
+    });
+
+    it('ends the session at its ceiling once the shared minutes reach it', async () => {
+      // GPT-Live-1.2's shape at parity: 0.05 $ an active minute, 0.02 more while shared.
+      const rates = {
+        pricing_unit: 'per_audio_minute' as const,
+        input_unit_price: 0.05,
+        output_unit_price: 0,
+        audio_input_unit_price: null,
+        audio_output_unit_price: null,
+        video_input_unit_price: 0.02,
+        usd_eur_rate: 1,
+      };
+      // No silence clock: only the ceiling may end the session.
+      const start = {
+        ...START,
+        video: VIDEO,
+        rates,
+        session_budget_eur: 0.06,
+        idle_timeout_seconds: 0,
+      };
+      // The voice alone reaches 0.06 € at 72 s; with the camera shared, at 52 s.
+      const blind = seeing(start, undefined, new FakeTrackTransport());
+      await blind.h.controller.start();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(useLiveStore.getState().status).toBe('live');
+      await blind.h.controller.end('ended');
+
+      useLiveStore.getState().reset();
+      const { h } = seeing(start, undefined, new FakeTrackTransport());
+      await h.controller.start();
+      await h.controller.toggleCamera();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(useLiveStore.getState()).toMatchObject({
+        status: 'ended',
+        outcome: 'budget_reached',
+      });
+    });
   });
 });

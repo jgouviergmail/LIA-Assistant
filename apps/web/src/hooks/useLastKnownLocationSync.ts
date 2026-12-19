@@ -18,6 +18,7 @@ import { useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useGeolocation } from '@/hooks/useGeolocation';
 import apiClient from '@/lib/api-client';
+import { publishApplicationResources } from '@/lib/application-resources';
 import { logger } from '@/lib/logger';
 import { LAST_LOCATION_PUSH_THROTTLE_MS, LAST_LOCATION_PUSH_TS_KEY } from '@/lib/constants';
 
@@ -39,7 +40,8 @@ export function useLastKnownLocationSync(): void {
   }, []);
 
   useEffect(() => {
-    if (!user?.use_last_known_location || !isEnabled || !coordinates) return;
+    const account = user?.id;
+    if (!account || !user?.use_last_known_location || !isEnabled || !coordinates) return;
 
     let lastPush = 0;
     try {
@@ -64,6 +66,8 @@ export function useLastKnownLocationSync(): void {
         logger.debug('last_known_location_pushed', {
           component: 'useLastKnownLocationSync',
         });
+        // What reads the person's place may read again: a page that found none (the weather).
+        publishApplicationResources(account, new Set(['locations']));
       } catch (err) {
         // No throttle stamp on failure: the next coordinates change retries
         // instead of going silent for a whole window after a transient error.
@@ -73,7 +77,7 @@ export function useLastKnownLocationSync(): void {
         });
       }
     })();
-  }, [user?.use_last_known_location, isEnabled, coordinates]);
+  }, [user?.id, user?.use_last_known_location, isEnabled, coordinates]);
 }
 
 export default useLastKnownLocationSync;

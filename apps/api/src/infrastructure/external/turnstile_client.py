@@ -29,6 +29,7 @@ import structlog
 from src.core.constants import TURNSTILE_SITEVERIFY_URL, TURNSTILE_VERIFY_ATTEMPTS
 from src.core.exceptions import MaxRetriesExceededError
 from src.infrastructure.utils.retry import retry_async
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -159,7 +160,11 @@ class TurnstileClient:
         try:
             async with (
                 asyncio.timeout(self._timeout),
-                httpx.AsyncClient(transport=self._transport, timeout=self._timeout) as client,
+                httpx.AsyncClient(
+                    verify=shared_http1_tls_context(),
+                    transport=self._transport,
+                    timeout=self._timeout,
+                ) as client,
             ):
                 response = await client.post(self._url, json=payload)
         except (httpx.HTTPError, TimeoutError) as error:

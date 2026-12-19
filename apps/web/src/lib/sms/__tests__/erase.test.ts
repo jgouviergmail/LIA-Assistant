@@ -50,7 +50,10 @@ describe('eraseOneSms', () => {
     await expect(eraseOneSms(post, MESSAGE, { now: () => NOW })).resolves.toBe('erased');
 
     expect(post.mock.calls).toEqual([
-      ['/sms/commands', { operation_id: 'sms_messages.delete', payload: { message_ids: [MESSAGE] } }],
+      [
+        '/sms/commands',
+        { operation_id: 'sms_messages.delete', payload: { message_ids: [MESSAGE] } },
+      ],
       [`/sms/commands/${COMMAND}/confirm`, { content_digest: DIGEST }],
     ]);
   });

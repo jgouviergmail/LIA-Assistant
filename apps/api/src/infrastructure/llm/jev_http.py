@@ -19,6 +19,7 @@ import httpx
 import structlog
 
 from src.core.constants import JEV_HTTP_KEEPALIVE_EXPIRY_SECONDS, JEV_HTTP_MAX_CONNECTIONS
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -36,12 +37,13 @@ def open_jev_http_client() -> None:
     _shared = (
         asyncio.get_running_loop(),
         httpx.AsyncClient(
+            verify=shared_http1_tls_context(),
             # The vendor SDK's defaults: every connection kept, so a burst reuses them.
             limits=httpx.Limits(
                 max_connections=JEV_HTTP_MAX_CONNECTIONS,
                 max_keepalive_connections=JEV_HTTP_MAX_CONNECTIONS,
                 keepalive_expiry=JEV_HTTP_KEEPALIVE_EXPIRY_SECONDS,
-            )
+            ),
         ),
     )
 
@@ -67,5 +69,5 @@ async def jev_http_client() -> AsyncIterator[httpx.AsyncClient]:
     if shared is not None and shared[0] is asyncio.get_running_loop() and not shared[1].is_closed:
         yield shared[1]
         return
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(verify=shared_http1_tls_context()) as client:
         yield client

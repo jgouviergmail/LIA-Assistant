@@ -35,6 +35,7 @@ from src.core.i18n import resolve_language
 from src.domains.connectors.clients.google_api_tracker import track_google_api_call
 from src.domains.connectors.models import ConnectorType
 from src.infrastructure.observability.log_facts import log_unreadable_text
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -343,6 +344,7 @@ class GoogleRoutesClient:
             # Use configurable timeout from settings (default: 30s total, 10s connect)
             timeout_total = settings.http_timeout_routes_api
             self._client = httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 timeout=httpx.Timeout(timeout_total, connect=10.0),
                 limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
             )

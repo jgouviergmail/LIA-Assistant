@@ -27,11 +27,12 @@ from src.domains.connectors.clients.tmdb_client import TmdbError
 from src.domains.media.ai.door import MediaAISection
 from src.domains.media.ai.facts import broadcast_lines, detail_lines, stream_lines
 from src.domains.media.ai.schemas import WorkRequest
-from src.domains.media.ai.why_people import CareerKind, CareerPerson
+from src.domains.media.ai.why_people import CareerKind
 from src.domains.media.ai.why_research import WhySubject
-from src.domains.media.cinema import FilmDetail, Person
+from src.domains.media.cinema import FilmDetail
 from src.domains.media.cinema_service import CinemaUnavailable, read_film_detail
 from src.domains.media.countries import country
+from src.domains.media.people import CareerPerson, film_makers, work_makers
 from src.domains.media.stream_details import read_work_detail
 from src.domains.media.tv_guide import guide_snapshot, read_broadcast
 from src.domains.media.tv_sources import tv_source
@@ -70,17 +71,6 @@ class WorkRead:
     matched_film: int | None = None
 
 
-def careers_of(
-    people: tuple[Person, ...], role: Literal["director", "creator"]
-) -> tuple[CareerPerson, ...]:
-    """The people of a credit whose careers TMDB can read: those it names by id."""
-    return tuple(
-        CareerPerson(tmdb_id=person.tmdb_id, name=person.name, role=role)
-        for person in people
-        if person.tmdb_id is not None
-    )
-
-
 async def matched_film_people(
     tmdb_id: int, *, code: str, language: Language
 ) -> tuple[tuple[CareerPerson, ...], MatchedFilmRead]:
@@ -103,7 +93,7 @@ async def matched_film_people(
     except Exception as error:
         logger.info("media_why_matched_film_unread", error_type=type(error).__name__)
         return (), "failed"
-    return (careers_of(detail.directors, "director") if detail is not None else ()), "read"
+    return (film_makers(detail) if detail is not None else ()), "read"
 
 
 def tmdb_failed(error: TmdbError) -> NoReturn:
@@ -185,11 +175,7 @@ async def read_work(
                 release.year if release else None,
                 tuple(person.name for person in (typed.creators if series else typed.directors)),
             ),
-            people=(
-                careers_of(typed.creators, "creator")
-                if series
-                else careers_of(typed.directors, "director")
-            ),
+            people=work_makers(typed),
             tmdb_work=("tv" if series else "movie", typed.work.ref.tmdb_id),
         )
     if reference.film is not None:
@@ -204,7 +190,7 @@ async def read_work(
                 release.year if release else None,
                 tuple(person.name for person in detail.directors),
             ),
-            people=careers_of(detail.directors, "director"),
+            people=film_makers(detail),
             tmdb_work=("movie", detail.film.tmdb_id),
         )
     channel, start = reference.channel, reference.start

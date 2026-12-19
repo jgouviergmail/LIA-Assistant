@@ -67,6 +67,7 @@ ANSWER_DERIVED_KEYS: frozenset[str] = frozenset(
         "NEWS_AI_ENABLED",
         "COMPOSIO_ENABLED",
         "EXTERNAL_ACCESS_ENABLED",
+        "EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED",
         "GRAFANA_ADMIN_USER",
         "GRAFANA_ADMIN_PASSWORD",
         "OBSERVABILITY_HOST",
@@ -367,6 +368,13 @@ def derive_environment(
         # External access (ADR-420): mounts the plain-text REST routes; the operator's
         # capability switch and each person's own switch still open the door.
         "EXTERNAL_ACCESS_ENABLED": "true" if public.external_access else "false",
+        # Audio Direct (ADR-424): its own answer, meaningful only beside external access
+        # and Live, the two other doors its predicate reads.
+        "EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED": (
+            "true"
+            if public.external_access and public.live_mode and public.external_audio_direct
+            else "false"
+        ),
         "AVATAR_MINTS_PER_HOUR": "6",
         "AVATAR_SESSION_LENGTH_SECONDS": "3600",
         "AVATAR_IDLE_SECONDS": "3600",

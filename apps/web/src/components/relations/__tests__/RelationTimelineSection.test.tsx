@@ -228,6 +228,56 @@ describe('RelationTimelineSection', () => {
     expect(screen.getByText('Agreed on Friday')).toBeInTheDocument();
   });
 
+  it('says on each exchange whether the person received or sent it, as the sections do', async () => {
+    api.get.mockResolvedValueOnce({
+      items: [
+        {
+          kind: 'sms',
+          at: '2026-10-23T09:00:00Z',
+          sms: {
+            id: 's1',
+            direction: 'in',
+            sender: '+33600000000',
+            display_name: 'Ana Example',
+            identity_source: 'relation',
+            identity_state: 'known',
+            relation_key: 'ana example',
+            body: 'sms received',
+            received_at: '2026-10-23T09:00:00Z',
+            date_kind: 'received',
+            origin: 'iphone',
+          },
+        },
+        {
+          kind: 'peer_message',
+          at: '2026-10-22T09:00:00Z',
+          peer_message: {
+            id: 'p1',
+            direction: 'sent',
+            content: 'message sent',
+            occurred_at: '2026-10-22T09:00:00Z',
+          },
+        },
+        {
+          kind: 'memory',
+          at: '2026-10-21T09:00:00Z',
+          memory: { id: 'm1', content: 'memory kept', created_at: '2026-10-21T09:00:00Z' },
+        },
+      ],
+      next_cursor: null,
+      page_size: 5,
+    });
+    render(<RelationTimelineSection name="Ana Example" detail={detail} context={null} lng="en" />);
+    fireEvent.click(screen.getByRole('button', { name: /relations\.timeline\.title/ }));
+
+    const row = async (text: string) => (await screen.findByText(text)).closest('li');
+    expect(await row('sms received')).toHaveTextContent('relations.peer_message_received');
+    expect(await row('message sent')).toHaveTextContent('relations.peer_message_sent');
+    const memory = await row('memory kept');
+    expect(memory).not.toHaveTextContent('relations.peer_message_received');
+    expect(memory).not.toHaveTextContent('relations.peer_message_sent');
+  });
+
   it('states only the windows that apply, and none when none does', async () => {
     api.get.mockResolvedValueOnce({
       items: [call('c2', '2026-10-20T09:00:00Z')],

@@ -17,7 +17,11 @@ import {
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import { useApplicationAccountToast } from '@/hooks/useApplicationAccountToast';
-import { useMCPBehaviorPreview, useMCPToolChoice } from '@/hooks/useMCPServerBehavior';
+import {
+  useMCPBehaviorPreview,
+  useMCPToolChoice,
+  useMCPToolState,
+} from '@/hooks/useMCPServerBehavior';
 import { useMCPLiveBehavior } from '@/hooks/useMCPLiveBehavior';
 import { useMCPServerFormBehavior } from '@/hooks/useMCPServerFormBehavior';
 import type {
@@ -189,8 +193,10 @@ function ConnectionTest({
  * Its two behaviour choices (spec 2026-10-30 D3, D4) replace the iterative switch;
  * for a saved server, what it will do follows the form before saving (§ 4), and a
  * save that would make LIA ask less is listed first — from the API's own
- * `questions_lost` — and applies only once confirmed (§ 6). Mount it per server:
- * its state starts from the row it edits.
+ * `questions_lost` — and applies only once confirmed (§ 6). Its tools' choices and
+ * their use are the form's too (owner request 2026-12-18): one tool or every tool at
+ * once, previewed with the rest, written on « Save » only, each kind in one request.
+ * Mount it per server: its state starts from the row it edits.
  */
 export function MCPServerFormDialog({
   server,
@@ -216,18 +222,27 @@ export function MCPServerFormDialog({
   const choices = useMCPServerFormBehavior(server, defaults);
   const live = useMCPLiveBehavior(server?.id ?? null, choices.candidates);
   const { previewServer } = useMCPBehaviorPreview();
-  const { setToolChoice } = useMCPToolChoice();
+  const { setToolChoices } = useMCPToolChoice();
+  const { setToolStates } = useMCPToolState();
   const busy = actions.creating || actions.updating || checking;
   const valid = isMCPServerFormValid(form, server);
+  const toolNames = (live.behavior?.tools ?? []).map(tool => tool.tool_name);
 
-  // The server row first, then its tools' choices: a refused row writes no choice.
+  // The server row first, then its tools' choices, then their states, each kind in ONE
+  // request written whole or not at all: a refused row writes no choice.
   const persistServer = async (saved: UserMCPServer) => {
-    const { tool_choices: toolChoices = {}, ...serverCandidates } = choices.candidates;
+    const {
+      tool_choices: toolChoices = {},
+      tool_states: toolStates = {},
+      ...serverCandidates
+    } = choices.candidates;
     const update = { ...mcpServerFormValues(form, saved), ...serverCandidates };
-    const tools = Object.entries(toolChoices);
-    if (Object.keys(update).length === 0 && tools.length === 0) return onClose();
+    const choosing = Object.keys(toolChoices).length > 0;
+    const switching = Object.keys(toolStates).length > 0;
+    if (Object.keys(update).length === 0 && !choosing && !switching) return onClose();
     if (Object.keys(update).length > 0 && !(await actions.updateServer(saved.id, update))) return;
-    for (const [toolName, choice] of tools) await setToolChoice(saved.id, toolName, choice);
+    if (choosing) await setToolChoices(saved.id, toolChoices);
+    if (switching) await setToolStates(saved.id, toolStates);
     toast.success(t('settings.mcp.server_updated'));
     onClose();
   };
@@ -342,6 +357,11 @@ export function MCPServerFormDialog({
                 notice={liveNotice(live, t)}
                 onToolChoice={(tool, choice) => choices.setToolChoice(tool.tool_name, choice)}
                 pendingChoices={choices.candidates.tool_choices}
+                // The tools' use too (owner request 2026-12-18), saved with the form.
+                onToolEnabled={(tool, enabled) => choices.setToolState(tool.tool_name, enabled)}
+                pendingStates={choices.candidates.tool_states}
+                onAllEnabled={enabled => choices.setToolStates(toolNames, enabled)}
+                onAllChoice={choice => choices.setToolChoices(toolNames, choice)}
                 t={t}
               />
               <ConnectionTest

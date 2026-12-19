@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeConditionRoutine, makeScheduledAction } from '@/__tests__/factories';
 import type { ScheduledAction } from '@/hooks/useScheduledActions';
+import type { ConversationCatalogueConfig, ConversationSummary } from '@/types/conversation';
 
 import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 
@@ -38,10 +39,26 @@ vi.mock('@/hooks/useRoutineWebhookSecret', () => ({
 }));
 // The instance's capability map (`/config`): none loaded unless a test says so.
 const appConfig = vi.hoisted(() => ({
-  current: null as null | { capabilities: Record<string, { enabled: boolean; family: string }> },
+  current: null as null | {
+    capabilities: Record<string, { enabled: boolean; family: string }>;
+    conversations?: ConversationCatalogueConfig;
+  },
 }));
 vi.mock('@/hooks/useAppConfig', () => ({
   useAppConfig: () => ({ config: appConfig.current, loading: false, error: null }),
+}));
+// The side discussions a routine may run in (ADR-378 amendment 2026-12-18):
+// none read unless a test lists some.
+const discussionChoices = vi.hoisted(() => ({
+  current: {
+    discussions: undefined as ConversationSummary[] | undefined,
+    loading: false,
+    unavailable: false,
+    truncated: false,
+  },
+}));
+vi.mock('@/hooks/useDiscussionChoices', () => ({
+  useDiscussionChoices: () => discussionChoices.current,
 }));
 
 import { ScheduledActionsSettings } from '../ScheduledActionsSettings';
@@ -103,6 +120,12 @@ const saveButton = () => screen.getByRole('button', { name: SAVE });
 beforeEach(() => {
   vi.clearAllMocks();
   appConfig.current = null;
+  discussionChoices.current = {
+    discussions: undefined,
+    loading: false,
+    unavailable: false,
+    truncated: false,
+  };
 });
 
 describe('ScheduledActionsSettings — list states', () => {
@@ -1664,5 +1687,265 @@ describe('ScheduledActionsSettings — a routine started by calls (ADR-386)', ()
       name: 'scheduled_actions.webhook.secret_title',
     });
     expect(shown).toHaveTextContent('N3w-s3cr3t');
+  });
+});
+
+describe('ScheduledActionsSettings — where it runs (ADR-378 amendment 2026-12-18)', () => {
+  const RULES: ConversationCatalogueConfig = {
+    creation_enabled: true,
+    background_runs_enabled: true,
+    title_max_length: 40,
+    title_pattern: '^[^\\u0000]*$',
+    offset_max: 1000,
+    page_default_limit: 30,
+    page_max_limit: 100,
+  };
+  const WHERE = 'scheduled_actions.discussion.label';
+  const NEW = 'scheduled_actions.discussion.option_new';
+  const NAME = 'scheduled_actions.discussion.new_name';
+
+  function annex(id: string, title: string): ConversationSummary {
+    return {
+      id,
+      user_id: 'u',
+      kind: 'secondary',
+      revision: 0,
+      title,
+      message_count: 0,
+      total_tokens: 0,
+      created_at: '2026-12-18T10:00:00Z',
+      updated_at: '2026-12-18T10:00:00Z',
+    };
+  }
+
+  beforeEach(() => {
+    appConfig.current = { capabilities: {}, conversations: RULES };
+    discussionChoices.current = {
+      discussions: [annex('d1', 'Veille'), annex('d2', 'Projet'), annex('d3', 'Projet')],
+      loading: false,
+      unavailable: false,
+      truncated: false,
+    };
+  });
+
+  async function openCreate(user: User) {
+    await user.click(screen.getByRole('button', { name: CREATE }));
+    const title = await screen.findByLabelText(FIELD_TITLE);
+    await user.type(title, 'Brief');
+    await user.type(screen.getByLabelText(FIELD_PROMPT), 'Digest');
+  }
+
+  async function choose(user: User, option: string) {
+    await user.click(screen.getByRole('combobox', { name: WHERE }));
+    await user.click(await screen.findByRole('option', { name: option }));
+  }
+
+  it('asks where after the whole « when », and before how it runs', async () => {
+    useScheduledActions.mockReturnValue(hook());
+    const { user } = render();
+    await openCreate(user);
+
+    const when = screen.getByRole('group', { name: 'recurrence.section_when' });
+    const where = screen.getByRole('group', { name: 'scheduled_actions.section_where' });
+    const how = screen.getByRole('group', { name: 'scheduled_actions.section_execution' });
+    expect(when.compareDocumentPosition(where) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(where.compareDocumentPosition(how) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('creates a routine in Main without naming any discussion', async () => {
+    const createAction = vi.fn().mockResolvedValue(action());
+    useScheduledActions.mockReturnValue(hook({ createAction }));
+    const { user } = render();
+    await openCreate(user);
+    await user.click(saveButton());
+
+    await waitFor(() => expect(createAction).toHaveBeenCalled());
+    const [payload] = createAction.mock.calls[0];
+    expect(payload).not.toHaveProperty('target_conversation_id');
+    expect(payload).not.toHaveProperty('target_conversation_title');
+  });
+
+  it('creates a routine in a new discussion by the name typed, trimmed', async () => {
+    const createAction = vi.fn().mockResolvedValue(action());
+    useScheduledActions.mockReturnValue(hook({ createAction }));
+    const { user } = render();
+    await openCreate(user);
+    await choose(user, NEW);
+    await user.type(screen.getByLabelText(NAME), ' Lectures ');
+    expect(screen.getByText('scheduled_actions.discussion.hint_new')).toBeVisible();
+    await user.click(saveButton());
+
+    await waitFor(() =>
+      expect(createAction).toHaveBeenCalledWith(
+        expect.objectContaining({ target_conversation_title: 'Lectures' })
+      )
+    );
+  });
+
+  it('runs a routine in an existing discussion, named by its identity', async () => {
+    const createAction = vi.fn().mockResolvedValue(action());
+    useScheduledActions.mockReturnValue(hook({ createAction }));
+    const { user } = render();
+    await openCreate(user);
+    await choose(user, 'Veille');
+    await user.click(saveButton());
+
+    await waitFor(() =>
+      expect(createAction).toHaveBeenCalledWith(
+        expect.objectContaining({ target_conversation_id: 'd1' })
+      )
+    );
+  });
+
+  it('refuses, before saving, a name several discussions bear', async () => {
+    useScheduledActions.mockReturnValue(hook());
+    const { user } = render();
+    await openCreate(user);
+    await choose(user, NEW);
+    await user.type(screen.getByLabelText(NAME), 'Projet');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'scheduled_actions.discussion.error_ambiguous'
+    );
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('says that a name one discussion already bears runs there', async () => {
+    useScheduledActions.mockReturnValue(hook());
+    const { user } = render();
+    await openCreate(user);
+    await choose(user, NEW);
+    await user.type(screen.getByLabelText(NAME), 'Veille');
+
+    expect(screen.getByLabelText(NAME)).toHaveAccessibleDescription(
+      'scheduled_actions.discussion.hint_named'
+    );
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it('offers no new discussion where the server creates none', async () => {
+    appConfig.current = { capabilities: {}, conversations: { ...RULES, creation_enabled: false } };
+    useScheduledActions.mockReturnValue(hook());
+    const { user } = render();
+    await openCreate(user);
+    await user.click(screen.getByRole('combobox', { name: WHERE }));
+
+    expect(await screen.findByRole('option', { name: 'Veille' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: NEW })).toBeNull();
+  });
+
+  describe('an edited routine', () => {
+    const inVeille = () =>
+      action({ target_discussion: { state: 'live', id: 'd1', title: 'Veille' } });
+
+    async function openEdit(user: User) {
+      await user.click(screen.getByRole('button', { name: EDIT }));
+      return screen.findByLabelText(FIELD_TITLE);
+    }
+
+    it('shows the discussion it runs in, and sends nothing of it when kept', async () => {
+      const updateAction = vi.fn().mockResolvedValue(inVeille());
+      useScheduledActions.mockReturnValue(hook({ actions: [inVeille()], updateAction }));
+      const { user } = render();
+      const title = await openEdit(user);
+
+      expect(screen.getByRole('combobox', { name: WHERE })).toHaveTextContent('Veille');
+      await user.clear(title);
+      await user.type(title, 'Evening');
+      await user.click(saveButton());
+
+      await waitFor(() => expect(updateAction).toHaveBeenCalledWith('a1', { title: 'Evening' }));
+    });
+
+    it('sends the whole pair when it goes back to Main', async () => {
+      const updateAction = vi.fn().mockResolvedValue(action());
+      useScheduledActions.mockReturnValue(hook({ actions: [inVeille()], updateAction }));
+      const { user } = render();
+      await openEdit(user);
+      await choose(user, 'chat.discussions.main');
+      await user.click(saveButton());
+
+      await waitFor(() =>
+        expect(updateAction).toHaveBeenCalledWith('a1', {
+          target_conversation_id: null,
+          target_conversation_title: null,
+        })
+      );
+    });
+
+    it('keeps a deleted discussion as it is, to be recreated under its name', async () => {
+      const deleted = action({
+        target_discussion: { state: 'to_recreate', id: 'gone', title: 'Veille' },
+      });
+      const updateAction = vi.fn().mockResolvedValue(deleted);
+      useScheduledActions.mockReturnValue(hook({ actions: [deleted], updateAction }));
+      const { user } = render();
+      const title = await openEdit(user);
+
+      expect(screen.getByText('scheduled_actions.discussion.hint_recreate')).toBeVisible();
+      await user.clear(title);
+      await user.type(title, 'Evening');
+      await user.click(saveButton());
+
+      await waitFor(() => expect(updateAction).toHaveBeenCalledWith('a1', { title: 'Evening' }));
+    });
+
+    it('names a refusal of its discussion in its own words', async () => {
+      // Deleted in another tab after the form was read: the server's word, never a generic one.
+      const refused = { data: { detail: { code: 'routine_discussion_unavailable' } } };
+      const updateAction = vi.fn().mockRejectedValue(refused);
+      useScheduledActions.mockReturnValue(hook({ actions: [action()], updateAction }));
+      const { user } = render();
+      await openEdit(user);
+      await choose(user, 'Veille');
+      await user.click(saveButton());
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('scheduled_actions.discussion.error_unavailable')
+      );
+    });
+  });
+
+  it('a copy keeps the discussion of its source by name when the list could not be read', async () => {
+    // The name comes with the routine copied, never from a routine being edited.
+    discussionChoices.current = {
+      discussions: undefined,
+      loading: false,
+      unavailable: true,
+      truncated: false,
+    };
+    const createAction = vi.fn().mockResolvedValue(action());
+    useScheduledActions.mockReturnValue(
+      hook({
+        actions: [action({ target_discussion: { state: 'live', id: 'd9', title: 'Archives' } })],
+        createAction,
+      })
+    );
+    const { user } = render();
+    await user.click(screen.getByRole('button', { name: 'scheduled_actions.duplicate' }));
+
+    expect(await screen.findByRole('combobox', { name: WHERE })).toHaveTextContent('Archives');
+    await user.click(saveButton());
+    await waitFor(() =>
+      expect(createAction).toHaveBeenCalledWith(
+        expect.objectContaining({ target_conversation_id: 'd9' })
+      )
+    );
+  });
+
+  it('names the side discussion on its card, and says nothing for Main', () => {
+    useScheduledActions.mockReturnValue(
+      hook({
+        actions: [
+          action({ id: 'a1', target_discussion: { state: 'live', id: 'd1', title: 'Veille IA' } }),
+          action({ id: 'a2', title: 'Second', target_discussion: undefined }),
+        ],
+        total: 2,
+      })
+    );
+    render();
+
+    expect(screen.getAllByText('Veille IA')).toHaveLength(1);
+    expect(screen.getAllByText('scheduled_actions.discussion.label')).toHaveLength(1);
   });
 });

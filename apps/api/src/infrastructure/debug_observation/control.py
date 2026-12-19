@@ -20,7 +20,7 @@ from src.core.constants import (
     DEBUG_OBSERVATION_EVENT_BYTES,
     DEBUG_OBSERVATION_QUEUE_EVENTS,
 )
-from src.core.debug_observation import install_observer
+from src.core.debug_observation import install_observer, is_jev_scope
 from src.infrastructure.async_utils import cancel_and_join, finish_owned_task
 from src.infrastructure.debug_observation.presence import Lease, Presence, PresenceStore, text_reply
 from src.infrastructure.debug_observation.transport import new_store
@@ -185,7 +185,7 @@ class ObservationController:
     ) -> bool:
         if entry is None or (entry.admin_only and not viewer.admin):
             return False
-        if viewer.scope == "jev":
+        if is_jev_scope(viewer.scope):
             return (
                 await self.native_writer(store, viewer, entry.body)
                 if self.native_writer is not None

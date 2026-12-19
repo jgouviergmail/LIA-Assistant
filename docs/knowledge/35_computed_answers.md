@@ -102,6 +102,7 @@ It shows what a script LIA writes may reach on the network, and lets you take ba
 • one line per host you allowed, with the date it was last used
 • a switch to change its scope — with or without the data of the turn
 • a **Revoke** button: LIA will ask again the next time a script wants that host
+• a **Revoke all** button, once confirmed, to take them all back at once: LIA will ask again for each of those hosts
 
 The section shows your account's capacity; past it, a new approval holds for its run only. Deleting your account deletes them all.
 

@@ -17,6 +17,7 @@ pytestmark = pytest.mark.unit
 def test_defaults_match_the_spec() -> None:
     s = ExternalAccessSettings()
     assert s.external_access_enabled is False
+    assert s.external_access_audio_direct_enabled is False
     assert s.external_access_default_wait_seconds == EXTERNAL_ACCESS_DEFAULT_WAIT_SECONDS_DEFAULT
     assert s.external_access_max_wait_seconds == EXTERNAL_ACCESS_MAX_WAIT_SECONDS_DEFAULT
     assert s.external_access_default_wait_seconds <= s.external_access_max_wait_seconds
@@ -39,3 +40,4 @@ def test_a_default_wait_above_the_maximum_is_refused() -> None:
 def test_the_settings_are_composed() -> None:
     assert hasattr(settings, "external_access_enabled")
     assert hasattr(settings, "external_access_max_body_bytes")
+    assert hasattr(settings, "external_access_audio_direct_enabled")

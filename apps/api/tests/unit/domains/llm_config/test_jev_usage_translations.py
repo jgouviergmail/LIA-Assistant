@@ -88,6 +88,24 @@ def test_every_declared_gate_and_only_those_has_its_label(locale: str) -> None:
 
 
 @pytest.mark.parametrize("locale", LOCALES)
+def test_every_compared_gate_and_only_those_says_what_confirms_it(locale: str) -> None:
+    """A share « confirmed by the existing processing » means nothing until that processing
+    is named: each compared gate says which one decides in JEV's place, and what counts as
+    the same decision (``settings.admin.jev.fallbackBasis.<usage>.<gate>``)."""
+    basis = _locale(locale)["settings"]["admin"]["jev"].get("fallbackBasis", {})
+    declared = {
+        (usage.value, gate.key)
+        for usage, gates in JEV_GATES.items()
+        for gate in gates
+        if gate.compared
+    }
+    written = {(usage, key) for usage, keys in basis.items() for key in keys}
+    assert written == declared, f"{locale}: sentences differ from the compared gates"
+    empty = sorted(f"{usage}.{key}" for usage, key in written if not basis[usage][key].strip())
+    assert empty == [], f"{locale}: empty sentences {empty}"
+
+
+@pytest.mark.parametrize("locale", LOCALES)
 def test_the_email_usage_names_its_reply_question_wherever_it_is_described(locale: str) -> None:
     """The expected reply rides the email classification switch (ADR-374, lot F).
 

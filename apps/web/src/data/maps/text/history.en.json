@@ -1805,8 +1805,8 @@
     },
     "342": {
       "title": "An operator-enabled runtime avatar campaign",
-      "summary": "A server option, empty by default, introduces BIP on the next authenticated visit per browser origin. An explicit identifier changes only style and its marker; visibility, size, positions and later manual choices are preserved. No account avatar column is added. Web Locks coordinates tabs where available; without it, rereading the latest record does not guarantee a simultaneous transaction. Disabling the campaign stops new applications without restoring earlier choices, and cannot reach offline devices.",
-      "src": "3a65c19d433e"
+      "summary": "A server option, empty by default, introduces the avatar style it names (BIP by default) on the next authenticated visit per browser origin. An explicit identifier changes only style and its marker; visibility, size, positions and later manual choices are preserved. No account avatar column is added. Web Locks coordinates tabs where available; without it, rereading the latest record does not guarantee a simultaneous transaction. Disabling the campaign stops new applications without restoring earlier choices, and cannot reach offline devices.",
+      "src": "906a71bbee7e"
     },
     "343": {
       "title": "The portrait reads the whole material, and its brief is a synthesis",
@@ -1980,8 +1980,8 @@
     },
     "378": {
       "title": "Main stays permanent and each discussion gets its own runtime",
-      "summary": "A badge opens Main and named discussions with independent histories and usage figures. Automatic messages keep arriving in Main, and account preferences and learning are shared. Reset and deletion retire the exact runtime and leave a receipt for its cleanup. A process killed mid-work no longer holds anything: PostgreSQL attests that it is dead, and what it held is freed by the next one who needs it.",
-      "src": "9533597a7c92"
+      "summary": "A badge opens Main and named discussions with independent histories and usage figures. Automatic messages keep arriving in Main, except a routine's when it names its discussion (made at its first run, made again if deleted), and account preferences and learning are shared. Reset and deletion retire the exact runtime and leave a receipt for its cleanup. A process killed mid-work no longer holds anything: PostgreSQL attests that it is dead, and what it held is freed by the next one who needs it.",
+      "src": "2e83a81cd8a7"
     },
     "379": {
       "title": "A listed e-mail says whether it was answered",
@@ -2192,6 +2192,26 @@
       "title": "A tool's pictures and videos, in their place in the answer",
       "summary": "When a tool brings back photos, videos or a chart (an MCP server such as YouTube or AllTrails, a web search), LIA shows them in its answer, next to what they illustrate: the model writing the answer chooses which to show, where, and at what size, from a thumbnail to the full width. The display fits your screen, a phone included; a picture alone is shown whole, a video opens on its own site. Showing them costs no extra call.",
       "src": "23aae1d80ba2"
+    },
+    "422": {
+      "title": "The feed: everything new, in one list of cards",
+      "summary": "A page between Home and Chat gathers what is new for you across LIA — important emails, appointments, tasks, SMS, weather, TV, news, meetings, health, notifications and what your peers send —, the most recently added card first and the kinds mixed. An update, at the pace you choose, reads the providers and notes what is new; a display reads everything else again, so an erased item leaves at once. No model is called, and nothing is read while the feed is closed.",
+      "src": "3d74970f9669"
+    },
+    "423": {
+      "title": "Media and News wherever LIA speaks on its own, and a guard for the next domain",
+      "summary": "On the phone and in Live direct, LIA can now look into the TV guide, films, series, your News and your past exchanges; your radio tells the evening on your screens and how many articles await you; notifications and discussions can start from what you keep to watch or to read. A TV pick or an article never interrupts you on its own: it has to meet one of your interests, a memory or your agenda. And from now on, every new domain must say what each of these features does with it, or LIA refuses to start.",
+      "src": "23b1a38b67ca"
+    },
+    "424": {
+      "title": "Your companion talks with LIA in Live direct, with a key of its own",
+      "summary": "A device of yours, such as the LIA companion, can now hold a real spoken conversation with LIA, like the app's Live direct mode: it looks up your calendar, mail or notes while it talks to you, and what you said to each other then becomes your own message. It follows the provider and the model you chose in LIA for Live mode, and can show what the conversation costs. A new settings section, “External access (Audio Direct)”, makes its key; revoking it stops the device at once. Anyone who speaks to the device while it listens speaks as you: the section says so.",
+      "src": "e8474faca1eb"
+    },
+    "425": {
+      "title": "A companion in real 3D, moved by the same engine",
+      "summary": "Bip 3D is a new companion, beside Bip and the same for both genders: a real 3D model whose body, gestures, umbrella, scarf and crown of ice all have volume. It plays the same moods and scenes as the drawn companions, because it reads the same engine, and its mouth stays a single line that bends and never opens. Where a device cannot draw in 3D, a still picture of the model stays on screen. The other companions will follow one by one.",
+      "src": "f012cff1eb25"
     }
   }
 }

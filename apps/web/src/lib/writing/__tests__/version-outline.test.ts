@@ -180,7 +180,9 @@ describe('reading the parts of a package', () => {
 
     expect(part && new TextDecoder().decode(part)).toBe('<styles/>');
     await expect(readPackagePart(zip, 'word/numbering.xml')).resolves.toBeNull();
-    await expect(readPackagePart(new Uint8Array([1, 2, 3]), 'word/document.xml')).resolves.toBeNull();
+    await expect(
+      readPackagePart(new Uint8Array([1, 2, 3]), 'word/document.xml')
+    ).resolves.toBeNull();
   });
 
   it('reads the compressed main part of a real Word package', async () => {

@@ -63,6 +63,35 @@ def test_unreported_tokens_and_missing_audio_tariff_remain_unknown() -> None:
     assert estimate(rates, observation(audio_in=0, audio_out=0)) == Decimal("0.00018")
 
 
+def test_a_cached_token_is_billed_at_the_tariffs_cache_ratio_as_the_page_bills_it() -> None:
+    """The mirror of the browser's meter: a cached share costs its modality's rate times
+    the tariff's cache ratio (here 5 %, Gemini Live 1's); a page that sends none (an
+    older one) is billed as before."""
+    rates = LiveRates(
+        pricing_unit="per_1m_tokens",
+        input_unit_price=1,
+        output_unit_price=2,
+        audio_input_unit_price=4,
+        audio_output_unit_price=10,
+        cached_input_unit_price=0.05,
+        usd_eur_rate=0.9,
+    )
+    full = (Decimal(100) * 1 + 200 * 4 + (40 + 10) * 2 + 50 * 10) / Decimal(1_000_000)
+    assert estimate(rates, observation()) == full * Decimal("0.9")
+    discount = (Decimal(60) * 1 + Decimal(150) * 4) * (Decimal(1) - Decimal("0.05"))
+    expected = (full - discount / Decimal(1_000_000)) * Decimal("0.9")
+    assert estimate(rates, observation(cached_text_in=60, cached_audio_in=150)) == expected
+
+
+@pytest.mark.parametrize(
+    ("cached", "total"), [("cached_text_in", "text_in"), ("cached_audio_in", "audio_in")]
+)
+def test_a_cached_share_never_exceeds_its_modality(cached: str, total: str) -> None:
+    with pytest.raises(ValidationError):
+        observation(**{total: 10, cached: 11})
+    assert getattr(observation(**{total: 10, cached: 10}), cached) == 10
+
+
 @pytest.mark.parametrize("counter", ["text_in", "audio_in", "text_out", "audio_out", "thoughts"])
 def test_a_counter_and_its_combined_total_must_fit_storage(counter: str) -> None:
     """Every modality shares the published storage ceiling, with no silent clamp."""

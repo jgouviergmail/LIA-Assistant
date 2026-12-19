@@ -2,6 +2,7 @@
 
 import { useTranslation } from 'react-i18next';
 import { ListChoice, ListToolbar } from '@/components/ui/list-toolbar';
+import { Tags } from '@/lib/icons';
 import { ACTIVITY_KINDS, type ActivityQuery } from '@/types/activity';
 
 export function ActivityListToolbar({
@@ -27,6 +28,7 @@ export function ActivityListToolbar({
       active={value.kind ? [t(`activity.rows.${value.kind}`)] : []}
     >
       <ListChoice<ActivityQuery['kind']>
+        icon={Tags}
         label={t('activity.filter.category')}
         value={value.kind}
         onChange={kind => onChange({ ...value, kind })}

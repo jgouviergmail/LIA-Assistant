@@ -365,7 +365,11 @@ function ActionButtons({
           <Button
             key={option.action}
             ref={
-              option.action === 'edit' ? edit : option.action === 'confirm_always' ? standing : undefined
+              option.action === 'edit'
+                ? edit
+                : option.action === 'confirm_always'
+                  ? standing
+                  : undefined
             }
             type="button"
             size="sm"
@@ -614,7 +618,8 @@ function CardControls({
   const canEdit = draft && payload.actions.some(a => a.action === 'edit');
   const offer = draft ? payload.standingOffer : undefined;
   const panel = open?.messageId === payload.messageId ? open.panel : null;
-  const opener = (which: CardPanel) => () => setOpen({ messageId: payload.messageId, panel: which });
+  const opener = (which: CardPanel) => () =>
+    setOpen({ messageId: payload.messageId, panel: which });
   const close = (which: CardPanel) => {
     setBackFrom({ messageId: payload.messageId, panel: which });
     setOpen(null);
@@ -668,11 +673,7 @@ export function HitlActionCard({ hitl, onAction }: HitlActionCardProps) {
   const showButtons = status === 'awaiting' || status === 'submitting';
 
   return (
-    <CardSection
-      label={title}
-      actionPriority={showButtons}
-      toneClassName={tone.section}
-    >
+    <CardSection label={title} actionPriority={showButtons} toneClassName={tone.section}>
       <div className="flex items-start gap-3">
         <div
           className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', tone.icon)}

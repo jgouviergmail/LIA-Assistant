@@ -49,6 +49,43 @@ async def test_a_transport_failure_keeps_its_type_and_never_retries_a_call(failu
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("body", "logged"),
+    [
+        (
+            {"detail": {"status": "invalid_audio_tags", "message": "PRIVATE words"}},
+            "invalid_audio_tags",
+        ),
+        ({"detail": {"status": "PRIVATE prose, not a code"}}, None),
+        ([{"loc": ["body"], "msg": "PRIVATE"}], None),
+    ],
+    ids=["bounded-code", "prose", "no-code"],
+)
+async def test_a_refusal_logs_the_vendors_bounded_code_and_never_its_words(
+    body: object, logged: str | None
+) -> None:
+    from contextlib import contextmanager
+
+    import structlog
+
+    from src.domains.telephony import client as client_module
+
+    def refused(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json=body)
+
+    with (
+        contextmanager(fresh_module_logger)(client_module),
+        structlog.testing.capture_logs() as captured,
+        pytest.raises(ElevenLabsAgentsError),
+    ):
+        await _client(refused).patch_agent("agent_1", {"conversation_config": {}})
+
+    [warning] = [entry for entry in captured if entry["event"] == "elevenlabs_api_error"]
+    assert warning["vendor_code"] == logged
+    assert "PRIVATE" not in str([entry for entry in captured if entry["log_level"] != "debug"])
+
+
+@pytest.mark.unit
 async def test_webrtc_token_uses_the_private_key_and_requires_a_token() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/v1/convai/conversation/token"

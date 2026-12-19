@@ -138,8 +138,8 @@ def _provider(*, connection: str = "token", fails: bool = False) -> MagicMock:
         provider.mint = AsyncMock(side_effect=RuntimeError("vendor down"))
     else:
         provider.mint = AsyncMock(
-            side_effect=lambda key, inputs, *, expires_at, connect_deadline_at: LiveCredential(
-                "auth_tokens/woken", expires_at, connect_deadline_at
+            side_effect=lambda key, inputs, *, expires_at, connect_deadline_at, holder: (
+                LiveCredential("auth_tokens/woken", expires_at, connect_deadline_at)
             )
         )
     provider.build_setup = MagicMock(
@@ -196,7 +196,7 @@ class Harness:
             )
 
     async def wake(self, provider: MagicMock, reason: str = "wake_word") -> Any:
-        with patch(f"{STANDBY}.PROVIDERS", {"gemini_live": provider}):
+        with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
             return await self.service.wake(
                 USER,
                 "s" * 32,

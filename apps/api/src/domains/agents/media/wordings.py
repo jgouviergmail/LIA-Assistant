@@ -15,6 +15,8 @@ from src.core.constants import (
     MEDIA_TOOL_FILM_SEARCH_MAX,
     MEDIA_TOOL_FILMS_DEFAULT,
     MEDIA_TOOL_FILMS_MAX,
+    MEDIA_TOOL_MAKER_WORKS_DEFAULT,
+    MEDIA_TOOL_MAKER_WORKS_MAX,
     MEDIA_TOOL_NAME_MAX_CHARS,
     MEDIA_TV_DAY_REACH_DAYS,
     MEDIA_TV_FILTER_VALUES_MAX,
@@ -88,10 +90,10 @@ FILM_GENRES_DESCRIPTION = (
     f"At most {MEDIA_TV_FILTER_VALUES_MAX}, each at most {MEDIA_TOOL_NAME_MAX_CHARS} "
     "characters."
 )
-FILM_ORIGIN_DESCRIPTION = (
-    "Where the films come from, ONE value, by its code: " + origins_line() + ". Omitted: "
-    "every origin."
-)
+#: Every code with its meaning, in few words around it: a voice vendor refuses a parameter
+#: whose description passes 500 characters (Fish Audio, measured 2026-12-16), and this one,
+#: read on the phone and in a live session too, was 529 when it opened with a sentence.
+FILM_ORIGIN_DESCRIPTION = "ONE code: " + origins_line() + ". Omitted: every origin."
 FILM_QUERY_DESCRIPTION = (
     f"The title of a film, as the person says it (at most {MEDIA_FILM_SEARCH_MAX_CHARS} "
     "characters)."
@@ -102,6 +104,10 @@ FILMS_LIMIT_DESCRIPTION = (
 SEARCH_LIMIT_DESCRIPTION = (
     f"How many films to read, 1 to {MEDIA_TOOL_FILM_SEARCH_MAX} "
     f"(default {MEDIA_TOOL_FILM_SEARCH_DEFAULT})."
+)
+MAKER_WORKS_LIMIT_DESCRIPTION = (
+    f"How many of each maker's works to read, the latest first, 1 to {MEDIA_TOOL_MAKER_WORKS_MAX} "
+    f"(default {MEDIA_TOOL_MAKER_WORKS_DEFAULT})."
 )
 TMDB_ID_DESCRIPTION = (
     f"TMDB's id of the film (1 to {MEDIA_TMDB_ID_MAX}): from a film list, a search, or a "

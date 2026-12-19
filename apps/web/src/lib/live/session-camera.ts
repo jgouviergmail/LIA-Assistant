@@ -11,6 +11,10 @@
  * A start that resolves after the person changed their mind (a turn-off, a
  * standby, a switch) is released at once: the generation counter, the same
  * guard the controller keeps for its sockets.
+ *
+ * Where the session's transport carries the camera as a TRACK of its connection
+ * (a WebRTC wire, amendment 2026-12-18), the capture encodes nothing: its track
+ * is attached to the connection once open, and taken back at every release.
  */
 import type { CameraCapture, CameraCaptureOptions, CameraFacing } from './camera-capture';
 import type { LiveVideoInput } from './types';
@@ -50,6 +54,10 @@ export interface LiveCameraDeps {
   countCameras: () => Promise<number>;
   /** Where an image goes: the session's transport, while the session is live. */
   send: (jpeg: ArrayBuffer) => void;
+  /** The session's transport carries the camera as a track: asked at each turn-on. */
+  carriesTrack: () => boolean;
+  /** The camera's track onto the session's connection, or off it (null); rejects where it cannot. */
+  attach: (track: MediaStreamTrack | null) => Promise<void>;
   publish: (view: LiveCameraView) => void;
 }
 
@@ -66,6 +74,8 @@ function refusalOf(error: unknown): CameraRefusal {
 
 export class LiveCamera {
   private capture: CameraCapture | null = null;
+  /** The open capture's track was handed to the connection: taken back at every release. */
+  private carriedAsTrack = false;
   /** Bumped by every turn-on and every stop: a start that lands late is released. */
   private generation = 0;
   private view: LiveCameraView = CAMERA_OFF;
@@ -81,12 +91,13 @@ export class LiveCamera {
     if (this.view.status !== 'off') return;
     const generation = ++this.generation;
     this.set({ ...this.view, status: 'starting', facing, stream: null, refusal: null });
+    const asTrack = this.deps.carriesTrack();
     let capture: CameraCapture;
     try {
       capture = await this.deps.start({
         facing,
         policy,
-        onFrame: jpeg => this.deps.send(jpeg),
+        ...(asTrack ? {} : { onFrame: (jpeg: ArrayBuffer) => this.deps.send(jpeg) }),
         // The camera went away on its own (unplugged, permission withdrawn).
         onEnded: () => {
           if (this.capture === capture) this.stop();
@@ -103,6 +114,7 @@ export class LiveCamera {
       return;
     }
     this.capture = capture;
+    if (asTrack && !(await this.carry(capture, generation))) return;
     // Asked once a camera is open: before the permission, a browser hides its devices.
     const cameras = await this.deps.countCameras();
     if (generation !== this.generation) return;
@@ -138,8 +150,31 @@ export class LiveCamera {
     if (this.view.status !== 'off') this.release('interrupted');
   }
 
+  /**
+   * Hand the open camera's track to the connection. False when the camera is no
+   * longer this turn-on's (released meanwhile), or when the connection took no
+   * camera (released as `unavailable`).
+   */
+  private async carry(capture: CameraCapture, generation: number): Promise<boolean> {
+    const track = capture.stream.getVideoTracks()[0];
+    this.carriedAsTrack = true;
+    try {
+      if (!track) throw new Error('camera_track_missing');
+      await this.deps.attach(track);
+    } catch {
+      if (generation === this.generation) this.release('unavailable');
+      return false;
+    }
+    return generation === this.generation;
+  }
+
   private release(refusal: CameraRefusal | null): void {
     this.generation += 1;
+    if (this.carriedAsTrack) {
+      this.carriedAsTrack = false;
+      // Off the connection, then the light off: a failure means the connection is gone.
+      void this.deps.attach(null).catch(() => undefined);
+    }
     this.capture?.stop();
     this.capture = null;
     if (this.view.status !== 'off' || refusal !== this.view.refusal) {

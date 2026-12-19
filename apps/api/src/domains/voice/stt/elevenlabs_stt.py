@@ -32,6 +32,7 @@ from src.domains.voice.vendor_refusal import (
     retry_after_of,
 )
 from src.infrastructure.multipart_upload import FormFile, multipart_upload
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -110,7 +111,9 @@ class ElevenLabsSttService:
             data["language_code"] = hint
 
         try:
-            async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
+            async with httpx.AsyncClient(
+                verify=shared_http1_tls_context(), timeout=self._timeout_seconds
+            ) as client:
                 response = await client.post(url, headers=headers, files=files, data=data)
         except TimeoutError as e:
             raise STTProviderError(
@@ -203,7 +206,9 @@ class ElevenLabsSttService:
             upload = multipart_upload(
                 data, FormFile("file", path.rsplit("/", 1)[-1], mime_type), audio
             )
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            async with httpx.AsyncClient(
+                verify=shared_http1_tls_context(), timeout=timeout_seconds
+            ) as client:
                 return await client.post(
                     url, headers={**headers, **upload.headers}, content=upload.content
                 )

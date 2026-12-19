@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "character": "bip3d",
+  "source": "Original geometry written for LIA (scripts/assets/export_bip3d.py, run in Blender); the still picture is the same model, painted once by the application",
+  "total_bytes": 422966,
+  "assets": {
+    "model.bin": {
+      "bytes": 133688,
+      "sha256": "eeb8eac7a39eb90053ef0ee34173d8b7c0e794b0af2fe787aa45e83e0240c55c"
+    },
+    "props.bin": {
+      "bytes": 275640,
+      "sha256": "37eea4d690b47c1d5b26dd5a21c27d8c95da4bc63d7e562e4a3ecd0d2dfc59da"
+    },
+    "still.webp": {
+      "bytes": 13638,
+      "sha256": "8c010475b9fe7694637c206171282c78375c02385eca2ac4e58c3c13d0775ea9"
+    }
+  }
+}

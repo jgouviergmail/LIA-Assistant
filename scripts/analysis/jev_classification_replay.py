@@ -1,8 +1,14 @@
 """DEV-only fictional replay through LIA's native runtime and real accounting.
 
 Dry-run is the default. --live requires an explicit active account, a small
-budget and a new output file. No setting, model override or credential changes.
-Pass the preceding report to carry the SAME total budget into another split.
+budget and a new output file. No setting or credential changes, and nothing
+stored is touched. Pass the preceding report to carry the SAME total budget into
+another split.
+
+``--model`` qualifies another decision model than the one the two slots run: a
+threshold holds for the version it was read on, so a version's records are taken
+BEFORE any slot is moved to it. The model goes through the slots' own catalogue
+and tariff checks, and the report names it.
 """
 
 import argparse
@@ -84,9 +90,11 @@ async def replay(args: argparse.Namespace) -> None:
         flags_before = await read_flags(db)
         configs = {}
         for kind, usage in usages.items():
-            readiness, config = await read_configuration(db, usage)
+            readiness, config = await read_configuration(db, usage, model=args.model)
             if readiness != "ready" or config is None:
-                raise ValueError(f"Native {kind} classification configuration is unavailable")
+                raise ValueError(
+                    f"Native {kind} classification configuration is unavailable ({readiness})"
+                )
             configs[kind] = config
         owner = None
         if args.user_id:
@@ -221,5 +229,9 @@ if __name__ == "__main__":
     parser.add_argument("--split", choices=("cases", "holdout", "adversarial"), required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--previous-report", type=Path)
+    parser.add_argument(
+        "--model",
+        help="the decision model to qualify instead of the slots' own, before a slot runs it",
+    )
     parser.add_argument("--max-eur", type=Decimal, default=Decimal(".05"))
     asyncio.run(replay(parser.parse_args()))

@@ -39,6 +39,7 @@ from src.infrastructure.llm.providers.ollama_urls import ollama_native_root
 from src.infrastructure.media.ffmpeg import FfmpegError, probe_duration, run_ffmpeg
 from src.infrastructure.media.wav import wav_bytes
 from src.infrastructure.multipart_upload import FormFile, multipart_upload
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -208,7 +209,9 @@ class OllamaSttService:
             data["language"] = hint
         upload = multipart_upload(data, FormFile("file", "audio.wav", "audio/wav"), wav)
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            async with httpx.AsyncClient(
+                verify=shared_http1_tls_context(), timeout=timeout_seconds
+            ) as client:
                 response = await client.post(
                     self._url, headers=upload.headers, content=upload.content
                 )

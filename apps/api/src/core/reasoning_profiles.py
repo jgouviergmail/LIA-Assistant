@@ -235,7 +235,8 @@ _RULES: list[tuple[str, tuple[str, ...], ReasoningProfile]] = [
     # Gemini 4 Live resolves unknown too, deliberately: its ``LOW``..``HIGH``
     # levels switch it to another tool lifecycle (see the capability table of
     # ``domains/live/providers/gemini.py``), so LIA keeps its fast default mode
-    # by sending no level.
+    # by sending no level. Gemini Live 1 likewise (read 2026-12-17: the same two
+    # lifecycles, ``MINIMAL`` or no level for the fast one).
     (
         "gemini_live",
         ("gemini-3.8-live-extended-thinking",),

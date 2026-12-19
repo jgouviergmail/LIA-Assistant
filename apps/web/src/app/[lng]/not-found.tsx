@@ -31,10 +31,7 @@ export default function NotFound() {
   return (
     <main className="flex min-h-[60dvh] items-center justify-center p-4">
       <Card className="w-full max-w-md p-8 text-center">
-        <FileQuestion
-          className="mx-auto mb-4 h-12 w-12 text-muted-foreground"
-          aria-hidden="true"
-        />
+        <FileQuestion className="mx-auto mb-4 h-12 w-12 text-muted-foreground" aria-hidden="true" />
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
           {t('errors.not_found')}
         </h1>

@@ -215,6 +215,35 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "theatre": "theatre",
         },
     ),
+    # The feed (ADR-422): an update the person's page asked for reads each offered source
+    # once; the display that follows re-draws what the update consulted and files nothing.
+    # The weather is absent: its doors (the weather page's) file their own reading.
+    "feed": ConsultationSurface(
+        key="feed",
+        prefix="feed:",
+        source="user",
+        domains={
+            "email": "email",
+            "event": "event",
+            "task": "task",
+            "sms": "sms",
+            "reminder": "reminder",
+            "birthday": "contact",
+            "tv": "broadcast",
+            "cinema": "film",
+            "stream": "film",
+            "news": "news_article",
+            "meeting": "document",
+            "workboard": "ticket",
+            "health": "health",
+            "initiative": "automation",
+            "discussion": "automation",
+            "interest": "interest",
+            "routine": "automation",
+            "peer_message": "peer",
+            "peer_share": "peer",
+        },
+    ),
     # The reader opened the card; the debrief answers that view — the same
     # authorship as the briefing, and the reason both stay in the two main
     # lists rather than moving to a tab their owner never opens.
@@ -477,6 +506,9 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "agenda": "event",
             "tasks": "task",
             "mails": "email",
+            # The sent mail has a switch of its own, so a name of its own: left
+            # undeclared, its read recorded nothing (found 2026-12-15, no row since).
+            "sent_mails": "email",
             "reminders": "reminder",
             "actions": "automation",
             "weather": "weather",
@@ -486,6 +518,10 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             # Counts, time and titles only (owner rule 2026-11-18).
             "focus": "focus",
             "theatre": "theatre",
+            # Tonight on the listener's screens — the briefing's Media card, filed as it
+            # files it — and their own News, as a count (never ``news``: the newsroom's).
+            "media": "broadcast",
+            "news_feed": "news_article",
         },
     ),
     # What LIA does from the Tools (ADR-372): a click asked it to read the thing open,
@@ -591,6 +627,10 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "focus": "focus",
             "theatre": "theatre",
             "habits": "automation",
+            # Tonight's picks of the Media section and what is unread and new in the
+            # person's News (2026-12-15), filed as the home card and the radio file them.
+            "media": "broadcast",
+            "news": "news_article",
             # Second pass — a dynamic query rather than the static one the
             # historical implementation anchored on (ADR-135).
             "journals": "journal",

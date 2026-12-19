@@ -47,6 +47,7 @@ from src.core.read_budget import source_http_hooks
 from src.domains.connectors.models import ConnectorType
 from src.infrastructure.rate_limiting.slot_waiter import wait_for_slot
 from src.infrastructure.resilience import CircuitBreakerError, get_circuit_breaker
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -221,6 +222,7 @@ class SearXNGClient:
             params["time_range"] = recency
         if self._http is None:
             self._http = httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 event_hooks=source_http_hooks(self.user_id),
                 timeout=self._get_http_timeout(),
                 follow_redirects=False,

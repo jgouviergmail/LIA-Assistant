@@ -88,7 +88,7 @@ async def test_each_usage_preserves_the_shared_native_contract_and_owns_one_bill
     monkeypatch.setattr(
         jev_http.httpx,
         "AsyncClient",
-        lambda: original_client(transport=httpx.MockTransport(serve)),
+        lambda **kwargs: original_client(**{**kwargs, "transport": httpx.MockTransport(serve)}),
     )
     monkeypatch.setattr(jev_runtime, "begin_trace", AsyncMock(return_value=None))
     monkeypatch.setattr(jev_runtime, "out_of_turn_spend", lambda *_: tracker)

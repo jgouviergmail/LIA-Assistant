@@ -107,12 +107,7 @@ export interface WeatherAlertFiringPage {
 }
 
 export type PreviewPlaceState =
-  | 'read'
-  | 'not_requested'
-  | 'not_covered'
-  | 'incomplete'
-  | 'no_place'
-  | 'unavailable';
+  'read' | 'not_requested' | 'not_covered' | 'incomplete' | 'no_place' | 'unavailable';
 
 export interface PreviewTrigger {
   kind: FiringKind;

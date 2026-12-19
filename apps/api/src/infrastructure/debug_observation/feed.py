@@ -10,6 +10,7 @@ import structlog
 from redis.exceptions import RedisError
 
 from src.core.constants import DEBUG_OBSERVATION_STREAM_BLOCK_MS
+from src.core.debug_observation import is_jev_scope
 from src.core.security.utils import decrypt_data
 from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.debug_observation.presence import Lease, PresenceStore, text_reply
@@ -39,7 +40,7 @@ def _entries(reply: object) -> list[tuple[str, str, int]]:
 
 
 def _native_frame(cursor: str, body: str) -> str:
-    """Decrypt only the current account's native record."""
+    """Decrypt only the current discussion's native record."""
     try:
         plain = decrypt_data(body)
     except ValueError:
@@ -73,7 +74,7 @@ async def events(store: PresenceStore, lease: Lease) -> AsyncGenerator[str]:
                 if ordinal > delivered + 1:
                     frames.append(_frame("gap", {"dropped": ordinal - delivered - 1}))
                 delivered = max(delivered, ordinal)
-                if lease.scope == "jev":
+                if is_jev_scope(lease.scope):
                     frames.append(_native_frame(cursor, body))
                 else:
                     frames.append(f"id: {cursor}\nevent: observation\ndata: {body}\n\n")

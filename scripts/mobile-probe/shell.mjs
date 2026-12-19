@@ -90,6 +90,32 @@ function fireDeepLink(link) {
   }
 }
 
+/**
+ * Fire the intent a tapped notification fires.
+ *
+ * Firebase builds it from the push's `click_action` inside the app's package
+ * (`CommonNotificationBuilder.createTargetIntent`), with NEW_TASK | CLEAR_TOP,
+ * and copies the push's data into its extras — so this is the tap, minus only
+ * the notification drawer.
+ *
+ * @param {string} url - The `url` the push carries.
+ * @returns {{resolved: boolean}} Whether Android found an activity for it.
+ */
+function fireNotificationTap(url) {
+  try {
+    adb(['shell', 'am', 'start', '-a', 'OPEN_CHAT', '-p', APP_ID, '-f', '0x14000000', '--es', 'url', `'${url}'`]);
+    return { resolved: true };
+  } catch {
+    return { resolved: false };
+  }
+}
+
+/** @returns {string} The activity the system shows in front, as `dumpsys` names it. */
+function topResumedActivity() {
+  const lines = adb(['shell', 'dumpsys', 'activity', 'activities']).split('\n');
+  return (lines.find(line => line.includes('topResumedActivity')) ?? '(none)').trim();
+}
+
 /** @param {number} ms - Delay. */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -388,6 +414,202 @@ async function scenes() {
     true,
     setupAgain.url
   );
+
+  // ── Scene 6: back walks the page's history, then leaves ────────────────
+  // Capacitor handles no back gesture without its App plugin: until
+  // 2026-12-18 every back left the app, whatever the page's history held.
+  //
+  // The history needs a person's gesture first: Chromium skips, on back, the
+  // entries a page added before it was ever activated (the history
+  // manipulation intervention), so a pushState with no click before it is an
+  // entry no back reaches — measured, it is what this scene's first draft did.
+  // A press on an empty corner gives the activation a real navigation has.
+  const home = new PageHandle(APP_ID, url => SETUP_URL.test(url), 'the setup screen', BRIDGE_READY);
+  await home.attach();
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await home.session.send('Input.dispatchMouseEvent', { type, x: 2, y: 2, button: 'left', clickCount: 1 });
+  }
+  const activated = await home.evaluate('navigator.userActivation.hasBeenActive');
+  await home.evaluate(`(history.pushState({}, '', '#un'), history.pushState({}, '', '#deux'), true)`);
+  adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK']);
+  await sleep(1500);
+  const hashAfterBack = await home.evaluate('location.hash').catch(error => `unreadable: ${error.message}`);
+  const frontAfterBack = topResumedActivity();
+  record(
+    'back walks the page history before leaving the app',
+    activated === true && hashAfterBack === '#un' && frontAfterBack.includes(APP_ID),
+    `activated=${activated} | hash=${hashAfterBack} | ${frontAfterBack}`
+  );
+  home.close();
+
+  adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK']);
+  await sleep(1000);
+  adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK']);
+  await sleep(1500);
+  const frontAtStart = topResumedActivity();
+  record('back at the start of the history leaves the app', !frontAtStart.includes(APP_ID), frontAtStart);
+
+  // ── Scene 7: a tapped notification opens its page ──────────────────────
+  // Until 2026-12-18 no activity declared the push's action, and a tap opened
+  // nothing at all. The page comes from the push's data, under the service
+  // worker's rule: a dashboard page of the stored server, or the chat.
+  //
+  // Last on purpose: a tap that starts the app becomes the task's launch
+  // intent, which scene 5 needs to be scene 4b's. A fresh process first, so
+  // the activity scene 6 sent away cannot answer for this one.
+  adb(['shell', 'am', 'force-stop', APP_ID]);
+  launch();
+  const setupForTaps = new PageHandle(APP_ID, url => SETUP_URL.test(url), 'the setup screen', BRIDGE_READY);
+  await setupForTaps.attach();
+  await setupForTaps.evaluate(`window.Capacitor.Plugins.LiaShell.set({ url: '${FAKE_ORIGIN}' })`);
+  await setupForTaps.evaluate(`window.Capacitor.Plugins.LiaShell.restart()`).catch(() => {
+    // The activity recreates under this call.
+  });
+  setupForTaps.close();
+  await offlinePage.attach();
+  const tapRequests = [];
+  await offlinePage.session.send('Network.enable');
+  offlinePage.session.on('Network.requestWillBeSent', p => tapRequests.push(p.request?.url ?? ''));
+
+  const tap = fireNotificationTap('/dashboard/chat?conversation=bench-warm');
+  const tapWanted = `${FAKE_ORIGIN}/dashboard/chat?conversation=bench-warm`;
+  let tapped = false;
+  for (let i = 0; i < 20 && tap.resolved && !tapped; i++) {
+    tapped = tapRequests.some(url => url === tapWanted);
+    if (!tapped) await sleep(500);
+  }
+  record(
+    'a tapped notification opens the page its push names',
+    tapped,
+    tap.resolved ? (tapped ? tapWanted : `requests seen: ${JSON.stringify(tapRequests.slice(-5))}`) : 'the OS resolved the tap to nothing'
+  );
+
+  await offlinePage.attach();
+  tapRequests.length = 0;
+  await offlinePage.session.send('Network.enable');
+  offlinePage.session.on('Network.requestWillBeSent', p => tapRequests.push(p.request?.url ?? ''));
+  fireNotificationTap('//evil.example/dashboard/chat');
+  const fallbackWanted = `${FAKE_ORIGIN}/dashboard/chat`;
+  let fellBack = false;
+  for (let i = 0; i < 20 && !fellBack; i++) {
+    fellBack = tapRequests.some(url => url === fallbackWanted);
+    if (!fellBack) await sleep(500);
+  }
+  const escaped = tapRequests.filter(url => url.includes('evil.example'));
+  record(
+    'a push naming another host opens the chat of the stored server',
+    fellBack && escaped.length === 0,
+    escaped.length === 0 ? `fell back to ${fallbackWanted}` : JSON.stringify(escaped)
+  );
+
+  // Cold: the tap STARTS the app, its intent is the launch intent — and the
+  // offline screen's retry recreates the activity, which replays that intent.
+  // Opened twice would mean the tap was not consumed.
+  adb(['shell', 'am', 'force-stop', APP_ID]);
+  adb(['logcat', '-c']);
+  fireNotificationTap('/dashboard/chat?conversation=bench-cold');
+  await offlinePage.attach();
+  const coldTapped = adb(['logcat', '-d', '-s', 'LiaShell:D']).includes(
+    'notification tap navigating, page=/dashboard/chat'
+  );
+  await offlinePage.evaluate(`(window.LiaOffline.retry(), true)`).catch(() => {
+    // The retry recreates the activity under this call.
+  });
+  await sleep(1500);
+  await offlinePage.attach();
+  const opened = (adb(['logcat', '-d', '-s', 'LiaShell:D']).match(/notification tap navigating/g) ?? []).length;
+  record(
+    'a tap that STARTS the app opens its page once — a retry does not replay it',
+    coldTapped && opened === 1,
+    `opened ${opened} time(s) across launch and retry (logcat)`
+  );
+
+  // Back on the offline screen leaves the app: going back would replay the
+  // failed navigation and land on this same screen again.
+  adb(['shell', 'input', 'keyevent', 'KEYCODE_BACK']);
+  await sleep(1500);
+  const afterOfflineBack = topResumedActivity();
+  record(
+    'back on the offline screen leaves the app rather than replaying the failure',
+    !afterOfflineBack.includes(APP_ID),
+    afterOfflineBack
+  );
+  offlinePage.close();
+
+  // ── Scene 8: what the page may know of the shell's permissions ─────────
+  // A WebView has no `Notification`, and its Permissions API answers only for
+  // an origin it KEPT a grant for, which Capacitor never keeps: until
+  // 2026-12-19 a phone's page read "default" while the device was enrolled and
+  // "prompt" while positions were obtained, so the notification switch and the
+  // location setting both stayed off. The shell now states its notification
+  // permission in get(), and keeps a granted position while Android grants it.
+  //
+  // On the setup screen: the bench has no server, so no page of the configured
+  // origin ever loads. The grant that origin receives up front is proven
+  // against a real server (GUIDE_MOBILE_ANDROID.md).
+  const sdk = Number(adb(['shell', 'getprop', 'ro.build.version.sdk']).trim());
+  const LOCATION = ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION'];
+  // A runtime permission from Android 13; below it, notifications are allowed by default.
+  const NOTIFICATIONS = sdk >= 33 ? ['android.permission.POST_NOTIFICATIONS'] : [];
+  adb(['shell', 'pm', 'clear', APP_ID]);
+  for (const permission of [...LOCATION, ...NOTIFICATIONS]) {
+    adb(['shell', 'pm', 'grant', APP_ID, permission]);
+  }
+  launch();
+  const permissionsPage = new PageHandle(APP_ID, url => SETUP_URL.test(url), 'the setup screen', BRIDGE_READY);
+  await permissionsPage.attach();
+  const notificationWord = () =>
+    permissionsPage.evaluate(
+      `window.Capacitor.Plugins.LiaShell.get().then(r => (r.permissions ? r.permissions.notifications : null))`
+    );
+  const positionState = () =>
+    permissionsPage.evaluate(`navigator.permissions.query({ name: 'geolocation' }).then(s => s.state)`);
+
+  const allowed = await notificationWord();
+  record(
+    'get() states the notifications Android allows',
+    allowed === 'granted',
+    `permissions.notifications = ${allowed}`
+  );
+
+  // The emulator has no fix to give: the position times out, the grant does not.
+  const before = await positionState();
+  const asked = await permissionsPage.evaluate(
+    `new Promise(resolve => navigator.geolocation.getCurrentPosition(
+       () => resolve('a position'),
+       error => resolve('error ' + error.code),
+       { timeout: 3000, maximumAge: 0 }))`
+  );
+  const after = await positionState();
+  record(
+    'a position granted while Android allows it is kept for the page',
+    before === 'prompt' && after === 'granted',
+    `${before} → asked (${asked}) → ${after}`
+  );
+
+  adb(['shell', 'am', 'force-stop', APP_ID]);
+  launch();
+  await permissionsPage.attach();
+  const restarted = await positionState();
+  record('the kept grant survives a restart while Android still allows it', restarted === 'granted', restarted);
+
+  for (const permission of [...LOCATION, ...NOTIFICATIONS]) {
+    adb(['shell', 'pm', 'revoke', APP_ID, permission]);
+  }
+  adb(['shell', 'am', 'force-stop', APP_ID]);
+  launch();
+  await permissionsPage.attach();
+  const withdrawn = await positionState();
+  record('the kept grant goes once Android withdraws the permission', withdrawn === 'prompt', withdrawn);
+  if (NOTIFICATIONS.length > 0) {
+    const refused = await notificationWord();
+    record(
+      'get() states when Android no longer allows notifications',
+      refused === 'default',
+      `permissions.notifications = ${refused}`
+    );
+  }
+  permissionsPage.close();
 
   return checks;
 }

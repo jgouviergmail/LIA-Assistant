@@ -15,6 +15,8 @@ from src.infrastructure.llm.typesafe_client import (
     InvalidResponseReason,
     NoulAnswer,
     NoulQuestion,
+    ScoreAnswer,
+    ScoreQuestion,
 )
 
 CONTEXT_CHARACTERS = 6000
@@ -122,10 +124,19 @@ class JevCallTrace(BaseModel):
         allow_inf_nan=False,
         description="Cost at configured tariff if usage is known.",
     )
+    scope: str | None = Field(
+        default=None,
+        exclude=True,
+        max_length=128,
+        description="The discussion's JEV view the call was captured for: it routes the "
+        "trace's updates, and is neither stored nor shown.",
+    )
 
 
 class JevTracePage(BaseModel):
-    calls: list[JevCallTrace] = Field(description="This account's retained attempts, newest first.")
+    calls: list[JevCallTrace] = Field(
+        description="This discussion's retained attempts, newest first."
+    )
     limit: int = Field(default=TRACE_LIMIT, description="Maximum retained calls.")
     retention_seconds: int = Field(default=TRACE_TTL_SECONDS, description="Temporary retention.")
 
@@ -201,15 +212,38 @@ def noul_preview(answer: NoulAnswer, question: NoulQuestion) -> ChoicePreview:
     )
 
 
+def score_preview(
+    answer: ScoreAnswer, question: ScoreQuestion, *, limit: int = RESPONSE_CANDIDATES
+) -> ChoicePreview:
+    """A Score drawn as its levels: the one holding the most probability first."""
+    ordered = sorted(answer.probabilities.items(), key=lambda item: (-item[1], int(item[0])))
+    return ChoicePreview(
+        choice=str(answer.level),
+        choice_label=criterion_label(question.criteria[answer.level], str(answer.level)),
+        confidence=answer.confidence,
+        probabilities=[
+            CandidateProbability(
+                key=key,
+                label=criterion_label(question.criteria[int(key)], key),
+                probability=probability,
+            )
+            for key, probability in ordered[:limit]
+        ],
+        omitted_candidates=max(0, len(ordered) - limit),
+    )
+
+
 def decision_preview(
-    answer: ChoiceAnswer | NoulAnswer,
-    question: ChoiceQuestion | NoulQuestion,
+    answer: ChoiceAnswer | NoulAnswer | ScoreAnswer,
+    question: ChoiceQuestion | NoulQuestion | ScoreQuestion,
     *,
     limit: int = RESPONSE_CANDIDATES,
 ) -> ChoicePreview | None:
-    """The panel's one shape for either primitive; a mismatched pair draws nothing."""
+    """The panel's one shape for every primitive; a mismatched pair draws nothing."""
     if isinstance(answer, ChoiceAnswer) and isinstance(question, ChoiceQuestion):
         return choice_preview(answer, question, limit=limit)
     if isinstance(answer, NoulAnswer) and isinstance(question, NoulQuestion):
         return noul_preview(answer, question)
+    if isinstance(answer, ScoreAnswer) and isinstance(question, ScoreQuestion):
+        return score_preview(answer, question, limit=limit)
     return None

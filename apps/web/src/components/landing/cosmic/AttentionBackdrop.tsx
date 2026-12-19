@@ -28,6 +28,7 @@ import { useEffect, useRef } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { mountLiaBackground, type LiaBackgroundHandle } from '@/lib/landing/attention-background';
+import { beatLevel } from '@/lib/landing/beat-level';
 import { isMotionPaused } from '@/lib/landing/motion-pause';
 
 /** The page's real sections: each one becomes a `§n` mark on the column. */
@@ -70,15 +71,6 @@ const HEAD_KEYS = ['local', 'sink', 'section', 'semantic'] as const;
 /** The theme is the class next-themes writes on `<html>` (`attribute="class"`). */
 function isDarkTheme(): boolean {
   return document.documentElement.classList.contains('dark');
-}
-
-/**
- * The beat the landing video's driver writes on `<html>` (lib/landing/beat-sync.ts),
- * read from the inline style — no style recalculation; 0 when no music plays.
- */
-function readBeat(): number {
-  const value = Number.parseFloat(document.documentElement.style.getPropertyValue('--beat'));
-  return Number.isFinite(value) ? value : 0;
 }
 
 function attentionIntensity(mobile: boolean): number {
@@ -149,7 +141,7 @@ export function AttentionBackdrop() {
         zIndex: CANVAS_Z_INDEX,
         mount: host,
         isDark: isDarkTheme,
-        beat: readBeat,
+        beat: beatLevel,
         beatGain: BEAT_GAIN,
         frameBudgetMs: FRAME_BUDGET_MS,
         paused: isMotionPaused,

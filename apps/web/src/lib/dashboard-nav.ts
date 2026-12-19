@@ -30,6 +30,7 @@ import type { SettingsSectionToken } from '@/lib/settings-sections';
  * deployment ceiling alone.
  */
 export interface DestinationFeatures {
+  feed_enabled?: boolean;
   language_quarter_enabled?: boolean;
   theatre_enabled?: boolean;
   world_enabled?: boolean;
@@ -48,6 +49,7 @@ export interface DashboardDestination {
   /** Path suffix appended to the localized `/dashboard` root ('' = the root). */
   segment:
     | ''
+    | 'feed'
     | 'chat'
     | 'weather'
     | 'tools'
@@ -204,9 +206,14 @@ export const DASHBOARD_NAV_GROUPS: Readonly<Record<DashboardNavGroupId, Dashboar
  * after the mailbox (`lib/workbench/sections.ts`): their destination stays in the
  * table for an instance that offers the SMS and no tools, the one place its door
  * is drawn in the row (`offeredDestinations`).
+ *
+ * 2026-12-14 (owner, ADR-422): `feed` joins right after Home — the person's context in one
+ * list of cards. Gated like the tools: offered where the instance offers it NOW
+ * (`feedAvailable`, the operator's switch included).
  */
 export const DASHBOARD_DESTINATIONS: readonly DashboardDestination[] = [
   { segment: '', labelKey: 'navigation.dashboard' },
+  { segment: 'feed', labelKey: 'navigation.feed', feature: 'feed_enabled' },
   { segment: 'chat', labelKey: 'navigation.chat' },
   { segment: 'tools', labelKey: 'navigation.tools', feature: 'workbench_enabled' },
   { segment: 'sms', labelKey: 'navigation.sms', feature: 'sms_enabled' },

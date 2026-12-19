@@ -59,7 +59,8 @@ describe('creating a discussion', () => {
   });
 
   it('keeps the title and retries the same attempt after losing the response', async () => {
-    const create = vi.fn<(request: ConversationCreateRequest) => Promise<void>>()
+    const create = vi
+      .fn<(request: ConversationCreateRequest) => Promise<void>>()
       .mockRejectedValueOnce(new Error('network'))
       .mockResolvedValueOnce(undefined);
     const close = vi.fn();

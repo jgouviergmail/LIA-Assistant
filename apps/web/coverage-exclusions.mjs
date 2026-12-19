@@ -9,7 +9,8 @@
  * holds a decision point (a branch, a short-circuit, an optional chain, a default
  * value) or calls a hook. Ten of the fourteen held one and re-entered the
  * measure on 2026-10-23; a primitive that gains logic leaves this list and gets
- * its tests.
+ * its tests. label.tsx left on 2026-12-18 with the title icon it draws
+ * (`ui/__tests__/label.test.tsx`).
  */
 
 /** @type {ReadonlyArray<{ file: string, reason: string }>} */
@@ -17,10 +18,6 @@ export const LOGIC_FREE_PRIMITIVES = [
   {
     file: 'src/components/ui/accordion.tsx',
     reason: 'Radix Accordion parts with cn() class merging: no decision, no hook.',
-  },
-  {
-    file: 'src/components/ui/label.tsx',
-    reason: 'Radix Label with cn() class merging: no decision, no hook.',
   },
   {
     file: 'src/components/ui/tabs.tsx',

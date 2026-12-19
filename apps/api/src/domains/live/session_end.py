@@ -19,11 +19,13 @@ import structlog
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.reservation_work import require_reserved_work
-from src.domains.live.schemas import LiveEndRequest, LiveEndResponse
+from src.domains.live.schemas import LiveEndRequest, LiveEndResponse, LiveOpeningTimings
 from src.domains.live.vendor_bill import fetch_vendor_bill
 from src.domains.voice_sessions.session import VoiceSession, as_voice_session_mode
 from src.domains.voice_sessions.transcript import VoiceTranscript
+from src.infrastructure.cache.user_channel import ChannelSignal, publish_to_user
 from src.infrastructure.observability.metrics_live import (
+    live_client_opening_seconds,
     live_session_duration_seconds,
     live_sessions_active,
     live_sessions_standby,
@@ -32,7 +34,10 @@ from src.infrastructure.observability.metrics_live import (
 from src.infrastructure.scheduler.voice_session_closing import close_voice_session
 
 if TYPE_CHECKING:
+    from uuid import UUID
+
     from src.domains.live.service import LiveService
+    from src.domains.live.session_store import LiveSessionRecord
     from src.domains.users.models import User
 
 logger = structlog.get_logger(__name__)
@@ -83,6 +88,8 @@ async def end_session(
     live_sessions_standby.set(await store.count_standby(now))
     live_sessions_total.labels(provider=record.provider, outcome=payload.outcome).inc()
     live_session_duration_seconds.observe(duration)
+    _observe_opening(record, payload.opening)
+    await _tell_open_pages(user.id, session_id)
     # The vendor's own bill, read on the person's key and SHOWN — after the
     # books are closed and the slot freed, so a slow vendor delays nothing that
     # matters; never written anywhere (the platform re-bills none of it).
@@ -100,6 +107,7 @@ async def end_session(
         audio_diagnostics=(
             payload.audio_diagnostics.model_dump() if payload.audio_diagnostics else None
         ),
+        opening_ms=payload.opening.model_dump(exclude_none=True) if payload.opening else None,
         duration_seconds=duration,
         standbys=record.standbys,
         delegations=closed.delegations,
@@ -117,6 +125,38 @@ async def end_session(
         usage=closed.usage,
         vendor_bill=vendor_bill,
     )
+
+
+async def _tell_open_pages(user_id: UUID, session_id: str) -> None:
+    """Tell the person's open pages the session ended, whoever ended it.
+
+    The page that holds the session's provider connection — another tab, the
+    one whose books another closed — cuts it at once: several vendors bill by
+    the minute, and that page would otherwise learn it only at its next request
+    to the API (owner rule 2026-12-16). Best effort: the books are closed
+    already, and a channel that cannot publish never costs the closing.
+    """
+    try:
+        await publish_to_user(
+            user_id, {"type": ChannelSignal.LIVE_SESSION_ENDED, "session_id": session_id}
+        )
+    except Exception as exc:  # noqa: BLE001 - the closing is done; the signal is a courtesy
+        logger.warning("live_session_end_not_signalled", error_type=type(exc).__name__)
+
+
+def _observe_opening(record: LiveSessionRecord, opening: LiveOpeningTimings | None) -> None:
+    """Observe each opening stage the browser reached, in seconds from the start click."""
+    if opening is None:
+        return
+    for stage, milliseconds in (
+        ("minted", opening.minted_ms),
+        ("media", opening.media_ms),
+        ("connected", opening.connected_ms),
+    ):
+        if milliseconds is not None:
+            live_client_opening_seconds.labels(
+                provider=record.provider, mode=record.mode, stage=stage
+            ).observe(milliseconds / 1000)
 
 
 __all__ = ["end_session"]

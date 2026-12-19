@@ -5,9 +5,14 @@
  * Every selectable style declares its renderer and six localized labels.
  * Native skins also declare their CSS material and complete rig geometry.
  * Hybrid characters compose original 3D bodies with a real native facial rig.
+ * Models are real 3D companions: the same rig plays them, and one body serves both genders.
  */
 
-import { COMPANION_CHARACTERS } from '@/components/spirit/companion-catalogue';
+import {
+  COMPANION_CHARACTERS,
+  type CompanionCharacter,
+} from '@/components/spirit/companion-catalogue';
+import { isModelCharacter, MODEL_CHARACTERS, type ModelCharacter } from './model/catalogue';
 
 export const RIG_EYE_STYLE_IDS = [
   'cozmo',
@@ -21,7 +26,11 @@ export const RIG_EYE_STYLE_IDS = [
 export type RigEyeStyleId = (typeof RIG_EYE_STYLE_IDS)[number];
 
 export const HYBRID_EYE_STYLE_IDS = COMPANION_CHARACTERS;
-export const EYE_STYLE_IDS = [...RIG_EYE_STYLE_IDS, ...HYBRID_EYE_STYLE_IDS] as const;
+/** Drawn by the page: a native skin, or an offline sculpt behind a native face. */
+export type DrawnEyeStyleId = RigEyeStyleId | CompanionCharacter;
+export const DRAWN_EYE_STYLE_IDS = [...RIG_EYE_STYLE_IDS, ...HYBRID_EYE_STYLE_IDS] as const;
+export const MODEL_EYE_STYLE_IDS = MODEL_CHARACTERS;
+export const EYE_STYLE_IDS = [...DRAWN_EYE_STYLE_IDS, ...MODEL_EYE_STYLE_IDS] as const;
 
 export type EyeStyleId = (typeof EYE_STYLE_IDS)[number];
 
@@ -40,7 +49,8 @@ export const EYE_STYLE_RENDERERS = {
   bip: 'hybrid',
   boulon: 'hybrid',
   oscar: 'hybrid',
-} as const satisfies Record<EyeStyleId, 'rig' | 'hybrid'>;
+  bip3d: 'model',
+} as const satisfies Record<EyeStyleId, 'rig' | 'hybrid' | 'model'>;
 
 /** The initial avatar selected for visitors and new installations. */
 export const DEFAULT_EYE_STYLE: EyeStyleId = 'bip';
@@ -51,6 +61,11 @@ export const DEFAULT_RIG_EYE_STYLE: RigEyeStyleId = 'cozmo';
 /** Geometry boundary: the hybrid renderer explicitly selects a real native skin. */
 export function isRigEyeStyle(value: EyeStyleId): value is RigEyeStyleId {
   return EYE_STYLE_RENDERERS[value] === 'rig';
+}
+
+/** A real 3D companion: one model, whatever the gender chosen. */
+export function isModelEyeStyle(value: EyeStyleId): value is ModelCharacter {
+  return isModelCharacter(value);
 }
 
 /** Strict runtime guard (persisted values, future deep links). */

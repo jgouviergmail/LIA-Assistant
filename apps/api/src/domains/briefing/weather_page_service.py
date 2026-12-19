@@ -35,6 +35,7 @@ from src.domains.briefing.weather_fetchers import (
     fetch_weather_page_alerts,
 )
 from src.domains.briefing.weather_page_schemas import (
+    LivePosition,
     OfficialAlertsPageData,
     OfficialAlertsPageResponse,
     WeatherDaysData,
@@ -45,6 +46,7 @@ from src.domains.briefing.weather_page_schemas import (
 )
 from src.domains.shared.consultation_sink import consultation_collector
 from src.domains.shared.consultation_surfaces import record_surface_consultations
+from src.domains.shared.run_cost import RunCost
 from src.domains.users.models import User
 from src.infrastructure.proactive.tracking import out_of_turn_spend
 
@@ -58,12 +60,24 @@ WEATHER_DAYS_ROUTE = "weather_days"
 _WEATHER_SECTION = "weather"
 
 
-async def read_weather_page(user: User) -> WeatherReading[WeatherPageData]:
-    """Read the full weather page under its accounted briefing act."""
+async def read_weather_page(
+    user: User, live: LivePosition | None = None
+) -> WeatherReading[WeatherPageData]:
+    """Read the full weather page under its accounted briefing act.
+
+    Args:
+        user: Whose weather.
+        live: Where the browser says the person is, for this read alone (never stored).
+
+    Returns:
+        The reading, its status saying a refusal, and what it cost.
+    """
     context = BriefingService(user)
 
     def read() -> Awaitable[WeatherPageData]:
-        return fetch_weather_page(user=user, user_tz=context.user_tz, language=context.language)
+        return fetch_weather_page(
+            user=user, user_tz=context.user_tz, language=context.language, live=live
+        )
 
     return await _read_weather(user, read, WeatherPageResponse, route=WEATHER_PAGE_ROUTE)
 
@@ -106,7 +120,9 @@ async def _read_weather[T](
         route: The act's decision route and spend session label.
 
     Returns:
-        The reading, its status saying a refusal.
+        The reading, its status saying a refusal, and what the act cost once it read (the
+        chat meter's figures, read from the act's own tracker: a surface showing the reading
+        shows its price, owner rule ADR-272).
     """
     run_id = f"{route}_{uuid.uuid4().hex[:12]}"
     started = time.perf_counter()
@@ -114,7 +130,7 @@ async def _read_weather[T](
     answer: WeatherReading[T]
     async with (
         consultation_collector(run_id),
-        out_of_turn_spend(run_id, user.id, route),
+        out_of_turn_spend(run_id, user.id, route) as tracker,
     ):
         try:
             data = await read()
@@ -137,8 +153,18 @@ async def _read_weather[T](
                 status=CardStatus.ERROR, error_code=exc.error_code, generated_at=generated_at
             )
         _record(user, run_id, answered=answer.status is CardStatus.OK, started=started)
+        # Read inside the act: the summary the tracker persists at its exit, by the meter's
+        # own consolidation (a cached answer bills no request).
+        cost: RunCost | None
+        try:
+            cost = RunCost.from_meter(tracker.get_summary_dto().to_metadata())
+        except (
+            Exception
+        ) as exc:  # noqa: BLE001 - the price is shown beside the reading, never instead
+            logger.warning("weather_act_cost_unread", route=route, error_type=type(exc).__name__)
+            cost = None
     await file_briefing_act(user_id=user.id, run_id=run_id, route=route)
-    return answer
+    return answer.model_copy(update={"cost": cost})
 
 
 def _record(user: User, run_id: str, *, answered: bool, started: float) -> None:

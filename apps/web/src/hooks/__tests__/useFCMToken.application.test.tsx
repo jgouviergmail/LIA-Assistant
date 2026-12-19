@@ -20,7 +20,11 @@ vi.mock('@/lib/firebase', () => ({
   getDeviceType: () => 'web',
   isIOSPWA: () => false,
 }));
-vi.mock('@/lib/native/push', () => ({ enrolNativePush: async () => null }));
+vi.mock('@/lib/native/push', () => ({
+  enrolNativePush: async () => null,
+  // Outside a shell the real module asks nothing and answers null.
+  nativeNotificationPermission: async () => null,
+}));
 vi.mock('@/lib/native/shell', () => ({ isNativeShell: () => false }));
 import { useFCMToken } from '../useFCMToken';
 import { publishApplicationResources } from '@/lib/application-resources';

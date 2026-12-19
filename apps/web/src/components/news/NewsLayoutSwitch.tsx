@@ -67,12 +67,7 @@ export function NewsLayoutSwitch({
   return (
     <div role="group" aria-label={t('news.layout.label')} className="flex shrink-0 gap-1">
       {layouts.map(value => (
-        <LayoutToggle
-          key={value}
-          value={value}
-          pressed={layout === value}
-          onLayout={onLayout}
-        />
+        <LayoutToggle key={value} value={value} pressed={layout === value} onLayout={onLayout} />
       ))}
     </div>
   );

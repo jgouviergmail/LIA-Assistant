@@ -55,7 +55,18 @@ class ExternalAccessView(BaseModel):
     wait_max_seconds: int = Field(description="The most seconds a request may ask to wait.")
 
 
-def _clean_label(value: str) -> str:
+def clean_key_label(value: str) -> str:
+    """A key's label as kept: trimmed, 1 to 128 characters, without NUL (both kinds of key).
+
+    Args:
+        value: The label as sent.
+
+    Returns:
+        The label to keep.
+
+    Raises:
+        ValueError: The label is empty, too long or holds a NUL.
+    """
     label = value.strip()
     if not label or len(label) > EXTERNAL_ACCESS_LABEL_MAX_CHARS or "\x00" in label:
         raise ValueError("a label is 1 to 128 characters, without NUL")
@@ -74,7 +85,7 @@ class KeyCreateRequest(BaseModel):
     @field_validator("label")
     @classmethod
     def _label(cls, value: str) -> str:
-        return _clean_label(value)
+        return clean_key_label(value)
 
 
 class KeyLevelRequest(BaseModel):

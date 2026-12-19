@@ -21,8 +21,6 @@ from src.domains.live.model_settings import (
 )
 from src.domains.live.schemas import LiveConnectorSettings
 from tests.unit.domains.live.test_service import (
-    CMODULE,
-    MODULE,
     USER,
     _chosen,
     _connector,
@@ -79,7 +77,7 @@ async def test_the_ceiling_is_stored_beside_the_models_and_read_back() -> None:
     connector = _connector()
     service, _, _ = _service(connector)
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.connectors.update_connector_settings(
             USER, "gemini", _chosen(session_budget_eur=2.5), language="fr"
         )
@@ -88,7 +86,7 @@ async def test_the_ceiling_is_stored_beside_the_models_and_read_back() -> None:
     # It is the connector's: no model carries it.
     assert BUDGET_KEY not in connector.connector_metadata["models"]["gemini-3.8-live"]
     # And a save without it drops it.
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.connectors.update_connector_settings(
             USER, "gemini", _chosen(), language="fr"
         )
@@ -101,7 +99,7 @@ async def test_start_publishes_the_connectors_ceiling() -> None:
     connector.connector_metadata = {**connector.connector_metadata, BUDGET_KEY: 1.5}
     service, _, _ = _service(connector)
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -111,7 +109,7 @@ async def test_start_publishes_the_connectors_ceiling() -> None:
 async def test_start_publishes_no_ceiling_when_none_is_set() -> None:
     service, _, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )

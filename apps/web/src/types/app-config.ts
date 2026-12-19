@@ -54,6 +54,11 @@ export interface AppConfig {
     ntfy_enabled?: boolean;
     /** External access (spec 2026-11-29): the deployment lets a person's devices call LIA. */
     external_access_enabled?: boolean;
+    /**
+     * External access (Audio Direct) (spec 2026-12-15): the deployment lets a person's device
+     * hold a Live direct session with a key of its own (its flag, Live and the ceiling above).
+     */
+    external_access_audio_direct_enabled?: boolean;
     /** ADR-406: the banner of unread notifications, and its column in the grid. */
     notification_banner_enabled?: boolean;
     heartbeat_enabled?: boolean;
@@ -117,6 +122,9 @@ export interface AppConfig {
     // The Media section (2026-11-26): the deployment ceiling of its destination and
     // its settings; the effective state is `capabilities.media`.
     media_enabled?: boolean;
+    // The feed (ADR-422): the deployment ceiling of its destination and its settings;
+    // the effective state is `capabilities.feed`.
+    feed_enabled?: boolean;
     // Its AI (lot H): the deployment ceiling of every AI control of the page; the
     // effective state is `capabilities.media_ai`.
     media_ai_enabled?: boolean;

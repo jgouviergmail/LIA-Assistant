@@ -21,7 +21,8 @@ function setup() {
     touchDown: vi.fn((): SelectionTarget | null => prior),
     touchUp: vi.fn(),
     restore: vi.fn(),
-    selectWords: vi.fn(() => true),
+    pressAt: vi.fn(async (_x: number, _y: number) => undefined),
+    drawTo: vi.fn(),
   };
   const view = renderHook(() => useNativeWordTouchSelection({ current: host }, session));
   const pointer = (type: string, init: { pointerType?: string } = {}) => {
@@ -35,21 +36,23 @@ function setup() {
 
 const finger = (x: number, y: number) => ({ identifier: 1, clientX: x, clientY: y });
 
-it('takes the word on a long press, keeps the page still while the finger draws, and asks for whole words when it lifts', () => {
+it('takes the word under a long press, draws to the finger with the page kept still, and asks for whole words when it lifts', () => {
   const { host, session, release, pointer } = setup();
   pointer('pointerdown');
   // The touch's own capture would end the editor's drag at its first repaint.
   expect(release).toHaveBeenCalledExactlyOnceWith(7);
   fireEvent.touchStart(host, { touches: [finger(50, 200)] });
   act(() => vi.advanceTimersByTime(449));
-  expect(session.selectWords).not.toHaveBeenCalled();
-  // A tremor below the pan threshold does not cancel the press.
+  expect(session.pressAt).not.toHaveBeenCalled();
+  // A tremor below the pan threshold does not cancel the press, nor move where it was.
   expect(fireEvent.touchMove(host, { touches: [finger(53, 202)] })).toBe(true);
   act(() => vi.advanceTimersByTime(1));
-  expect(session.selectWords).toHaveBeenCalledOnce();
+  expect(session.pressAt).toHaveBeenCalledExactlyOnceWith(50, 200);
+  expect(session.drawTo).not.toHaveBeenCalled();
 
   const drawn = fireEvent.touchMove(host, { touches: [finger(120, 260)] });
   expect(drawn, 'the page must not pan under a finger that selects').toBe(false);
+  expect(session.drawTo).toHaveBeenCalledExactlyOnceWith(120, 260);
   const lifted = fireEvent.touchEnd(host, { touches: [] });
   expect(lifted, 'no click follows a selection').toBe(false);
   expect(session.touchUp).toHaveBeenCalledOnce();
@@ -62,7 +65,8 @@ it('gives back the selection a touch found when the browser takes that touch for
   fireEvent.touchStart(host, { touches: [finger(50, 200)] });
   expect(fireEvent.touchMove(host, { touches: [finger(50, 230)] })).toBe(true);
   act(() => vi.advanceTimersByTime(2000));
-  expect(session.selectWords).not.toHaveBeenCalled();
+  expect(session.pressAt).not.toHaveBeenCalled();
+  expect(session.drawTo).not.toHaveBeenCalled();
   pointer('pointercancel');
   expect(session.restore).toHaveBeenCalledExactlyOnceWith(prior);
   expect(fireEvent.touchEnd(host, { touches: [] })).toBe(true);
@@ -75,7 +79,7 @@ it('leaves two fingers to the zoom, and a mouse or a key only ends what a touch 
     touches: [finger(50, 200), { ...finger(150, 200), identifier: 2 }],
   });
   act(() => vi.advanceTimersByTime(2000));
-  expect(session.selectWords).not.toHaveBeenCalled();
+  expect(session.pressAt).not.toHaveBeenCalled();
 
   pointer('pointerdown', { pointerType: 'mouse' });
   fireEvent.keyDown(host, { key: 'ArrowRight' });
@@ -92,10 +96,10 @@ it('keeps the browser menu out of a long press only, and stops listening once un
   expect(fireEvent.contextMenu(host)).toBe(false);
   unmount();
   act(() => vi.advanceTimersByTime(2000));
-  expect(session.selectWords).not.toHaveBeenCalled();
+  expect(session.pressAt).not.toHaveBeenCalled();
   fireEvent.touchStart(host, { touches: [finger(50, 200)] });
   act(() => vi.advanceTimersByTime(2000));
-  expect(session.selectWords).not.toHaveBeenCalled();
+  expect(session.pressAt).not.toHaveBeenCalled();
 });
 
 it('keeps what a long press selected when the system then takes the touch', () => {
@@ -103,7 +107,7 @@ it('keeps what a long press selected when the system then takes the touch', () =
   pointer('pointerdown');
   fireEvent.touchStart(host, { touches: [finger(50, 200)] });
   act(() => vi.advanceTimersByTime(450));
-  expect(session.selectWords).toHaveBeenCalledOnce();
+  expect(session.pressAt).toHaveBeenCalledOnce();
   // Whichever of the two notices comes first, nothing is given back to the earlier selection.
   pointer('pointercancel');
   fireEvent.touchCancel(host, { touches: [] });

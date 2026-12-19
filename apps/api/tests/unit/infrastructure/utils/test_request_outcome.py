@@ -52,6 +52,22 @@ def test_a_request_lost_once_sent_has_an_unknown_outcome(error: type) -> None:
     assert outcome_unknown(failure) is True
 
 
+@pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS"])
+@pytest.mark.parametrize("error", [httpx.ReadTimeout, httpx.RemoteProtocolError, httpx.ReadError])
+def test_a_lost_read_acted_on_nothing(method: str, error: type) -> None:
+    # Measured in dev 2026-12-16: a vendor cut the connection under a GET of an
+    # agent's published version, and the Live opening was quarantined as if a
+    # write might have landed — the account's Live blocked until a restart.
+    read = httpx.Request(method, "https://provider.example/v1/agents/a1/live")
+    failure = _wrapped(error("lost", request=read))
+
+    assert outcome_unknown(failure) is False
+
+
+def test_a_lost_failure_with_no_request_attached_stays_unknown() -> None:
+    assert outcome_unknown(_wrapped(httpx.RemoteProtocolError("lost"))) is True
+
+
 def test_an_answer_is_an_outcome() -> None:
     answered = openai.InternalServerError(
         "overloaded", response=httpx.Response(503, request=_REQUEST), body=None

@@ -17,7 +17,11 @@ from uuid import UUID, uuid4
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from src.core.constants import DEBUG_OBSERVATION_EVENT_BYTES
-from src.core.conversation_source import InvocationSource, current_invocation_source
+from src.core.conversation_source import (
+    InvocationSource,
+    current_conversation_source,
+    current_invocation_source,
+)
 from src.core.conversation_target import ConversationRef
 from src.core.debug_projection import project_observation
 
@@ -140,6 +144,42 @@ def install_observer(port: ObservationPort | None) -> None:
 def chat_observation_scope(target: ConversationRef) -> str:
     """The same coordinate on HTTP authorization and every passive producer."""
     return f"chat:{target.id}:{target.revision}"
+
+
+def jev_observation_scope(conversation_id: UUID, revision: int) -> str:
+    """A discussion generation's JEV view: the native decisions its work makes."""
+    return f"jev:{conversation_id}:{revision}"
+
+
+def is_jev_scope(scope: str) -> bool:
+    """Whether a capture scope is a discussion's JEV view rather than its events."""
+    return scope.startswith("jev:")
+
+
+def visible_jev_scope(owner: UUID | str) -> str | None:
+    """The visible JEV view a native call made now belongs to, or None.
+
+    A call belongs to the discussion whose work runs it — a turn, or what the turn launched
+    after its answer, which keeps the turn's source. Work bound to no discussion (a sweep, a
+    meeting, the radio) belongs to none, and a call is never shown in another account's view.
+
+    Args:
+        owner: The account the call is made for.
+
+    Returns:
+        The discussion's JEV scope while a panel shows it; None otherwise.
+    """
+    try:
+        if _port is None or not _port.listening:
+            return None
+        target = current_conversation_source()
+        if target is None or str(target.owner_id) != str(owner):
+            return None
+        scope = jev_observation_scope(target.id, target.revision)
+        return scope if observer_present(owner, scope) else None
+    except Exception:
+        # Visibility is optional even when its provider fails.
+        return None
 
 
 def observer_present(owner: UUID | str, scope: str, *, admin_only: bool = False) -> bool:

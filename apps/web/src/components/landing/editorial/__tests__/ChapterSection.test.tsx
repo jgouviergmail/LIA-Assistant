@@ -14,18 +14,16 @@ beforeEach(() => {
   // reduced motion so no layout observer is needed in the DOM environment.
   vi.stubGlobal(
     'matchMedia',
-    vi.fn(
-      (query: string): MediaQueryList => ({
-        matches: query === '(prefers-reduced-motion: reduce)',
-        media: query,
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(() => true),
-      })
-    )
+    vi.fn((query: string): MediaQueryList => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => true),
+    }))
   );
 });
 

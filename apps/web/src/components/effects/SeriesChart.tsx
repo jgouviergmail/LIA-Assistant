@@ -104,6 +104,12 @@ export interface SeriesChartProps {
    * a series of short, bounded labels passes less so its bars keep the room.
    */
   categoryWidth?: number;
+  /**
+   * The measure is a whole count (operations, judgements): the value axis is then
+   * graduated in whole steps, never « 0.25 operation ». Left off for a series that
+   * carries amounts or means, whose decimals are the figure.
+   */
+  wholeCounts?: boolean;
 }
 
 const CATEGORY_AXIS_WIDTH = 128;
@@ -126,6 +132,7 @@ export function SeriesChart({
   renderLabel,
   tone = 'primary',
   categoryWidth = CATEGORY_AXIS_WIDTH,
+  wholeCounts = false,
 }: SeriesChartProps) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -181,6 +188,7 @@ export function SeriesChart({
                 />
                 <XAxis
                   type="number"
+                  allowDecimals={!wholeCounts}
                   tick={{ fontSize: 11 }}
                   stroke="var(--color-muted-foreground)"
                 />

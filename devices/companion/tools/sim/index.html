@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companion eyes simulator</title>
+<meta name="claude:search" content="A simulator of the eyes of the LIA companion, a small ESP32 device with a 368 by 448 screen. It runs the device's own animation engine in the page: two white eyes on a black screen that blink, look around, react to touches and show conversation states. Buttons play each state, gesture and scene; sliders set sound levels and turn the device, whose eyes then fall towards the low edge. Also a robot eyes or face animation playground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* LIA's app identity, dark. Layout: the device stays in view (beside the controls on a
+       wide screen, pinned above them on a phone); the controls are grouped by what drives
+       the eyes on the real device. */
+    --ground: oklch(18% 0.004 250);
+    --card: oklch(22% 0.004 250);
+    --wash: oklch(28% 0.005 250);
+    --line: oklch(32% 0.005 250);
+    --ink: oklch(95% 0.004 250);
+    --ink-muted: oklch(66.5% 0.006 250);
+    --accent: oklch(68% 0.2 250);
+    --accent-wash: color-mix(in oklch, var(--accent) 15%, transparent);
+    --accent-line: color-mix(in oklch, var(--accent) 45%, transparent);
+    --screen: #000;
+    --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --radius-control: 8px;
+    --radius-surface: 14px;
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font: 400 14px/1.4 var(--font);
+    overflow-x: clip;
+  }
+
+  h1, h2, p { margin: 0; }
+
+  .page {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    gap: 16px;
+  }
+
+  .masthead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .masthead h1 {
+    font-size: 20px;
+    line-height: 1.2;
+    font-weight: 700;
+    text-wrap: balance;
+  }
+
+  .masthead p {
+    color: var(--ink-muted);
+    font-size: 13px;
+    max-width: 65ch;
+    margin-top: 4px;
+  }
+
+  .workspace {
+    display: grid;
+    gap: 16px;
+    align-items: start;
+  }
+
+  /* The device: always in view. */
+  .stage {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    padding: 12px 0;
+    background: var(--ground);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .device {
+    position: relative;
+    aspect-ratio: 368 / 448;
+    width: 100%;
+    max-width: 368px;
+    border: 5px solid oklch(26% 0.004 250);
+    border-radius: 12% / 10%;
+    background: var(--screen);
+    overflow: hidden;
+    touch-action: none;
+    cursor: pointer;
+    transition: transform 0.35s ease-out;
+  }
+
+  .device canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .device .overlay { pointer-events: none; }
+
+  .device:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .failure {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    text-align: center;
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .failure[hidden] { display: none; }
+
+  .readout {
+    display: grid;
+    gap: 6px;
+    font-size: 12px;
+    min-width: 0;
+  }
+
+  .readout div {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .readout dt { color: var(--ink-muted); }
+
+  .readout dd {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .controls {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .group {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-surface);
+    padding: 16px;
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .group h2 {
+    font-size: 16px;
+    line-height: 1.2;
+    font-weight: 700;
+  }
+
+  .group > p {
+    color: var(--ink-muted);
+    font-size: 13px;
+    max-width: 65ch;
+    margin-top: -6px;
+  }
+
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  button {
+    font: 500 13px/1.2 var(--font);
+    color: var(--ink);
+    background: var(--ground);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    min-height: 44px;
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background-color 150ms var(--ease), border-color 150ms var(--ease),
+      color 150ms var(--ease), transform 150ms var(--ease);
+  }
+
+  button:hover { background: var(--wash); }
+  button:active { transform: scale(0.98); }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  button[aria-pressed="true"] {
+    background: var(--accent-wash);
+    border-color: var(--accent-line);
+    color: var(--accent);
+  }
+
+  .language {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+  }
+
+  .language button {
+    border: 0;
+    border-radius: 0;
+    min-height: 36px;
+    background: transparent;
+  }
+
+  .language button + button { border-left: 1px solid var(--line); }
+
+  .sliders {
+    display: grid;
+    gap: 14px;
+  }
+
+  .slider {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    align-items: center;
+  }
+
+  .slider label { font-size: 13px; font-weight: 500; }
+
+  .slider output {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+    min-width: 4ch;
+    text-align: right;
+  }
+
+  .slider input[type="range"] {
+    grid-column: 1 / -1;
+    width: 100%;
+    accent-color: var(--accent);
+    min-height: 28px;
+  }
+
+  .check {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 13px;
+    min-height: 28px;
+  }
+
+  .check input {
+    accent-color: var(--accent);
+    width: 18px;
+    height: 18px;
+    margin: 1px 0 0;
+    flex: none;
+  }
+
+  .slider .check { grid-column: 1 / -1; color: var(--ink-muted); }
+
+  .options { display: grid; gap: 10px; }
+
+  .field { display: grid; gap: 6px; margin-bottom: 12px; }
+  .field label { font-size: 13px; font-weight: 500; }
+
+  select {
+    font: 500 13px/1.2 var(--font);
+    color: var(--ink);
+    background: var(--ground);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    min-height: 44px;
+    padding: 8px 12px;
+    justify-self: start;
+  }
+
+  select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  @media (min-width: 880px) {
+    .page { padding: 32px; gap: 24px; }
+    .workspace { grid-template-columns: 400px minmax(0, 1fr); gap: 32px; }
+    .stage {
+      top: 24px;
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      gap: 16px;
+      padding: 16px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-surface);
+    }
+    .readout { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    button { min-height: 36px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    button { transition: none; }
+    button:active { transform: none; }
+    .device { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <div>
+      <h1 data-text="title">Companion eyes simulator</h1>
+      <p data-text="lede">The animation engine of the device, running in this page: what you see here is what the screen will show.</p>
+    </div>
+    <div class="language" role="group" aria-label="Language">
+      <button type="button" id="lang-fr" lang="fr" aria-pressed="false">Français</button>
+      <button type="button" id="lang-en" lang="en" aria-pressed="true">English</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <section class="stage" aria-labelledby="stage-title">
+      <h2 id="stage-title" hidden data-text="stage">The device's screen</h2>
+      <div class="device" id="device" tabindex="0" role="img" aria-label="The companion's eyes">
+        <canvas id="screen" width="368" height="448"></canvas>
+        <canvas id="overlay" class="overlay" width="368" height="448"></canvas>
+        <p class="failure" id="failure" hidden></p>
+      </div>
+      <dl class="readout">
+        <div><dt data-text="readout.state">State</dt><dd id="out-state">&nbsp;</dd></div>
+        <div><dt data-text="readout.expression">Expression</dt><dd id="out-expression">&nbsp;</dd></div>
+        <div><dt data-text="readout.scene">Scene</dt><dd id="out-scene">&nbsp;</dd></div>
+        <div><dt data-text="readout.rest">Rest</dt><dd id="out-rest">&nbsp;</dd></div>
+        <div><dt data-text="readout.still">Frames with nothing to send</dt><dd id="out-still">&nbsp;</dd></div>
+        <div><dt data-text="readout.sent">Sent to the screen</dt><dd id="out-sent">&nbsp;</dd></div>
+        <div><dt data-text="readout.held">Frames where a change of the eyes waited</dt><dd id="out-held">&nbsp;</dd></div>
+        <div><dt data-text="readout.outlines">Eyes worked out</dt><dd id="out-outlines">&nbsp;</dd></div>
+      </dl>
+    </section>
+
+    <div class="controls">
+      <section class="group" aria-labelledby="states-title">
+        <h2 id="states-title" data-text="states.title">Conversation state</h2>
+        <p data-text="states.help">What the companion is doing. On the device, the voice session sets it.</p>
+        <div class="buttons" id="states"></div>
+      </section>
+
+      <section class="group" aria-labelledby="mood-title">
+        <h2 id="mood-title" data-text="mood.title">Mood</h2>
+        <p data-text="mood.help">What explains what the eyes do at rest: their face, how lively they are, the little scenes they play, how they take a gesture. Move a slider to put the mood there; it leans back to its rest on its own, and what you do to the device moves it.</p>
+        <div class="sliders">
+          <div class="slider">
+            <label for="mood-pleasure" data-text="mood.pleasure">Pleasure: sour to delighted</label>
+            <output id="mood-pleasure-out" for="mood-pleasure">0</output>
+            <input type="range" id="mood-pleasure" min="-100" max="100" value="0">
+          </div>
+          <div class="slider">
+            <label for="mood-arousal" data-text="mood.arousal">Arousal: drowsy to excited</label>
+            <output id="mood-arousal-out" for="mood-arousal">0</output>
+            <input type="range" id="mood-arousal" min="-100" max="100" value="0">
+          </div>
+          <div class="slider">
+            <label for="mood-dominance" data-text="mood.dominance">Assurance: cowed to sure of itself</label>
+            <output id="mood-dominance-out" for="mood-dominance">0</output>
+            <input type="range" id="mood-dominance" min="-100" max="100" value="0">
+          </div>
+          <div class="slider">
+            <label for="mood-curiosity" data-text="mood.curiosity">Curiosity</label>
+            <output id="mood-curiosity-out" for="mood-curiosity">0</output>
+            <input type="range" id="mood-curiosity" min="0" max="100" value="0">
+          </div>
+          <div class="slider">
+            <label for="mood-engagement" data-text="mood.engagement">Engagement: alone to taken up with someone</label>
+            <output id="mood-engagement-out" for="mood-engagement">0</output>
+            <input type="range" id="mood-engagement" min="0" max="100" value="0">
+          </div>
+          <div class="slider">
+            <label for="hour" data-text="mood.hour">Time of day</label>
+            <output id="hour-out" for="hour">&nbsp;</output>
+            <input type="range" id="hour" min="0" max="24" step="0.5" value="11">
+            <label class="check"><input type="checkbox" id="hour-known"><span data-text="mood.hour_known">The device knows the time</span></label>
+          </div>
+          <div class="slider">
+            <label for="bond" data-text="mood.bond">The bond: someone it misses to someone it knows well</label>
+            <output id="bond-out" for="bond">0</output>
+            <input type="range" id="bond" min="-100" max="100" value="0">
+          </div>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="notices-title">
+        <h2 id="notices-title" data-text="notices.title">Notices and the listening dot</h2>
+        <p data-text="notices.help">A short line under the eyes, in the device's language. A state where the companion listens turns the dot in the corner green, and a notice says so.</p>
+        <div class="field">
+          <label for="notice-language" data-text="notices.language">Language of the device</label>
+          <select id="notice-language"></select>
+        </div>
+        <div class="buttons" id="notices"></div>
+        <div class="buttons">
+          <button type="button" id="status-card" data-text="notices.card">Status card (PWR button)</button>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="gestures-title">
+        <h2 id="gestures-title" data-text="gestures.title">Touch and motion</h2>
+        <p data-text="gestures.help">Touch the screen: the eyes follow your finger, and a short touch is a tap. Tap an eye several times and see. The buttons stand for what the motion sensor and the device's button report.</p>
+        <div class="buttons" id="events"></div>
+      </section>
+
+      <section class="group" aria-labelledby="senses-title">
+        <h2 id="senses-title" data-text="senses.title">Sound and turn</h2>
+        <p data-text="senses.help">A voice opens the eyes with its loudness, in the states where someone speaks. The eyes are marbles: tilted, the device rolls them down the slope; pushed, it leaves them behind; lying flat, its screen is a tray; twirled, it flings them apart. On a side or upside down, they fall to the low edge, the one above onto the other.</p>
+        <div class="sliders">
+          <div class="slider">
+            <label for="mic" data-text="senses.mic">Your voice</label>
+            <output id="mic-out" for="mic">0</output>
+            <input type="range" id="mic" min="0" max="100" value="0">
+            <label class="check"><input type="checkbox" id="mic-talk"><span data-text="senses.talk">Simulate someone talking</span></label>
+          </div>
+          <div class="slider">
+            <label for="voice" data-text="senses.voice">LIA's voice</label>
+            <output id="voice-out" for="voice">0</output>
+            <input type="range" id="voice" min="0" max="100" value="0">
+            <label class="check"><input type="checkbox" id="voice-talk"><span data-text="senses.talk">Simulate someone talking</span></label>
+          </div>
+          <div class="slider">
+            <label for="turn" data-text="senses.turn">Turn the device, in degrees (+ to the right, − to the left)</label>
+            <output id="turn-out" for="turn">0°</output>
+            <input type="range" id="turn" min="-180" max="180" step="5" value="0">
+          </div>
+          <div class="slider">
+            <label class="check"><input type="checkbox" id="flat"><span data-text="senses.flat">Lying flat: the slider tilts a tray</span></label>
+            <div class="buttons" id="pushes">
+              <button type="button" data-push="-1,0" data-text="senses.push_left">Push left</button>
+              <button type="button" data-push="1,0" data-text="senses.push_right">Push right</button>
+              <button type="button" data-push="0,-1" data-text="senses.push_up">Push up</button>
+              <button type="button" data-push="0,1" data-text="senses.push_down">Push down</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="rest-title">
+        <h2 id="rest-title" data-text="rest.title">Scenes at rest</h2>
+        <p data-text="rest.help">The eyes play one on their own every 12 to 30 seconds when nothing is asked of them.</p>
+        <div class="buttons" id="rest-scenes"></div>
+      </section>
+
+      <section class="group" aria-labelledby="reactions-title">
+        <h2 id="reactions-title" data-text="reactions.title">Reactions</h2>
+        <p data-text="reactions.help">Played once, over whatever the eyes were doing, when something happens.</p>
+        <div class="buttons" id="reactions"></div>
+      </section>
+
+      <section class="group" aria-labelledby="edges-title">
+        <h2 id="edges-title" data-text="edges.title">Edges</h2>
+        <p data-text="edges.help">How the outline of the eyes is drawn. The values the page opens with are the device's.</p>
+        <div class="sliders">
+          <div class="slider">
+            <label for="softness" data-text="edges.softness">Softness of the edges, in pixels</label>
+            <output id="softness-out" for="softness">0</output>
+            <input type="range" id="softness" min="1" max="8" step="0.25" value="1">
+          </div>
+          <div class="slider">
+            <label for="fillet" data-text="edges.fillet">Rounding of the corners the lids make, in pixels</label>
+            <output id="fillet-out" for="fillet">0</output>
+            <input type="range" id="fillet" min="0" max="24" step="0.5" value="0">
+          </div>
+        </div>
+        <div class="buttons">
+          <button type="button" id="edges-reset" data-text="edges.reset">Back to the device's values</button>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="options-title">
+        <h2 id="options-title" data-text="options.title">Simulator</h2>
+        <div class="options">
+          <label class="check"><input type="checkbox" id="opt-scenes"><span data-text="options.scenes">Play a scene at rest every few seconds</span></label>
+          <label class="check"><input type="checkbox" id="opt-nap"><span data-text="options.nap">Doze off after 20 seconds of rest (4 minutes on the device)</span></label>
+          <label class="check"><input type="checkbox" id="opt-rects"><span data-text="options.rects">Outline what is redrawn on each frame</span></label>
+          <label class="check"><input type="checkbox" id="opt-slow"><span data-text="options.slow">Slow motion, four times slower</span></label>
+          <label class="check"><input type="checkbox" id="opt-pause"><span data-text="options.pause">Pause</span></label>
+        </div>
+        <div class="field">
+          <label for="opt-wait" data-text="options.wait">A change of the eyes too small to see</label>
+          <select id="opt-wait">
+            <option value="0" data-text="options.wait_device">waits for the next, as on the device</option>
+            <option value="1" data-text="options.wait_none">is sent at once (the device before, to compare)</option>
+            <option value="2" data-text="options.wait_tight">waits longer, as on a device short of time</option>
+          </select>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const WASM_BASE64 = '__SIM_WASM_BASE64__';
+
+  // The page's words. Names the engine gives and this table does not know are shown as they are.
+  const TEXT = {
+    en: {
+      title: 'Companion eyes simulator',
+      lede: 'The animation engine of the device, running in this page: what you see here is what the screen will show.',
+      stage: "The device's screen",
+      eyes: "The companion's eyes",
+      none: 'None',
+      readout: {
+        state: 'State', expression: 'Expression', scene: 'Scene', rest: 'Rest',
+        still: 'Frames with nothing to send', sent: 'Sent to the screen',
+        held: 'Frames where a change of the eyes waited', outlines: 'Eyes worked out',
+        awake: 'Awake', drowsy: 'Drowsy', asleep: 'Asleep', link: 'of the link',
+        a_second: 'a second',
+      },
+      states: {
+        title: 'Conversation state',
+        help: 'What the companion is doing. On the device, the voice session sets it.',
+        idle: 'At rest', connecting: 'Connecting', attentive: 'Listening', hearing: 'You speak',
+        thinking: 'Thinking', lookup_reading: 'Lookup: reading',
+        lookup_exploring: 'Lookup: searching', lookup_calculating: 'Lookup: computing',
+        lookup_organizing: 'Lookup: putting in order',
+        lookup_communicating: 'Lookup: writing to someone', lookup_creating: 'Lookup: making',
+        lookup_generic: 'Lookup', speaking: 'LIA speaks', ending: 'Session ended',
+        error: 'Error', sleep: 'Night sleep', starting: 'Starting',
+      },
+      notices: {
+        title: 'Notices and the listening dot',
+        help: "A short line under the eyes, in the device's language. A state where the companion listens turns the dot in the corner green, and a notice says so.",
+        language: 'Language of the device',
+        card: 'Status card (PWR button)',
+      },
+      gestures: {
+        title: 'Touch and motion',
+        help: "Touch the screen: the eyes follow your finger, and a short touch is a tap. Tap an eye several times and see. The buttons stand for what the motion sensor and the device's button report.",
+      },
+      events: {
+        tap: 'Tap', double_tap: 'Double tap', long_press: 'Long press', stroke: 'Stroke',
+        circle: 'Circle with a finger', shake: 'Shake', pickup: 'Pick up', freefall: 'Free fall',
+        face_down: 'Lay face down', face_up: 'Turn back up', spin: 'Twirl', button: 'Button',
+        flick: 'Flick (to the right)', tickle: 'Tickle (a scrub back and forth)',
+        long_hold: 'A long press that stays', upside_down: 'Kept upside down',
+        landed: 'At rest after a fall',
+        hello: 'First visit of the day', reunion: 'Back after days away',
+        surprise: "The day's surprise",
+      },
+      senses: {
+        title: 'Sound and turn',
+        help: 'A voice opens the eyes with its loudness, in the states where someone speaks. The eyes are marbles: tilted, the device rolls them down the slope; pushed, it leaves them behind; lying flat, its screen is a tray; twirled, it flings them apart. On a side or upside down, they fall to the low edge, the one above onto the other.',
+        mic: 'Your voice', voice: "LIA's voice", talk: 'Simulate someone talking',
+        turn: 'Turn the device, in degrees (+ to the right, − to the left)',
+        flat: 'Lying flat: the slider tilts a tray',
+        push_left: 'Push left', push_right: 'Push right', push_up: 'Push up',
+        push_down: 'Push down',
+      },
+      mood: {
+        title: 'Mood',
+        help: 'What explains what the eyes do at rest: their face, how lively they are, the little scenes they play, how they take a gesture. Move a slider to put the mood there; it leans back to its rest on its own, and what you do to the device moves it.',
+        pleasure: 'Pleasure: sour to delighted', arousal: 'Arousal: drowsy to excited',
+        dominance: 'Assurance: cowed to sure of itself', curiosity: 'Curiosity',
+        engagement: 'Engagement: alone to taken up with someone',
+        hour: 'Time of day', hour_known: 'The device knows the time', unknown: 'unknown',
+        bond: 'The bond: someone it misses to someone it knows well',
+      },
+      rest: {
+        title: 'Scenes at rest',
+        help: 'The eyes play one on their own every 12 to 30 seconds when nothing is asked of them, sometimes two in a row. Their mood draws which. Sigh, nod off, hum and sulk take a mood: a face at peace plays none of them. Show off and the fond look are kept for someone the face knows (the bond, above): it shows off from a quarter of the way, and looks fondly from a little over half. Two scenes leave the screen: under it, or out by one side and back by the other.',
+      },
+      reactions: {
+        title: 'Reactions',
+        help: 'Played once, over whatever the eyes were doing, when something happens.',
+      },
+      scenes: {
+        look_around: 'Look around', curious_peek: 'Curious peek',
+        suspicious_sweep: 'Suspicious sweep', yawn: 'Yawn', stretch: 'Stretch',
+        eye_roll: 'Eye roll', double_take: 'Double take', happy_bounce: 'Happy bounce',
+        daydream: 'Daydream', follow_fly: 'Follow a fly', cyclops: 'Cyclops',
+        hide_and_seek: 'Hide and seek', walk_around: 'A walk round the back',
+        far_away: 'A look far away', check_light: 'An eye on its own light',
+        sneeze: 'Sneeze', sigh: 'Sigh', nod_off: 'Nod off', hum: 'Hum', sulk: 'Sulk',
+        yield: 'Give the floor', side_eye: 'Look askance',
+        wink_left: 'Wink, left eye', wink_right: 'Wink, right eye', glance: 'Glance',
+        annoyed: 'Annoyed', angry: 'Angry', surprised: 'Surprised', laugh: 'Laugh',
+        love: 'Love', pleased: 'Pleased', dizzy: 'Dizzy', panic: 'Panic', startled: 'Startled',
+        wake_up: 'Wake up', wake_grumpy: 'Wake up, grumpy: one eye first',
+        wake_start: 'Wake up with a start', acknowledge: 'Acknowledge', goodbye: 'Goodbye',
+        refuse: 'Refuse',
+        listen_nod: 'Listening nod', listen_tilt: 'Listening, head tilted',
+        blink: 'A blink', hand_over: 'Over to you', lookup_done: 'Lookup: done',
+        lookup_ready: 'Lookup: ready, awaiting a word', lookup_failed: 'Lookup: failed',
+        flicked: 'Flicked', cuddle: 'Cuddle', phew: 'Phew', play_dead: 'Play dead',
+        show_off: 'Show off', fond: 'A fond look', hello: 'Hello', reunion: 'Reunion',
+        huff: 'A huff, then glad after all', good_night: 'Good night',
+      },
+      expressions: {
+        neutral: 'Neutral', happy: 'Happy', joy: 'Joy', curious: 'Curious',
+        suspicious: 'Suspicious', unimpressed: 'Unimpressed', angry: 'Angry', sad: 'Sad',
+        surprised: 'Surprised', sleepy: 'Sleepy', attentive: 'Attentive', listening: 'Listening',
+        thinking: 'Thinking', focused: 'Focused', speaking: 'Speaking', waiting: 'Waiting',
+        closed: 'Closed', tiny: 'Tiny', hidden: 'Hidden', content: 'Content', sulky: 'Sulky',
+        weary: 'Weary',
+      },
+      options: {
+        title: 'Simulator',
+        scenes: 'Play a scene at rest every few seconds',
+        nap: 'Doze off after 20 seconds of rest (4 minutes on the device)',
+        rects: 'Outline what is redrawn on each frame',
+        slow: 'Slow motion, four times slower',
+        pause: 'Pause',
+        wait: 'A change of the eyes too small to see',
+        wait_device: 'waits for the next, as on the device',
+        wait_none: 'is sent at once (the device before, to compare)',
+        wait_tight: 'waits longer, as on a device short of time',
+      },
+      edges: {
+        title: 'Edges',
+        help: "How the outline of the eyes is drawn. The values the page opens with are the device's.",
+        softness: 'Softness of the edges, in pixels',
+        fillet: 'Rounding of the corners the lids make, in pixels',
+        reset: "Back to the device's values",
+      },
+      failure: {
+        unbuilt: 'This is the page before its build: run tools/sim/build-web.ps1 and open tools/sim/out/companion-sim.html.',
+        blocked: 'The engine could not start: this browser or this page does not allow WebAssembly.',
+      },
+    },
+    fr: {
+      title: 'Simulateur des yeux du compagnon',
+      lede: "Le moteur d'animation de l'appareil, exécuté dans cette page : ce que vous voyez ici est ce que l'écran montrera.",
+      stage: "L'écran de l'appareil",
+      eyes: 'Les yeux du compagnon',
+      none: 'Aucune',
+      readout: {
+        state: 'État', expression: 'Expression', scene: 'Scène', rest: 'Repos',
+        still: 'Images sans rien à envoyer', sent: "Envoyé à l'écran",
+        held: 'Images où un changement des yeux a attendu', outlines: 'Yeux calculés',
+        awake: 'Éveillé', drowsy: 'Somnolent', asleep: 'Endormi', link: 'de la liaison',
+        a_second: 'par seconde',
+      },
+      states: {
+        title: 'État de la conversation',
+        help: "Ce que fait le compagnon. Sur l'appareil, c'est la session vocale qui le fixe.",
+        idle: 'Au repos', connecting: 'Connexion', attentive: "À l'écoute", hearing: 'Vous parlez',
+        thinking: 'Réflexion', lookup_reading: 'Consultation : lecture',
+        lookup_exploring: 'Consultation : recherche', lookup_calculating: 'Consultation : calcul',
+        lookup_organizing: 'Consultation : rangement',
+        lookup_communicating: 'Consultation : écrire à quelqu’un',
+        lookup_creating: 'Consultation : création',
+        lookup_generic: 'Consultation', speaking: 'LIA parle', ending: 'Fin de session',
+        error: 'Erreur', sleep: 'Veille de nuit', starting: 'Démarrage',
+      },
+      notices: {
+        title: "Notices et point d'écoute",
+        help: "Une courte ligne sous les yeux, dans la langue de l'appareil. Un état où le compagnon écoute passe le point du coin au vert, et une notice le dit.",
+        language: "Langue de l'appareil",
+        card: "Carte d'état (bouton PWR)",
+      },
+      gestures: {
+        title: 'Toucher et mouvement',
+        help: "Touchez l'écran : les yeux suivent votre doigt, et un toucher bref est une tape. Tapez plusieurs fois sur un œil pour voir. Les boutons tiennent lieu de ce que rapportent le capteur de mouvement et le bouton de l'appareil.",
+      },
+      events: {
+        tap: 'Tape', double_tap: 'Double tape', long_press: 'Appui long', stroke: 'Caresse',
+        circle: 'Cercle du doigt', shake: 'Secousse', pickup: 'Prise en main',
+        freefall: 'Chute libre', face_down: 'Poser face contre table', face_up: 'Retourner',
+        spin: 'Faire tournoyer', button: 'Bouton',
+        flick: 'Chiquenaude (vers la droite)', tickle: 'Chatouille (frotter en va-et-vient)',
+        long_hold: 'Appui long qui dure', upside_down: 'Tenu à l’envers',
+        landed: 'Au repos après une chute',
+        hello: 'Première visite du jour', reunion: 'De retour après des jours',
+        surprise: 'La surprise du jour',
+      },
+      senses: {
+        title: 'Son et rotation',
+        help: "Une voix ouvre les yeux selon sa force, dans les états où quelqu'un parle. Les yeux sont des billes : incliné, l'appareil les fait rouler vers le bas de la pente ; poussé, il les laisse en arrière ; posé à plat, son écran est un plateau ; tournoyé, il les écarte. Sur un côté ou la tête en bas, ils tombent vers le bord du bas, celui du dessus sur l'autre.",
+        mic: 'Votre voix', voice: 'La voix de LIA', talk: "Simuler quelqu'un qui parle",
+        turn: "Faire pivoter l'appareil, en degrés (+ vers la droite, − vers la gauche)",
+        flat: 'Posé à plat : le curseur incline un plateau',
+        push_left: 'Pousser à gauche', push_right: 'Pousser à droite', push_up: 'Pousser en haut',
+        push_down: 'Pousser en bas',
+      },
+      mood: {
+        title: 'Humeur',
+        help: "Ce qui explique ce que font les yeux au repos : leur visage, leur vivacité, les petites scènes qu'ils jouent, la façon dont ils prennent un geste. Déplacez un curseur pour y mettre l'humeur ; elle revient d'elle-même vers son repos, et ce que vous faites à l'appareil la déplace.",
+        pleasure: 'Plaisir : de boudeur à ravi', arousal: 'Éveil : de somnolent à excité',
+        dominance: 'Assurance : de penaud à sûr de lui', curiosity: 'Curiosité',
+        engagement: "Présence : de seul à tout à quelqu'un",
+        hour: 'Heure de la journée', hour_known: "L'appareil connaît l'heure", unknown: 'inconnue',
+        bond: "Le lien : de quelqu'un qui lui manque à quelqu'un qu'il connaît bien",
+      },
+      rest: {
+        title: 'Scènes de repos',
+        help: "Les yeux en jouent une d'eux-mêmes toutes les 12 à 30 secondes quand rien ne leur est demandé, parfois deux à la suite. Leur humeur tire laquelle. Soupir, piquer du nez, fredonner et bouder demandent une humeur : un visage en paix n'en joue aucune. Faire le beau et le regard tendre sont gardés pour quelqu'un que le visage connaît (le lien, plus haut) : il fait le beau à partir d'un quart du chemin, et regarde tendrement à partir d'un peu plus de la moitié. Deux scènes sortent de l'écran : par-dessous, ou par un côté pour revenir par l'autre.",
+      },
+      reactions: {
+        title: 'Réactions',
+        help: 'Jouées une fois, par-dessus ce que faisaient les yeux, quand il se passe quelque chose.',
+      },
+      scenes: {
+        look_around: 'Regarder autour', curious_peek: "Coup d'œil curieux",
+        suspicious_sweep: 'Balayage soupçonneux', yawn: 'Bâillement', stretch: 'Étirement',
+        eye_roll: 'Yeux au ciel', double_take: 'Y regarder à deux fois',
+        happy_bounce: 'Petit bond joyeux', daydream: 'Rêverie', follow_fly: 'Suivre une mouche',
+        hide_and_seek: 'Cache-cache', walk_around: "Faire le tour par-derrière",
+        far_away: 'Le regard au loin', check_light: 'Un œil sur son voyant',
+        sneeze: 'Éternuement', sigh: 'Soupir', nod_off: 'Piquer du nez', hum: 'Fredonner',
+        sulk: 'Bouder', yield: 'Céder la parole', side_eye: 'Regard en coin',
+        cyclops: 'Cyclope', wink_left: "Clin d'œil gauche", wink_right: "Clin d'œil droit",
+        glance: "Coup d'œil", annoyed: 'Agacé', angry: 'En colère', surprised: 'Surpris',
+        laugh: 'Rire', love: 'Amour', pleased: 'Ravi', dizzy: 'Vertige', panic: 'Panique',
+        startled: 'Sursaut', wake_up: 'Réveil', wake_grumpy: "Réveil grognon : un œil d'abord",
+        wake_start: 'Réveil en sursaut', acknowledge: 'Acquiescement',
+        goodbye: 'Au revoir', refuse: 'Refus', listen_nod: "Hochement d'écoute",
+        listen_tilt: 'Écoute, tête penchée', blink: 'Un clignement', hand_over: 'À toi',
+        lookup_done: 'Consultation : fait', lookup_ready: 'Consultation : prêt, à confirmer',
+        lookup_failed: 'Consultation : échec',
+        flicked: 'Chiquenaude reçue', cuddle: 'Câlin', phew: 'Ouf', play_dead: 'Faire le mort',
+        show_off: 'Faire le beau', fond: 'Regard tendre', hello: 'Bonjour',
+        reunion: 'Retrouvailles', huff: 'Bouderie, puis content quand même',
+        good_night: 'Bonne nuit',
+      },
+      expressions: {
+        neutral: 'Neutre', happy: 'Content', joy: 'Joie', curious: 'Curieux',
+        suspicious: 'Soupçonneux', unimpressed: 'Blasé', angry: 'En colère', sad: 'Triste',
+        surprised: 'Surpris', sleepy: 'Somnolent', attentive: 'Attentif', listening: "À l'écoute",
+        thinking: 'Pensif', focused: 'Concentré', speaking: 'Parle', waiting: 'En attente',
+        closed: 'Fermés', tiny: 'Minuscules', hidden: 'Cachés', content: 'Serein',
+        sulky: 'Boudeur', weary: 'Las',
+      },
+      options: {
+        title: 'Simulateur',
+        scenes: 'Jouer une scène de repos toutes les quelques secondes',
+        nap: "S'assoupir après 20 secondes de repos (4 minutes sur l'appareil)",
+        rects: 'Entourer ce qui est redessiné à chaque image',
+        slow: 'Ralenti, quatre fois plus lent',
+        pause: 'Pause',
+        wait: 'Un changement des yeux trop petit pour être vu',
+        wait_device: "attend le suivant, comme sur l'appareil",
+        wait_none: "est envoyé aussitôt (l'appareil d'avant, pour comparer)",
+        wait_tight: 'attend plus longtemps, comme sur un appareil à court de temps',
+      },
+      edges: {
+        title: 'Contours',
+        help: "La façon dont le contour des yeux est dessiné. Les valeurs à l'ouverture de la page sont celles de l'appareil.",
+        softness: 'Douceur des bords, en pixels',
+        fillet: 'Arrondi des angles que font les paupières, en pixels',
+        reset: "Revenir aux valeurs de l'appareil",
+      },
+      failure: {
+        unbuilt: "Ceci est la page avant sa construction : lancez tools/sim/build-web.ps1 puis ouvrez tools/sim/out/companion-sim.html.",
+        blocked: "Le moteur n'a pas pu démarrer : ce navigateur ou cette page n'autorise pas WebAssembly.",
+      },
+    },
+  };
+
+  // What the engine's tables are called here (sim_main.c, sim_table_t and sim_status_field_t).
+  const TABLE = { states: 0, events: 1, scenes: 2, expressions: 3, restScenes: 4 };
+  const STATUS = { state: 0, restScene: 1, reactionScene: 2, expression: 3, drowsy: 4, asleep: 5 };
+
+  // A touch, as the device's gesture recogniser is specified to read it.
+  const TAP_MAX_MS = 250;
+  const TAP_MAX_MOVE_PX = 12;
+  const DOUBLE_TAP_MS = 350;
+  const LONG_PRESS_MS = 700;
+  const STROKE_MIN_MOVE_PX = 60;
+  // A push of the device as the accelerometer feels it: this many g, this long; a twirl as the
+  // gyroscope feels it: this fast (degrees a second), this long.
+  const PUSH_G = 0.5;
+  const PUSH_MS = 120;
+  const TWIRL_DPS = 720;
+  const TWIRL_MS = 1200;
+  let twirlUntil = 0;
+
+  // The panel's link: 40 MHz on four data lines.
+  const LINK_BYTES_PER_SECOND = 20e6;
+  // The names of the device's languages, in their own words.
+  const LANGUAGE_NAMES = {
+    fr: 'Français', en: 'English', de: 'Deutsch', es: 'Español', it: 'Italiano', zh: '中文',
+  };
+
+  const $ = (id) => document.getElementById(id);
+  let language = (navigator.language || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  let engine = null;
+  const names = { states: [], events: [], scenes: [], expressions: [] };
+
+  function words(path) {
+    let node = TEXT[language];
+    for (const key of path.split('.')) {
+      node = node == null ? undefined : node[key];
+    }
+    return typeof node === 'string' ? node : null;
+  }
+
+  function label(table, name) {
+    return words(table + '.' + name) || name.replace(/_/g, ' ');
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = language;
+    document.title = words('title');
+    for (const element of document.querySelectorAll('[data-text]')) {
+      const text = words(element.dataset.text);
+      if (text) {
+        element.textContent = text;
+      }
+    }
+    for (const button of document.querySelectorAll('button[data-table]')) {
+      button.textContent = label(button.dataset.table, button.dataset.name);
+    }
+    $('device').setAttribute('aria-label', words('eyes'));
+    $('lang-fr').setAttribute('aria-pressed', String(language === 'fr'));
+    $('lang-en').setAttribute('aria-pressed', String(language === 'en'));
+  }
+
+  function fail(reason) {
+    const box = $('failure');
+    box.dataset.text = 'failure.' + reason;
+    box.textContent = words('failure.' + reason);
+    box.hidden = false;
+  }
+
+  // A string the engine returns, read from its memory as UTF-8.
+  function readString(start) {
+    if (!start) {
+      return '';
+    }
+    const memory = new Uint8Array(engine.memory.buffer);
+    let end = start;
+    while (memory[end] !== 0) {
+      end++;
+    }
+    return new TextDecoder().decode(memory.subarray(start, end));
+  }
+
+  function readName(table, index) {
+    return readString(engine.sim_name(table, index));
+  }
+
+  function addButtons(container, table, entries, onPress) {
+    for (const entry of entries) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.table = table;
+      button.dataset.name = entry.name;
+      button.dataset.index = String(entry.index);
+      button.addEventListener('click', () => onPress(entry.index));
+      container.append(button);
+    }
+  }
+
+  // Someone talking: bursts of sound of uneven strength, with pauses.
+  function makeTalker() {
+    return { level: 0, target: 0, until: 0 };
+  }
+
+  function talk(talker, now, dtMs) {
+    if (now >= talker.until) {
+      const pause = Math.random() < 0.18;
+      talker.target = pause ? 0 : 0.35 + 0.65 * Math.random();
+      talker.until = now + (pause ? 250 + 500 * Math.random() : 90 + 170 * Math.random());
+    }
+    const time = talker.target > talker.level ? 30 : 90;
+    talker.level += (talker.target - talker.level) * (1 - Math.exp(-dtMs / time));
+    return talker.level;
+  }
+
+  function start() {
+    applyLanguage();
+    $('lang-fr').addEventListener('click', () => { language = 'fr'; applyLanguage(); });
+    $('lang-en').addEventListener('click', () => { language = 'en'; applyLanguage(); });
+
+    if (WASM_BASE64.startsWith('__')) {
+      fail('unbuilt');
+      return;
+    }
+    try {
+      const bytes = Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0));
+      const instance = new WebAssembly.Instance(new WebAssembly.Module(bytes), {});
+      engine = instance.exports;
+      if (engine._initialize) {
+        engine._initialize();
+      }
+    } catch (error) {
+      fail('blocked');
+      return;
+    }
+
+    const width = engine.sim_width();
+    const height = engine.sim_height();
+    const seed = (Math.random() * 0xffffffff) >>> 0;
+
+    // How the edges are drawn (sim_main.c, sim_tunable_t); a restart keeps the page's values.
+    const TUNABLE = { softness: 0, fillet: 1 };
+    const tune = () => {
+      for (const id of Object.keys(TUNABLE)) {
+        engine.sim_tune(TUNABLE[id], Number($(id).value));
+        $(id + '-out').textContent = Number($(id).value).toFixed(2).replace(/\.?0+$/, '');
+      }
+    };
+    const resetEdges = () => {
+      for (const id of Object.keys(TUNABLE)) {
+        $(id).value = String(engine.sim_tune_default(TUNABLE[id]));
+      }
+      tune();
+    };
+    const restart = () => {
+      engine.sim_init(seed, $('opt-nap').checked ? 1 : 0, $('opt-scenes').checked ? 1 : 0);
+      tune();
+      applyHour();
+      applyBond();
+    };
+    engine.sim_init(seed, 0, 0);
+    resetEdges();
+    $('softness').addEventListener('input', tune);
+    $('fillet').addEventListener('input', tune);
+    $('edges-reset').addEventListener('click', resetEdges);
+    // How the face's changes wait (sim_main.c, sim_wait_t); the engine keeps it through a restart.
+    $('opt-wait').addEventListener('change', () => engine.sim_wait(Number($('opt-wait').value)));
+    engine.sim_wait(Number($('opt-wait').value));
+
+    // The mood (sim_main.c, sim_mood_axis_t): a slider puts it somewhere; let go, it shows where
+    // the mood is as it leans back to its rest.
+    const MOOD = { pleasure: 0, arousal: 1, dominance: 2, curiosity: 3, engagement: 4 };
+    const moodHeld = new Set();
+    for (const [name, axis] of Object.entries(MOOD)) {
+      const slider = $('mood-' + name);
+      slider.addEventListener('input', () => engine.sim_set_mood(axis, Number(slider.value) / 100));
+      slider.addEventListener('pointerdown', () => moodHeld.add(name));
+      for (const end of ['pointerup', 'pointercancel', 'change']) {
+        slider.addEventListener(end, () => moodHeld.delete(name));
+      }
+    }
+    const showMood = () => {
+      for (const [name, axis] of Object.entries(MOOD)) {
+        const value = Math.round(100 * engine.sim_mood(axis));
+        if (!moodHeld.has(name)) {
+          $('mood-' + name).value = String(value);
+        }
+        $('mood-' + name + '-out').textContent = String(value);
+      }
+    };
+    // The hour: a restart forgets it, as the device does until its clock is set.
+    const applyHour = () => {
+      const known = $('hour-known').checked;
+      const minutes = Math.round(Number($('hour').value) * 60);
+      engine.sim_hour(known ? minutes / 60 : -1);
+      $('hour-out').textContent = known
+        ? String(Math.floor(minutes / 60) % 24).padStart(2, '0') + ':' +
+          String(minutes % 60).padStart(2, '0')
+        : words('mood.unknown');
+    };
+    $('hour').addEventListener('input', applyHour);
+    $('hour-known').addEventListener('change', applyHour);
+    $('lang-fr').addEventListener('click', applyHour);
+    $('lang-en').addEventListener('click', applyHour);
+    applyHour();
+    // The bond (on the device: the days the person came, and those they stayed away): a restart
+    // forgets it here, as it forgets the hour.
+    const applyBond = () => {
+      engine.sim_bond(Number($('bond').value) / 100);
+      $('bond-out').textContent = $('bond').value;
+    };
+    $('bond').addEventListener('input', applyBond);
+    applyBond();
+
+    for (const table of ['states', 'events', 'scenes', 'expressions']) {
+      const count = engine.sim_count(TABLE[table]);
+      for (let index = 0; index < count; index++) {
+        names[table].push(readName(TABLE[table], index));
+      }
+    }
+    const entries = (table) => names[table].map((name, index) => ({ name, index }));
+    const restSceneCount = engine.sim_count(TABLE.restScenes);
+    const lastTouch = { x: width / 2, y: height / 2 };
+
+    addButtons($('states'), 'states', entries('states'), (index) => engine.sim_state(index));
+    addButtons($('events'), 'events', entries('events').filter((e) => e.name !== 'tap'),
+      (index) => {
+        engine.sim_event(index, lastTouch.x, lastTouch.y);
+        if (names.events[index] === 'spin') {
+          twirlUntil = performance.now() + TWIRL_MS; /* the gyroscope feels the twirl too */
+        }
+      });
+    addButtons($('rest-scenes'), 'scenes', entries('scenes').slice(0, restSceneCount),
+      (index) => engine.sim_scene(index));
+    addButtons($('reactions'), 'scenes', entries('scenes').slice(restSceneCount),
+      (index) => engine.sim_scene(index));
+
+    // The notices, in the device's language: one button per text, written in that language.
+    const noticeLanguage = $('notice-language');
+    for (let index = 0; index < engine.sim_language_count(); index++) {
+      const code = readString(engine.sim_language_code(index));
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.lang = code;
+      option.textContent = LANGUAGE_NAMES[code] || code;
+      option.selected = code === 'fr';
+      noticeLanguage.append(option);
+    }
+    const showNotices = () => {
+      engine.sim_language(Number(noticeLanguage.value));
+      const container = $('notices');
+      container.replaceChildren();
+      for (let id = 0; id < engine.sim_text_count(); id++) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.lang = readString(engine.sim_language_code(Number(noticeLanguage.value)));
+        button.textContent = readString(engine.sim_text(id));
+        button.addEventListener('click', () => engine.sim_notice(id));
+        container.append(button);
+      }
+    };
+    noticeLanguage.addEventListener('change', showNotices);
+    showNotices();
+    $('status-card').addEventListener('click', () => engine.sim_card());
+    applyLanguage();
+
+    // The screen: only what the engine redrew is copied, as on the device.
+    const device = $('device');
+    const context = $('screen').getContext('2d');
+    const overlay = $('overlay').getContext('2d');
+    const image = context.createImageData(width, height);
+    for (let i = 3; i < image.data.length; i += 4) {
+      image.data[i] = 255;
+    }
+    context.putImageData(image, 0, 0);
+    // The panel's codes are already what it shows: five bits of red and blue, six of green.
+    const fiveBits = Uint8Array.from({ length: 32 }, (_, code) => Math.round((code * 255) / 31));
+    const sixBits = Uint8Array.from({ length: 64 }, (_, code) => Math.round((code * 255) / 63));
+    let shownLight = -1;
+
+    // A touch on the screen.
+    const eventIndex = (name) => names.events.indexOf(name);
+    let touch = null;
+    let lastTapAt = -Infinity;
+    // The screen as drawn may be turned (and shrunk to fit): a point of the page is brought
+    // back into the screen's own coordinates by undoing both.
+    let turn = { degrees: 0, scale: 1 };
+    // A push of the device: felt for a moment as gravity the other way (the eyes are left
+    // behind); a twirl: felt by the gyroscope while it lasts.
+    let shove = { x: 0, y: 0, until: 0 };
+    for (const button of document.querySelectorAll('#pushes button')) {
+      button.addEventListener('click', () => {
+        const [x, y] = button.dataset.push.split(',').map(Number);
+        shove = { x, y, until: performance.now() + PUSH_MS };
+      });
+    }
+    const place = (event) => {
+      const box = device.getBoundingClientRect();
+      const dx = event.clientX - (box.left + box.width / 2);
+      const dy = event.clientY - (box.top + box.height / 2);
+      const back = -turn.degrees * Math.PI / 180;
+      const ux = (dx * Math.cos(back) - dy * Math.sin(back)) / turn.scale;
+      const uy = (dx * Math.sin(back) + dy * Math.cos(back)) / turn.scale;
+      return {
+        x: Math.min(Math.max(ux / device.clientWidth + 0.5, 0), 1) * width,
+        y: Math.min(Math.max(uy / device.clientHeight + 0.5, 0), 1) * height,
+      };
+    };
+    device.addEventListener('pointerdown', (event) => {
+      const at = place(event);
+      device.setPointerCapture(event.pointerId);
+      touch = { start: at, startedAt: performance.now(), travelled: 0, last: at, held: false };
+      Object.assign(lastTouch, at);
+      engine.sim_finger(1, at.x, at.y);
+    });
+    device.addEventListener('pointermove', (event) => {
+      if (!touch) {
+        return;
+      }
+      const at = place(event);
+      touch.travelled += Math.hypot(at.x - touch.last.x, at.y - touch.last.y);
+      touch.last = at;
+      Object.assign(lastTouch, at);
+      engine.sim_finger(1, at.x, at.y);
+    });
+    const release = () => {
+      if (!touch) {
+        return;
+      }
+      const now = performance.now();
+      const held = now - touch.startedAt;
+      // While the status card is in place of the face, the touch was its: no gesture for the eyes.
+      const onCard = engine.sim_card_shown() === 1;
+      engine.sim_finger(0, touch.last.x, touch.last.y);
+      engine.sim_take_volume();
+      if (onCard) {
+        touch = null;
+        return;
+      }
+      if (touch.travelled >= STROKE_MIN_MOVE_PX) {
+        engine.sim_event(eventIndex('stroke'), touch.last.x, touch.last.y);
+      } else if (touch.travelled < TAP_MAX_MOVE_PX && held < TAP_MAX_MS) {
+        const double = now - lastTapAt < DOUBLE_TAP_MS;
+        engine.sim_event(eventIndex(double ? 'double_tap' : 'tap'), touch.last.x, touch.last.y);
+        lastTapAt = double ? -Infinity : now;
+      }
+      touch = null;
+    };
+    device.addEventListener('pointerup', release);
+    device.addEventListener('pointercancel', release);
+    device.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        engine.sim_event(eventIndex('tap'), width / 2, height / 2);
+      }
+    });
+
+    for (const id of ['opt-nap', 'opt-scenes']) {
+      $(id).addEventListener('change', () => {
+        restart();
+        image.data.fill(0);
+        for (let i = 3; i < image.data.length; i += 4) {
+          image.data[i] = 255;
+        }
+        context.putImageData(image, 0, 0);
+      });
+    }
+
+    const talkers = { mic: makeTalker(), voice: makeTalker() };
+    const stateButtons = [...$('states').children];
+    const recent = [];
+    let lastFrameAt = performance.now();
+    let lastReadoutAt = 0;
+
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const elapsed = Math.min(now - lastFrameAt, 100);
+      lastFrameAt = now;
+      if ($('opt-pause').checked) {
+        return;
+      }
+      const dtMs = elapsed * ($('opt-slow').checked ? 0.25 : 1);
+
+      // What is sensed.
+      for (const id of ['mic', 'voice']) {
+        if ($(id + '-talk').checked) {
+          $(id).value = String(Math.round(100 * talk(talkers[id], now, dtMs)));
+        }
+        $(id + '-out').textContent = $(id).value;
+      }
+      engine.sim_levels(Number($('mic').value) / 100, Number($('voice').value) / 100);
+      // The device turned by an angle (clockwise: the right edge goes down): gravity, as the
+      // screen feels it, and the screen drawn turned, shrunk to stay within its frame.
+      const degrees = Number($('turn').value);
+      if (degrees !== turn.degrees) {
+        const angle = degrees * Math.PI / 180;
+        const c = Math.abs(Math.cos(angle));
+        const s = Math.abs(Math.sin(angle));
+        turn = {
+          degrees,
+          scale: Math.min(width / (width * c + height * s), height / (width * s + height * c)),
+        };
+        device.style.transform = `rotate(${degrees}deg) scale(${turn.scale})`;
+        $('turn-out').textContent = `${degrees}°`;
+      }
+      // Standing, the slider turns the screen in its plane; lying flat, it tilts the tray.
+      const angle = degrees * Math.PI / 180;
+      const pushed = now < shove.until ? PUSH_G : 0;
+      const gravityX = Math.sin(angle) - pushed * shove.x;
+      const gravityY = ($('flat').checked ? 0 : Math.cos(angle)) - pushed * shove.y;
+      engine.sim_gravity(gravityX, gravityY);
+      engine.sim_turning(0, 0, now < twirlUntil ? TWIRL_DPS : 0);
+      if (touch && !touch.held && touch.travelled < TAP_MAX_MOVE_PX &&
+          now - touch.startedAt >= LONG_PRESS_MS && engine.sim_card_shown() === 0) {
+        touch.held = true;
+        touch.travelled = TAP_MAX_MOVE_PX; /* the release is no longer a tap */
+        engine.sim_event(eventIndex('long_press'), touch.last.x, touch.last.y);
+      }
+
+      // The frame.
+      const sent = engine.sim_frame(Math.max(1, Math.round(dtMs * 1000)));
+      const count = engine.sim_rect_count();
+      const rects = new Int16Array(engine.memory.buffer, engine.sim_rects(), count * 4);
+      const panel = new Uint16Array(engine.memory.buffer, engine.sim_panel(), width * height);
+      // The panel's own brightness, as the device sets it.
+      const light = Math.min(1, engine.sim_light() / 1000);
+      if (light !== shownLight) {
+        $('screen').style.filter = light >= 1 ? '' : `brightness(${light})`;
+        shownLight = light;
+      }
+      overlay.clearRect(0, 0, width, height);
+      for (let r = 0; r < count; r++) {
+        const [x, y, w, h] = rects.subarray(r * 4, r * 4 + 4);
+        for (let row = y; row < y + h; row++) {
+          let from = row * width + x;
+          let to = from * 4;
+          for (let column = 0; column < w; column++, from++, to += 4) {
+            // Stored high byte first, as the panel reads it.
+            const stored = panel[from];
+            const pixel = ((stored & 0xff) << 8) | (stored >> 8);
+            image.data[to] = fiveBits[pixel >> 11];
+            image.data[to + 1] = sixBits[(pixel >> 5) & 63];
+            image.data[to + 2] = fiveBits[pixel & 31];
+          }
+        }
+        context.putImageData(image, 0, 0, x, y, w, h);
+        if ($('opt-rects').checked) {
+          overlay.strokeStyle = 'oklch(68% 0.2 250)';
+          overlay.lineWidth = 1;
+          overlay.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        }
+      }
+
+      // What the face is doing, twice a second for the figures.
+      recent.push({
+        at: now, sent, still: count === 0, held: engine.sim_face_held() === 1,
+        outlines: engine.sim_outlines(),
+      });
+      while (recent.length > 0 && now - recent[0].at > 2000) {
+        recent.shift();
+      }
+      const state = engine.sim_status(STATUS.state);
+      stateButtons.forEach((button, index) => {
+        const pressed = String(index === state);
+        if (button.getAttribute('aria-pressed') !== pressed) {
+          button.setAttribute('aria-pressed', pressed);
+        }
+      });
+      if (now - lastReadoutAt < 250) {
+        return;
+      }
+      lastReadoutAt = now;
+      showMood();
+      const reaction = engine.sim_status(STATUS.reactionScene);
+      const scene = reaction >= 0 ? reaction : engine.sim_status(STATUS.restScene);
+      $('out-state').textContent = label('states', names.states[state]);
+      $('out-expression').textContent =
+        label('expressions', names.expressions[engine.sim_status(STATUS.expression)]);
+      $('out-scene').textContent = scene >= 0 ? label('scenes', names.scenes[scene]) : words('none');
+      $('out-rest').textContent = words(engine.sim_status(STATUS.asleep) ? 'readout.asleep'
+        : engine.sim_status(STATUS.drowsy) ? 'readout.drowsy' : 'readout.awake');
+      const span = Math.max(now - recent[0].at, 1) / 1000;
+      const perSecond = recent.reduce((sum, entry) => sum + entry.sent, 0) / span;
+      const still = recent.filter((entry) => entry.still).length / recent.length;
+      $('out-still').textContent = Math.round(100 * still) + ' %';
+      $('out-sent').textContent = Math.round(perSecond / 1000) + ' kB/s, ' +
+        (100 * perSecond / LINK_BYTES_PER_SECOND).toFixed(1) + ' % ' + words('readout.link');
+      const held = recent.filter((entry) => entry.held).length / recent.length;
+      $('out-held').textContent = Math.round(100 * held) + ' %';
+      // The engine's count wraps at 32 bits, and starts over when the face does.
+      const built = (recent[recent.length - 1].outlines - recent[0].outlines) >>> 0;
+      $('out-outlines').textContent = (built < 1e6 ? Math.round(built / span) : 0) + ' ' +
+        words('readout.a_second');
+    }
+    requestAnimationFrame(frame);
+  }
+
+  start();
+})();
+</script>
+</body>
+</html>

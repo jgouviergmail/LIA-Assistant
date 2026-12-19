@@ -324,6 +324,7 @@ describe('MobileNavMenu — instance-gated destinations (ADR-258)', () => {
         triggerLabel="Menu"
         entries={navEntries(
           visibleDestinations({
+            feed_enabled: true,
             meetings_enabled: false,
             world_enabled: true,
             media_enabled: true,

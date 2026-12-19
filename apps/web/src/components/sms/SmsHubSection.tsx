@@ -11,6 +11,7 @@ import { smsAvailable } from '@/lib/sms/availability';
 import { HubSection } from '@/components/notifications/HubSection';
 import { NotificationHistoryItem } from '@/components/settings/NotificationHistoryList';
 import { DEFAULT_ALERT_CRITERIA, type AlertDisplayQuery } from '@/lib/alert-query';
+import { todayBeside } from '@/lib/hub-day';
 import { smsReadErrorKey } from '@/lib/sms/read-error';
 import { SmsSearchForm } from './SmsSearchForm';
 import type { SmsMessage, SmsQuery } from '@/types/sms';
@@ -21,6 +22,8 @@ interface Props {
   criteria?: AlertDisplayQuery;
   selected?: boolean;
   total: number | null | undefined;
+  /** The hub's SMS received on the person's day, read with `total`. */
+  today?: number;
 }
 
 export function SmsHubSection(props: Props) {
@@ -87,6 +90,7 @@ function hasSmsFilter(
 function ReceivedSmsSection({
   lng,
   total,
+  today,
   criteria = DEFAULT_ALERT_CRITERIA,
   selected = true,
 }: Props) {
@@ -128,6 +132,7 @@ function ReceivedSmsSection({
           </div>
         }
         total={count}
+        today={todayBeside(count, { total: total ?? undefined, today }, searched)}
         page={page}
         totalPages={Math.max(page, Math.ceil((count ?? 0) / HUB_PAGE_SIZE))}
         onPageChange={turn}

@@ -159,7 +159,7 @@ function OAuthAction({
   return null;
 }
 
-/** Secondary facts: authentication, tool count, last connection, last error. */
+/** Secondary facts: authentication, tool count, last connection, last use, last error. */
 function ServerFacts({ server, lng, t }: { server: UserMCPServer; lng: Language; t: TFunction }) {
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
@@ -185,6 +185,14 @@ function ServerFacts({ server, lng, t }: { server: UserMCPServer; lng: Language;
         <p>
           {t('settings.mcp.last_connected', {
             date: formatInstant(server.last_connected_at, lng, 'short'),
+          })}
+        </p>
+      )}
+      {/* What the « last used » order reads (owner request 2026-12-18): said when known. */}
+      {server.last_used_at && (
+        <p>
+          {t('settings.mcp.last_used', {
+            date: formatInstant(server.last_used_at, lng, 'short'),
           })}
         </p>
       )}

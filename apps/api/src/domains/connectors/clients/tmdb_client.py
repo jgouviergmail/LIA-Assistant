@@ -54,6 +54,7 @@ from src.infrastructure.utils.bounded_read import (
     BodyTooLargeError,
     read_bounded,
 )
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -133,6 +134,7 @@ class TmdbClient:
         self._api_key = (settings.tmdb_api_key if api_key is None else api_key).strip()
         self._admission = admission
         self._http = httpx.AsyncClient(
+            verify=shared_http1_tls_context(),
             base_url=TMDB_API_BASE_URL,
             timeout=TMDB_TIMEOUT_SECONDS,
             transport=transport,

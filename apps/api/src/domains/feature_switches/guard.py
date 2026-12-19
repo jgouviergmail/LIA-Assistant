@@ -20,6 +20,7 @@ Created: 2026-08-06 (live-demonstrator programme, lot 3)
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
+from typing import NoReturn
 
 import structlog
 from fastapi import Depends, params
@@ -78,6 +79,27 @@ async def read_capability_revision_fresh(db: AsyncSession, capability: PlatformC
     return await _read_capability_fresh(db, capability, with_revision=True)
 
 
+def raise_capability_disabled(capability: PlatformCapability) -> NoReturn:
+    """Refuse a request in the words a closed capability's routes answer with.
+
+    Args:
+        capability: The capability the request needs.
+
+    Raises:
+        AuthorizationError: 403, ``error_code`` ``capability_disabled``, naming the capability.
+    """
+    raise AuthorizationError(
+        detail={
+            # Technical, for logs and the admin API.
+            "error": f"Capability '{capability.value}' is disabled on this instance",
+            # What the client localizes on.
+            "error_code": CAPABILITY_DISABLED_ERROR_CODE,
+            "capability": capability.value,
+        },
+        capability=capability.value,
+    )
+
+
 def require_capability(
     capability: PlatformCapability,
 ) -> Callable[[], Awaitable[None]]:
@@ -94,16 +116,7 @@ def require_capability(
         if await is_capability_enabled(capability):
             return
         logger.info("capability_route_refused", capability=capability.value)
-        raise AuthorizationError(
-            detail={
-                # Technical, for logs and the admin API.
-                "error": f"Capability '{capability.value}' is disabled on this instance",
-                # What the client localizes on.
-                "error_code": CAPABILITY_DISABLED_ERROR_CODE,
-                "capability": capability.value,
-            },
-            capability=capability.value,
-        )
+        raise_capability_disabled(capability)
 
     # Bound per capability (never a shared closure variable) and named after
     # it: FastAPI prints dependency names, and a row of identical "<lambda>"

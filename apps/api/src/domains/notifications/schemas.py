@@ -186,6 +186,50 @@ class BroadcastHistoryResponse(BaseModel):
 UserTokensResponse.model_rebuild()
 
 
+class HubTodayCounts(BaseModel):
+    """How many rows of each hub section are dated on the person's calendar day.
+
+    Read from the same statement as the section's total, over the instant each row
+    shows, the day cut at the person's midnights (owner request 2026-12-18). Null
+    when the section's source could not be read: never « nothing today ».
+    """
+
+    ends_at: datetime | None = Field(
+        default=None,
+        description=(
+            "The person's next midnight: past it these figures describe yesterday, so a "
+            "page left open reads them again then."
+        ),
+    )
+
+    peer_messages: int | None = Field(
+        default=None, ge=0, description="Relayed messages delivered today, both directions."
+    )
+    proactive: int | None = Field(
+        default=None, ge=0, description="Proactive notifications sent today."
+    )
+    interests: int | None = Field(
+        default=None, ge=0, description="Interest notifications sent today."
+    )
+    reminders: int | None = Field(
+        default=None, ge=0, description="Waiting reminders that ring today."
+    )
+    scheduled: int | None = Field(
+        default=None, ge=0, description="Routines switched on whose next run is today."
+    )
+    offers: int | None = Field(default=None, ge=0, description="Open habit proposals opened today.")
+    workboard: int | None = Field(
+        default=None, ge=0, description="Tickets needing the reader that fall due today."
+    )
+    discussions: int | None = Field(
+        default=None, ge=0, description="Discussion openings published today."
+    )
+    sms: int | None = Field(default=None, ge=0, description="SMS received today.")
+    weather_alerts: int | None = Field(
+        default=None, ge=0, description="Weather alert firings claimed today."
+    )
+
+
 class HubCountsResponse(BaseModel):
     """One exact total per section of the notifications hub.
 
@@ -230,6 +274,10 @@ class HubCountsResponse(BaseModel):
             "for them, or something late on their board. A to-decide set, never "
             "a tally of the whole board."
         ),
+    )
+    today: HubTodayCounts = Field(
+        default_factory=HubTodayCounts,
+        description="How many rows of each section are dated on the person's day.",
     )
 
 

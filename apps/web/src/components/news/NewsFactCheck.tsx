@@ -151,7 +151,7 @@ function Signals({
             aria-label={t(`news.fact.signals.kinds.${kind}`)}
             className="space-y-1.5"
           >
-            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
+            <h4 className="flex items-center gap-1.5 text-sm font-semibold">
               <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
               {t(`news.fact.signals.kinds.${kind}`)}
             </h4>
@@ -213,7 +213,10 @@ function FactSummary({
   );
 }
 
-/** A part of a verdict under its own titled line: an icon in the theme colour, never grey. */
+/**
+ * A part of a verdict under its own titled line: an icon in the theme colour, never grey,
+ * the title in the text's own case (owner request 2026-12-18: small capitals were skimmed).
+ */
 function Part({
   icon: Icon,
   title,
@@ -225,7 +228,7 @@ function Part({
 }) {
   return (
     <div className="space-y-1.5">
-      <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
+      <h4 className="flex items-center gap-1.5 text-sm font-semibold">
         <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
         {title}
       </h4>
@@ -364,8 +367,10 @@ function Evidence({ item, value }: { item: NewsFactEvidence; value: NewsAssistVi
   const { t } = useTranslation();
   const document = value.fact?.research.documents.find(page => page.id === item.document);
   return (
-    <li className="space-y-1.5 rounded-lg border bg-card p-3">
-      <p>{item.fact}</p>
+    // A rule rather than a card inside the verdict's card: one frame per claim reads at
+    // a glance, nested frames did not (owner request 2026-12-18).
+    <li className="space-y-1.5 border-l-2 pl-3">
+      <p className="leading-relaxed">{item.fact}</p>
       <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {item.value ? (
           <div className="flex gap-1.5">
@@ -443,7 +448,7 @@ function Verdict({
   return (
     <li
       aria-label={t('news.fact.claim_number', { number: claim.id })}
-      className="space-y-3 rounded-lg border bg-background p-3"
+      className="space-y-4 rounded-lg border bg-background p-3 sm:p-4"
     >
       <div className="space-y-1">
         <h3 className="sr-only">{t('news.fact.claim_number', { number: claim.id })}</h3>
@@ -485,7 +490,8 @@ function VerdictLine({ settled }: { settled: NewsFactVerdict }) {
     <div className="space-y-1">
       <p className="flex flex-wrap items-center gap-2">
         <span className="sr-only">{t('news.fact.verdict_label')} : </span>
-        <Badge variant={VERDICT_TONE[settled.verdict]}>
+        {/* The answer a reader scans for: one size up from the other chips. */}
+        <Badge variant={VERDICT_TONE[settled.verdict]} size="lg">
           {t(`news.fact.verdicts.${settled.verdict}`)}
         </Badge>
       </p>

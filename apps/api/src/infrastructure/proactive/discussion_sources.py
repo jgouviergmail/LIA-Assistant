@@ -14,8 +14,10 @@ from src.domains.habits.discussion_source import HabitDiscussionSource
 from src.domains.health_metrics.discussion_source import HealthDiscussionSource
 from src.domains.interests.discussion_source import InterestDiscussionSource
 from src.domains.journals.discussion_source import JournalDiscussionSource, PortraitDiscussionSource
+from src.domains.media.discussion_source import KeptTitleDiscussionSource
 from src.domains.meetings.discussion_source import MeetingDiscussionSource
 from src.domains.memories.discussion_source import MemoryDiscussionSource
+from src.domains.news.discussion_source import SavedArticleDiscussionSource
 from src.domains.open_loops.discussion_source import OpenLoopDiscussionSource
 from src.domains.peers.discussion_source import PeerDiscussionSource, PeerMessageDiscussionSource
 from src.domains.relations.discussion_source import RelationDiscussionSource
@@ -71,5 +73,7 @@ def discussion_readers(
             SourceKey.THEATRE: PrivateSessionDiscussionSource(
                 "theatre", SourceKey.THEATRE, titles=False
             ),
+            SourceKey.WATCHLIST: KeptTitleDiscussionSource(),
+            SourceKey.NEWS: SavedArticleDiscussionSource(),
         }
     )

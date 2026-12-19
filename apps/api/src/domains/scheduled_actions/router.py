@@ -42,16 +42,22 @@ logger = get_logger(__name__)
 router = APIRouter(prefix="/scheduled-actions", tags=["Scheduled Actions"])
 
 
-def _action_to_response(action: ScheduledActionModel) -> ScheduledActionResponse:
-    """Convert ScheduledAction model to response schema."""
-    return ScheduledActionResponse.model_validate(action)
+async def _action_to_response(
+    service: ScheduledActionService, action: ScheduledActionModel
+) -> ScheduledActionResponse:
+    """The routine as its owner reads it, its discussion as it is now (``describe``)."""
+    (answer,) = await service.describe(action.user_id, [action])
+    return answer
 
 
-def _with_new_secret(
-    action: ScheduledActionModel, secret: str | None, response: Response
+async def _with_new_secret(
+    service: ScheduledActionService,
+    action: ScheduledActionModel,
+    secret: str | None,
+    response: Response,
 ) -> ScheduledActionResponse:
     """The routine's response, carrying a secret this request drew (never cached)."""
-    answer = _action_to_response(action)
+    answer = await _action_to_response(service, action)
     if secret is None:
         return answer
     response.headers["Cache-Control"] = "no-store"
@@ -84,7 +90,7 @@ async def list_scheduled_actions(
     )
 
     return ScheduledActionListResponse(
-        scheduled_actions=[_action_to_response(a) for a in actions],
+        scheduled_actions=await service.describe(user.id, actions),
         total=len(actions),
     )
 
@@ -153,7 +159,7 @@ async def create_scheduled_action(
         action_id=str(action.id),
     )
 
-    return _with_new_secret(action, secret, response)
+    return await _with_new_secret(service, action, secret, response)
 
 
 # =============================================================================
@@ -192,7 +198,7 @@ async def update_scheduled_action(
         action_id=str(action_id),
     )
 
-    return _with_new_secret(action, secret, response)
+    return await _with_new_secret(service, action, secret, response)
 
 
 # =============================================================================
@@ -286,7 +292,7 @@ async def toggle_scheduled_action(
         is_enabled=action.is_enabled,
     )
 
-    return _action_to_response(action)
+    return await _action_to_response(service, action)
 
 
 # =============================================================================

@@ -49,6 +49,7 @@ import { MediaImage } from './MediaImage';
 import { TvBroadcastActions } from './TvBroadcastActions';
 import type { SeenBroadcast } from './open-request';
 import type { BroadcastReminders } from './use-broadcast-reminders';
+import { WorkMakers } from './WorkMakers';
 
 interface TvBroadcastDialogProps {
   /**
@@ -360,6 +361,16 @@ function Body({
         <About description={description} answer={answer} target={target} detail={detail} ai={ai} />
         <DetailFailure detail={detail} />
         <WhyWatch work={target.ref} enabled={ai} />
+        {/* A film the guide matched to TMDB names its directors there; a series, a documentary
+            or a film the guide could not match names none by id (ADR-401 amendment 2026-12-17). */}
+        {whole.film ? (
+          <WorkMakers
+            work={{ kind: 'movie', tmdb_id: whole.film.tmdb_id }}
+            country={null}
+            role="director"
+            count={1}
+          />
+        ) : null}
         {answer ? <Credits credits={answer.credits} /> : null}
         {whole.film ? <FilmBlock film={whole.film} /> : null}
       </div>

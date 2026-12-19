@@ -85,7 +85,7 @@ class EffectiveLocation:
 
     lat: float
     lon: float
-    source: str  # "home" | "last_known"
+    source: str  # "home" | "last_known" | "live" (a browser's position, one weather read)
 
 
 def _distance_bucket(distance_km: float) -> str:

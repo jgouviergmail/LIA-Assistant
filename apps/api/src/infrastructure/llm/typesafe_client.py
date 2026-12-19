@@ -31,21 +31,27 @@ from pydantic import (
 from src.core.token_budget import count_external_tokens
 from src.infrastructure.utils.bounded_read import BodyTooLargeError, read_bounded
 
-# The documented context of Jev 1.13 and 1.14 (docs.typesafe.ai/models, read
-# 2026-10-25): the state plus every question, and the state plus any ONE question.
-# The vendor sets no limit on the number of questions; only these two count.
+# The documented context of Jev 1.13, 1.14 and 1.16 (docs.typesafe.ai/models, read
+# 2026-10-25 and again 2026-12-18): the state plus every question, and the state plus
+# any ONE question. The vendor sets no limit on the number of questions; only these
+# two count.
 MAX_REQUEST_TOKENS = 64_000
 MAX_QUESTION_TOKENS = 32_000
 # An upper estimate from the local tokenizer — the vendor's is unpublished.
 # Measured on 201 billed requests in six languages (2026-10-25): billed = 270 +
 # 1.10 x local tokens + 49 per question, never above 87 % of this estimate. The
 # vendor still refuses an over-long request itself (400 max_tokens_exceeded).
+# Jev 1.16 bills the same tokens for the same request: 2,310 requests asked of both
+# versions on 2026-12-18, identical counts on every one.
 LOCAL_TOKEN_FACTOR = 1.25
 REQUEST_OVERHEAD_TOKENS = 300
 QUESTION_OVERHEAD_TOKENS = 60
 MAX_RESPONSE_BYTES = 262_144
 # A sanity bound on one batch's answer set, far above any consumer's own.
 MAX_QUESTIONS = 256
+#: The documented range of a Score's levels.
+SCORE_LEVELS_MIN = 2
+SCORE_LEVELS_MAX = 10
 
 # The HTTP schema promises an approximately unit sum. Observed Choice values are
 # cent-quantized, sometimes with binary float residue; preserve that evidence.
@@ -137,7 +143,30 @@ class NoulQuestion(BaseModel):
         return self.model_copy(update={"instructions": _fill(self.instructions, values)})
 
 
-DecisionQuestion = ChoiceQuestion | NoulQuestion
+class ScoreQuestion(BaseModel):
+    """A position along ordered, described levels, lowest first: a question of degree."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+    type: Literal["score"] = Field(default="score", description="Native primitive.")
+    instructions: Instructions = Field(description="The degree to judge.")
+    criteria: list[Criterion] = Field(
+        min_length=SCORE_LEVELS_MIN,
+        max_length=SCORE_LEVELS_MAX,
+        description="The levels, lowest first.",
+    )
+
+    @field_validator("instructions")
+    @classmethod
+    def _instructions_said(cls, value: Instructions) -> Instructions:
+        return _non_empty(value)
+
+    @field_validator("criteria")
+    @classmethod
+    def _levels_said(cls, value: list[Criterion]) -> list[Criterion]:
+        return [_non_empty(level) for level in value]
+
+
+DecisionQuestion = ChoiceQuestion | NoulQuestion | ScoreQuestion
 
 
 class DecisionUsage(BaseModel):
@@ -181,6 +210,26 @@ class NoulAnswer(BaseModel):
     noul: Probability = Field(description="Probability that the condition holds.")
 
 
+class ScoreAnswer(BaseModel):
+    """Where the answer lies along the levels asked; the levels are keyed ``"0"`` upward.
+
+    ``score`` is the expected level, ``probabilities`` the distribution over the levels.
+    The provider also echoes the levels as ``legend``: the request already holds them.
+    """
+
+    model_config = ConfigDict(strict=True, frozen=True)
+    type: Literal["score"] = Field(description="Returned primitive.")
+    score: float = Field(ge=0, allow_inf_nan=False, description="Expected level, 0 the lowest.")
+    confidence: Probability = Field(description="Distribution concentration, not correctness.")
+    probabilities: dict[str, Probability] = Field(description="Distribution over the levels.")
+
+    @property
+    def level(self) -> int:
+        """The level holding the most probability; the lower one on a tie."""
+        ranked = sorted(self.probabilities.items(), key=lambda item: (-item[1], int(item[0])))
+        return int(ranked[0][0])
+
+
 class _UsageEnvelope(BaseModel):
     model_config = ConfigDict(strict=True)
     usage: DecisionUsage = Field(description="Actual token counters.")
@@ -204,14 +253,15 @@ class ChoiceResult:
 class ChoiceBatchResult:
     """Independent answers sharing one provider usage, never one charge per answer.
 
-    ``answers`` holds the Choice answers and ``nouls`` the Noul answers; together
-    they cover exactly the questions sent.
+    ``answers`` holds the Choice answers, ``nouls`` the Noul answers and ``scores``
+    the Score answers; together they cover exactly the questions sent.
     """
 
     model: str
     answers: dict[str, ChoiceAnswer]
     usage: DecisionUsage
     nouls: dict[str, NoulAnswer] = field(default_factory=dict)
+    scores: dict[str, ScoreAnswer] = field(default_factory=dict)
 
 
 class TypeSafeError(Exception):
@@ -340,6 +390,22 @@ def _parse_noul(value: JsonValue) -> NoulAnswer:
         raise TypeSafeError("invalid_response", reason="answer_schema") from None
 
 
+def _parse_score(value: JsonValue, question: ScoreQuestion) -> ScoreAnswer:
+    """A Score answer whose distribution names exactly the levels asked and sums to one."""
+    try:
+        answer = ScoreAnswer.model_validate(value)
+    except ValidationError:
+        raise TypeSafeError("invalid_response", reason="answer_schema") from None
+    levels = len(question.criteria)
+    if set(answer.probabilities) != {str(level) for level in range(levels)}:
+        raise TypeSafeError("invalid_response", reason="option_set")
+    if answer.score > levels - 1:
+        raise TypeSafeError("invalid_response", reason="answer_schema")
+    if _choice_probability_mass(answer.probabilities) is None:
+        raise TypeSafeError("invalid_response", reason="probability_sum")
+    return answer
+
+
 def _parse_batch(raw: bytes, questions: Mapping[str, DecisionQuestion]) -> ChoiceBatchResult:
     envelope = _parse_envelope(raw)
     try:
@@ -347,9 +413,12 @@ def _parse_batch(raw: bytes, questions: Mapping[str, DecisionQuestion]) -> Choic
             raise TypeSafeError("invalid_response", reason="answer_set")
         answers: dict[str, ChoiceAnswer] = {}
         nouls: dict[str, NoulAnswer] = {}
+        scores: dict[str, ScoreAnswer] = {}
         for key, question in questions.items():
             if isinstance(question, NoulQuestion):
                 nouls[key] = _parse_noul(envelope.answers[key])
+            elif isinstance(question, ScoreQuestion):
+                scores[key] = _parse_score(envelope.answers[key], question)
             else:
                 answers[key] = _parse_answer(envelope.answers[key], question)
     except TypeSafeError as exc:
@@ -359,7 +428,7 @@ def _parse_batch(raw: bytes, questions: Mapping[str, DecisionQuestion]) -> Choic
             model=envelope.model,
             reason=exc.reason,
         ) from None
-    return ChoiceBatchResult(envelope.model, answers, envelope.usage, nouls)
+    return ChoiceBatchResult(envelope.model, answers, envelope.usage, nouls, scores)
 
 
 class TypeSafeClient:

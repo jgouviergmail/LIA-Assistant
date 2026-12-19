@@ -93,6 +93,12 @@ export interface UserMCPServer {
   tool_count: number;
   tools: MCPDiscoveredTool[];
   last_connected_at: string | null;
+  /**
+   * When LIA last called one of its tools and the server answered (owner request
+   * 2026-12-18); null when it has not since that was recorded. Optional like the other
+   * additive fields: a page newer than its API must still list.
+   */
+  last_used_at?: string | null;
   last_error: string | null;
   created_at: string;
   updated_at: string;

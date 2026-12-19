@@ -13,10 +13,11 @@ import { test, expect, type MockRoute } from '../fixtures';
 import { scanPage } from '../a11y/scan';
 import { keepShot } from '../fixtures/evidence';
 import { expectNoOverflow } from './overflow-report';
+import { suiteIso } from '../fixtures/clock';
 
 /** Minutes from now, as the leader would have published it a moment ago. */
 function inMinutes(minutes: number): string {
-  return new Date(Date.now() + minutes * 60_000).toISOString();
+  return suiteIso(minutes * 60_000);
 }
 
 const CRON = {
@@ -34,7 +35,7 @@ function agenda(): Record<string, unknown> {
   return {
     publish_interval_seconds: 60,
     agenda: {
-      published_at: new Date(Date.now() - 20_000).toISOString(),
+      published_at: suiteIso(-20_000),
       timezone: 'Etc/UTC',
       jobs: [
         {

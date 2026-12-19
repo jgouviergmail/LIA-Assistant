@@ -19,7 +19,7 @@ import { FilterChip } from '@/components/ui/filter-chip';
 import { SearchInput } from '@/components/ui/search-input';
 import { SLICE_VIEWS } from '@/hooks/useMedia';
 import { useFocusKeeper } from '@/hooks/useFocusKeeper';
-import { Star } from '@/lib/icons';
+import { Clock3, Drama, Monitor, Star } from '@/lib/icons';
 import {
   EVENING_PARTS,
   TV_MODES,
@@ -206,7 +206,7 @@ export function TvFilters({
         onClear={() => onChange({ onlyFavorites: false, channels: [], genres: [], slices: [] })}
       />
       <FiltersPanel id={panel} open={open}>
-        <FilterGroup label={t('media.tv.filters.channels')}>
+        <FilterGroup icon={Monitor} label={t('media.tv.filters.channels')}>
           <FilterChip
             size="compact"
             active={!state.onlyFavorites && state.channels.length === 0}
@@ -223,7 +223,7 @@ export function TvFilters({
           />
         </FilterGroup>
         {genresAvailable ? (
-          <FilterGroup label={t('media.tv.filters.genres')}>
+          <FilterGroup icon={Drama} label={t('media.tv.filters.genres')}>
             {GENRE_CHIPS.map(genre => (
               <FilterChip
                 key={genre}
@@ -236,7 +236,7 @@ export function TvFilters({
           </FilterGroup>
         ) : null}
         {slicesApply ? (
-          <FilterGroup label={t('media.tv.filters.slices')}>
+          <FilterGroup icon={Clock3} label={t('media.tv.filters.slices')}>
             {TIME_SLICES.map(slice => (
               <FilterChip
                 key={slice}

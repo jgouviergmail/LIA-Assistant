@@ -21,9 +21,7 @@ function sourceOf(demand: AvatarDemand) {
   return { source: demand.source, ...(demand.live_id ? { live_session_id: demand.live_id } : {}) };
 }
 export type AvatarStartFailure =
-  | 'avatar_start_rate_limited'
-  | 'avatar_start_busy'
-  | 'avatar_start_failed';
+  'avatar_start_rate_limited' | 'avatar_start_busy' | 'avatar_start_failed';
 export class AvatarStartError extends Error {
   constructor(
     readonly code: AvatarStartFailure,

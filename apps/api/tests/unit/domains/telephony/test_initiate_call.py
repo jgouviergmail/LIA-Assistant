@@ -32,7 +32,7 @@ from src.domains.telephony.schemas import OutboundCallResult
 from src.domains.telephony.service import TelephonyService
 from src.domains.voice.cue_prompt import live_cues_block, palette
 from src.domains.voice.expressive_cues import ELEVENLABS_AGENT_TAGS, Cue
-from src.domains.voice_sessions.expression import PERSON_CUES, STRANGER_CUES
+from src.domains.voice_sessions.expression import PERSON_CUES, PERSON_PALETTE_CUES, STRANGER_CUES
 from tests.helpers.telephony_vendors import elevenlabs_connector, elevenlabs_vendor_of
 
 
@@ -355,6 +355,79 @@ async def test_already_active_short_circuits_without_dialing(
 
 
 @pytest.mark.unit
+async def test_an_awake_live_session_refuses_the_call_before_any_row_or_vendor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One voice session at a time (owner rule 2026-12-16), whoever the call is for."""
+    captured, factory = _install_fakes(monkeypatch)
+    monkeypatch.setattr(svc, "live_session_awake", AsyncMock(return_value=True))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
+
+    assert result.status == "live_in_progress"
+    assert result.call_id is None
+    assert "create_data" not in captured  # no row claimed
+    assert "call_kwargs" not in captured  # never dialed
+
+
+@pytest.mark.unit
+async def test_a_call_closes_a_sleeping_live_session_before_it_dials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A sleeping session holds no connection: the call closes it, as a new Live start does."""
+    captured, factory = _install_fakes(monkeypatch)
+    closer = AsyncMock()
+    monkeypatch.setattr(svc, "live_session_awake", AsyncMock(return_value=False))
+    monkeypatch.setattr(svc, "close_sleeping_live_session", closer)
+    user_id = uuid4()
+    result = await TelephonyService(
+        _FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory)
+    ).initiate_call(
+        user_id=user_id,
+        callee_display="Marie",
+        callee_phone="+33612345678",
+        objective="Lui demander si elle est libre mardi",
+        date_window="cette semaine",
+        user_language="fr",
+    )
+    assert result.status == "placed"
+    closer.assert_awaited_once_with(user_id)
+
+
+@pytest.mark.unit
+async def test_a_call_refused_beside_an_awake_session_closes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _captured, factory = _install_fakes(monkeypatch)
+    closer = AsyncMock()
+    monkeypatch.setattr(svc, "live_session_awake", AsyncMock(return_value=True))
+    monkeypatch.setattr(svc, "close_sleeping_live_session", closer)
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
+    assert result.status == "live_in_progress"
+    closer.assert_not_awaited()
+
+
+@pytest.mark.unit
+async def test_a_live_session_opened_meanwhile_is_seen_after_the_row_before_the_dial(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Claim, then check: whichever door claims second sees the first."""
+    captured, factory = _install_fakes(monkeypatch)
+    monkeypatch.setattr(svc, "live_session_awake", AsyncMock(side_effect=[False, True]))
+    result = await _call(
+        TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    )
+
+    assert result.status == "live_in_progress"
+    assert result.call_id is not None
+    assert captured["dial_failed_error"] == "live_in_progress"  # the claimed row is closed
+    assert "call_kwargs" not in captured  # never dialed
+
+
+@pytest.mark.unit
 async def test_not_configured_when_connector_inactive(monkeypatch: pytest.MonkeyPatch) -> None:
     db = _FakeDB(_user())
     _captured, factory = _install_fakes(monkeypatch, connector=None)
@@ -503,6 +576,59 @@ async def test_guard_self_heals_when_vendor_says_conversation_ended(
     assert result.status == "placed"
     assert captured["probed_conversation"] == "conv_old"
     assert captured["zombie_closed"] == (zombie.id, "ended_no_webhook")
+
+
+@pytest.mark.unit
+async def test_another_voice_door_sees_no_call_when_the_account_has_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One voice session at a time (owner rule 2026-12-16): the Live doors read this."""
+    _captured, factory = _install_fakes(monkeypatch, active_existing=None)
+    service = TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    assert await service.call_in_flight(uuid4()) is False
+
+
+@pytest.mark.unit
+async def test_another_voice_door_is_never_refused_for_a_call_that_is_over(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A row a lost webhook left DIALING is probed and closed, as the dial's own guard does."""
+    zombie = _zombie(minutes_old=2)
+    captured, factory = _install_fakes(
+        monkeypatch, active_existing=zombie, vendor_conversation_status="done"
+    )
+    service = TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    assert await service.call_in_flight(uuid4()) is False
+    assert captured["zombie_closed"] == (zombie.id, "ended_no_webhook")
+
+
+@pytest.mark.unit
+async def test_another_voice_door_sees_a_genuinely_live_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    zombie = _zombie(minutes_old=2)
+    captured, factory = _install_fakes(
+        monkeypatch, active_existing=zombie, vendor_conversation_status="in-progress"
+    )
+    db = _FakeDB(_user())
+    service = TelephonyService(db, vendor_of=elevenlabs_vendor_of(factory))
+    assert await service.call_in_flight(uuid4()) is True
+    assert "zombie_closed" not in captured
+    assert db.committed is True  # the reads end before the vendor is asked (ADR-304)
+
+
+@pytest.mark.unit
+async def test_a_stale_row_is_closed_even_without_a_connector_to_probe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.core.config import settings as app_settings
+
+    zombie = _zombie(minutes_old=app_settings.telephony_stale_call_timeout_minutes + 1)
+    captured, factory = _install_fakes(monkeypatch, connector=None, active_existing=zombie)
+    service = TelephonyService(_FakeDB(_user()), vendor_of=elevenlabs_vendor_of(factory))
+    assert await service.call_in_flight(uuid4()) is False
+    assert captured["zombie_closed"] == (zombie.id, "stale_no_webhook")
+    assert "probed_conversation" not in captured
 
 
 @pytest.mark.unit
@@ -1317,7 +1443,11 @@ async def _verification_call(service: TelephonyService) -> object:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("dial", "offered"),
-    [(_owner_call, PERSON_CUES), (_call, STRANGER_CUES), (_verification_call, STRANGER_CUES)],
+    [
+        (_owner_call, PERSON_PALETTE_CUES),
+        (_call, STRANGER_CUES),
+        (_verification_call, STRANGER_CUES),
+    ],
     ids=["the person", "a third party", "a verification"],
 )
 async def test_the_agent_carries_the_palette_of_the_call_it_is_about_to_make(

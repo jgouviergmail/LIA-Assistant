@@ -339,12 +339,10 @@ describe('useMailTriage', () => {
   });
 
   it('starts over in another listing, even one showing only rows the page held', async () => {
-    const marksOf = vi.fn(
-      async (): Promise<MailAnalysisMarks> => ({
-        covers: true,
-        items: [{ message_id: 'm2', category: 'urgent' }],
-      })
-    );
+    const marksOf = vi.fn(async (): Promise<MailAnalysisMarks> => ({
+      covers: true,
+      items: [{ message_id: 'm2', category: 'urgent' }],
+    }));
     type Props = {
       lines: readonly MailLine[];
       marks?: (messageIds: readonly string[]) => Promise<MailAnalysisMarks>;

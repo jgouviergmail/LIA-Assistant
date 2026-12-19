@@ -498,6 +498,10 @@
 .lia-eyes-widget:active .lia-eye {
   scale: 0.93;
 }
+/* A 3D companion answers the same press with its whole body. */
+.lia-eyes-widget:active .lia-model-live {
+  scale: 0.965;
+}
 
 /* =============================================================================
    Floating emote — a comic SPEECH BUBBLE above the eyes ('?', '!', 'z', '…').
@@ -2100,6 +2104,49 @@
 .lia-spirit-companion[data-character='bip'] .lia-eye-brow svg,
 .lia-spirit-companion[data-character='bip'] .lia-mouth-shape {
   filter: drop-shadow(0 0 0.025em rgb(59 223 255 / 0.5));
+}
+
+/* -----------------------------------------------------------------------------
+   Real 3D companions (ADR-425). Body, face, garments, weather and signs are one
+   picture, drawn by the graphics card from the rig's own frames: the sheet only
+   says where that picture stands and what stands behind it. Three layers share
+   one place, each covering the one before: a still image of the model, a portrait
+   painted once, the living model. The painter widens the living layer when a
+   weather needs the room (`model/live-painter.ts`).
+   -------------------------------------------------------------------------- */
+.lia-model {
+  --companion-frame-size: 2.6em;
+  width: var(--companion-frame-size);
+  height: var(--companion-frame-size);
+  perspective: none;
+}
+.lia-model-layer {
+  position: absolute;
+  left: calc(50% - 1.7em);
+  top: calc(50% - 1.7em);
+  width: 3.4em;
+  height: 3.4em;
+  display: block;
+  pointer-events: none;
+}
+.lia-model-picture {
+  background: center / contain no-repeat;
+}
+.lia-model-portrait,
+.lia-model-live {
+  visibility: hidden;
+}
+.lia-model-live {
+  transition: scale 130ms cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+.lia-model[data-model='portrait'] .lia-model-portrait,
+.lia-model[data-model='live'] .lia-model-live {
+  visibility: visible;
+}
+.lia-model[data-model='portrait'] .lia-model-picture,
+.lia-model[data-model='live'] .lia-model-picture,
+.lia-model[data-model='live'] .lia-model-portrait {
+  visibility: hidden;
 }
 
 /* -----------------------------------------------------------------------------

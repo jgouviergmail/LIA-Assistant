@@ -64,6 +64,8 @@ NATURE_OF_SOURCE: tuple[tuple[HeartbeatSourceLabel, HeartbeatNature], ...] = (
     ("JOURNAL_ENTRIES", HeartbeatNature.FOR_YOU),
     ("FOCUS_SESSIONS", HeartbeatNature.FOR_YOU),
     ("THEATRE_REHEARSALS", HeartbeatNature.FOR_YOU),
+    ("TONIGHT_ON_SCREENS", HeartbeatNature.FOR_YOU),
+    ("NEWS_FEED", HeartbeatNature.FOR_YOU),
 )
 
 #: The sources that name an instant, and so bound how long a notification is true.

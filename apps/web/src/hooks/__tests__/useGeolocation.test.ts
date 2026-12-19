@@ -163,6 +163,78 @@ describe('useGeolocation', () => {
     });
     expect(getCurrentPosition).not.toHaveBeenCalled();
   });
+
+  it('ends a start-up that asks nothing once the preference, permission and cache are known', async () => {
+    const { result } = renderHook(() => useGeolocation());
+    expect(result.current.initialized).toBe(false);
+    await waitFor(() => expect(result.current.initialized).toBe(true));
+    expect(result.current.permission).toBe('prompt');
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it('ends a start-up that asks the browser on its answer, and no later request reopens it', async () => {
+    localStorage.setItem('geolocation_enabled', 'true');
+    permissionsQuery.mockResolvedValue({
+      state: 'granted',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    let answer: ((error: object) => void) | undefined;
+    getCurrentPosition.mockImplementation((_ok, err) => {
+      answer = err;
+    });
+    const { result } = renderHook(() => useGeolocation());
+    await settle();
+    // Asked, not answered: a reader waiting for the position still waits.
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(result.current.initialized).toBe(false);
+
+    act(() => answer?.({ code: ERR.TIMEOUT, ...ERR }));
+    expect(result.current.error).toBe('Request timeout');
+    expect(result.current.initialized).toBe(true);
+
+    // A retry clears the failure while it asks again: the start-up stays done.
+    await act(async () => {
+      void result.current.refresh();
+      await Promise.resolve();
+    });
+    expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toBeNull();
+    expect(result.current.initialized).toBe(true);
+  });
+
+  it('ends a start-up at once on a cached position, while it asks the browser for a fresh one', async () => {
+    localStorage.setItem('geolocation_enabled', 'true');
+    localStorage.setItem(
+      'geolocation_cache',
+      JSON.stringify({ lat: 10, lon: 20, accuracy: 5, timestamp: Date.now() })
+    );
+    permissionsQuery.mockResolvedValue({
+      state: 'granted',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    getCurrentPosition.mockImplementation(() => undefined);
+    const { result } = renderHook(() => useGeolocation());
+    await settle();
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(result.current.coordinates).toMatchObject({ lat: 10, lon: 20 });
+    expect(result.current.initialized).toBe(true);
+  });
+
+  it('ends its start-up when the storage refuses to be read, geolocation off', async () => {
+    // A reader waiting for the start-up (the weather page) would otherwise never read.
+    const refused = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    try {
+      const { result } = renderHook(() => useGeolocation());
+      await waitFor(() => expect(result.current.initialized).toBe(true));
+      expect(result.current.isEnabled).toBe(false);
+    } finally {
+      refused.mockRestore();
+    }
+  });
 });
 
 /**

@@ -45,6 +45,7 @@ def import_all_models() -> None:
     import src.domains.devops.models  # noqa: F401
     import src.domains.diagnostics.models  # noqa: F401
     import src.domains.external_access.models  # noqa: F401
+    import src.domains.feed.models  # noqa: F401
     import src.domains.focus.attempt_models  # noqa: F401
     import src.domains.focus.lifecycle  # noqa: F401 — installs the SQL-only privacy owner
     import src.domains.focus.models  # noqa: F401

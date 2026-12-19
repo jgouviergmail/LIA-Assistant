@@ -8,7 +8,13 @@
  * server. These are the screen's twin of that rule.
  */
 import { describe, expect, it } from 'vitest';
-import { bucketConcludes, concludedShare, thresholdBands } from '@/lib/jev-statistics';
+import {
+  agreementBands,
+  bucketConcludes,
+  comparedAgreement,
+  concludedShare,
+  thresholdBands,
+} from '@/lib/jev-statistics';
 
 function buckets(entries: Record<number, number>): number[] {
   const list = new Array<number>(101).fill(0);
@@ -62,6 +68,65 @@ describe('concludedShare', () => {
       concluded: 0,
       total: 0,
     });
+  });
+});
+
+describe('comparedAgreement', () => {
+  // Unapplied answers the existing processing decided itself, by the bucket JEV scored them in.
+  const agreement = {
+    agreed: buckets({ 95: 4, 90: 3, 70: 1 }),
+    disagreed: buckets({ 90: 1, 70: 5 }),
+  };
+
+  it('reads, among what a threshold would let through, what the existing processing confirmed', () => {
+    expect(comparedAgreement('choice_confidence', agreement, 0.9)).toEqual({
+      agreed: 7,
+      compared: 8,
+      total: 14,
+    });
+    // Lowering the threshold lets in the answers that mostly disagreed.
+    expect(comparedAgreement('choice_confidence', agreement, 0.7)).toEqual({
+      agreed: 8,
+      compared: 14,
+      total: 14,
+    });
+  });
+
+  it('says nothing was compared at a threshold above every compared answer', () => {
+    expect(comparedAgreement('choice_confidence', agreement, 0.96)).toEqual({
+      agreed: 0,
+      compared: 0,
+      total: 14,
+    });
+  });
+
+  it('reads a margin from certainty outward', () => {
+    const lines = { agreed: buckets({ 1: 6, 30: 1 }), disagreed: buckets({ 30: 3 }) };
+    expect(comparedAgreement('margin', lines, 0.16)).toEqual({ agreed: 6, compared: 6, total: 10 });
+    expect(comparedAgreement('margin', lines, 0.3)).toEqual({ agreed: 7, compared: 10, total: 10 });
+  });
+});
+
+describe('agreementBands', () => {
+  it('folds the compared answers into the bands of the judgements, most conclusive first', () => {
+    const bands = agreementBands('choice_confidence', {
+      agreed: buckets({ 100: 2, 85: 1 }),
+      disagreed: buckets({ 84: 3, 3: 1 }),
+    });
+    expect(bands).toHaveLength(10);
+    expect(bands[0]).toEqual({ from: 0.9, to: 1, agreed: 2, disagreed: 0 });
+    expect(bands[1]).toEqual({ from: 0.8, to: 0.89, agreed: 1, disagreed: 3 });
+    expect(bands[9]).toEqual({ from: 0, to: 0.09, agreed: 0, disagreed: 1 });
+  });
+
+  it("shares the judgements' own bands for a margin", () => {
+    const counts = { agreed: buckets({ 0: 1, 16: 2 }), disagreed: buckets({ 17: 3, 50: 4 }) };
+    const judged = thresholdBands('margin', buckets({}), 0.16);
+    const compared = agreementBands('margin', counts);
+    expect(compared.map(band => [band.from, band.to])).toEqual(
+      judged.map(band => [band.from, band.to])
+    );
+    expect(compared[3]).toEqual({ from: 0.15, to: 0.19, agreed: 2, disagreed: 3 });
   });
 });
 

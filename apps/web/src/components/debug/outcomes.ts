@@ -2,11 +2,7 @@
 import type { ObservationEvent } from './contract';
 
 export type DisplayStatus =
-  | ObservationEvent['status']
-  | 'incomplete'
-  | 'empty'
-  | 'unavailable'
-  | 'observed';
+  ObservationEvent['status'] | 'incomplete' | 'empty' | 'unavailable' | 'observed';
 
 const sourceStatuses = ['observed', 'not_used', 'unavailable', 'empty', 'unknown'] as const;
 

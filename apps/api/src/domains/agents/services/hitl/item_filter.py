@@ -97,9 +97,12 @@ class ItemFilterService:
             # No criteria - keep all items
             return list(range(len(item_previews)))
 
-        from src.domains.agents.services.hitl.jev_item_filter import try_filter_items
+        from src.domains.agents.services.hitl.jev_item_filter import (
+            compare_with_filter,
+            try_filter_items,
+        )
 
-        native_indices = await try_filter_items(item_previews, exclude_criteria, run_id)
+        native_indices, unapplied = await try_filter_items(item_previews, exclude_criteria, run_id)
         if native_indices is not None:
             return native_indices
 
@@ -133,8 +136,11 @@ class ItemFilterService:
             result = await self.llm.ainvoke(prompt, config=config)
             content = result.text
 
-            # Parse the response
-            indices_to_exclude = self._parse_filter_response(content, len(item_previews))
+            # Parse the response. An answer naming no readable position keeps every
+            # item for the next human confirmation: a safeguard, and no verdict to compare.
+            excluded = self._parse_filter_response(content, len(item_previews))
+            compare_with_filter(unapplied, excluded)
+            indices_to_exclude = excluded or []
 
             # Return indices to KEEP (inverse of exclude)
             indices_to_keep = [i for i in range(len(item_previews)) if i not in indices_to_exclude]
@@ -189,8 +195,18 @@ class ItemFilterService:
             items_list=items_list,
         )
 
-    def _parse_filter_response(self, response: str, max_index: int) -> list[int]:
-        """Parse LLM response to extract indices to exclude."""
+    def _parse_filter_response(self, response: str, max_index: int) -> list[int] | None:
+        """Parse the model's answer into the positions to exclude.
+
+        Args:
+            response: The model's raw answer.
+            max_index: How many items were listed.
+
+        Returns:
+            The positions to exclude, possibly none. ``None`` when the answer names no
+            readable position at all — not a list, or a list holding none — so the caller
+            keeps every item without reading that as « nothing matches ».
+        """
         # Clean response
         content = response.strip()
 
@@ -214,7 +230,7 @@ class ItemFilterService:
                     content,
                     parsed_type=type(indices).__name__,
                 )
-                return []
+                return None
 
             valid_indices = []
             for idx in indices:
@@ -227,7 +243,7 @@ class ItemFilterService:
                         max_index=max_index,
                     )
 
-            return valid_indices
+            return valid_indices if valid_indices or not indices else None
 
         except json.JSONDecodeError as e:
             log_unreadable_text(
@@ -236,7 +252,7 @@ class ItemFilterService:
             # A narrative can mention items to KEEP as well as to exclude.
             # Never interpret its incidental numbers as permission to narrow
             # the list. Keep every item for the next human confirmation.
-            return []
+            return None
 
 
 # Singleton pattern for reuse

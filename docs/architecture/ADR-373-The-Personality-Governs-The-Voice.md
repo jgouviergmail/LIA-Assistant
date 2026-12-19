@@ -238,3 +238,38 @@ and LIA does not send (interruptions, sounds) stays as the portal set it until a
 tool. The agent's system tools (end call, transfers, language detection) stay the portal's. Removing
 the Live connector, or no longer choosing an agent, leaves LIA's set in the workspace: taking it back
 needs a vendor call outside the removal's transaction (ADR-304).
+
+## Amendment 2026-12-17 — the palette holds twenty tags
+
+**Measured.** ElevenLabs keeps at most twenty suggested audio tags on an agent (`invalid_parameters`,
+« List should have at most 20 items after validation, not 23 »). The person's vocabulary spells
+twenty-three tags since the persona cues joined it, so every palette write was refused — at every Live
+start and before every call to the person — and paid one refused round trip each time; the agent
+kept whatever palette it held before.
+
+**Owner decision (2026-12-17).** The palette written for the person (`expression.PERSON_PALETTE_CUES`)
+leaves out three cues of pace and volume, `soft`, `slow` and `rushed`, close to `calm` and
+`whispering`. The voice's mandate still offers every cue of `PERSON_CUES`: the palette is what the
+vendor's own expression prompt reads, not what the voice may write. The limit is
+`ELEVENLABS_AGENT_PALETTE_MAX`, and a test holds every palette LIA writes under it, so a cue added
+later fails a test instead of the vendor. A third party's palette (eleven tags) was never refused.
+
+## Amendment 2026-12-17 (b) — a Fish Audio live session opens as the portal says
+
+**Owner decision (2026-12-17).** An ElevenLabs session greets the person with a sentence the agent
+generates; a Fish Audio one stayed silent, because every Live start published
+`first_message_mode: "off"` over what the person set on the portal — a first-message prompt and
+whether it may be interrupted, both measured present on the owner's agent. The opening is now the
+portal's on a Fish Audio Live agent, like its voice: `session_requirements(…, first_message_mode=None)`
+checks and publishes the tools alone. The isolated rehearsal agent, which LIA creates empty, keeps its
+silent opening; the phone's own agent keeps its fixed greeting.
+
+## Amendment 2026-12-17 (c) — the voice addresses the person familiarly unless the personality says otherwise
+
+**Owner observation (2026-12-17).** The four owner mandates never said how to address the person,
+so each engine chose: Gemini and ElevenLabs said « tu », the model behind the owner's Fish Audio agent
+almost always « vous ». The shared block (`voice_personality_block.txt`) now names the default: the
+familiar second person of the language spoken (« tu », « du », « tú », « tu », « 你 »), unless the
+personality itself asks for the polite one — the register the application's own words and the
+briefing already use. One block, so the browser's two sessions and the phone's two frames change
+together; the baked phone agent prompt does not carry the block and is unchanged.

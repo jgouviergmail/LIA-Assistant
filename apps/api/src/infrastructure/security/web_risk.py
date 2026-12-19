@@ -38,6 +38,7 @@ from src.core.constants import (
 )
 from src.domains.connectors.clients.google_api_tracker import track_google_api_call
 from src.infrastructure.observability.metrics import web_risk_checks_total
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -84,7 +85,9 @@ async def _fetch_verdict_payload(url: str) -> dict[str, Any]:
             *(("threatTypes", threat_type) for threat_type in WEB_RISK_THREAT_TYPES),
         ]
     )
-    async with httpx.AsyncClient(timeout=settings.web_risk_timeout_seconds) as client:
+    async with httpx.AsyncClient(
+        verify=shared_http1_tls_context(), timeout=settings.web_risk_timeout_seconds
+    ) as client:
         response = await client.get(WEB_RISK_API_URL, params=params)
         response.raise_for_status()
         track_google_api_call("web_risk", "/v1/uris:search", cached=False)

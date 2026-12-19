@@ -40,6 +40,7 @@ import type {
   FilmAirings,
   TvAiring,
 } from '@/types/media';
+import { workKey } from '@/types/media-stream';
 import { FilmRating } from './CinemaFilmCard';
 import { ExternalLinkText } from './ExternalLinkText';
 import { durationText } from './media-chrome';
@@ -51,6 +52,7 @@ import { TranslatableText } from './ai/TranslatableText';
 import { WhyWatch } from './ai/WhyWatch';
 import type { WatchlistWriter } from './use-watchlist-writer';
 import { WatchToggle } from './WatchToggle';
+import { WorkMakers } from './WorkMakers';
 
 /** A film's identity, optionally with facts already read by the surface opening it. */
 export type FilmPreview = Pick<CinemaFilm, 'tmdb_id'> &
@@ -394,6 +396,15 @@ function Details({ detail, ai }: { detail: CinemaFilmDetail; ai: boolean }) {
       <Facts detail={detail} />
       <Overview detail={detail} ai={ai} />
       <WhyWatch work={{ film: detail.film.tmdb_id }} enabled={ai} />
+      {/* No model, nothing billed: offered with or without the section's AI. */}
+      {detail.directors.length > 0 ? (
+        <WorkMakers
+          work={{ kind: 'movie', tmdb_id: detail.film.tmdb_id }}
+          country={null}
+          role="director"
+          count={detail.directors.length}
+        />
+      ) : null}
       <People
         title={t('media.cinema.film.directors')}
         icon={Megaphone}
@@ -427,6 +438,7 @@ function Body({
   return (
     <>
       <MediaWorkHeading
+        workKey={workKey({ kind: 'movie', tmdb_id: film.tmdb_id })}
         title={shown.title ?? t('media.tabs.cinema')}
         originalTitle={shown.original_title}
         posterUrl={shown.poster_url}

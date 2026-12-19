@@ -117,6 +117,8 @@ docker-compose*.yml text eol=lf
 *.ico binary
 *.svg binary
 *.webp binary
+*.mp4 binary
+*.webm binary
 
 # Archives
 *.zip binary

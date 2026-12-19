@@ -240,8 +240,7 @@ export const CINEMA_ORIGIN_AREAS = [
   'oceania',
 ] as const;
 export type CinemaOrigin =
-  | (typeof CINEMA_ORIGIN_COUNTRIES)[number]
-  | (typeof CINEMA_ORIGIN_AREAS)[number];
+  (typeof CINEMA_ORIGIN_COUNTRIES)[number] | (typeof CINEMA_ORIGIN_AREAS)[number];
 
 /** What narrows a view of the cinema: genres (any of them) and one origin. */
 export interface CinemaCut {
@@ -503,9 +502,7 @@ export interface SearchResponse extends MediaAiCosted {
 
 /** A work as a click names it: a film by its TMDB id, or a broadcast by its channel and start. */
 export type MediaWorkRef = (
-  | { film: number }
-  | { channel: string; start: string }
-  | { work: import('./media-stream').WorkRef }
+  { film: number } | { channel: string; start: string } | { work: import('./media-stream').WorkRef }
 ) & { country?: string };
 
 export interface StreamSearchFilters {

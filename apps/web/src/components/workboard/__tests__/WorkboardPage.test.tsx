@@ -103,6 +103,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(),
 }));
+// The feed's way back while the ticket a card of the feed opened is shown (`FeedVisit.tsx`).
+const feed = vi.hoisted(() => ({ back: null as { href: string; label: string } | null }));
+vi.mock('@/components/feed/FeedVisit', () => ({ useFeedArrivalReturn: () => feed.back }));
+afterEach(() => {
+  feed.back = null;
+});
 
 function render(initialTicketId?: string) {
   return renderWithProviders(<WorkboardPage lng="fr" initialTicketId={initialTicketId} />);
@@ -473,6 +479,16 @@ describe('the open panel is a place in the history, not a mode', () => {
     await user.keyboard('{Escape}');
     expect(router.replace).toHaveBeenCalledWith('/fr/dashboard/workboard', { scroll: false });
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('closes a ticket a card of the feed opened back to the feed, at the card', async () => {
+    feed.back = { href: '/fr/dashboard/feed', label: 'feed.return.label' };
+    const user = userEvent.setup();
+    render('t1');
+    router.replace.mockClear();
+    await user.keyboard('{Escape}');
+    expect(router.push).toHaveBeenCalledWith('/fr/dashboard/feed', { scroll: false });
+    expect(router.replace).not.toHaveBeenCalledWith('/fr/dashboard/workboard', { scroll: false });
   });
 
   it('keeps embedded filters and ticket navigation inside the host', async () => {

@@ -141,7 +141,9 @@ describe('WaitingMessageBubble', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByRole('textbox')).toBeInTheDocument();
     rerender(
-      <WaitingMessageBubble {...props({ message: waiting({ status: 'departing', stream_id: 's' }) })} />
+      <WaitingMessageBubble
+        {...props({ message: waiting({ status: 'departing', stream_id: 's' }) })}
+      />
     );
     rerender(<WaitingMessageBubble {...props({ message: waiting({ status: 'held' }) })} />);
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();

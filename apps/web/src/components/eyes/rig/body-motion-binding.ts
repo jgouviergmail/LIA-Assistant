@@ -2,7 +2,7 @@
 import { clientViewport, createViewportProbe } from '@/lib/selection-position';
 import { bodyMotionSpace, type BodyBox, type BodyViewport } from '../body-motion-geometry';
 import type { EyeRig } from './runtime';
-import type { RigWriter } from './apply';
+import type { RigWriter } from './writer';
 
 export function bindBodyMotion(
   element: HTMLElement,

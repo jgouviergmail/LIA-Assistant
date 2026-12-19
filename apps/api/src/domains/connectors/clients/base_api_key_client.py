@@ -57,6 +57,7 @@ from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.schemas import APIKeyCredentials
 from src.infrastructure.rate_limiting import RedisRateLimiter, get_rate_limiter
 from src.infrastructure.resilience import CircuitBreaker, CircuitBreakerError, get_circuit_breaker
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -182,6 +183,7 @@ class BaseAPIKeyClient(ABC):
         """
         if self._http_client is None:
             self._http_client = httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 event_hooks=source_http_hooks(self.user_id),
                 timeout=self._get_http_timeout(),
                 follow_redirects=self.follow_redirects,

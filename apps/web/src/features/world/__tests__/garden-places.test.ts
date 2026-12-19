@@ -174,8 +174,8 @@ describe('the garden gnome', () => {
   });
 
   it('is always found in the open, in the garden or about the town, clear of the trees in front', () => {
-    const places = ['garden', 'language-quarter'].map(
-      id => WORLD.zones.find(zone => zone.id === id)!
+    const places = ['garden', 'language-quarter'].map(id =>
+      WORLD.zones.find(zone => zone.id === id)!
     );
     const trees = WORLD.props.filter(prop => prop.kind === 'tree');
     for (let visit = 0; visit < GNOME_STATIONS; visit++) {

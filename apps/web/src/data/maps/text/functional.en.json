@@ -49,9 +49,9 @@
     },
     "f.external_access": {
       "name": "External access (API)",
-      "role": "Your own devices talk to LIA in plain text with a personal key: Siri and Shortcuts on iPhone, an Android app, an ESP32, a server. A message sent that way is a conversation turn like any other, and a confirmation is always given in LIA. Only a key's digest is kept; a key is revoked in one gesture, and the operator's switch closes the door without erasing anything.",
+      "role": "Your own devices talk to LIA in plain text with a personal key: Siri and Shortcuts on iPhone, an Android app, an ESP32, a server. A message sent that way is a conversation turn like any other, and a confirmation is always given in LIA. Only a key's digest is kept; a key is revoked in one gesture, and the operator's switch closes the door without erasing anything. With Audio Direct, a device such as the LIA companion also holds your Live direct session out loud, with a key of its own.",
       "goal": "Reach LIA from any device, with no app to install.",
-      "src": "834552de733c"
+      "src": "2b359271085f"
     },
     "f.routing": {
       "name": "Understanding the request",
@@ -287,6 +287,12 @@
       "goal": "See where you stand at a glance.",
       "src": "28bd35aaac51"
     },
+    "f.feed": {
+      "name": "The feed",
+      "role": "What is new for you across LIA, in one list of cards: important emails, appointments, tasks, SMS, reminders, weather, TV, films, news, meetings, tickets, health, notifications, routines and what your peers send, the most recently added card first. No model is called; a removed card can be found again in the settings.",
+      "goal": "See at a glance what changed since your last visit.",
+      "src": "6eb2aad19ffb"
+    },
     "f.routines": {
       "name": "Routines",
       "role": "Scheduled actions, recurring or conditional — including watching for an expected email — with the week's history. A condition can also wait on what LIA keeps itself (News, SMS, health, tickets) or on a contact's birthday.",
@@ -328,6 +334,12 @@
       "role": "Real-time voice on your own key: direct mode reads your data without acting; delegated mode sends each request through the chat engine and its confirmations. Standby closes the provider connection. A model that sees can also look through your camera when you turn it on.",
       "goal": "Talk naturally, without losing approval or traceability.",
       "src": "94c48c7ea456"
+    },
+    "f.companion": {
+      "name": "ESP32-S3 companion",
+      "role": "A small AMOLED screen on the desk: two living eyes that blink, look around, react to touch and to being moved, and a button that opens your Live direct session out loud, with an Audio Direct key of its own. The voice reads and never acts; at the end the exchange becomes your turn in LIA, where anything that acts asks for confirmation. The firmware is open; the device keeps nothing but its settings.",
+      "goal": "Talk to LIA and watch it live on your desk, with no screen to open.",
+      "src": "06821d8968cb"
     },
     "f.telephony": {
       "name": "Phone",
@@ -415,9 +427,9 @@
     },
     "f.nativeavatar": {
       "name": "Animated native companions",
-      "role": "Choose a style and its offered variants from the native catalogue. Emotions, gaze and accessories follow activity and available context. The volume is approximate relief from frontal artwork; the fixed drawing takes over when presentation or resources do not permit animation.",
+      "role": "Choose a style and its offered variants from the native catalogue. Emotions, gaze and accessories follow activity and available context. Bip 3D is a real 3D model; the others' volume is approximate relief from their artwork. A fixed picture takes over when presentation or resources do not permit animation.",
       "goal": "An original presence that expresses LIA's state and respects your display choice.",
-      "src": "798cc7462f28"
+      "src": "0cb57fb27b76"
     },
     "f.sms": {
       "name": "My SMS",

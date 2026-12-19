@@ -117,8 +117,9 @@ describe('FishAudioWebRtcTransport', () => {
     vi.unstubAllGlobals();
   });
 
-  it('is the transport of the provider, whatever wire the browser asked for', () => {
-    expect(createLiveTransport('fishaudio', 'websocket')).toBeInstanceOf(FishAudioWebRtcTransport);
+  it('is the transport of an agent: the wire the API serves it on, or none named', () => {
+    // The socket is the same connector's Realtime model (fishaudio-realtime-ws.test.ts).
+    expect(createLiveTransport('fishaudio')).toBeInstanceOf(FishAudioWebRtcTransport);
     expect(createLiveTransport('fishaudio', 'webrtc')).toBeInstanceOf(FishAudioWebRtcTransport);
     expect(new FishAudioWebRtcTransport().audio.ownership).toBe('managed');
   });

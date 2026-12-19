@@ -188,6 +188,10 @@ class PublicAnswers:
     # External access (ADR-420): each person's devices reach LIA in plain text,
     # each with a key of its own; the routes mount only when the operator offers it.
     external_access: bool = False
+    # Audio Direct (ADR-424): a device of the person's own (the LIA companion) holds
+    # their Live direct session with a key of its own; asked only when external access
+    # and Live are both offered, and opens nothing without them.
+    external_audio_direct: bool = False
 
 
 @dataclass(frozen=True)

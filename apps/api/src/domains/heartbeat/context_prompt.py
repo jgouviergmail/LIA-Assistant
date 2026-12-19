@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from src.core.external_content import wrap_external_content
 from src.core.mail_authorship import MAIL_AUTHORSHIP_KEY, mail_authorship_text
 from src.core.mail_reply_state import REPLY_STATE_KEY
 from src.domains.heartbeat.prompt_lines import heartbeat_lines
@@ -255,6 +256,63 @@ def _section_private_sessions(context: HeartbeatContext, sections: list[str]) ->
             sections.append("\n".join(lines))
 
 
+def _quoted(head: str, lines: list[str], source: str, kind: str) -> str:
+    """A section whose lines quote third parties: the head, then an external-content block."""
+    return (
+        head
+        + "\n"
+        + wrap_external_content("\n".join(f"  - {line}" for line in lines), source, kind)
+    )
+
+
+def _screen_line(pick: dict[str, Any]) -> str:
+    """One pick of the evening, as its screen tells it."""
+    lines = heartbeat_lines()
+    title = pick.get("title", "?")
+    if pick.get("screen") == "tv":
+        return lines["tonight_tv"].format(
+            title=title, channel=pick.get("channel", "?"), start=pick.get("start", "?")
+        )
+    if pick.get("screen") == "cinema":
+        return lines["tonight_cinema"].format(title=title)
+    template = lines["tonight_stream_kept" if pick.get("kept") else "tonight_stream"]
+    return template.format(title=title, what=pick.get("what", "film"))
+
+
+def _section_tonight_on_screens(context: HeartbeatContext, sections: list[str]) -> None:
+    if context.tonight_on_screens:
+        sections.append(
+            _quoted(
+                heartbeat_lines()["tonight_head"],
+                [_screen_line(pick) for pick in context.tonight_on_screens],
+                "media",
+                "tonight_picks",
+            )
+        )
+
+
+def _section_news_feed(context: HeartbeatContext, sections: list[str]) -> None:
+    feed = context.news_feed
+    if not feed or not feed.get("headlines"):
+        return
+    lines = heartbeat_lines()
+    sections.append(
+        _quoted(
+            lines["news_head"].format(unread=feed.get("unread", "?"), hours=feed.get("hours", "?")),
+            [
+                lines["news_item"].format(
+                    title=item.get("title", "?"),
+                    source=item.get("source", "?"),
+                    published=item.get("published", "?"),
+                )
+                for item in feed["headlines"]
+            ],
+            "news",
+            "news_headlines",
+        )
+    )
+
+
 def _section_habits(context: HeartbeatContext, sections: list[str]) -> None:
     if context.habits:
         rhythm = context.habits.get("rhythm") or {}
@@ -292,6 +350,8 @@ def render_context(context: HeartbeatContext) -> str:
     _section_open_loops(context, sections)
     _section_workboard(context, sections)
     _section_private_sessions(context, sections)
+    _section_tonight_on_screens(context, sections)
+    _section_news_feed(context, sections)
     _section_habits(context, sections)
     _section_hours_since_last_interaction(context, sections)
     sections.extend(sms_prompt_sections(context.sms))

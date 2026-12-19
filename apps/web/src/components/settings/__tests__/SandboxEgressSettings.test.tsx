@@ -24,6 +24,7 @@ const add = vi.fn(
   })
 );
 const revoke = vi.fn(async () => true);
+const revokeAll = vi.fn(async (): Promise<number | null> => 2);
 const refetch = vi.fn();
 const state = {
   flagOn: true,
@@ -62,6 +63,7 @@ vi.mock('@/hooks/useSandboxEgress', () => ({
     refetch,
     setScope,
     revoke,
+    revokeAll,
     add,
   }),
 }));
@@ -215,6 +217,47 @@ describe('SandboxEgressSettings — permissions', () => {
     const gauge = screen.getByRole('progressbar');
     expect(gauge).toHaveAttribute('aria-valuenow', '2');
     expect(gauge).toHaveAttribute('aria-valuemax', '50');
+  });
+});
+
+describe('SandboxEgressSettings — revoking all (owner request 2026-12-18)', () => {
+  const revokeAllButton = () =>
+    screen.getByRole('button', { name: 'settings.sandbox_egress.revoke_all' });
+
+  it('revokes every grant once the person confirmed', async () => {
+    await renderSection();
+    fireEvent.click(revokeAllButton());
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('settings.sandbox_egress.revoke_all_title');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'settings.sandbox_egress.revoke_all_confirm' })
+    );
+    await waitFor(() => expect(revokeAll).toHaveBeenCalledTimes(1));
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it('revokes nothing when the person cancels', async () => {
+    await renderSection();
+    fireEvent.click(revokeAllButton());
+    await screen.findByRole('alertdialog');
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(revokeAll).not.toHaveBeenCalled();
+  });
+
+  it('offers no « revoke all » while nothing is granted', async () => {
+    state.grants = [];
+    state.total = 0;
+    await renderSection();
+    expect(
+      screen.queryByRole('button', { name: 'settings.sandbox_egress.revoke_all' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps « revoke all » for the permissions held after the instance stopped asking', async () => {
+    state.askEnabled = false;
+    await renderSection();
+    expect(revokeAllButton()).toBeInTheDocument();
   });
 });
 

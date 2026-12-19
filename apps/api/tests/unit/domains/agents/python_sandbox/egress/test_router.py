@@ -241,6 +241,42 @@ class TestChangingAndRevoking:
         assert response.status_code == 204
 
 
+class TestRevokingAll:
+    """« Revoke all » (owner request 2026-12-18): one transaction, the exact count said."""
+
+    def test_every_grant_of_the_caller_goes_in_one_commit_and_the_count_is_said(self) -> None:
+        db = MagicMock(commit=AsyncMock())
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[get_current_active_session] = lambda: SimpleNamespace(
+            id=USER_ID, language="fr"
+        )
+        app.dependency_overrides[get_db] = lambda: db
+        with patch(f"{MODULE}.EgressGrantRepository") as repo_cls:
+            repo_cls.return_value.delete_all_for_user = AsyncMock(return_value=3)
+            response = TestClient(app).delete("/sandbox/egress-grants/all")
+
+        assert response.status_code == 200
+        assert response.json() == {"revoked": 3}
+        repo_cls.return_value.delete_all_for_user.assert_awaited_once_with(USER_ID)
+        db.commit.assert_awaited_once()
+
+    def test_nothing_to_revoke_says_zero_rather_than_failing(self, client: TestClient) -> None:
+        with patch(f"{MODULE}.EgressGrantRepository") as repo_cls:
+            repo_cls.return_value.delete_all_for_user = AsyncMock(return_value=0)
+            response = client.delete("/sandbox/egress-grants/all")
+        assert response.status_code == 200
+        assert response.json() == {"revoked": 0}
+
+    def test_the_word_all_is_never_read_as_a_grant_id(self, client: TestClient) -> None:
+        """Declared before ``/{grant_id}``: « all » reaches its own route, not a 422."""
+        with patch(f"{MODULE}.EgressGrantRepository") as repo_cls:
+            repo_cls.return_value.delete_all_for_user = AsyncMock(return_value=1)
+            repo_cls.return_value.delete_for_user = AsyncMock(return_value=True)
+            assert client.delete("/sandbox/egress-grants/all").status_code == 200
+        repo_cls.return_value.delete_for_user.assert_not_awaited()
+
+
 class TestTheRecordIsNotGuarded:
     def test_no_route_carries_a_capability_dependency(self) -> None:
         """ADR-280: a switch removes the ACT (the tool's network run), never the record."""

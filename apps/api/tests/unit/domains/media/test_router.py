@@ -253,6 +253,7 @@ class TestTheSwitch:
             ("get", "/media/images/tmdb-w342-a1.jpg"),
             ("patch", "/media/preferences"),
             ("get", "/media/cinema/films/1/airings"),
+            ("get", "/media/works/movie/1/makers"),
             ("put", "/media/watchlist/1"),
             ("delete", "/media/watchlist/1"),
         ],

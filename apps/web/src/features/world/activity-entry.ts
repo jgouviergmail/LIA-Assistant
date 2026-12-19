@@ -6,6 +6,7 @@ import type { FolkId } from './quarter-folk';
 import type { AppConfig } from '@/hooks/useAppConfig';
 import { bookmarksReadable } from '@/lib/bookmarks/availability';
 import { meetingsAvailable } from '@/lib/meetings/availability';
+import { ragSpacesAvailable } from '@/lib/rag-spaces/availability';
 import { SETTINGS_SEARCH_META } from '@/lib/settings-search';
 import { smsAvailable } from '@/lib/sms/availability';
 import { workboardAvailable } from '@/lib/workboard/availability';
@@ -27,8 +28,14 @@ export const WORKSPACE_SELECTION = {
   focus: 'world-focus',
   alerts: 'world-alerts',
   sms: 'world-sms',
+  spaces: 'world-spaces',
 } as const satisfies Record<WorldWorkspace, string>;
 export type WorkspaceSelection = (typeof WORKSPACE_SELECTION)[WorldWorkspace];
+/** A workspace titled by its own page's title rather than a world activity's name. */
+const WORKSPACE_TITLES: Partial<Record<WorldWorkspace, string>> = {
+  registers: 'registers.title',
+  spaces: 'spaces.title',
+};
 export type WorldSelection =
   | SettingsSectionToken
   | WorkspaceSelection
@@ -147,7 +154,7 @@ export function activityTitle(activity: SceneActivity, t: Translate): string {
       });
     case 'workspace':
       if (activity.venue) return t('languageQuarter.venues.' + activity.venue);
-      return t(activity.id === 'registers' ? 'registers.title' : 'world.activities.' + activity.id);
+      return t(WORKSPACE_TITLES[activity.id] ?? 'world.activities.' + activity.id);
     case 'widget':
       return t('radio.page.title');
     case 'compose':
@@ -170,6 +177,7 @@ export function workspaceAvailable(id: WorldWorkspace, config: AppConfig | null)
     meetings: meetingsAvailable(config),
     workboard: workboardAvailable(config),
     sms: smsAvailable(config),
+    spaces: ragSpacesAvailable(config),
   };
   return Object.hasOwn(gates, id) ? gates[id] === true : true;
 }

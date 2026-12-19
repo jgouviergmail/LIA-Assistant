@@ -43,8 +43,9 @@ const MANIFEST: IllustrationsManifest = JSON.parse(
 
 describe('landing chapter illustrations', () => {
   it('illustrates every chapter and « Beyond agents », and nothing else', () => {
+    // A chapter shown by a film of its own wears no infographic (the companion's, 2026-12-19).
     expect([...CHAPTER_ILLUSTRATION_IDS].sort()).toEqual(
-      [...CHAPTERS.map(chapter => chapter.id), 'arguments'].sort()
+      [...CHAPTERS.filter(chapter => !chapter.film).map(chapter => chapter.id), 'arguments'].sort()
     );
   });
 

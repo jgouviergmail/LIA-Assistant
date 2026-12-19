@@ -3,18 +3,11 @@
 /**
  * SpacesManager — the ONE management screen of the knowledge spaces.
  *
- * It is mounted by two doors: the `/dashboard/spaces` page and the settings
- * section « Knowledge spaces ». The settings section used to render an
- * intermediate list (a switch per space and a link to the page) that the
- * owner found useless (2026-10-03): the section now IS the screen, and a
- * single implementation serves both, so the two can never drift.
- *
- * The `variant` only decides the chrome around the grid:
- * - `page`: the route's H1 and subtitle beside the create button, and the
- *   page's three-column grid on wide screens;
- * - `section`: the settings card already carries the title, so the create
- *   button sits alone on the section's toolbar and the grid stops at two
- *   columns (the settings pane is narrower than a page).
+ * Mounted by the `/dashboard/spaces` page and by the library of the world (its
+ * workspace). It was also the settings section « Knowledge spaces » until the
+ * owner removed that section (2026-12-18): the page, a destination of the
+ * header, already was the same screen. Its header is the route's H1 and
+ * subtitle beside the create button, its grid three columns on wide screens.
  *
  * A card opens the space's detail at `/dashboard/spaces/{id}`; activation,
  * rename and deletion are on the card itself. A change re-reads the list IN
@@ -28,7 +21,6 @@ import { Library, Plus } from '@/lib/icons';
 import { toast } from 'sonner';
 
 import { FeatureErrorBoundary } from '@/components/errors';
-import { SectionToolbar } from '@/components/settings/SectionToolbar';
 import { CreateSpaceDialog } from '@/components/spaces/CreateSpaceDialog';
 import { DeleteSpaceConfirm } from '@/components/spaces/DeleteSpaceConfirm';
 import { EditSpaceDialog } from '@/components/spaces/EditSpaceDialog';
@@ -45,47 +37,30 @@ import { useAuth } from '@/hooks/useAuth';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { SEARCH_DEBOUNCE_MS } from '@/lib/constants';
-import { cn } from '@/lib/utils';
 import type { RAGSpace, SpaceListQuery } from '@/types/rag-spaces';
 
-export interface SpacesManagerProps {
-  /** Which door mounted the screen: the standalone page or the settings card. */
-  variant: 'page' | 'section';
-}
+/** The page's grid: three columns on wide screens. */
+const GRID = 'grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
 
-const GRID_CLASSES: Record<SpacesManagerProps['variant'], string> = {
-  page: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
-  section: 'grid-cols-1 md:grid-cols-2',
-};
-
-export function SpacesManager({ variant }: SpacesManagerProps) {
+export function SpacesManager() {
   const { user } = useAuth();
-  return <SpaceList key={user?.id ?? 'anonymous'} variant={variant} />;
+  return <SpaceList key={user?.id ?? 'anonymous'} />;
 }
 
-function SpaceListHeader({ variant, onCreate }: SpacesManagerProps & { onCreate: () => void }) {
+function SpaceListHeader({ onCreate }: { onCreate: () => void }) {
   const { t } = useTranslation();
-  if (variant === 'page') {
-    return (
-      <SectionHeader
-        level={1}
-        icon={Library}
-        title={t('spaces.title')}
-        description={t('spaces.subtitle')}
-        actions={
-          <Button onClick={onCreate}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t('spaces.create_button')}
-          </Button>
-        }
-      />
-    );
-  }
   return (
-    <SectionToolbar
-      count=""
-      menuLabel={t('common.more_actions')}
-      primary={{ key: 'create', label: t('spaces.create_button'), icon: Plus, onSelect: onCreate }}
+    <SectionHeader
+      level={1}
+      icon={Library}
+      title={t('spaces.title')}
+      description={t('spaces.subtitle')}
+      actions={
+        <Button onClick={onCreate}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          {t('spaces.create_button')}
+        </Button>
+      }
     />
   );
 }
@@ -111,7 +86,7 @@ function useSavingIds() {
   return [ids, whileSaving] as const;
 }
 
-function SpaceList({ variant }: SpacesManagerProps) {
+function SpaceList() {
   const { t } = useTranslation();
   const router = useLocalizedRouter();
   const [criteria, setCriteria] = useState<SpaceListQuery>({ q: '', field: 'name', sort: 'name' });
@@ -224,12 +199,11 @@ function SpaceList({ variant }: SpacesManagerProps) {
   );
 
   const openCreate = () => setCreateOpen(true);
-  const grid = cn('grid gap-4', GRID_CLASSES[variant]);
 
   return (
     <FeatureErrorBoundary feature="rag-spaces">
-      <div ref={listRef} className={variant === 'page' ? 'space-y-6' : 'space-y-4'}>
-        <SpaceListHeader variant={variant} onCreate={openCreate} />
+      <div ref={listRef} className="space-y-6">
+        <SpaceListHeader onCreate={openCreate} />
 
         <SpaceListToolbar
           onlyActive={onlyActive}
@@ -239,7 +213,6 @@ function SpaceList({ variant }: SpacesManagerProps) {
           onChange={setCriteria}
           onlyManaged={onlyManaged}
           onToggleManaged={() => setOnlyManaged(value => !value)}
-          surface={variant === 'page' ? 'primary' : 'nested'}
         />
 
         {error ? (
@@ -255,7 +228,7 @@ function SpaceList({ variant }: SpacesManagerProps) {
             </RetryButton>
           </div>
         ) : loading ? (
-          <div className={grid}>
+          <div className={GRID}>
             {[1, 2, 3].map(i => (
               <div key={i} className="h-40 rounded-lg border bg-muted/50 animate-pulse" />
             ))}
@@ -282,11 +255,10 @@ function SpaceList({ variant }: SpacesManagerProps) {
             }
           />
         ) : (
-          <SpaceCardList spaces={visible} gridClassName={grid} busy={refreshing}>
+          <SpaceCardList spaces={visible} gridClassName={GRID} busy={refreshing}>
             {space => (
               <SpaceCard
                 key={space.id}
-                surface={variant === 'page' ? 'primary' : 'nested'}
                 space={space}
                 onClick={() => router.push(`/dashboard/spaces/${space.id}`)}
                 onEdit={() => setEditSpace(space)}

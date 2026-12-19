@@ -2,10 +2,10 @@
 
 import asyncio
 import os
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -13,7 +13,9 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.constants import DEBUG_OBSERVATION_TOKEN_HEADER
-from src.core.debug_observation import install_observer
+from src.core.conversation_source import InvocationSource, conversation_source_scope
+from src.core.conversation_target import ConversationKind, ConversationRef
+from src.core.debug_observation import install_observer, jev_observation_scope
 from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
 from src.domains.users.models import User
 from src.infrastructure.debug_observation.control import ObservationController
@@ -61,7 +63,24 @@ async def presence(
         await owned.client.aclose()
 
 
-def trace() -> JevCallTrace:
+def discussion(owner: UUID) -> ConversationRef:
+    """A discussion of ``owner`` whose work makes a test's native calls."""
+    return ConversationRef(owner, uuid4(), ConversationKind.MAIN, 1, uuid4())
+
+
+def view(target: ConversationRef) -> str:
+    """The discussion's JEV view: where its calls are filed and sent."""
+    return jev_observation_scope(target.id, target.revision)
+
+
+@contextmanager
+def work_of(target: ConversationRef) -> Iterator[None]:
+    """Run as the discussion's turn does: its native calls belong to its view."""
+    with conversation_source_scope(InvocationSource(target, "run", "stream")):
+        yield
+
+
+def trace(scope: str | None = None) -> JevCallTrace:
     return JevCallTrace(
         id=uuid4(),
         run_id="run",
@@ -70,6 +89,7 @@ def trace() -> JevCallTrace:
         started_at=datetime.now(UTC),
         requested_model="jev",
         context=context_preview("private transcript"),
+        scope=scope,
     )
 
 
@@ -86,12 +106,21 @@ async def test_attached_viewers_receive_35_calls_before_first_history_read(
     presence: PresenceStore, presence_factory: Callable[[], PresenceStore]
 ) -> None:
     owner = uuid4()
+    shown, other_discussion = discussion(owner), discussion(owner)
     viewers = [
-        Lease(str(uuid4()), str(account), str(uuid4()), "jev")
-        for account in (owner, owner, uuid4())
+        Lease(str(uuid4()), str(owner), str(uuid4()), view(shown)),
+        Lease(str(uuid4()), str(owner), str(uuid4()), view(shown)),
+        # Another account, and another discussion of the same account: neither
+        # receives a copy.
+        Lease(str(uuid4()), str(uuid4()), str(uuid4()), view(discussion(uuid4()))),
+        Lease(str(uuid4()), str(owner), str(uuid4()), view(other_discussion)),
     ]
     for viewer in viewers:
-        assert await presence.change(viewer, "reserve") == "reserved"
+        # An account opens two viewers a second: the third waits for the next second.
+        async with asyncio.timeout(5):
+            while (reserved := await presence.change(viewer, "reserve")) == "rate_limited":
+                await asyncio.sleep(0.1)
+        assert reserved == "reserved"
         assert await presence.change(viewer, "activate") == "active"
     question = ChoiceQuestion(instructions="Choose a category", criteria={"a": "A", "b": "B"})
     calls: list[JevCallTrace] = []
@@ -103,17 +132,18 @@ async def test_attached_viewers_receive_35_calls_before_first_history_read(
         assert "event: attached" in await anext(stream)
         controller.wake()
         async with asyncio.timeout(5):
-            while not controller.active(str(owner), "jev"):
+            while not controller.active(str(owner), view(shown)):
                 await asyncio.sleep(0.01)
         for index in range(35):
-            call = await native.begin_trace(
-                user_id=owner,
-                usage=JevUsage.EVENT_CLASSIFICATION,
-                run_id="one-run",
-                model="jev",
-                state={"input": f"private transcript {index}"},
-                question=question,
-            )
+            with work_of(shown):
+                call = await native.begin_trace(
+                    user_id=owner,
+                    usage=JevUsage.EVENT_CLASSIFICATION,
+                    run_id="one-run",
+                    model="jev",
+                    state={"input": f"private transcript {index}"},
+                    question=question,
+                )
             assert call is not None
             calls.append(call)
             await native.record_action(owner, call, action="preview", outcome="success")
@@ -123,9 +153,11 @@ async def test_attached_viewers_receive_35_calls_before_first_history_read(
                 await presence.client.xlen(presence.feed_key(viewers[0].member)) < expected_frames
             ):
                 await asyncio.sleep(0.01)
-        assert len((await native.read_traces(owner)).calls) == TRACE_LIMIT
+        assert len((await native.read_traces(owner, view(shown))).calls) == TRACE_LIMIT
+        assert not (await native.read_traces(owner, view(other_discussion))).calls
         assert await presence.client.xlen(presence.feed_key(viewers[1].member)) == expected_frames
         assert not await presence.client.exists(presence.feed_key(viewers[2].member))
+        assert not await presence.client.exists(presence.feed_key(viewers[3].member))
         rows = await presence.client.xrange(presence.feed_key(viewers[0].member))
         assert rows and len(rows) == expected_frames
         for _, fields in rows:
@@ -143,7 +175,7 @@ async def test_attached_viewers_receive_35_calls_before_first_history_read(
         install_observer(None)
         await controller.stop()
         await stream.aclose()
-        await presence.client.delete(*native.trace_keys(owner))
+        await presence.client.delete(*native.trace_keys(owner, view(shown)))
 
 
 async def test_native_gap_counts_unread_calls_and_closing_stops_a_paused_reader(
@@ -153,7 +185,7 @@ async def test_native_gap_counts_unread_calls_and_closing_stops_a_paused_reader(
 ) -> None:
     monkeypatch.setattr(native, "DEBUG_OBSERVATION_BUFFER_EVENTS", 2)
     owner = uuid4()
-    viewer = Lease(str(uuid4()), str(owner), str(uuid4()), "jev")
+    viewer = Lease(str(uuid4()), str(owner), str(uuid4()), view(discussion(owner)))
     await presence.change(viewer, "reserve")
     await presence.change(viewer, "activate")
     stream = events(presence_factory(), viewer)
@@ -185,7 +217,7 @@ async def test_native_gap_counts_unread_calls_and_closing_stops_a_paused_reader(
             assert not [c async for chunk in stream for c in native_calls_in(chunk)]
     finally:
         await stream.aclose()
-        await presence.client.delete(*native.trace_keys(owner))
+        await presence.client.delete(*native.trace_keys(owner, viewer.scope))
 
 
 @pytest.mark.parametrize("usage", list(JevUsage))
@@ -194,7 +226,7 @@ async def test_five_concurrent_calls_of_every_usage_keep_five_distinct_records(
     usage: JevUsage,
 ) -> None:
     owner = uuid4()
-    lease = Lease(str(uuid4()), str(owner), str(uuid4()), "jev")
+    lease = Lease(str(uuid4()), str(owner), str(uuid4()), view(discussion(owner)))
     await presence.change(lease, "reserve")
     await presence.change(lease, "activate")
     entries = [
@@ -216,33 +248,39 @@ async def test_five_concurrent_calls_of_every_usage_keep_five_distinct_records(
                         entry,
                         store=presence,
                         lease_key=presence.key(lease.member),
+                        scope=lease.scope,
                     )
                     for entry in values
                 )
             )
             assert written == [expected] * len(entries)
-        page = await native.read_traces(owner)
+        page = await native.read_traces(owner, lease.scope)
         assert {entry.id for entry in page.calls} == {entry.id for entry in entries}
         assert all(entry.action == "preview" and entry.question_count == 1 for entry in page.calls)
         await presence.change(lease, "close")
         assert not await native.write_trace(
-            owner, trace(), store=presence, lease_key=presence.key(lease.member)
+            owner,
+            trace(),
+            store=presence,
+            lease_key=presence.key(lease.member),
+            scope=lease.scope,
         )
-        assert len((await native.read_traces(owner)).calls) == 5
+        assert len((await native.read_traces(owner, lease.scope)).calls) == 5
     finally:
-        await presence.client.delete(*native.trace_keys(owner))
+        await presence.client.delete(*native.trace_keys(owner, lease.scope))
 
 
 async def test_native_writer_checks_presence_and_retains_finality_encryption_and_bounds(
     presence: PresenceStore,
 ) -> None:
     owner, other = uuid4(), uuid4()
-    lease = Lease(str(uuid4()), str(owner), str(uuid4()), "jev")
-    entry = trace()
+    shown = view(discussion(owner))
+    lease = Lease(str(uuid4()), str(owner), str(uuid4()), shown)
+    entry = trace(shown)
     key = presence.key(lease.member)
 
-    async def write(value: JevCallTrace) -> bool:
-        return await native.write_trace(owner, value, store=presence, lease_key=key)
+    async def write(value: JevCallTrace, scope: str = shown) -> bool:
+        return await native.write_trace(owner, value, store=presence, lease_key=key, scope=scope)
 
     try:
         assert not await write(entry)
@@ -250,7 +288,9 @@ async def test_native_writer_checks_presence_and_retains_finality_encryption_and
         assert not await write(entry)
         assert await presence.change(lease, "activate") == "active"
         assert await write(entry)
-        with observing() as probe:
+        # A lease writes only its own view, never another discussion's.
+        assert not await write(entry, view(discussion(owner)))
+        with observing(owner_id=owner) as probe:
             await native.record_action(
                 owner,
                 entry,
@@ -262,24 +302,26 @@ async def test_native_writer_checks_presence_and_retains_finality_encryption_and
                 ),
             )
         assert await native.write_observed_trace(presence, lease, probe.bodies[-1])
-        page = await native.read_traces(owner)
+        page = await native.read_traces(owner, shown)
         assert page.calls[0].action == "observed"
         assert page.calls[0].observed_result is not None
         assert page.calls[0].observed_result_origin == "extraction_proposal"
         assert "private extractor proposal" in page.calls[0].observed_result.text
         assert await write(entry.model_copy(update={"action": "selected"}))
         await write(entry)  # Pending cannot overwrite a final consumer action.
-        assert (await native.read_traces(owner)).calls[0].action == "selected"
-        assert not (await native.read_traces(other)).calls
-        values = await presence.client.hvals(native.trace_keys(owner)[0])
+        assert (await native.read_traces(owner, shown)).calls[0].action == "selected"
+        assert not (await native.read_traces(other, shown)).calls
+        values = await presence.client.hvals(native.trace_keys(owner, shown)[0])
         assert values and all("private" not in value for value in values)
-        deadline = await presence.client.hpexpiretime(native.trace_keys(owner)[0], str(entry.id))
+        deadline = await presence.client.hpexpiretime(
+            native.trace_keys(owner, shown)[0], str(entry.id)
+        )
         assert deadline == [int((entry.started_at.timestamp() + TRACE_TTL_SECONDS) * 1000)]
-        await presence.client.delete(*native.trace_keys(owner))
+        await presence.client.delete(*native.trace_keys(owner, shown))
         old = entry.model_copy(update={"started_at": entry.started_at - timedelta(hours=2)})
         await write(old)
         await write(old.model_copy(update={"action": "selected"}))
-        assert not (await native.read_traces(owner)).calls
+        assert not (await native.read_traces(owner, shown)).calls
         for index in range(TRACE_LIMIT + 5):
             await write(
                 entry.model_copy(
@@ -290,23 +332,32 @@ async def test_native_writer_checks_presence_and_retains_finality_encryption_and
                     }
                 )
             )
-        page = await native.read_traces(owner)
+        page = await native.read_traces(owner, shown)
         assert len(page.calls) == TRACE_LIMIT and page.calls[0].run_id == f"run-{TRACE_LIMIT + 4}"
         await presence.change(lease, "close")
         assert not await write(entry)
     finally:
-        await presence.client.delete(*native.trace_keys(owner), *native.trace_keys(other))
+        await presence.client.delete(
+            *native.trace_keys(owner, shown), *native.trace_keys(other, shown)
+        )
+
+
+def calls_of(target: ConversationRef) -> str:
+    """The history route of one discussion's JEV view."""
+    return (
+        f"/api/v1/debug/jev?conversation_id={target.id}" f"&conversation_revision={target.revision}"
+    )
 
 
 async def test_anonymous_cannot_read_jev_context(async_client: AsyncClient) -> None:
-    assert (await async_client.get("/api/v1/debug/jev")).status_code == 401
+    assert (await async_client.get(calls_of(discussion(uuid4())))).status_code == 401
 
 
 async def test_disabled_debug_panel_cannot_read_context(
     authenticated_client: tuple[AsyncClient, User],
 ) -> None:
-    client, _ = authenticated_client
-    assert (await client.get("/api/v1/debug/jev")).status_code == 403
+    client, user = authenticated_client
+    assert (await client.get(calls_of(discussion(user.id)))).status_code == 403
 
 
 async def test_real_session_read_ownership_and_permission_revocation_closes_the_lease(
@@ -331,18 +382,37 @@ async def test_real_session_read_ownership_and_permission_revocation_closes_the_
 
     monkeypatch.setattr("src.core.session_dependencies.get_db_context", session)
     monkeypatch.setattr("src.infrastructure.database.get_db_context", session)
+    # The reservation resolves its discussion in the same transaction.
+    monkeypatch.setattr("src.domains.agents.api.run_controls.get_db_context", session)
+
+    from src.domains.conversations.catalogue_service import ConversationCatalogueService
 
     client, owner = admin_client
     enabled = await client.put("/api/v1/admin/system-settings/debug-panel", json={"enabled": True})
     assert enabled.status_code == 200
+    async with session() as db:
+        shown = await ConversationCatalogueService(db).ensure_primary(owner.id)
+        await db.commit()
     reserved = await client.post(
-        "/api/v1/debug/observations", json={"kind": "jev", "operation_id": str(uuid4())}
+        "/api/v1/debug/observations",
+        json={
+            "kind": "jev",
+            "operation_id": str(uuid4()),
+            "conversation_id": str(shown.id),
+            "conversation_revision": shown.revision,
+        },
     )
     assert reserved.status_code == 200
     body = reserved.json()
+    # The JEV view is the discussion's own.
+    assert (body["conversation_id"], body["conversation_revision"]) == (
+        str(shown.id),
+        shown.revision,
+    )
     lease = await presence.authorize(str(owner.id), body["id"], body["token"])
     assert lease is not None
     assert await presence.change(lease, "activate") == "active"
+    assert lease.scope == view(shown)
     entry = trace()
     controller = ObservationController(presence_factory)
     controller.native_writer = native.write_observed_trace
@@ -350,17 +420,18 @@ async def test_real_session_read_ownership_and_permission_revocation_closes_the_
     try:
         controller.wake()
         async with asyncio.timeout(5):
-            while not controller.active(str(owner.id), "jev"):
+            while not controller.active(str(owner.id), lease.scope):
                 await asyncio.sleep(0.01)
         question = ChoiceQuestion(instructions="Choose.", criteria={"a": "A", "none": "None"})
-        started = await native.begin_trace(
-            user_id=owner.id,
-            usage=JevUsage.MEETING_TEMPLATE,
-            run_id="run",
-            model="synthetic",
-            state={"input": "Synthetic native context"},
-            question=question,
-        )
+        with work_of(shown):
+            started = await native.begin_trace(
+                user_id=owner.id,
+                usage=JevUsage.MEETING_TEMPLATE,
+                run_id="run",
+                model="synthetic",
+                state={"input": "Synthetic native context"},
+                question=question,
+            )
         assert started is not None
         finished = await native.finish_trace(
             owner.id,
@@ -381,22 +452,28 @@ async def test_real_session_read_ownership_and_permission_revocation_closes_the_
         entry = finished
         async with asyncio.timeout(5):
             while not any(
-                call.action == "selected" for call in (await native.read_traces(owner.id)).calls
+                call.action == "selected"
+                for call in (await native.read_traces(owner.id, lease.scope)).calls
             ):
                 await asyncio.sleep(0.01)
-        response = await client.get(f"/api/v1/debug/jev?user_id={uuid4()}")
+        response = await client.get(f"{calls_of(shown)}&user_id={uuid4()}")
         assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
         assert [row["id"] for row in response.json()["calls"]] == [str(entry.id)]
         row = response.json()["calls"][0]
         assert "Synthetic native context" in row["context"]["text"]
         assert row["response"]["choice"] == "a"
         assert (row["input_tokens"], row["output_tokens"], row["cost_eur"]) == (42, 2, 0.001)
+        # Another discussion's coordinates read that discussion's calls: none here.
+        elsewhere = await client.get(calls_of(discussion(owner.id)))
+        assert elsewhere.status_code == 200 and elsewhere.json()["calls"] == []
+        # The discussion is named: a read without it is refused.
+        assert (await client.get("/api/v1/debug/jev")).status_code == 422
         with monkeypatch.context() as broken:
             broken.setattr(
                 "src.domains.llm_config.jev_debug_router.read_traces",
                 AsyncMock(side_effect=ConnectionError("private-provider-body")),
             )
-            response = await client.get("/api/v1/debug/jev")
+            response = await client.get(calls_of(shown))
             assert response.status_code == 503 and "private-provider-body" not in response.text
         disabled = await client.put(
             "/api/v1/admin/system-settings/debug-panel", json={"enabled": False}
@@ -410,8 +487,8 @@ async def test_real_session_read_ownership_and_permission_revocation_closes_the_
         assert renewed.status_code == 403
         assert await presence.read(lease.member) is None
         assert not await native.write_observed_trace(presence, lease, entry.model_dump_json())
-        assert (await client.get("/api/v1/debug/jev")).status_code == 403
+        assert (await client.get(calls_of(shown))).status_code == 403
     finally:
         install_observer(None)
         await controller.stop()
-        await presence.client.delete(*native.trace_keys(owner.id))
+        await presence.client.delete(*native.trace_keys(owner.id, lease.scope))

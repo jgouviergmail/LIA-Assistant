@@ -68,6 +68,8 @@ def _row(**over: Any) -> SimpleNamespace:
         "requires_approval": False,
         "notify_only_when_new": False,
         "execution_mode": "react",
+        "target_conversation_id": None,
+        "target_conversation_title": None,
         "is_enabled": True,
         "user_timezone": "Europe/Paris",
         "created_at": datetime(2026, 10, 1, tzinfo=UTC),

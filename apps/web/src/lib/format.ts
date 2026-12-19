@@ -38,6 +38,26 @@ export function formatNumber(
 }
 
 /**
+ * Join words as the app's language joins a list: « E-mails, Météo et Télé », « 邮件、天气和电视 ».
+ *
+ * @param items Words already in the app's language
+ * @param locale Language of the app
+ * @param type `conjunction` (« and », default) or `disjunction` (« or »)
+ * @returns The list, or the words joined by commas where the engine has no list format
+ */
+export function formatList(
+  items: readonly string[],
+  locale: Language,
+  type: 'conjunction' | 'disjunction' = 'conjunction'
+): string {
+  try {
+    return new Intl.ListFormat(getIntlLocale(locale), { style: 'long', type }).format(items);
+  } catch {
+    return items.join(', ');
+  }
+}
+
+/**
  * Format a share (0 to 1) as a percent in the app's language, whole by default.
  *
  * @param share Share to format, 0.856 for 86 %

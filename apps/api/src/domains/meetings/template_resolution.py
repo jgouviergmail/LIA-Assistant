@@ -34,7 +34,8 @@ from src.core.i18n import get_language_name
 from src.core.i18n_meeting_templates import get_template_name
 from src.core.i18n_meetings import get_selection_fallback_reason
 from src.core.llm_config_helper import get_llm_config_for_agent
-from src.domains.meetings.jev_selection import select_template_with_jev
+from src.domains.llm_config.jev_fallback_agreement import UnappliedAnswer
+from src.domains.meetings.jev_selection import compare_with_selector, select_template_with_jev
 from src.domains.meetings.models import Meeting, MeetingPreference
 from src.domains.meetings.prompts import build_messages, load_meeting_prompt
 from src.domains.meetings.schemas import TemplateSection, TemplateSelection, TranscriptTurn
@@ -222,6 +223,7 @@ async def decide_template(
         calendar_title=calendar_title,
         language=language,
         capture=capture,
+        unapplied=native.unapplied,
     )
     return replace(existing, charge=native.charge)
 
@@ -235,7 +237,13 @@ async def _select_automatically(
     calendar_title: str | None,
     language: str,
     capture: TokenCaptureHandler,
+    unapplied: UnappliedAnswer | None,
 ) -> TemplateDecision:
+    """The existing selector: one structured call, the built-in default when it hesitates.
+
+    ``unapplied`` is the candidate the native gate refused: the selector's own choice is
+    filed beside it, and only a choice — a fallback to the default decides nothing.
+    """
     by_ref = {str(candidate.ref): candidate for candidate in candidates}
     human = (
         load_meeting_prompt("meeting_template_selection_context")
@@ -285,6 +293,7 @@ async def _select_automatically(
         ref=choice.template_ref,
         confidence=choice.confidence,
     )
+    compare_with_selector(unapplied, chosen)
     return _decision(chosen, TemplateSelection.AUTO, choice.reason.strip(), outcome="auto")
 
 

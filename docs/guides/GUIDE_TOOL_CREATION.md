@@ -553,14 +553,22 @@ Un **Tool Manifest** déclare les **métadonnées** d'un tool : paramètres, per
   `ClaimRequest(...)` passe son `label=` (garde
   `test_every_claim_names_its_line.py`) : une ligne sans libellé se lit comme
   un nom technique
-- **Le téléphone** ([ADR-290](../architecture/ADR-290-Phone-As-A-Channel-Owner-Calls.md)) :
-  un outil de catégorie `search` ou à politique `read` explicite, d'un domaine
-  offert par le téléphone (`shared/phone_domains.PHONE_DOMAINS`), dont les
-  paramètres obligatoires se disent à la voix (jamais un identifiant), est
-  offert à l'agent vocal pendant un appel du titulaire **par construction** —
-  aucune allowlist à compléter. Un outil qui agit n'y entre jamais ; une ligne
-  vocale facultative dans `telephony_live_tools.txt` remplace la description du
-  manifeste quand celle-ci parle au planificateur plutôt qu'à une voix.
+- **La voix** (appel du titulaire en mode direct, session Live direct —
+  [ADR-290](../architecture/ADR-290-Phone-As-A-Channel-Owner-Calls.md),
+  [ADR-423](../architecture/ADR-423-Every-Agent-Domain-Is-Decided-On-Every-Surface.md)) :
+  un outil de catégorie `search` ou à politique `read` explicite, d'un domaine que
+  la table des surfaces offre à la voix (`shared/domain_surfaces.py`, dont
+  `shared/phone_domains.PHONE_DOMAINS` est dérivé), dont les paramètres
+  obligatoires peuvent être remplis à la voix, est offert à l'agent vocal **par
+  construction** — aucune allowlist à compléter. Ce qu'une voix peut remplir
+  (`agents/telephony/voice_parameters.py`) : jamais un identifiant, reconnu par
+  son nom ou par son type sémantique (catégorie `RESOURCE_ID` de l'ontologie) —
+  un outil qui en exige un reste dehors ; un outil dont l'unique paramètre
+  obligatoire est un objet de requête est offert par les champs dicibles de cet
+  objet. Un outil qui agit n'y entre jamais ; une ligne vocale facultative dans
+  `telephony_live_tools.txt` remplace la description du manifeste quand celle-ci
+  parle au planificateur plutôt qu'à une voix (une ligne sans outil est refusée
+  par `test_boot_step_every_gate_open.py`).
 - **Pricing Service** : Calcule coût estimé avant exécution
 
 ### Manifest Schema

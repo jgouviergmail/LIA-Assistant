@@ -32,6 +32,7 @@ import { MediaTitleField } from './MediaQueryBar';
 import { FILTERS_BUTTON_FOCUS, panelFocusFallbacks } from './MediaFilters';
 import { StreamWatchlist } from './StreamWatchlist';
 import { StreamWorkDialog, type WorkPreview } from './StreamWorkDialog';
+import { useRequestedDialog } from './use-requested-dialog';
 
 interface Props {
   visible: boolean;
@@ -41,6 +42,8 @@ interface Props {
   initialCountry: string | null;
   onLinkChange: (view: StreamTabView, country: string) => void;
   request?: MediaOpenRequest | null;
+  /** The person closed the work's dialog (`useRequestedDialog`). */
+  onDialogClosed?: () => void;
 }
 const FIRST_PAGE: StreamPagination = { generation: null, origin_revision: null, offset: 0 };
 
@@ -54,7 +57,7 @@ function ReadyStream({ preferences, ...props }: Props & { preferences: MediaPref
     preferences,
     props
   );
-  const target = useWorkTarget(props.request, filters.country);
+  const target = useWorkTarget(props.request, filters.country, props.onDialogClosed);
   const kind = filters.kind === 'all' ? null : filters.kind;
   const onList = view === 'watchlist';
   const titleSearch = useStreamTitleSearch(props.visible && !onList);
@@ -224,15 +227,22 @@ function useStreamChoices(preferences: MediaPreferences, props: Props) {
   return { view, filters, pagination, setPagination, chooseView, change };
 }
 
-function useWorkTarget(request: Props['request'], country: string) {
-  const [opened, setOpened] = useState<WorkPreview | null>(null);
-  const [closed, setClosed] = useState<number | null>(null);
-  const asked = request?.kind === 'work' && request.id !== closed ? request : null;
-  const dialog = asked ? { ref: asked.ref } : opened;
+/** The work dialog's target: a work the panel opened, or a request it has not closed. */
+function useWorkTarget(
+  request: Props['request'],
+  country: string,
+  onClosed: (() => void) | undefined
+) {
+  const dialog = useRequestedDialog<'work', WorkPreview>(
+    request,
+    'work',
+    asked => ({ ref: asked.ref }),
+    onClosed
+  );
   return {
-    work: dialog,
-    country: asked?.country ?? country,
-    open: setOpened,
-    close: () => (asked ? setClosed(asked.id) : setOpened(null)),
+    work: dialog.target,
+    country: dialog.asked?.country ?? country,
+    open: dialog.open,
+    close: dialog.close,
   };
 }

@@ -39,6 +39,7 @@ from src.infrastructure.observability.metrics_oauth import (
 )
 from src.infrastructure.observability.pii_filter import fingerprint_secret
 from src.infrastructure.observability.series_at_zero import export_at_zero
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 from .exceptions import (
     OAuthProviderError,
@@ -370,7 +371,9 @@ class OAuthFlowHandler:
         _start = _time.perf_counter()
         provider_name = self.provider.provider_name
         async with httpx.AsyncClient(
-            timeout=settings.http_timeout_oauth, follow_redirects=False
+            verify=shared_http1_tls_context(),
+            timeout=settings.http_timeout_oauth,
+            follow_redirects=False,
         ) as client:
             try:
                 response = await client.post(
@@ -502,7 +505,9 @@ class OAuthFlowHandler:
             return
 
         async with httpx.AsyncClient(
-            timeout=settings.http_timeout_token, follow_redirects=False
+            verify=shared_http1_tls_context(),
+            timeout=settings.http_timeout_token,
+            follow_redirects=False,
         ) as client:
             try:
                 response = await client.post(

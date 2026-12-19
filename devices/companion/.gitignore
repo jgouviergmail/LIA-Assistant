@@ -1,0 +1,13 @@
+# Secrets and personal settings: never tracked. Copy config/user_config.example.h.
+config/user_config.h
+
+# ESP-IDF generated files. The build tree itself lives outside the repository
+# (tools/idf.ps1 passes -B), these entries only cover a plain `idf.py` run.
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+
+# Host test and simulator outputs.
+tests/host/out/
+tools/sim/out/

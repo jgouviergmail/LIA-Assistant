@@ -12,15 +12,7 @@ import {
 
 /** The briefing API publishes condition codes (OWM "main" vocabulary), not translated descriptions. */
 type WeatherKind =
-  | 'clear'
-  | 'clouds'
-  | 'rain'
-  | 'drizzle'
-  | 'storm'
-  | 'snow'
-  | 'fog'
-  | 'wind'
-  | 'unknown';
+  'clear' | 'clouds' | 'rain' | 'drizzle' | 'storm' | 'snow' | 'fog' | 'wind' | 'unknown';
 const CONDITIONS: Readonly<Record<string, WeatherKind>> = {
   clear: 'clear',
   clouds: 'clouds',

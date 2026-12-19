@@ -25,6 +25,7 @@ from src.domains.llm_config.cache import LLMConfigOverrideCache
 from src.domains.voice.exceptions import TTSProviderError
 from src.domains.voice.gemini_tts_client import GeminiTTSClient
 from src.domains.voice.voices_catalog import get_gemini_voices
+from tests.fixtures.model_catalogue import declare_catalogue_vision
 
 pytestmark = pytest.mark.unit
 
@@ -87,7 +88,9 @@ def test_setup_default_preferences_interrupt_and_keep_the_provider_sensitivity()
     assert "endOfSpeechSensitivity" not in realtime["automaticActivityDetection"]
 
 
-@pytest.mark.parametrize("model", ["gemini-3.8-live", "gemini-3.8-live-extended-thinking"])
+@pytest.mark.parametrize(
+    "model", ["gemini-3.8-live", "gemini-3.8-live-extended-thinking", "gemini-live-1"]
+)
 def test_the_setup_never_asks_for_affective_dialog(model: str) -> None:
     # MEASURED 2026-09-19 on the browser's own path: the flag earns a
     # setupComplete and then a 1007 at the first thing the model must answer
@@ -140,15 +143,57 @@ def test_capabilities_follow_the_documented_rules_per_model(
 
 def test_thinking_capability_is_the_profiles_ladder_not_a_second_table() -> None:
     provider = GeminiLiveProvider()
-    for model in ("gemini-3.8-live-extended-thinking", "gemini-3.8-live", "gemini-4-live"):
+    for model in (
+        "gemini-3.8-live-extended-thinking",
+        "gemini-3.8-live",
+        "gemini-4-live",
+        "gemini-live-1",
+    ):
         assert provider.capabilities_of(model).thinking is bool(provider.thinking_levels_of(model))
 
 
-def test_gemini_4_live_is_set_up_in_its_fast_default_mode() -> None:
+def test_gemini_live_1_runs_gemini_4_lives_row_in_its_fast_default_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Read 2026-12-17: Gemini 4 Live's two lifecycles, its fast one without a level --
+    delegation kept talking, results scheduled, ``turnComplete`` closing the turn, the
+    camera read -- and ``toolCallCancellation`` only for a function declared
+    ``BLOCKING``, which LIA never declares: an interruption cancels nothing."""
+    provider = GeminiLiveProvider()
+    declare_catalogue_vision(monkeypatch, seeing=["gemini-live-1"])
+    setup = provider.build_setup(_inputs(model="gemini-live-1"))
+    assert setup["model"] == "models/gemini-live-1"
+    assert "thinkingConfig" not in setup["generationConfig"]
+    assert provider.thinking_levels_of("gemini-live-1") == ()
+    caps = provider.capabilities_of("gemini-live-1")
+    assert (caps.async_delegation, caps.delivery_scheduling, caps.reports_idle) == (
+        True,
+        True,
+        False,
+    )
+    assert caps.cancels_on_interruption is False
+    assert (caps.configurable_vad, caps.resumes, caps.video_input) == (True, True, True)
+    assert caps.direct_tools is True and caps.thinking is False
+
+
+def test_the_duplex_model_takes_no_rule_of_a_wire_it_is_not_served_on() -> None:
+    """``gemini-live-duplex-1`` is served by the Live Interactions API alone: the
+    ``gemini-live-1`` prefix must not lend it a row of the ``BidiGenerateContent``
+    wire, so it keeps the conservative one of an unknown model."""
+    provider = GeminiLiveProvider()
+    assert provider.capabilities_of("gemini-live-duplex-1") == provider.capabilities_of(
+        "gemini-99-live-unknown"
+    )
+
+
+def test_gemini_4_live_is_set_up_in_its_fast_default_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Read 2026-12-04: a ``thinkingLevel`` switches Gemini 4 Live to another tool
     lifecycle (NON_BLOCKING only, no scheduling, ``interactionStatus``), which its
     capability row does not describe -- so its setup never carries one, and the
     camera it reads stays offered."""
+    declare_catalogue_vision(monkeypatch, seeing=["gemini-4-live"])
     provider = GeminiLiveProvider()
     setup = provider.build_setup(_inputs(model="gemini-4-live"))
     assert setup["model"] == "models/gemini-4-live"

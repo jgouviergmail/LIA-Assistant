@@ -63,7 +63,10 @@ sees nothing else of the repository:
   fingerprint of the French it translates, and a French sentence that changed no
   longer matches it;
 - a translation is the French sentence copied as is;
-- `facts.json` or a document is not exactly what the data renders.
+- `facts.json` or a document is not exactly what the data renders;
+- a data file is not byte for byte in the layout Prettier keeps (`dump_json`): a
+  script that writes an entry with `json.dumps` passes every other check and reds
+  `pnpm format:check`.
 
 So the rule for every commit is short:
 
@@ -73,9 +76,9 @@ So the rule for every commit is short:
 2. A new backend domain or infrastructure module is claimed by the brick it
    belongs to (or a new brick, with its role and its dependencies, in the six
    languages).
-3. Run `task docs:maps`: it stamps the fingerprint of every unit translated for
-   the first time, rewrites `facts.json` and the French documents. Commit
-   everything.
+3. Run `task docs:maps`: it puts every data file back in Prettier's layout, stamps
+   the fingerprint of every unit translated for the first time, rewrites
+   `facts.json` and the French documents. Commit everything.
 
 When a French sentence changes, its translations become stale and the gate names
 them. Translate them again, then accept them explicitly — a stale fingerprint is

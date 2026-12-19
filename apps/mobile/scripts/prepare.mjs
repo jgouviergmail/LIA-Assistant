@@ -23,7 +23,7 @@ import { cp, mkdir, readdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { declareGradleDependencies, removeUnusedFlatDirRepositories } from './android-gradle.mjs';
+import { declareGradleDependencies, refuseLocalRepositories } from './android-gradle.mjs';
 import { declareSwiftSources, ensureSharedAppScheme } from './xcode-sources.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -139,7 +139,7 @@ async function overlay(platform, acceptDrift, freshlyGenerated) {
     const key = `${platform}/${rel.split('\\').join('/')}`;
 
     // Drift is only observable on a FRESH generation. `cap sync` does not
-    // rewrite MainActivity or the storyboard, so on a sync the file sitting
+    // rewrite MainActivity or CapacitorView, so on a sync the file sitting
     // there is our own overlay from last time — comparing it to the recorded
     // template says nothing, and reports drift every time we edit our own
     // sources. Measured twice on 2026-08-24 before the reason was clear.
@@ -191,8 +191,8 @@ async function main() {
   await overlay(platform, Boolean(args['accept-drift']), freshlyGenerated);
 
   if (platform === 'android') {
-    const repositories = removeUnusedFlatDirRepositories(join(ROOT, 'android'));
-    console.log(`unused flatDir repositories removed: ${repositories.removed.length}`);
+    const repositories = refuseLocalRepositories(join(ROOT, 'android'));
+    console.log(`local repositories: none (${repositories.checked.length} Gradle files read)`);
     // Copying a .java file into the tree compiles it, but calling Firebase from
     // it does not link until the artifact is declared. Same silent failure the
     // pbxproj transform below exists for, one build system over.

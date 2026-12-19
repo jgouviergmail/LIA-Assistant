@@ -8,11 +8,13 @@ import {
   EMPTY_METER,
   accumulateUsage,
   bankConnection,
+  cacheRatio,
   geminiUsageReport,
   meterCost,
   meterTotals,
   openaiUsageReport,
   providerSeconds,
+  sharedVideoSeconds,
 } from '../meter';
 import type { LiveRates } from '../types';
 
@@ -81,6 +83,9 @@ describe('geminiUsageReport', () => {
       textIn: 1029,
       audioIn: 198,
       videoIn: 0,
+      cachedTextIn: 0,
+      cachedAudioIn: 0,
+      cachedVideoIn: 0,
       textOut: 20,
       audioOut: 48,
       thoughts: 115,
@@ -163,6 +168,9 @@ describe('a session whose camera is on', () => {
       textIn: 940,
       audioIn: 300,
       videoIn: 760,
+      cachedTextIn: 0,
+      cachedAudioIn: 0,
+      cachedVideoIn: 0,
     });
     const meter = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_SEEN)!);
     // What was sent is still the whole prompt.
@@ -184,6 +192,86 @@ describe('a session whose camera is on', () => {
     // A session that sent no frame is priced as before, whatever the tariff says of video.
     const blind = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_1)!);
     expect(meterCost(blind, rates)).not.toBeNull();
+  });
+});
+
+describe('a model whose provider reads the prompt from its cache (Gemini Live 1)', () => {
+  /** Gemini Live 1's paid tier (read 2026-12-17): its cache costs 5 % of each input. */
+  const LIVE_1_RATES: LiveRates = {
+    ...GEMINI_RATES,
+    video_input_unit_price: 1,
+    cached_input_unit_price: 0.0375,
+  };
+  /** A later turn: most of the re-billed context comes back from the cache. */
+  const FRAME_CACHED = {
+    promptTokenCount: 3000,
+    cachedContentTokenCount: 2600,
+    responseTokenCount: 40,
+    totalTokenCount: 3040,
+    promptTokensDetails: [
+      { modality: 'TEXT', tokenCount: 1000 },
+      { modality: 'AUDIO', tokenCount: 1800 },
+      { modality: 'IMAGE', tokenCount: 200 },
+    ],
+    cacheTokensDetails: [
+      { modality: 'TEXT', tokenCount: 900 },
+      { modality: 'AUDIO', tokenCount: 1600 },
+      { modality: 'IMAGE', tokenCount: 100 },
+    ],
+    responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 40 }],
+  };
+
+  it('reads the cached share of each modality, within that modality', () => {
+    expect(geminiUsageReport(FRAME_CACHED)?.tokens).toMatchObject({
+      textIn: 1000,
+      audioIn: 1800,
+      videoIn: 200,
+      cachedTextIn: 900,
+      cachedAudioIn: 1600,
+      cachedVideoIn: 100,
+    });
+    // A share larger than its modality's count is held to that count.
+    const overstated = {
+      ...FRAME_CACHED,
+      cacheTokensDetails: [{ modality: 'AUDIO', tokenCount: 5000 }],
+    };
+    expect(geminiUsageReport(overstated)?.tokens?.cachedAudioIn).toBe(1800);
+    // What was sent is still the whole prompt, counted once.
+    const meter = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_CACHED)!);
+    expect(meterTotals(meter).tokensIn).toBe(3000);
+  });
+
+  it('bills a cached token at the cache ratio of the tariff, every modality alike', () => {
+    expect(cacheRatio(LIVE_1_RATES)).toBeCloseTo(0.05, 12);
+    const meter = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_CACHED)!);
+    // The vendor's own cache prices: 0.0375 text, 0.15 audio, 0.05 image per 1M.
+    const usd =
+      (100 * 0.75 + 900 * 0.0375 + 200 * 3 + 1600 * 0.15 + 100 * 1 + 100 * 0.05 + 40 * 12) /
+      1_000_000;
+    expect(meterCost(meter, LIVE_1_RATES)?.usd).toBeCloseTo(usd, 12);
+  });
+
+  it.each([
+    ['declares no cache price', { ...LIVE_1_RATES, cached_input_unit_price: 0.75 }],
+    ['predates the field', { ...LIVE_1_RATES, cached_input_unit_price: undefined }],
+  ])('bills every token at its full rate when the tariff %s', (_why, rates) => {
+    const meter = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_CACHED)!);
+    const usd = (1000 * 0.75 + 1800 * 3 + 200 * 1 + 40 * 12) / 1_000_000;
+    expect(cacheRatio(rates)).toBe(1);
+    expect(meterCost(meter, rates)?.usd).toBeCloseTo(usd, 12);
+  });
+
+  it('bills at the full rate a cached count the report attributes to no modality', () => {
+    const unattributed = { ...FRAME_CACHED, cacheTokensDetails: undefined };
+    const meter = accumulateUsage(EMPTY_METER, geminiUsageReport(unattributed)!);
+    const usd = (1000 * 0.75 + 1800 * 3 + 200 * 1 + 40 * 12) / 1_000_000;
+    expect(meterCost(meter, LIVE_1_RATES)?.usd).toBeCloseTo(usd, 12);
+  });
+
+  it('never reads a ratio above one or from a free input', () => {
+    expect(cacheRatio({ ...LIVE_1_RATES, cached_input_unit_price: 2 })).toBe(1);
+    expect(cacheRatio({ ...LIVE_1_RATES, input_unit_price: 0 })).toBe(1);
+    expect(cacheRatio({ ...LIVE_1_RATES, cached_input_unit_price: null })).toBe(1);
   });
 });
 
@@ -210,6 +298,9 @@ describe('meterCost', () => {
         textIn: 100,
         audioIn: 0,
         videoIn: 0,
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 10,
         audioOut: 0,
         thoughts: 0,
@@ -231,5 +322,40 @@ describe('meterCost', () => {
 
   it('starts at zero', () => {
     expect(meterCost(EMPTY_METER, GEMINI_RATES)).toEqual({ usd: 0, eur: 0 });
+  });
+
+  describe('a minute-billed model whose camera is priced by the minute shared (2026-12-18)', () => {
+    /** GPT-Live-1.2, read 2026-12-18: 0.05 an active minute, 0.07 while video is shared. */
+    const SEEING = { ...GPT_LIVE_RATES, video_input_unit_price: 0.02 };
+
+    it('adds each shared minute at its rate on top of the session', () => {
+      // Two minutes, one of them with the camera: the vendor's own example, 0.12.
+      expect(meterCost(EMPTY_METER, SEEING, 120, 60)?.usd).toBeCloseTo(0.12, 12);
+      expect(meterCost(EMPTY_METER, SEEING, 60, 60)?.usd).toBeCloseTo(0.07, 12);
+      expect(meterCost(EMPTY_METER, SEEING, 60, 60)?.eur).toBeCloseTo(0.063, 12);
+      // Per hour, the same way.
+      expect(
+        meterCost(EMPTY_METER, { ...SEEING, pricing_unit: 'per_audio_hour' }, 3600, 1800)?.usd
+      ).toBeCloseTo(0.06, 12);
+    });
+
+    it('costs nothing more while the camera stays off', () => {
+      expect(meterCost(EMPTY_METER, SEEING, 60)?.usd).toBeCloseTo(0.05, 12);
+      expect(meterCost(EMPTY_METER, SEEING, 60, 0)?.usd).toBeCloseTo(0.05, 12);
+    });
+
+    it('is unavailable — never partial — when the camera was shared and no rate prices it', () => {
+      expect(meterCost(EMPTY_METER, GPT_LIVE_RATES, 60, 1)).toBeNull();
+    });
+  });
+});
+
+describe('sharedVideoSeconds', () => {
+  it('counts the banked stretches and the current one, in whole seconds', () => {
+    expect(sharedVideoSeconds(0, null, 10_000)).toBe(0);
+    expect(sharedVideoSeconds(61_500, null, 10_000)).toBe(61);
+    expect(sharedVideoSeconds(1_000, 4_000, 10_999)).toBe(7);
+    // A clock that went back never makes the count go down below the banked part.
+    expect(sharedVideoSeconds(2_000, 9_000, 8_000)).toBe(2);
   });
 });

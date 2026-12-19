@@ -86,6 +86,12 @@
       "stack": ["FastAPI", "PostgreSQL", "SHA-256"],
       "src": "aeb3bd366b43"
     },
+    "t.companion": {
+      "name": "Firmware del compagno",
+      "role": "Il firmware in C dell’ESP32-S3 (ESP-IDF 5.5): il motore degli occhi e le sue scene, lo schermo AMOLED pilotato per rettangoli cambiati, il tocco, l’accelerometro e il giroscopio, l’audio del codec e la sessione Live diretta aperta dalla porta Audio Direct di LIA, con il suono che va dal dispositivo al fornitore senza passare da LIA. Lo stesso motore, compilato in WebAssembly, anima il simulatore e filma il video della pagina iniziale; test host lo verificano in un container.",
+      "stack": ["C (ESP-IDF 5.5)", "ESP32-S3", "FreeRTOS", "WebAssembly"],
+      "src": "178a632042a5"
+    },
     "t.edge": {
       "name": "Tunnel, CSP e rate limiting",
       "role": "Esporre il servizio senza porte in ingresso, stabilire cosa il browser può caricare, limitare il traffico per chiamante, e leggere l'indirizzo del chiamante in un solo punto.",
@@ -468,7 +474,7 @@
     },
     "t.nativeavatar": {
       "name": "Rig e volume dei compagni nativi",
-      "role": "Lo stesso rig guida volto, corpo e accessori. Una mesh limitata derivata dall'alfa aggiunge volume approssimato al disegno frontale; gli elementi del volto restano proiettati in DOM/SVG, la sciarpa viene composta davanti. Visibilità, movimento ridotto e disponibilità guidano risorse e fallback. Una campagna runtime opzionale seleziona BIP per origine del browser, senza colonna avatar nell'account.",
+      "role": "Lo stesso rig guida volto, corpo e accessori, e due lettori lo mostrano. Per i compagni disegnati, una mesh limitata derivata dall'alfa aggiunge volume approssimato al disegno frontale; gli elementi del volto restano proiettati in DOM/SVG, la sciarpa viene composta davanti. Bip 3D è un vero modello: corpo, volto, accessori e meteo formano una sola immagine WebGL. Visibilità, movimento ridotto e disponibilità guidano risorse e fallback. Una campagna runtime opzionale seleziona BIP per origine del browser, senza colonna avatar nell'account.",
       "stack": [
         "React / DOM / SVG",
         "Rig nativo condiviso",
@@ -476,7 +482,7 @@
         "Artwork offline",
         "Preferenze locali del browser"
       ],
-      "src": "42c09ed2a4e1"
+      "src": "60621894ff66"
     },
     "t.phone_ingestion": {
       "name": "Acquisizione dal telefono",
@@ -513,6 +519,12 @@
       "role": "Un interlocutore scritto e un coach separato, documenti e ricerche autorizzati, autorità SQL per prova, costi nativi e selezioni conservate separatamente. Live resta soggetto a verifica.",
       "stack": ["FastAPI", "PostgreSQL", "React"],
       "src": "9109d3542798"
+    },
+    "t.feed": {
+      "name": "Il feed",
+      "role": "Un dominio in sola lettura, senza modello né attività pianificata: un aggiornamento legge i fornitori in parallelo, conserva le loro risposte in Redis e registra in feed_entries le nuove chiavi, datate dal loro arrivo; una visualizzazione rilegge i dati di LIA e mostra solo le chiavi registrate e non tolte. Una fonte per tipo, un registro di cui l'avvio verifica la completezza.",
+      "stack": ["FastAPI", "PostgreSQL", "Redis"],
+      "src": "561cea1c36ff"
     }
   },
   "flows": {

@@ -264,3 +264,101 @@ person's own key, never a tool, a credential or a record.
 - Theatre sessions offer no camera: their start publishes no policy.
 - A session past the vendor's audio-and-video default (2 minutes) relies on the context
   compression and the resumption every LIA session already asks for.
+
+## Amendment 2026-12-18 — a camera carried as a track, billed by the minute
+
+Owner request, 2026-12-18: add `gpt-live-1.2` to the reference seed and to the GPT-Live
+connector — « je crois que comme Gemini il supporte cette fois la vidéo pendant le duplex ». Read
+the same day on OpenAI's pages (the model page, the pricing page, the WebRTC and the
+latency-and-cost guides): audio, text and video in; « Send microphone audio and video over the
+same WebRTC connection. The caller can turn the camera on and off during the conversation »;
+0.05 USD per active minute, 0.07 « while sharing video » — « The extra $0.02 applies only while
+the caller shares video ». Two choices of the amendment above did not hold for it, and change.
+
+- **The rate follows the tariff's unit.** The image rate was token-billed only, « a camera's
+  frames are counted in tokens ». GPT-Live-1.2 bills the camera by the minute it is shared, so
+  `video_input_unit_price` now means what its row's unit says: per 1M image tokens, or per minute
+  (hour) of shared video. The column's comment says so (migration `def90e92e5b5`, which also
+  carries the model and its 0.02 rate to upgraded instances), and the admin form offers the cell
+  on every unit, labelled in that unit. What replaces the refusal: a rate is never INHERITED
+  across a change of unit (`VideoRateMergeError`), the same number being another price there —
+  an update that switches the unit restates the rate or clears it.
+- **A WebRTC wire carries a track, never images.** Where the session may offer the camera, the
+  GPT-Live transport negotiates a send-only video transceiver in the offer it already sends
+  (« without opening the camera », the vendor's order: transceiver, events channel, offer) and
+  puts the camera's own track on its sender, then takes it back, by `replaceTrack` — never a new
+  offer, so ADR-300's single-use offer exchange stands. The transceiver's `currentDirection`
+  after the answer says whether the provider took it: a connection that took none offers no
+  camera. On that wire the capture encodes nothing (`camera-capture.ts` with no `onFrame`): the
+  policy's pace and edge bound the track on its sender (below), its JPEG quality and detail level
+  the socket wire alone.
+- **The model is told, silently.** The images stay in the model's conversation once the track
+  is taken back (« Earlier images remain part of the conversation »): each change is a
+  `session.thinking.append` on no delegation, in the words of `live_lines.txt` (`camera_shared`,
+  `camera_stopped`, technical English), published by `GET /live/config` as `camera_lines`.
+- **The meter counts the shared minutes itself.** `session.usage.updated` reports the session's
+  seconds and nothing of the camera: the browser counts the stretch from the change the wire
+  carried to the change that took it back (`videoSharedMs`, `sharedVideoSeconds`), banks it at a
+  standby and at the end, and prices it at the rate on top of the session (`meterCost`); the
+  spend ceiling reads the same figure. A camera shared under a tariff that prices none reads
+  unavailable, never free.
+- **The track is held to the published pace and edge** (owner, the same night: « il n'est pas
+  raisonnable ni nécessaire d'envoyer de la 4K »). Neither vendor reads more than about one image
+  a second: Google's capabilities guide « max 1 frame per second », its camera at 640×360; OpenAI's
+  model « samples and resizes incoming video frames » and « may miss brief movements or misread
+  small text, even when you stream high-resolution video ». Before the track travels, the sender
+  takes `maxFramerate` from `LIVE_VIDEO_FRAME_INTERVAL_MS` and `scaleResolutionDownBy` from
+  `LIVE_VIDEO_MAX_EDGE_PX` over the track's own size (`trackSendBounds`), and the track says
+  `contentHint = "detail"`, so a constrained encoder drops images before it blurs them. A browser
+  that refuses a bound still carries the camera, at its own pace, and the refusal is logged.
+  Measured 2026-12-19 in Chromium (fake camera, loopback, H.264, 15 s each): 640×480 — what a
+  browser opens with no constraint — at its 20 images a second sent 184 kbit/s, at one a second
+  25 kbit/s, at two 35 kbit/s; 1280×720 brought to 768×432 at one a second, 29 kbit/s. A bitrate
+  ceiling bought nothing more there: none is set.
+- **A model sees by its catalogue row** (owner, the same night: the camera « doit devenir une
+  vérification obligatoire quand je te demande d'ajouter un nouveau modèle et que cela soit bien
+  porté et géré par l'export et l'import de modèle et également dans les caractéristiques
+  techniques des modèles »). Each provider listed its seeing models in code, while
+  `llm_models.supports_vision` — the capability the administrator sees, edits, exports and
+  imports — said « no » for six models that take images. A provider now declares only what its
+  WIRE carries (Gemini's socket images, GPT-Live's connection a track, Fish Audio's and
+  ElevenLabs' nothing), and `video_input` is the row's `supports_vision`
+  (`domains/live/model_vision.model_sees`): a model the catalogue lacks, or holds inactive, sees
+  nothing. Migration `d8f3d6a7cb97` writes « yes » on the six rows (Gemini 3.8 Live and its
+  Extended Thinking, the three 2.5 Flash native audio rows, `gpt-realtime-1.5`) whatever their
+  provenance: an instance may hold them `verified` with « no », a re-save of the form while the
+  column decided nothing about the camera, so the revision carries every live model's current
+  camera onto the column that now decides it. The vendored registries hold no vision fact for
+  any of the six: the catalogue sync proposes nothing back. The admin form names the camera
+  beside the capability.
+- **Every live tariff states its camera rate** (owner, the same evening: « pour les live, il faut
+  généraliser ce coût vidéo/image car cela va se généraliser, quitte à mettre 0 pour les modèles
+  qui ne le proposent pas »). Every model of kind `realtime` the reference bundle prices states
+  one: 0 where the model takes no camera (GPT-Live-1 and 1.1, Fish Audio's Realtime1-Mini), its
+  vendor's price elsewhere — Gemini Live Duplex 1's « $0.015 video » a minute and the OpenAI
+  Realtime API's « Image » rate included (migration `d2e10cbe3dd4`, never over a typed rate nor
+  across a unit; the bundle held complete by `test_live_video_pricing_migration_guard.py`). An
+  empty rate still means « not stated » and offers no camera; 0 means « takes none », so the same
+  guard refuses a 0 on a model that sees, which would offer its camera for free. In the admin
+  form a live model that takes no camera states 0 when its cell is left empty (owner: « si on met
+  juste un 0 par défaut je pense que c'est suffisant »), and the cell is required where the
+  vision capability says it sees: its vendor's price typed, never a free camera by default. A
+  model joining the bundle states both facts, which the guard holds together, and a fresh
+  install sees with the same rows as an upgraded one (`test_live_model_vision_migration_guard.py`).
+  The workbook carries both columns, a 0 read back as a 0.
+
+### Stated limits
+
+- The vendor states no resolution, frame rate or codec constraint (its sample asks
+  `{video: true}`): the track's bounds are the image wire's settings, their volume measured on a
+  synthetic loopback, not against the model's reading — a real scene, richer than the fake
+  camera's pattern, sends more. Whether one image a second follows fast motion well enough is
+  for real trials to say; the settings move both wires.
+- The shared seconds are the browser's count of the changes the wire carried: the vendor
+  publishes none to compare with.
+- The 0.02 USD standby minute and the `speech_eagerness` setting the same release documents are
+  not used: LIA's standby holds no connection (ADR-329), and the turns stay the provider's.
+- The Gemini wire LIA speaks (`BidiGenerateContent`) still takes still images, « max 1 frame per
+  second » (the capabilities guide, read 2026-12-18), Gemini Live 1 and Gemini 4 Live included:
+  the image interval stays bounded there. Gemini Live 1's WebRTC transport belongs to the Live
+  Interactions API, which LIA does not speak (owner decision 2026-12-17), and reads 1 FPS too.

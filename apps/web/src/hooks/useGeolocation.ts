@@ -31,6 +31,14 @@ export interface GeolocationState {
   error: string | null;
   /** Whether geolocation is enabled by user preference */
   isEnabled: boolean;
+  /**
+   * Whether the start-up is done: the preference, the permission and the cached position
+   * are known and, when the start-up asks the browser for a position and has none cached,
+   * its answer (a position or a failure) has landed. It never turns back: a later request
+   * (a retry, a return to the foreground) does not reopen it. A reader that sends the
+   * position waits for it rather than reading twice (the weather page, 2026-12-14).
+   */
+  initialized: boolean;
 }
 
 /**
@@ -82,6 +90,7 @@ export const useGeolocation = () => {
     isLoading: false,
     error: null,
     isEnabled: false,
+    initialized: false,
   });
 
   // Track retry attempts for auto-retry logic
@@ -168,6 +177,7 @@ export const useGeolocation = () => {
             permission: 'granted',
             isLoading: false,
             error: null,
+            initialized: true,
           }));
 
           logger.info('geolocation_obtained', {
@@ -204,6 +214,7 @@ export const useGeolocation = () => {
             permission,
             isLoading: false,
             error: errorMessage,
+            initialized: true,
           }));
 
           logger.warn('geolocation_error', {
@@ -266,8 +277,14 @@ export const useGeolocation = () => {
    */
   useEffect(() => {
     const initialize = async () => {
-      // Check if geolocation is enabled in preferences
-      const enabled = localStorage.getItem(GEOLOCATION_ENABLED_KEY) === 'true';
+      // Check if geolocation is enabled in preferences. A storage that refuses to be
+      // read reads as off: the start-up must end, or a reader waiting for it never reads.
+      let enabled = false;
+      try {
+        enabled = localStorage.getItem(GEOLOCATION_ENABLED_KEY) === 'true';
+      } catch {
+        // Storage unavailable: geolocation stays off.
+      }
 
       // Check permission state
       const permission = await checkPermission();
@@ -275,15 +292,17 @@ export const useGeolocation = () => {
       // Load cached coordinates
       const cached = loadCachedCoordinates();
 
+      // If enabled and permission granted, refresh coordinates: the start-up then ends on
+      // the browser's answer, unless a cached position already answers it.
+      const asks = enabled && permission === 'granted';
       setState(prev => ({
         ...prev,
         isEnabled: enabled,
         permission,
         coordinates: cached,
+        initialized: prev.initialized || !asks || cached !== null,
       }));
-
-      // If enabled and permission granted, refresh coordinates
-      if (enabled && permission === 'granted') {
+      if (asks) {
         requestGeolocation();
       }
     };

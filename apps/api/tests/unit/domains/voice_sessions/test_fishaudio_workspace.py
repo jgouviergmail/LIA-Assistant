@@ -163,6 +163,18 @@ async def test_a_live_version_that_holds_what_lia_needs_is_left_alone() -> None:
     assert f"/v1/agent/agents/{AGENT}/config" not in vendor.paths("GET")
 
 
+async def test_an_opening_left_to_the_portal_is_never_rewritten() -> None:
+    # Owner decision 2026-12-17: a live session opens as the person set it there.
+    vendor = FishAudioVendor()
+    tool_id = vendor.add_tool(BODIES[0])
+    vendor.add_agent(AGENT, config=_config(tool_ids=[tool_id], first_message_mode="prompt"))
+
+    await _publish(_client(vendor), session_requirements([tool_id], first_message_mode=None))
+
+    assert _writes(vendor) == []
+    assert vendor.live_config(AGENT)["prompt"]["first_message_mode"] == "prompt"
+
+
 async def test_what_the_live_version_lacks_is_published_in_one_call() -> None:
     vendor = FishAudioVendor()
     theirs = vendor.add_tool(_tool("book_a_table"))

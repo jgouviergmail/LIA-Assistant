@@ -63,17 +63,15 @@ function nativeAlignment(value: unknown): WordParagraphFormatting['alignment'] {
   }
 }
 
-/** The address of the link the engine reads under the selection; null where there is none. */
-function activeLink(commands: Readonly<Record<string, CommandState>>): string | null {
-  const href = commands.link?.value;
-  return typeof href === 'string' && href.trim() !== '' ? href : null;
-}
-
+/**
+ * The toolbar's reading of the selection's formatting. The link under the selection is not
+ * taken from it: the engine holds its toolbar's hyperlink read for seconds after an edit
+ * (measured on 2.40: 6.5 s), so it is read from the document itself (`native-link.ts`).
+ */
 export function nativeFormatting(commands: Readonly<Record<string, CommandState>>) {
   return {
     formatting: characterFormatting(commands),
     paragraph: paragraphFormatting(commands),
-    link: activeLink(commands),
   };
 }
 

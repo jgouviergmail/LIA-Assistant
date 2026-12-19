@@ -166,6 +166,19 @@ langues. Son test compare l’inventaire des lieux à `WORLD.zones`. Le rail et 
 compteurs de catalogue restent dérivés de `CHAPTERS` ; le lien de `/more` utilise
 la même constante d’ancre du Monde.
 
+Le chapitre `companion` (`c12`, `#chapter-companion`, propriétaire 2026-12-19) clôt la série :
+du Monde de LIA au bureau, le compagnon ESP32-S3. Il ne porte pas d’infographie mais un film
+(`film: true`, `CompanionFilm`) : ses yeux filmés image par image depuis le moteur de l’appareil,
+chaque état de conversation, geste, humeur et scène, ses avis dans la langue de la page. Muet, en
+boucle, `preload="none"`, il ne joue qu’en vue et hors préférence de mouvement réduit, avec son propre
+bouton de pause ; la visite garde une seule vidéo avec du son, celle de l’opérateur (ADR-330,
+amendement 2026-12-19). Les films (WebM, MP4, affiche) vivent sous `public/landing/companion/` avec
+`companion-eyes.json` (révision de chaque fichier, servie en `?v=`, lue par
+`lib/landing/companion-film.ts`) ; `pwsh devices/companion/tools/sim/render-video.ps1` les refilme.
+Son catalogue reprend la fiche `companion_device` et six fiches qui décrivent ses interactions :
+la conversation, la main, le mouvement, l’humeur et la mémoire des visites, sa vie seule, son
+ouverture et sa vie privée.
+
 ### 2.3 Autres sections
 
 | Composant                                                                                 | Type   | Notes                                                                                                                                                                                                                                            |
@@ -180,7 +193,7 @@ la même constante d’ancre du Monde.
 | `LandingCarousel`                                                                         | Client | Carrousel partagé de la galerie : ratio de l’actif, fond ambiant, flèches visibles, vignettes à scroll-snap, clavier et swipe, légende `aria-live`, plein écran optionnel pour les captures.                                                     |
 | `cosmic/CosmosFinale`                                                                     | Server | CTA final dans l’horizon Cosmos.                                                                                                                                                                                                                 |
 | `LandingHeader` / `LandingFooter` / `AuthRedirect` / `FadeInOnScroll` / `AnimatedCounter` | —      | Navigation publique, redirection des comptes connectés, révélations et compteurs.                                                                                                                                                                |
-| `LandingEyes`                                                                             | Client | Personnage public chargé dynamiquement, surface `landing`, avatar par défaut du catalogue, position distincte du chat, petit par défaut avec choix explicites respectés. Aucun compte requis ; ses signaux de chat sont au repos.                                        |
+| `LandingEyes`                                                                             | Client | Personnage public chargé dynamiquement, surface `landing` : Bip 3D ([ADR-425](../architecture/ADR-425-A-Companion-Can-Be-A-Real-3D-Model-Read-From-The-Same-Rig.md)), en très grand, absent sous 640 px, position distincte du chat, indépendant du choix fait dans l’application. Aucun compte requis ; ses signaux de chat sont au repos. |
 
 ---
 
@@ -545,8 +558,12 @@ servi immuable un an) ; la page la charge par `/api/landing-media/beats` dès qu
 quand le son est seulement voulu) et `lib/landing/beat-sync.ts` lit l'horloge de l'image présentée
 (`requestVideoFrameCallback`, `mediaTime` ancré sur `expectedDisplayTime` quand le navigateur le donne, repli
 `currentTime`), calcule la valeur une image d'écran en avance (`BEAT_PAINT_LEAD_MS`, 16 ms : ce qu'un rappel écrit
-n'est peint qu'au vsync suivant) et écrit ses propriétés sur le document (`:root`, `data-beat` pendant la
-lecture) : `--beat` (chaque temps), `--beat-bar` (les temps forts seuls), `--beat-hue` (±8° sur un cycle de
+n'est peint qu'au vsync suivant), marque le document (`data-beat` pendant la lecture) et écrit ses
+propriétés **sur chaque élément qui bat**, jamais sur le document : une propriété s'hérite, et écrites sur la
+racine elles faisaient recalculer le style des 9 379 éléments de la page à chaque image, soit dix images par
+seconde avec la musique (mesuré le 2026-12-19, amendement ADR-330 ; soixante depuis). Une règle de
+`globals.css` qui bat déclare son sélecteur et ce qu'elle lit dans `BEATING`, qu'un test tient à la feuille :
+`--beat` (chaque temps), `--beat-bar` (les temps forts seuls), `--beat-hue` (±8° sur un cycle de
 quatre mesures), `--beat-progress` et `--beat-turn-0..2` (l'enveloppe du dernier temps de chaque « tour » : le
 temps n de la carte revient à la ligne n mod 3, `BEAT_TURNS`) ; les lignes du `h1` du hero (son animation
 d'entrée `cosmos-rise`, figée en `forwards`, possède le `transform` du `h1` lui-même) **battent chacune leur
@@ -574,7 +591,8 @@ faisait défiler un écran de 375 px sur 407 (mesuré par les parcours e2e) : le
 (`overflow-x: clip`, aucun conteneur de défilement) ; amarré, il est fixe et rien ne le rogne —, et l'emplacement
 de la section ne dessine plus de boîte (bordure, fond, ombre) — il ne fait que réserver la place, sans quoi le
 rectangle effacé par le fondu réapparaissait dessous ; amarrée, la vignette garde ses bords nets. Le fond
-« attention + espace latent » (§4) s'éclaire aussi sur le temps : il lit `--beat` sur `<html>` et relève
+« attention + espace latent » (§4) s'éclaire aussi sur le temps : il lit la force du temps
+(`lib/landing/beat-level.ts`, un nombre et non un style) et relève
 l'intensité de ses deux couches d'au plus 52,5 %, jamais quand il est figé.
 
 **Plusieurs vidéos, l'une après l'autre** (amendement ADR-330 du 2026-10-03) : le manifeste reste en version 1 et

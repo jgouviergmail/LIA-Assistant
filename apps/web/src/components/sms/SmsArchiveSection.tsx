@@ -1,7 +1,8 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { focusIsLost } from '@/hooks/useFocusKeeper';
 import { MessageSquareText } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -41,6 +42,26 @@ export function SmsArchiveSection({
     url.searchParams.delete('reply');
     window.history.replaceState(window.history.state, '', url);
   };
+  // An answer handed over lets the message go (owner 2026-12-14): the page returns to its
+  // normal display — the block leaves at once, the address drops what named it, the keyboard
+  // lands on the archive. A message named later is shown again.
+  const [answeredMessage, setAnsweredMessage] = useState<string | null>(null);
+  const shown = focused && focused !== answeredMessage ? focused : null;
+  const archive = useRef<HTMLDivElement>(null);
+  const handOn = useRef(false);
+  const answered = () => {
+    setAnsweredMessage(focused);
+    handOn.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('reply');
+    url.searchParams.delete('message');
+    window.history.replaceState(window.history.state, '', url);
+  };
+  useEffect(() => {
+    if (shown || !handOn.current) return;
+    handOn.current = false;
+    if (focusIsLost()) archive.current?.focus();
+  }, [shown]);
   const [open, setOpen] = useState(true);
   const [previousFocused, setPreviousFocused] = useState(focused);
   if (previousFocused !== focused) {
@@ -70,14 +91,21 @@ export function SmsArchiveSection({
           open={open}
           onOpenChange={setOpen}
         >
-          <div className="min-w-0 space-y-4 pt-2">
-            {focused && (
+          <div
+            ref={archive}
+            tabIndex={-1}
+            role="region"
+            aria-label={t('sms.archive')}
+            className="min-w-0 space-y-4 pt-2 outline-offset-4"
+          >
+            {shown && (
               <SmsFocusedMessage
-                key={focused}
-                messageId={focused}
+                key={shown}
+                messageId={shown}
                 lng={lng}
                 reply={reply}
                 onReplyClosed={replyClosed}
+                onAnswered={answered}
               />
             )}
             {content}

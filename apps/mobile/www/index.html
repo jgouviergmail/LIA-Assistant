@@ -102,7 +102,8 @@
         submit: "Connect",
         working: "Connecting…",
         invalid: "That address is not usable. It must start with https:// and name a host.",
-        unreachable: "No LIA server answered at that address. Check it and try again."
+        unreachable: "No LIA server answered at that address. Check it and try again.",
+        localNetwork: "This server is on your local network, which Android lets LIA reach only with your permission. Allow it when asked, or in the app's settings (Nearby devices), then try again."
       },
       fr: {
         title: "Connecte-toi à ta LIA",
@@ -112,7 +113,8 @@
         submit: "Se connecter",
         working: "Connexion…",
         invalid: "Cette adresse est inutilisable. Elle doit commencer par https:// et nommer un hôte.",
-        unreachable: "Aucun serveur LIA n'a répondu à cette adresse. Vérifie-la et réessaie."
+        unreachable: "Aucun serveur LIA n'a répondu à cette adresse. Vérifie-la et réessaie.",
+        localNetwork: "Ce serveur est sur ton réseau local, qu'Android ne laisse LIA joindre qu'avec ta permission. Autorise-la quand elle est demandée, ou dans les réglages de l'app (Appareils à proximité), puis réessaie."
       },
       de: {
         title: "Mit deiner LIA verbinden",
@@ -122,7 +124,8 @@
         submit: "Verbinden",
         working: "Verbinden…",
         invalid: "Diese Adresse ist unbrauchbar. Sie muss mit https:// beginnen und einen Host nennen.",
-        unreachable: "Unter dieser Adresse hat kein LIA-Server geantwortet. Prüf sie und versuch es erneut."
+        unreachable: "Unter dieser Adresse hat kein LIA-Server geantwortet. Prüf sie und versuch es erneut.",
+        localNetwork: "Dieser Server ist in deinem lokalen Netzwerk, das LIA unter Android nur mit deiner Erlaubnis erreichen darf. Erlaube es bei der Abfrage oder in den App-Einstellungen (Geräte in der Nähe) und versuch es erneut."
       },
       es: {
         title: "Conéctate a tu LIA",
@@ -132,7 +135,8 @@
         submit: "Conectar",
         working: "Conectando…",
         invalid: "Esa dirección no es utilizable. Debe empezar por https:// y nombrar un host.",
-        unreachable: "Ningún servidor LIA respondió en esa dirección. Compruébala e inténtalo de nuevo."
+        unreachable: "Ningún servidor LIA respondió en esa dirección. Compruébala e inténtalo de nuevo.",
+        localNetwork: "Este servidor está en tu red local, a la que Android solo deja llegar a LIA con tu permiso. Concédelo cuando se te pida, o en los ajustes de la app (Dispositivos cercanos), y vuelve a intentarlo."
       },
       it: {
         title: "Collegati alla tua LIA",
@@ -142,7 +146,8 @@
         submit: "Connetti",
         working: "Connessione…",
         invalid: "Questo indirizzo non è utilizzabile. Deve iniziare con https:// e indicare un host.",
-        unreachable: "Nessun server LIA ha risposto a questo indirizzo. Verificalo e riprova."
+        unreachable: "Nessun server LIA ha risposto a questo indirizzo. Verificalo e riprova.",
+        localNetwork: "Questo server è sulla tua rete locale, che Android permette a LIA di raggiungere solo con il tuo permesso. Concedilo quando richiesto, o nelle impostazioni dell'app (Dispositivi nelle vicinanze), poi riprova."
       },
       zh: {
         title: "连接到你的 LIA",
@@ -152,7 +157,8 @@
         submit: "连接",
         working: "正在连接…",
         invalid: "该地址无法使用。必须以 https:// 开头并包含主机名。",
-        unreachable: "该地址没有 LIA 服务器响应。请检查后重试。"
+        unreachable: "该地址没有 LIA 服务器响应。请检查后重试。",
+        localNetwork: "此服务器位于你的本地网络中，Android 仅在你授权后才允许 LIA 访问。请在提示时允许，或在应用设置（附近的设备）中开启，然后重试。"
       }
     };
 
@@ -212,7 +218,13 @@
       api
         .probe({ url: origin })
         .then(function (result) {
-          if (!result.ok) throw new Error("no LIA at " + origin);
+          if (!result.ok) {
+            var failure = new Error("no LIA at " + origin);
+            // The one cause the shell names: Android 17's local network
+            // permission, which only the person can grant.
+            failure.reason = result.reason;
+            throw failure;
+          }
           return api.set({ url: origin });
         })
         .then(function () {
@@ -220,10 +232,10 @@
           // fresh activity to apply — the shell restarts itself.
           return api.restart();
         })
-        .catch(function () {
+        .catch(function (failure) {
           submit.disabled = false;
           submit.textContent = m.submit;
-          fail(m.unreachable);
+          fail(failure && failure.reason === "local_network_denied" ? m.localNetwork : m.unreachable);
         });
     });
   </script>

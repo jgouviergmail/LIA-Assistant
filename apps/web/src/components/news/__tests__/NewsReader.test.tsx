@@ -6,9 +6,13 @@ import { article } from './fixtures';
 
 const switches = vi.hoisted(() => ({ enabled: true }));
 const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+// The feed's way back while the article a card of the feed opened is shown (`FeedVisit.tsx`).
+const feed = vi.hoisted(() => ({ back: null as { href: string; label: string } | null }));
+vi.mock('@/components/feed/FeedVisit', () => ({ useFeedArrivalReturn: () => feed.back }));
 beforeEach(() => {
   switches.enabled = true;
   navigation.push.mockClear();
+  feed.back = null;
 });
 
 vi.mock('@/hooks/useAuth', () => ({
@@ -31,6 +35,22 @@ afterEach(() => {
   sessionStorage.clear();
 });
 describe('News reader', () => {
+  it('goes back to the feed, at the card, for an article a card of the feed opened', async () => {
+    feed.back = { href: '/fr/dashboard/feed', label: 'feed.return.label' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(article))
+    );
+    renderWithProviders(<NewsReader reference={article.ref} lng="fr" />);
+    await screen.findByRole('heading', { name: 'Une découverte mesurée', level: 1 });
+
+    expect(screen.getByRole('link', { name: 'feed.return.label' })).toHaveAttribute(
+      'href',
+      '/fr/dashboard/feed'
+    );
+    expect(screen.queryByRole('link', { name: 'news.reader.back' })).toBeNull();
+  });
+
   it('identifies an original-language article without announcing a translation', async () => {
     const original = {
       ...article,

@@ -11,14 +11,13 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from src.domains.live.errors import LiveRefusedError
-from src.domains.live.pricing import is_priced, rates_for, split_priced
+from src.domains.live.pricing import cache_ratio, is_priced, rates_for, split_priced
 from src.domains.live.schemas import LiveModel, LiveModelCapabilitiesResponse
 from src.infrastructure.cache import pricing_cache
 from src.infrastructure.cache.pricing_cache import CachedModelPrice, PricingCacheData
 from tests.unit.domains.live.conftest import GEMINI_LIVE_PRICE, USD_EUR_RATE
 from tests.unit.domains.live.test_service import (
     CMODULE,
-    MODULE,
     USER,
     _chosen,
     _connector,
@@ -50,6 +49,21 @@ def test_rates_are_the_tariffs_with_the_cached_exchange_rate() -> None:
     assert (rates.input_unit_price, rates.output_unit_price) == (0.75, 4.5)
     assert (rates.audio_input_unit_price, rates.audio_output_unit_price) == (3.0, 12.0)
     assert rates.usd_eur_rate == USD_EUR_RATE
+
+
+def test_the_cache_ratio_is_the_tariffs_and_a_missing_price_discounts_nothing() -> None:
+    """Gemini Live 1 (read 2026-12-17): its cache costs 5 % of every input; a tariff
+    with no cache price publishes the input rate itself, so a cached token keeps its
+    full price -- an over-report, never an under-report."""
+    rates = rates_for("gemini-3.8-live")
+    assert rates is not None
+    assert rates.cached_input_unit_price == rates.input_unit_price
+    assert cache_ratio(rates) == 1.0
+    live_1 = rates.model_copy(update={"cached_input_unit_price": 0.0375})
+    assert cache_ratio(live_1) == pytest.approx(0.05)
+    for never in (None, 0.75, 2.0):
+        assert cache_ratio(rates.model_copy(update={"cached_input_unit_price": never})) == 1.0
+    assert cache_ratio(rates.model_copy(update={"input_unit_price": 0.0})) == 1.0
 
 
 def test_a_minute_billed_model_publishes_no_audio_pair() -> None:
@@ -99,7 +113,7 @@ async def test_the_listing_offers_the_declared_models_and_names_the_rest() -> No
             _model("gemini-3.8-live-extended-thinking"),
         ]
     )
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         listing = await service.connectors.list_models(USER, language="fr")
     assert [m.name for m in listing.models] == [
         "gemini-3.8-live",
@@ -168,7 +182,7 @@ async def test_a_vendor_billed_providers_models_are_offered_whatever_the_tariff_
 async def test_choosing_an_undeclared_model_is_refused_before_the_probe() -> None:
     service, _, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.connectors.update_connector_settings(
                 USER, "gemini", _chosen(model="gemini-99-live-unknown"), language="fr"
@@ -181,7 +195,7 @@ async def test_choosing_an_undeclared_model_is_refused_before_the_probe() -> Non
 async def test_start_publishes_the_models_rates() -> None:
     service, _, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -194,7 +208,7 @@ async def test_start_on_a_connector_whose_model_lost_its_tariff_is_refused_409()
     # would no longer offer the model, and the start says the same word.
     service, store, _ = _service(_connector(model="gemini-99-live-unknown"))
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
     assert raised.value.code == "model_unpriced"
@@ -225,7 +239,7 @@ async def test_a_token_billed_tariff_without_its_audio_pair_does_not_declare_a_l
     assert is_priced("gpt-live-1") is True  # a minute-billed tariff needs no pair
     service, store, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
     assert raised.value.code == "model_unpriced"
@@ -239,6 +253,6 @@ async def test_a_vendor_billed_session_starts_with_no_rates() -> None:
     service, _, _ = _service(_connector(model="agent_0123456789abcdef", voice="agent"))
     provider = _fake_provider()
     provider.billing = "vendor"
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         started = await service.start(USER, language="fr", timezone="UTC", display_name="Alex")
     assert started.rates is None

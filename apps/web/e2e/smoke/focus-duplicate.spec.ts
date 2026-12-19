@@ -11,6 +11,7 @@ import type {
   FocusOutcome,
   FocusWorkspace,
 } from '../../src/types/focus';
+import { suiteNow } from '../fixtures/clock';
 
 const FINISHED = '00000000-0000-4000-8000-0000000000f1';
 const RECAP = '00000000-0000-4000-8000-0000000000f5';
@@ -91,7 +92,7 @@ test('a finished session is duplicated from the history and from its kept recap 
   mockApi,
 }) => {
   await authenticate();
-  const now = Date.now();
+  const now = suiteNow();
   const state = workspace(now);
   const creations: FocusCreate[] = [];
   const commands: string[] = [];

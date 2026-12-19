@@ -65,7 +65,6 @@ const SETTINGS_TRANSLATION_SCOPES = [
   'settings.admin',
   'settings.skills',
   'settings.channels',
-  'settings.rag_spaces',
   'settings.portrait_shortcut',
   'settings.chat_shortcuts',
   'settings.my_shortcuts',

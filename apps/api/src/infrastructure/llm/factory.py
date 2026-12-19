@@ -235,6 +235,8 @@ LLMType = Literal[
     "jev_execution_mode",
     "jev_news_categories",
     "jev_memory_pin",
+    "jev_story_repeat",
+    "jev_psyche_appraisal",
     # Relationship debrief — daily synthesis of one contact's file (personal CRM)
     "relation_debrief",
     "vision_analysis",

@@ -51,6 +51,7 @@ from src.infrastructure.database.owner_lock import hold_owner_lock
 from src.infrastructure.database.registry import import_all_models
 from src.infrastructure.database.session import Base
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 if TYPE_CHECKING:
     from fastapi import Request
@@ -240,6 +241,9 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         by_user("provenance_references"),
         by_user("journal_evidence_events"),
         # Group 2 — Main tables (FK directly to users)
+        # The feed's interface state (ADR-422): the users row is scrubbed, never deleted, so
+        # its CASCADE never fires — the entries are purged here explicitly.
+        by_user("feed_entries"),
         by_user("relation_favorites"),
         by_user("relation_aliases"),
         by_user("relation_debriefs"),
@@ -643,7 +647,9 @@ class AccountDeletionService:
                     if token in revoked_tokens:
                         continue
                     revoked_tokens.add(token)
-                    async with httpx.AsyncClient(follow_redirects=False) as client:
+                    async with httpx.AsyncClient(
+                        verify=shared_http1_tls_context(), follow_redirects=False
+                    ) as client:
                         await client.post(
                             "https://oauth2.googleapis.com/revoke",
                             data={"token": token},

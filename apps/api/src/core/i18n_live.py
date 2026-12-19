@@ -27,6 +27,13 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "en": {
         "connector_missing": "Activate a Live connector before starting a voice session.",
         "session_in_progress": "A live session is already open on this account.",
+        "phone_call_in_progress": (
+            "A phone call is under way on this account: a live session can start once it ends."
+        ),
+        "opening_unsettled": (
+            "An earlier live opening got no answer from the provider and is kept for checking: "
+            "no new session starts until it is released (a server restart releases it)."
+        ),
         "instance_busy": (
             "Too many live sessions are open on this instance right now; try again in a moment."
         ),
@@ -43,6 +50,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "The voice {voice} is not one the provider offers; pick one from the list.",
         "model_unpriced": "The model {model} has no live tariff declared under LLM pricing (text AND audio rates, or a per-minute price); an administrator declares it, or pick another model in the Live settings.",
         "mode_unsupported": "This model cannot hold a direct session; start a live session, or pick a model that can in the Live settings.",
+        "device_wire_unsupported": "This model cannot be opened from a device: its connection is the browser's alone. Pick, in the connector's settings, a model the device can open.",
         "rehearsal_agent_description": "Empty agent LIA keeps for voice rehearsals in the Theatre. It copies only the voice and the model of your own agent: no prompt, no tool, no knowledge, no recording. LIA updates it by itself, and builds another one if you delete it.",
         "agent_unpublished": "This agent has never been published; publish it on the provider's portal, then start again.",
         "agent_draft_pending": "This agent has unpublished changes on the provider's portal. Publish or discard them there, then start again: LIA never publishes your changes for you.",
@@ -79,6 +87,15 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "fr": {
         "connector_missing": "Active un connecteur Live avant d'ouvrir une session vocale.",
         "session_in_progress": "Une session live est déjà ouverte sur ce compte.",
+        "phone_call_in_progress": (
+            "Un appel téléphonique est en cours sur ce compte : une session live pourra "
+            "démarrer une fois qu'il sera terminé."
+        ),
+        "opening_unsettled": (
+            "Une ouverture de session précédente n'a pas reçu de réponse du fournisseur et "
+            "reste en vérification : aucune nouvelle session ne démarre tant qu'elle n'est pas "
+            "libérée (un redémarrage du serveur la libère)."
+        ),
         "instance_busy": (
             "Trop de sessions live sont ouvertes sur cette instance pour l'instant ; "
             "réessaie dans un moment."
@@ -96,6 +113,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "La voix {voice} n'est pas proposée par le fournisseur ; choisis-en une dans la liste.",
         "model_unpriced": "Le modèle {model} n'a pas de tarif live déclaré dans la tarification LLM (tarifs texte ET audio, ou un prix à la minute) ; un administrateur le déclare, ou choisis un autre modèle dans les réglages Live.",
         "mode_unsupported": "Ce modèle ne peut pas tenir une session directe ; ouvre une session live, ou choisis dans les réglages Live un modèle qui le peut.",
+        "device_wire_unsupported": "Ce modèle ne s'ouvre pas depuis un appareil : sa connexion est réservée au navigateur. Choisis, dans les réglages du connecteur, un modèle que l'appareil sait ouvrir.",
         "rehearsal_agent_description": "Agent vide que LIA garde pour les répétitions vocales du Théâtre. Il ne reprend que la voix et le modèle de ton propre agent : aucun prompt, aucun outil, aucune connaissance, aucun enregistrement. LIA le met à jour seule, et en reconstruit un si tu le supprimes.",
         "agent_unpublished": "Cet agent n'a jamais été publié ; publie-le sur le portail du fournisseur, puis relance.",
         "agent_draft_pending": "Cet agent porte des modifications non publiées sur le portail du fournisseur. Publie-les ou annule-les là-bas, puis relance : LIA ne publie jamais tes modifications à ta place.",
@@ -134,6 +152,15 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
             "Aktiviere einen Live-Connector, bevor du eine Sprachsitzung startest."
         ),
         "session_in_progress": "Auf diesem Konto ist bereits eine Live-Sitzung geöffnet.",
+        "phone_call_in_progress": (
+            "Auf diesem Konto läuft gerade ein Telefonanruf: Eine Live-Sitzung kann starten, "
+            "sobald er beendet ist."
+        ),
+        "opening_unsettled": (
+            "Ein früherer Live-Start hat keine Antwort vom Anbieter erhalten und wird geprüft: "
+            "Keine neue Sitzung startet, bis er freigegeben ist (ein Neustart des Servers gibt "
+            "ihn frei)."
+        ),
         "instance_busy": (
             "Auf dieser Instanz sind gerade zu viele Live-Sitzungen geöffnet; versuche "
             "es gleich noch einmal."
@@ -151,6 +178,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "Die Stimme {voice} bietet der Anbieter nicht an; wähle eine aus der Liste.",
         "model_unpriced": "Für das Modell {model} ist unter LLM-Preise kein Live-Tarif hinterlegt (Text- UND Audio-Tarif, oder ein Minutenpreis); ein Administrator hinterlegt ihn, oder wähle in den Live-Einstellungen ein anderes Modell.",
         "mode_unsupported": "Dieses Modell kann keine direkte Sitzung führen; starte eine Live-Sitzung oder wähle in den Live-Einstellungen ein Modell, das es kann.",
+        "device_wire_unsupported": "Dieses Modell lässt sich nicht von einem Gerät aus öffnen: Seine Verbindung ist dem Browser vorbehalten. Wähle in den Einstellungen des Connectors ein Modell, das das Gerät öffnen kann.",
         "rehearsal_agent_description": "Leerer Agent, den LIA für Sprachproben im Theater bereithält. Er übernimmt nur die Stimme und das Modell deines eigenen Agenten: kein Prompt, kein Tool, kein Wissen, keine Aufzeichnung. LIA aktualisiert ihn selbst und erstellt einen neuen, wenn du ihn löschst.",
         "agent_unpublished": "Dieser Agent wurde noch nie veröffentlicht; veröffentliche ihn im Portal des Anbieters und starte dann erneut.",
         "agent_draft_pending": "Dieser Agent hat unveröffentlichte Änderungen im Portal des Anbieters. Veröffentliche oder verwirf sie dort und starte dann erneut: LIA veröffentlicht deine Änderungen nie an deiner Stelle.",
@@ -187,6 +215,15 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "es": {
         "connector_missing": "Activa un conector Live antes de abrir una sesión de voz.",
         "session_in_progress": "Ya hay una sesión live abierta en esta cuenta.",
+        "phone_call_in_progress": (
+            "Hay una llamada telefónica en curso en esta cuenta: una sesión live podrá "
+            "empezar cuando termine."
+        ),
+        "opening_unsettled": (
+            "Un inicio de sesión live anterior no recibió respuesta del proveedor y sigue en "
+            "verificación: no empieza ninguna sesión nueva hasta que se libere (un reinicio del "
+            "servidor lo libera)."
+        ),
         "instance_busy": (
             "Hay demasiadas sesiones live abiertas en esta instancia ahora mismo; "
             "inténtalo de nuevo en un momento."
@@ -204,6 +241,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "La voz {voice} no la ofrece el proveedor; elige una de la lista.",
         "model_unpriced": "El modelo {model} no tiene tarifa live declarada en la tarificación LLM (tarifas de texto Y de audio, o un precio por minuto); un administrador la declara, o elige otro modelo en los ajustes Live.",
         "mode_unsupported": "Este modelo no puede mantener una sesión directa; inicia una sesión live, o elige en los ajustes Live un modelo que sí pueda.",
+        "device_wire_unsupported": "Este modelo no se puede abrir desde un dispositivo: su conexión es solo del navegador. Elige, en los ajustes del conector, un modelo que el dispositivo pueda abrir.",
         "rehearsal_agent_description": "Agente vacío que LIA mantiene para los ensayos de voz del Teatro. Solo copia la voz y el modelo de tu propio agente: sin prompt, sin herramientas, sin conocimiento, sin grabación. LIA lo actualiza por sí sola y crea otro si lo eliminas.",
         "agent_unpublished": "Este agente nunca se ha publicado; publícalo en el portal del proveedor y vuelve a empezar.",
         "agent_draft_pending": "Este agente tiene cambios sin publicar en el portal del proveedor. Publícalos o descártalos allí y vuelve a empezar: LIA nunca publica tus cambios por ti.",
@@ -240,6 +278,15 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "it": {
         "connector_missing": "Attiva un connettore Live prima di aprire una sessione vocale.",
         "session_in_progress": "Una sessione live è già aperta su questo account.",
+        "phone_call_in_progress": (
+            "È in corso una telefonata su questo account: una sessione live potrà iniziare "
+            "quando sarà terminata."
+        ),
+        "opening_unsettled": (
+            "Un avvio di sessione live precedente non ha ricevuto risposta dal fornitore ed è "
+            "in verifica: nessuna nuova sessione parte finché non viene rilasciato (un riavvio "
+            "del server lo rilascia)."
+        ),
         "instance_busy": (
             "Troppe sessioni live sono aperte su questa istanza in questo momento; "
             "riprova tra poco."
@@ -257,6 +304,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "La voce {voice} non è offerta dal fornitore; scegline una dall'elenco.",
         "model_unpriced": "Il modello {model} non ha una tariffa live dichiarata nella tariffazione LLM (tariffe testo E audio, oppure un prezzo al minuto); un amministratore la dichiara, oppure scegli un altro modello nelle impostazioni Live.",
         "mode_unsupported": "Questo modello non può tenere una sessione diretta; avvia una sessione live, oppure scegli nelle impostazioni Live un modello che lo possa.",
+        "device_wire_unsupported": "Questo modello non si apre da un dispositivo: la sua connessione è riservata al browser. Scegli, nelle impostazioni del connettore, un modello che il dispositivo sa aprire.",
         "rehearsal_agent_description": "Agente vuoto che LIA tiene per le prove vocali del Teatro. Copia solo la voce e il modello del tuo agente: nessun prompt, nessuno strumento, nessuna conoscenza, nessuna registrazione. LIA lo aggiorna da sola e ne crea un altro se lo elimini.",
         "agent_unpublished": "Questo agente non è mai stato pubblicato; pubblicalo sul portale del fornitore, poi riavvia.",
         "agent_draft_pending": "Questo agente ha modifiche non pubblicate sul portale del fornitore. Pubblicale o annullale lì, poi riavvia: LIA non pubblica mai le tue modifiche al posto tuo.",
@@ -293,6 +341,10 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
     "zh-CN": {
         "connector_missing": "请先激活一个 Live 连接器，再开始语音会话。",
         "session_in_progress": "此账户已有一个正在进行的实时会话。",
+        "phone_call_in_progress": "此账户正在进行一通电话：通话结束后才能开始实时会话。",
+        "opening_unsettled": (
+            "之前的一次实时会话开启没有收到服务商的回应，仍在核查中：在它被释放之前不会开始新的会话（重启服务器即可释放）。"
+        ),
         "instance_busy": "此实例当前打开的实时会话过多，请稍后再试。",
         "mint_rate_limited": "短时间内请求过多，请等待一分钟。",
         "voice_sample": "你好，我是 LIA。这是我的声音。",
@@ -307,6 +359,7 @@ LIVE_PHRASES: dict[str, dict[str, str]] = {
         "voice_unknown": "服务商不提供语音 {voice}，请从列表中选择。",
         "model_unpriced": "模型 {model} 未在 LLM 计价中声明 Live 费率（文本和音频费率，或按分钟计价）；请由管理员声明，或在 Live 设置中选择其他模型。",
         "mode_unsupported": "此模型无法进行直接会话；请开始一个 Live 会话，或在 Live 设置中选择支持它的模型。",
+        "device_wire_unsupported": "此模型无法从设备打开：它的连接仅供浏览器使用。请在连接器设置中选择设备能够打开的模型。",
         "rehearsal_agent_description": "LIA 为剧场语音演练保留的空智能体。它只复制你自己智能体的声音和模型：没有提示词、没有工具、没有知识库、没有录音。LIA 会自行更新它；如果你删除它，LIA 会重新创建一个。",
         "agent_unpublished": "该智能体从未发布；请先在服务商门户中发布它，然后重新开始。",
         "agent_draft_pending": "该智能体在服务商门户中有未发布的更改。请在那里发布或放弃这些更改，然后重新开始：LIA 绝不会替你发布你的更改。",

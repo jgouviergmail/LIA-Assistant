@@ -12,7 +12,7 @@ from src.core.exceptions import AuthorizationError, ResourceConflictError
 from src.domains.connectors.models import Connector, ConnectorStatus, ConnectorType
 from src.domains.live.model_settings import LiveModelSettings, write_models, write_session_budget
 from src.domains.live.preferences import read_live_preferences
-from src.domains.live.providers import PROVIDERS
+from src.domains.live.providers import connector_provider, live_connector_types
 from src.domains.live.schemas import LiveConnectorSettings
 from src.domains.users.models import User
 from src.domains.users.preference_cas import PreferenceWriteReceipt
@@ -67,8 +67,8 @@ async def locked_live_connector(
         connector is None
         or connector.user_id != actor_id
         or connector.status != ConnectorStatus.ACTIVE
-        or ConnectorType(connector.connector_type) not in PROVIDERS
-        or PROVIDERS[ConnectorType(connector.connector_type)].provider_id != provider_id
+        or ConnectorType(connector.connector_type) not in live_connector_types()
+        or connector_provider(ConnectorType(connector.connector_type)).provider_id != provider_id
     ):
         raise ResourceConflictError("live connector", detail={"error_code": "STALE_STATE"})
     return actor, connector

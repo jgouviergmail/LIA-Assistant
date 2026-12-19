@@ -68,6 +68,8 @@ logger = structlog.get_logger(__name__)
 # the call — the least forgiving moment there is.
 _STATUS_TO_PHRASE: dict[str, str] = {
     "already_active": "already_active",
+    # One voice session at a time (owner rule 2026-12-16): a Live session is awake.
+    "live_in_progress": "live_in_progress",
     "not_configured": "not_configured",
     # Transient (network, vendor 5xx): "try again in a moment" is true.
     "failed": "call_failed",

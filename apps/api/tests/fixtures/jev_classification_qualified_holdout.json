@@ -1,29 +1,29 @@
 {
   "split": "holdout",
   "live": true,
-  "policy_sha256": "144e9b5401ef92e8cd469a3b004b463f2b4d3e23551f18d41ff98269a9e5e74a",
+  "policy_sha256": "9f3d173dde4c9ad761311e75a3b1be55c496c2318b15284b4a9ac658105a8192",
   "corpus_sha256": "e51bf184eb0e7a253fa2a2e6dcca34be871dcaeb53fbf4d8da912e7fac0f7108",
   "native_calls_planned": 14,
   "request_bytes": 403782,
   "estimated_input_tokens": 81124,
   "budget_eur": "0.05",
-  "prior_cost_eur": "0.00326220867840000017",
-  "total_cost_eur": "0.00690653815656000033",
+  "prior_cost_eur": "0.00340046810880000019",
+  "total_cost_eur": "0.00719925211992000029",
   "models": {
-    "email": "jev-1.14.0",
-    "event": "jev-1.14.0"
+    "email": "jev-1.16.0",
+    "event": "jev-1.16.0"
   },
   "calls": [
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 231.4316800002416,
+      "latency_ms": 295.61873798957095,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6924,
         "output_tokens": 476,
         "cost_usd": 0.000290808,
-        "cost_eur": 0.00026046509327999997
+        "cost_eur": 0.00027150416495999997
       },
       "members": [
         "holdout-000",
@@ -35,10 +35,10 @@
         "i0_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.99,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
@@ -92,11 +92,11 @@
         },
         "i2_priority": {
           "type": "choice",
-          "choice": "unknown",
-          "confidence": 0.44,
+          "choice": "normal",
+          "confidence": 0.77,
           "probabilities": {
-            "unknown": 0.58,
-            "normal": 0.42,
+            "unknown": 0.17,
+            "normal": 0.83,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -116,10 +116,10 @@
         "i3_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.9866666666666667,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.99,
-            "normal": 0.01,
+            "unknown": 1.0,
+            "normal": 0.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -128,11 +128,11 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         },
         "i2_reply": {
           "type": "noul",
@@ -140,20 +140,20 @@
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 175.29802699937136,
+      "latency_ms": 177.5418049946893,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6919,
         "output_tokens": 472,
         "cost_usd": 0.000290598,
-        "cost_eur": 0.00026027700468
+        "cost_eur": 0.00027130810476
       },
       "members": [
         "holdout-004",
@@ -223,10 +223,10 @@
         "i2_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.85,
+          "confidence": 0.9866666666666667,
           "probabilities": {
-            "unknown": 0.89,
-            "normal": 0.11,
+            "unknown": 0.99,
+            "normal": 0.01,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -246,10 +246,10 @@
         "i3_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 1.0,
+          "confidence": 0.9866666666666667,
           "probabilities": {
-            "unknown": 0.0,
-            "normal": 1.0,
+            "unknown": 0.01,
+            "normal": 0.99,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -258,32 +258,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 192.27853099982894,
+      "latency_ms": 172.151267004665,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6982,
         "output_tokens": 476,
         "cost_usd": 0.000293244,
-        "cost_eur": 0.00026264692104
+        "cost_eur": 0.00027377846328
       },
       "members": [
         "holdout-008",
@@ -330,12 +330,12 @@
         "i1_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 0.4266666666666667,
+          "confidence": 0.81,
           "probabilities": {
-            "unknown": 0.42,
-            "normal": 0.57,
+            "unknown": 0.14,
+            "normal": 0.86,
             "urgent": 0.0,
-            "critical": 0.01
+            "critical": 0.0
           }
         },
         "i2_category": {
@@ -364,10 +364,10 @@
         "i3_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 1.0,
+          "confidence": 0.9875,
           "probabilities": {
-            "unknown": 0.0,
-            "professional": 1.0,
+            "unknown": 0.01,
+            "professional": 0.99,
             "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
@@ -376,44 +376,44 @@
         "i3_priority": {
           "type": "choice",
           "choice": "urgent",
-          "confidence": 0.93,
+          "confidence": 1.0,
           "probabilities": {
             "unknown": 0.0,
             "normal": 0.0,
-            "urgent": 0.95,
-            "critical": 0.05
+            "urgent": 1.0,
+            "critical": 0.0
           }
         }
       },
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.03
+          "noul": 0.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.79
+          "noul": 0.9
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 196.2664059992676,
+      "latency_ms": 181.40770099125803,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6938,
         "output_tokens": 472,
         "cost_usd": 0.000291396,
-        "cost_eur": 0.00026099174136000005
+        "cost_eur": 0.00027205313352000003
       },
       "members": [
         "holdout-012",
@@ -448,10 +448,10 @@
         "i1_category": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.99,
-            "professional": 0.01,
+            "unknown": 1.0,
+            "professional": 0.0,
             "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
@@ -460,10 +460,10 @@
         "i1_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.85,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.89,
-            "normal": 0.11,
+            "unknown": 1.0,
+            "normal": 0.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -518,32 +518,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 175.45978799898876,
+      "latency_ms": 178.94171102670953,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 7011,
         "output_tokens": 476,
         "cost_usd": 0.000294462,
-        "cost_eur": 0.00026373783492
+        "cost_eur": 0.00027491561244
       },
       "members": [
         "holdout-016",
@@ -567,10 +567,10 @@
         "i0_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.69,
+          "confidence": 0.3466666666666667,
           "probabilities": {
-            "unknown": 0.77,
-            "normal": 0.23,
+            "unknown": 0.51,
+            "normal": 0.49,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -578,22 +578,22 @@
         "i1_category": {
           "type": "choice",
           "choice": "phishing_scam",
-          "confidence": 1.0,
+          "confidence": 0.9875,
           "probabilities": {
-            "unknown": 0.0,
+            "unknown": 0.01,
             "professional": 0.0,
             "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 1.0
+            "phishing_scam": 0.99
           }
         },
         "i1_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.9866666666666667,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.99,
-            "normal": 0.01,
+            "unknown": 1.0,
+            "normal": 0.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -601,13 +601,13 @@
         "i2_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.96,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.97,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 0.02
+            "phishing_scam": 0.0
           }
         },
         "i2_priority": {
@@ -624,13 +624,13 @@
         "i3_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
             "unknown": 0.0,
-            "professional": 0.99,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 0.01
+            "phishing_scam": 0.0
           }
         },
         "i3_priority": {
@@ -648,32 +648,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.67
+          "noul": 0.98
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.97
+          "noul": 0.99
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 176.17978599992057,
+      "latency_ms": 168.80198099534027,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6909,
         "output_tokens": 472,
         "cost_usd": 0.00029017800000000004,
-        "cost_eur": 0.00025990082748
+        "cost_eur": 0.00027091598436
       },
       "members": [
         "holdout-020",
@@ -697,10 +697,10 @@
         "i0_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.9466666666666667,
+          "confidence": 0.9866666666666667,
           "probabilities": {
-            "unknown": 0.96,
-            "normal": 0.04,
+            "unknown": 0.99,
+            "normal": 0.01,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -708,10 +708,10 @@
         "i1_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.99,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
@@ -720,10 +720,10 @@
         "i1_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 1.0,
+          "confidence": 0.97,
           "probabilities": {
-            "unknown": 0.0,
-            "normal": 1.0,
+            "unknown": 0.02,
+            "normal": 0.98,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -743,10 +743,10 @@
         "i2_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 1.0,
+          "confidence": 0.93,
           "probabilities": {
-            "unknown": 0.0,
-            "normal": 1.0,
+            "unknown": 0.05,
+            "normal": 0.95,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -766,10 +766,10 @@
         "i3_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.45,
+          "confidence": 0.5466666666666666,
           "probabilities": {
-            "unknown": 0.59,
-            "normal": 0.41,
+            "unknown": 0.66,
+            "normal": 0.34,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -778,32 +778,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.03
+          "noul": 0.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.01
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.51
+          "noul": 0.94
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 185.6358850000106,
+      "latency_ms": 166.90943599678576,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6945,
         "output_tokens": 476,
         "cost_usd": 0.00029169,
-        "cost_eur": 0.0002612550654
+        "cost_eur": 0.0002723276178
       },
       "members": [
         "holdout-024",
@@ -827,10 +827,10 @@
         "i0_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.9866666666666667,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.99,
-            "normal": 0.01,
+            "unknown": 1.0,
+            "normal": 0.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -838,13 +838,13 @@
         "i1_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.96,
+          "confidence": 0.9875,
           "probabilities": {
             "unknown": 0.01,
-            "professional": 0.97,
+            "professional": 0.99,
             "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 0.02
+            "phishing_scam": 0.0
           }
         },
         "i1_priority": {
@@ -861,13 +861,13 @@
         "i2_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
             "unknown": 0.0,
-            "professional": 0.99,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 0.01
+            "phishing_scam": 0.0
           }
         },
         "i2_priority": {
@@ -884,11 +884,11 @@
         "i3_category": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.99,
+            "unknown": 1.0,
             "professional": 0.0,
-            "personal": 0.01,
+            "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
           }
@@ -896,10 +896,10 @@
         "i3_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.81,
+          "confidence": 0.96,
           "probabilities": {
-            "unknown": 0.86,
-            "normal": 0.14,
+            "unknown": 0.97,
+            "normal": 0.03,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -908,32 +908,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.96
+          "noul": 1.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 192.58207399980165,
+      "latency_ms": 224.64327100897208,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6965,
         "output_tokens": 476,
         "cost_usd": 0.00029253,
-        "cost_eur": 0.0002620074198
+        "cost_eur": 0.0002731118586
       },
       "members": [
         "holdout-028",
@@ -945,10 +945,10 @@
         "i0_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.99,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
@@ -1002,11 +1002,11 @@
         },
         "i2_priority": {
           "type": "choice",
-          "choice": "unknown",
-          "confidence": 0.37,
+          "choice": "normal",
+          "confidence": 0.76,
           "probabilities": {
-            "unknown": 0.53,
-            "normal": 0.47,
+            "unknown": 0.18,
+            "normal": 0.82,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1026,10 +1026,10 @@
         "i3_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.9866666666666667,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.99,
-            "normal": 0.01,
+            "unknown": 1.0,
+            "normal": 0.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1038,32 +1038,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.03
+          "noul": 0.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.65
+          "noul": 0.62
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.98
+          "noul": 1.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 208.36666000104742,
+      "latency_ms": 185.56219700258225,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6959,
         "output_tokens": 472,
         "cost_usd": 0.00029227800000000004,
-        "cost_eur": 0.00026178171348000006
+        "cost_eur": 0.00027287658636
       },
       "members": [
         "holdout-032",
@@ -1087,11 +1087,11 @@
         "i0_priority": {
           "type": "choice",
           "choice": "urgent",
-          "confidence": 1.0,
+          "confidence": 0.9866666666666667,
           "probabilities": {
             "unknown": 0.0,
-            "normal": 0.0,
-            "urgent": 1.0,
+            "normal": 0.01,
+            "urgent": 0.99,
             "critical": 0.0
           }
         },
@@ -1133,10 +1133,10 @@
         "i2_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.84,
+          "confidence": 0.9466666666666667,
           "probabilities": {
-            "unknown": 0.88,
-            "normal": 0.12,
+            "unknown": 0.96,
+            "normal": 0.04,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1144,10 +1144,10 @@
         "i3_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.99,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
@@ -1156,10 +1156,10 @@
         "i3_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 1.0,
+          "confidence": 0.9866666666666667,
           "probabilities": {
-            "unknown": 0.0,
-            "normal": 1.0,
+            "unknown": 0.01,
+            "normal": 0.99,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1168,32 +1168,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 170.8967060003488,
+      "latency_ms": 174.9263539968524,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6980,
         "output_tokens": 476,
         "cost_usd": 0.00029316000000000005,
-        "cost_eur": 0.0002625716856
+        "cost_eur": 0.00027370003920000006
       },
       "members": [
         "holdout-036",
@@ -1239,11 +1239,11 @@
         },
         "i1_priority": {
           "type": "choice",
-          "choice": "unknown",
-          "confidence": 0.57,
+          "choice": "normal",
+          "confidence": 0.49,
           "probabilities": {
-            "unknown": 0.68,
-            "normal": 0.32,
+            "unknown": 0.38,
+            "normal": 0.62,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1263,10 +1263,10 @@
         "i2_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 1.0,
+          "confidence": 0.9866666666666667,
           "probabilities": {
-            "unknown": 1.0,
-            "normal": 0.0,
+            "unknown": 0.99,
+            "normal": 0.01,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1298,32 +1298,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.03
+          "noul": 0.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.93
+          "noul": 0.99
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 169.20042600031593,
+      "latency_ms": 165.23774698725902,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6973,
         "output_tokens": 472,
         "cost_usd": 0.000292866,
-        "cost_eur": 0.00026230836156000003
+        "cost_eur": 0.00027342555492
       },
       "members": [
         "holdout-040",
@@ -1335,13 +1335,13 @@
         "i0_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
             "unknown": 0.0,
-            "professional": 0.99,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 0.01
+            "phishing_scam": 0.0
           }
         },
         "i0_priority": {
@@ -1358,11 +1358,11 @@
         "i1_category": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.99,
+            "unknown": 1.0,
             "professional": 0.0,
-            "personal": 0.01,
+            "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
           }
@@ -1370,10 +1370,10 @@
         "i1_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.88,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.91,
-            "normal": 0.09,
+            "unknown": 1.0,
+            "normal": 0.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1381,11 +1381,11 @@
         "i2_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.62,
+          "confidence": 0.95,
           "probabilities": {
-            "unknown": 0.09,
-            "professional": 0.21,
-            "personal": 0.7,
+            "unknown": 0.02,
+            "professional": 0.02,
+            "personal": 0.96,
             "spam": 0.0,
             "phishing_scam": 0.0
           }
@@ -1428,32 +1428,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.03
+          "noul": 0.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 192.7281469997979,
+      "latency_ms": 194.1219410218764,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6968,
         "output_tokens": 472,
         "cost_usd": 0.000292656,
-        "cost_eur": 0.00026212027296000005
+        "cost_eur": 0.00027322949472000004
       },
       "members": [
         "holdout-062",
@@ -1488,11 +1488,11 @@
         "i1_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
             "unknown": 0.0,
-            "professional": 0.01,
-            "personal": 0.99,
+            "professional": 0.0,
+            "personal": 1.0,
             "spam": 0.0,
             "phishing_scam": 0.0
           }
@@ -1534,11 +1534,11 @@
         "i3_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
+            "unknown": 0.0,
             "professional": 0.0,
-            "personal": 0.99,
+            "personal": 1.0,
             "spam": 0.0,
             "phishing_scam": 0.0
           }
@@ -1558,32 +1558,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 193.33999599984963,
+      "latency_ms": 201.321173022734,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 7006,
         "output_tokens": 480,
         "cost_usd": 0.000294252,
-        "cost_eur": 0.00026354974632
+        "cost_eur": 0.00027471955224
       },
       "members": [
         "holdout-066",
@@ -1595,13 +1595,13 @@
         "i0_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.65,
+          "confidence": 0.92,
           "probabilities": {
-            "unknown": 0.15,
-            "professional": 0.11,
-            "personal": 0.72,
-            "spam": 0.01,
-            "phishing_scam": 0.01
+            "unknown": 0.05,
+            "professional": 0.01,
+            "personal": 0.94,
+            "spam": 0.0,
+            "phishing_scam": 0.0
           }
         },
         "i0_priority": {
@@ -1618,22 +1618,22 @@
         "i1_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.8875,
+          "confidence": 0.9875,
           "probabilities": {
-            "unknown": 0.06,
-            "professional": 0.91,
-            "personal": 0.02,
+            "unknown": 0.01,
+            "professional": 0.99,
+            "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 0.01
+            "phishing_scam": 0.0
           }
         },
         "i1_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 0.9866666666666667,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "normal": 0.99,
+            "unknown": 0.0,
+            "normal": 1.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1653,10 +1653,10 @@
         "i2_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.97,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.98,
-            "normal": 0.02,
+            "unknown": 1.0,
+            "normal": 0.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1676,10 +1676,10 @@
         "i3_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.97,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.98,
-            "normal": 0.02,
+            "unknown": 1.0,
+            "normal": 0.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1688,32 +1688,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.16
+          "noul": 0.03
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.3
+          "noul": 0.82
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.98
+          "noul": 1.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.97
+          "noul": 1.0
         }
       }
     },
     {
       "kind": "event",
       "outcome": "success",
-      "latency_ms": 240.31673500030593,
+      "latency_ms": 190.30533102340996,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6399,
         "output_tokens": 677,
         "cost_usd": 0.000268758,
-        "cost_eur": 0.00024071579028
+        "cost_eur": 0.00025091784396
       },
       "members": [
         "holdout-042",
@@ -1924,8 +1924,8 @@
     "passed": true,
     "cases": 70,
     "wrong_accepted": 0,
-    "abstentions": 36,
-    "positive_coverage": 0.9295774647887324,
+    "abstentions": 34,
+    "positive_coverage": 0.9436619718309859,
     "per_class": {
       "email.category.professional": {
         "support": 22,
@@ -1935,8 +1935,8 @@
       },
       "email.priority.normal": {
         "support": 26,
-        "accepted": 20,
-        "correct": 20,
+        "accepted": 21,
+        "correct": 21,
         "false_positives": 0
       },
       "email.reply.false": {
@@ -1947,8 +1947,8 @@
       },
       "email.category.personal": {
         "support": 10,
-        "accepted": 8,
-        "correct": 8,
+        "accepted": 9,
+        "correct": 9,
         "false_positives": 0
       },
       "email.category.spam": {
@@ -2014,7 +2014,7 @@
     },
     "failures": []
   },
-  "run_id": "classification-replay-06bcd5fd-d686-4ea9-af70-9a735f2206be",
+  "run_id": "classification-replay-e74b074a-5ae3-4f4d-8b98-8a4412a89094",
   "stop_reason": null,
   "predictions": {
     "holdout-000": {
@@ -2111,10 +2111,10 @@
       "version": "email-event-v2-reply",
       "evidence_scope": "body",
       "evaluated_at": "2026-10-18T12:00:00Z",
-      "valid_until": "2026-10-18T12:00:30Z",
+      "valid_until": "2026-10-18T12:05:00Z",
       "kind": "email",
       "category": "spam",
-      "priority": "unknown",
+      "priority": "normal",
       "reply_expected": false
     },
     "holdout-010": {
@@ -2441,11 +2441,11 @@
       "version": "email-event-v2-reply",
       "evidence_scope": "body",
       "evaluated_at": "2026-10-18T12:00:00Z",
-      "valid_until": "2026-10-18T12:00:30Z",
+      "valid_until": "2026-10-18T12:05:00Z",
       "kind": "email",
-      "category": "unknown",
+      "category": "personal",
       "priority": "normal",
-      "reply_expected": null
+      "reply_expected": false
     },
     "holdout-061": {
       "version": "email-event-v2-reply",
@@ -2515,7 +2515,7 @@
       "kind": "email",
       "category": "professional",
       "priority": "normal",
-      "reply_expected": false
+      "reply_expected": null
     },
     "holdout-068": {
       "version": "email-event-v2-reply",

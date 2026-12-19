@@ -16,10 +16,25 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.domains.briefing.schemas import CardStatus, OfficialAlertsData
+from src.domains.shared.run_cost import RunCost
 
 #: Where the place was read from (``EffectiveLocation.source``), a code the client names:
 #: the person's fresh last known position, or their home address.
-type PlaceSource = Literal["last_known", "home"]
+type PlaceSource = Literal["last_known", "home", "live"]
+
+
+class LivePosition(BaseModel):
+    """Where the browser says the person is, for ONE weather reading (owner 2026-12-14).
+
+    Sent with the weather page's read when the browser's geolocation is on, as a chat turn
+    sends its own: it wins over the stored places for that read and is never stored — the
+    « Remember my last position » switch alone keeps a position.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    lat: float = Field(ge=-90, le=90, description="Latitude, degrees")
+    lon: float = Field(ge=-180, le=180, description="Longitude, degrees")
 
 
 class WeatherPagePlace(BaseModel):
@@ -133,6 +148,9 @@ class WeatherReading[T](BaseModel):
     error_code: str | None = Field(None, description="Stable code of a missing reading")
     generated_at: datetime = Field(..., description="When the reading was made (UTC)")
     data: T | None = Field(None, description="The reading, when available")
+    cost: RunCost | None = Field(
+        None, description="What the act cost the platform; absent when nothing was read"
+    )
 
 
 class WeatherPageResponse(WeatherReading[WeatherPageData]):

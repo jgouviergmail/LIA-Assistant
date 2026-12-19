@@ -1,0 +1,20 @@
+{
+  "include": [
+    "apps/api/src",
+    "apps/api/tests",
+    "apps/api/scripts",
+    "apps/api/alembic",
+    "scripts",
+    "infrastructure/claude-cli/host"
+  ],
+  "exclude": ["**/node_modules", "**/__pycache__", "**/.venv", "apps/web", ".claude"],
+  "venvPath": "apps/api",
+  "venv": ".venv",
+  "executionEnvironments": [
+    { "root": "apps/api", "pythonVersion": "3.14" },
+    { "root": "infrastructure/claude-cli/host", "pythonVersion": "3.10" }
+  ],
+  "typeCheckingMode": "off",
+  "reportMissingImports": "warning",
+  "reportMissingModuleSource": "none"
+}

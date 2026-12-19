@@ -1,6 +1,6 @@
-/** Native background calls remain observable independently of chat history. */
+/** A discussion's native calls, grouped by its turns, stay readable, bounded and revocable. */
 import { test, expect, idleNotificationStream } from '../fixtures';
-import { discussionFixture } from '../fixtures/discussions';
+import { discussionFixture, MAIN_DISCUSSION_ID } from '../fixtures/discussions';
 import { debugObservationFixture } from '../fixtures/debug-observation';
 import type { JevCallTrace } from '../../src/types/jev';
 import { scanPage } from '../a11y/scan';
@@ -23,11 +23,13 @@ for (const lng of ['en', 'fr'] as const) {
     let reads = 0;
     let denied = false;
     let arrived = false;
+    const discussions = new Set<string | null>();
     const trace: JevCallTrace = {
       id: 'native-call',
-      run_id: 'background-meeting-run',
-      caller: 'meeting_template_selection',
-      usage: 'meeting_template',
+      // A turn of the discussion shown: work bound to no discussion is never here.
+      run_id: 'execution-002',
+      caller: 'jev_consultation_path',
+      usage: 'consultation_path',
       started_at: '2026-09-28T12:00:00Z',
       requested_model: 'jev-1.13.0',
       reported_model: 'jev-1.13.0',
@@ -38,15 +40,15 @@ for (const lng of ['en', 'fr'] as const) {
         omitted_characters: 13000,
       },
       response: {
-        choice: 'c1',
-        choice_label: 'Consultation médicale',
+        choice: 'email_unread',
+        choice_label: 'Courriels non lus',
         confidence: 0.7,
-        probabilities: [{ key: 'c1', label: 'Consultation médicale', probability: 0.7 }],
+        probabilities: [{ key: 'email_unread', label: 'Courriels non lus', probability: 0.7 }],
         omitted_candidates: 0,
       },
       outcome: 'low_confidence',
       action: 'fallback',
-      action_target: 'meeting_synthesis',
+      action_target: 'planner',
       status_code: null,
       input_tokens: 300,
       output_tokens: 2,
@@ -69,9 +71,10 @@ for (const lng of ['en', 'fr'] as const) {
         json: { enabled: true, user_access_available: false },
       },
       {
-        url: '**/api/v1/debug/jev',
+        url: '**/api/v1/debug/jev?*',
         handler: async route => {
           reads++;
+          discussions.add(new URL(route.request().url()).searchParams.get('conversation_id'));
           await route.fulfill(
             denied
               ? { status: 403, json: { detail: 'Permission denied' } }
@@ -102,11 +105,18 @@ for (const lng of ['en', 'fr'] as const) {
     await page
       .getByRole('tab', { name: lng === 'fr' ? 'Appels JEV' : 'JEV calls', exact: true })
       .click();
+    // Grouped by chat turn, as the execution view: one turn here, shown.
+    const turns = page.getByRole('combobox', {
+      name: lng === 'fr' ? 'Tour de chat' : 'Chat turn',
+      exact: true,
+    });
+    await expect(turns).toHaveValue('execution-002');
+    await expect(turns.getByRole('option')).toHaveCount(1);
     await page
       .getByText(lng === 'fr' ? 'Détails techniques' : 'Technical details', { exact: true })
       .click();
-    await expect(page.getByText('background-meeting-run', { exact: true })).toBeVisible();
-    const article = page.getByRole('article').filter({ hasText: 'background-meeting-run' });
+    await expect(page.getByText('execution-002', { exact: true })).toBeVisible();
+    const article = page.getByRole('article').filter({ hasText: 'execution-002' });
     await expect(
       article.getByText(
         lng === 'fr' ? 'Traitement existant sollicité' : 'Existing processing requested'
@@ -159,7 +169,7 @@ for (const lng of ['en', 'fr'] as const) {
     await expect(
       page.getByRole('alert').filter({ hasText: lng === 'fr' ? 'accès retiré' : 'access removed' })
     ).toBeVisible();
-    await expect(page.getByText('background-meeting-run')).toHaveCount(0);
+    await expect(page.getByText('execution-002')).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: lng === 'fr' ? 'Réessayer' : 'Retry', exact: true })
     ).toBeFocused();
@@ -188,13 +198,15 @@ for (const lng of ['en', 'fr'] as const) {
     await page
       .getByText(lng === 'fr' ? 'Détails techniques' : 'Technical details', { exact: true })
       .click();
-    await expect(page.getByText('background-meeting-run', { exact: true })).toBeVisible();
+    await expect(page.getByText('execution-002', { exact: true })).toBeVisible();
     await toggle.click();
-    await expect(page.getByText('background-meeting-run')).toHaveCount(0);
+    await expect(page.getByText('execution-002')).toHaveCount(0);
     const stoppedReads = reads;
     await page.waitForTimeout(5500);
     expect(reads).toBe(stoppedReads);
     expect(errors).toEqual([]);
     expect(unmatched).toEqual([]);
+    // Every history read named the discussion shown, never the whole account.
+    expect([...discussions]).toEqual([MAIN_DISCUSSION_ID]);
   });
 }

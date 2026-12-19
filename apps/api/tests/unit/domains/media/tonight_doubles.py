@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from src.core.constants import MEDIA_CINEMA_BEST_RATED_MIN_VOTES
-from src.domains.media import tonight
+from src.domains.media import person_tonight, tonight
 from src.domains.media.cinema import Film
 from src.domains.media.cinema_service import CinemaListing, Genre
 from src.domains.media.schemas import (
@@ -214,4 +214,44 @@ def install_tonight_reads(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         return answer
 
     monkeypatch.setattr(tonight, "read_stream_tonight", read_stream_tonight)
+    return held
+
+
+def install_person_reads(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Double what « tonight for ONE person » reads on top of the section's own doors.
+
+    ``enabled`` answers the operator's switch, ``preferences`` the person's stored choices,
+    ``kept`` the titles they keep; ``sessions`` records the session those are read on — and
+    every later read of the section checks that it was closed first (ADR-304).
+    """
+    held = install_tonight_reads(monkeypatch)
+    held.update({"enabled": True, "preferences": None, "kept": [], "sessions": []})
+
+    def choices_closed() -> None:
+        # The person's choices were read on a session closed before the section is read.
+        assert held["sessions"] == ["open", "closed"]
+
+    held["on_read"] = choices_closed
+
+    async def enabled(_capability: object) -> bool:
+        return bool(held["enabled"])
+
+    @asynccontextmanager
+    async def a_session() -> AsyncIterator[object]:
+        held["sessions"].append("open")
+        yield object()
+        held["sessions"].append("closed")
+
+    async def load_preferences(_db: object, _user_id: object) -> object:
+        return held["preferences"]
+
+    async def kept_work_refs(_db: object, _user_id: object) -> list[WorkRef]:
+        kept: list[WorkRef] = held["kept"]
+        return kept
+
+    monkeypatch.setattr(person_tonight, "is_capability_enabled", enabled)
+    monkeypatch.setattr(person_tonight, "get_db_context", a_session)
+    monkeypatch.setattr(person_tonight, "load_preferences", load_preferences)
+    monkeypatch.setattr(person_tonight, "kept_work_refs", kept_work_refs)
+    monkeypatch.setattr(person_tonight, "now_utc", lambda: NOW)
     return held

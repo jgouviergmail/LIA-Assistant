@@ -5,8 +5,13 @@
  * soundtrack, `[ms, weight, bar]`) and a playback time give ONE intensity in
  * [0, 1] — a 40 ms attack on the beat, an exponential release, a bar beat a
  * quarter stronger. `startBeatDriver` runs it against a playing video and
- * writes the intensity as `--beat` on a host element; CSS does the rest with
- * `transform` alone.
+ * writes the intensity as `--beat` on each element that beats (`BEATING`); CSS
+ * does the rest with `transform` alone.
+ *
+ * Never on the document: a custom property is inherited, so one written on the
+ * root at every frame restyled every element of the page. On the landing that was
+ * some 9 400 elements and 70 ms a frame: ten pictures a second, the titles, the
+ * companion's jump and the scroll alike (measured 2026-12-19).
  *
  * Why the presented frame's clock rather than an audio analysis: the browser
  * keeps the picture aligned with the sound it outputs, output latency
@@ -17,6 +22,7 @@
  * extrapolates on the monotonic clock. Without it (Firefox), `currentTime`.
  */
 
+import { setBeatLevel } from './beat-level';
 import type { BeatMap } from './beats-schema';
 
 /**
@@ -64,6 +70,27 @@ export const BEAT_HUE_WRITE_EPSILON = 0.05;
  * Counted on the map's index, so a seek lands on the same line every time.
  */
 export const BEAT_TURNS = 3;
+/** How often the page is read again for what beats on it: a navigation, a step that moved on. */
+export const BEAT_TARGETS_REFRESH_MS = 250;
+
+const TURN_PROPERTIES = Array.from({ length: BEAT_TURNS }, (_, turn) => `--beat-turn-${turn}`);
+
+/**
+ * What beats on a page, and the values its rule of `globals.css` reads: a rule that moves
+ * something else on the beat adds its entry here (`beat-sync.test.ts` holds the two together).
+ */
+export const BEATING: readonly { readonly selector: string; readonly reads: readonly string[] }[] =
+  [
+    { selector: '.cosmos main h1 > span', reads: ['--beat', ...TURN_PROPERTIES] },
+    { selector: '.cosmos main h2', reads: ['--beat'] },
+    { selector: ".landing-video-player[data-mode='framed']", reads: ['--beat', '--beat-bar'] },
+    { selector: '.cosmos .landing-logo', reads: ['--beat'] },
+    { selector: '.cosmos .cosmos-ghost-frame', reads: ['--beat'] },
+    { selector: ".cosmos [aria-current='step'] .cosmos-demo-step-dot", reads: ['--beat'] },
+    { selector: '.cosmos-chapter-rail a[aria-current]', reads: ['--beat'] },
+    { selector: '.cosmos .cosmos-grad-text', reads: ['--beat-hue'] },
+    { selector: '.cosmos .lia-eyes', reads: ['--beat', '--beat-bar', '--beat-progress'] },
+  ];
 
 export interface BeatTrack {
   /** The number of beats of the map. */
@@ -201,10 +228,50 @@ export interface BeatDriverOptions {
   paintLeadMs?: number;
 }
 
+/** The elements that beat at this moment, each told only what its rule reads. */
+function createBeatingElements(root: ParentNode) {
+  const values = new Map<string, string>();
+  let told = new Map<HTMLElement, ReadonlySet<string>>();
+
+  const retell = (next: Map<HTMLElement, ReadonlySet<string>>) => {
+    for (const [element, names] of told)
+      for (const name of names)
+        if (!next.get(element)?.has(name)) element.style.removeProperty(name);
+    for (const [element, names] of next)
+      for (const name of names) {
+        const value = values.get(name);
+        if (value !== undefined && !told.get(element)?.has(name))
+          element.style.setProperty(name, value);
+      }
+    told = next;
+  };
+
+  return {
+    refresh() {
+      const found = new Map<HTMLElement, Set<string>>();
+      for (const { selector, reads } of BEATING)
+        for (const element of root.querySelectorAll<HTMLElement>(selector)) {
+          const names = found.get(element) ?? new Set<string>();
+          for (const name of reads) names.add(name);
+          found.set(element, names);
+        }
+      retell(found);
+    },
+    write(name: string, value: string) {
+      values.set(name, value);
+      for (const [element, names] of told)
+        if (names.has(name)) element.style.setProperty(name, value);
+    },
+    clear() {
+      retell(new Map());
+    },
+  };
+}
+
 /**
  * Drive `--beat`, `--beat-bar`, `--beat-hue`, `--beat-progress` and the
- * per-turn `--beat-turn-<n>` (n < `BEAT_TURNS`) on `host` from `video`'s
- * playback until the returned function is called. `host`
+ * per-turn `--beat-turn-<n>` (n < `BEAT_TURNS`) on what beats under `host`, from
+ * `video`'s playback, until the returned function is called. `host`
  * carries `data-beat` while the driver runs, so a stylesheet can scope the
  * choreography to that state alone.
  */
@@ -228,6 +295,8 @@ export function startBeatDriver(
   let writtenHue = Number.NaN;
   let writtenProgress = -1;
   const writtenTurns = Array.from({ length: BEAT_TURNS }, () => -1);
+  const beating = createBeatingElements(host);
+  let readAt = Number.NEGATIVE_INFINITY;
 
   const onFrame = (now: DOMHighResTimeStamp, metadata: VideoFrameMetadataLike): void => {
     anchorMediaTime = metadata.mediaTime;
@@ -245,31 +314,37 @@ export function startBeatDriver(
 
   const tick = (): void => {
     if (stopped) return;
+    const now = clock();
+    if (now - readAt >= BEAT_TARGETS_REFRESH_MS) {
+      readAt = now;
+      beating.refresh();
+    }
     const at = playbackTime();
     const value = track.intensityAt(at);
     if (Math.abs(value - written) > BEAT_WRITE_EPSILON) {
-      host.style.setProperty('--beat', value.toFixed(3));
+      beating.write('--beat', value.toFixed(3));
+      setBeatLevel(value);
       written = value;
     }
     const bar = track.barIntensityAt(at);
     if (Math.abs(bar - writtenBar) > BEAT_WRITE_EPSILON) {
-      host.style.setProperty('--beat-bar', bar.toFixed(3));
+      beating.write('--beat-bar', bar.toFixed(3));
       writtenBar = bar;
     }
     const hue = track.hueAt(at);
     if (!(Math.abs(hue - writtenHue) <= BEAT_HUE_WRITE_EPSILON)) {
-      host.style.setProperty('--beat-hue', `${hue.toFixed(2)}deg`);
+      beating.write('--beat-hue', `${hue.toFixed(2)}deg`);
       writtenHue = hue;
     }
     const progress = track.progressAt(at);
     if (Math.abs(progress - writtenProgress) > BEAT_WRITE_EPSILON) {
-      host.style.setProperty('--beat-progress', progress.toFixed(3));
+      beating.write('--beat-progress', progress.toFixed(3));
       writtenProgress = progress;
     }
     for (let turn = 0; turn < BEAT_TURNS; turn++) {
       const value = track.turnIntensityAt(at, turn);
       if (Math.abs(value - writtenTurns[turn]) > BEAT_WRITE_EPSILON) {
-        host.style.setProperty(`--beat-turn-${turn}`, value.toFixed(3));
+        beating.write(TURN_PROPERTIES[turn], value.toFixed(3));
         writtenTurns[turn] = value;
       }
     }
@@ -289,13 +364,8 @@ export function startBeatDriver(
     if (frameHandle && frameVideo.cancelVideoFrameCallback) {
       frameVideo.cancelVideoFrameCallback(frameHandle);
     }
-    host.style.removeProperty('--beat');
-    host.style.removeProperty('--beat-bar');
-    host.style.removeProperty('--beat-hue');
-    host.style.removeProperty('--beat-progress');
-    for (let turn = 0; turn < BEAT_TURNS; turn++) {
-      host.style.removeProperty(`--beat-turn-${turn}`);
-    }
+    beating.clear();
+    setBeatLevel(0);
     host.removeAttribute('data-beat');
   };
 }

@@ -10,13 +10,17 @@ from src.core.config import settings
 from src.core.constants import TRAINING_MESSAGE_MAX_CHARS
 from src.core.conversation_execution import TrainingLiveTarget
 from src.domains.connectors.models import ConnectorType
+from src.domains.live.activity import phone_call_in_progress
 from src.domains.live.binding import training_opening_work
-from src.domains.live.errors import raise_live_session_in_progress
+from src.domains.live.errors import (
+    raise_live_phone_call_in_progress,
+    raise_live_session_in_progress,
+)
 from src.domains.live.providers import IsolatedAgents, served_audio_transport
 from src.domains.live.schemas import LiveConnectorSettings, LiveModelCapabilitiesResponse
 from src.domains.live.service import LiveService
 from src.domains.live.session_start import live_session_run_id
-from src.domains.live.session_store import LiveSessionRecord
+from src.domains.live.session_store import LiveSessionRecord, LiveSessionStore
 from src.domains.shared.consultation_sink import consultation_collector
 from src.domains.training.active_context import read_active_context
 from src.domains.training.language_live import remaining_duration
@@ -56,6 +60,48 @@ async def _connection_deadline(
     return expires
 
 
+async def _free_voice_slot(service: LiveService, user: User, *, language: str) -> LiveSessionStore:
+    """Reconcile what earlier sessions left, then refuse a rehearsal beside another voice session.
+
+    The reconciliation every Live start runs: work dead workers left is freed, a
+    closed session's record released, an empty orphan retired; then an awake slot a
+    dead worker left taken is given back (ADR-378 amendment 2026-12-04). One voice
+    session at a time (owner rule 2026-12-16): a rehearsal is one too, so a session
+    of the account or a phone call in flight refuses it.
+
+    Returns:
+        The session store, free of the account's session.
+    """
+    await prepare_live_retirement(user.id)
+    await make_room_for_live()
+    store = await service._store()
+    if await store.get(user.id) is not None:
+        raise_live_session_in_progress(language)
+    if await phone_call_in_progress(user.id):
+        raise_live_phone_call_in_progress(language)
+    return store
+
+
+async def _claim_voice_slot(
+    store: LiveSessionStore, record: LiveSessionRecord, *, now: datetime, language: str
+) -> None:
+    """Claim the account's one voice session for the rehearsal, then look for a call again.
+
+    Claim, then check (owner rule 2026-12-16): a call dialled since the first
+    check is seen here, before any credential exists — whichever door claims
+    second sees the first.
+
+    Raises:
+        LiveRefusedError: ``session_in_progress`` when the slot is taken,
+            ``phone_call_in_progress`` — the claim released — when a call is in flight.
+    """
+    if not await store.claim(record, ttl_seconds=record.remaining_life_seconds(now)):
+        raise_live_session_in_progress(language)
+    if await phone_call_in_progress(record.user_id):
+        await store.release(record.user_id, record.token)
+        raise_live_phone_call_in_progress(language)
+
+
 async def open_connection(
     service: LiveService,
     user: User,
@@ -76,14 +122,7 @@ async def open_connection(
     transport = served_audio_transport(provider, request.audio_transport)
     require_voice_offer(provider)
     await service.db.commit()
-    # The reconciliation every Live start runs: work dead workers left is freed, a
-    # closed session's record released, an empty orphan retired; then an awake slot a
-    # dead worker left taken is given back (ADR-378 amendment 2026-12-04).
-    await prepare_live_retirement(user.id)
-    await make_room_for_live()
-    store = await service._store()
-    if await store.get(user.id) is not None:
-        raise_live_session_in_progress(language)
+    store = await _free_voice_slot(service, user, language=language)
     session_id = request.command_id.hex
     run_id = live_session_run_id(session_id)
     async with training_opening_work(
@@ -151,14 +190,19 @@ async def open_connection(
             training_setup_digest=input_digest(inputs),
             lia_activity_id=work.admission.activity_id,
         )
-        if not await store.claim(record, ttl_seconds=record.remaining_life_seconds(now)):
-            raise_live_session_in_progress(language)
+        await _claim_voice_slot(store, record, now=now, language=language)
 
         async def undo() -> None:
             await store.release(user.id, record.token)
 
         credential = await service._mint(
-            provider, api_key, inputs, expires_at=expires, language=language, on_failure=undo
+            provider,
+            api_key,
+            inputs,
+            expires_at=expires,
+            holder=record.credential_holder,
+            language=language,
+            on_failure=undo,
         )
         # A source/account/switch may have changed while the vendor answered.
         await require_live_work()

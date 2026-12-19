@@ -35,8 +35,10 @@ pytestmark = pytest.mark.unit
 #: words (sha256 of the text, fixed inputs below).
 ELEVENLABS_BEFORE = {
     "agent": "84ae906e5aa6cbc3c4107f3cb6cf51e4bdae4944e6ce5e3d6bfc88e9f06a2bfc",
-    "self_direct": "8e951755d9efcee1fb381c6e13dedb58eb5bc18111069eb6a33e5a609bc7f3aa",
-    "self_live": "8daf0df025dc3501bd50e9e1dd03f7a107ddf2212dd49a31c89c6e4d21ab3602",
+    # 2026-12-17: the shared personality block names the familiar form of address
+    # (owner request); proven the only change — removed, the 2026-11-18 digests return.
+    "self_direct": "bcaba5aa8342b98af8617496d1c2932b1201f107f8658be171dcab7b08a0907e",
+    "self_live": "60e9100720f87b67172bea91c3e026911c458b0f2d95bae7c41bb25beedbb650",
     "verification": "2fdd7eb47b158c672fab890099c754e14f0c32a82ad36d2e2331a01dd416d466",
 }
 #: A vendor whose agent holds one system tool: it hangs up, and nothing else.

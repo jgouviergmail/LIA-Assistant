@@ -1328,8 +1328,7 @@ describe('MailTool — sorting', () => {
     );
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     const undo = vi.mocked(toast.success).mock.lastCall?.[1]?.action as
-      | { onClick: () => void }
-      | undefined;
+      { onClick: () => void } | undefined;
     await act(async () => undo?.onClick());
 
     await waitFor(() =>

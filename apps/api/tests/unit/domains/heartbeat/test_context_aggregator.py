@@ -1134,7 +1134,9 @@ class TestFetchRecentOtherNotifications:
         reminder_row = SimpleNamespace(
             created_at=datetime(2026, 7, 22, 6, 0, tzinfo=UTC),
             content="Rappel : appeler le plombier",
-            message_metadata={"type": "proactive_reminder"},
+            # The scheduler's own stamp (``REMINDER_NOTIFICATION_MESSAGE_TYPE``): the
+            # ``proactive_reminder`` this test pinned is a type nothing ever wrote.
+            message_metadata={"type": "reminder_notification"},
         )
         call_row = SimpleNamespace(
             created_at=datetime(2026, 7, 22, 5, 0, tzinfo=UTC),

@@ -4,13 +4,14 @@
  * idle API is missing), is destroyed with the component (no canvas, listener
  * or frame left after a navigation, the pending idle request cancelled), drops
  * its attention column on a phone, and reads the music's beat and the page's
- * pause from `<html>`.
+ * pause at every frame.
  */
 
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LiaBackgroundOptions } from '@/lib/landing/attention-background';
+import { setBeatLevel } from '@/lib/landing/beat-level';
 
 const { mountMock, destroyMock, setMock } = vi.hoisted(() => ({
   mountMock: vi.fn(),
@@ -72,7 +73,7 @@ afterEach(() => {
   // Unmount while the idle and media stubs the cleanup calls still exist.
   cleanup();
   vi.unstubAllGlobals();
-  document.documentElement.style.removeProperty('--beat');
+  setBeatLevel(0);
   document.documentElement.classList.remove('dark');
   delete document.documentElement.dataset.motion;
 });
@@ -155,7 +156,7 @@ describe('AttentionBackdrop', () => {
     expect(setMock).toHaveBeenCalledWith({ intensityAttention: 1 });
   });
 
-  it('reads the theme class and the music beat from <html>', () => {
+  it('reads the theme class from <html>, and the beat the music is on', () => {
     render(<AttentionBackdrop />);
     runIdle();
     const options = mountedOptions();
@@ -166,7 +167,7 @@ describe('AttentionBackdrop', () => {
 
     expect(options.beatGain).toBeGreaterThan(0);
     expect(options.beat?.()).toBe(0);
-    document.documentElement.style.setProperty('--beat', '0.750');
+    setBeatLevel(0.75);
     expect(options.beat?.()).toBe(0.75);
   });
 

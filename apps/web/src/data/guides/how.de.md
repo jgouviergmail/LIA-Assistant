@@ -4,7 +4,7 @@
 
 **Version**: 6.0
 **Datum**: 2026-11-14
-**Application**: LIA v7.0.0
+**Application**: LIA v7.1.0
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -191,7 +191,7 @@ sequenceDiagram
     V->>P: Es antwortet dir laut
 ```
 
-Eine Live-Sitzung schläft ein, statt zu sterben: Im Ruhezustand ist die Verbindung zum Anbieter geschlossen, und nichts wird berechnet. Die Kosten beim Live-Anbieter laufen über den Schlüssel der Person und werden von LIA nie erfasst. In Live direkt liest die Stimme deine Daten selbst, ohne etwas zu ändern.
+Eine Live-Sitzung schläft ein, statt zu sterben: Im Ruhezustand ist die Verbindung zum Anbieter geschlossen, und nichts wird berechnet. Die Kosten beim Live-Anbieter laufen über deinen Schlüssel und werden von LIA nie erfasst. In Live direkt, auch von einem Gerät auf dem Schreibtisch geöffnet, liest die Stimme deine Daten, ohne etwas zu ändern.
 
 Das **Telefon** übernimmt dieselben zwei Modi. LIA kann nach einer Bestätigung für dich eine dritte Person anrufen oder dich selbst unter einer verifizierten Nummer erreichen, und dann hast du am Telefon deine Daten und alle ihre Funktionen, wie im Chat. Wenn LIA eine dritte Person anruft, hat der Anruf-Agent nur ein lesendes Frei/Belegt-Werkzeug: Der Schutz deines Kalenders ist strukturell, er hängt nicht von einer Anweisung in einem Prompt ab. Am Telefon gibt es den Live-Modus nur, wenn der Anbieter deine Instanz erreichen kann.
 
@@ -247,7 +247,7 @@ In der Anzeige als Karten, einem der drei wählbaren Modi neben einfachem HTML u
 
 Die mobilen Apps sind native Hüllen, einmal pro Store veröffentlicht. Sie laden die Serveradresse, die beim ersten Start eingegeben wird, und duplizieren die Oberfläche nicht, weil eine einzige App allen dienen muss, die LIA hosten. Unter Android laufen die Benachrichtigungen über das Firebase-Projekt deines eigenen Servers; unter iOS, wo nur der Herausgeber einer App benachrichtigen kann, weckt ein minimales Relay das Telefon. Einen Text oder einen Link vom Telefon aus mit LIA zu teilen bereitet einen Chat-Entwurf vor, der nicht von selbst abgeschickt wird.
 
-Rund um den Chat reagiert ein Begleiter mit ausdrucksstarken Augen auf den ganzen Ablauf einer Antwort, und jede Antwort trägt einen kleinen Stimmungs-Avatar. **LIAs Welt** ist eine weitere Oberfläche: ein gemeinsames Haus mit Garten, in dem man herumspaziert, ohne dass ein Raum zusätzliche Rechte gewährt. Sprachübertragung zwischen Personen und Föderation zwischen Instanzen sind dort nicht umgesetzt. Das Präsentationsvideo wiederum zeigt Nachbildungen der Oberfläche und Demodaten.
+Rund um den Chat reagiert ein ausdrucksstarker Begleiter, gezeichnet oder in 3D, auf den ganzen Ablauf einer Antwort, und jede Antwort trägt einen kleinen Stimmungs-Avatar. **LIAs Welt** ist eine weitere Oberfläche: ein gemeinsames Haus mit Garten, in dem man herumspaziert, ohne dass ein Raum zusätzliche Rechte gewährt. Sprachübertragung zwischen Personen und Föderation zwischen Instanzen sind dort nicht umgesetzt. Das Präsentationsvideo wiederum zeigt Nachbildungen der Oberfläche und Demodaten.
 
 Zwei Personen derselben Instanz können ihre Assistenten verbinden, damit diese einander Nachrichten übermitteln, und die Seite Beziehungen bündelt, was jede Person betrifft, mit einem vom Modell verfassten Debriefing.
 

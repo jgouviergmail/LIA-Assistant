@@ -103,6 +103,13 @@ class _Env:
     usage_blocked: AsyncMock
     notice: AsyncMock
     quota_claim: AsyncMock
+    discussion: AsyncMock
+    """Where a tick asked in no discussion runs (ADR-378 amendment 2026-12-18): Main by default."""
+    stale: AsyncMock
+
+
+_EXECUTOR_MODULE = "src.infrastructure.scheduler.scheduled_action_executor"
+_ROUTINE_DISCUSSION = "src.infrastructure.scheduler.routine_discussion"
 
 
 @contextmanager
@@ -252,6 +259,17 @@ def _executor_env(
                 AsyncMock(return_value=False),
             )
         )
+        # The routine's own discussion is read on PostgreSQL under the account's
+        # lock (proved in `test_routine_discussion_resolution_pg.py`): here it
+        # names none — Main — unless a test about it says otherwise.
+        # One mock under both names it is read by: the tick's first reading and
+        # the one more after a discussion went before its admission.
+        discussion = AsyncMock(return_value=None)
+        stack.enter_context(patch(f"{_EXECUTOR_MODULE}.routine_discussion", discussion))
+        stack.enter_context(patch(f"{_ROUTINE_DISCUSSION}.routine_discussion", discussion))
+        stale = stack.enter_context(
+            patch(f"{_ROUTINE_DISCUSSION}.went_stale", AsyncMock(return_value=False))
+        )
         stack.enter_context(
             patch(
                 "src.core.recurrence.rearm_after",
@@ -308,6 +326,8 @@ def _executor_env(
             usage_blocked=usage_blocked,
             notice=notice,
             quota_claim=quota_claim,
+            discussion=discussion,
+            stale=stale,
         )
 
 
@@ -1834,3 +1854,138 @@ async def test_a_scheduled_tick_runs_in_main_by_omission() -> None:
     (request,), _ = streamed.await_args
     assert (request.conversation_id, request.conversation_revision) == (None, None)
     target.assert_not_awaited()
+
+
+class TestTheDiscussionATickRunsIn:
+    """ADR-378 amendment 2026-12-18: its routine's own, unless asked in another."""
+
+    @pytest.mark.asyncio
+    async def test_a_scheduled_tick_runs_and_answers_in_its_routines_discussion(self) -> None:
+        from src.domains.conversations.return_target import ReturnTarget
+
+        annex = uuid.uuid4()
+        streamed = AsyncMock(return_value=RunResult(RunOutcome.SUCCESS, attempts=1, text="ok"))
+        notified = AsyncMock()
+        with (
+            _executor_env(chunks=[]) as env,
+            patch(f"{_EXECUTOR}.stream_instruction", streamed),
+            patch(f"{_NOTICES}.notify_result", notified),
+        ):
+            env.discussion.return_value = ReturnTarget(annex, 3)
+            await execute_single_action(env.action_id, env.user_id)
+
+        (request,), _ = streamed.await_args
+        assert (request.conversation_id, request.conversation_revision) == (annex, 3)
+        assert notified.await_args.kwargs["discussion"] == annex
+
+    @pytest.mark.asyncio
+    async def test_a_run_asked_in_a_discussion_never_moves_to_the_routines(self) -> None:
+        # The person's decision (2026-12-18): a launch by hand runs where it was asked.
+        from src.core.conversation_target import ConversationOrigin
+        from src.domains.conversations.return_target import ReturnTarget
+
+        asked_in = uuid.uuid4()
+        streamed = AsyncMock(return_value=RunResult(RunOutcome.SUCCESS, attempts=1, text="ok"))
+        with (
+            _executor_env(chunks=[]) as env,
+            patch(f"{_EXECUTOR}.stream_instruction", streamed),
+            patch(f"{_RETURNS}.return_target", AsyncMock(return_value=ReturnTarget(asked_in, 1))),
+        ):
+            await execute_single_action(
+                env.action_id,
+                env.user_id,
+                started_by_person=True,
+                origin=ConversationOrigin(asked_in, 1),
+            )
+
+        env.discussion.assert_not_awaited()
+        (request,), _ = streamed.await_args
+        assert request.conversation_id == asked_in
+
+    @pytest.mark.asyncio
+    async def test_a_check_that_finds_nothing_new_makes_no_discussion(self) -> None:
+        # « Created at the first execution »: a check that runs nothing is none.
+        with _executor_env(chunks=[]) as env:
+            _as_watch(env)
+            with _verdict(env, ConditionVerdict(note_prefix="Overdue tasks: ")):
+                await execute_single_action(env.action_id, env.user_id)
+
+        env.discussion.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_proposal_is_filed_in_the_routines_discussion(self) -> None:
+        from src.domains.conversations.return_target import ReturnTarget
+
+        annex = uuid.uuid4()
+        proposed = AsyncMock()
+        with (
+            _executor_env(chunks=[]) as env,
+            patch(f"{_EXECUTOR}.send_approval_notification", proposed),
+        ):
+            env.action.requires_approval = True
+            env.discussion.return_value = ReturnTarget(annex, 0)
+            await execute_single_action(env.action_id, env.user_id)
+
+        assert proposed.await_args.kwargs["where"] == ReturnTarget(annex, 0)
+
+    @pytest.mark.asyncio
+    async def test_a_discussion_gone_before_its_run_started_is_made_again_and_run_once_more(
+        self,
+    ) -> None:
+        # Deleted between the reading and the admission: the admission refused
+        # it before any attempt; nothing ran, so it is sent once more, never failed.
+        from src.domains.conversations.return_target import ReturnTarget
+
+        gone, made = uuid.uuid4(), uuid.uuid4()
+        refused = RunResult(
+            RunOutcome.FAILED,
+            attempts=0,
+            error="ResourceNotFoundError",
+            error_code="ResourceNotFoundError",
+        )
+        streamed = AsyncMock(
+            side_effect=[refused, RunResult(RunOutcome.SUCCESS, attempts=1, text="ok")]
+        )
+        with (
+            _executor_env(chunks=[]) as env,
+            patch(f"{_EXECUTOR}.stream_instruction", streamed),
+        ):
+            env.discussion.side_effect = [ReturnTarget(gone, 0), ReturnTarget(made, 0)]
+            env.stale.return_value = True
+            await execute_single_action(env.action_id, env.user_id)
+
+        assert streamed.await_count == 2
+        (retried,), _ = streamed.await_args
+        assert (retried.conversation_id, retried.conversation_revision) == (made, 0)
+        env.repo.mark_execution_success.assert_awaited_once()
+        env.repo.mark_execution_failure.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_failure_its_discussion_did_not_cause_is_not_run_again(self) -> None:
+        from src.domains.conversations.return_target import ReturnTarget
+
+        failed = RunResult(RunOutcome.FAILED, attempts=1, error="boom", error_code="RuntimeError")
+        streamed = AsyncMock(return_value=failed)
+        with (
+            _executor_env(chunks=[]) as env,
+            patch(f"{_EXECUTOR}.stream_instruction", streamed),
+        ):
+            env.repo.mark_execution_failure = AsyncMock(return_value=_marked(1))
+            env.discussion.return_value = ReturnTarget(uuid.uuid4(), 0)
+            env.stale.return_value = True
+            await execute_single_action(env.action_id, env.user_id)
+
+        assert streamed.await_count == 1
+        env.stale.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_its_failure_notice_follows_the_run_to_its_discussion(self) -> None:
+        from src.core.conversation_target import ConversationOrigin
+        from src.domains.conversations.return_target import ReturnTarget
+
+        annex = uuid.uuid4()
+        with _executor_env(chunks=[]) as env:
+            env.discussion.return_value = ReturnTarget(annex, 3)
+            await _fail(env, marked=_marked(1))
+
+        assert env.notice.await_args.kwargs["origin"] == ConversationOrigin(annex, 3)

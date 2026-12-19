@@ -112,7 +112,9 @@ node scripts/icons/generate.mjs --check
 ```
 
 Generated TypeScript constants are application build inputs, not a generated
-application tree. Named exports allow unused artwork to be removed from a
+application tree. The generator writes them as the repository's pinned Prettier
+prints them, so `pnpm format:check` holds on them; `--check` compares tokens, so
+it is indifferent to layout. Named exports allow unused artwork to be removed from a
 production bundle. Adding an icon requires reviewed coloured artwork for both
 styles; the completeness guard refuses unregistered imports or missing variants.
 

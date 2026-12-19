@@ -86,7 +86,7 @@ for (const width of [1280, 320]) {
         json: { enabled: true, user_access_available: false },
       },
       {
-        url: '**/api/v1/debug/jev',
+        url: '**/api/v1/debug/jev?*',
         handler: async route => {
           reads++;
           if (denied) return route.fulfill({ status: 403, json: { detail: 'Permission denied' } });

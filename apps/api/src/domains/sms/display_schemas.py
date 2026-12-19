@@ -19,6 +19,13 @@ class SmsDisplayQuery(SmsQuery):
     sort: Literal["recent", "oldest", "name"] = Field(
         "recent", description="Display order; ties end on message identity."
     )
+    received_only: bool = Field(
+        False,
+        description=(
+            "Only what arrived (a reader of received messages, the feed); the conversation, "
+            "sent messages included, otherwise. Part of the continuation's filters."
+        ),
+    )
 
 
 class SmsDisplayCursor(BaseModel):

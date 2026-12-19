@@ -16,7 +16,7 @@ import { persist } from 'zustand/middleware';
 
 import { EYES_WIDGET_PREFS_KEY } from '@/lib/constants';
 import { DEFAULT_EYE_STYLE, isValidEyeStyle, type EyeStyleId } from '@/components/eyes/eye-styles';
-import { normalizeAvatarStyleRolloutId } from '@/lib/runtime-ui';
+import { normalizeAvatarStyleRolloutId, type AvatarStyleRollout } from '@/lib/runtime-ui';
 
 export type EyesSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -61,7 +61,8 @@ export interface EyesWidgetStore {
   setStyle: (style: EyeStyleId) => void;
   setPosition: (position: EyesPosition) => void;
   setLandingPosition: (position: EyesPosition) => void;
-  applyAvatarStyleRollout: (id: string) => void;
+  /** Selects the campaign's style once per campaign id; an invalid id writes nothing. */
+  applyAvatarStyleRollout: (rollout: AvatarStyleRollout) => void;
   reset: () => void;
 }
 
@@ -109,12 +110,14 @@ export const useEyesWidgetStore = create<EyesWidgetStore>()(
           return sameFloatingPosition(s.landingPosition, landingPosition) ? s : { landingPosition };
         }),
 
-      applyAvatarStyleRollout: value => {
-        const id = normalizeAvatarStyleRolloutId(value);
+      applyAvatarStyleRollout: rollout => {
+        // The style is an `EyeStyleId` by type, read through `avatarStyleRolloutFromConfig`;
+        // the id is any string by type, so its format is checked here.
+        const id = normalizeAvatarStyleRolloutId(rollout.id);
         const previous = get();
         if (!id || previous.appliedAvatarStyleRolloutId === id) return;
         try {
-          set({ style: 'bip', appliedAvatarStyleRolloutId: id });
+          set({ style: rollout.style, appliedAvatarStyleRolloutId: id });
         } catch {
           // Persist updates memory before writing localStorage. Quota/privacy
           // refusal must not leave an unrecorded campaign replacing the choice.

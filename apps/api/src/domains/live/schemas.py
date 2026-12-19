@@ -10,12 +10,13 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 from src.core.config.live import LiveVideoResolution
 from src.core.constants import (
     CHAT_MESSAGE_MAX_LENGTH,
     LIVE_END_DETAIL_MAX_CHARS,
+    LIVE_OPENING_STAGE_MAX_MS,
     LIVE_SESSION_BUDGET_EUR_MAX,
     LIVE_TOOL_CALL_MAX_ARGUMENTS,
 )
@@ -23,6 +24,10 @@ from src.core.conversation_selection import ConversationSelection
 from src.domains.agents.expressivity.activity import Activity
 from src.domains.live.model_settings import LiveModelSettings
 from src.domains.live.preferences import LivePreferences
+from src.domains.live.voice_schemas import LiveVoice as LiveVoice
+from src.domains.live.voice_schemas import LiveVoiceSampleRequest as LiveVoiceSampleRequest
+from src.domains.live.voice_schemas import LiveVoiceSampleResponse as LiveVoiceSampleResponse
+from src.domains.live.voice_schemas import LiveVoicesResponse as LiveVoicesResponse
 from src.domains.voice_sessions.session import VoiceSessionMode
 from src.domains.voice_sessions.summary import VoiceSessionOutcome, VoiceSessionUsage
 
@@ -39,8 +44,8 @@ LiveOutcome = VoiceSessionOutcome
 LiveStandbyReason = Literal["idle", "manual", "hidden", "wake_failed"]
 #: Why a session woke: the wake phrase, or the person's button.
 LiveWakeReason = Literal["wake_word", "manual"]
-#: A provider's own id of a conversation, as its wire spells it.
-_PROVIDER_CONVERSATION_ID_PATTERN = r"^[A-Za-z0-9_\-]+$"
+#: A provider's own id of a conversation, as its wire spells it (the device's Live door reads it too).
+PROVIDER_CONVERSATION_ID_PATTERN = r"^[A-Za-z0-9_\-]+$"
 
 
 class LiveModelCapabilitiesResponse(BaseModel):
@@ -66,8 +71,9 @@ class LiveModelCapabilitiesResponse(BaseModel):
     video_input: bool = Field(
         False,
         description=(
-            "The model reads images sent while it listens: the session may offer the "
-            "person's camera, where its tariff prices them (ADR-299 amendment 2026-12-04)."
+            "The model sees the person's camera while it listens -- still images on a "
+            "socket, a video track on a WebRTC wire: the session may offer the camera, "
+            "where its tariff prices it (ADR-299 amendments 2026-12-04 and 2026-12-18)."
         ),
     )
     direct_tools: bool = Field(
@@ -166,7 +172,21 @@ class LiveRates(BaseModel):
     video_input_unit_price: float | None = Field(
         None,
         ge=0,
-        description="USD per 1M image and video input tokens (a camera's); None = not declared.",
+        description=(
+            "What the person's camera is billed at, in the tariff's unit: USD per 1M image "
+            "and video input tokens, or per minute (hour) of shared video on a time-billed "
+            "tariff; None = not declared."
+        ),
+    )
+    cached_input_unit_price: float | None = Field(
+        None,
+        ge=0,
+        description=(
+            "USD per 1M text input tokens read from the provider's cache — the input rate "
+            "itself when the tariff declares no cache price. Its ratio to the input rate is "
+            "the discount a cached token of ANY modality gets (cache_ratio); None = an "
+            "older server, read as no discount."
+        ),
     )
     usd_eur_rate: float = Field(..., gt=0, description="The cached USD→EUR rate.")
 
@@ -175,8 +195,11 @@ class LiveVideoInput(BaseModel):
     """How the camera's images are sent on THIS session (ADR-299 amendment 2026-12-04).
 
     Published only where the camera may be offered: the model sees, the
-    deployment allows it, and the session's tariff prices an image — a frame
+    deployment allows it, and the session's tariff prices the camera — a frame
     the meter could not price would leave the person's ceiling unenforceable.
+    The image fields pace a wire that reads still images; a WebRTC wire carries
+    the camera as a track of its own connection and reads none of them
+    (amendment 2026-12-18).
     """
 
     frame_interval_ms: int = Field(
@@ -225,61 +248,6 @@ class LiveDiscoverRequest(BaseModel):
     api_key: str = Field(
         ..., min_length=8, max_length=512, description="The provider key, verified by the listing."
     )
-
-
-class LiveVoice(BaseModel):
-    """One prebuilt voice."""
-
-    name: str
-    characteristic: str = Field("", description="The provider's own one-word description.")
-
-
-class LiveVoiceSampleRequest(BaseModel):
-    """Hear a voice before choosing it (wave 2 spec A4), on the person's key."""
-
-    provider: str = Field("gemini", max_length=32, description="The live provider id.")
-    voice: str = Field(..., min_length=1, max_length=64, description="A published voice name.")
-    api_key: str | None = Field(
-        None,
-        min_length=8,
-        max_length=512,
-        description="The key the form holds (before the connector exists); the stored one otherwise.",
-    )
-
-
-class LiveVoiceSampleResponse(BaseModel):
-    """A short WAV the browser plays as is."""
-
-    audio_base64: str = Field(..., description="The WAV file, base64.")
-    sample_rate: int = Field(..., description="Samples per second of the PCM inside.")
-    format: Literal["wav"] = Field("wav", description="The container: WAV, 16-bit mono.")
-
-
-class LiveVoicesResponse(BaseModel):
-    """The voices a provider offers, with where the list comes from."""
-
-    provider: str = Field(
-        ...,
-        description=(
-            "The live provider the voices belong to — the settings list ONE provider's "
-            "voices at a time and must not hand a stale answer to another (wave 2 A10)."
-        ),
-    )
-    voices: list[LiveVoice]
-    provenance: Literal["discovered", "published", "portal"] = Field(
-        ...,
-        description=(
-            "discovered = a listing endpoint answered; published = the vendored list "
-            "(measured 2026-09-18: Gemini offers no listing and silently accepts an "
-            "unknown name, so the form offers the list and refuses a name off it); "
-            "portal = the voice is the agent's own, administered on the provider portal "
-            "(ADR-300 wave 4), so the list is empty by design."
-        ),
-    )
-    published_at: str | None = Field(
-        None, description="Date of the vendored list (published only)."
-    )
-    source: str | None = Field(None, description="Where the vendored list was read from.")
 
 
 class LiveConnectorSettings(LiveModelSettings):
@@ -426,6 +394,14 @@ class LiveConfigResponse(BaseModel):
         description=(
             "The lines the browser answers a DIRECT session's model with itself "
             "(lookup_failed), from live_direct_lines.txt (ADR-300 wave 4)."
+        ),
+    )
+    camera_lines: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "What a wire that carries the camera as a track tells the model, silently, "
+            "when the person starts (camera_shared) or stops (camera_stopped) sharing it, "
+            "from live_lines.txt (ADR-299 amendment 2026-12-18)."
         ),
     )
 
@@ -610,7 +586,7 @@ class LiveStandbyRequest(BaseModel):
     provider_conversation_id: str | None = Field(
         None,
         max_length=128,
-        pattern=_PROVIDER_CONVERSATION_ID_PATTERN,
+        pattern=PROVIDER_CONVERSATION_ID_PATTERN,
         description=(
             "The provider's own id of the conversation the closed connection held, when its "
             "wire names one: the end reads the vendor's bill over every conversation."
@@ -710,6 +686,35 @@ class LiveAudioDiagnostics(BaseModel):
     max_gap_ms: int = Field(default=0, ge=0)
 
 
+class LiveOpeningTimings(BaseModel):
+    """How long the browser waited for each stage of the session's first opening.
+
+    Milliseconds from the start click (latency lot 0, 2026-12-16); a stage the
+    opening never reached stays absent. Facts only: no content, no identifier.
+    A figure off ``[0, LIVE_OPENING_STAGE_MAX_MS]`` is DROPPED, never refused: a
+    diagnostic is secondary, and a refused end request would leave the session's
+    books open to its expiry.
+    """
+
+    minted_ms: int | None = Field(
+        None, description="Until the API answered the start with the session's credential."
+    )
+    media_ms: int | None = Field(
+        None, description="Until the microphone and the speaking avatar were ready."
+    )
+    connected_ms: int | None = Field(
+        None, description="Until the provider's connection was ready for the person to speak."
+    )
+
+    @field_validator("minted_ms", "media_ms", "connected_ms", mode="before")
+    @classmethod
+    def _drop_off_bounds(cls, value: object, info: ValidationInfo) -> int | None:
+        """A whole number of milliseconds within the bounds, or nothing."""
+        if isinstance(value, bool) or not isinstance(value, int):
+            return None
+        return value if 0 <= value <= LIVE_OPENING_STAGE_MAX_MS else None
+
+
 class LiveEndRequest(BaseModel):
     """How the session ended, as the client saw it.
 
@@ -732,12 +737,19 @@ class LiveEndRequest(BaseModel):
     provider_conversation_id: str | None = Field(
         None,
         max_length=128,
-        pattern=_PROVIDER_CONVERSATION_ID_PATTERN,
+        pattern=PROVIDER_CONVERSATION_ID_PATTERN,
         description=(
             "The provider's own id of the conversation, when its wire names one "
             "(ElevenLabs' conversation_initiation_metadata): the closing reads the "
             "vendor's bill under it — and under the ones each standby named — and shows "
             "it, never records it."
+        ),
+    )
+    opening: LiveOpeningTimings | None = Field(
+        None,
+        description=(
+            "How long the first opening took in the browser, stage by stage: observed in "
+            "`live_client_opening_seconds` and logged, never shown."
         ),
     )
 

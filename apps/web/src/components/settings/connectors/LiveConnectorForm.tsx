@@ -28,7 +28,7 @@ import {
 import type { Language } from '@/i18n/settings';
 
 import { useVoiceSample } from '@/hooks/useVoiceSample';
-import { liveProviderAccount, liveProviderLabel } from '@/lib/live/providers';
+import { liveProviderAccount, liveProviderLabel, liveVoiceText } from '@/lib/live/providers';
 
 import { useLiveConnector } from './hooks/useLiveConnector';
 
@@ -69,7 +69,7 @@ function VoiceStep({
           <SelectContent>
             {(form.voices?.voices ?? []).map(voice => (
               <SelectItem key={voice.name} value={voice.name}>
-                {voice.characteristic ? `${voice.name} — ${voice.characteristic}` : voice.name}
+                {liveVoiceText(voice)}
               </SelectItem>
             ))}
           </SelectContent>

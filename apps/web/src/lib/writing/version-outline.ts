@@ -3,10 +3,10 @@
  * themselves (owner request 2026-12-04).
  *
  * The engine marks most of a version's changes on its page as revisions. Some it cannot write
- * as revisions at all (a heading, a list, a picture, a table, a link: measured on the engine,
- * its comparison answers `blocked`), and some it applies without marking them (the pages
- * turned): those are told here, from the paragraphs' own markup, so that the page can show
- * where the version changed whatever the engine could mark. A paragraph is followed from one
+ * as revisions at all (a picture, a table, a link: measured on the engine's 2.40 release), and
+ * some it applies without marking them (the pages turned): those are told here, from the
+ * paragraphs' own markup, so that the page can show where the version changed whatever the
+ * engine could mark. A paragraph is followed from one
  * version to the next by its Word identity (`w14:paraId`), which the editor keeps.
  *
  * Read from what an exporter rewrites without changing what a reader sees, nothing is told:
@@ -193,7 +193,8 @@ function plainRun(element: Element): { format: string; words: string } | null {
   let words = '';
   for (const child of Array.from(element.children)) {
     if (child.namespaceURI === WORD && child.localName === 'rPr') format = print(child);
-    else if (child.namespaceURI === WORD && child.localName === 't') words += child.textContent ?? '';
+    else if (child.namespaceURI === WORD && child.localName === 't')
+      words += child.textContent ?? '';
     else if (!(child.namespaceURI === WORD && SILENT.has(child.localName))) return null;
   }
   return attributesOf(element) === '' ? { format, words } : null;
@@ -280,10 +281,7 @@ export async function readVersionPackage(base64: string): Promise<VersionPackage
   return { prints: printParagraphs(new TextDecoder().decode(main)), styles };
 }
 
-function sameBytes(
-  a: Uint8Array<ArrayBuffer> | null,
-  b: Uint8Array<ArrayBuffer> | null
-): boolean {
+function sameBytes(a: Uint8Array<ArrayBuffer> | null, b: Uint8Array<ArrayBuffer> | null): boolean {
   if (a === null || b === null) return a === b;
   return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }

@@ -23,6 +23,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.domains.llm_config.jev_statistics_models import (
+    JevFallbackAgreementDaily,
     JevJudgementDaily,
     JevObserverAgreementDaily,
     JevOutcomeDaily,
@@ -50,7 +51,12 @@ async def committed(
     usage = f"test_{uuid4().hex[:12]}"
     yield maker, usage
     async with maker() as session:
-        for model in (JevJudgementDaily, JevOutcomeDaily, JevObserverAgreementDaily):
+        for model in (
+            JevJudgementDaily,
+            JevOutcomeDaily,
+            JevObserverAgreementDaily,
+            JevFallbackAgreementDaily,
+        ):
             await session.execute(delete(model).where(model.usage == usage))
         await session.commit()
     await engine.dispose()
@@ -66,6 +72,8 @@ def _batch(usage: str, worker: int) -> JevStatisticsBatch:
         batch.judgements[(DAY, usage, "category", (bucket * 7) % 101)] += 1
     batch.outcomes[(DAY, usage, "classified")] += worker + 1
     batch.agreement[(DAY, usage, "empty", worker % 3, worker % 2 == 0)] += 1
+    # Agreed and not, in the SAME bucket of the same gate: two rows, never one.
+    batch.fallback[(DAY, usage, "absence", 87, worker % 2 == 0)] += worker + 1
     return batch
 
 
@@ -108,6 +116,13 @@ async def test_eight_concurrent_flushes_sum_exactly_without_deadlock(
             session, JevObserverAgreementDaily.count, JevObserverAgreementDaily.usage == usage
         )
         assert agreement == ROUNDS * WORKERS
+        fallback = await session.execute(
+            select(JevFallbackAgreementDaily.agreed, JevFallbackAgreementDaily.count).where(
+                JevFallbackAgreementDaily.usage == usage
+            )
+        )
+        even = sum(index + 1 for index in range(WORKERS) if index % 2 == 0)
+        assert dict(fallback.all()) == {True: ROUNDS * even, False: ROUNDS * (weight - even)}
 
 
 async def test_a_batch_without_counts_writes_no_row(

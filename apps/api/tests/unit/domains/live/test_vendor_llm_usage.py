@@ -94,6 +94,39 @@ def test_a_count_that_is_not_exact_does_not_exist(record: dict[str, Any]) -> Non
     assert fishaudio_llm_usage(record) is None
 
 
+def _realtime_entry() -> dict[str, Any]:
+    """A message a realtime agent spoke (read 2026-12-17 on a real record): no LLM call."""
+    return {
+        "message_generation_id": None,
+        "turn_id": None,
+        "status": "complete",
+        "billing_mode": "included",
+        "call_count": 0,
+        "unbilled_call_count": 0,
+        "usage_complete": True,
+        "call_ids": [],
+        "cost_usd": "0",
+        "billable_cost_usd": "0",
+        "known_cost_usd": "0",
+        "tokens": [],
+    }
+
+
+def test_a_realtime_agent_called_no_llm_and_its_bill_names_none() -> None:
+    """A realtime call makes no language model calls (vendor, 2026-12-17): its messages
+    carry an entry stating zero calls, which is no usage -- never « 0 tokens of an
+    unknown model »."""
+    record = _session(_realtime_entry(), _realtime_entry())
+
+    assert fishaudio_llm_usage(record) is None
+    bill = fishaudio_bill_of(record, provider_id="fishaudio")
+    assert bill is not None
+    assert (bill.llm_model, bill.llm_tokens, bill.llm_cost_usd) == (None, None, None)
+    # A call made beside them still counts, alone.
+    mixed = fishaudio_llm_usage(_session(_realtime_entry(), _entry()))
+    assert mixed == LlmUsage(tokens=1728, cost_usd=pytest.approx(0.009042))
+
+
 def test_the_fish_audio_bill_names_the_llms_share_and_gives_no_total() -> None:
     """The voice's share is not in the record: a total would be a guess."""
     bill = fishaudio_bill_of(_session(_entry()), provider_id="fishaudio")

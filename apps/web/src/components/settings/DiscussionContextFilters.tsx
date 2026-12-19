@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useTranslation } from '@/i18n/client';
+import { CalendarDays, CircleCheck, Search, Tag, Waypoints } from '@/lib/icons';
 import type { Language } from '@/i18n/settings';
 import { discussionSourceSchema } from '@/types/proactive-discussions';
 
@@ -73,6 +74,7 @@ export function DiscussionContextFilters({
         <Input
           id="discussion-context-query"
           label={t('discussions.filters.search')}
+          labelIcon={Search}
           type="search"
           maxLength={160}
           value={draft.query ?? ''}
@@ -83,6 +85,7 @@ export function DiscussionContextFilters({
         <NativeSelect
           id="discussion-context-source"
           label={t('discussions.filters.source')}
+          labelIcon={Waypoints}
           value={draft.source ?? ''}
           onChange={event => change('source', event.target.value)}
         >
@@ -98,6 +101,7 @@ export function DiscussionContextFilters({
         <NativeSelect
           id="discussion-context-kind"
           label={t('discussions.filters.kind')}
+          labelIcon={Tag}
           value={draft.kind ?? ''}
           onChange={event => change('kind', event.target.value)}
         >
@@ -113,6 +117,7 @@ export function DiscussionContextFilters({
         <NativeSelect
           id="discussion-context-use"
           label={t('discussions.filters.usability')}
+          labelIcon={CircleCheck}
           value={draft.usable ?? ''}
           onChange={event => change('usable', event.target.value)}
         >
@@ -125,6 +130,7 @@ export function DiscussionContextFilters({
         <Input
           id="discussion-context-created"
           label={t('discussions.filters.created_from')}
+          labelIcon={CalendarDays}
           type="date"
           value={draft.created_from?.slice(0, 10) ?? ''}
           onChange={event =>

@@ -43,6 +43,20 @@
                 <data android:scheme="lia" android:host="mcp-callback" />
             </intent-filter>
 
+            <!--
+                The tap on a notification. Firebase opens the action the server
+                names (click_action="OPEN_CHAT", ADR-051) inside this package, so
+                this filter is what makes a tap reach the app at all: without it
+                the tap resolved to nothing (measured 2026-12-18). The page it
+                opens is read from the push's data by MainActivity, never from
+                anywhere else. Guarded against the server's click_action by
+                apps/api/tests/unit/test_mobile_notification_action_guard.py.
+            -->
+            <intent-filter>
+                <action android:name="OPEN_CHAT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
         </activity>
 
         <provider
@@ -67,6 +81,14 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Android 17 (API 37): an app targeting it reaches no local network
+         address — the WebView included, which inherits the app's state —
+         without this runtime permission, so a LIA served on the person's own
+         network would never load. Asked only when the configured server's
+         address is local (LocalNetworkAccess), at setup and at a launch that
+         finds it missing; INTERNET granted it implicitly below API 37. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- Android 13 made notifications a runtime permission. Declaring it is
          what allows the shell to ASK; a refusal is a normal answer the setup

@@ -26,5 +26,4 @@ describe('the browser grades a typed answer like the server', () => {
     expect(fold('Straße')).toBe('strasse');
     expect(fold("s'il vous plaît")).toBe('s il vous plait');
   });
-
 });

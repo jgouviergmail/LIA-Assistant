@@ -47,6 +47,7 @@ def build_options(
     timer_max_minutes: int,
     verification_default: VerificationMode,
     custom_sources_max: int,
+    unmounted: frozenset[PersonalSource] = frozenset(),
 ) -> RadioOptionsResponse:
     """The options the radio's settings publish.
 
@@ -57,6 +58,10 @@ def build_options(
         verification_default: The instance's verification, for a listener who
             never chose.
         custom_sources_max: How many sites a listener may add.
+        unmounted: The personal sources whose feature this instance does not mount
+            (``personal.SOURCE_FEATURE_FLAGS``): offered no switch, since it would
+            control nothing. A write still accepts them — what a listener chose
+            outlives the feature.
 
     Returns:
         The options, every list in its declaration order.
@@ -74,7 +79,7 @@ def build_options(
             for fmt in selectable_formats()
         ],
         frequencies=list(Frequency),
-        sources=list(PersonalSource),
+        sources=[source for source in PersonalSource if source not in unmounted],
         verification_modes=list(VerificationMode),
         verification_default=verification_default,
         verification_checked={

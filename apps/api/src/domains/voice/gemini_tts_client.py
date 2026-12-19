@@ -49,6 +49,7 @@ from src.infrastructure.observability.metrics_voice import (
     voice_tts_latency_seconds,
     voice_tts_requests_total,
 )
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -190,6 +191,7 @@ class GeminiTTSClient:
         # One persistent client per TTSClient instance: sentences are synthesised
         # back to back, and the TLS handshake would dominate a short one.
         self._http_client = httpx.AsyncClient(
+            verify=shared_http1_tls_context(),
             timeout=timeout_seconds,
             transport=transport,
             headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},

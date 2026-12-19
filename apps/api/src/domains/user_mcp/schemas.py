@@ -402,6 +402,13 @@ class UserMCPServerResponse(BaseModel):
     tool_count: int = 0
     tools: list[MCPDiscoveredToolResponse] = Field(default_factory=list)
     last_connected_at: datetime | None
+    last_used_at: datetime | None = Field(
+        default=None,
+        description=(
+            "When LIA last called one of the server's tools and the server answered; null "
+            "when it has not since this was recorded (the list's « last used » order)"
+        ),
+    )
     last_error: str | None
     created_at: datetime
     updated_at: datetime

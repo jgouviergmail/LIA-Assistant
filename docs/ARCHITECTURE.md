@@ -144,6 +144,31 @@ ce jugement ([ADR-399](architecture/ADR-399-The-Inbox-Analysis-Judges-Each-Mail-
 les alertes météo évaluent les seuils de la personne sans aucun modèle
 ([ADR-397](architecture/ADR-397-Weather-Alerts-Are-Deterministic-Claimed-And-Bounded.md)).
 
+## Le fil, les surfaces et les appareils
+
+- **Le fil** (`domains/feed/`) est un domaine en lecture seule, sans modèle ni tâche planifiée :
+  une MISE À JOUR lit les fournisseurs et inscrit des clés d'occurrence (`feed_entries`), un
+  AFFICHAGE relit les enregistrements de LIA et ne montre que les clés inscrites ; rien n'est
+  copié, un effacement s'en va aussitôt. Une source par type, dans un registre complet au
+  démarrage ; la page s'ouvre sur la dernière lecture gardée par le navigateur
+  ([ADR-422](architecture/ADR-422-The-Feed-An-Update-Registers-A-Display-Reads-Again.md),
+  [FEED](technical/FEED.md)).
+- **Chaque domaine d'agent est décidé sur chaque surface** : une table
+  (`domains/shared/domain_surfaces.py`) dit ce que la voix en fait et quelle clé de chaque surface
+  qui raconte (briefing, fil, radio, heartbeat, discussions, routines) le dit, ou pourquoi aucune ;
+  le démarrage refuse un domaine sans sa ligne
+  ([ADR-423](architecture/ADR-423-Every-Agent-Domain-Is-Decided-On-Every-Surface.md)).
+- **Un appareil ouvre la session Live directe de la personne** par une clé à lui (Audio Direct,
+  porte `/assistant/live`), sur le choix Live du compte ; l'audio va de l'appareil au fournisseur,
+  jamais par LIA, et une seule session vocale tourne à la fois. Le micrologiciel du compagnon
+  ESP32-S3 vit dans `devices/companion/`
+  ([ADR-424](architecture/ADR-424-Audio-Direct-A-Device-Key-Opens-The-Persons-Live-Direct-Session.md),
+  [COMPANION_FIRMWARE](technical/COMPANION_FIRMWARE.md)).
+- **Un compagnon peut être un vrai modèle 3D** lu par le même rig : ce qui montre une image est
+  une interface (`rig/writer.ts`), une image WebGL par image de l'horloge partagée
+  ([ADR-425](architecture/ADR-425-A-Companion-Can-Be-A-Real-3D-Model-Read-From-The-Same-Rig.md),
+  [COMPANION_3D](technical/COMPANION_3D.md)).
+
 ## 📋 Table des Matières
 
 - [Vue d'Ensemble](#-vue-densemble)

@@ -2,7 +2,7 @@
 
 from typing import get_args
 
-from src.domains.shared.phone_domains import PHONE_DOMAINS
+from src.domains.shared.phone_domains import served_phone_domains
 from src.domains.telephony.identity import PhoneIdentity
 from src.domains.telephony.schemas import TelephonyIdentityResponse
 from src.domains.users.models import User
@@ -29,6 +29,20 @@ assert_identity_projection_coverage()
 def project_identity(
     identity: PhoneIdentity, *, verification_pending: bool = False
 ) -> TelephonyIdentityResponse:
+    """Project the service's identity onto the public schema.
+
+    The domains offered a switch are the ones this instance SERVES a voice lookup of: a
+    family the deployment does not mount reads nothing, and a switch for it would control
+    nothing. The person's own choices are published whole — a choice about a domain not
+    served today is kept for the day it is.
+
+    Args:
+        identity: The person's phone identity.
+        verification_pending: Whether a verification call is awaiting its code.
+
+    Returns:
+        What the settings page and the assistant's reader are shown.
+    """
     return TelephonyIdentityResponse(
         phone_number=identity.phone_number,
         verified=identity.verified,
@@ -39,7 +53,7 @@ def project_identity(
         call_mode_effective=identity.call_mode_effective,
         live_available=identity.live_available,
         live_unavailable_reason=identity.live_unavailable_reason,
-        available_domains=list(PHONE_DOMAINS),
+        available_domains=list(served_phone_domains()),
         verification_pending=verification_pending,
     )
 

@@ -440,11 +440,7 @@ export type ChipTone = 'idle' | 'success' | 'failure' | 'proposed' | 'paused';
 
 /** Why an idle chip is idle, when there is a reason worth stating. */
 export type ChipReason =
-  | 'skipped_condition'
-  | 'skipped_hitl'
-  | 'skipped_busy'
-  | 'skipped_quota'
-  | 'skipped_late';
+  'skipped_condition' | 'skipped_hitl' | 'skipped_busy' | 'skipped_quota' | 'skipped_late';
 
 export interface ChipState {
   tone: ChipTone;

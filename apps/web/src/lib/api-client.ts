@@ -9,6 +9,7 @@
  */
 
 import { readErrorDetail } from '@/lib/api-error';
+import { purgeOwnedClientStorage } from '@/lib/client-storage-purge';
 import { API_TIMEOUT_DEFAULT, NATIVE_CLIENT_HEADER } from '@/lib/constants';
 import { isNativeShell } from '@/lib/native/shell';
 import { applicationDeviceHeaders } from '@/lib/application-device-identity';
@@ -104,7 +105,7 @@ export async function readPublicAssetResponse(
   signal: AbortSignal
 ): Promise<Response> {
   if (
-    !/^\/[A-Za-z0-9_/-]+\.(?:mp3|ogg|opus|wav|png|jpg|jpeg|webp|avif|gif|svg|woff2|onnx|wasm)(?:\?v=[A-Za-z0-9_-]{1,64})?$/.test(
+    !/^\/[A-Za-z0-9_/-]+\.(?:mp3|ogg|opus|wav|png|jpg|jpeg|webp|avif|gif|svg|woff2|onnx|wasm|bin)(?:\?v=[A-Za-z0-9_-]{1,64})?$/.test(
       endpoint
     ) ||
     endpoint.startsWith('//') ||
@@ -311,9 +312,13 @@ export function isCredentialCheckUrl(url: string): boolean {
  * apply: both callers — this client and the chat stream — are plain modules
  * with no router, and unloading the document drops everything the expired
  * session left in memory (query caches, stores) before anyone signs in again.
+ * What the browser kept under the account's own name goes first, public page
+ * or not: it lives as long as a session that can show it (ADR-422 amendment
+ * 2026-12-19).
  */
 export function redirectToLogin(): void {
   if (typeof window === 'undefined') return;
+  purgeOwnedClientStorage(null);
   const pathname = window.location.pathname;
   if (isPublicPath(pathname)) return;
   const currentLang = currentLangFrom(pathname);

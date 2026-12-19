@@ -3,12 +3,15 @@ import { SpriteCache } from '../art/sprite-cache';
 import type { Sprite } from '../art/painter';
 function sprite(width = 8): Sprite {
   const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = 8;
+  canvas.width = width;
+  canvas.height = 8;
   return { canvas, width, height: 8, anchorX: 4, anchorY: 8 };
 }
 it('bounds retained actor art by bytes and recency, then releases all owned surfaces', () => {
   const pool = new SpriteCache(512, 3);
-  const first = sprite(), second = sprite(), third = sprite();
+  const first = sprite(),
+    second = sprite(),
+    third = sprite();
   expect(pool.get('one', () => first)).toBe(first);
   pool.get('two', () => second);
   const unused = vi.fn(() => sprite());

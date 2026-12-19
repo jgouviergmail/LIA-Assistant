@@ -20,20 +20,23 @@ describe('ExecutionEngineMark', () => {
   it.each([
     ['react', 'ReAct', '.lucide-zap', 'Automatic mode: answered by the ReAct loop'],
     ['pipeline', 'Pipeline', '.lucide-workflow', 'Automatic mode: answered by a Pipeline plan'],
-  ] as const)('names the %s engine in words and in a sentence', async (engine, word, glyph, said) => {
-    await language.changeLanguage('en');
-    const { container } = renderWithProviders(
-      <ExecutionEngineMark metadata={{ execution_engine: engine }} />
-    );
+  ] as const)(
+    'names the %s engine in words and in a sentence',
+    async (engine, word, glyph, said) => {
+      await language.changeLanguage('en');
+      const { container } = renderWithProviders(
+        <ExecutionEngineMark metadata={{ execution_engine: engine }} />
+      );
 
-    const mark = screen.getByText(word).closest('[data-execution-engine]');
-    expect(mark).toHaveAttribute('data-execution-engine', engine);
-    // Hover says the whole sentence; a screen reader hears it instead of the bare word.
-    expect(mark).toHaveAttribute('title', said);
-    expect(screen.getByText(said)).toHaveClass('sr-only');
-    expect(screen.getByText(word)).toHaveAttribute('aria-hidden', 'true');
-    expect(container.querySelector(glyph)).not.toBeNull();
-  });
+      const mark = screen.getByText(word).closest('[data-execution-engine]');
+      expect(mark).toHaveAttribute('data-execution-engine', engine);
+      // Hover says the whole sentence; a screen reader hears it instead of the bare word.
+      expect(mark).toHaveAttribute('title', said);
+      expect(screen.getByText(said)).toHaveClass('sr-only');
+      expect(screen.getByText(word)).toHaveAttribute('aria-hidden', 'true');
+      expect(container.querySelector(glyph)).not.toBeNull();
+    }
+  );
 
   it('is separated from the time by a bar that wraps with it', async () => {
     await language.changeLanguage('en');

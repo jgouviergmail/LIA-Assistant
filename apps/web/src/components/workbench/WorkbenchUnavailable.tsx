@@ -22,12 +22,7 @@ import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 
 /** What the reader is told, and offered. */
 export type WorkbenchUnavailableKind =
-  | 'section_off'
-  | 'none_ready'
-  | 'reconnect_required'
-  | 'not_connected'
-  | 'unavailable'
-  | 'error';
+  'section_off' | 'none_ready' | 'reconnect_required' | 'not_connected' | 'unavailable' | 'error';
 
 /** What a tool that is not ready shows instead of itself. */
 export function unavailableKind(

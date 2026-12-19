@@ -64,9 +64,10 @@ export function limbSpeechTapes(tapes: readonly Tape[], identity: RigCharacterId
       .filter(
         key => key.atMs >= phrase.start && key.atMs <= phrase.end - tail && key.value < -0.038
       )
-      .reduce<
-        TapeKey | undefined
-      >((best, key) => (!best || key.value < best.value ? key : best), undefined);
+      .reduce<TapeKey | undefined>(
+        (best, key) => (!best || key.value < best.value ? key : best),
+        undefined
+      );
     return stress ? [{ phrase, stress }] : [];
   });
   if (accents.length === 0) return [];

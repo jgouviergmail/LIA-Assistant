@@ -3,6 +3,7 @@
 import { useTranslation } from 'react-i18next';
 import { ListChoice, ListToolbar } from '@/components/ui/list-toolbar';
 import { type AlertCategory, type AlertCriteria } from '@/lib/alert-query';
+import { Tags } from '@/lib/icons';
 
 export function AlertListToolbar({
   value,
@@ -31,6 +32,7 @@ export function AlertListToolbar({
       active={value.category ? [categoryLabel(value.category)] : []}
     >
       <ListChoice<AlertCriteria['category']>
+        icon={Tags}
         label={t('notifications_hub.filter.category')}
         value={value.category}
         onChange={category => onChange({ ...value, category })}

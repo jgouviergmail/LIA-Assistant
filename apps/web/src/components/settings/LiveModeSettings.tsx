@@ -49,7 +49,7 @@ import { useLivePreferences } from '@/hooks/useLivePreferences';
 import { useVoiceSample } from '@/hooks/useVoiceSample';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
-import { liveProviderLabel } from '@/lib/live/providers';
+import { liveProviderLabel, liveVoiceText } from '@/lib/live/providers';
 import type { LiveModelLookup } from '@/hooks/useLiveConnectorDraft';
 import type {
   LiveConfigResponse,
@@ -457,7 +457,7 @@ function VoiceSelect({
             )}
             {options.map(option => (
               <SelectItem key={option.name} value={option.name}>
-                {option.characteristic ? `${option.name} — ${option.characteristic}` : option.name}
+                {liveVoiceText(option)}
               </SelectItem>
             ))}
           </SelectContent>

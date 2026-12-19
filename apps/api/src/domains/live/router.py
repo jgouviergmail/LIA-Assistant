@@ -367,6 +367,22 @@ async def archive_turn(
 
 
 @router.post(
+    "/sessions/current/end",
+    response_model=LiveEndResponse,
+    summary="End the session the account holds, wherever it runs",
+)
+async def end_current_session(
+    user: User = Depends(get_current_active_session),
+    db: AsyncSession = Depends(get_db),
+) -> LiveEndResponse:
+    """« End this session », offered when a start is refused by another tab's or device's.
+
+    Declared BEFORE ``/sessions/{session_id}/end``, which would read ``current`` as an id.
+    """
+    return await LiveService(db).end_current(user, language=_language(user))
+
+
+@router.post(
     "/sessions/{session_id}/end",
     response_model=LiveEndResponse,
     summary="Close the session's books",

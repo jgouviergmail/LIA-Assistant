@@ -16,6 +16,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -89,10 +90,23 @@ _IMAGE_ROW = re.compile(
 
 
 def _image_seed(model: str) -> dict[tuple[str, str], re.Match[str]]:
-    rows = _IMAGE_ROW.finditer(_IMAGE_SEED.read_text(encoding="utf-8"))
-    return {
-        (m["quality"], m["size"]): m for m in rows if m["model"] == model and m["active"] == "true"
-    }
+    """The bundle's NEWEST row of each quality and size of one model.
+
+    Chosen by date, never by activity: the operator retired every price of
+    gpt-image-1 and gpt-image-2 in production on 2026-12-11, and the bundle keeps
+    those rows as history, inactive.
+    """
+    newest: dict[tuple[str, str], re.Match[str]] = {}
+    for m in _IMAGE_ROW.finditer(_IMAGE_SEED.read_text(encoding="utf-8")):
+        key = (m["quality"], m["size"])
+        if m["model"] != model:
+            continue
+        kept = newest.get(key)
+        if kept is None or datetime.fromisoformat(m["effective"]) > datetime.fromisoformat(
+            kept["effective"]
+        ):
+            newest[key] = m
+    return newest
 
 
 def _load() -> ModuleType:

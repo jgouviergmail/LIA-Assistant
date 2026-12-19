@@ -141,3 +141,28 @@ outside the helper, following actual AST calls through import aliases. Failing
 fixtures prove the guard detects a bypass. Behavioral tests cover the source
 priorities, configured-home fallback, absence of every source, and the actual
 `locations[0].locality` result consumed by the weather step.
+
+## Amendment 2026-12-14 — the weather page reads where the browser is
+
+Owner decision: with no home and nothing remembered, the weather page reads the weather where
+the person is, as a chat turn does. While the browser's geolocation is on in LIA, the page sends
+its position with the read (`GET /briefing/weather?lat=&lon=`, both or neither, bounded),
+rounded to two decimals, about a kilometre (`WEATHER_LIVE_POSITION_DECIMALS`: the weather of a
+place, never of a doorstep). The server reads the weather there for that read alone
+(`LivePosition`, `weather_fetchers._open_weather(live=)`), the stored places unread, and keeps
+nothing: « Remember my last position » remains the only switch that stores a position. The
+place says `live` (« Your current position »); the coordinates of the address are withheld from
+the logs by the query filter (`lat`, `lon`).
+
+An opening reads once: the read waits for the geolocation hook's start-up (`initialized`),
+which knows the preference, the permission and the cached position and, the geolocation on
+and granted with no position cached, ends on the browser's answer (a position or a failure,
+the browser bounding the wait to ten seconds); off, not granted, refused or unsupported, it
+asks nothing and the page reads at once, without a position. The start-up never reopens: the
+hook's retries clear their failure while they ask again, and a reader waiting on that state
+would hide the reading on screen and read it again, billed, at each retry. A render-time read
+of the preference was measured unreliable in a real browser (two readings) and a storage that
+refuses to be read reads as off, so the start-up always ends: the hook's own state is the one
+truth. The read follows the rounded point: a new reading when the person moved, none for a GPS
+wandering within the place. The feed's weather and the briefing still read the stored places: they read
+on the server, away from the browser.

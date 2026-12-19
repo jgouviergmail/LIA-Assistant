@@ -12,7 +12,7 @@ from src.core.constants import (
     LIVE_TURN_TEXT_MAX_CHARS,
 )
 from src.domains.live.direct_mandate import browser_lines
-from src.domains.live.mandate import bridge_lines, tone_lines
+from src.domains.live.mandate import bridge_lines, camera_lines, tone_lines
 from src.domains.live.schemas import LiveConfigResponse, LiveDurationBounds
 
 
@@ -40,4 +40,5 @@ def effective_live_configuration() -> LiveConfigResponse:
         delegation_lines=bridge_lines(),
         direct_lines=browser_lines(),
         tone_lines=tone_lines(),
+        camera_lines=camera_lines(),
     )

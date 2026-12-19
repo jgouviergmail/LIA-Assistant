@@ -46,6 +46,11 @@ BRIDGE_LINE_KEYS: Final[tuple[str, ...]] = (
     "failed",
     "budget_exhausted",
 )
+#: What the browser tells a model that sees through a track of its connection
+#: when the person starts or stops sharing their camera (ADR-299 amendment
+#: 2026-12-18): earlier images stay in the model's conversation, so without the
+#: second it may describe a view that is gone. Technical English (ADR-256).
+CAMERA_LINE_KEYS: Final[tuple[str, ...]] = ("camera_shared", "camera_stopped")
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +85,12 @@ def bridge_lines() -> dict[str, str]:
     """The lines a bridge hands the voice (published to the browser by ``/live/config``)."""
     lines = voice_lines()
     return {key: lines[key] for key in BRIDGE_LINE_KEYS}
+
+
+def camera_lines() -> dict[str, str]:
+    """The camera's two notices, keyed ``camera_shared`` / ``camera_stopped`` (``/live/config``)."""
+    lines = voice_lines()
+    return {key: lines[key] for key in CAMERA_LINE_KEYS}
 
 
 def tone_lines() -> dict[str, str]:
@@ -212,9 +223,11 @@ def neutralise_vendor_syntax(value: str) -> str:
 
 __all__ = [
     "BRIDGE_LINE_KEYS",
+    "CAMERA_LINE_KEYS",
     "REQUEST_PARAMETER",
     "DelegationBlockInputs",
     "bridge_lines",
+    "camera_lines",
     "delegation_request_schema",
     "delegation_tool_description",
     "delegation_verb",

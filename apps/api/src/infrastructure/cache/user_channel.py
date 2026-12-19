@@ -59,6 +59,9 @@ class ChannelSignal(StrEnum):
     COMPANION_WEATHER = "companion_weather"
     MAIL_ANALYSIS = "mail_analysis"
     SMS_RECEIVED = "sms_received"
+    #: A Live session's books closed: the page that holds its provider
+    #: connection cuts it at once (one voice session at a time, 2026-12-16).
+    LIVE_SESSION_ENDED = "live_session_ended"
 
 
 def user_notifications_channel(user_id: uuid.UUID | str) -> str:

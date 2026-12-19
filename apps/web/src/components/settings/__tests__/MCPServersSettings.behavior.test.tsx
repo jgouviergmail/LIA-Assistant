@@ -57,8 +57,8 @@ const {
   useMCPToolChoice: vi.fn(),
   useMCPToolState: vi.fn(),
   previews: { previewServer: vi.fn(), previewStrategy: vi.fn() },
-  choices: { setToolChoice: vi.fn() },
-  states: { setToolState: vi.fn() },
+  choices: { setToolChoice: vi.fn(), setToolChoices: vi.fn() },
+  states: { setToolState: vi.fn(), setToolStates: vi.fn() },
 }));
 vi.mock('@/hooks/useMCPServerBehavior', () => ({
   useMCPServerBehavior,
@@ -144,8 +144,10 @@ beforeEach(() => {
   useMCPBehaviorPreview.mockReturnValue(previews);
   useMCPToolChoice.mockReturnValue(choices);
   choices.setToolChoice.mockResolvedValue(undefined);
+  choices.setToolChoices.mockResolvedValue(undefined);
   useMCPToolState.mockReturnValue(states);
   states.setToolState.mockResolvedValue(undefined);
+  states.setToolStates.mockResolvedValue(undefined);
   previews.previewServer.mockResolvedValue({ behavior: mcpBehaviorFixture(), questions_lost: [] });
   previews.previewStrategy.mockResolvedValue({ questions_lost: [] });
   patch.mockResolvedValue({});
@@ -254,7 +256,13 @@ describe('a server form', () => {
     const driver = within(dialog).getByRole('group', { name: `${D}.legend` });
     expect(within(driver).getAllByRole('radio')).toHaveLength(3);
     expect(within(driver).getByRole('radio', { name: `${D}.options.direct.label` })).toBeChecked();
-    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+    // The iterative switch is gone: the only switches left are the tools' own use
+    // (owner request 2026-12-18), one per tool.
+    expect(
+      within(dialog)
+        .queryAllByRole('switch')
+        .map(control => control.getAttribute('aria-label'))
+    ).toEqual([`${B}.tool_state.label`]);
   });
 
   it('with dedicated agents off, the two agent choices are disabled and say why', async () => {
@@ -418,16 +426,18 @@ describe('the choice of each tool, in the server form (owner decision 2026-10-31
         tool_choices: { delete_note: 'never' },
       })
     );
-    expect(choices.setToolChoice).not.toHaveBeenCalled();
+    expect(choices.setToolChoices).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole('button', { name: 'common.save' }));
     const alert = await screen.findByRole('alertdialog', { name: `${L}.title` });
-    expect(choices.setToolChoice).not.toHaveBeenCalled();
+    expect(choices.setToolChoices).not.toHaveBeenCalled();
     await user.click(within(alert).getByRole('button', { name: `${L}.confirm` }));
 
+    // The form's choices leave in ONE request, written whole or not at all.
     await waitFor(() =>
-      expect(choices.setToolChoice).toHaveBeenCalledWith('s1', 'delete_note', 'never')
+      expect(choices.setToolChoices).toHaveBeenCalledWith('s1', { delete_note: 'never' })
     );
+    expect(choices.setToolChoice).not.toHaveBeenCalled();
     // Nothing else changed: the server row is not written.
     expect(updateServer).not.toHaveBeenCalled();
     await waitFor(() =>
@@ -456,7 +466,7 @@ describe('the choice of each tool, in the server form (owner decision 2026-10-31
     );
     await user.click(within(dialog).getByRole('button', { name: 'common.cancel' }));
 
-    expect(choices.setToolChoice).not.toHaveBeenCalled();
+    expect(choices.setToolChoices).not.toHaveBeenCalled();
     expect(updateServer).not.toHaveBeenCalled();
   });
 
@@ -474,11 +484,73 @@ describe('the choice of each tool, in the server form (owner decision 2026-10-31
     await user.click(within(dialog).getByRole('button', { name: 'common.save' }));
 
     await waitFor(() =>
-      expect(choices.setToolChoice).toHaveBeenCalledWith('s1', 'delete_note', 'always')
+      expect(choices.setToolChoices).toHaveBeenCalledWith('s1', { delete_note: 'always' })
     );
     expect(updateServer).toHaveBeenCalledWith('s1', { hitl_required: true });
     expect(updateServer.mock.invocationCallOrder[0]).toBeLessThan(
-      choices.setToolChoice.mock.invocationCallOrder[0]
+      choices.setToolChoices.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('switches a tool, or every tool, in the form and writes it only on save', async () => {
+    // « Modifier » (owner request 2026-12-18): what the form changes waits for « Save ».
+    const { user } = page({
+      behavior: mcpBehaviorFixture({
+        tools: [
+          mcpToolBehaviorFixture({ tool_name: 'delete_note' }),
+          mcpToolBehaviorFixture({ tool_name: 'read_note' }),
+        ],
+      }),
+    });
+    const dialog = await openEdit(user);
+    expect(within(dialog).getByRole('heading', { name: `${B}.tools_title` })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: `${B}.bulk.use_none` }));
+    await user.click(within(dialog).getAllByRole('switch', { name: `${B}.tool_state.label` })[1]);
+    expect(states.setToolStates).not.toHaveBeenCalled();
+    expect(states.setToolState).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(previews.previewServer).toHaveBeenLastCalledWith('s1', {
+        tool_states: { delete_note: false, read_note: true },
+      })
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'common.save' }));
+
+    await waitFor(() =>
+      expect(states.setToolStates).toHaveBeenCalledWith('s1', {
+        delete_note: false,
+        read_note: true,
+      })
+    );
+    expect(states.setToolState).not.toHaveBeenCalled();
+    expect(updateServer).not.toHaveBeenCalled();
+  });
+
+  it('chooses for every tool in the form, previewed and written in one request on save', async () => {
+    const { user } = page({
+      behavior: mcpBehaviorFixture({
+        tools: [
+          mcpToolBehaviorFixture({ tool_name: 'delete_note' }),
+          mcpToolBehaviorFixture({ tool_name: 'read_note' }),
+        ],
+      }),
+    });
+    const dialog = await openEdit(user);
+
+    await user.click(within(dialog).getByRole('button', { name: `${B}.bulk.always` }));
+    await waitFor(() =>
+      expect(previews.previewServer).toHaveBeenLastCalledWith('s1', {
+        tool_choices: { delete_note: 'always', read_note: 'always' },
+      })
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'common.save' }));
+
+    await waitFor(() =>
+      expect(choices.setToolChoices).toHaveBeenCalledWith('s1', {
+        delete_note: 'always',
+        read_note: 'always',
+      })
     );
   });
 });
@@ -509,6 +581,60 @@ describe('the choice of each tool, from what the server will do', () => {
     await user.click(within(alert).getByRole('button', { name: `${L}.confirm` }));
     await waitFor(() =>
       expect(choices.setToolChoice).toHaveBeenCalledWith('s1', 'delete_note', 'never')
+    );
+    expect(refetchBehavior).toHaveBeenCalled();
+  });
+
+  it('« never ask » for every tool is listed once, then written in one request', async () => {
+    previews.previewServer.mockResolvedValue({
+      behavior: mcpBehaviorFixture(),
+      questions_lost: LOSSES,
+    });
+    const { user } = page({
+      behavior: mcpBehaviorFixture({
+        tools: [
+          mcpToolBehaviorFixture({ tool_name: 'delete_note' }),
+          mcpToolBehaviorFixture({ tool_name: 'read_note' }),
+        ],
+      }),
+    });
+    const dialog = await openBehavior(user);
+
+    await user.click(within(dialog).getByRole('button', { name: `${B}.bulk.never` }));
+
+    const alert = await screen.findByRole('alertdialog', { name: `${L}.title` });
+    expect(previews.previewServer).toHaveBeenCalledWith('s1', {
+      tool_choices: { delete_note: 'never', read_note: 'never' },
+    });
+    expect(choices.setToolChoices).not.toHaveBeenCalled();
+    await user.click(within(alert).getByRole('button', { name: `${L}.confirm` }));
+    await waitFor(() =>
+      expect(choices.setToolChoices).toHaveBeenCalledWith('s1', {
+        delete_note: 'never',
+        read_note: 'never',
+      })
+    );
+    expect(refetchBehavior).toHaveBeenCalled();
+  });
+
+  it('« use none » switches every tool off at once, in one request', async () => {
+    const { user } = page({
+      behavior: mcpBehaviorFixture({
+        tools: [
+          mcpToolBehaviorFixture({ tool_name: 'delete_note' }),
+          mcpToolBehaviorFixture({ tool_name: 'read_note' }),
+        ],
+      }),
+    });
+    const dialog = await openBehavior(user);
+
+    await user.click(within(dialog).getByRole('button', { name: `${B}.bulk.use_none` }));
+
+    await waitFor(() =>
+      expect(states.setToolStates).toHaveBeenCalledWith('s1', {
+        delete_note: false,
+        read_note: false,
+      })
     );
     expect(refetchBehavior).toHaveBeenCalled();
   });

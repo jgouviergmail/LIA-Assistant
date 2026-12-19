@@ -28,10 +28,10 @@ _REFERENCE_MATRIX: dict[str, list[str] | None] = {
     "claude-haiku-5-5": ["none", "low", "medium", "high", "xhigh", "max"],
     "claude-sonnet-5-5": ["none", "low", "medium", "high", "xhigh", "max"],
     "deepseek-flash": ["none", "low", "high", "max"],
-    "jev-1.14.0": None,
+    "jev-1.16.0": None,
     "gpt-image-2.6-flare": None,
     "scribe_v2": None,
-    "s2.1-pro-free": None,
+    "s3-pro-free": None,
 }
 
 

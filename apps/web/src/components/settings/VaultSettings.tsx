@@ -115,8 +115,7 @@ function ReplaceForm({
   // This form's own act: only its button spins; another act on its way makes it refuse.
   const [pending, setPending] = useState(false);
   const change = changeOf(login, { username, password, key, forget });
-  const changed =
-    Object.keys(change).length > 0 && (login.readable || retypedWhole(login, change));
+  const changed = Object.keys(change).length > 0 && (login.readable || retypedWhole(login, change));
 
   const save = async () => {
     setPending(true);
@@ -372,13 +371,7 @@ function VaultBody({ lng, page, state }: { lng: Language; page: VaultPage; state
       ) : (
         <ul className="divide-y divide-border" aria-label={t(`${SECTION}.list_label`)}>
           {page.logins.map(login => (
-            <LoginRow
-              key={login.id}
-              lng={lng}
-              login={login}
-              state={state}
-              enabled={page.enabled}
-            />
+            <LoginRow key={login.id} lng={lng} login={login} state={state} enabled={page.enabled} />
           ))}
         </ul>
       )}
@@ -408,7 +401,12 @@ export function VaultSettings({ lng }: BaseSettingsProps) {
     body = (
       <div className="flex items-center gap-3">
         <p className="text-sm text-muted-foreground">{t('common.error')}</p>
-        <RetryButton type="button" size="sm" busy={state.loading} onRetry={() => void state.retry()}>
+        <RetryButton
+          type="button"
+          size="sm"
+          busy={state.loading}
+          onRetry={() => void state.retry()}
+        >
           {t('common.retry')}
         </RetryButton>
       </div>

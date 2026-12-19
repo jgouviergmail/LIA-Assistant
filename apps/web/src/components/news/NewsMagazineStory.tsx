@@ -112,7 +112,12 @@ function Byline({ item, lng, saveAllowed }: Omit<Shared, 'onOpen'> & { item: New
 }
 
 /** The kicker and the title, at the size of the place that holds them. */
-function Head({ story, onOpen, lng, plated }: Pick<Shared, 'lng' | 'onOpen'> & {
+function Head({
+  story,
+  onOpen,
+  lng,
+  plated,
+}: Pick<Shared, 'lng' | 'onOpen'> & {
   story: MagazineStory;
   plated: boolean;
 }) {
@@ -131,7 +136,14 @@ function Head({ story, onOpen, lng, plated }: Pick<Shared, 'lng' | 'onOpen'> & {
 }
 
 /** The words under or beside a visual; without its head when a plate already holds it. */
-function Words({ story, lng, saveAllowed, onOpen, headed, className }: Shared & {
+function Words({
+  story,
+  lng,
+  saveAllowed,
+  onOpen,
+  headed,
+  className,
+}: Shared & {
   story: MagazineStory;
   headed: boolean;
   className?: string;
@@ -148,7 +160,12 @@ function Words({ story, lng, saveAllowed, onOpen, headed, className }: Shared & 
 }
 
 /** The plate: the title in the place of a picture the source does not have. */
-function Plate({ story, lng, onOpen, fill }: Pick<Shared, 'lng' | 'onOpen'> & {
+function Plate({
+  story,
+  lng,
+  onOpen,
+  fill,
+}: Pick<Shared, 'lng' | 'onOpen'> & {
   story: MagazineStory;
   fill: boolean;
 }) {

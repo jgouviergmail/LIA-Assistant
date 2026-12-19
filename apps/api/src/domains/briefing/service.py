@@ -63,7 +63,7 @@ from src.domains.briefing.constants import (
     SECTION_WORKBOARD_TTL_SECONDS,
 )
 from src.domains.briefing.consultations import SURFACE as BRIEFING_SURFACE
-from src.domains.briefing.consultations import SectionReadObserver
+from src.domains.briefing.consultations import SectionReadObserver, read_outcome
 from src.domains.briefing.fetchers import (
     fetch_agenda,
     fetch_birthdays,
@@ -683,14 +683,11 @@ class BriefingService:
         # best-effort in full, but the status read below is not, so the whole
         # body stays guarded.
         try:
-            # NOT_CONFIGURED opened nothing (no connector, a capability the
-            # operator switched off): neither a read nor a failure (ADR-263,
-            # ``SourceNotOpened``). OK and EMPTY both mean the source answered,
-            # ERROR that it could not be read: « nothing to report » is not
-            # « I could not look », and the register must not merge them.
-            if section.status is CardStatus.NOT_CONFIGURED:
+            # Nothing opened, answered or could not be read: ONE reading of a
+            # status, shared with every surface observing these reads (ADR-263).
+            answered = read_outcome(section.status)
+            if answered is None:
                 return
-            answered = section.status in (CardStatus.OK, CardStatus.EMPTY)
             record_surface_consultations(
                 surface=BRIEFING_SURFACE,
                 user_id=self.user.id,

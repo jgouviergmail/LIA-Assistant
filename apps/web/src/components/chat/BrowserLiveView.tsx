@@ -14,7 +14,15 @@
  * dictation, no AI act), and the phone's keyboard neither corrects, capitalises nor checks it.
  */
 
-import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type WheelEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+  type WheelEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Check, CornerDownLeft, Hand, Loader2, X } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
@@ -147,21 +155,32 @@ export function BrowserLiveView({
             </button>
           ) : (
             <p className="flex items-center gap-2 p-6 text-sm text-muted-foreground" role="status">
-              {state.status === 'connecting' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              {state.status === 'connecting' && (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              )}
               {t(`${PREFIX}.status_${state.status}`)}
             </p>
           )}
         </div>
 
         {state.dialog !== null && (
-          <div role="alertdialog" aria-label={t(`${PREFIX}.dialog_title`)} className="space-y-2 rounded-lg border p-3">
+          <div
+            role="alertdialog"
+            aria-label={t(`${PREFIX}.dialog_title`)}
+            className="space-y-2 rounded-lg border p-3"
+          >
             <p className="text-sm font-medium">{t(`${PREFIX}.dialog_title`)}</p>
             <p className="break-words text-sm">{state.dialog}</p>
             <div className="flex gap-2">
               <Button type="button" size="sm" onClick={() => live.answerDialog(true)}>
                 {t(`${PREFIX}.dialog_ok`)}
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => live.answerDialog(false)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => live.answerDialog(false)}
+              >
                 {t(`${PREFIX}.dialog_cancel`)}
               </Button>
             </div>
@@ -253,7 +272,11 @@ export function BrowserLiveView({
                   <X className="h-4 w-4" aria-hidden />
                   {t(`${PREFIX}.cancel`)}
                 </Button>
-                <Button type="button" onClick={() => live.finish(keep)} disabled={state.status !== 'live'}>
+                <Button
+                  type="button"
+                  onClick={() => live.finish(keep)}
+                  disabled={state.status !== 'live'}
+                >
                   <Check className="h-4 w-4" aria-hidden />
                   {t(`${PREFIX}.done`)}
                 </Button>

@@ -20,6 +20,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from '../fixtures';
 import { installApiCatchAll, registerRoutes } from '../fixtures/api-mock';
+import { joinSuiteClock } from '../fixtures/clock';
 
 // The public /demo route localizes from Accept-Language: pin the browser to
 // French so the role-name selectors below are deterministic (the locale sweep
@@ -322,6 +323,8 @@ test.describe('guided showroom — responsive and locales', () => {
       viewport: { width: 390, height: 844 },
       proxy: apiNetworkGuard.proxy,
     });
+    // A context of its own: it joins the journey's present before its page opens.
+    await joinSuiteClock(context);
     const page = await context.newPage();
     await installApiCatchAll(page);
     await registerRoutes(page, [DISABLED_DEMO_LINK_MOCK]);

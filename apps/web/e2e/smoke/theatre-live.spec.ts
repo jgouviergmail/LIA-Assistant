@@ -13,6 +13,7 @@ import type {
   TrainingLiveStatus,
   TrainingReceipt,
 } from '../../src/types/training';
+import { suiteIso } from '../fixtures/clock';
 
 test.use({
   launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
@@ -90,7 +91,7 @@ async function stage(
         seen.controls.push(body.action);
         expect(['start', 'resume']).toContain(body.action);
         current.phase = 'practising';
-        current.started_at ??= new Date().toISOString();
+        current.started_at ??= suiteIso();
         current.revision++;
         return route.fulfill({ json: receipt(body.command_id) });
       },
@@ -136,7 +137,7 @@ async function stage(
             speaker: segment.speaker,
             text: segment.text,
             provenance: 'transcribed' as const,
-            created_at: new Date().toISOString(),
+            created_at: suiteIso(),
             live: { ...segment, session_id: session, generation: body.generation },
           }))
         );
@@ -157,7 +158,7 @@ async function stage(
             generation: current.live_generation,
             phase: 'closed',
             revoked: false,
-            closed_at: new Date().toISOString(),
+            closed_at: suiteIso(),
           } satisfies TrainingLiveStatus,
         }),
     },
@@ -177,7 +178,7 @@ async function stage(
             generation: current.live_generation,
             phase: 'closed',
             revoked: false,
-            closed_at: new Date().toISOString(),
+            closed_at: suiteIso(),
           } satisfies TrainingLiveStatus,
         });
       },
@@ -283,7 +284,7 @@ test('a rejected final meter pauses the rehearsal with the saved amount and rele
     generation: current.live_generation,
     phase,
     revoked: phase === 'closed',
-    closed_at: phase === 'closed' ? new Date().toISOString() : null,
+    closed_at: phase === 'closed' ? suiteIso() : null,
   });
   await page.route(/\/api\/v1\/training\/live\/[^/]+$/, route =>
     route.fulfill({ json: status('running') })
@@ -415,7 +416,7 @@ test('Language Live opens only on a gesture, reports the heard words and joins b
   const current = languageAttempt({
     modality: 'live',
     phase: 'practising',
-    started_at: new Date().toISOString(),
+    started_at: suiteIso(),
     expires_at: null,
     card: COFFEE_CARD,
   });
@@ -455,7 +456,7 @@ test('Language Live says when the provider has no voice of the practised languag
   const current = languageAttempt({
     modality: 'live',
     phase: 'practising',
-    started_at: new Date().toISOString(),
+    started_at: suiteIso(),
     expires_at: null,
     card: COFFEE_CARD,
   });

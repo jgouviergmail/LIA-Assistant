@@ -7,8 +7,9 @@ from src.infrastructure.llm.catalogue.field_mapping import registry_facts
 pytestmark = pytest.mark.unit
 
 
-def test_pinned_native_model_has_field_level_vendor_evidence() -> None:
-    facts = registry_facts("typesafe", "jev-1.13.0", kind="decision")
+@pytest.mark.parametrize("model", ["jev-1.13.0", "jev-1.14.0", "jev-1.16.0"])
+def test_pinned_native_model_has_field_level_vendor_evidence(model: str) -> None:
+    facts = registry_facts("typesafe", model, kind="decision")
     assert facts is not None
     assert facts.max_input_tokens == 32_000
     assert facts.max_output_tokens is None
@@ -20,7 +21,16 @@ def test_pinned_native_model_has_field_level_vendor_evidence() -> None:
 
 @pytest.mark.parametrize(
     "provider,model",
-    [("openai", "jev-1.13.0"), ("typesafe", "jev-latest"), ("typesafe", "jev-2.0")],
+    [
+        ("openai", "jev-1.13.0"),
+        ("openai", "jev-1.16.0"),
+        ("typesafe", "jev-latest"),
+        # The alias that names the newest version today names another one tomorrow.
+        ("typesafe", "jev-preview"),
+        ("typesafe", "jev-1.16"),
+        ("typesafe", "jev-1.16.1"),
+        ("typesafe", "jev-2.0"),
+    ],
 )
 def test_native_evidence_never_transfers_to_another_provider_or_version(
     provider: str, model: str

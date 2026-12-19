@@ -34,6 +34,19 @@ export interface LiveTransport {
    * offered; a wire without this door never gets one.
    */
   sendVideoFrame?(jpeg: ArrayBuffer, resolution: LiveVideoResolution): void;
+  /**
+   * The person's camera as a TRACK of the connection itself, on a wire whose models
+   * see that way (GPT-Live over WebRTC, ADR-299 amendment 2026-12-18); null takes it
+   * back. `notice` is what the model is told, silently, of the change (null: nothing).
+   * Resolves once the wire carries the change; rejects where the open connection
+   * carries no camera. A wire with this door takes no image (`sendVideoFrame`).
+   */
+  setVideoTrack?(track: MediaStreamTrack | null, notice: string | null): Promise<void>;
+  /**
+   * Whether the OPEN connection can carry a camera track: negotiated in its offer and
+   * accepted in the provider's answer. Meaningful beside `setVideoTrack` only.
+   */
+  readonly videoTrackReady?: boolean;
   /** A text turn the voice reads as if spoken by the person (a late answer). */
   sendText(text: string): void;
   /**

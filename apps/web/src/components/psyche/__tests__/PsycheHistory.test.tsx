@@ -127,7 +127,9 @@ describe('PsycheHistory — display states', () => {
   it('says the period holds nothing', () => {
     render();
     expect(screen.getByText(EMPTY)).toBeInTheDocument();
-    expect(screen.queryByRole('status', { name: 'psyche.history.loading' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('status', { name: 'psyche.history.loading' })
+    ).not.toBeInTheDocument();
   });
 
   it('charts the period once it holds snapshots', () => {

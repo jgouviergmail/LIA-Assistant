@@ -52,6 +52,7 @@ from src.domains.voice.stt.protocol import STTFileResult, STTResult, TranscriptW
 from src.infrastructure.file_transfer import LocalFileRead
 from src.infrastructure.media.wav import wav_bytes
 from src.infrastructure.multipart_upload import FormFile, multipart_upload
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -204,6 +205,7 @@ class FishAudioSttService:
         upload = multipart_upload(data, FormFile("audio", filename, mime_type), audio)
         async with self._account_slot(timeout_seconds):
             async with httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 base_url=self._base_url,
                 timeout=timeout_seconds,
                 transport=self._http_transport,

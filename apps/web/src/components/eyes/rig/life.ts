@@ -119,15 +119,7 @@ function both(
 }
 
 export type MouthMimic =
-  | 'grin'
-  | 'gasp'
-  | 'sulk'
-  | 'hmm'
-  | 'smirk'
-  | 'pucker'
-  | 'giggle'
-  | 'wiggle'
-  | 'smack';
+  'grin' | 'gasp' | 'sulk' | 'hmm' | 'smirk' | 'pucker' | 'giggle' | 'wiggle' | 'smack';
 
 /**
  * The library, with the weight of each draw. The big scenes (a grin, a gasp,

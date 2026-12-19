@@ -28,6 +28,10 @@ from src.domains.agents.constants import (
     CONTEXT_DOMAIN_FILMS,
 )
 from src.domains.agents.context.registry import ContextTypeDefinition, ContextTypeRegistry
+from src.domains.agents.media.makers_manifests import (
+    MAKERS_TOOL_MANIFESTS,
+    get_film_directors_works_catalogue_manifest,
+)
 from src.domains.agents.media.output_schemas import (
     GUIDE_UNTIL_DESCRIPTION,
     airings_outputs,
@@ -541,13 +545,15 @@ FILM_AGENT_MANIFEST = AgentManifest(
     description=(
         "Agent reading the films at the cinema in the person's country and any film TMDB "
         "knows: lists by view and genre, a title search, one film in full with its trailer "
-        "and where to see it on TV, and the person's watch list (keep or take out a film)."
+        "and where to see it on TV, the other works of a film's directors, and the person's "
+        "watch list (keep or take out a film)."
     ),
     tools=[
         "list_cinema_films_tool",
         "list_stream_films_tool",
         "search_films_tool",
         "get_film_details_tool",
+        get_film_directors_works_catalogue_manifest.name,
         "get_watchlist_tool",
         "update_watchlist_tool",
     ],
@@ -568,4 +574,5 @@ MEDIA_TOOL_MANIFESTS = [
     get_film_details_catalogue_manifest,
     *WATCHLIST_TOOL_MANIFESTS,
     *STREAM_TOOL_MANIFESTS,
+    *MAKERS_TOOL_MANIFESTS,
 ]

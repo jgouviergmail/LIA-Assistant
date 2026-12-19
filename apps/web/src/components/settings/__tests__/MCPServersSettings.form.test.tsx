@@ -41,14 +41,12 @@ const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice, useMCPToo
       previewStrategy: vi.fn(async () => ({ questions_lost: [] })),
     };
     return {
-      useMCPServerBehavior: vi.fn(
-        (): BehaviorQuery => ({
-          behavior: undefined,
-          loading: false,
-          error: null,
-          refetch: vi.fn(),
-        })
-      ),
+      useMCPServerBehavior: vi.fn((): BehaviorQuery => ({
+        behavior: undefined,
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+      })),
       useMCPBehaviorPreview: vi.fn(() => previews),
       useMCPToolChoice: vi.fn(() => ({ setToolChoice: vi.fn() })),
       useMCPToolState: vi.fn(() => ({ setToolState: vi.fn() })),

@@ -6,10 +6,12 @@ never replays the seed bundle, so ``c7b3ae4fe3ed`` carries the row and its
 tariff to the instances that upgrade; two copies of the same row drift unless
 something holds them equal.
 
-The request named an ``s3-pro-free`` model. The vendor publishes none: its TTS
-``model`` header knows ``s3-pro`` alone in the S3 generation, and a name it does
-not know « falls back to s2.1-pro », which serves and bills it. A free S3 row
-would price at nothing what the vendor bills, so none may be seeded.
+The request of that day also named an ``s3-pro-free`` model, which the pages read
+then did not publish, so none was seeded. The vendor announced it the same day
+(changelog « Fish Audio S3 Pro Free », read 2026-12-17): « the same model as S3
+Pro at $0 », under fair-use limits, which « replaces s2.1-pro-free ». It is
+seeded since 2026-12-17 as the row ``s2.1-pro-free`` became (migration
+``5c1d8e3a7b29``), at the 0 USD its pricing page states.
 """
 
 from __future__ import annotations
@@ -125,12 +127,19 @@ def test_the_row_carries_what_the_vendor_published() -> None:
     assert module.PROVENANCE == "declared"
 
 
-def test_no_free_s3_model_is_seeded_or_migrated() -> None:
-    """The vendor publishes none; a free row would price at nothing what it bills."""
+def test_the_free_s3_model_is_the_row_s2_1_pro_free_became_and_costs_nothing() -> None:
+    """One free Fish row, under the vendor's current name, priced at the 0 USD it publishes:
+    the old name is no row of its own, so no slot can run on two free models."""
+    rows = {row["model_name"]: row for row in _catalogue_rows()}
+    assert "s2.1-pro-free" not in rows
+    free = rows["s3-pro-free"]
+    assert (free["provider"], free["kind"], free["is_active"]) == ("fishaudio", "tts", "true")
     seed = _SEED.read_text(encoding="utf-8")
-    free_s3 = re.compile(r"'s3[^']*-free'")
-    assert free_s3.search(seed) is None
-    assert free_s3.search(_MIGRATION.read_text(encoding="utf-8")) is None
+    active = re.findall(
+        r"\('s3-pro-free',\s*([0-9.]+),\s*NULL,\s*([0-9.]+),\s*'per_1m_tokens',\s*'[^']+',\s*true\)",
+        seed,
+    )
+    assert [(Decimal(i), Decimal(o)) for i, o in active] == [(Decimal(0), Decimal(0))]
 
 
 def test_the_bundle_vouches_for_nothing_about_it() -> None:

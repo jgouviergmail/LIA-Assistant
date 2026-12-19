@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, chatRoutes } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
 import type { MeetingDetail } from '../../src/types/meetings';
+import { suiteIso } from '../fixtures/clock';
 
 const command = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const meeting = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -75,7 +76,7 @@ for (const { width, lostClaim } of [
     let claims = 0;
     let deletions = 0;
     let completed = false;
-    const expiry = new Date(Date.now() + 300_000).toISOString();
+    const expiry = suiteIso(300_000);
     const pending = { interaction_id: command, kind: 'device', expires_at: expiry };
     const observation = () => ({
       schema_version: 1,
@@ -107,7 +108,7 @@ for (const { width, lostClaim } of [
               id: '00000000-0000-4000-8000-000000001001',
               role: 'assistant',
               content: 'L’action approuvée attend cet appareil.',
-              created_at: new Date().toISOString(),
+              created_at: suiteIso(),
               message_metadata: { application_interactions: [{ command_id: command }] },
             },
           ],

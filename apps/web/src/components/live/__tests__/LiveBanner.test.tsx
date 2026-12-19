@@ -13,6 +13,8 @@ import { useLiveStore } from '@/stores/liveStore';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
+const endCurrent = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/hooks/useEndCurrentLiveSession', () => ({ useEndCurrentLiveSession: () => endCurrent }));
 
 import { LiveBanner } from '../LiveBanner';
 
@@ -114,15 +116,13 @@ describe('the camera of a live session', () => {
   it('opens nothing more while the camera opens, the press refused', async () => {
     live();
     useLiveStore.getState().setVideo(VIDEO);
-    useLiveStore
-      .getState()
-      .setCamera({
-        status: 'starting',
-        facing: 'user',
-        stream: null,
-        canSwitch: false,
-        refusal: null,
-      });
+    useLiveStore.getState().setCamera({
+      status: 'starting',
+      facing: 'user',
+      stream: null,
+      canSwitch: false,
+      refusal: null,
+    });
     renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
 
     const control = screen.getByRole('button', { name: 'live.camera.toggle' });
@@ -359,6 +359,34 @@ describe('LiveBanner', () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
+  it('offers to end the session the account holds elsewhere when a start is refused for it', () => {
+    // One voice session at a time (owner rule 2026-12-16): nothing starts beside
+    // it, and the person ends it on their own word — never automatically.
+    useLiveStore.getState().finish('error', 'session_in_progress');
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    const call = toast.error.mock.calls[0];
+    const message: unknown = call[0];
+    const options = call[1] as { action: { label: string; onClick: () => void } };
+    expect(message).toBe('live.error.session_in_progress');
+    expect(options.action.label).toBe('live.end_current.action');
+    expect(endCurrent).not.toHaveBeenCalled();
+    options.action.onClick();
+    expect(endCurrent).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a start held by an unsettled opening as such, with nothing to end', () => {
+    useLiveStore.getState().finish('error', 'opening_unsettled');
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+    expect(toast.error).toHaveBeenCalledWith('live.error.opening_unsettled');
+  });
+
+  it('tells a start refused for a phone call under way, with no action to take', () => {
+    useLiveStore.getState().finish('error', 'phone_call_in_progress');
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+    expect(toast.error).toHaveBeenCalledWith('live.error.phone_call_in_progress');
+  });
+
   it('greets the session once it is live, once per session, like the spoken replies do', () => {
     // Owner decision 2026-09-19: the live entry answers like « Spoken replies »
     // — with a toast — on the session's OWN opening, never on the click.
@@ -412,6 +440,9 @@ describe('LiveBanner', () => {
         textIn: 1029,
         audioIn: 198,
         videoIn: 0,
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 20,
         audioOut: 48,
         thoughts: 115,
@@ -447,6 +478,9 @@ describe('LiveBanner', () => {
         textIn: 100,
         audioIn: 50,
         videoIn: 0,
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 10,
         audioOut: 20,
         thoughts: 0,

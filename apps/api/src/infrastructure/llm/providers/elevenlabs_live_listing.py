@@ -23,6 +23,7 @@ from src.core.constants import (
     ELEVENLABS_LIVE_AGENTS_PAGE_SIZE,
     OPENAI_LIVE_HTTP_TIMEOUT_SECONDS,
 )
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 #: ElevenLabs authenticates with this header, never a bearer token.
 AUTH_HEADER = "xi-api-key"
@@ -30,7 +31,9 @@ AUTH_HEADER = "xi-api-key"
 
 def http_client(*, timeout: float = OPENAI_LIVE_HTTP_TIMEOUT_SECONDS) -> httpx.AsyncClient:
     """A per-call HTTP client on the provider's base URL (a seam the tests replace)."""
-    return httpx.AsyncClient(base_url=DEFAULT_ELEVENLABS_BASE_URL, timeout=timeout)
+    return httpx.AsyncClient(
+        base_url=DEFAULT_ELEVENLABS_BASE_URL, timeout=timeout, verify=shared_http1_tls_context()
+    )
 
 
 async def list_agents(api_key: str) -> list[tuple[str, str]]:

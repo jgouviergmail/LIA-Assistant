@@ -154,6 +154,26 @@ describe('liveStore', () => {
     expect(useLiveStore.getState().awakeMs).toBe(60_000);
   });
 
+  it('counts the camera from its first start, banks it once when it stops, and ignores a repeat', () => {
+    const store = useLiveStore.getState();
+    store.begin('s1');
+    // Stopping a camera that never started banks nothing.
+    store.stopVideoShare(5_000);
+    expect(useLiveStore.getState().videoSharedMs).toBe(0);
+    expect(useLiveStore.getState().videoSharedSince).toBeNull();
+
+    store.startVideoShare(10_000);
+    // A second start while it is shared keeps the first instant: the minutes are not restarted.
+    store.startVideoShare(25_000);
+    expect(useLiveStore.getState().videoSharedSince).toBe(10_000);
+    store.stopVideoShare(40_000);
+    expect(useLiveStore.getState().videoSharedMs).toBe(30_000);
+    expect(useLiveStore.getState().videoSharedSince).toBeNull();
+    // A second stop banks nothing more.
+    store.stopVideoShare(90_000);
+    expect(useLiveStore.getState().videoSharedMs).toBe(30_000);
+  });
+
   it('the wake word state and phrase are published for the banner', () => {
     const store = useLiveStore.getState();
     store.setWakeWord('listening', 'Dis LIA');

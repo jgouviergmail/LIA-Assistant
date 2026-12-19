@@ -70,7 +70,9 @@ including teardown, while an unexpected request still receives the explicit 501.
   (routes are LIFO); anything not listed still hits the 501 catch-all.
 - `fixtures/index.ts` — extended `test` with `mockApi` and `authenticate` (mocks
   `/auth/me` + shell endpoints + seeds a session cookie, so protected pages
-  render signed-in).
+  render signed-in), and every page's `Date` at the suite's present (below).
+- `fixtures/clock.ts` — the suite's present: `E2E_NOW`, `e2eIso`, `suiteNow` /
+  `suiteIso`, `pinSuiteClock` / `joinSuiteClock`.
 - `fixtures/evidence.ts` — `keepShot(page, 'name.png')`: an evidence capture kept only
   when `E2E_SHOT_DIR` names a folder. A journey's verdict never rests on a picture, and a
   journey never writes to an absolute path of its own: an ordinary run, CI included,
@@ -82,6 +84,49 @@ including teardown, while an unexpected request still receives the explicit 501.
   snapshot; without it, those commands stay unanswered as before.
   The returned `afterSnapshots` waits on snapshots the socket sent, so a
   negative assertion covers frames the page was given, never a guessed delay.
+
+## One instant: the suite's present
+
+Every journey runs at ONE instant, `E2E_NOW` (`fixtures/clock.ts`: Wednesday
+16 December 2026, 11:00 UTC, noon in Paris), never at the hour it is played. The
+shared fixture shifts each page's `Date` there before the journey begins — a
+constant offset on the real clock, so the date and the hour are E2E_NOW's and the
+clock still flows. Until 2026-12-14 the journeys read the real clock and passed or
+failed by the hour CI reached them: a mail dated thirty minutes before
+`Date.now()` read « yesterday » at 00:01 Paris and cost a whole v7.0.0 CI round,
+and the companion dozes from 22:00.
+
+Only `Date` moves: timers, `requestAnimationFrame` and `performance.now()` stay
+the browser's own. Installing Playwright's clock on every page faked them too,
+and the chat's scroll logic then paginated on its own while the wide place and
+weather cards failed their layout journey (measured 2026-12-15);
+`smoke/suite-clock.spec.ts` proves the shift alone.
+
+- Date a mock from the same instant: `e2eIso(offsetMs)` for a fact of the
+  fixture, `suiteNow()` / `suiteIso(offsetMs)` for a server's present when a
+  request arrives (the very clock the page reads).
+- Measure a duration the journey itself waits with `performance.now()`.
+- A journey that drives time installs Playwright's clock itself, at `suiteNow()`
+  to stay at the suite's present or at an instant of its own; under that clock
+  the shift steps aside (Playwright replays its clock on each document from
+  `Date.now()`, and a shifted `Date` made every replay jump by the offset).
+- A journey that needs the real date says why: `test.use({ realClock: '<reason>' })`.
+  A worker keeps the machine's clock (no init script reaches one, and shifting it
+  late races its first dates): a journey whose page compares a worker's dates with
+  its own takes this way, as the Word engine's proposal journey does
+  (`writing-proposal`, measured 2026-12-15).
+- A spec that builds its page without the shared fixture calls
+  `pinSuiteClock(context)`; a context opened by hand joins with
+  `joinSuiteClock(context)`.
+- Move `E2E_NOW` forward when the product's own dated content (a release, an
+  article) must lie in its past — never back to the real clock.
+
+`src/__tests__/e2e-real-clock.guard.test.ts` holds this by the AST: no
+`Date.now()` or `new Date()` in the suite's Node code but in `fixtures/clock.ts`,
+the one door that maps the machine's clock onto the suite's present (a callback
+the page runs — `page.evaluate`, `waitForFunction`, `addInitScript` — reads the
+shifted clock and stays free), no `clock.install` without an instant, no page or
+context left unshifted, no real date without its reason.
 
 ## Layout
 
@@ -231,6 +276,14 @@ lines once the build is done. `scripts/audit/tsconfig_dist_dirs.py` refuses
 any dist dir but `.next` there, in the pre-commit hook (on the file the commit
 carries) and in the backend unit suite.
 
+**One e2e build directory: `.next-e2e`.** Build into it and reuse it — rebuild
+it in place when the app changed — never into a `.next-e2e-<topic>` or another
+dist dir of your own: each one weighs several gigabytes the folder's sync
+uploads, and on 2026-12-14 six of them held 25 GB of the tree. `task
+clean:local` lists what sessions left behind (`-- --apply` deletes it, links
+never followed, anything written in the last 30 minutes skipped as possibly in
+use).
+
 A subset runs by naming its files after `npx playwright test`, as the showroom
 recipe below does. To keep the host's own install (Windows `.cmd` shims and
 all) out of the container's `npm ci`, mount a named volume over the package's
@@ -261,6 +314,12 @@ was recreated under the run: start the server again in the new container.
 `127.0.0.1`, not `localhost`: the standalone server binds IPv4-only
 (`HOSTNAME=0.0.0.0`), and `localhost` may resolve to `::1` first (connection
 refused — the recurring IPv6-first trap on this codebase).
+
+Keep the server's `HOSTNAME=0.0.0.0`, even in a container of its own: bound to
+`127.0.0.1`, Next reads the proxy's locale rewrite (`/changelog` →
+`http://localhost:<port>/fr/changelog`) as an EXTERNAL one, the request comes
+back as `/fr/changelog`, which redirects to `/changelog`, and every unprefixed
+public page loops on 301 (`net::ERR_TOO_MANY_REDIRECTS`, measured 2026-12-14).
 
 `task test:e2e` also runs `npm run typecheck`; run that step on the HOST
 (`node node_modules/typescript/bin/tsc --noEmit` in `apps/web/e2e`), never in

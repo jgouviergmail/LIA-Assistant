@@ -23,8 +23,8 @@ from src.domains.shared.discussion_sources import (
     GraphRecurrence,
     NonEmpty,
     OptionalNonEmpty,
+    PublicSourceKey,
     SensitiveTopic,
-    SourceKey,
     SourceStatus,
 )
 
@@ -107,7 +107,7 @@ class ContextEvidenceLink(DiscussionValue):
     )
     root: NonEmpty = Field(description="The evidence's identity key.")
     reference: NonEmpty = Field(description="The reference the evidence was offered under.")
-    source: SourceKey = Field(description="The source it came from.")
+    source: PublicSourceKey = Field(description="The source it came from.")
     source_account: NonEmpty = Field(description="The source account that holds it.")
     object_id: NonEmpty = Field(description="The object's id in its source.")
     version: NonEmpty = Field(description="The version read; any change makes a new one.")
@@ -166,7 +166,7 @@ class ContextEvidenceLink(DiscussionValue):
         StrictInt | None,
         Field(ge=-10, le=10, description="The weight the source recorded, -10 to 10."),
     ] = None
-    required_sources: tuple[SourceKey, ...] = Field(
+    required_sources: tuple[PublicSourceKey, ...] = Field(
         default=(), description="Other sources that must be allowed to use it."
     )
     sensitive_topics: tuple[SensitiveTopic, ...] = Field(
@@ -180,7 +180,7 @@ class ContextEvidenceLink(DiscussionValue):
 class SourceCoverage(DiscussionValue):
     """What the latest read of one source covered: its window, status and cursor."""
 
-    source: SourceKey = Field(description="The source.")
+    source: PublicSourceKey = Field(description="The source.")
     start: AwareDatetime = Field(description="Start of the window read.")
     end: AwareDatetime = Field(description="End of the window read.")
     read_at: AwareDatetime = Field(description="When it was read.")

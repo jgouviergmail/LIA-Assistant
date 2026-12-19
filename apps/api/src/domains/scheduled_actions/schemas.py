@@ -21,6 +21,8 @@ from pydantic import (
 
 from src.core.config import settings
 from src.core.constants import (
+    CONVERSATION_TITLE_MAX_LENGTH,
+    CONVERSATION_TITLE_PATTERN,
     OUT_OF_TURN_EXECUTION_MODE_DEFAULT,
     ROUTINE_BIRTHDAY_MAX_DAYS,
     ROUTINE_MCP_PREAPPROVAL_MAX_SERVERS,
@@ -32,12 +34,15 @@ from src.core.i18n import resolve_language
 from src.core.recurrence import RecurrenceSpec, occurrences, week_slots
 from src.core.time_utils import now_utc
 from src.domains.connectors.models import ConnectorType
+from src.domains.conversations.titles import readable_title, trimmed_title
 from src.domains.scheduled_actions.condition_ledger import ConditionCheckError, ConditionLedger
 from src.domains.scheduled_actions.condition_schemas import (
     HEALTH_CONDITION_METRICS,
     ConditionConfig,
     routine_control,
+    routine_description,
 )
+from src.domains.scheduled_actions.discussion_target import RoutineDiscussion, discussion_of
 from src.domains.scheduled_actions.models import (
     ScheduledRunOutcome,
     TriggerKind,
@@ -75,7 +80,27 @@ class ScheduledActionWeekSlot(BaseModel):
     minute: int = Field(..., ge=0, le=59, description="Local minute.")
 
 
-class ScheduledActionCreate(BaseModel):
+class _DiscussionNameGrammar(BaseModel):
+    """The discussion a routine names is held to the discussion catalogue's title grammar.
+
+    A name is created as is at the routine's first run, so it obeys the rule a
+    person creating or renaming a discussion obeys (``conversations/titles``).
+    """
+
+    @field_validator("target_conversation_title", mode="before", check_fields=False)
+    @classmethod
+    def trim_discussion_name(cls, value: object) -> object:
+        """Trim the name as a discussion title is trimmed, before its bound applies."""
+        return trimmed_title(value)
+
+    @field_validator("target_conversation_title", check_fields=False)
+    @classmethod
+    def require_readable_discussion_name(cls, value: str | None) -> str | None:
+        """Refuse a name nobody could read."""
+        return readable_title(value)
+
+
+class ScheduledActionCreate(_DiscussionNameGrammar):
     """Schema for creating a new scheduled action."""
 
     title: str = Field(
@@ -123,6 +148,28 @@ class ScheduledActionCreate(BaseModel):
     execution_mode: ExecutionMode = Field(
         default=OUT_OF_TURN_EXECUTION_MODE_DEFAULT,
         description="How LIA runs it: react (autonomous loop) or pipeline.",
+    )
+    # ADR-378 amendment 2026-12-18: the discussion it runs in. Both omitted: Main.
+    target_conversation_id: UUID | None = Field(
+        default=None,
+        json_schema_extra=routine_control("The side discussion a routine runs in"),
+        description=(
+            "The side discussion the routine runs in, by id: one of the account's live side "
+            "discussions. Omit both target fields to run in Main."
+        ),
+    )
+    target_conversation_title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=CONVERSATION_TITLE_MAX_LENGTH,
+        pattern=CONVERSATION_TITLE_PATTERN,
+        json_schema_extra=routine_control("The name of the side discussion a routine runs in"),
+        description=(
+            "Without an id, the name of the side discussion the routine runs in: the live side "
+            "discussion bearing exactly this name, else a new one created under it at the "
+            "routine's first run. Refused when several bear it. A deleted one is recreated "
+            "under its last name at the next run."
+        ),
     )
 
     # No schedule cap here: this model is also how a STORED routine is re-read
@@ -225,7 +272,7 @@ def trigger_mode_refusal(
     return None
 
 
-class ScheduledActionUpdate(BaseModel):
+class ScheduledActionUpdate(_DiscussionNameGrammar):
     """Schema for updating a scheduled action (all fields optional)."""
 
     title: str | None = Field(
@@ -266,6 +313,27 @@ class ScheduledActionUpdate(BaseModel):
     )
     execution_mode: ExecutionMode | None = Field(
         None, description="react (autonomous loop) or pipeline; the next firing reads it."
+    )
+    # ADR-378 amendment 2026-12-18: the PAIR is replaced as a whole (see the service).
+    target_conversation_id: UUID | None = Field(
+        default=None,
+        json_schema_extra=routine_control("The side discussion a routine runs in"),
+        description=(
+            "A new side discussion to run in, by id. Sending either target field replaces "
+            "both (the other reads as null); both null runs in Main again; omit both to keep it."
+        ),
+    )
+    target_conversation_title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=CONVERSATION_TITLE_MAX_LENGTH,
+        pattern=CONVERSATION_TITLE_PATTERN,
+        json_schema_extra=routine_control("The name of the side discussion a routine runs in"),
+        description=(
+            "Without an id, the name of the side discussion to run in: the live one bearing "
+            "exactly this name, else one created under it at the next run. Refused when several "
+            "bear it. Sending either target field replaces both."
+        ),
     )
 
     @model_validator(mode="before")
@@ -482,12 +550,46 @@ class ScheduledActionResponse(BaseModel):
             "request that drew it (creation, a switch to this clock, a new secret)."
         ),
     )
+    # ADR-378 amendment 2026-12-18: the discussion it runs in. The columns are read
+    # here and never served; `ScheduledActionService.describe` says how each
+    # discussion is NOW (renamed, deleted), which the row alone cannot know.
+    target_conversation_id: UUID | None = Field(
+        default=None, exclude=True, description="The side discussion held, read from the row."
+    )
+    target_conversation_title: str | None = Field(
+        default=None, exclude=True, description="The name the row keeps for it."
+    )
+    target_discussion: RoutineDiscussion = Field(
+        default_factory=lambda: discussion_of(None, None, {}),
+        json_schema_extra=routine_description("Where a routine runs, as the discussions stand now"),
+        description="Where the routine runs: Main, a side discussion, or one made at its next run.",
+    )
 
     @field_validator("mcp_preapproved_servers", mode="before")
     @classmethod
     def read_preapproval_forgivingly(cls, value: object) -> list[str]:
         """A stored pre-approval never fails a read (``stored_server_keys``)."""
         return stored_server_keys(value)
+
+    @model_validator(mode="after")
+    def read_target_discussion(self) -> ScheduledActionResponse:
+        """Say what the row holds when no reading of the discussions was supplied.
+
+        Never more than it read: a held identity is said under the name the row
+        keeps, as if it lived; only ``describe`` knows a renamed or deleted one.
+        """
+        if "target_discussion" not in self.model_fields_set:
+            held = self.target_conversation_id
+            self.target_discussion = discussion_of(
+                held,
+                self.target_conversation_title,
+                (
+                    {held: self.target_conversation_title}
+                    if held is not None and self.target_conversation_title is not None
+                    else {}
+                ),
+            )
+        return self
 
     @model_validator(mode="after")
     def compute_schedule_display(self) -> ScheduledActionResponse:

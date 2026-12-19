@@ -21,6 +21,8 @@ pytestmark = pytest.mark.unit
 KEYS = {
     "connector_missing",
     "session_in_progress",
+    "phone_call_in_progress",
+    "opening_unsettled",
     "instance_busy",
     "mint_rate_limited",
     "session_not_found",
@@ -33,6 +35,8 @@ KEYS = {
     "thinking_level_unknown",
     "model_unpriced",
     "mode_unsupported",
+    # A device opens its provider's own wire alone (ADR-300 amendment 2026-12-17).
+    "device_wire_unsupported",
     # ADR-393: an agent that runs its last PUBLISHED version cannot always be
     # prepared for the person — READ from the reasons the provider seam names,
     # so a third reason without its six sentences fails here, not on a start.

@@ -1178,7 +1178,7 @@ test('latest place selection owns its route and the short-lived cache', async ({
   await card.getByRole('button', { name: 'Lieu Est', exact: true }).click();
   await expect(details.getByRole('status')).toContainText('1,2 km');
   expect(bodies).toHaveLength(2);
-  await page.clock.setFixedTime(new Date(Date.now() + 121_000));
+  await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 121_000);
   await card.getByRole('button', { name: 'Lieu Est', exact: true }).click();
   await expect.poll(() => bodies.length).toBe(3);
   await expect(details.getByRole('status')).toContainText('1,2 km');

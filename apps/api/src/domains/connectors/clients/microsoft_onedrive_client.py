@@ -48,6 +48,7 @@ from src.domains.connectors.clients.onedrive_changes import OneDriveChangesMixin
 from src.domains.connectors.clients.onedrive_recent import recent_window
 from src.domains.connectors.clients.path_segments import path_segment
 from src.domains.connectors.models import ConnectorType
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -626,7 +627,9 @@ class MicrosoftOneDriveClient(OneDriveChangesMixin, BaseMicrosoftClient):
             raise ValueError("Graph issued an unsupported upload endpoint")
         size = len(data)
         async with httpx.AsyncClient(
-            follow_redirects=False, timeout=WORKBENCH_UPLOAD_TIMEOUT_SECONDS
+            verify=shared_http1_tls_context(),
+            follow_redirects=False,
+            timeout=WORKBENCH_UPLOAD_TIMEOUT_SECONDS,
         ) as client:
             answer = await client.put(
                 upload_url,

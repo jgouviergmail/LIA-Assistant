@@ -9,7 +9,7 @@
     ]
   },
   "criteria": {
-    "true": "A total, a sum of durations or amounts, an average, a number of days between today and something still to be found, the busiest day, a ranking by count: the numbers to combine are only known once results are read.",
-    "false": "No figure is asked, or the figure is read as it stands in one result, or every number to combine is already written in the request."
+    "true": "A total, a sum of durations or amounts, an average, a number of days between today and something still to be found, the busiest day, a ranking by count or by amount (the three people who write most, the five most expensive orders): the numbers to combine are only known once results are read.",
+    "false": "No figure is asked, or the figure is read as it stands in one result, or every number to combine is already written in the request, or a number in the request only limits how many items to return (the two latest, the three nearest, the first ten results)."
   }
 }

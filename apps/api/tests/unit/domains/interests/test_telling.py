@@ -90,7 +90,7 @@ class FakeFinder:
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """The ledger, the writer and the tracker, at their seams."""
-    seen: dict[str, Any] = {"briefs": [], "billed": [], "written": None}
+    seen: dict[str, Any] = {"briefs": [], "billed": [], "observed": [], "written": None}
 
     async def told_so_far(reader: Reader, interest_id: Any, now: datetime) -> Any:
         return TOLD_KEYS, RECENT
@@ -105,8 +105,12 @@ def world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         seen["billed"].append(kwargs)
         return "run"
 
+    async def observe(user_id: Any, stories: Any, *, now: datetime) -> None:
+        seen["observed"].append((user_id, stories, now))
+
     monkeypatch.setattr(module, "_told_so_far", told_so_far)
     monkeypatch.setattr(module, "write_telling", write)
+    monkeypatch.setattr(module, "observe_story_repeats", observe)
     monkeypatch.setattr(module, "track_proactive_tokens", track)
     monkeypatch.setattr(module, "ambient_run_id", lambda: "run-1")
     return seen
@@ -130,6 +134,8 @@ async def test_stories_found_and_written_are_a_telling(world: dict[str, Any]) ->
     assert telling.stories == stories[:1] and telling.spend == SPEND
     # A message that is sent is billed by the runner, with its target: not here.
     assert world["billed"] == []
+    # The stories the message tells — not the others found — are held against what was told.
+    assert world["observed"] == [(READER.user_id, stories[:1], NOW)]
     # The search is asked with what the person was already told, in their words and place.
     [request] = finder.requests
     assert (request.topic, request.user_language, request.locality) == (
@@ -196,6 +202,7 @@ async def test_an_abstention_rests_the_interest_and_is_billed_under_the_sweeps_r
     interest = _interest()
 
     preparation = await prepare_telling(interest, READER, finder=finder, now=NOW)
+    assert world["observed"] == []  # nothing is told: there is nothing to hold against it
 
     assert preparation.outcome is TellingOutcome.NOT_WORTH
     assert preparation.outcome.rests_the_interest and preparation.telling is None

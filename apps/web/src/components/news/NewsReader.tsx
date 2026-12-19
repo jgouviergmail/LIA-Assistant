@@ -23,6 +23,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { useFeedArrivalReturn } from '@/components/feed/FeedVisit';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InfoBox } from '@/components/ui/info-box';
@@ -60,9 +61,13 @@ function localized(view: NewsLocaleView | null, lng: Language): NewsLocaleView |
   return view?.language && sameLanguage(view.language, lng) ? view : null;
 }
 
-/** The way back to the list the reader came from, or to the feed. */
+/**
+ * The way back to the list the reader came from; an article a card of the feed opened goes back
+ * to the feed, at the card (ADR-422 amendment 2026-12-17).
+ */
 function BackLink({ lng }: { lng: Language }) {
   const { t } = useTranslation();
+  const feed = useFeedArrivalReturn();
   const back = useNewsReturnHref() ?? `/${lng}/dashboard/news`;
   return (
     <Button
@@ -70,9 +75,9 @@ function BackLink({ lng }: { lng: Language }) {
       asChild
       className="-ml-3 h-auto min-h-10 max-w-full whitespace-normal text-left"
     >
-      <Link href={back} scroll={false}>
+      <Link href={feed?.href ?? back} scroll={false}>
         <ArrowLeft aria-hidden="true" />
-        {t('news.reader.back')}
+        {feed?.label ?? t('news.reader.back')}
       </Link>
     </Button>
   );

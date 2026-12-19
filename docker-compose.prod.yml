@@ -432,7 +432,7 @@ services:
   # destinations only, judged AFTER resolution, TLS tunnelled and never opened,
   # nothing cached or logged (infrastructure/browser-egress/squid.conf).
   browser-egress:
-    image: ubuntu/squid:6.6-24.04_edge@sha256:8a3baed477e2c282ab8aa5edad442f69873246964f225c5c2ae8364b6610963c
+    image: ubuntu/squid:6.6-24.04_edge@sha256:d9c34c5ab74c6dd41cf1070d9b4221aac072e67e983527ca2d41512958f77506
     container_name: lia-browser-egress-prod
     restart: unless-stopped
     volumes:
@@ -513,6 +513,8 @@ services:
       - LANDING_MEDIA_BASE_URL=${LANDING_MEDIA_BASE_URL:-}
       # Opt-in browser preference campaign (ADR-342). Empty preserves every saved choice.
       - AVATAR_STYLE_ROLLOUT_ID=${AVATAR_STYLE_ROLLOUT_ID:-}
+      # The style that campaign selects (ADR-342 amendment 2026-12-19); empty = BIP.
+      - AVATAR_STYLE_ROLLOUT_STYLE=${AVATAR_STYLE_ROLLOUT_STYLE:-}
       - API_URL_SERVER_HTTP=${API_URL_SERVER_HTTP:-}
       - RAG_SPACES_MAX_FILE_SIZE_MB=${RAG_SPACES_MAX_FILE_SIZE_MB:-}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-}
@@ -594,7 +596,7 @@ services:
   # public domain never lands in the committed config (open-source repo).
   # Empty variable = zero probe targets.
   prometheus:
-    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     container_name: lia-prometheus-prod
     profiles: ["observability"]
     restart: unless-stopped

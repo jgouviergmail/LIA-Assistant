@@ -4,252 +4,126 @@
     "subject": "npm:@bufbuild/protobuf@1.10.1",
     "ref": "GHSA-8985-cp8g-g88x",
     "where": "pnpm-lock.yaml",
-    "reason": "Reached through @elevenlabs/client -> livekit-client, which declares the 1.x line; fixed only in 2.x. Its input is the voice vendor's server. @elevenlabs/client is pinned exactly because its protocol was measured (dependency spec, section 6). Lifted by an @elevenlabs/client release whose livekit-client moves to protobuf 2.",
+    "reason": "Reached through @elevenlabs/client -> livekit-client, which declares the 1.x line; fixed only in 2.x. Its input is the voice vendor's server. @elevenlabs/client is pinned exactly because its protocol was measured (dependency spec, section 6). Lifted by an @elevenlabs/client release whose livekit-client moves to protobuf 2. Re-read 2026-12-19: the advisory unchanged; @livekit/protocol 1.56.0, its latest, still declares @bufbuild/protobuf ^1.10.0, so no release of @elevenlabs/client lifts it yet.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
     "subject": "npm:@bufbuild/protobuf@1.10.1",
     "ref": "GHSA-x34h-hq2r-68p4",
     "where": "pnpm-lock.yaml",
-    "reason": "Same path and same condition as GHSA-8985-cp8g-g88x: @elevenlabs/client -> livekit-client on the 1.x line, input from the voice vendor's server.",
+    "reason": "Same path and same condition as GHSA-8985-cp8g-g88x: @elevenlabs/client -> livekit-client on the 1.x line, input from the voice vendor's server. Re-read 2026-12-19: the advisory unchanged; @livekit/protocol 1.56.0, its latest, still declares @bufbuild/protobuf ^1.10.0, so no release of @elevenlabs/client lifts it yet.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
-    "subject": "npm:next@16.4.5",
+    "subject": "npm:next@16.5.2",
     "ref": "GHSA-39w2-rjm5-chcv",
     "where": "pnpm-lock.yaml",
-    "reason": "The MCP endpoint of `next dev` only; production deployments do not serve it. The advisory still names no patched version (‘16.3.?’); re-read it when it does. Reviewed 2026-11-25, on 16.4.5, against the unchanged publisher advisory (last updated 2026-09-30) and current production entrypoint and route inventory; 16.4.6 (2026-11-09) changes nothing here, the range still reading '>= 16.0.0'.",
+    "reason": "The MCP endpoint of `next dev` only; production deployments do not serve it. The advisory still names no patched version (‘16.3.?’); re-read it when it does. Reviewed 2026-11-25, on 16.4.5, against the unchanged publisher advisory (last updated 2026-09-30) and current production entrypoint and route inventory; 16.4.6 (2026-11-09) changes nothing here, the range still reading '>= 16.0.0'. Re-read 2026-12-19: on 16.5.2, the version the release moved to for its nine new advisories, the publisher advisory is unchanged (last updated 2026-09-30, range '>= 16.0.0', patched '16.3.?'); the condition it needs is still absent from apps/web.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
-    "subject": "npm:next@16.4.5",
+    "subject": "npm:next@16.5.2",
     "ref": "GHSA-4jqv-mc3x-m676",
     "where": "pnpm-lock.yaml",
-    "reason": "Needs the Pages Router; apps/web is App Router only (no src/pages). The advisory still names no patched version (‘16.3.?’); re-read it when it does. Reviewed 2026-11-25, on 16.4.5, against the unchanged publisher advisory (last updated 2026-09-30) and current production entrypoint and route inventory; 16.4.6 (2026-11-09) changes nothing here, the range still reading '>= 16.0.0'.",
+    "reason": "Needs the Pages Router; apps/web is App Router only (no src/pages). The advisory still names no patched version (‘16.3.?’); re-read it when it does. Reviewed 2026-11-25, on 16.4.5, against the unchanged publisher advisory (last updated 2026-09-30) and current production entrypoint and route inventory; 16.4.6 (2026-11-09) changes nothing here, the range still reading '>= 16.0.0'. Re-read 2026-12-19: on 16.5.2, the version the release moved to for its nine new advisories, the publisher advisory is unchanged (last updated 2026-09-30, range '>= 16.0.0', patched '16.3.?'); the condition it needs is still absent from apps/web.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
-    "subject": "npm:next@16.4.5",
+    "subject": "npm:next@16.5.2",
     "ref": "GHSA-f87g-xv8r-7p7x",
     "where": "pnpm-lock.yaml",
-    "reason": "Needs metadata image routes (opengraph-image, twitter-image); apps/web has none. The advisory still names no patched version (‘16.3.?’); re-read it when it does. Reviewed 2026-11-25, on 16.4.5, against the unchanged publisher advisory (last updated 2026-09-30) and current production entrypoint and route inventory; 16.4.6 (2026-11-09) changes nothing here, the range still reading '>= 16.0.0'.",
+    "reason": "Needs metadata image routes (opengraph-image, twitter-image); apps/web has none. The advisory still names no patched version (‘16.3.?’); re-read it when it does. Reviewed 2026-11-25, on 16.4.5, against the unchanged publisher advisory (last updated 2026-09-30) and current production entrypoint and route inventory; 16.4.6 (2026-11-09) changes nothing here, the range still reading '>= 16.0.0'. Re-read 2026-12-19: on 16.5.2, the version the release moved to for its nine new advisories, the publisher advisory is unchanged (last updated 2026-09-30, range '>= 16.0.0', patched '16.3.?'); the condition it needs is still absent from apps/web.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
-    "subject": "npm:next@16.4.5",
+    "subject": "npm:next@16.5.2",
     "ref": "GHSA-mcj8-r9mp-w47p",
     "where": "pnpm-lock.yaml",
-    "reason": "Needs a root-level catch-all page; apps/web has no catch-all route and no ISR configuration (no exported revalidate or 'use cache' directive). The advisory still names no patched version (‘16.3.?’); re-read it when it does. Reviewed 2026-11-25, on 16.4.5, against the unchanged publisher advisory (last updated 2026-09-30) and current production entrypoint and route inventory; 16.4.6 (2026-11-09) changes nothing here, the range still reading '>= 16.0.0'.",
+    "reason": "Needs a root-level catch-all page; apps/web has no catch-all route and no ISR configuration (no exported revalidate or 'use cache' directive). The advisory still names no patched version (‘16.3.?’); re-read it when it does. Reviewed 2026-11-25, on 16.4.5, against the unchanged publisher advisory (last updated 2026-09-30) and current production entrypoint and route inventory; 16.4.6 (2026-11-09) changes nothing here, the range still reading '>= 16.0.0'. Re-read 2026-12-19: on 16.5.2, the version the release moved to for its nine new advisories, the publisher advisory is unchanged (last updated 2026-09-30, range '>= 16.0.0', patched '16.3.?'); the condition it needs is still absent from apps/web.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:aiohttp@3.14.4",
-    "ref": "GHSA-9xw5-w5jj-pvcg",
-    "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements-sandbox.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "The repository advisory contradicts itself: its range reads '>=2,<=3.14.4' while its patched version is 3.14.4. The 3.14.4 release notes carry the fix (multipart handling moved to spooled temporary files to bound the file descriptors), 3.14.5 adds no security change, and the seven sibling advisories published with 3.14.4 read '<=3.14.3'. GitHub's reviewed record of the same advisory reads '>= 2.0.0, < 3.14.4' (read 2026-11-25): only the repository's record is wrong. LIA runs no aiohttp server. Lifted when the repository's range is corrected, or by the next aiohttp floor.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
     "subject": "pip:anyio@4.15.1",
     "ref": "GHSA-g36m-r6gw-cj73",
     "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements-sandbox.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "Needs run_process() or open_process() given a SINGLE os.PathLike command built from an untrusted path component: AnyIO then runs it through the shell. LIA's own code calls neither (apps/api/src, checked 2026-11-23), and the SDKs it runs hand a list, which no shell reads: the MCP stdio client ([command, *args], servers the operator configures) and the Anthropic agent toolset. No release fixes it (4.16.0 is affected too): take the fix when it ships.",
+    "reason": "Needs run_process() or open_process() given a SINGLE os.PathLike command built from an untrusted path component: AnyIO then runs it through the shell. LIA's own code calls neither (apps/api/src, checked 2026-11-23), and the SDKs it runs hand a list, which no shell reads: the MCP stdio client ([command, *args], servers the operator configures) and the Anthropic agent toolset. No release fixes it (4.16.0 is affected too): take the fix when it ships. Re-read 2026-12-19: the repository advisory still reads '>= 4.5.0, <= 4.16.0' with no patched release.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
     "subject": "pip:apscheduler@3.11.2",
     "ref": "GHSA-2r6w-vc63-g3hx",
     "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements.lock.txt",
-    "reason": "Needs a persistent job store: the advisory is pickle.loads() on a stored job_state, which only the SQLAlchemy, MongoDB, Redis, RethinkDB and ZooKeeper stores read. LIA builds one AsyncIOScheduler() with no jobstores argument (apps/api/src/main.py), so every job lives in the default in-memory store and nothing is ever unpickled; the account export's one-shot entry is in-memory too (domains/account_export/models.py). No release patches the 3.x line yet: take the fix when it ships, and re-read this acceptance before configuring any persistent store.",
+    "reason": "Needs a persistent job store: the advisory is pickle.loads() on a stored job_state, which only the SQLAlchemy, MongoDB, Redis, RethinkDB and ZooKeeper stores read. LIA builds one AsyncIOScheduler() with no jobstores argument (apps/api/src/main.py), so every job lives in the default in-memory store and nothing is ever unpickled; the account export's one-shot entry is in-memory too (domains/account_export/models.py). No release patches the 3.x line yet: take the fix when it ships, and re-read this acceptance before configuring any persistent store. Re-read 2026-12-19: the repository advisory still reads '<= 3.11.x' with no patched release; LIA's store is still in memory.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
     "subject": "pip:datasets@3.6.0",
     "ref": "GHSA-379c-qx7v-6h59",
     "where": "scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "The wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt): VoxCPM 2.0.3 requires datasets >=3,<4, so the fixed 5.0.1 cannot be installed. The advisory needs a dataset built from an untrusted folder or metadata; the toolbox's own code imports no datasets builder and calls neither save_to_disk nor push_to_hub. Never in the API, on the Pi or in the self-host bundle. Carried by GitHub's global catalogue alone (review of 2026-10-26, Dependabot alert dismissed as tolerable risk for a development-only tool); its review date stood in docs/technical/CI_CD.md, where no gate read it, until 2026-11-23. Reviewed that day: VoxCPM 2.0.3 is still the latest release and still requires datasets >=3,<4, and the toolbox's code still imports no datasets builder (scripts/wake-word, 18 files read).",
+    "reason": "The wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt): VoxCPM 2.0.3 requires datasets >=3,<4, so the fixed 5.0.1 cannot be installed. The advisory needs a dataset built from an untrusted folder or metadata; the toolbox's own code imports no datasets builder and calls neither save_to_disk nor push_to_hub. Never in the API, on the Pi or in the self-host bundle. Carried by GitHub's global catalogue alone (review of 2026-10-26, Dependabot alert dismissed as tolerable risk for a development-only tool); its review date stood in docs/technical/CI_CD.md, where no gate read it, until 2026-11-23. Reviewed that day: VoxCPM 2.0.3 is still the latest release and still requires datasets >=3,<4, and the toolbox's code still imports no datasets builder (scripts/wake-word, 18 files read). Re-read 2026-12-19: VoxCPM 2.0.3 is still the latest release and still requires datasets >=3,<4.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
     "subject": "pip:fsspec@2025.3.0",
     "ref": "GHSA-27vj-qcqg-25rc",
     "where": "scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "The wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt): VoxCPM 2.0.3 requires datasets >=3,<4; the compatible lock selects datasets 3.6.0, which caps fsspec at 2025.3.0. It runs on the developer's machine, reads local audio and Hugging Face files, and never opens a ReferenceFileSystem; never in production. Lifted when voxcpm accepts a datasets that allows fsspec >= 2026.6.0.",
+    "reason": "The wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt): VoxCPM 2.0.3 requires datasets >=3,<4; the compatible lock selects datasets 3.6.0, which caps fsspec at 2025.3.0. It runs on the developer's machine, reads local audio and Hugging Face files, and never opens a ReferenceFileSystem; never in production. Lifted when voxcpm accepts a datasets that allows fsspec >= 2026.6.0. Re-read 2026-12-19: VoxCPM 2.0.3 is still the latest release and still requires datasets >=3,<4.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:opentelemetry-api@1.45.1",
-    "ref": "GHSA-mf5v-w3w3-f6cg",
-    "where": "scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "The wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt): it runs on the operator's own machine, on audio it generates; the application and dev locks hold the fixed version 1.45.2; the sandbox lock does not carry it.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
     "subject": "pip:orjson@3.12.0",
     "ref": "PYSEC-2026-4403",
     "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "orjson.loads() reuses a cached object key on a 64-bit hash collision without comparing the strings, so a crafted key can rename a field of a later document in the same process. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt.",
+    "reason": "orjson.loads() reuses a cached object key on a 64-bit hash collision without comparing the strings, so a crafted key can rename a field of a later document in the same process. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt. Re-read 2026-12-19: orjson 3.13.0 (2026-10-07) is still the latest release, and still affected.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
     "subject": "pip:orjson@3.12.0",
     "ref": "PYSEC-2026-4404",
     "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "orjson.dumps() of a list or tuple in its compact form can write past its buffer when strings take the room reserved for the numbers after them. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt.",
+    "reason": "orjson.dumps() of a list or tuple in its compact form can write past its buffer when strings take the room reserved for the numbers after them. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt. Re-read 2026-12-19: orjson 3.13.0 (2026-10-07) is still the latest release, and still affected.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
     "subject": "pip:orjson@3.12.0",
     "ref": "PYSEC-2026-4405",
     "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "orjson.loads() reads a memoryview without checking it was released: it needs a caller passing a released view. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt.",
+    "reason": "orjson.loads() reads a memoryview without checking it was released: it needs a caller passing a released view. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt. Re-read 2026-12-19: orjson 3.13.0 (2026-10-07) is still the latest release, and still affected.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "advisory",
     "subject": "pip:orjson@3.12.0",
     "ref": "PYSEC-2026-4406",
     "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "orjson.dumps() of nested arrays in its compact form can write a closing bracket past its buffer. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt.",
+    "reason": "orjson.dumps() of nested arrays in its compact form can write a closing bracket past its buffer. No release fixes it: every version through 3.13.0, the latest, is affected (OSV, read 2026-12-13). LIA's own code calls no orjson function. The PostgreSQL Store is decoded by psycopg with the standard library, so its orjson loader is never reached, and it writes through psycopg's Jsonb; its orjson.dumps serves filtered searches alone, which LIA never sends. Measured on the real Store in the development container: put, get, search and list made 0 orjson calls, a filtered control search 1. LangSmith tracing is off, caldav calls .json() only in its JMAP client and langgraph_sdk is the Platform client: LIA uses neither. pip-audit skips it by its id (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt. Re-read 2026-12-19: orjson 3.13.0 (2026-10-07) is still the latest release, and still affected.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.11.10",
-    "ref": "GHSA-2gh9-8m4r-2xwh",
-    "where": "apps/api/requirements-dev.lock.txt",
-    "reason": "Development tooling only (apps/api/requirements-dev.lock.txt, via black), never in an application image. The advisory needs another local user of the same machine planting a runtime or cache directory, and the development and CI hosts are single-user. 4.14.0 lands at the next Python refresh, after its cooldown.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.11.10",
-    "ref": "GHSA-5pjc-393q-rwmf",
-    "where": "apps/api/requirements-dev.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: development tooling only (apps/api/requirements-dev.lock.txt, via black), never in an application image. The advisory needs another local user of the same machine planting a runtime or cache directory, and the development and CI hosts are single-user. 4.14.0 lands at the next Python refresh, after its cooldown.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.11.10",
-    "ref": "GHSA-9w45-w2cj-r5hx",
-    "where": "apps/api/requirements-dev.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: development tooling only (apps/api/requirements-dev.lock.txt, via black), never in an application image. The advisory needs another local user of the same machine planting a runtime or cache directory, and the development and CI hosts are single-user. 4.14.0 lands at the next Python refresh, after its cooldown.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.11.10",
-    "ref": "GHSA-jmm4-8x35-q6fq",
-    "where": "apps/api/requirements-dev.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: development tooling only (apps/api/requirements-dev.lock.txt, via black), never in an application image. The advisory needs another local user of the same machine planting a runtime or cache directory, and the development and CI hosts are single-user. 4.14.0 lands at the next Python refresh, after its cooldown.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.11.10",
-    "ref": "GHSA-mmf6-974m-4f43",
-    "where": "apps/api/requirements-dev.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: development tooling only (apps/api/requirements-dev.lock.txt, via black), never in an application image. The advisory needs another local user of the same machine planting a runtime or cache directory, and the development and CI hosts are single-user. 4.14.0 lands at the next Python refresh, after its cooldown.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.11.10",
-    "ref": "GHSA-rjcv-6975-fwqp",
-    "where": "apps/api/requirements-dev.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: development tooling only (apps/api/requirements-dev.lock.txt, via black), never in an application image. The advisory needs another local user of the same machine planting a runtime or cache directory, and the development and CI hosts are single-user. 4.14.0 lands at the next Python refresh, after its cooldown.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.12.2",
-    "ref": "GHSA-2gh9-8m4r-2xwh",
-    "where": "scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "The wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt, via pooch, which librosa pulls), on the developer's machine, never in production; the advisory needs another local user of that machine. Lifted with the toolbox's next lock refresh.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.12.2",
-    "ref": "GHSA-5pjc-393q-rwmf",
-    "where": "scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: the wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt, via pooch, which librosa pulls), on the developer's machine, never in production; the advisory needs another local user of that machine. Lifted with the toolbox's next lock refresh.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.12.2",
-    "ref": "GHSA-9w45-w2cj-r5hx",
-    "where": "scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: the wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt, via pooch, which librosa pulls), on the developer's machine, never in production; the advisory needs another local user of that machine. Lifted with the toolbox's next lock refresh.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.12.2",
-    "ref": "GHSA-jmm4-8x35-q6fq",
-    "where": "scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: the wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt, via pooch, which librosa pulls), on the developer's machine, never in production; the advisory needs another local user of that machine. Lifted with the toolbox's next lock refresh.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.12.2",
-    "ref": "GHSA-mmf6-974m-4f43",
-    "where": "scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: the wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt, via pooch, which librosa pulls), on the developer's machine, never in production; the advisory needs another local user of that machine. Lifted with the toolbox's next lock refresh.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "advisory",
-    "subject": "pip:platformdirs@4.12.2",
-    "ref": "GHSA-rjcv-6975-fwqp",
-    "where": "scripts/wake-word/requirements-gpu.lock.txt",
-    "reason": "Same path and same condition as GHSA-2gh9-8m4r-2xwh: the wake-word GPU synthesis toolbox only (scripts/wake-word/requirements-gpu.lock.txt, via pooch, which librosa pulls), on the developer's machine, never in production; the advisory needs another local user of that machine. Lifted with the toolbox's next lock refresh.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "end-of-life",
@@ -261,9 +135,9 @@
   {
     "kind": "end-of-life",
     "subject": "squid 6",
-    "reason": "Upstream line past support; the demonstrator's egress proxy runs Ubuntu 24.04's package instead (ubuntu/squid:6.6-24.04_edge, squid 6.14-0ubuntu0.24.04.2), which Canonical maintains in main until 2029. The image lags two updates (.3 and .4: CVE-2026-47729, FTP gateway; CVE-2026-50012, cache digests), both unreachable through infrastructure/demo-instance/squid.conf: only CONNECT to five provider hosts on 443 passes, with no cache and no peer. Re-read when Canonical rebuilds the image.",
+    "reason": "Upstream line past support; the egress proxies run Ubuntu 24.04's package instead (ubuntu/squid:6.6-24.04_edge), which Canonical maintains in main until 2029. Re-read 2026-12-19: Canonical rebuilt the image (squid 6.14-0ubuntu0.24.04.5, the two updates the previous one lagged and later ones), and the pin moved to it in the three compose files and the installer's dependency list.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-02-28"
   },
   {
     "kind": "image-missing",
@@ -276,64 +150,47 @@
     "kind": "peer-rule",
     "subject": "eslint-plugin-import@2.32.0>eslint",
     "ref": "^10.0.0",
-    "reason": "ESLint 10 compatibility for this exact plugin version, whose published peer range ends at ESLint 9: the web configuration wraps the imported Next.js plugin configurations with the official @eslint/compat adapter (apps/web/eslint.config.mjs) and disables none of the plugin's rules. Valid only while that adapter stays. Remove when the publisher declares native ESLint 10 support (ADR-331, amendment 2026-10-31). Reviewed 2026-11-23: the latest release of the plugin is still this one, and its peer range still ends at ESLint 9.",
+    "reason": "ESLint 10 compatibility for this exact plugin version, whose published peer range ends at ESLint 9: the web configuration wraps the imported Next.js plugin configurations with the official @eslint/compat adapter (apps/web/eslint.config.mjs) and disables none of the plugin's rules. Valid only while that adapter stays. Remove when the publisher declares native ESLint 10 support (ADR-331, amendment 2026-10-31). Reviewed 2026-11-23: the latest release of the plugin is still this one, and its peer range still ends at ESLint 9. Re-read 2026-12-19: the plugin's latest release is still this one, its peer range still ending at ESLint 9.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "peer-rule",
     "subject": "eslint-plugin-jsx-a11y@6.10.2>eslint",
     "ref": "^10.0.0",
-    "reason": "ESLint 10 compatibility for this exact plugin version, whose published peer range ends at ESLint 9: the web configuration wraps the imported Next.js plugin configurations with the official @eslint/compat adapter (apps/web/eslint.config.mjs) and disables none of the plugin's rules. Valid only while that adapter stays. Remove when the publisher declares native ESLint 10 support (ADR-331, amendment 2026-10-31). Reviewed 2026-11-23: the latest release of the plugin is still this one, and its peer range still ends at ESLint 9.",
+    "reason": "ESLint 10 compatibility for this exact plugin version, whose published peer range ends at ESLint 9: the web configuration wraps the imported Next.js plugin configurations with the official @eslint/compat adapter (apps/web/eslint.config.mjs) and disables none of the plugin's rules. Valid only while that adapter stays. Remove when the publisher declares native ESLint 10 support (ADR-331, amendment 2026-10-31). Reviewed 2026-11-23: the latest release of the plugin is still this one, and its peer range still ends at ESLint 9. Re-read 2026-12-19: the plugin's latest release is still this one, its peer range still ending at ESLint 9.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "peer-rule",
     "subject": "eslint-plugin-react@7.37.5>eslint",
     "ref": "^10.0.0",
-    "reason": "ESLint 10 compatibility for this exact plugin version, whose published peer range ends at ESLint 9: the web configuration wraps the imported Next.js plugin configurations with the official @eslint/compat adapter (apps/web/eslint.config.mjs) and disables none of the plugin's rules. Valid only while that adapter stays. Remove when the publisher declares native ESLint 10 support (ADR-331, amendment 2026-10-31). Reviewed 2026-11-23: the latest release of the plugin is still this one, and its peer range still ends at ESLint 9.",
+    "reason": "ESLint 10 compatibility for this exact plugin version, whose published peer range ends at ESLint 9: the web configuration wraps the imported Next.js plugin configurations with the official @eslint/compat adapter (apps/web/eslint.config.mjs) and disables none of the plugin's rules. Valid only while that adapter stays. Remove when the publisher declares native ESLint 10 support (ADR-331, amendment 2026-10-31). Reviewed 2026-11-23: the latest release of the plugin is still this one, and its peer range still ends at ESLint 9. Re-read 2026-12-19: the plugin's latest release is still this one, its peer range still ending at ESLint 9.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "update-hold",
     "subject": "npm:@types/node@24",
     "ref": "version-update:semver-major",
-    "reason": "The typings' major tracks the Node runtime's (node:24 in the web images, engines >=24 in the manifest): newer typings let code compile against APIs the runtime does not have. It moves together with the runtime image, by hand.",
+    "reason": "The typings' major tracks the Node runtime's (node:24 in the web images, engines >=24 in the manifest): newer typings let code compile against APIs the runtime does not have. It moves together with the runtime image, by hand. Re-read 2026-12-19: the web images still run node:24.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "update-hold",
     "subject": "npm:eslint@10",
     "ref": "version-update:semver-major",
-    "reason": "A major of ESLint is adopted by hand: eslint-plugin-import, -jsx-a11y and -react publish peer ranges ending at ESLint 9 and run on 10 through the @eslint/compat adapter, under exact-version peer rules (ADR-331, amendment 2026-10-31); the move from 9 to 10 itself crashed that chain at config load (Dependabot #181). No ESLint 11 is published on 2026-11-23; it will need the same qualification.",
+    "reason": "A major of ESLint is adopted by hand: eslint-plugin-import, -jsx-a11y and -react publish peer ranges ending at ESLint 9 and run on 10 through the @eslint/compat adapter, under exact-version peer rules (ADR-331, amendment 2026-10-31); the move from 9 to 10 itself crashed that chain at config load (Dependabot #181). No ESLint 11 is published on 2026-11-23; it will need the same qualification. Re-read 2026-12-19: ESLint 10.17.0 is the latest; no ESLint 11 is published.",
     "owner": "maintainer",
-    "review_by": "2026-12-31"
+    "review_by": "2027-01-31"
   },
   {
     "kind": "update-hold",
     "subject": "npm:typescript@6",
     "ref": "version-update:semver-major",
-    "reason": "TypeScript 7 (the native compiler) is refused by typescript-eslint, whose peer range still reads `>=4.8.4 <6.1.0` on its latest release, 8.74.0 (read 2026-11-23; the lockfile holds 8.72.0, same range), and broke `next build` on Next 16.2 (Dependabot #179). Lift when typescript-eslint and Next.js declare TypeScript 7.",
-    "owner": "maintainer",
-    "review_by": "2026-12-31"
-  },
-  {
-    "kind": "peer-rule",
-    "subject": "superdoc@2.29.0>pdfjs-dist",
-    "ref": "^6.4.299",
-    "reason": "pdfjs-dist is an OPTIONAL peer of superdoc (peerDependenciesMeta), declared ^5.4.296 by every published superdoc release, 2.36.0 included (read 2026-11-28). LIA opens only Word documents in superdoc (apps/web/src/lib/writing/native-open.ts) and never hands it a PDF; pdfjs-dist 6.4.299 is the Tools PDF reader's own pin. Remove when superdoc declares pdfjs-dist 6, or before any PDF is routed to it.",
-    "owner": "maintainer",
-    "review_by": "2027-02-28"
-  },
-  {
-    "kind": "advisory",
-    "subject": "npm:tar@8.1.8",
-    "ref": "GHSA-276f-qhr9-5cp8",
-    "where": "pnpm-lock.yaml",
-    "reason": "Carried from tar 7.5.24 when the override moved to the 8.x line (2026-12-03), to 8.1.3 for GHSA-9pfw-68pj-348w (2026-12-05), then to 8.1.8 for GHSA-qxp6-2fh7-hvwj, GHSA-2h56-6pjq-xv8m, GHSA-5vw7-xqq4-x9hg and GHSA-q6pp-gp3x-fc7h (2026-12-13): the advisory names no patched release and writes its range in words ('<= 7.5.22 (main @ 2a22bfc)'), so it stays a finding on whatever version is locked (read 2026-12-13, latest 8.1.8, the advisory unchanged since 2026-11-28). Measured on the advisory's own shape on 2026-12-13 (node:24-alpine, a raw archive holding `sub/up -> ..` then `sub/x -> up/../..`, each link resolved by the kernel through fs.realpathSync.native; Node's JavaScript realpath resolves a link target lexically and reports both inside): 7.5.24 lays both down and `sub/x` resolves to `/`; 8.1.3 and 8.1.8 refuse `sub/x` (TAR_ENTRY_ERROR) and lay only `sub/up`, which resolves to the extraction directory itself. Reached only through @capacitor/cli 8.7.1 (apps/mobile), which now declares tar ^8.0.2: the maintainer's own command line extracts Capacitor's bundled platform templates when it prepares the native shells; no LIA server, web or installer path runs node-tar on any archive. Delete when the advisory names its patched release.",
+    "reason": "TypeScript 7 (the native compiler) is refused by typescript-eslint, whose peer range still reads `>=4.8.4 <6.1.0` on its latest release, 8.74.0 (read 2026-11-23; the lockfile holds 8.72.0, same range), and broke `next build` on Next 16.2 (Dependabot #179). Lift when typescript-eslint and Next.js declare TypeScript 7. Re-read 2026-12-19: typescript-eslint 8.76.0, its latest, still declares typescript '>=4.8.4 <6.1.0'.",
     "owner": "maintainer",
     "review_by": "2027-01-31"
   }

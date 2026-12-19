@@ -7,15 +7,7 @@ import { tryReadAnswer, type AnswerOrigin } from '@/lib/server-answer';
 import { z } from '@/lib/zod';
 
 export type WeatherFeeling =
-  | 'rain'
-  | 'storm'
-  | 'snow'
-  | 'fog'
-  | 'wind'
-  | 'cold'
-  | 'freezing'
-  | 'hot'
-  | 'heat';
+  'rain' | 'storm' | 'snow' | 'fog' | 'wind' | 'cold' | 'freezing' | 'hot' | 'heat';
 export type DayPhase = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'evening' | 'night';
 /** The sky of an ordinary day: no condition the face plays, only what it sees. */
 export type SkyCover = 'clear' | 'clouds';

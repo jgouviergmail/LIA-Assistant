@@ -33,6 +33,8 @@ from src.infrastructure.llm.typesafe_client import NoulAnswer, NoulQuestion
 pytestmark = pytest.mark.unit
 
 _OWNER = uuid4()
+#: The declared threshold: a test reads it, so a requalified default moves no assertion.
+_DEFAULT = float(gate(JevUsage.MEMORY_PIN, "lasting").default)
 
 
 def _create(content: str, category: str = "personal") -> ExtractedMemory:
@@ -68,11 +70,9 @@ class TestTheGate:
         lasting = gate(JevUsage.MEMORY_PIN, "lasting")
 
         assert (lasting.kind, lasting.scope) == (GateKind.PROBABILITY, GateScope.EACH)
-        assert (lasting.minimum, lasting.default, lasting.maximum) == (
-            Decimal("0.00"),
-            Decimal("0.35"),
-            Decimal("1.00"),
-        )
+        # The whole range is offered; the qualified default is held in test_jev_gates.
+        assert (lasting.minimum, lasting.maximum) == (Decimal("0.00"), Decimal("1.00"))
+        assert lasting.minimum < lasting.default < lasting.maximum
         assert lasting.judges("selection", None)
 
     def test_the_threshold_is_inclusive_and_exact(self) -> None:
@@ -103,7 +103,8 @@ class TestTheQuestion:
 class TestJudgingBirths:
     @pytest.mark.parametrize(
         ("probability", "pinned"),
-        [(0.99, True), (0.35, True), (0.34, False), (0.03, False)],
+        # At the declared default: reaching it pins, one hundredth under it does not.
+        [(0.99, True), (_DEFAULT, True), (round(_DEFAULT - 0.01, 2), False), (0.0, False)],
     )
     async def test_a_decided_answer_sets_the_pin(self, probability: float, pinned: bool) -> None:
         native = AsyncMock(return_value=_answered(probability))
@@ -189,7 +190,7 @@ class TestJudgingBirths:
         assert pins.pin_of("Answer me in short sentences.", "procedural") is True
 
     async def test_only_what_is_created_is_judged_and_each_fact_once(self) -> None:
-        native = AsyncMock(return_value=_answered(0.1))
+        native = AsyncMock(return_value=_answered(0.0))
         actions = [
             _create("A trip in April."),
             _create("A trip in April."),

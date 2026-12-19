@@ -26,6 +26,7 @@ from src.domains.agents.effects.gate import (
     UNATTENDED_REFUSAL_MESSAGE,
     turn_has_nobody_to_ask,
 )
+from src.domains.agents.effects.label_targets import publishing_label_items
 from src.domains.agents.effects.preapproval import is_preapproved
 from src.domains.agents.effects.runtime import record_loop_refusal
 from src.domains.agents.effects.scope import current_turn_source, effect_scope, react_call_scope
@@ -403,6 +404,8 @@ async def _invoke(
             effect_scope(react_call_scope(invocation_config, call["id"], approved=approved)),
             plan_proof_scope(invocation_config) as proof_window,
             records_in_reach(state.get("registry")),
+            # What an effect's label names when its call carries only an id (ADR-367).
+            publishing_label_items(state.get("registry")),
         ):
             # A pure read its tool's own window refused is run again once a slot frees,
             # as the pipeline does (ADR-017 amendment 2026-12-13).

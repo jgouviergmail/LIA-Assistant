@@ -36,7 +36,6 @@ from src.domains.voice.expressive_cues import ELEVENLABS_AGENT_TAGS
 from src.domains.voice_sessions.expression import PERSON_CUES
 from tests.unit.domains.live.test_service import (
     CLOSING,
-    MODULE,
     USER,
     _connector,
     _fake_provider,
@@ -92,7 +91,7 @@ async def test_a_direct_start_declares_the_tools_and_no_delegation() -> None:
         "parameters": {"type": "object", "properties": {}, "required": []},
     }
     with (
-        patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
         patch(f"{DM}.direct_tool_specs", specs),
         patch(f"{DM}.direct_context", context),
         patch(f"{DM}.function_declaration", lambda spec: {**declaration, "name": spec.name}),
@@ -105,6 +104,8 @@ async def test_a_direct_start_declares_the_tools_and_no_delegation() -> None:
             mode="direct",
         )
     assert response.mode == "direct"
+    # Read once, from the opening's first instant, and that read is the mandate's.
+    context.assert_awaited_once()
     # The person's own switches narrow the declared set (the phone's rule), and
     # the account's connectors decide too (RC2.1): the person is named.
     specs.assert_awaited_once_with(frozenset({"email"}), USER.id)
@@ -119,11 +120,55 @@ async def test_a_direct_start_declares_the_tools_and_no_delegation() -> None:
     assert setup_inputs_from_dict(setup_inputs_to_dict(inputs)) == inputs
 
 
+async def test_an_agent_bound_direct_start_prepares_the_agent_on_the_very_tools_it_records() -> (
+    None
+):
+    # Latency lot (2026-12-16): the agent is prepared while the mandate renders, on
+    # the tools derived ONCE — never on another set than the one the session keeps.
+    service, store, _ = _service(_connector())
+    provider = _direct_provider()
+    prepared: list[object] = []
+
+    async def _sync(api_key: str, metadata: dict, inputs: object) -> dict:
+        prepared.append(inputs)
+        return metadata
+
+    provider.sync_agent = _sync  # a real coroutine: the fake is now agent-bound
+    specs = AsyncMock(return_value=(EVENTS, MEMORIES))
+    declaration = {
+        "name": "get_events_tool",
+        "description": "Reads the agenda.",
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    }
+    with (
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
+        patch(f"{DM}.direct_tool_specs", specs),
+        patch("src.domains.live.agent_overlap.direct_tool_specs", specs),
+        patch(f"{DM}.direct_context", AsyncMock(return_value="AGENDA")),
+        patch(f"{DM}.function_declaration", lambda spec: {**declaration, "name": spec.name}),
+    ):
+        await service.start(
+            _direct_user(),
+            language="fr",
+            timezone="Europe/Paris",
+            display_name="Alex",
+            mode="direct",
+        )
+    specs.assert_awaited_once()  # derived once, for both branches
+    [agent_inputs] = prepared
+    recorded = setup_inputs_from_dict(store.claim.call_args.args[0].setup_inputs)
+    assert agent_inputs.direct_tools == recorded.direct_tools  # type: ignore[attr-defined]
+    assert agent_inputs.cue_dialect == recorded.cue_dialect  # type: ignore[attr-defined]
+    assert agent_inputs.audio_transport == recorded.audio_transport  # type: ignore[attr-defined]
+    assert agent_inputs.system_instruction == ""  # type: ignore[attr-defined]
+    assert "AGENDA" in recorded.system_instruction
+
+
 async def test_a_direct_start_is_refused_where_the_wire_carries_no_tool_schema() -> None:
     # GPT-Live delegates natively and declares nothing: `direct_tools` False.
     service, store, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.start(
                 _direct_user(),
@@ -142,7 +187,7 @@ async def test_a_direct_start_is_refused_where_the_wire_carries_no_tool_schema()
 async def test_a_delegated_start_is_unchanged_by_the_mode_field() -> None:
     service, _, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex", mode="delegated"
         )

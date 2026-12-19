@@ -38,15 +38,19 @@ describe('personal Live consumption per rehearsal', () => {
   });
   it('publishes cumulative counters without client tariffs or money', () => {
     const report = usageObservation({
-      meter: { ...EMPTY_METER, textIn: 50, reports: 1 },
+      meter: { ...EMPTY_METER, textIn: 50, cachedTextIn: 30, reports: 1 },
       rates,
       seconds: 10,
       conversationId: 'private',
     });
+    // The cached share travels beside its modality: the server's mirror bills it at
+    // the cache's rate, as the page does.
     expect(report).toEqual({
       reports: 1,
       text_in: 50,
       audio_in: 0,
+      cached_text_in: 30,
+      cached_audio_in: 0,
       text_out: 0,
       audio_out: 0,
       thoughts: 0,

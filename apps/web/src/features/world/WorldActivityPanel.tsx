@@ -108,7 +108,9 @@ export function WorldActivityPanel({
             </Button>
           )}
           <div className="min-h-0 flex-1" aria-busy={suspended} data-world-panel-content>
-            <DebugSurfaceVisibility value={visible && !suspended}>{children}</DebugSurfaceVisibility>
+            <DebugSurfaceVisibility value={visible && !suspended}>
+              {children}
+            </DebugSurfaceVisibility>
           </div>
         </DialogContent>
       </Dialog>

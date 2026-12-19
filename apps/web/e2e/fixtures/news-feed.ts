@@ -18,6 +18,7 @@ import type { NewsBrief } from '../../src/types/briefing';
 import { assistView } from './news-assists';
 import { newsSource } from './news';
 import { readingRevision } from './news-reading';
+import { e2eIso } from './clock';
 
 const SOURCES = [
   ['b98e31bf-359b-4a46-8890-b0bd50f7bc47', 'Public Science'],
@@ -196,7 +197,7 @@ const written = (
   job: { ...assistView.job, job_id: job },
   action,
   // Two hours before the page opens: a reading of the day it is shown in.
-  created_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+  created_at: e2eIso(-2 * 3_600_000),
   covered_articles: SOURCES_READ.length,
   total_articles: 148,
   sources: SOURCES_READ,

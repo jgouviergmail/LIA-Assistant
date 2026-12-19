@@ -337,6 +337,7 @@ test.describe('chat live session on ElevenLabs', () => {
       outcome: 'ended',
       detail: null,
       provider_conversation_id: 'conv_e2e',
+      opening: expect.objectContaining({ minted_ms: expect.any(Number) }),
     });
     const card = page.getByTestId('live-session-summary');
     await expect(card).toBeVisible();

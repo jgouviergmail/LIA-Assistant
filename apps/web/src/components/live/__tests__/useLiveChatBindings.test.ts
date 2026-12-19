@@ -70,6 +70,29 @@ describe('readLastAnswer', () => {
       register: null,
     });
   });
+
+  it("never hands the voice its own words: what it said while LIA worked is not LIA's answer", () => {
+    // Measured 2026-12-17 on a Fish Audio realtime agent: the voice kept
+    // talking while the delegated turn ran, its lines joined the thread AFTER
+    // that turn's bubble, and the bridge handed it its own last filler.
+    const voice = { type: 'live_turn', live_session_id: 'live-1' };
+    const rows = [
+      message('user', 'What is the weather in Lyon?', { live_session_id: 'live-1' }),
+      message('assistant', 'It is 6 °C in Lyon.', { live_session_id: 'live-1' }),
+      message('user', 'What is the weather in Lyon?', voice),
+      message('assistant', 'I am checking for you.', voice),
+      message('assistant', 'Still working on it, thanks for waiting.', voice),
+    ];
+    expect(readLastAnswer(rows, 'none').text).toBe('It is 6 °C in Lyon.');
+    // Nor is the session's closing card, which the page may append before a late read.
+    const card = message('assistant', '', {
+      type: 'live_session_summary',
+      live_session_id: 'live-1',
+    });
+    expect(readLastAnswer([...rows, card], 'none').text).toBe('It is 6 °C in Lyon.');
+    // A pending question stays LIA's question, whatever the voice said after it.
+    expect(readLastAnswer(rows, 'awaiting').pendingQuestion).toBe('It is 6 °C in Lyon.');
+  });
 });
 
 describe('useLiveChatBindings', () => {

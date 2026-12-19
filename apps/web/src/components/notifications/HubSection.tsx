@@ -24,6 +24,7 @@
  */
 
 import type { ReactNode, Ref } from 'react';
+import type { TFunction } from 'i18next';
 import type { LucideIcon } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
@@ -62,6 +63,16 @@ export interface HubSectionProps {
    * choosable without opening it.
    */
   total: number | undefined;
+  /**
+   * How many of the section's entries are dated on the person's day (owner request
+   * 2026-12-18): the instant each row shows — a delivery, a ringing, a next run.
+   *
+   * From the same read as the hub's total, so it is shown only where that total is
+   * the figure on screen; `undefined` says nothing rather than a zero nobody read.
+   * Zero is not drawn (owner request 2026-12-18): the badge marks a day with something,
+   * so its presence alone sets the sections apart at a glance.
+   */
+  today?: number;
   page: number;
   totalPages: number;
   onPageChange: (page: number) => void;
@@ -84,6 +95,7 @@ export function HubSection({
   emptyLabel,
   errorLabel,
   total,
+  today,
   page,
   totalPages,
   onPageChange,
@@ -97,6 +109,7 @@ export function HubSection({
   onRetry,
 }: HubSectionProps) {
   const { t } = useTranslation();
+  const figures = hubSectionFigures(total, today, t);
 
   return (
     <Disclosure
@@ -109,7 +122,7 @@ export function HubSection({
       // given in the house pill, and a second styled span nested one pill
       // inside another. "—" while NOTHING is known yet — never "0", which
       // would be a claim nobody has verified.
-      badge={total === undefined ? '—' : total}
+      badge={figures.badge}
       // Every COUNT wears the primary tint, like every other badge in the app
       // (owner call, 2026-08-04) — a count is information, and a grey pill read
       // as decoration. Zero included: an empty section is a fact, not a
@@ -118,13 +131,22 @@ export function HubSection({
       // The one exception is the UNKNOWN state, which is not a count at all:
       // "—" stays neutral so it cannot be mistaken for "there is something
       // here".
-      badgeClassName={
-        total === undefined ? undefined : 'border border-primary/20 bg-primary/10 text-primary'
-      }
+      badgeClassName={figures.badgeClassName}
+      // Said in words beside the day's figure: two bare numbers side by side would
+      // leave a screen reader guessing which is which. "—" says nothing it could word.
+      badgeLabel={figures.badgeLabel}
       // Visible WHILE FOLDED: it is what the reader chooses from, and it is
       // the only thing telling them that reminders and routines list the
       // FUTURE rather than a history.
       description={subtitle}
+      // Just before the total, the number alone (owner request 2026-12-18): a pill a
+      // few digits wide leaves the title its room on a phone. The theme's accent
+      // FILLED beside the tinted total (owner choice, same day): green says a state,
+      // and density, not a new hue, tells the two figures apart in every theme. Its
+      // edge keeps the total's box, so the two pills stand one height.
+      leadingBadge={figures.dayCount}
+      leadingBadgeClassName="border border-primary bg-primary text-primary-foreground"
+      leadingBadgeLabel={figures.dayLabel}
       onOpenChange={onOpenChange}
     >
       {controls}
@@ -133,6 +155,74 @@ export function HubSection({
           {t('common.retry')}
         </RetryButton>
       )}
+      <HubSectionBody
+        firstLoad={firstLoad}
+        error={error}
+        isEmpty={isEmpty}
+        loading={loading}
+        emptyLabel={emptyLabel}
+        errorLabel={errorLabel}
+        total={total}
+        page={page}
+        totalPages={totalPages}
+        onPageChange={onPageChange}
+      >
+        {children}
+      </HubSectionBody>
+    </Disclosure>
+  );
+}
+
+/** The section's figures: the exact total, and today's number when the day holds one. */
+function hubSectionFigures(total: number | undefined, today: number | undefined, t: TFunction) {
+  // A badge for a day with something only: a zero beside every quiet section drowned
+  // the ones that hold something today.
+  const dayCount = today !== undefined && today > 0 ? today : undefined;
+  const known = total !== undefined;
+  return {
+    // The NUMBER only: `Disclosure` already wraps whatever it is given in the house pill.
+    // "—" while NOTHING is known yet — never "0", a claim nobody has verified.
+    badge: known ? total : '—',
+    // Every COUNT wears the primary tint; the UNKNOWN "—" stays neutral, never read as a count.
+    badgeClassName: known ? 'border border-primary/20 bg-primary/10 text-primary' : undefined,
+    badgeLabel: known ? t('notifications_hub.total_count', { count: total }) : undefined,
+    dayCount,
+    dayLabel:
+      dayCount === undefined ? undefined : t('notifications_hub.today_count', { count: dayCount }),
+  };
+}
+
+interface HubSectionBodyProps {
+  firstLoad: boolean;
+  error: Error | null;
+  isEmpty: boolean;
+  loading: boolean;
+  emptyLabel: string;
+  errorLabel: string;
+  total: number | undefined;
+  page: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+  children: ReactNode;
+}
+
+/** The section's states, in their order: first load, failure, emptiness, the rows. */
+function HubSectionBody({
+  firstLoad,
+  error,
+  isEmpty,
+  loading,
+  emptyLabel,
+  errorLabel,
+  total,
+  page,
+  totalPages,
+  onPageChange,
+  children,
+}: HubSectionBodyProps) {
+  const { t } = useTranslation();
+  return (
+    <>
       {firstLoad ? (
         <div className="flex justify-center py-6">
           <LoadingSpinner className="h-5 w-5" />
@@ -171,6 +261,6 @@ export function HubSection({
           )}
         </div>
       )}
-    </Disclosure>
+    </>
   );
 }

@@ -8,16 +8,23 @@ is a third party's text: the page renders it as text, never as markup.
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
+from src.core.config import settings
 from src.core.constants import MCP_TOOL_CHOICE_NAME_MAX_LENGTH
 from src.infrastructure.mcp.confirmation import (
     ConfirmationReason,
     ConfirmationSource,
     ToolChoice,
 )
+
+#: A tool's raw name as a batch keys it: the bound the per-tool requests enforce.
+_ToolName = Annotated[
+    str, StringConstraints(min_length=1, max_length=MCP_TOOL_CHOICE_NAME_MAX_LENGTH)
+]
 
 
 class Driver(StrEnum):
@@ -151,6 +158,43 @@ class BehaviorPreviewRequest(BaseModel):
     tool_choices: dict[str, ToolChoice | None] = Field(
         default_factory=dict,
         description="Candidate choices by tool name; null returns a tool to the levels below",
+    )
+    tool_states: dict[str, bool] = Field(
+        default_factory=dict,
+        description=(
+            "Candidate states by tool name: false switches a tool off, true back on; a tool "
+            "absent keeps its stored state"
+        ),
+    )
+
+
+class ToolConfirmationsRequest(BaseModel):
+    """Several tools' choices of one server, written together (owner request 2026-12-18).
+
+    Every name must be one the server's last catalogue lists: one unknown name refuses the
+    whole batch, so a batch is written whole or not at all. A tool left out keeps its choice.
+    """
+
+    choices: dict[_ToolName, ToolChoice | None] = Field(
+        min_length=1,
+        # No catalogue holds more tools (`mcp_max_tools_per_server`): the bound is published.
+        max_length=settings.mcp_max_tools_per_server,
+        description="Choices by raw tool name: always or never; null returns a tool to the levels below",
+    )
+
+
+class ToolStatesRequest(BaseModel):
+    """Several tools of one server switched off or back on together (owner request 2026-12-18).
+
+    Off only for tools the server's last catalogue lists (one unknown name refuses the whole
+    batch); on for any name, as a single switch allows. A tool left out keeps its state.
+    """
+
+    states: dict[_ToolName, bool] = Field(
+        min_length=1,
+        # No catalogue holds more tools (`mcp_max_tools_per_server`): the bound is published.
+        max_length=settings.mcp_max_tools_per_server,
+        description="States by raw tool name: false switches the tool off, true back on",
     )
 
 

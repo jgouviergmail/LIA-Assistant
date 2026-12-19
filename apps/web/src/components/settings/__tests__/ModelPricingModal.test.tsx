@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { ModelPricingModal } from '../AdminLLMPricingSection';
+import { buildVideoPricePayload } from '../admin-llm-pricing-helpers';
 import deLocale from '../../../../locales/de/translation.json';
 import enLocale from '../../../../locales/en/translation.json';
 import esLocale from '../../../../locales/es/translation.json';
@@ -541,5 +542,78 @@ describe('the audio pair (ADR-300)', () => {
     expect((screen.getByLabelText(/audio_input_label/) as HTMLInputElement).value).toBe('3.000000');
     submitEdit();
     expect(onSubmit.mock.calls[0][0].audio_output_unit_price).toBe('12.000000');
+  });
+});
+
+describe('the camera rate (ADR-299 amendments 2026-12-04 and 2026-12-18)', () => {
+  it('is offered on a live model billed by the minute, labelled by the minute shared, and submitted', async () => {
+    const { onSubmit } = await renderModal(null);
+    await changeModelName('gpt-live-x');
+    fireEvent.change(screen.getByLabelText('settings.admin.llm.modal.reasoning.kind'), {
+      target: { value: 'realtime' },
+    });
+    fireEvent.change(screen.getByLabelText(/pricing_unit_label/), {
+      target: { value: 'per_audio_minute' },
+    });
+    fireEvent.change(screen.getByLabelText(/input_price_label/), { target: { value: '0.05' } });
+    fireEvent.change(screen.getByLabelText(/output_price_label/), { target: { value: '0' } });
+
+    const camera = screen.getByLabelText(/video_input_label/);
+    // The unit the rate is stated in is the tariff's: a minute of shared video here.
+    expect(screen.getByText(/video_unit_short_per_audio_minute/)).toBeInTheDocument();
+    fireEvent.change(camera, { target: { value: '0.02' } });
+    submit();
+
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      pricing_unit: 'per_audio_minute',
+      video_input_unit_price: '0.02',
+    });
+  });
+
+  /** A new live model billed by the minute, its two prices typed, its camera field left alone. */
+  async function aLiveModelByTheMinute(): Promise<Awaited<ReturnType<typeof renderModal>>> {
+    const rendered = await renderModal(null);
+    await changeModelName('gpt-live-y');
+    fireEvent.change(screen.getByLabelText('settings.admin.llm.modal.reasoning.kind'), {
+      target: { value: 'realtime' },
+    });
+    fireEvent.change(screen.getByLabelText(/pricing_unit_label/), {
+      target: { value: 'per_audio_minute' },
+    });
+    fireEvent.change(screen.getByLabelText(/input_price_label/), { target: { value: '0.05' } });
+    fireEvent.change(screen.getByLabelText(/output_price_label/), { target: { value: '0' } });
+    return rendered;
+  }
+
+  it('states 0 when left empty on a live model that takes no camera (owner, 2026-12-18)', async () => {
+    const { onSubmit } = await aLiveModelByTheMinute();
+    expect(screen.getByLabelText(/video_input_label/)).not.toBeRequired();
+    submit();
+    // The section builds the payload from what the modal submits: the camera stated at 0.
+    expect(buildVideoPricePayload(onSubmit.mock.calls[0][0], 'create')).toEqual({
+      video_input_unit_price: '0',
+    });
+  });
+
+  it('is required on a live model whose vision capability says it sees', async () => {
+    await aLiveModelByTheMinute();
+    fireEvent.click(screen.getByLabelText('settings.admin.llm.modal.supports_vision_label'));
+    // Its session offers the camera: the vendor's price is typed, never a free default,
+    // and the label says required where it said optional.
+    expect(screen.getByLabelText(/video_input_label_required/)).toBeRequired();
+  });
+
+  it('is labelled per million tokens on a token-billed tariff', async () => {
+    await renderModal(null);
+    expect(screen.getByLabelText(/video_input_label/)).toBeInTheDocument();
+    expect(screen.getByText(/video_unit_short_per_1m_tokens/)).toBeInTheDocument();
+  });
+
+  it('is not offered to a speech model billed by time, which takes no camera', async () => {
+    await renderModal(null);
+    fireEvent.change(screen.getByLabelText('settings.admin.llm.modal.reasoning.kind'), {
+      target: { value: 'tts' },
+    });
+    expect(screen.queryByLabelText(/video_input_label/)).toBeNull();
   });
 });

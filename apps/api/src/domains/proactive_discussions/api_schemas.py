@@ -10,8 +10,8 @@ from src.domains.proactive_discussions.schemas import DiscussionPolicy
 from src.domains.proactive_discussions.write_schemas import DiscussionPolicyPatch
 from src.domains.shared.discussion_sources import (
     DiscussionValue,
+    PublicSourceKey,
     ReadOperation,
-    SourceKey,
     SourceStatus,
 )
 
@@ -19,10 +19,10 @@ from src.domains.shared.discussion_sources import (
 class SourceOption(DiscussionValue):
     """One source the settings page offers: what it reads and what it also needs."""
 
-    key: SourceKey = Field(description="The source.")
+    key: PublicSourceKey = Field(description="The source.")
     operations: tuple[ReadOperation, ...] = Field(description="The reads it offers.")
     indivisible: StrictBool = Field(description="It is used as one indivisible whole.")
-    dependencies: tuple[SourceKey, ...] = Field(
+    dependencies: tuple[PublicSourceKey, ...] = Field(
         default=(), description="The sources it also needs allowed."
     )
 

@@ -1,10 +1,12 @@
 """Per-worker JEV statistics, aggregated in memory and flushed in sorted UPSERTs (ADR-374).
 
-Three doors write here and nothing else does: ``count_jev_outcome`` (every consumer's
+Four doors write here and nothing else does: ``count_jev_outcome`` (every consumer's
 outcome: the Prometheus counter AND the durable row), ``record_judgements`` (every
-answer a gate judged, by the runtime after a paid attempt) and
+answer a gate judged, by the runtime after a paid attempt),
 ``record_observer_agreement`` (an observer's verdict beside what its extractor
-proposed). A worker aggregates in memory under a lock; its own ``JevStatisticsFlusher``
+proposed) and ``record_fallback_agreement`` (an answer that was not applied beside what
+the existing processing then decided, through ``jev_fallback_agreement``).
+A worker aggregates in memory under a lock; its own ``JevStatisticsFlusher``
 writes the batch every ``jev_statistics_flush_interval`` seconds and once more at
 shutdown, so a crash loses at most one period of counts.
 
@@ -79,6 +81,13 @@ class JevStatisticsSink:
         with self._lock:
             self._pending.agreement[(day, usage.value, verdict, bucket, proposed)] += 1
 
+    def add_fallback(
+        self, usage: JevUsage, gate_key: str, bucket: int, agreed: bool, day: date
+    ) -> None:
+        """Count one unapplied answer beside what the existing processing decided."""
+        with self._lock:
+            self._pending.fallback[(day, usage.value, gate_key, bucket, agreed)] += 1
+
     def take(self) -> JevStatisticsBatch:
         """Hand over everything pending; what is counted from now on waits for later."""
         with self._lock:
@@ -140,6 +149,28 @@ def record_observer_agreement(usage: JevUsage, verdict: str, score: float, propo
     bucket = confidence_bucket(score)
     if bucket is not None:
         _SINK.add_agreement(usage, verdict, bucket, proposed, now_utc().date())
+
+
+def record_fallback_agreement(usage: JevUsage, gate_key: str, score: float, agreed: bool) -> None:
+    """Count an answer that was not applied beside what the existing processing decided.
+
+    Filed in the bucket of the gate's own judgement (``judgement_bucket``), so the
+    administration reads both on one scale. A gate that declares no comparison files
+    nothing: nothing decides the same thing in its place.
+
+    Args:
+        usage: The usage the answer belongs to.
+        gate_key: The gate that judged it.
+        score: The answer's score, as the gate read it.
+        agreed: Whether the existing processing decided what the answer would have applied.
+    """
+    declared = gate(usage, gate_key)
+    if not declared.compared:
+        logger.warning("jev_fallback_agreement_undeclared", usage=usage.value, gate=gate_key)
+        return
+    bucket = judgement_bucket(declared, score)
+    if bucket is not None:
+        _SINK.add_fallback(usage, gate_key, bucket, agreed, now_utc().date())
 
 
 def _failed_flush(

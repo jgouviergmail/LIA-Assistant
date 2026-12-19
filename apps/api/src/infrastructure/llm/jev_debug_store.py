@@ -1,4 +1,4 @@
-"""Encrypted, per-account Redis diagnostics, bounded by count AND call age."""
+"""Encrypted Redis diagnostics of one discussion's JEV calls, bounded by count AND call age."""
 
 import asyncio
 from collections.abc import Callable, Mapping
@@ -15,7 +15,7 @@ from src.core.constants import (
     DEBUG_OBSERVATION_BUFFER_EVENTS,
     DEBUG_OBSERVATION_PROJECTION_NODES,
 )
-from src.core.debug_observation import capture_optional, observer_present
+from src.core.debug_observation import capture_optional, observer_present, visible_jev_scope
 from src.core.debug_projection import project_observation
 from src.core.security.utils import decrypt_data, encrypt_data
 from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
@@ -43,9 +43,11 @@ from src.infrastructure.llm.typesafe_client import (
     InvalidResponseReason,
     NoulAnswer,
     NoulQuestion,
+    ScoreAnswer,
+    ScoreQuestion,
 )
 
-DecisionAnswer = ChoiceAnswer | NoulAnswer
+DecisionAnswer = ChoiceAnswer | NoulAnswer | ScoreAnswer
 
 if TYPE_CHECKING:
     from src.infrastructure.debug_observation.presence import Lease, PresenceStore
@@ -71,7 +73,7 @@ _WRITE = (
     + """
 if redis.call('HGET', KEYS[3], 'phase') ~= 'active' or redis.call('PTTL', KEYS[3]) <= 0 or
    redis.call('HGET', KEYS[3], 'owner') ~= ARGV[8] or
-   redis.call('HGET', KEYS[3], 'scope') ~= 'jev' then return 0 end
+   redis.call('HGET', KEYS[3], 'scope') ~= ARGV[12] then return 0 end
 local previous = redis.call('HGET', KEYS[1], ARGV[4])
 if tonumber(ARGV[6]) <= tonumber(ARGV[1]) then return 0 end
 -- The clear prefix contains only a finality bit, never diagnostic content.
@@ -90,14 +92,14 @@ redis.call('ZADD', KEYS[2], ARGV[6], ARGV[4])
     + _PRUNE
     + """
 redis.call('EXPIRE', KEYS[2], ARGV[3])
--- Only viewers attached to this account's native scope receive its encrypted copy.
+-- Only viewers attached to this discussion's JEV view receive its encrypted copy.
 -- The primary lease and every destination are fenced in this same transition.
 for _, member in ipairs(redis.call('ZRANGE', KEYS[4], 0, -1)) do
     if string.sub(member, 1, string.len(ARGV[8]) + 1) == ARGV[8] .. ':' then
         local key = ARGV[9] .. ':lease:' .. member
         local active = redis.call('HMGET', key, 'phase', 'owner', 'scope')
         local ttl = redis.call('PTTL', key)
-        if ttl > 0 and active[1] == 'active' and active[2] == ARGV[8] and active[3] == 'jev' then
+        if ttl > 0 and active[1] == 'active' and active[2] == ARGV[8] and active[3] == ARGV[12] then
             append_feed(ARGV[9] .. ':feed:' .. member, ARGV[9] .. ':size:' .. member,
                 string.sub(ARGV[5], 3), ARGV[4], ARGV[7], tonumber(ARGV[10]), tonumber(ARGV[11]), ttl)
         end
@@ -116,21 +118,30 @@ return result
 """
 
 
-def trace_keys(user_id: UUID) -> tuple[str, str]:
-    prefix = f"debug:jev:{user_id}"
+def trace_keys(user_id: UUID, scope: str) -> tuple[str, str]:
+    """One discussion generation's retained calls: their records, and their index by start.
+
+    Under the account's own namespace, so a discussion coordinate never reaches another
+    account's calls.
+    """
+    prefix = f"debug:jev:{user_id}:{scope.removeprefix('jev:')}"
     return f"{prefix}:data", f"{prefix}:index"
 
 
 async def write_trace(
-    user_id: UUID, trace: JevCallTrace, *, store: PresenceStore, lease_key: str
+    user_id: UUID, trace: JevCallTrace, *, store: PresenceStore, lease_key: str, scope: str
 ) -> bool:
-    """The observation owner writes on its own pool; Redis rechecks presence atomically."""
+    """The observation owner writes on its own pool; Redis rechecks presence atomically.
+
+    ``scope`` is the viewer's: the discussion's JEV view the trace is filed under and sent
+    to, never another view of the account.
+    """
     finality = int(trace.action != "pending")
     return bool(
         await store.client.eval(
             _WRITE,
             4,
-            *trace_keys(user_id),
+            *trace_keys(user_id, scope),
             lease_key,
             f"{store.prefix}:index",
             datetime.now(UTC).timestamp() - TRACE_TTL_SECONDS,
@@ -144,6 +155,7 @@ async def write_trace(
             store.prefix,
             DEBUG_OBSERVATION_BUFFER_EVENTS,
             DEBUG_OBSERVATION_BUFFER_BYTES,
+            scope,
         )
     )
 
@@ -155,17 +167,26 @@ async def write_observed_trace(store: PresenceStore, lease: Lease, body: str) ->
         JevCallTrace.model_validate_json(body),
         store=store,
         lease_key=store.key(lease.member),
+        scope=lease.scope,
     )
 
 
-async def read_traces(user_id: UUID) -> JevTracePage:
-    """An explicit visible-page read owns and closes its isolated diagnostic pool."""
+async def read_traces(user_id: UUID, scope: str) -> JevTracePage:
+    """An explicit visible-page read owns and closes its isolated diagnostic pool.
+
+    Args:
+        user_id: The authenticated account; its namespace is the only one read.
+        scope: The discussion's JEV view (``jev_observation_scope``).
+
+    Returns:
+        That discussion's retained calls, newest first.
+    """
     store = new_store()
     try:
         values = await store.client.eval(
             _READ,
             2,
-            *trace_keys(user_id),
+            *trace_keys(user_id, scope),
             datetime.now(UTC).timestamp() - TRACE_TTL_SECONDS,
             TRACE_LIMIT,
         )
@@ -174,7 +195,9 @@ async def read_traces(user_id: UUID) -> JevTracePage:
     return JevTracePage(calls=[call for value in values if (call := _readable(value)) is not None])
 
 
-def _capture_trace(user_id: UUID, factory: Callable[[], JevCallTrace]) -> JevCallTrace | None:
+def _capture_trace(
+    user_id: UUID, scope: str, factory: Callable[[], JevCallTrace]
+) -> JevCallTrace | None:
     created: JevCallTrace | None = None
 
     def freeze() -> tuple[str, str, int]:
@@ -182,7 +205,13 @@ def _capture_trace(user_id: UUID, factory: Callable[[], JevCallTrace]) -> JevCal
         created = factory()
         return created.model_dump_json(), str(created.id), 1 if created.action == "pending" else 2
 
-    return created if capture_optional(user_id, "jev", freeze) else None
+    return created if capture_optional(user_id, scope, freeze) else None
+
+
+def _view(user_id: UUID, trace: JevCallTrace) -> str | None:
+    """The JEV view a captured trace belongs to, while that view is still visible."""
+    scope = trace.scope
+    return scope if scope is not None and observer_present(user_id, scope) else None
 
 
 def _readable(value: str) -> JevCallTrace | None:
@@ -199,14 +228,15 @@ def _readable(value: str) -> JevCallTrace | None:
 
 
 def _question_facts(question: DecisionQuestion) -> dict[str, object]:
-    """Use native fields directly; the bounded projector walks them before any serialization."""
-    criteria = (
-        question.criteria
-        if isinstance(question, ChoiceQuestion)
-        else {
-            "true": question.criteria.true,
-            "false": question.criteria.false,
-        }
+    """Use native fields directly; the bounded projector walks them before any serialization.
+
+    A Choice's criteria are its options, a Score's its levels lowest first; a Noul's two
+    sides are spelled out.
+    """
+    criteria: object = (
+        {"true": question.criteria.true, "false": question.criteria.false}
+        if isinstance(question, NoulQuestion)
+        else question.criteria
     )
     return {"type": question.type, "instructions": question.instructions, "criteria": criteria}
 
@@ -220,8 +250,13 @@ async def begin_trace(
     state: JsonValue,
     question: DecisionQuestion | Mapping[str, DecisionQuestion],
 ) -> JevCallTrace | None:
-    """Offer native input lazily; visibility was authorized by the presence endpoint."""
-    if not observer_present(user_id, "jev"):
+    """Offer native input lazily; visibility was authorized by the presence endpoint.
+
+    Only a call whose work runs for the discussion a panel shows is captured, in that
+    discussion's JEV view (``visible_jev_scope``): work bound to no discussion is not.
+    """
+    scope = visible_jev_scope(user_id)
+    if scope is None:
         return None
 
     def build() -> JevCallTrace:
@@ -230,7 +265,7 @@ async def begin_trace(
                 "state": state,
                 "question": (
                     _question_facts(question)
-                    if isinstance(question, ChoiceQuestion | NoulQuestion)
+                    if not isinstance(question, Mapping)
                     else {
                         key: _question_facts(value)
                         for key, value in islice(
@@ -249,19 +284,18 @@ async def begin_trace(
             usage=usage.value,
             started_at=datetime.now(UTC),
             requested_model=model,
-            question_count=(
-                1 if isinstance(question, ChoiceQuestion | NoulQuestion) else len(question)
-            ),
+            question_count=1 if not isinstance(question, Mapping) else len(question),
             context=preview,
+            scope=scope,
         )
 
-    return _capture_trace(user_id, build)
+    return _capture_trace(user_id, scope, build)
 
 
 async def save_trace(user_id: UUID, trace: JevCallTrace | None) -> None:
     """Queue a detached fact; no diagnostic await runs on the paid result path."""
-    if trace is not None and observer_present(user_id, "jev"):
-        _capture_trace(user_id, lambda: trace)
+    if trace is not None and (scope := _view(user_id, trace)) is not None:
+        _capture_trace(user_id, scope, lambda: trace)
 
 
 async def record_action(
@@ -276,10 +310,11 @@ async def record_action(
         tuple[JevResultOrigin, ContextPreview | Callable[[], ContextPreview] | None] | None
     ) = None,
 ) -> None:
-    if trace is not None and observer_present(user_id, "jev"):
+    if trace is not None and (scope := _view(user_id, trace)) is not None:
         origin, preview = observed_result or (None, None)
         _capture_trace(
             user_id,
+            scope,
             lambda: trace.model_copy(
                 update={
                     "action": action,
@@ -311,8 +346,8 @@ def _answer_fields(
     question: DecisionQuestion | Mapping[str, DecisionQuestion],
 ) -> dict[str, object]:
     """One bounded native preview, with the exact number of batch answers left out."""
-    if isinstance(answer, ChoiceAnswer | NoulAnswer) and isinstance(
-        question, ChoiceQuestion | NoulQuestion
+    if isinstance(answer, ChoiceAnswer | NoulAnswer | ScoreAnswer) and isinstance(
+        question, ChoiceQuestion | NoulQuestion | ScoreQuestion
     ):
         return {"response": decision_preview(answer, question)}
     if not isinstance(answer, Mapping) or not isinstance(question, Mapping):
@@ -342,11 +377,12 @@ async def finish_trace(
     invalid_response_reason: InvalidResponseReason | None = None,
 ) -> JevCallTrace | None:
     """Record the call even if accounting or its consumer subsequently fails."""
-    if trace is None or not observer_present(user_id, "jev"):
+    if trace is None or (scope := _view(user_id, trace)) is None:
         return None
     try:
         completed = _capture_trace(
             user_id,
+            scope,
             lambda: trace.model_copy(
                 update={
                     "reported_model": reported_model,

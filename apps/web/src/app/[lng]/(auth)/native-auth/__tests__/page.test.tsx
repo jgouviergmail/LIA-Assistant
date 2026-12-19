@@ -6,7 +6,9 @@
  * when React runs the effect twice, an unfinished second factor leads to the
  * code step rather than the dashboard, and every failure — a missing code, a
  * missing verifier, a refused exchange — ends in the same recoverable screen
- * instead of a spinner that never stops.
+ * instead of a spinner that never stops. Arriving REPLACES this page in the
+ * history: the shell's back gesture walks it, and a code already spent must
+ * not be stepped back onto.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -18,9 +20,9 @@ vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ completeNativeSignIn }),
 }));
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+const { push, replace } = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock('@/hooks/useLocalizedRouter', () => ({
-  useLocalizedRouter: () => ({ push }),
+  useLocalizedRouter: () => ({ push, replace }),
 }));
 
 const { searchParams } = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
@@ -61,10 +63,9 @@ describe('native sign-in landing', () => {
 
     renderWithProviders(<NativeAuthPage />);
 
-    await waitFor(() =>
-      expect(completeNativeSignIn).toHaveBeenCalledWith(code, 'verifier-abc')
-    );
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
+    await waitFor(() => expect(completeNativeSignIn).toHaveBeenCalledWith(code, 'verifier-abc'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'));
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('goes to the code step when a second factor is still owed', async () => {
@@ -74,7 +75,8 @@ describe('native sign-in landing', () => {
 
     renderWithProviders(<NativeAuthPage />);
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/login?mfa=1'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login?mfa=1'));
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('spends the code once even if the effect runs twice', async () => {
@@ -99,10 +101,10 @@ describe('native sign-in landing', () => {
     renderWithProviders(<NativeAuthPage />);
     exchange.resolve({ mfaRequired: false });
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'));
     expect(completeNativeSignIn).toHaveBeenCalledTimes(1);
     expect(takeNativeVerifier).toHaveBeenCalledTimes(1);
-    expect(push).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('auth.oauth.error_message')).not.toBeInTheDocument();
   });
 
@@ -135,6 +137,7 @@ describe('native sign-in landing', () => {
     renderWithProviders(<NativeAuthPage />);
 
     expect(await screen.findByText('auth.oauth.error_message')).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
   });
 

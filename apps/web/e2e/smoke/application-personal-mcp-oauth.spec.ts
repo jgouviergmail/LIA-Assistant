@@ -8,6 +8,7 @@ import {
   waitForHydration,
   type MockRoute,
 } from '../fixtures';
+import { suiteIso } from '../fixtures/clock';
 
 const command = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const server = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -17,7 +18,7 @@ const refs = [{ command_id: command }];
 function confirmationRoutes(state: { confirmed: boolean }): MockRoute[] {
   return [
     { url: '**/api/v1/agents/hitl/pending', handler: async route => {
-      await route.fulfill({ json: state.confirmed ? null : { message_id: 'oauth-hitl', interrupt_ts: new Date().toISOString(),
+      await route.fulfill({ json: state.confirmed ? null : { message_id: 'oauth-hitl', interrupt_ts: suiteIso(),
         generated_question: 'Confirm authorizing this personal MCP server?',
         action_requests: [{ type: 'draft_critique', draft_type: 'application_action', draft_id: 'oauth-draft',
           available_actions: [{ action: 'confirm', label: 'confirm', style: 'primary' }, { action: 'cancel', label: 'cancel', style: 'destructive' }], registry_ids: [] }] } });
@@ -29,7 +30,7 @@ function confirmationRoutes(state: { confirmed: boolean }): MockRoute[] {
     } },
     { url: '**/api/v1/conversations/me/messages*', handler: async route => {
       await route.fulfill({ json: { messages: state.confirmed ? [{ id: '00000000-0000-4000-8000-000000001001', role: 'assistant',
-        content: 'Complete provider authorization in your browser.', created_at: new Date().toISOString(), message_metadata: { application_interactions: refs } }] : [],
+        content: 'Complete provider authorization in your browser.', created_at: suiteIso(), message_metadata: { application_interactions: refs } }] : [],
         conversation_id: '00000000-0000-4000-8000-00000000c001', total_count: state.confirmed ? 1 : 0, has_more: false, next_cursor: null } });
     } },
   ];
@@ -44,7 +45,7 @@ for (const { width, lost } of [{ width: 1280, lost: false }, { width: 320, lost:
     await mockApi(chatRoutes([]));
     const state = { confirmed: false };
     let started = false, staged = false, attempts = 0;
-    const expires = new Date(Date.now() + 300_000).toISOString();
+    const expires = suiteIso(300_000);
     const interaction = { interaction_id: command, kind: 'device', expires_at: expires };
     const waiting = { success: false, phase: 'waiting', committed: false, no_op: false, error_code: null, interaction,
       values: { personal_mcp_oauth: { id: server, requires_provider_authorization: true, requires_original_browser_completion: true } } };
@@ -121,7 +122,7 @@ test('a start the server refuses states its reason and offers no second start', 
   await mockApi(chatRoutes([]));
   const state = { confirmed: false };
   let starts = 0;
-  const expires = new Date(Date.now() + 300_000).toISOString();
+  const expires = suiteIso(300_000);
   const interaction = { interaction_id: command, kind: 'device', expires_at: expires };
   const waiting = { success: false, phase: 'waiting', committed: false, no_op: false, error_code: null, interaction,
     values: { personal_mcp_oauth: { id: server, requires_provider_authorization: true, requires_original_browser_completion: true } } };

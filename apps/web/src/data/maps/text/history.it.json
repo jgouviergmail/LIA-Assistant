@@ -1805,8 +1805,8 @@
     },
     "342": {
       "title": "Una campagna avatar runtime attivata dall'operatore",
-      "summary": "Un'opzione server, vuota per impostazione predefinita, presenta BIP alla successiva visita autenticata per origine e browser. Un identificatore esplicito cambia solo stile e marcatore; visibilità, dimensioni, posizioni e scelte manuali successive restano intatte. Nessuna colonna avatar viene aggiunta all'account. Web Locks coordina le schede quando disponibile; senza questa API, rileggere il record più recente non garantisce una transazione simultanea. Disattivare la campagna interrompe nuove applicazioni senza ripristinare vecchie scelte e non raggiunge dispositivi offline.",
-      "src": "3a65c19d433e"
+      "summary": "Un'opzione server, vuota per impostazione predefinita, presenta lo stile di avatar che indica (BIP se non ne indica uno) alla successiva visita autenticata per origine e browser. Un identificatore esplicito cambia solo stile e marcatore; visibilità, dimensioni, posizioni e scelte manuali successive restano intatte. Nessuna colonna avatar viene aggiunta all'account. Web Locks coordina le schede quando disponibile; senza questa API, rileggere il record più recente non garantisce una transazione simultanea. Disattivare la campagna interrompe nuove applicazioni senza ripristinare vecchie scelte e non raggiunge dispositivi offline.",
+      "src": "906a71bbee7e"
     },
     "343": {
       "title": "Il ritratto legge tutto il materiale, e il suo riassunto è una sintesi",
@@ -1980,8 +1980,8 @@
     },
     "378": {
       "title": "Principale è permanente e ogni conversazione ha il proprio contesto di esecuzione",
-      "summary": "Un pulsante apre Principale e le conversazioni con un titolo, ciascuna con la propria cronologia e il proprio indicatore. I messaggi automatici arrivano in Principale. Preferenze e apprendimenti sono comuni all’account. Reimpostazione ed eliminazione ritirano la generazione scelta e lasciano una ricevuta per seguirne la pulizia. Un processo terminato a metà lavoro non blocca più nulla: PostgreSQL attesta che è morto, e ciò che teneva viene liberato dal primo che ne ha bisogno.",
-      "src": "9533597a7c92"
+      "summary": "Un pulsante apre Principale e le conversazioni con un titolo, ciascuna con la propria cronologia e il proprio indicatore. I messaggi automatici arrivano in Principale, tranne quelli di una routine che nomina la propria conversazione (creata alla prima esecuzione e di nuovo se eliminata). Preferenze e apprendimenti sono comuni all’account. Reimpostazione ed eliminazione ritirano la generazione scelta e lasciano una ricevuta per seguirne la pulizia. Un processo terminato a metà lavoro non blocca più nulla: PostgreSQL attesta che è morto, e ciò che teneva viene liberato dal primo che ne ha bisogno.",
+      "src": "2e83a81cd8a7"
     },
     "379": {
       "title": "Un'e-mail elencata dice se ha già avuto risposta",
@@ -2192,6 +2192,26 @@
       "title": "Le immagini e i video di uno strumento, al loro posto nella risposta",
       "summary": "Quando uno strumento riporta foto, video o un grafico (un server MCP come YouTube o AllTrails, una ricerca web), LIA li mostra nella sua risposta, accanto a ciò che illustrano: è il modello che scrive la risposta a scegliere quali mostrare, dove e con quale dimensione, dalla miniatura alla larghezza intera. La visualizzazione si adatta al tuo schermo, telefono compreso; un'immagine da sola si vede intera, un video si apre sul suo sito. Mostrarli non costa nessuna chiamata in più.",
       "src": "23aae1d80ba2"
+    },
+    "422": {
+      "title": "Il feed: tutte le novità, in una lista di schede",
+      "summary": "Una pagina tra Home e Chat raccoglie ciò che c'è di nuovo per te in LIA — e-mail importanti, appuntamenti, attività, SMS, meteo, TV, news, riunioni, salute, notifiche e ciò che ti inviano i tuoi contatti —, la scheda aggiunta più di recente per prima e i tipi mescolati. Un aggiornamento, al ritmo che scegli, legge i fornitori e annota le novità; una visualizzazione rilegge tutto il resto, così un elemento cancellato sparisce subito. Nessun modello viene chiamato, e nulla viene letto mentre il feed è chiuso.",
+      "src": "3d74970f9669"
+    },
+    "423": {
+      "title": "Media e News ovunque LIA parli di propria iniziativa, e una guardia per il prossimo dominio",
+      "summary": "Al telefono e in Live diretto, LIA può ora consultare la guida TV, i film, le serie, le tue News e i tuoi scambi passati; la tua radio racconta la serata sui tuoi schermi e quanti articoli ti aspettano; le notifiche e le discussioni possono partire da ciò che tieni da vedere o da leggere. Una proposta TV o un articolo non ti interrompe mai da solo: deve incontrare uno dei tuoi interessi, un ricordo o la tua agenda. E d'ora in poi ogni nuovo dominio deve dire che cosa ne fa ciascuna di queste funzioni, altrimenti LIA rifiuta di avviarsi.",
+      "src": "23b1a38b67ca"
+    },
+    "424": {
+      "title": "Il tuo compagno parla con LIA in Live diretto, con una chiave tutta sua",
+      "summary": "Un tuo dispositivo, come il compagno LIA, ora può tenere una vera conversazione a voce con LIA, come la modalità Live diretta dell'app: consulta la tua agenda, la posta o le note mentre ti parla, e ciò che vi siete detti diventa poi il tuo messaggio. Segue il fornitore e il modello che hai scelto in LIA per la modalità Live, e può mostrare quanto costa la conversazione. Una nuova sezione delle impostazioni, «Accesso esterno (Audio Direct)», crea la sua chiave; revocarla lo ferma subito. Chiunque parli al dispositivo mentre ascolta parla a tuo nome: la sezione lo dice.",
+      "src": "e8474faca1eb"
+    },
+    "425": {
+      "title": "Un compagno in vero 3D, mosso dallo stesso motore",
+      "summary": "Bip 3D è un nuovo compagno, accanto a Bip e uguale per entrambi i generi: un vero modello 3D, il cui corpo, i gesti, l'ombrello, la sciarpa e la corona di ghiaccio hanno volume. Recita gli stessi umori e le stesse scene dei compagni disegnati, perché legge lo stesso motore, e la sua bocca resta un solo tratto che si piega senza mai aprirsi. Dove il dispositivo non può disegnare in 3D, resta un'immagine fissa del modello. Gli altri compagni seguiranno uno alla volta.",
+      "src": "f012cff1eb25"
     }
   }
 }

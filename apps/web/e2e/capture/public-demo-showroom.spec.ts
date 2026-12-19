@@ -8,6 +8,12 @@
  */
 
 import { expect, test } from '@playwright/test';
+import { pinSuiteClock } from '../fixtures/clock';
+
+// This journey builds its page without the shared fixture: it pins the suite's present itself.
+test.beforeEach(async ({ context }) => {
+  await pinSuiteClock(context);
+});
 
 test.use({
   viewport: { width: 1440, height: 900 },

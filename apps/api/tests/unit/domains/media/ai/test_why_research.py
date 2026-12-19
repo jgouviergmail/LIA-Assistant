@@ -9,6 +9,7 @@ the latest first, the work itself left out, with their exact total; the research
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 from typing import Any
 from uuid import uuid4
 
@@ -21,7 +22,7 @@ from src.core.constants import (
 )
 from src.domains.connectors.instance_search import WebLink
 from src.domains.media.ai import why_research
-from src.domains.media.ai.why_people import CareerPerson, career_from, page_from, works_of
+from src.domains.media.ai.why_people import CareerPerson, career_from
 from src.domains.media.ai.why_research import (
     WhySubject,
     kept_results,
@@ -31,6 +32,7 @@ from src.domains.media.ai.why_research import (
     research_work,
 )
 from src.domains.media.ai.why_sites import WHY_SITES, WhySiteKind, site_of
+from src.domains.media.people import page_from, works_of
 from src.infrastructure.web_content.html import NewsBlock
 
 pytestmark = pytest.mark.unit
@@ -230,9 +232,9 @@ class TestACareer:
             }
         )
 
-        assert [(work.kind, work.tmdb_id, work.role, work.year) for work in works] == [
-            ("movie", 1, "director", 1999),
-            ("tv", 3, "creator", 2017),
+        assert [(work.kind, work.tmdb_id, work.role, work.release) for work in works] == [
+            ("movie", 1, "director", date(1999, 10, 15)),
+            ("tv", 3, "creator", date(2017, 10, 13)),
         ]
 
     def test_the_most_noted_other_works_the_latest_first_the_work_itself_left_out(self) -> None:

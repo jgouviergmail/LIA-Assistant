@@ -22,6 +22,7 @@ import { WakeListener } from '@/lib/audio/wake-word/listener';
 import { wakeLanguageOf } from '@/lib/audio/wake-word/manifest';
 import { isWakeWordSupported } from '@/lib/audio/wake-word/support';
 import apiClient from '@/lib/api-client';
+import { onLiveSessionEnded } from '@/lib/live/ended-elsewhere';
 import { startMicCapture } from '@/lib/live/mic-capture';
 import { PcmStreamPlayer } from '@/lib/live/pcm-player';
 import { RoutedLivePlayer } from '@/lib/voice-output/live-player';
@@ -88,10 +89,20 @@ export function useLiveSession(
         awaitAvatar: awaitAvatarReady,
       })
   );
+  // A session ended elsewhere cuts this page's provider connection at once (2026-12-16).
+  useEffect(() => onLiveSessionEnded(id => controller.endedElsewhere(id)), [controller]);
+
   useEffect(() => {
     const onVisibility = () => controller.pageHidden(document.visibilityState === 'hidden');
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [controller]);
+
+  // A closed tab ends its session on the server (2026-12-17).
+  useEffect(() => {
+    const onPageHide = () => controller.leavePage();
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
   }, [controller]);
 
   useEffect(

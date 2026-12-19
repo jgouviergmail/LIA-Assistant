@@ -7,6 +7,7 @@ import { usePsycheStore } from '@/stores/psycheStore';
 import { useVoiceModeStore } from '@/stores/voiceModeStore';
 import { EyesWidget } from '@/components/eyes/EyesWidget';
 import { EYE_STYLE_IDS } from '@/components/eyes/eye-styles';
+import type { Moment } from '@/components/eyes/model/composer';
 import { MIN_EXPRESSION_HOLD_MS, MASK_APPLY_DELAY_MS } from '@/components/eyes/expression-engine';
 import { activeFrameSubscribers } from '@/components/eyes/rig/scheduler';
 import {
@@ -28,6 +29,32 @@ vi.mock('@/lib/voice-output/remote-capture', () => ({
   },
 }));
 vi.mock('@/components/eyes/useCompanionEnvironment', () => ({ useCompanionEnvironment: vi.fn() }));
+// A 3D companion draws its mouth on the graphics card, which jsdom has not: what its
+// painter is handed is what it would draw.
+const painted = vi.hoisted(() => ({ last: null as Moment | null }));
+vi.mock('@/components/eyes/model/live-painter', () => ({
+  createLivePainter: () => ({
+    paint: (moment: Moment) => {
+      painted.last = moment;
+      return false;
+    },
+    setVisible() {},
+    setReducedMotion() {},
+    resize() {},
+    dispose() {},
+  }),
+}));
+
+/** The mouth on screen: how far it opens, and the shape it has. */
+function mouthOf(face: HTMLElement): { open: number; shape: string } {
+  if (face.dataset.renderer !== 'model')
+    return {
+      open: Number(face.style.getPropertyValue('--rig-mouth-open')),
+      shape: face.querySelector('[data-rig-mouth]')?.getAttribute('d') ?? '',
+    };
+  const { mouthOpen, mouthW, mouthCurve } = painted.last!.values;
+  return { open: mouthOpen, shape: [mouthOpen, mouthW, mouthCurve].join(' ') };
+}
 
 const sessions: ReturnType<typeof createAvatarSession>[] = [];
 const MODES: readonly LiveSessionMode[] = ['delegated', 'direct'];
@@ -136,6 +163,7 @@ describe('Live output reaches the actual selected facial rig', () => {
       );
       const face = view.container.querySelector<HTMLElement>('.lia-eyes');
       if (!face) throw new Error('The chosen skin has no facial rig');
+      await vi.dynamicImportSettled();
       act(() => {
         const observer = SpiritIntersectionObserver.instances.find(instance =>
           instance.targets.has(face)
@@ -152,8 +180,9 @@ describe('Live output reaches the actual selected facial rig', () => {
       const openings: number[] = [];
       for (let frame = 0; frame < 48; frame++) {
         act(() => vi.advanceTimersByTime(32));
-        contours.add(face.querySelector('[data-rig-mouth]')?.getAttribute('d') ?? '');
-        openings.push(Number(face.style.getPropertyValue('--rig-mouth-open')));
+        const mouth = mouthOf(face);
+        contours.add(mouth.shape);
+        openings.push(mouth.open);
       }
       expect(Math.max(...openings) - Math.min(...openings)).toBeGreaterThan(0.15);
       expect(contours.size).toBeGreaterThan(3);

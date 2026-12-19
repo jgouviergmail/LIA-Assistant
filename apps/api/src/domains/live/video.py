@@ -1,17 +1,20 @@
 """Whether a live session may offer the person's camera, and how its images travel.
 
-ADR-299 amendment 2026-12-04. A live model that sees reads images, one a second
-at most; the provider bills them at a rate of their own. The camera is offered
-where three facts hold, decided ONCE at the session's start:
+ADR-299 amendment 2026-12-04. A live model that sees reads the camera — still
+images on a socket, one a second at most, or a video track of a WebRTC
+connection (amendment 2026-12-18) — and the provider bills it at a rate of its
+own: per image token, or per minute the camera is shared, in the tariff's unit.
+The camera is offered where three facts hold, decided ONCE at the session's start:
 
 - the deployment allows it (``LIVE_VIDEO_ENABLED``);
-- the session's model reads images (``LiveModelCapabilities.video_input``);
-- the session's tariff prices an image — a frame the meter could not price
-  would leave the person's spend ceiling unenforceable (ADR-185), the rule that
-  already keeps a model with no audio pair out of the live mode.
+- the session's model sees (``LiveModelCapabilities.video_input``);
+- the session's tariff prices the camera — a frame or a minute the meter could
+  not price would leave the person's spend ceiling unenforceable (ADR-185), the
+  rule that already keeps a model with no audio pair out of the live mode.
 
 The person still turns the camera on: nothing is captured, sent or billed until
-they do, and only while the session is live.
+they do, and only while the session is live. The image fields of the policy pace
+a wire that reads still images; a track wire reads none of them.
 """
 
 from __future__ import annotations

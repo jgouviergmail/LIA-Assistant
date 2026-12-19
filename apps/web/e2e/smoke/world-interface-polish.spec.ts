@@ -5,6 +5,12 @@ import { makeTestUser } from '../fixtures/test-user';
 import { installInertWorldAdmission } from '../fixtures/world-session';
 import { enterWorld, revealWorldControls } from '../fixtures/world-admission';
 import { WORLD } from '../../src/features/world/definition';
+import { pinSuiteClock } from '../fixtures/clock';
+
+// This journey builds its page without the shared fixture: it pins the suite's present itself.
+test.beforeEach(async ({ context }) => {
+  await pinSuiteClock(context);
+});
 
 for (const theme of ['light', 'dark'] as const)
   test('places remain readable and keyboard navigable in ' + theme, async ({ page }, info) => {

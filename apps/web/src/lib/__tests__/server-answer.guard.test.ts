@@ -124,6 +124,13 @@ const LOCAL_CHECKS: Readonly<Record<string, Local>> = {
       'A badge part the briefing cards, the relations and the tools carry alike: held equal ' +
       "to the server's by both shape guards, and one it cannot read draws no badge.",
   },
+  'lib/feed/kept.ts': {
+    sites: { browser: 1 },
+    reason:
+      'The feed this browser kept from its last read (ADR-422 amendment 2026-12-19), read back ' +
+      'at the next visit: an entry an earlier build wrote in another shape is dropped, and the ' +
+      'read the page sends at the door shows the feed.',
+  },
   'lib/landing/beats-schema.ts': {
     sites: { 'web-origin': 1 },
     reason: "A video's beat map, served anonymously by the web origin's public route.",

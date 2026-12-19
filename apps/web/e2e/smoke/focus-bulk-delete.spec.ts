@@ -18,6 +18,7 @@ import {
   expectTermsOnTheirValuesBaseline,
   expectTitleRuled,
 } from '../fixtures/row-edges';
+import { suiteNow } from '../fixtures/clock';
 
 const FIRST = '00000000-0000-4000-8000-0000000000c1';
 const SECOND = '00000000-0000-4000-8000-0000000000c2';
@@ -96,7 +97,7 @@ test('kept sessions state no deadline and a selection is deleted in one confirme
   mockApi,
 }) => {
   await authenticate();
-  const now = Date.now();
+  const now = suiteNow();
   const state = workspace(now);
   const batches: FocusBulkErase[] = [];
   await mockApi([
@@ -193,7 +194,7 @@ test('cancelling the confirmation deletes nothing and keeps the selection', asyn
   mockApi,
 }) => {
   await authenticate();
-  const state = workspace(Date.now());
+  const state = workspace(suiteNow());
   const batches: unknown[] = [];
   await mockApi([
     idleNotificationStream,
@@ -229,7 +230,7 @@ for (const width of [1440, 390]) {
     mockApi,
   }) => {
     await authenticate();
-    const state = workspace(Date.now());
+    const state = workspace(suiteNow());
     state.intervals[0].content = {
       intention: 'Write the introduction',
       recap: '',

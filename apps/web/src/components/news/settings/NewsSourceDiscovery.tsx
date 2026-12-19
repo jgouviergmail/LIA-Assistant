@@ -21,8 +21,7 @@ import type { NewsDiscovery, NewsLimits, NewsSource } from '@/types/news';
 import { NewsError } from '../NewsError';
 
 type SubscriptionCommand =
-  | { receipt: string; command_id: string }
-  | { receipt: string; expected_version: number };
+  { receipt: string; command_id: string } | { receipt: string; expected_version: number };
 
 /** A preview is a server proof, never a successful subscription or an implicit translation. */
 export function NewsSourceDiscovery({

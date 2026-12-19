@@ -26,6 +26,7 @@ from src.core.constants import (
     OPENAI_LIVE_HTTP_TIMEOUT_SECONDS,
     OPENAI_LIVE_MODEL_PREFIX,
 )
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 
 def http_client(*, timeout: float = OPENAI_LIVE_HTTP_TIMEOUT_SECONDS) -> httpx.AsyncClient:
@@ -37,7 +38,9 @@ def http_client(*, timeout: float = OPENAI_LIVE_HTTP_TIMEOUT_SECONDS) -> httpx.A
     Returns:
         An ``httpx.AsyncClient`` the caller closes (``async with``).
     """
-    return httpx.AsyncClient(base_url=OPENAI_API_BASE_URL_DEFAULT, timeout=timeout)
+    return httpx.AsyncClient(
+        base_url=OPENAI_API_BASE_URL_DEFAULT, timeout=timeout, verify=shared_http1_tls_context()
+    )
 
 
 def auth_header(api_key: str) -> dict[str, str]:

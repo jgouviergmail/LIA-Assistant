@@ -5,6 +5,7 @@ import {
   Brain,
   CakeSlice,
   Calendar,
+  Clapperboard,
   CloudSun,
   Drama,
   Heart,
@@ -13,6 +14,7 @@ import {
   Mail,
   MessageSquare,
   Navigation,
+  Newspaper,
   Repeat,
   Sparkles,
   SquareKanban,
@@ -84,6 +86,9 @@ const SOURCE_ICONS: Record<string, LucideIcon> = {
   // The marks the two workspaces wear in the navigation.
   focus: Timer,
   theatre: Drama,
+  // The marks the two sections wear in the radio's settings and in the feed.
+  media: Clapperboard,
+  news: Newspaper,
 };
 
 export function HeartbeatSourceSwitches({

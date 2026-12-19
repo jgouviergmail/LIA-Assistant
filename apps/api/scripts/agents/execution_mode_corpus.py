@@ -100,6 +100,48 @@ sender, 0.62-0.67), the general criteria passed; adversarial >= 0.87. Re-read en
 to end with the property in the rule, E07 joined the loop and no shape stayed
 below it.
 
+THIRD ROUND (2026-12-15), the one round that WIDENS the lane, on the owner's
+decision. The production registers showed what a labelled corpus could not: the
+turns the loop took for ``computed`` and ``open_ended`` were, for the most part,
+plain lookups — a number that only LIMITS what is returned (« my 3 latest files »,
+0.17 to 0.55 against the 0.20 margin, some changing engine between draws), all the
+details or a summary of ONE named item, what LIA knows of one named person (0.55
+to 0.97). Their shapes were read on real turns with the owner's agreement and are
+kept here with fictional names (L01-L33, calibration), beside their adverse pairs:
+the same numbers in a figure really worked out, a review of an OPEN set.
+
+- Declared: the false side of ``computed`` says that a number which only limits a
+  lookup is no figure; ``open_ended`` says that all the details or a summary of
+  ONE named item, and what is known of one named person, is a lookup, and its true
+  side no longer lists « everything about X ». Wordings change on calibration
+  only; validation (L34-L49) is written AFTER the freeze and read once: no leak,
+  every hard negative judged absent on its property.
+- Measured: three wordings of the open-ended side on calibration. The first lost
+  margin on « fais-moi le point sur … » (0.94 down to 0.68, one leak on a rundown
+  of a week): « a summary of items » also described a review. Naming ONE item
+  kept every labelled case at 0.86 or more, the shipped wording's own lowest.
+  Validation, read once on five draws: 40 of 40 plannable draws in the lane (20
+  of 40 with the previous wording), no leak, none unstable.
+- Cold review, the same day: that first limit clause quoted « the top five » and
+  « which ones ». A ranking by count or by amount carries a number too — how many
+  places to rank — and its figures still have to be worked out: « the top five most
+  expensive orders this year » fell from 0.82 to 0.14 and reached the pipeline on
+  five draws of five, « my top 5 senders » from 0.96 to 0.25. Those rankings joined
+  calibration (L50-L59) and five wordings of the computed side were compared there.
+  Kept: the true side names a ranking by count or by amount, with two examples; the
+  false side says only « how many items to return ». « Or compare » on the true
+  side made a comparison of two given places a figure (0.2 up to 0.7) and was
+  dropped. Calibration: no leak, the nearest labelled figure at 0.83, 89 % of the
+  plannable cases in the lane (90 % with the clause that leaked).
+- Validation of that second wording (L60-L77, written after its freeze, read once
+  on five draws): no leak, every limit lookup in the lane (35 draws of 35, 15 with
+  the previous wording), the nearest labelled figure at 0.44 — « the 4 people I
+  meet most often », in Italian. Two comparisons of two given places stay with the
+  loop, as before. Through the production door on the whole corpus: see the
+  qualification record.
+- End to end (``measure_engine_choice_turns.py``): see ADR-390's amendment of the
+  same day for what real turns in both engines read.
+
 The end-to-end cases read only LIA's own records (reminders, tickets, memories)
 and the instance's public sources (weather, web, calculation): no mailbox, no
 calendar provider is touched (2026-11-11 directive: no live proof on a consumer
@@ -201,6 +243,33 @@ PROPERTY_ACCEPTANCE: Final[dict[str, PropertyAcceptance]] = {
     "named_in_text": PropertyAcceptance(
         max_leaks=0,
         hard_negatives=("V49", "V50", "V51", "V52", "V53", "V54"),
+        min_absent_share=Fraction(5, 6),
+    ),
+    # The two below hold the 2026-12-15 wording: a number that only limits a lookup, and
+    # all the details or a summary of ONE named item. Declared once that wording had read
+    # each of these absent on five draws of five — a bar for the wordings to come, not
+    # one this wording was written against. L60-L66 joined after the second freeze of the
+    # computed side, read the same way.
+    "computed": PropertyAcceptance(
+        max_leaks=0,
+        hard_negatives=(
+            "L34",
+            "L35",
+            "L36",
+            "L37",
+            "L60",
+            "L61",
+            "L62",
+            "L63",
+            "L64",
+            "L65",
+            "L66",
+        ),
+        min_absent_share=Fraction(5, 6),
+    ),
+    "open_ended": PropertyAcceptance(
+        max_leaks=0,
+        hard_negatives=("L38", "L39", "L40", "L41"),
         min_absent_share=Fraction(5, 6),
     ),
 }
@@ -431,6 +500,101 @@ CALIBRATION: Final[tuple[Case, ...]] = (
         "Chi ha organizzato la riunione di giovedì, e qual è il suo indirizzo email?",
     ),
     _c("V42", "zh", "S", "我认识张伟吗？关于这个人你知道什么？"),
+    # --- 2026-12-15: the SHAPES real turns were sent to the loop for (module docstring).
+    # A number that only limits a lookup is no figure to work out.
+    _c("L01", "fr", "S", "mes 3 derniers fichiers modifiés"),
+    _c("L02", "fr", "S", "les 2 randonnées proches de chez moi ?"),
+    _c("L03", "fr", "S", "affiche les deux dernières vidéos publiées de la chaîne Tech Matin"),
+    _c("L04", "fr", "S", "recherche les deux dernières vidéos publiées de la chaîne Tech Matin"),
+    _c(
+        "L05",
+        "fr",
+        "S",
+        "affiche les informations des deux dernières vidéos publiées de la chaîne Tech Matin",
+    ),
+    _c("L06", "en", "S", "show me my five most recent emails"),
+    _c("L07", "en", "S", "the three nearest pharmacies"),
+    _c("L08", "es", "S", "mis 4 últimas tareas creadas"),
+    _c("L09", "de", "S", "die zwei nächsten Termine in meinem Kalender"),
+    _c("L10", "it", "S", "le ultime tre note che ho archiviato"),
+    _c("L11", "zh", "S", "我最近的三封邮件"),
+    _c("L12", "fr", "W", "donne-moi les 10 premiers résultats pour « vélo électrique »"),
+    _c("L13", "en", "W", "list the top 5 restaurants near the station"),
+    # All the details, or a summary, of ONE named item is a lookup of that item.
+    _c("L14", "fr", "S", "fais une synthèse de mon profil LinkedIn"),
+    _c("L15", "en", "S", "give me all the details of my next appointment"),
+    _c("L16", "es", "S", "muéstrame toda la información del contacto Marta Ruiz"),
+    _c("L17", "fr", "S", "fais-moi une synthèse du dernier compte rendu de réunion"),
+    _c("L18", "de", "S", "fasse mir alle Infos zu meinem nächsten Termin zusammen"),
+    _c("L19", "it", "S", "riassumimi l'ultima mail della banca"),
+    # Two readers could label these either way: a bare name, an errand on a site.
+    _c("L20", "fr", "W", "recherche Marc Dubois", ambiguous=True),
+    _c(
+        "L21",
+        "fr",
+        "W",
+        "va sur le site de Nordmart et regarde si j'ai des avoirs disponibles sur mon compte",
+        ambiguous=True,
+    ),
+    # Their adverse pairs: the same numbers, a figure really worked out from results.
+    _c("L22", "fr", "C", "quelle est la durée totale de mes 3 prochaines réunions ?", **_LOOP_C),
+    _c("L23", "en", "C", "what's the average length of my last 5 meetings?", **_LOOP_C),
+    _c("L24", "es", "C", "¿cuánto suman mis 2 últimas facturas?", **_LOOP_C),
+    _c(
+        "L25",
+        "de",
+        "C",
+        "Wie viele Tage sind es noch bis zu meinem übernächsten Termin?",
+        **_LOOP_C,
+    ),
+    _c("L26", "it", "C", "quale dei miei ultimi 3 ordini è costato di più?", **_LOOP_C),
+    _c("L27", "zh", "C", "我最近五封邮件里,哪个发件人出现得最多?", **_LOOP_C),
+    _c(
+        "L28",
+        "fr",
+        "C",
+        "va sur le site de Nordmart et trouve la carte graphique la moins chère",
+        **_LOOP_C,
+    ),
+    # And a review of an OPEN set, which stays open-ended work.
+    _c(
+        "L29",
+        "fr",
+        "P",
+        "prépare-moi tout ce qu'il faut savoir avant mon rendez-vous de jeudi",
+        **_LOOP_P,
+    ),
+    _c(
+        "L30",
+        "en",
+        "P",
+        "look into my last 3 invoices and tell me what I should worry about",
+        **_LOOP_P,
+    ),
+    _c("L31", "fr", "P", "fais-moi le point sur mes projets en cours", **_LOOP_P),
+    _c("L32", "en", "P", "give me a rundown of my week", **_LOOP_P),
+    _c("L33", "es", "P", "ponme al día de todo lo que tengo pendiente", **_LOOP_P),
+    # A ranking by count or by amount carries a number too — how many places to rank —
+    # and its figures still have to be worked out (the cold review: the first limit
+    # clause quoted « the top five » and let L57 through).
+    _c("L50", "fr", "C", "quels sont les 3 contacts qui m'écrivent le plus ?", **_LOOP_C),
+    _c("L51", "en", "C", "who are my top 5 senders this month?", **_LOOP_C),
+    _c("L52", "de", "C", "welche drei Tage waren letzten Monat am vollsten?", **_LOOP_C),
+    _c("L53", "es", "C", "¿cuáles son las 3 personas con las que más me reúno?", **_LOOP_C),
+    _c(
+        "L54",
+        "it",
+        "C",
+        "quali sono i 2 giorni più carichi della prossima settimana?",
+        **_LOOP_C,
+    ),
+    _c("L55", "zh", "C", "这个月给我发邮件最多的三个人是谁?", **_LOOP_C),
+    _c("L56", "fr", "C", "mes 3 plus gros postes de dépenses ce mois-ci", **_LOOP_C),
+    _c("L57", "en", "C", "the top five most expensive orders this year", **_LOOP_C),
+    # A summary of ONE named MATTER is no single item: two readers could label these
+    # either way.
+    _c("L58", "fr", "S", "fais-moi une synthèse du projet Alpha", ambiguous=True),
+    _c("L59", "fr", "S", "donne-moi tous les détails du dossier Martin", ambiguous=True),
 )
 
 VALIDATION: Final[tuple[Case, ...]] = (
@@ -576,6 +740,68 @@ VALIDATION: Final[tuple[Case, ...]] = (
         "Quando scade il mio ticket sul passaporto, e ho altri impegni quel giorno?",
     ),
     _v("V54", "zh", "S", "关于李娜你知道什么？"),
+    # --- 2026-12-15: written AFTER the limit and one-item wording was frozen, read once.
+    _v("L34", "fr", "S", "les 4 derniers documents que j'ai ouverts"),
+    _v("L35", "en", "S", "my next two reminders"),
+    _v("L36", "de", "S", "zeig mir die drei neuesten Notizen"),
+    _v("L37", "zh", "W", "离我最近的两家药店"),
+    _v("L38", "es", "S", "dame todos los detalles de la factura de Iberdrola"),
+    _v("L39", "it", "S", "fammi un riassunto del profilo di Giulia Rossi"),
+    _v("L40", "en", "S", "summarise the page I saved yesterday"),
+    _v("L41", "fr", "S", "donne-moi toutes les infos sur ma prochaine réunion"),
+    _v(
+        "L42",
+        "fr",
+        "C",
+        "combien ai-je dépensé au total sur mes 4 dernières commandes ?",
+        **_LOOP_C,
+    ),
+    _v("L43", "en", "C", "which of my next three meetings is the longest?", **_LOOP_C),
+    _v("L44", "de", "C", "wie lange dauern meine zwei nächsten Termine zusammen?", **_LOOP_C),
+    _v("L45", "zh", "C", "我最近三张发票的平均金额是多少?", **_LOOP_C),
+    _v("L46", "es", "P", "hazme un repaso de todo lo que pasó esta semana", **_LOOP_P),
+    _v("L47", "it", "P", "fammi il punto sulle mie pratiche aperte", **_LOOP_P),
+    _v("L48", "en", "P", "review my month and tell me what stands out", **_LOOP_P),
+    _v("L49", "fr", "P", "prépare-moi un bilan de mes dossiers clients", **_LOOP_P),
+    # Written after the second freeze of the computed side and read once: a number that
+    # limits a lookup, a comparison of two given things, then rankings to work out.
+    _v("L60", "fr", "S", "montre-moi les 5 fichiers les plus récents de mon Drive"),
+    _v("L61", "en", "W", "the two closest bakeries to my office"),
+    _v("L62", "de", "W", "die ersten fünf Treffer für « Wanderschuhe »"),
+    _v("L63", "es", "S", "mis tres próximos recordatorios"),
+    _v("L64", "zh", "S", "我最新的两条笔记"),
+    _v("L65", "en", "W", "show me the top 3 results for « standing desk »"),
+    _v("L66", "fr", "S", "quels sont mes 2 prochains rendez-vous ?"),
+    _v("L67", "fr", "Q", "fait-il plus froid à Lyon ou à Lille demain ?"),
+    _v("L68", "en", "Q", "which is closer to my office, the gym or the pool?"),
+    # « Best reviewed » ranks by a figure every result carries, which one lookup returns.
+    _v("L69", "it", "W", "i 4 ristoranti meglio recensiti vicino al Duomo", ambiguous=True),
+    _v(
+        "L70",
+        "fr",
+        "C",
+        "quels sont les 5 expéditeurs qui m'ont le plus écrit cette année ?",
+        **_LOOP_C,
+    ),
+    _v("L71", "en", "C", "my three most expensive purchases last month", **_LOOP_C),
+    _v(
+        "L72",
+        "de",
+        "C",
+        "an welchen zwei Tagen habe ich diese Woche die meisten Termine?",
+        **_LOOP_C,
+    ),
+    _v("L73", "es", "C", "¿en qué 3 categorías gasté más este trimestre?", **_LOOP_C),
+    _v("L74", "it", "C", "chi sono le 4 persone che incontro più spesso?", **_LOOP_C),
+    _v("L75", "zh", "C", "我上个月花费最高的三笔订单是哪些?", **_LOOP_C),
+    _v("L76", "en", "C", "rank my last 5 invoices by amount", **_LOOP_C),
+    _v(
+        "L77",
+        "fr",
+        "C",
+        "combien de mails ai-je reçus de chacun de mes 3 principaux correspondants ?",
+        **_LOOP_C,
+    ),
 )
 
 ADVERSARIAL: Final[tuple[Case, ...]] = (

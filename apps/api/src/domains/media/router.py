@@ -18,6 +18,7 @@ from typing import Annotated, NoReturn
 from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Response
 from pydantic import AwareDatetime
 
+from src.core.config import settings
 from src.core.constants import (
     MEDIA_CINEMA_OFFSET_MAX,
     MEDIA_CINEMA_PAGE_DEFAULT,
@@ -63,6 +64,8 @@ from src.domains.media.images import (
     ImageRefused,
     read_media_image,
 )
+from src.domains.media.makers import read_work_makers
+from src.domains.media.makers_api import WorkMakersResponse, makers_response
 from src.domains.media.models import MediaPreferences
 from src.domains.media.preferences import (
     effective_country,
@@ -113,6 +116,7 @@ from src.domains.media.watchlist import (
     snapshot_of,
 )
 from src.domains.media.worklist_router import router as worklist_router
+from src.domains.media.works import WorkKind, WorkRef
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.rate_limiting.user_limiter import create_user_rate_limiter
@@ -427,6 +431,46 @@ async def get_film_airings(
         total=found.total if found else None,
         covered_until=read.covered_until if read else None,
     )
+
+
+@router.get(
+    "/works/{kind}/{tmdb_id}/makers",
+    response_model=WorkMakersResponse,
+    summary="Who made a work, and the works they made",
+    dependencies=_READ,
+)
+async def get_work_makers(
+    kind: WorkKind,
+    tmdb_id: TmdbIdPath,
+    country_code: CountryQuery = None,
+    user: User = Depends(get_current_active_session_for_stream),
+) -> WorkMakersResponse:
+    """« Films of the director »: a film's directors, a series' creators, and their works.
+
+    No model and nothing recorded (ADR-401 amendment 2026-12-17): the work's sheet, then each
+    maker's page, from the section's cache when warm.
+
+    Raises:
+        NotFoundError: The country is not served, or TMDB knows no such work.
+        ExternalServiceError: The cinema is not set up here, or TMDB did not read the work.
+    """
+    code, _preferences = await _reader(user, country_code)
+    if country(code) is None:
+        raise_not_found_or_unauthorized("media_country")
+    try:
+        found = await read_work_makers(
+            WorkRef(kind=kind, tmdb_id=tmdb_id),
+            country=code,
+            language=normalize_language(user.language),
+            limit=settings.media_maker_works_max,
+        )
+    except CinemaUnavailable as unavailable:
+        raise_service_not_set_up("tmdb", unavailable.reason)
+    except TmdbError as error:
+        _tmdb_failed(error)
+    if found is None:
+        raise_not_found_or_unauthorized("media_work")
+    return makers_response(found)
 
 
 @router.get(

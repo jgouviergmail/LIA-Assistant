@@ -23,11 +23,10 @@ heartbeat_decisions_total = Counter(
     "instance with nothing to say why, 2026-12-08).",
     ["trigger", "outcome"],
     # trigger: tick | push | moment (heartbeat.models.HeartbeatTrigger)
-    # outcome: heartbeat.schemas.HeartbeatOutcome — notify, the four grounds the
-    #          model names (nothing_notable | low_value | already_covered |
-    #          bad_timing), unspecified, and what the code decides
-    #          (low_priority_withheld | source_withdrawn | no_context | inactive |
-    #          failed)
+    # outcome: heartbeat.schemas.HeartbeatOutcome, which is the list — notify,
+    #          the grounds the model names, unspecified, and what the code
+    #          decides (a floor that withheld, a source withdrawn, no context,
+    #          an inactive account, a failure)
 )
 
 heartbeat_weather_location_source_total = Counter(

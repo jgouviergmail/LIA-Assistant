@@ -226,22 +226,22 @@ def without_unconnected_tools(
     return [manifest for manifest in manifests if manifest.name not in hidden]
 
 
-async def unconnected_tools_of(user_id: UUID) -> frozenset[str]:
-    """:func:`unconnected_tool_names` for one account, read on a short session of its own.
+async def active_connector_types_of(user_id: UUID) -> frozenset[str]:
+    """One account's active connector types, read on a short session of its own.
 
     The voice surfaces have no turn context: each reads the account's active
-    connectors where it builds what a voice may hold.
+    connectors where it builds what a voice may hold, then asks the turn's own
+    door what they withhold (``turn_catalogue.without_person_withdrawals``).
 
     Args:
         user_id: The account.
 
     Returns:
-        The tool names its voice must not be offered.
+        The values of its active connector types.
     """
     async with get_db_context() as db:
         rows = await ConnectorRepository(db).get_all_by_user(user_id, ConnectorStatus.ACTIVE)
-        active = frozenset(row.connector_type.value for row in rows)
-    return unconnected_tool_names(active)
+        return frozenset(row.connector_type.value for row in rows)
 
 
 def ungranted_scopes(
@@ -285,9 +285,9 @@ def ungranted_scopes(
 
 __all__ = [
     "PROVIDER_BOUND_WITHOUT_A_CLASS",
+    "active_connector_types_of",
     "connector_categories",
     "unconnected_tool_names",
-    "unconnected_tools_of",
     "ungranted_scopes",
     "without_unconnected_tools",
 ]

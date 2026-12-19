@@ -26,6 +26,9 @@ from src.core.constants import (
     MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_DEFAULT,
     MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_MAX,
     MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_MIN,
+    MEDIA_MAKER_WORKS_MAX_DEFAULT,
+    MEDIA_MAKER_WORKS_MAX_MAX,
+    MEDIA_MAKER_WORKS_MAX_MIN,
     MEDIA_STREAM_BUILD_MAX_SECONDS_DEFAULT,
     MEDIA_STREAM_BUILDERS_DEFAULT,
     MEDIA_STREAM_CANDIDATES_DEFAULT,
@@ -206,6 +209,15 @@ class MediaSettings(BaseSettings):
         ge=MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_MIN,
         le=MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_MAX,
         description="How often the scheduler leader looks for a kept film airing soon.",
+    )
+    media_maker_works_max: int = Field(
+        default=MEDIA_MAKER_WORKS_MAX_DEFAULT,
+        ge=MEDIA_MAKER_WORKS_MAX_MIN,
+        le=MEDIA_MAKER_WORKS_MAX_MAX,
+        description=(
+            "How many of one maker's works « Films of the director » lists, the latest first; "
+            "the exact total stands beside, a cut is said."
+        ),
     )
     media_airing_alert_lead_hours: int = Field(
         default=MEDIA_AIRING_ALERT_LEAD_HOURS_DEFAULT,

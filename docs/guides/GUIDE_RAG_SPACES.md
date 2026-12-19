@@ -631,7 +631,9 @@ apply to startup and administrator requests alike.
 
 ### Pages
 
-- **`/dashboard/spaces`**: Space list with create/edit/delete + grid layout
+- **`/dashboard/spaces`**: Space list with create/edit/delete + grid layout (`SpacesManager`,
+  which the library of the world mounts as its workspace too). The settings carry no section
+  of their own since 2026-12-18: the page, a destination of the header, is the one screen.
 - **`/dashboard/spaces/[id]`**: Space detail with document upload zone + document list
 
 ### Components
@@ -650,7 +652,6 @@ apply to startup and administrator requests alike.
 | `DocumentProcessingStatus` | Status badge (processing/ready/error/reindexing) |
 | `SpaceActivationToggle` | Switch toggle |
 | `ActiveSpacesIndicator` | Chat header badge showing active space count |
-| `SpacesSettingsSection` | Settings page section with space toggles |
 | `AdminRAGSpacesSection` | Admin settings with reindex controls |
 
 ### Hooks

@@ -25,7 +25,7 @@ export function DebugObservationBoundary({
 }) {
   const controls = useDebugPanelControls();
   const observation = useDebugObservation(ownerId, scope);
-  const nativeObservation = useJevObservation();
+  const nativeObservation = useJevObservation(scope);
   const { t } = useTranslation();
   const [tab, setTab] = useState('chat');
   const content = (

@@ -539,14 +539,17 @@ class MailAnalysisItemRepository(BaseRepository[MailAnalysisItem]):
             == 1
         )
 
-    async def shown(self, user_id: UUID, source: MailSource) -> list[MailAnalysisItem]:
+    async def shown(
+        self, user_id: UUID, source: MailSource, *, since: datetime | None = None
+    ) -> list[MailAnalysisItem]:
         """The rows of this mailbox the panel may show: in the inbox, neither removed nor set
-        aside — the newest first, every one (the categories are judged at the reading).
+        aside — the newest first, every one (the categories are judged at the reading),
+        or every one received since ``since`` for a reader of a window (the feed, ADR-422).
 
         Their words are NOT loaded (:meth:`words` reads the page's): a panel judges every row
         and decrypts one page.
         """
-        found = await self.db.execute(
+        statement = (
             select(MailAnalysisItem)
             .options(
                 defer(MailAnalysisItem.header_encrypted, raiseload=True),
@@ -557,7 +560,11 @@ class MailAnalysisItemRepository(BaseRepository[MailAnalysisItem]):
                 MailAnalysisItem.left_at.is_(None),
                 MailAnalysisItem.status.in_(_SHOWN),
             )
-            .order_by(MailAnalysisItem.received_at.desc(), MailAnalysisItem.id.asc())
+        )
+        if since is not None:
+            statement = statement.where(MailAnalysisItem.received_at >= since)
+        found = await self.db.execute(
+            statement.order_by(MailAnalysisItem.received_at.desc(), MailAnalysisItem.id.asc())
         )
         return list(found.scalars().all())
 

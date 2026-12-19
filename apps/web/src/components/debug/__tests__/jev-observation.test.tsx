@@ -65,8 +65,14 @@ it.each([false, true])(
   }
 );
 
+/** The discussion the panel shows: its JEV view is the only one read. */
+const SCOPE = {
+  conversation_id: '00000000-0000-4000-8000-000000000002',
+  conversation_revision: 1,
+};
+
 function VisibleNative({ selected = true }: { selected?: boolean }) {
-  const observation = useJevObservation();
+  const observation = useJevObservation(SCOPE);
   return selected ? (
     <>
       <JevObservation observation={observation} />
@@ -80,8 +86,7 @@ it('activates native capture separately and starts its history reads only after 
   const post = vi.spyOn(apiClient, 'post').mockResolvedValue({
     id: '00000000-0000-4000-8000-000000000001',
     token: 'nonce',
-    conversation_id: null,
-    conversation_revision: null,
+    ...SCOPE,
     lease_ms: 15000,
     renew_ms: 5000,
     event_bytes: 32768,
@@ -101,10 +106,12 @@ it('activates native capture separately and starts its history reads only after 
   const attach = vi.spyOn(apiClient, 'getResponse').mockResolvedValue(new Response(body));
   const view = render(<VisibleNative selected={false} />);
   await waitFor(() => expect(attach).toHaveBeenCalledOnce());
-  expect(post.mock.calls[0][1]).toEqual(expect.objectContaining({ kind: 'jev' }));
+  // The JEV view is reserved for the discussion shown, never for the whole account.
+  expect(post.mock.calls[0][1]).toEqual(expect.objectContaining({ kind: 'jev', ...SCOPE }));
   expect(get).not.toHaveBeenCalled();
   await act(async () => push(new TextEncoder().encode('event: attached\ndata: {}\n\n')));
   await waitFor(() => expect(get).toHaveBeenCalledOnce());
+  expect(get.mock.calls[0][1]).toEqual(expect.objectContaining({ params: SCOPE }));
   const calls = Array.from({ length: 35 }, (_, index) => nativeCall(index));
   const live = [
     ...calls,

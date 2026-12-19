@@ -149,6 +149,103 @@ dimension ([EMAIL_EVENT_CLASSIFICATION.md](../technical/EMAIL_EVENT_CLASSIFICATI
 The e-mail-only initiative gate was implemented, then withdrawn on review the same day
 before any commit. Decision 7's skipping (lot G) waits for its measured condition.
 
+## Amendment 2026-12-15 — what a usage concludes on is declared, and the screen reads by family
+
+The owner's request: the screen « Intégrations JEV » was « peu lisible et peu pratique », and
+every usage must be switchable on its own, its thresholds movable, its statistics at hand to
+move them. Seventeen usages stood in one flat list, each behind two folds; nothing said, without
+opening them one by one, which usage ran, which one concluded and which one paid without
+concluding.
+
+- **« Concluded » is declared, never inferred.** An outcome code is a consumer's own word, so
+  what it means cannot be read from the counters. Each usage names, in the registry
+  (`JevUsageSpec.concluded_outcomes`), the outcomes under which JEV's answer was applied — for
+  an observer, a verdict it kept beside its extractor. The boot refuses a usage naming none; a
+  guard holds every word spelled where its usage files it, and the engine choice's words equal
+  to the resolver's verdicts, which this domain cannot import.
+- **The server sums, the page adds nothing up.** The statistics read answers each usage's
+  operations and how many concluded, and the window's totals over every usage.
+- **The screen is an index.** Usages stand under six families (a conversation turn,
+  confirmations, labels, memory, produced content, observation only). A usage is one row,
+  always in sight: its name, its state, its switch and what the window says of it. One fold
+  per usage holds what it does, its thresholds and its statistics; a threshold moved off its
+  qualified value is said on the row. Grounds alternate at every level, proven in the
+  browser.
+
+Not changed: what a gate is, where a threshold may move, how a judgement is counted. Whether
+a usage's concluded answers were RIGHT is not counted here; the observers' agreement still is,
+and amendment (b) counts what the existing processing decided of the answers that were NOT
+applied.
+
+## Amendment 2026-12-15 (b) — an unapplied answer is compared with what the existing processing decided
+
+The owner's rule for every JEV usage: it switches off on its own, its thresholds move from the
+administration, and statistics are at hand to move them. The judgement statistics say how many
+answers a threshold would let through. They cannot say whether those answers would have been right,
+and an administrator moving a threshold had only a qualification record to go by. Where an
+existing processing decides once JEV hands a decision back, that decision is the nearest
+reference the instance has: it is now filed beside the answer JEV gave.
+
+- **Declared, never inferred.** A gate says whether it is compared (`JevGate.compared`): the
+  absence of a personal reference (against the extractor), a total withdrawal (against the
+  reply classifier), each item of an exclusion (against the item filter), a minutes template
+  (against the existing selector), each line of a radio script (against the verifier), a
+  fixed listing (against the planner). A guard holds the declaration and the comparing
+  consumer equal, both ways.
+- **What « the same decision » means is each consumer's to say**, in the module that keeps
+  the answer, and the screen repeats it under the figure. One case is weaker than the others
+  and says so: a fixed listing is compared with the TOOL the planner then calls alone. A plan
+  of several steps, of none, or of another tool would not have been answered by the listing;
+  the same tool called alone is a necessary condition, never a proof, since a parameter the
+  planner adds may or may not narrow the listing. Counting parameters either way would
+  mislead; naming what is counted does not.
+- **Not compared, each for a reason.** Where nothing decides the same thing in JEV's place: an
+  uncertain label shows no badge, an undecided engine property sends the turn to the loop, a
+  fact under its threshold is simply passing. Where the existing rule spoke before JEV was
+  asked: a parameter's kind is judged only for a value the rule admitted.
+- **What is filed.** One more daily counter (`JevFallbackAgreementDaily`): the gate, the
+  bucket of the gate's own judgement, whether the existing processing decided what the answer
+  would have applied, a count. No account, no content: the compared terms never leave memory.
+- **Unapplied, not only refused.** A gate whose every answer must pass sends the whole call
+  back on one hesitation, and another gate of the same call may hold it back (a consultation's
+  second key, an exclusion's reference scope): the answers this gate would have let through
+  are compared too, each at its own score, which puts comparisons above the stored threshold
+  as well as below it. The figure is a precision by score — how often an answer at that score
+  matched the existing processing — not what the call would then have applied.
+- **An unknown decision is no disagreement.** Nothing is filed when the existing processing
+  did not decide: a failure, a timeout, a question sent back to the person, an unreadable
+  answer kept as a safeguard, a fallback to a default. One reading follows from it, fixed in
+  the same change: the item filter's parser says an answer names no readable position instead
+  of returning « nothing to exclude », which no caller could tell from a verdict.
+- **The screen reads it at the threshold being moved**: among the answers that position would
+  let through, how many the existing processing confirmed of those it decided itself, which
+  processing that is and what counts as confirming, and the same per band of score, so a
+  level is read without moving the stored threshold.
+
+Limits, stated. The existing processing is a reference, not the truth: the figure measures two
+processings against each other. An answer that WAS applied is never compared, since nothing
+else then decided. And a figure exists only once a usage has run with its gate handing answers
+back: a usage switched off shows none.
+
+## Amendment 2026-12-18 — moving a threshold simulates; « Apply » saves
+
+Owner request: moving a threshold simulates, and updates the distribution of the judgements in
+real time; the real value shows the real figures again. The slider was saved on release, so
+reading what a position would conclude WROTE that position, and a reading ended as a change.
+
+- **The slider simulates.** Its value under the thumb drives the share, the comparison and the
+  ten bands, as before (`lib/jev-statistics.ts` reads the buckets alone); nothing is written.
+  A **Simulation** badge stands by the value, and a line says the real value the instance still
+  applies (`components/settings/JevGateThresholds.tsx`).
+- **« Apply » writes**, one gate, through the same `PATCH` as before; « Back to the real value »
+  writes nothing. The keyboard returns to the slider the button acted on.
+- **A simulation exists only while it differs from the stored value**, derived at render: the
+  thumb brought back to its notch shows the real figures, a successful Apply ends it, a failed one
+  keeps it (said by the section's error) to try again, and a stored value that moves later never
+  brings an old simulation back.
+- **« Restore default » stays one explicit act on the stored value**, decided before: it writes
+  the default at once and drops a simulation.
+
 ## Alternatives considered
 
 - **Keep the initiative JEV gate with another question.** It could not discriminate on the

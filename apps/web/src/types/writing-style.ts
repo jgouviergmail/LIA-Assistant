@@ -24,12 +24,7 @@ export interface WritingStyle {
  * kept nothing — the person's later act stands.
  */
 export type WritingStyleLearningOutcome =
-  | 'learned'
-  | 'too_few'
-  | 'no_mailbox'
-  | 'reconnect'
-  | 'switched_off'
-  | 'superseded';
+  'learned' | 'too_few' | 'no_mailbox' | 'reconnect' | 'switched_off' | 'superseded';
 
 /** The answer of `POST /writing-style/learn`: how the learning ended, and what it cost. */
 export interface WritingStyleLearning {

@@ -1,13 +1,10 @@
 'use client';
 
-import { Activity } from '@/lib/icons';
 import { SeriesChart } from '@/components/effects/SeriesChart';
-import { Disclosure } from '@/components/ui/disclosure';
-import { ListSkeleton } from '@/components/ui/skeleton';
-import { InfoBox } from '@/components/ui/info-box';
+import { JevFigure, JevFigures } from '@/components/settings/JevFigures';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
-import { formatEuro, formatNumber } from '@/lib/format';
+import { formatEuro, formatNumber, formatPercent } from '@/lib/format';
 import type { JevAgreementRow, JevUsageStatistics } from '@/types/jev';
 
 const PREFIX = 'settings.admin.jev.statistics';
@@ -70,87 +67,66 @@ function AgreementTable({ lng, rows }: { lng: Language; rows: JevAgreementRow[] 
 }
 
 /**
- * One usage's window, folded: what it cost, how its operations ended and, for an
- * observer, how its verdicts compare with what the extractor itself proposed.
+ * One usage's window: what it cost, how many of its operations concluded, how they
+ * ended and, for an observer, how its verdicts compare with what the extractor itself
+ * proposed. Every count is the server's: nothing is added up here.
  */
 export function JevUsageStatisticsPanel({
   lng,
-  usageLabel,
-  days,
+  observes,
   statistics,
-  failed,
 }: {
   lng: Language;
-  usageLabel: string;
-  /** The window the screen asked for, in whole UTC days. */
-  days: number;
-  /** Undefined while the first read is pending or after it failed. */
-  statistics: JevUsageStatistics | undefined;
-  /** The last read failed: said, while what an earlier read showed stays on screen. */
-  failed: boolean;
+  /** The usage applies nothing: what « concluded » counts for it is an answer it kept. */
+  observes: boolean;
+  statistics: JevUsageStatistics;
 }) {
   const { t } = useTranslation(lng, 'translation');
-  const outcomes = Object.entries(statistics?.outcomes ?? {}).sort((a, b) => b[1] - a[1]);
-  const operations = outcomes.reduce((sum, [, count]) => sum + count, 0);
-  const latency = statistics?.latency_p50_ms;
+  const outcomes = Object.entries(statistics.outcomes).sort((a, b) => b[1] - a[1]);
+  const latency = statistics.latency_p50_ms;
+  const concluded = observes ? 'observedLine' : 'concludedLine';
   return (
-    <Disclosure
-      icon={Activity}
-      title={t(`${PREFIX}.toggle`, { usage: usageLabel, count: days })}
-      titleClassName="whitespace-normal break-words"
-      badge={statistics ? formatNumber(statistics.calls, lng) : undefined}
-      surface="nested"
-    >
-      {failed && (
-        <InfoBox role="alert" variant="error">
-          {t(`${PREFIX}.error`)}
-        </InfoBox>
+    <div className="space-y-3">
+      {/* The panel stands in a usage's fold, on the page's ground. */}
+      <JevFigures>
+        <JevFigure ground="background" label={t(`${PREFIX}.calls`)}>
+          {formatNumber(statistics.calls, lng)}
+        </JevFigure>
+        <JevFigure ground="background" label={t(`${PREFIX}.cost`)}>
+          {formatEuro(statistics.cost_eur, 4, lng)}
+        </JevFigure>
+        <JevFigure ground="background" label={t(`${PREFIX}.latency`)}>
+          {latency === null
+            ? t(`${PREFIX}.noValue`)
+            : t(`${PREFIX}.latencyValue`, { value: formatNumber(latency, lng) })}
+        </JevFigure>
+      </JevFigures>
+      {statistics.operations === 0 ? (
+        <p className="text-sm text-muted-foreground">{t(`${PREFIX}.noDecision`)}</p>
+      ) : (
+        <>
+          <p className="text-sm tabular-nums">
+            {t(`${PREFIX}.${concluded}`, {
+              concluded: formatNumber(statistics.concluded, lng),
+              operations: formatNumber(statistics.operations, lng),
+              share: formatPercent(statistics.concluded / statistics.operations, lng),
+            })}
+          </p>
+          <SeriesChart
+            title={t(`${PREFIX}.outcomesTitle`)}
+            description={t(`${PREFIX}.outcomesHelp`)}
+            series={{
+              slices: outcomes.map(([label, count]) => ({ label, count, secondary: 0 })),
+              total: statistics.operations,
+              kind: 'count',
+            }}
+            emptyLabel={t(`${PREFIX}.noDecision`)}
+            countLabel={t(`${PREFIX}.operations`)}
+            wholeCounts
+          />
+        </>
       )}
-      {!failed && !statistics && <ListSkeleton rows={3} label={t('common.loading')} />}
-      {statistics && (
-        <div className="space-y-3">
-          <dl className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-lg border border-border p-2">
-              <dt className="text-xs text-muted-foreground">{t(`${PREFIX}.calls`)}</dt>
-              <dd className="text-sm font-medium tabular-nums">
-                {formatNumber(statistics.calls, lng)}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-border p-2">
-              <dt className="text-xs text-muted-foreground">{t(`${PREFIX}.cost`)}</dt>
-              <dd className="text-sm font-medium tabular-nums">
-                {formatEuro(statistics.cost_eur, 4, lng)}
-              </dd>
-            </div>
-            <div className="rounded-lg border border-border p-2">
-              <dt className="text-xs text-muted-foreground">{t(`${PREFIX}.latency`)}</dt>
-              <dd className="text-sm font-medium tabular-nums">
-                {latency === null || latency === undefined
-                  ? t(`${PREFIX}.noValue`)
-                  : t(`${PREFIX}.latencyValue`, { value: formatNumber(latency, lng) })}
-              </dd>
-            </div>
-          </dl>
-          {operations === 0 ? (
-            <p className="text-sm text-muted-foreground">{t(`${PREFIX}.noDecision`)}</p>
-          ) : (
-            <SeriesChart
-              title={t(`${PREFIX}.outcomesTitle`)}
-              description={t(`${PREFIX}.outcomesHelp`)}
-              series={{
-                slices: outcomes.map(([label, count]) => ({ label, count, secondary: 0 })),
-                total: operations,
-                kind: 'count',
-              }}
-              emptyLabel={t(`${PREFIX}.noDecision`)}
-              countLabel={t(`${PREFIX}.operations`)}
-            />
-          )}
-          {statistics.agreement !== null && (
-            <AgreementTable lng={lng} rows={statistics.agreement} />
-          )}
-        </div>
-      )}
-    </Disclosure>
+      {statistics.agreement !== null && <AgreementTable lng={lng} rows={statistics.agreement} />}
+    </div>
   );
 }

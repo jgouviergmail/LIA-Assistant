@@ -26,8 +26,9 @@ Three rules, each paid for by a measurement (2026-11-18, the real API):
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+import asyncio
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 
 import structlog
@@ -113,6 +114,90 @@ class HeldSet:
 
     ids: list[str]
     created: list[str]
+    #: The recorded ids rewritten in place: their stamp is no longer the one read.
+    rewritten: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class RecordedTools:
+    """A recorded set as the workspace serves it, and the stamps that vouch for it.
+
+    Attributes:
+        served: What the workspace serves for each tool, by id — a tool its
+            stamp vouches for is the body LIA verified, as the workspace serves it.
+        stamps: Each tool's ``updated_at``: read in full, or vouched for.
+    """
+
+    served: dict[str, dict[str, Any]]
+    stamps: dict[str, str]
+
+
+async def read_recorded(
+    client: FishAudioAgentsClient,
+    recorded: Sequence[str],
+    bodies: Sequence[dict[str, Any]],
+    known: Mapping[str, str],
+) -> RecordedTools:
+    """A recorded set as the workspace serves it, read in full only where it may have changed.
+
+    Measured 2026-12-17 on the owner's workspace (a throwaway tool): the listing
+    carries each tool's ``updated_at``, the very stamp its entity serves, and ANY
+    rewrite moves it — an identical one, as the portal's save, included. A tool
+    whose listed stamp is the one recorded when it was last read in full and held
+    LIA's body has not been touched since: it is not read again (one listing, not
+    74 reads, at every Live direct opening). Every other tool is read by id — a
+    tool the listing does not show included, so a listing never declares a tool
+    lost. With nothing recorded, every tool is read, as before.
+
+    Args:
+        client: The vendor client on the person's key.
+        recorded: The set's recorded ids, aligned with ``bodies``.
+        bodies: What LIA sends for each tool today.
+        known: The stamps recorded when each tool was last read in full.
+
+    Raises:
+        FishAudioAgentsError: On a vendor refusal.
+        httpx.RequestError: When a read got no answer.
+    """
+    trusted: set[str] = set()
+    if known:
+        listed = {row.get("tool_id"): row.get("updated_at") for row in await client.list_tools()}
+        trusted = {
+            tool_id
+            for tool_id in recorded
+            if known.get(tool_id) is not None and listed.get(tool_id) == known.get(tool_id)
+        }
+    served = await read_tools(client, [tool_id for tool_id in recorded if tool_id not in trusted])
+    stamps = {
+        tool_id: stamp
+        for tool_id, tool in served.items()
+        if isinstance(stamp := tool.get("updated_at"), str)
+    }
+    for tool_id, body in zip(recorded, bodies, strict=True):
+        if tool_id in trusted:
+            served[tool_id] = _served_back(body)
+            stamps[tool_id] = known[tool_id]
+    logger.info(
+        "fishaudio_recorded_tools_read", tool_count=len(recorded), vouched_by_stamp=len(trusted)
+    )
+    return RecordedTools(served=served, stamps=stamps)
+
+
+def kept_stamps(
+    previous: Mapping[str, object],
+    seen: Mapping[str, str],
+    recorded: Iterable[str],
+    rewritten: Iterable[str],
+) -> dict[str, str]:
+    """The stamps a connector keeps after an opening — a NEW dict (the JSONB rule).
+
+    This opening's over the earlier ones, for the tools still recorded; none for a
+    tool LIA just rewrote, whose stamp moved with the rewrite (it is read in full
+    at the next opening, and stamped then).
+    """
+    keep = set(recorded) - set(rewritten)
+    earlier = {tool_id: stamp for tool_id, stamp in previous.items() if isinstance(stamp, str)}
+    return {tool_id: stamp for tool_id, stamp in {**earlier, **seen}.items() if tool_id in keep}
 
 
 def _mapping(value: object) -> dict[str, Any]:
@@ -218,6 +303,7 @@ async def hold_set(
     bodies: Sequence[dict[str, Any]],
     *,
     surface: RepairSurface,
+    served: dict[str, dict[str, Any]] | None = None,
 ) -> HeldSet:
     """The set a conversation needs, exactly as LIA sends it, in the workspace.
 
@@ -232,6 +318,8 @@ async def hold_set(
         recorded: The ids the connector remembers for this set, or None.
         bodies: What LIA sends for each tool today, in the set's order.
         surface: The voice surface the set serves, for the repair count.
+        served: The recorded tools as the workspace served them moments ago
+            (:func:`read_opening`), or None to read them here.
 
     Returns:
         The set, and what this call created.
@@ -240,12 +328,27 @@ async def hold_set(
         FishAudioAgentsError: The first refusal, nothing created left behind.
         httpx.RequestError: The first request that got no answer, likewise.
     """
-    if recorded is None or len(recorded) != len(bodies):
+    verified = repaired_set(recorded, bodies)
+    if verified is None:
         created = await tool_sets.create_tools(client, bodies, vendor=FISHAUDIO_TOOL_SETS)
         logger.info("fishaudio_tools_created", surface=surface, tool_count=len(created))
         return HeldSet(ids=created, created=created)
-    repair = await repair_recorded_set(client, recorded, bodies, surface=surface)
-    return HeldSet(ids=list(repair.ids), created=list(repair.recreated))
+    repair = await repair_recorded_set(client, verified, bodies, surface=surface, served=served)
+    return HeldSet(
+        ids=list(repair.ids), created=list(repair.recreated), rewritten=list(repair.rewritten)
+    )
+
+
+def repaired_set(
+    recorded: Sequence[str] | None, bodies: Sequence[dict[str, Any]]
+) -> Sequence[str] | None:
+    """The recorded set :func:`hold_set` verifies tool by tool, or None when it creates a set.
+
+    A set never recorded, or recorded under another shape, is created whole;
+    only one of the shape LIA sends is read and repaired. The opening reads that
+    very set ahead (:func:`read_opening`) by this one rule.
+    """
+    return recorded if recorded is not None and len(recorded) == len(bodies) else None
 
 
 async def repair_recorded_set(
@@ -254,6 +357,7 @@ async def repair_recorded_set(
     bodies: Sequence[dict[str, Any]],
     *,
     surface: RepairSurface,
+    served: dict[str, dict[str, Any]] | None = None,
 ) -> SetRepair:
     """Hold a recorded set against what the workspace serves today, tool by tool.
 
@@ -265,6 +369,8 @@ async def repair_recorded_set(
         recorded: The set's recorded ids, aligned with ``bodies``.
         bodies: What LIA sends for each tool today.
         surface: The voice surface the set serves, for the repair count.
+        served: The recorded tools as the workspace served them moments ago,
+            or None to read them here.
 
     Returns:
         The repaired set.
@@ -274,7 +380,8 @@ async def repair_recorded_set(
         FishAudioAgentsError: The first refusal, nothing created left behind.
         httpx.RequestError: The first request that got no answer, likewise.
     """
-    served = await read_tools(client, recorded)
+    if served is None:
+        served = await read_tools(client, recorded)
     repair = await tool_sets.repair_set(
         client, recorded, bodies, served, vendor=FISHAUDIO_TOOL_SETS
     )
@@ -319,14 +426,18 @@ async def grant_overrides(
         await client.set_overrides_allowed(agent_id, [*allowed, *missing])
 
 
-def session_requirements(tool_ids: Sequence[str], *, first_message_mode: str) -> Requirements:
+def session_requirements(
+    tool_ids: Sequence[str], *, first_message_mode: str | None
+) -> Requirements:
     """What a conversation needs of the version it runs: exactly these tools, this opening.
 
     Args:
         tool_ids: The tools the agent must carry — these and no other (ADR-373:
             the agent's tools are LIA's referential for the conversation).
         first_message_mode: How the agent opens (``off``: the person speaks
-            first and every word the agent says comes from LIA's prompt).
+            first), or None for the opening the person set on the portal — its
+            mode, its first-message prompt, whether it may be interrupted
+            (owner decision 2026-12-17, ADR-373 amendment).
 
     Returns:
         The reading of a live configuration: the partial configuration to
@@ -338,7 +449,8 @@ def session_requirements(tool_ids: Sequence[str], *, first_message_mode: str) ->
         patch: dict[str, Any] = {}
         if _mapping(live.get("tools")).get("enabled") is not True or tool_ids_of(live) != wanted:
             patch["tools"] = {"enabled": True, "tool_ids": wanted}
-        if _mapping(live.get("prompt")).get("first_message_mode") != first_message_mode:
+        opening = _mapping(live.get("prompt")).get("first_message_mode")
+        if first_message_mode is not None and opening != first_message_mode:
             patch["prompt"] = {"first_message_mode": first_message_mode}
         return patch or None
 
@@ -362,6 +474,83 @@ async def read_published(client: FishAudioAgentsClient, agent_id: str) -> Publis
     return PublishedAgent(
         config_hash=str(live.get("config_hash") or ""), config=_mapping(live.get("config"))
     )
+
+
+@dataclass(frozen=True)
+class OpeningReads:
+    """What an opening reads of the agent before it writes anything.
+
+    Attributes:
+        published: The version conversations run today.
+        agent: The agent as the vendor serves it (its overrides).
+        tools: The recorded set as the workspace serves it, and its stamps; None
+            when no recorded set was read ahead.
+    """
+
+    published: PublishedAgent
+    agent: dict[str, Any]
+    tools: RecordedTools | None
+
+    @property
+    def served(self) -> dict[str, dict[str, Any]] | None:
+        """What the workspace serves for the recorded tools, or None when none were read."""
+        return None if self.tools is None else self.tools.served
+
+    @property
+    def stamps(self) -> dict[str, str]:
+        """The recorded tools' stamps this opening read or vouched for."""
+        return {} if self.tools is None else self.tools.stamps
+
+
+async def read_opening(
+    client: FishAudioAgentsClient,
+    agent_id: str,
+    recorded: Sequence[str] | None,
+    *,
+    bodies: Sequence[dict[str, Any]] = (),
+    stamps: Mapping[str, str] | None = None,
+) -> OpeningReads:
+    """The version, the agent and the recorded tools, read side by side.
+
+    Three reads that depend on nothing written: run at once, the opening waits
+    for the longest instead of their sum (measured 2026-12-16 on dev, the two
+    agent reads took 0.45 to 0.6 s ahead of the tool reads). They are AWAITED
+    in the order an opening read them one after the other, so the refusal said
+    is the one it said then — an agent never published refuses ``unpublished``
+    whatever its tools answer. A read not awaited is cancelled and joined: none
+    outlives the call.
+
+    Args:
+        client: The vendor client on the person's key.
+        agent_id: The person's agent.
+        recorded: The recorded set the opening will hold, or None for none.
+        bodies: What LIA sends for each recorded tool, aligned with ``recorded``.
+        stamps: The stamps recorded when its tools were last read in full
+            (:func:`read_recorded`), or None.
+
+    Raises:
+        FishAudioAgentNotReady: The agent was never published.
+        FishAudioAgentsError: On a vendor refusal.
+        httpx.RequestError: When a read got no answer.
+    """
+    version = asyncio.ensure_future(read_published(client, agent_id))
+    agent = asyncio.ensure_future(client.get_agent(agent_id))
+    tools = (
+        None
+        if recorded is None
+        else asyncio.ensure_future(read_recorded(client, recorded, bodies, stamps or {}))
+    )
+    pending = [task for task in (version, agent, tools) if task is not None]
+    try:
+        return OpeningReads(
+            published=await version,
+            agent=await agent,
+            tools=None if tools is None else await tools,
+        )
+    finally:
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
 
 
 async def _settled_draft_hash(
@@ -485,16 +674,22 @@ __all__ = [
     "AgentNotReadyReason",
     "FishAudioAgentNotReady",
     "HeldSet",
+    "OpeningReads",
     "PublishedAgent",
     "Requirements",
     "adopted_set",
     "grant_overrides",
     "hold_set",
     "publish_requirements",
+    "read_opening",
     "read_published",
+    "read_recorded",
+    "kept_stamps",
+    "RecordedTools",
     "read_tools",
     "release_left",
     "repair_recorded_set",
+    "repaired_set",
     "require_settled_draft",
     "session_requirements",
     "tool_ids_of",

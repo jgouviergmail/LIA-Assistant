@@ -22,6 +22,7 @@ from src.domains.scheduled_actions.condition_schemas import (
     CONDITION_PARAMS_READ_BY,
     CONDITION_PARAMS_REQUIRED,
 )
+from src.domains.scheduled_actions.discussion_target import RoutineDiscussion, discussion_of
 from src.domains.scheduled_actions.models import CONDITION_TYPES
 from src.domains.scheduled_actions.schemas import (
     ConditionConfig,
@@ -772,3 +773,80 @@ class TestTheListPublishesTheClock:
             "min_precipitation_percent": 65,
             "source": "google_weather",
         }
+
+
+class TestTheDiscussionARoutineNames:
+    """ADR-378 amendment 2026-12-18: a side discussion by identity, or a name to create."""
+
+    def _create(self, **target: object) -> ScheduledActionCreate:
+        return ScheduledActionCreate.model_validate(
+            {"title": "t", "action_prompt": "p", "recurrence": weekly((8, 0)), **target}
+        )
+
+    def test_a_name_is_trimmed_as_a_discussion_title_is(self) -> None:
+        # The SAME grammar as the discussion catalogue's: the name is created as is.
+        assert self._create(target_conversation_title="  Veille\n").target_conversation_title == (
+            "Veille"
+        )
+
+    @pytest.mark.parametrize("name", ["", "   ", "\u200b\u200b", "a\x00b", "a" * 501])
+    def test_a_name_no_discussion_could_bear_is_refused(self, name: str) -> None:
+        # Blank, unreadable, NUL (PostgreSQL text cannot hold it), over the catalogue's bound.
+        with pytest.raises(ValidationError):
+            self._create(target_conversation_title=name)
+
+    def test_a_stored_routine_rereads_with_its_identity_and_its_name(self) -> None:
+        # The Studio re-reads a STORED row through this schema (the assistant's
+        # snapshots): an identity beside its name is a state the table holds.
+        annex = uuid4()
+        data = self._create(target_conversation_id=annex, target_conversation_title="Veille")
+        assert (data.target_conversation_id, data.target_conversation_title) == (annex, "Veille")
+
+    def test_main_names_nothing(self) -> None:
+        data = self._create()
+        assert (data.target_conversation_id, data.target_conversation_title) == (None, None)
+
+    def test_an_update_tells_an_absent_target_from_one_sent_as_null(self) -> None:
+        # Omitted: left alone. Both null: back to Main. The service reads the pair.
+        assert {"target_conversation_id", "target_conversation_title"}.isdisjoint(
+            ScheduledActionUpdate().model_fields_set
+        )
+        sent = ScheduledActionUpdate(target_conversation_id=None, target_conversation_title=None)
+        assert {"target_conversation_id", "target_conversation_title"} <= sent.model_fields_set
+
+
+class TestTheDiscussionARoutineIsShownIn:
+    """What the studio, the hub and the assistant read of a routine's discussion."""
+
+    def test_main_when_the_routine_names_none(self) -> None:
+        assert discussion_of(None, None, {}) == RoutineDiscussion(state="main", id=None, title=None)
+
+    def test_a_name_alone_is_a_discussion_created_at_the_first_run(self) -> None:
+        assert discussion_of(None, "Veille", {}) == RoutineDiscussion(
+            state="to_create", id=None, title="Veille"
+        )
+
+    def test_a_live_discussion_reads_under_its_current_name(self) -> None:
+        # Renamed since the routine named it: the person reads today's name.
+        annex = uuid4()
+        assert discussion_of(annex, "Veille", {annex: "Veille IA"}) == RoutineDiscussion(
+            state="live", id=annex, title="Veille IA"
+        )
+
+    def test_a_deleted_discussion_reads_under_the_name_it_is_recreated_under(self) -> None:
+        annex = uuid4()
+        assert discussion_of(annex, "Veille", {}) == RoutineDiscussion(
+            state="to_recreate", id=annex, title="Veille"
+        )
+
+    def test_a_response_built_without_the_reading_says_what_its_columns_hold(self) -> None:
+        # A response never claims more than it read: no reading of the
+        # discussions, so a held identity is said with the name the row keeps.
+        annex = uuid4()
+        response = _response(
+            weekly((8, 0)), target_conversation_id=annex, target_conversation_title="Veille"
+        )
+        assert response.target_discussion == RoutineDiscussion(
+            state="live", id=annex, title="Veille"
+        )
+        assert _response(weekly((8, 0))).target_discussion.state == "main"

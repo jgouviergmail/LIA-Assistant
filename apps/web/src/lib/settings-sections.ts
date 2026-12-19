@@ -143,6 +143,19 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'external-access',
     declaredIn: 'components/settings/ExternalAccessSettings.tsx',
   },
+  // External access (Audio Direct, spec 2026-12-15): a key of its own for a Live direct session.
+  'external-audio-access': {
+    tab: 'preferences',
+    accordionValue: 'external-audio-access',
+    declaredIn: 'components/settings/ExternalAudioAccessSettings.tsx',
+  },
+  // The feed (ADR-422): how often it updates, how far back it goes, the kinds it shows and
+  // the cards the person removed.
+  feed: {
+    tab: 'preferences',
+    accordionValue: 'feed',
+    declaredIn: 'components/settings/FeedSettings.tsx',
+  },
 
   // ---- Preferences tab / Security
   'security-auth': {
@@ -294,6 +307,13 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'psyche',
     declaredIn: 'components/settings/PsycheSettings.tsx',
   },
+  // LIA's journal stands with the other entries about LIA, right after its psyche
+  // (owner, 2026-12-16); it sat under « Automation & tracking ».
+  journals: {
+    tab: 'features',
+    accordionValue: 'journals',
+    declaredIn: 'components/settings/JournalsSettings.tsx',
+  },
   memories: {
     tab: 'features',
     accordionValue: 'memories',
@@ -369,11 +389,6 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'reminders',
     declaredIn: 'components/settings/RemindersSettings.tsx',
   },
-  journals: {
-    tab: 'features',
-    accordionValue: 'journals',
-    declaredIn: 'components/settings/JournalsSettings.tsx',
-  },
   'health-metrics': {
     tab: 'features',
     accordionValue: 'health_metrics',
@@ -403,11 +418,8 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'mcp-servers',
     declaredIn: 'components/settings/MCPServersSettings.tsx',
   },
-  'rag-spaces': {
-    tab: 'features',
-    accordionValue: 'rag-spaces',
-    declaredIn: 'components/spaces/SpacesSettingsSection.tsx',
-  },
+  // The knowledge spaces have no section any more (owner request 2026-12-18):
+  // their page, a destination of the header, is the same screen.
   // Meeting recording & minutes (ADR-258). Self-gated on what the instance
   // offers now (`meetingsAvailable`, OpenLoopsSection precedent): a deep link
   // may legitimately resolve to an absent section.

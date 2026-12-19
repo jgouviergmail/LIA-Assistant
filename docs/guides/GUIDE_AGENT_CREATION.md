@@ -13,6 +13,7 @@
 - [PARTIE 1 : Créer un Nouvel Agent](#partie-1--créer-un-nouvel-agent)
   - [Étape 1 : Planification](#étape-1--planification)
   - [Étape 2 : Domain Taxonomy](#étape-2--domain-taxonomy)
+  - [Étape 2 bis : Décider le domaine sur chaque surface](#étape-2-bis--décider-le-domaine-sur-chaque-surface-adr-423)
   - [Étape 3 : Agent Manifest](#étape-3--agent-manifest)
   - [Étape 4 : Tool Manifests](#étape-4--tool-manifests)
   - [Étape 5 : Semantic Keywords](#étape-5--semantic-keywords-critique)
@@ -133,6 +134,7 @@ apps/api/src/domains/agents/
 ### Fichiers à Modifier (Checklist Rapide)
 
 1. `domain_taxonomy.py` - Ajouter DomainConfig
+   - puis `shared/domain_surfaces.py` - Ajouter la ligne du domaine (voix, surfaces qui le racontent) : le démarrage la refuse si elle manque (ADR-423)
 2. `catalogue_loader.py` - Ajouter AgentManifest + imports + registration
 3. `{domain}/catalogue_manifests.py` - Créer Tool manifests
 4. ~~`semantic_intent_detector.py`~~ — **étape obsolète** : ce fichier n'a jamais existé et la détection d'intention est LLM-native (`QueryAnalyzerService` / `analysis/query_intelligence.py`). Voir Étape 6.
@@ -219,6 +221,44 @@ class DomainConfig:
 | `name` doit correspondre au préfixe de `agent_names` | `name="email"` → `agent_names=["email_agent"]` |
 | `keywords` doit être exhaustif | Inclure FR + EN + variations courantes |
 | `is_routable=False` pour domaines techniques | Ex: `context`, `query` |
+
+---
+
+### Étape 2 bis : Décider le domaine sur chaque surface (ADR-423)
+
+**Fichier** : `apps/api/src/domains/shared/domain_surfaces.py`
+
+**Action** : Ajouter la ligne du domaine dans `DOMAIN_SURFACES`. Sans elle, l'application
+refuse de démarrer (`assert_domain_surfaces_complete`, premier garde du pas de démarrage
+des agents).
+
+Un domaine n'est pas lu que par le chat. La voix (appel en mode direct, session Live
+direct) offre ses outils de lecture à une conversation parlée ; le briefing, le fil, la
+radio, le heartbeat, les discussions proactives et les routines le racontent sans qu'on
+le leur demande. Chacune de ces surfaces tenait sa liste à la main, et Média comme
+Actualités n'étaient dans aucune. La ligne oblige à décider :
+
+```python
+"recipe": DomainSurfaces(
+    # La voix : OFFERED, ou withheld("<raison>") si aucune voix ne doit le lire.
+    OFFERED,
+    # Chaque surface qui le raconte, par SA clé (section du briefing, type du fil,
+    # source de la radio, du heartbeat, des discussions, type de condition d'une routine).
+    told={BRIEFING: ("recipes",), RADIO: ("recipes",)},
+    # Pourquoi les autres ne le racontent pas. Vide seulement si toutes le racontent.
+    untold="No routine waits on a recipe; the heartbeat and the discussions do not tell it: ...",
+),
+```
+
+| Règle | Explication |
+|-------|-------------|
+| La clé citée doit exister dans le vocabulaire de sa surface | Le démarrage la vérifie contre la surface elle-même : une source renommée rend la ligne périmée |
+| `voice=OFFERED` ne suffit pas à offrir un outil | La règle vocale décide outil par outil (lecture seule, paramètres qu'une voix peut remplir) : voir `GUIDE_TOOL_CREATION.md` |
+| Ne pas ajouter le domaine à `PREDATES_THE_TABLE` | Ce socle nomme les domaines antérieurs à la table ; il ne fait que rétrécir |
+| Raconter le domaine sur une surface = ajouter une SOURCE à cette surface | Chaque surface a ses propres tables, tenues complètes au démarrage ; la ligne ne crée rien, elle constate |
+
+Le nom à l'écran d'un domaine offert à la voix (« Mon téléphone ») et son libellé dans
+le registre des traitements sont exigés dans les six langues par leurs propres gardes.
 
 ---
 
@@ -1038,6 +1078,7 @@ await redis.setex(key, ttl, data)  # DataError!
 - [ ] `agent_names` contient le bon nom d'agent
 - [ ] `is_routable=False` si domain technique
 - [ ] `priority` appropriée (1-10)
+- [ ] La ligne du domaine existe dans `shared/domain_surfaces.py` : décision de la voix, clé de chaque surface qui le raconte, raison pour les autres (ADR-423)
 
 ### Après Création Agent Manifest
 
@@ -1106,6 +1147,21 @@ WARNING - domain_index_agent_unknown_domain - domain=emails
 **Cause** : Agent enregistré mais domain non ajouté à `domain_taxonomy.py`.
 
 **Solution** : Ajouter `DomainConfig` dans `DOMAIN_REGISTRY`.
+
+---
+
+### Erreur #2 bis : Domain sans ligne dans la table des surfaces
+
+**Symptôme** : l'application refuse de démarrer :
+```
+AssertionError: domain surfaces disagree with the registry — recipe: no row
+```
+
+**Cause** : le domaine est dans `DOMAIN_REGISTRY` mais aucune ligne de
+`shared/domain_surfaces.py` ne dit ce que la voix et les surfaces proactives en font.
+
+**Solution** : écrire la ligne (Étape 2 bis). Ne jamais ajouter le domaine au socle
+`PREDATES_THE_TABLE`.
 
 ---
 

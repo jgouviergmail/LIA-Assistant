@@ -12,7 +12,7 @@ import json
 from datetime import UTC, date
 from enum import StrEnum
 from hashlib import sha256
-from typing import Annotated, Literal, Protocol, Self
+from typing import Annotated, Final, Literal, Protocol, Self
 from uuid import UUID
 
 from pydantic import (
@@ -24,6 +24,7 @@ from pydantic import (
     StrictInt,
     model_validator,
 )
+from pydantic.config import JsonDict
 
 from src.core.constants import (
     DISCUSSION_FULL_EXCERPT_CHARS,
@@ -67,6 +68,10 @@ class SourceKey(StrEnum):
     FOCUS = "focus"
     # Rehearsals of a difficult conversation: how many and how long, never a title.
     THEATRE = "theatre"
+    # The films and series the person keeps to watch: an intention, never a viewing.
+    WATCHLIST = "watchlist"
+    # The articles the person saved in their News: what they chose to keep, not their feed.
+    NEWS = "news"
 
 
 SensitiveTopic = Literal["health", "relationships", "finances", "grief", "intimacy"]
@@ -76,6 +81,17 @@ SourceFailureReason = Literal[
     "consent", "feature", "provider", "timeout", "malformed", "expired", "budget"
 ]
 CoverageKind = Literal["occurrences", "active_facts", "dated_synthesis", "signal"]
+#: What the agents' semantic census reads of a PUBLIC field typed by a source (a tool's
+#: parameter, a read's projection): a word of this closed vocabulary, which names no object.
+#: Declared on the field, never on ``SourceKey`` itself: that type is also part of the answer
+#: schemas a provider compiles, where a keyword it does not know may be refused.
+SOURCE_MEANING: Final[JsonDict] = {
+    "x-semantic-disposition": {
+        "category": "control",
+        "reason": "One source of the discussions' closed vocabulary; names no object",
+    }
+}
+PublicSourceKey = Annotated[SourceKey, Field(json_schema_extra=SOURCE_MEANING)]
 NonEmpty = Annotated[str, Field(min_length=1, max_length=DISCUSSION_SHORT_TEXT_MAX_CHARS)]
 OptionalNonEmpty = Annotated[str | None, Field(min_length=1)]
 

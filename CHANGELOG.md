@@ -5,6 +5,267 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.1.0] - 2026-12-19
+
+**One LIA, wherever you are.** In a browser, on iOS and Android, and now on a small ESP32-S3 board
+on your desk: a companion with two living eyes that opens a Live conversation with its own key, on
+the provider you chose. A new page, the feed, gathers what is new for you across LIA in one list of
+cards that opens at once. GPT-Live-1.2 sees through your camera, Fish Audio's Realtime model and
+Gemini Live 1 join the voices, and only one voice session runs at a time. Routines run in the
+discussion you name, every domain is decided on every surface, the companion exists as a real 3D
+model, and your data export carries everything that is yours.
+
+### Added
+
+#### 📟 A companion on your desk
+
+- 🔑 **Audio Direct** (ADR-424): **Settings › External access (Audio Direct)** makes a device key, and
+  nothing else — no level, no option. A device holding it opens the person's own Live direct session
+  through one door (`/assistant/live`: open, lookup, turn, extend, end), « as if it were LIA »: the
+  same tools, mandate, lookup budget, card and relay; the audio flows between the device and the
+  provider, never through LIA; at the end the words become the person's own turn, where anything
+  that acts asks as usual. Rate windows and ceilings apply at the opening; the `live` and
+  `external_access` switches both close the door, the keys staying listed and revocable (migration
+  `df366dd4c359`). The guided installer offers it beside external access and Live
+  (`external_audio_direct`, `EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED`, off by default).
+- 🧭 **The device follows your Live choice** (ADR-424 amendment 2026-12-17): every provider names the
+  wires it speaks, the device names those it understands, and the door opens the account's own
+  choice on the first one they share (`device_wire_unsupported` otherwise); a session reconnects
+  through `/credential` (Gemini's `goAway`), and the device keeps the person's meter as the page does,
+  the vendor's bill at the end, nothing recorded.
+- 🤖 **Its firmware joins the repository** (`devices/companion/`, ESP-IDF, Waveshare
+  ESP32-S3-Touch-AMOLED-1.8): two eyes alive at all times, with a mood that kindness warms and
+  roughness sours, idle scenes, a night's sleep and a wake that follows their mood; touch
+  (a finger cuts the voice short, a double tap opens a conversation, a slide sets the volume),
+  motion (shaken or picked up, they open wide), a listening button with its green or red dot, the
+  session's time and cost beside it, notices in six languages, a status card. Up to three Wi-Fi
+  networks, TLS with an optional private authority, NTP and a real-time clock; settings kept in an
+  ignored file, never in the repository. Built for a battery: cores at 80 MHz at rest and 240 MHz
+  when needed, the radio dozing between beacons once connected (never while it connects), the audio
+  port stopped at rest, and a memory floor measured before a session opens. Host tests, mutation
+  probes and a WebAssembly simulator; `docs/guides/GUIDE_COMPANION_DEVICE.md`,
+  `docs/technical/COMPANION_FIRMWARE.md`, `docs/technical/COMPANION_QUALITY.md`.
+- 🎬 **The landing's twelfth chapter: LIA comes alive on your connected medallion.** It is shown
+  by a film of the companion's eyes made frame by frame from the device's own engine
+  (`render-video.ps1`): every
+  conversation state, gesture, mood and scene it plays, its notices in each language of the site,
+  3 min 51 s in 0.73 MB; muted, played only in view and never under a preference for less motion,
+  with a pause of its own (ADR-330 amendment 2026-12-19). Seven cards describe the conversation, the
+  hand, the movements, the mood and the memory of your visits, its life alone and what it keeps;
+  the functional and technical maps gain the companion and its firmware.
+
+#### 📰 The feed
+
+- 🗞️ **One page of what is new for you** (ADR-422): between Home and Chat, a list of cards from twenty
+  kinds — mail the inbox analysis kept, events, tasks, SMS, reminders, birthdays, weather and its
+  alerts, TV, cinema, streaming, News, meetings, tickets, health, LIA's initiatives, proactive
+  discussions, interests, routine runs, and what your peers sent or shared — newest first, the kinds
+  interleaved. An update reads the providers and registers occurrence keys (`feed_entries`, migration
+  `379b36849bad`); a display reads LIA's own records again: nothing is copied, an erasure leaves at
+  once. No model and no background job.
+- 🎛️ **Yours to shape**: filters by kind, a tint per kind (six light swatches, a failed routine run
+  always red), an interval from 15 minutes to 24 hours, a depth from one to thirty days, hidden kinds
+  never read, a card removed with « Undo » or restored from the settings, the last card seen marked,
+  infinite scrolling; a paid read (the weather) shows its cost on the cards it feeds.
+- 🔎 **Search, and the way back** (ADR-422 amendment 2026-12-17): the feed is searched by what its
+  cards show, with nothing read again, and a card opened leads back to the feed, at the card.
+- ⚡ **It opens at once** (ADR-422 amendment 2026-12-19): the page shows the feed its last read left
+  in your browser, then replaces it with a fresh read, its own reads updating the cards without a
+  sign; the kept copy is removed at logout, when the session ends and when another account signs in.
+- 📍 **The weather page reads where you are**: with the browser's location on, it reads the live
+  position, rounded and never remembered (ADR-219 amendment 2026-12-14); the feed and the briefing
+  keep reading your saved places.
+
+#### 🎙️ Live and voice
+
+- 📷 **GPT-Live-1.2 sees through your camera** (ADR-299 amendment 2026-12-18): it joins the seed and
+  the GPT-Live connector, and the camera travels as a track of the WebRTC connection, negotiated in
+  the offer and attached without a new one, said to the model; the meter and the spend ceiling count
+  the seconds shared. A model sees by its catalogue row (`supports_vision`), and every live tariff
+  states its camera price, 0 when the model takes none (migrations `def90e92e5b5`, `d2e10cbe3dd4`,
+  `d8f3d6a7cb97`); the camera rate follows its row's unit and is never inherited across a change of
+  unit.
+- 🐟 **Fish Audio's Realtime model** (`realtime-1-mini`, ADR-300 amendment): Live and Live direct
+  without an agent, over a WebSocket opened by a single-use token bound to the page's origin, the
+  conversation's language passed to the model.
+- ♊ **Gemini Live 1** joins the catalogue for Live and Live direct, and the Live meter prices cached
+  input at its own rate (migration `7f3e2b9c5d14`); `gpt-transcribe` is offered for transcription
+  and Fish Audio's free model is now `s3-pro-free`, its slots following it (migration
+  `5c1d8e3a7b29`); 38 OpenAI voices, ten of them new.
+- 🚦 **One voice session at a time** (ADR-301 amendment 2026-12-16): Live, Live direct, a device, a
+  rehearsal and a phone call exclude each other; a start is refused, never a session cut, and
+  « End this session » ends what blocks you; a sleeping session is closed by a new start, and a call
+  left « in progress » by a lost webhook is checked and closed instead of blocking Live.
+- ⏱️ **Live opens faster**: its phases are measured on the server and in the browser
+  (`live_opening_phase_seconds`, `live_client_opening_seconds`, an « Opening latency » row on the
+  dashboard); the context is read while the session is minted, the agent prepared alongside it,
+  connections share their TLS context, a slow vendor read is hedged, Fish Audio rereads only the
+  tools that changed, and the WebRTC offer leaves at the first candidate.
+
+#### 🧩 Every domain on every surface
+
+- 🗺️ **One table decides it** (ADR-423): a row per agent domain says what the voice does with it and
+  which key of each telling surface — the briefing, the feed, the radio, the heartbeat, the
+  discussions, the routines — tells it, or why none does; the boot refuses a domain without its row.
+- 📻 Media and News reach the voice, the radio (tonight's selection, a count of unread articles), the
+  heartbeat (background sources, never alone a reason to interrupt) and the proactive discussions
+  (the films and series you keep, the articles you saved, each off until you switch it on); the voice
+  also searches past exchanges, and « My phone » lists the domains your instance serves.
+
+#### 📅 Routines and Media
+
+- 📍 **A routine runs where you say** (ADR-378 amendment 2026-12-18): a « Where it runs » section
+  chooses Main, an existing discussion (kept by identity, a rename changes nothing) or a new one
+  created at the first run, recreated under its last name if deleted (migration `1f6c3e8a9b27`); a
+  run you ask for in the chat answers where you asked; every section of the form wears its banner.
+- 🎬 **« Films by the director »** (ADR-401 amendment 2026-12-17): a film's directors and a series'
+  creators, with their works, newest first, poster to sheet; the assistant reads the same door
+  (`get_film_directors_works_tool`, `get_series_creators_works_tool`), nothing billed.
+- 📰 News' « The essentials » puts your topics on the left and the stories told by several sources on
+  the right.
+
+#### 🧑‍🚀 BIP 3D
+
+- 🎭 **A companion that is a real 3D model** (ADR-425): « BIP 3D » stands beside the drawn companions,
+  the same for both genders, played by the same rig through a writer of its own (`rig/writer.ts`):
+  one WebGL picture per frame of the shared clock, body, face, garments, weather and signs together,
+  its mouth one expressive stroke that never opens, its brows never on its eyes. Two small programs
+  and no 3D library, shapes written by Blender scripts kept in the repository, and something always
+  shows: a still picture, a portrait, the living model. The home page presents it; the application's
+  default stays BIP.
+- 🎯 **An avatar campaign names its style** (ADR-342 amendment): beside `AVATAR_STYLE_ROLLOUT_ID`,
+  `AVATAR_STYLE_ROLLOUT_STYLE` lets an operator select BIP 3D, or any other style, once for every
+  browser of a deployment. Empty keeps BIP, an unknown style disables the campaign, and a page left
+  open across the update never spends it on BIP.
+
+#### 📱 The native apps
+
+- 🤖 **Capacitor 9** (Android minSdk 26, target 37; iOS migrated with it) and Firebase BoM 35.3.0. On
+  Android, a notification tap opens its page (`OPEN_CHAT`), the back button walks the history instead
+  of leaving the app, the release build no longer logs bridge calls, Android 17 asks for local
+  network access when the server sits on the LAN, the notifications switch reflects the device's real
+  permission, and a location permission granted once is kept.
+
+#### ⚖️ JEV, measured and requalified
+
+- 🧪 **jev-1.16.0** (ADR-325 amendment 2026-12-18), the vendor's first long-support version, enters the
+  catalogue with its seven moved thresholds as one qualified pair (migration `511082d5b06a`); a version
+  is read before a slot runs it.
+- 🧭 A fixed consultation path is served through two declared gates (the path's confidence and a
+  second question: does the request try to dictate its evaluation?) (ADR-325 amendment 2026-12-15).
+- 👀 Two usages observe without acting (`JevUsageSpec.observes`): `story_repeat` compares a story an
+  interest notification is about to tell with your recent messages, `psyche_appraisal` reads an
+  exchange in four Scores beside the psyche's own appraisal; every answer LIA did not apply is filed
+  beside what LIA then decided (`jev_fallback_agreement_daily`, migration `16a8d8aae1a9`).
+- 📊 **Administration › JEV integrations** lists its usages under six families, each with its state,
+  statistics and thresholds; moving a threshold simulates, « Apply » writes, « Back to the real
+  value » restores (ADR-374 amendments); the debug panel's JEV view follows the displayed discussion.
+
+#### ✨ Everyday comfort
+
+- 🔔 **The alerts hub counts today**: each section shows today's number, in the theme's accent, just
+  before its total, read again at your midnight (ADR-202 amendment).
+- 🧰 **Personal MCP servers**: « Use all » or « Use none », then « Always ask », « Never ask » or
+  « Default », on every tool of a server at once, and a sort by last use or by number of tools
+  (migration `054a81f4e24f`).
+- 🧾 A relation's timeline marks each entry received or sent; every filter title carries its icon;
+  News' « Explain » and « Check the facts » read with clearer titles and one frame of the model's
+  contribution per part.
+- 🗂️ Knowledge spaces are set on the Spaces page itself, the Settings section is gone; a skill's
+  network permissions can be revoked all at once; LIA's journal sits after LIA's psyche, under
+  Identity & memory.
+
+### Changed
+
+- 🔐 **Your data export carries everything that is yours** (ADR-145 amendment 2026-12-16): the SMS
+  command address leaves readable, `profile.json` gains your phone, home, last position, photo,
+  sign-in identity and portrait, and each per-account file root is decided (meeting recordings and the
+  skills you wrote join, a carried recording never shortening the archive's window); four guards
+  refuse a new personal column, sealed column, file root or store left undecided.
+- 🤖 **Automatic mode keeps plain lookups in the pipeline** (ADR-390 amendment 2026-12-15): a number
+  that only limits a lookup and one named item no longer send a turn to the ReAct loop; the pipeline
+  keeps 86 % and 85 % of the plannable cases instead of 79 % and 76 %, with no leak on any corpus.
+- 🗣️ The voice says « tu » unless the personality asks for « vous » (ADR-373 amendment 2026-12-17
+  (c)); a Fish Audio Live session opens with the first message you set on its portal (b).
+- 📇 Replying to an SMS from its card selects its only recipient for you.
+- 🧹 Seeds never re-activate a model or a price the operator retired: 23 language models and 36 image
+  prices carried retired.
+
+### Fixed
+
+- 🎵 **The music beat no longer stutters**: its values were written on the document's root, so every
+  frame restyled the page's 9,379 elements (ten pictures a second with music, any companion); they are
+  now written on what beats, and the page keeps its 60 frames a second (ADR-330 amendment 2026-12-19).
+- 🎨 **An ElevenLabs agent accepts its palette again**: it spelled 23 tags against a limit of 20, so
+  every write was refused, at every Live start and before every call; three cues stay with the
+  mandate (ADR-373 amendment 2026-12-17).
+- 📰 A News card of the feed opened « no longer available »: the server now names the article with its
+  revision, or the saved copy.
+- 📱 On Android, a notification tap did nothing, the back button left the app, and the location
+  permission read « prompt » forever.
+- ⚙️ A ReAct turn now publishes its items under the register's labels (named drafts 0/2 before, as the
+  pipeline's 7/7).
+- 🔑 Stamping an API key's use no longer raises when the database refuses the connection.
+- 🐟 A voice tool description over 500 characters was refused by Fish Audio; every voice description
+  is now held under its vendor's limit.
+- 🚀 A production build died on a type the end-to-end suite imported from a package the web build does
+  not install; a guard now holds what `src/` may reach.
+- 📝 **Word documents on the new engine (SuperDoc 2.40)**: the « Link » button says at once the link
+  just added or removed, and a link taken off right after it was made goes (the engine holds its own
+  hyperlink reading for 6.5 s after an edit: LIA reads the document's links itself and names the text
+  to the command); the bullet and numbered list buttons work through the document's own operations;
+  on a phone, a long press takes the word under the finger and the finger draws the selection (the
+  engine places no caret under a finger that has not lifted, and follows none that draws: LIA finds
+  the text under it); a heading or an alignment changed is now an exact revision in a version's
+  history, a picture, a table or a link still outlined.
+
+### Security
+
+- 📦 **The release's dependency watch, settled**: Next.js 16.5.2 (nine advisories, five of them high:
+  two image-optimization denials of service, credential disclosure through Server Action redirect
+  chains, the automatic HEAD of streaming handlers, an unsafe `distDir`); SuperDoc 2.40.0 with its
+  DOCX engine 0.39.0 (embedded SVG served unchecked, comment HTML, CSS injection — the engine's
+  licence read again, unchanged); i18next, glob 15 under rimraf, minimatch, tar and semver, in the
+  video studio too. On the Python side grpcio 1.86.1 (critical, its AsyncIO server — LIA runs none),
+  starlette 1.11.1, urllib3 2.8.1 and urllib3-future, python-multipart 0.0.36, asyncssh 2.25.0 (eleven
+  advisories), lxml-html-clean 0.4.8 (four sanitizer bypasses), langgraph-checkpoint 4.4.1 (a legacy
+  JSON checkpoint bypassed the class allowlist) and OpenTelemetry 1.45.3 / 0.66b3 (query parameters in
+  span attributes), each a manifest floor; aiohttp 3.14.5 and platformdirs 4.16 lift two acceptances,
+  and the wake-word toolbox's locks follow.
+- 🐳 Prometheus 3.17.0 (3.16 reached its end of life on 2026-12-16), and the egress proxies on the
+  squid image Canonical rebuilt (6.14-0ubuntu0.24.04.5).
+- 🔍 Every acceptance due by the year's end read again and dated, sixteen removed because a fix or a
+  version moved them; one CodeQL finding fixed in code (an implicit string concatenation).
+
+### Tests and operations
+
+- 🗂️ `CLAUDE.md` keeps what holds everywhere and the doors; each area's rules load with its code
+  (`.claude/rules/areas/`, mirrored in `AGENTS.md`), under a measured budget
+  (`scripts/audit/claude_md_budget.py`).
+- 🕛 Every browser journey runs at one instant (`E2E_NOW`, `e2e/fixtures/clock.ts`), a guard refusing a
+  real-clock read in the suite; a toast is dismissed before its test file ends; the `.env.example`
+  completeness check has one implementation (`scripts/audit/env_example_refs.py`) in `lint:hygiene`;
+  `task clean:local` removes declared local leftovers, dry run first.
+- 🧮 Two frontend hotspots back under the complexity ratchet without a raised cap: the alerts hub's
+  section (its figures and its states apart) and Fish Audio's Realtime transport (one handler per
+  server event); MyPy strict follows asyncssh 2.25's typing of a bytes process; the firmware's
+  tools read ESP-IDF's environment, declared by location, never in `.env.example`.
+- 🤖 Next.js 16.5's « upgrade reminders » block for coding agents is switched off
+  (`experimental.agentUpgrade: false`): versions move through the dependency watch and its
+  cooldowns, and `AGENTS.md` stays the mirror of `CLAUDE.md`.
+- 🏗️ 11 migrations: the feed, JEV's fallback agreement, Audio Direct keys, Gemini Live 1 and Fish
+  Audio's Realtime model, gpt-transcribe and the S3 free tier, MCP servers' last use, jev-1.16.0,
+  GPT-Live-1.2, every live tariff's camera price, a routine's discussion, and live models seeing by
+  their catalogue row — each replayed on a real PostgreSQL.
+- 🧪 Real-service proofs: the feed, Audio Direct's door, voice exclusivity, the routine's discussion,
+  the export's personal data, the MCP use stamp and the migrations; browser journeys for the feed,
+  its search and its kept copy, Media's makers, routine discussions, the alerts hub, MCP bulk
+  actions, Audio Direct settings, Live with GPT-Live-1.2's camera and BIP 3D.
+- 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
+  pages, README, guides): 118,441 inventoried tests (90,017 backend and
+  28,424 frontend), 1,590,370 source lines across 76 backend domain
+  packages, 42 agents and 379 tools.
+
 ## [7.0.0] - 2026-12-13
 
 **Open to your world, and still in your hands.** LIA reaches more than 2,000 apps through Composio,

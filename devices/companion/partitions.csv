@@ -1,0 +1,12 @@
+# LIA companion - 16 MB flash.
+# Two application slots are kept so that updates over Wi-Fi can be added later
+# without repartitioning. The core dump keeps the last crash: 256 KB, a conversation's ~50
+# tasks with their stacks (it is the last partition: growing it moves nothing, the settings in
+# nvs stay). The tail of the flash (from 0xC60000) is left unassigned.
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x6000
+otadata,  data, ota,      0xf000,   0x2000
+phy_init, data, phy,      0x11000,  0x1000
+ota_0,    app,  ota_0,    0x20000,  0x600000
+ota_1,    app,  ota_1,    0x620000, 0x600000
+coredump, data, coredump, 0xC20000, 0x40000

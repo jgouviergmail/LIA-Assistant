@@ -24,6 +24,7 @@ function describeEntry(entry: DashboardNavEntry): string {
 }
 
 const EVERY_FLAG = {
+  feed_enabled: true,
   theatre_enabled: true,
   language_quarter_enabled: true,
   meetings_enabled: true,
@@ -42,6 +43,7 @@ describe('DASHBOARD_DESTINATIONS', () => {
     const segments = DASHBOARD_DESTINATIONS.map(d => d.segment);
     expect(segments).toEqual([
       '',
+      'feed',
       'chat',
       'tools',
       'sms',
@@ -67,6 +69,7 @@ describe('DASHBOARD_DESTINATIONS', () => {
   it('gates each optional destination on instance availability', () => {
     const gated = DASHBOARD_DESTINATIONS.filter(d => d.feature !== undefined);
     expect(gated.map(d => [d.segment, d.feature])).toEqual([
+      ['feed', 'feed_enabled'],
       ['tools', 'workbench_enabled'],
       ['sms', 'sms_enabled'],
       ['media', 'media_enabled'],
@@ -119,6 +122,7 @@ describe('navEntries', () => {
     const entries = navEntries(DASHBOARD_DESTINATIONS, () => true).map(describeEntry);
     expect(entries).toEqual([
       '',
+      'feed',
       'chat',
       'tools',
       'sms',
@@ -206,6 +210,8 @@ describe('visibleDestinations', () => {
     const segments = visibleDestinations(EVERY_FLAG).map(d => d.segment);
     expect(segments).toEqual(DASHBOARD_DESTINATIONS.map(d => d.segment));
     expect(segments.indexOf('tools')).toBe(segments.indexOf('chat') + 1);
+    // The owner (2026-12-14, ADR-422): the feed right after Home, before the chat.
+    expect(segments.indexOf('feed')).toBe(segments.indexOf('') + 1);
     // The owner (2026-12-01): Relations, then what informs, what documents, what trains.
     expect(segments.indexOf('weather')).toBe(segments.indexOf('relations') + 1);
     expect(segments.indexOf('meetings')).toBe(segments.indexOf('news') + 1);

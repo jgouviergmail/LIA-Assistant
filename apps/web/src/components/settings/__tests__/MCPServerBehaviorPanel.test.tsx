@@ -311,3 +311,86 @@ describe('MCPServerBehaviorPanel — switching a tool off', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 });
+
+describe('MCPServerBehaviorPanel — every tool at once (owner request 2026-12-18)', () => {
+  const two = () =>
+    mcpBehaviorFixture({
+      tools: [
+        mcpToolBehaviorFixture({ tool_name: 'delete_note' }),
+        mcpToolBehaviorFixture({ tool_name: 'read_note', enabled: false }),
+      ],
+    });
+
+  it('titles its tools with an icon in the theme colour, as what the server will do is', () => {
+    render(two());
+
+    const heading = screen.getByRole('heading', { name: `${P}.tools_title` });
+    const icon = heading.querySelector('svg');
+    expect(icon).toHaveClass('text-primary');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('switches every tool on or off from one press each', async () => {
+    const onAllEnabled = vi.fn();
+    const { user } = render(two(), { onToolEnabled: vi.fn(), onAllEnabled });
+    const group = screen.getByRole('group', { name: `${P}.bulk.use_label` });
+
+    await user.click(within(group).getByRole('button', { name: `${P}.bulk.use_all` }));
+    await user.click(within(group).getByRole('button', { name: `${P}.bulk.use_none` }));
+
+    expect(onAllEnabled.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('chooses « always », « never » or « by default » for every tool from one press each', async () => {
+    const onAllChoice = vi.fn();
+    // Tools holding different choices: each of the three presses changes something.
+    const mixed = mcpBehaviorFixture({
+      tools: [
+        mcpToolBehaviorFixture({ tool_name: 'delete_note', choice: 'always' }),
+        mcpToolBehaviorFixture({ tool_name: 'read_note', choice: 'never' }),
+      ],
+    });
+    const { user } = render(mixed, { onToolChoice: vi.fn(), onAllChoice });
+    const group = screen.getByRole('group', { name: `${P}.bulk.choice_label` });
+
+    for (const name of ['always', 'never', 'default'])
+      await user.click(within(group).getByRole('button', { name: `${P}.bulk.${name}` }));
+
+    expect(onAllChoice.mock.calls).toEqual([['always'], ['never'], [null]]);
+  });
+
+  it('refuses, focusable, a press that would change nothing', async () => {
+    const onAllEnabled = vi.fn();
+    const { user } = render(
+      mcpBehaviorFixture({ tools: [mcpToolBehaviorFixture({ tool_name: 'a' })] }),
+      { onToolEnabled: vi.fn(), onAllEnabled }
+    );
+    const useAll = screen.getByRole('button', { name: `${P}.bulk.use_all` });
+
+    expect(useAll).toHaveAttribute('aria-disabled', 'true');
+    await user.click(useAll);
+    expect(onAllEnabled).not.toHaveBeenCalled();
+  });
+
+  it('offers none of them where the panel is only shown', () => {
+    render(two());
+
+    expect(screen.queryByRole('group', { name: `${P}.bulk.use_label` })).toBeNull();
+    expect(screen.queryByRole('group', { name: `${P}.bulk.choice_label` })).toBeNull();
+  });
+
+  it('shows a state chosen in the form at once, before the preview answers', () => {
+    render(two(), {
+      onToolEnabled: vi.fn(),
+      onToolChoice: vi.fn(),
+      pendingStates: { delete_note: false, read_note: true },
+    });
+
+    const [deleteNote, readNote] = screen.getAllByRole('switch');
+    expect(deleteNote).not.toBeChecked();
+    expect(readNote).toBeChecked();
+    // The tool switched back on offers its choice again; the one switched off says so.
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    expect(screen.getByText(`${P}.tool_state.off`)).toBeInTheDocument();
+  });
+});

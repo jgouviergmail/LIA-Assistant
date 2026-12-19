@@ -28,6 +28,7 @@ from src.domains.weather_alerts.models import (
     WeatherAlertPreferences,
     WeatherAlertRule,
 )
+from src.infrastructure.database.day_tally import DayTally, DayWindow, read_day_tally
 
 
 def _firing_order(
@@ -184,6 +185,43 @@ class WeatherAlertFiringRepository(BaseRepository[WeatherAlertFiring]):
         """The exact total for the Alerts hub badge."""
         count = select(func.count()).select_from(self._owned(user_id).subquery())
         return int((await self.db.execute(count)).scalar_one())
+
+    async def tally_for_user(self, user_id: UUID, day: DayWindow) -> DayTally:
+        """The history's exact total and how many fired on the person's ``day``.
+
+        Args:
+            user_id: The person.
+            day: The person's local day, as instants.
+
+        Returns:
+            Both figures, from one statement over the history's own rows.
+        """
+        return await read_day_tally(
+            self.db, self._owned(user_id), WeatherAlertFiring.claimed_at, day
+        )
+
+    async def fired_since(
+        self, user_id: UUID, since: datetime, *, limit: int
+    ) -> tuple[list[WeatherAlertFiring], int]:
+        """The person's firings claimed since ``since``, the newest first, and their exact
+        total — the history's own rows, for a reader of a window (the feed, ADR-422).
+
+        Args:
+            user_id: The person.
+            since: The window's start.
+            limit: The most rows returned.
+
+        Returns:
+            The rows and the total count of the window.
+        """
+        window = self._owned(user_id).where(WeatherAlertFiring.claimed_at >= since)
+        rows = await self.db.execute(
+            window.order_by(
+                WeatherAlertFiring.claimed_at.desc(), WeatherAlertFiring.id.asc()
+            ).limit(limit)
+        )
+        total = await self.db.scalar(select(func.count()).select_from(window.subquery()))
+        return list(rows.scalars().all()), int(total or 0)
 
     async def page_for_user(
         self,

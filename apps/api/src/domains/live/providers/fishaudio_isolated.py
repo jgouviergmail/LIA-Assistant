@@ -3,7 +3,8 @@
 A Fish Audio session runs its agent's last PUBLISHED version (measured
 2026-11-18), so the person's agent cannot be emptied for a rehearsal without
 publishing over their work. LIA builds an agent of its own instead: the sound
-and the model of the version the person's agent runs, everything that could
+and the model of the version the person's agent runs (its mode included: a
+realtime agent rehearses on its speech-to-speech model), everything that could
 act, retrieve, report or remember constructed empty, then publishes it. The
 words travel in the session's ``system_prompt`` override, the one field it
 opens. A version the portal changed since is refused, never repaired in silence.
@@ -27,6 +28,8 @@ from http import HTTPStatus
 from typing import Any, Final
 
 from src.core.constants import (
+    FISHAUDIO_AGENT_PIPELINE_MODE,
+    FISHAUDIO_AGENT_REALTIME_MODE,
     FISHAUDIO_AGENT_SESSION_OVERRIDES,
     FISHAUDIO_AGENT_VERSION_TITLE,
     VOICE_AGENT_NEUTRAL_SPEED,
@@ -74,6 +77,8 @@ _CONVERSATION_FIELDS: Final = (
 )
 #: How the empty agent opens: it does not — the rehearsal's own words decide.
 _SILENT_OPENING: Final = "off"
+#: The ways an agent runs its calls the vendor documents (``config.mode``).
+_MODES: Final = frozenset({FISHAUDIO_AGENT_PIPELINE_MODE, FISHAUDIO_AGENT_REALTIME_MODE})
 
 
 def _object(value: object) -> dict[str, Any]:
@@ -101,10 +106,25 @@ def _spoken(sound: dict[str, Any], language: Language | None, voice: str | None)
     return spoken
 
 
+def _mode_of(source: Mapping[str, Any]) -> str:
+    """How the person's agent runs its calls: a documented mode, else the default one.
+
+    Always STATED in the configuration it lands in: a publication is merged
+    into the empty agent's draft, so a mode left unsaid would keep the one an
+    earlier refresh wrote — a rehearsal running realtime after the person's
+    agent went back to its pipeline.
+    """
+    mode = source.get("mode")
+    return mode if isinstance(mode, str) and mode in _MODES else FISHAUDIO_AGENT_PIPELINE_MODE
+
+
 def isolated_agent_config(
     source: Mapping[str, Any], *, language: Language | None = None, voice: str | None = None
 ) -> dict[str, Any]:
     """Allowlist sound, hearing, turn-taking and model; construct every capability afresh.
+
+    The model is the one the person's agent runs on: its mode (a realtime agent
+    hears, thinks and speaks with one speech-to-speech model) and its platform LLM.
 
     Args:
         source: The configuration of the version the person's agent runs
@@ -122,6 +142,7 @@ def isolated_agent_config(
     sound = _spoken(_kept(_object(source.get("voice")), _VOICE_FIELDS), language, voice)
     asr = _kept(_object(source.get("asr")), _ASR_FIELDS)
     return {
+        "mode": _mode_of(source),
         "prompt": {"system_prompt": "", "first_message_mode": _SILENT_OPENING},
         "voice": {
             **sound,

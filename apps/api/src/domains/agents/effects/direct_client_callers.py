@@ -39,6 +39,9 @@ from typing import Final
 #: capability within a turn. Tool-layer implementations meet the gate directly.
 CLIENT_CALL_RECORDERS: Final[dict[str, str]] = {
     "domains/training/research.py": "training",
+    # The feed's update reads the coming hours of the person's calendars (ADR-422): filed by the
+    # update, under the feed's surface (``feed.service._record``), once per update.
+    "domains/feed/sources/calendar.py": "feed",
     # The public search an explanation of a News article reads (owner, 2026-12-01).
     "domains/news/ai/web_context.py": "news_manual",
     # « Why watch it » researches the specialised sites (owner, 2026-12-05): the search and the
@@ -155,6 +158,10 @@ _MEDIA_AI_TMDB_ERROR_ONLY: Final = (
 )
 
 NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
+    "domains/voice_sessions/vendor_timing.py": (
+        "Imports the route labeller only, to name a voice vendor request it times; "
+        "it reads nobody's data and calls no client of its own."
+    ),
     "domains/media/stream_admission.py": "Imports the transport admission protocol only; public background capacity, no capability read.",
     "domains/media/stream_build.py": "Builds the bounded public catalogue through the caller-owned admitted client; no personal connector data.",
     "domains/media/stream_catalogue.py": (
@@ -221,9 +228,20 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
     # The Media section's AI (lot H): its reads are the section's own doors.
     "domains/media/ai/works.py": _MEDIA_AI_TMDB_ERROR_ONLY,
     "domains/media/ai/why_people.py": (
-        "Reads TMDB's public page of a work's directors (or a series' creators): their "
-        "biography and their works, for « Why watch it »; it reads nobody's data, and the click "
-        "files the catalogue it read beside its decision."
+        "Imports only TMDB's error type, to tell a maker whose page could not be read from one "
+        "with no career; the pages are read through « media/people.py », and the click files the "
+        "catalogue it read beside its decision."
+    ),
+    # A work's makers (2026-12-17): « Why watch it » and « Films by the director » read ONE door.
+    "domains/media/people.py": (
+        "Reads TMDB's public page of a work's directors (or a series' creators): their biography "
+        "and their works; it reads nobody's data. The page's reads are the person's own, the "
+        "assistant's are recorded by its tools' gate, and the AI click files what it read."
+    ),
+    "domains/media/makers.py": (
+        "Imports only TMDB's error type, to say a maker whose works could not be read rather than "
+        "one with none; its reads are the people door's and the cinema service's, of a public "
+        "catalogue."
     ),
     "domains/media/ai/search.py": _MEDIA_AI_TMDB_ERROR_ONLY,
     # Tonight's picks (lot I), read by the AI's click and by the home card.
@@ -245,6 +263,16 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
     "domains/mail_analysis/source.py": (
         "Imports only the type of an opened client to name the mailbox it reads (its provider "
         "and the binding of its account); it opens and reads nothing."
+    ),
+    "domains/feed/sources/mail.py": (
+        "Opens the mailbox's door at a feed update only to name which mailbox the analysis' "
+        "rows are of (the open client's provider and account binding); no request reaches the "
+        "provider. The rows it then shows are LIA's own record, filed under the feed's surface."
+    ),
+    "domains/feed/sources/cinema.py": (
+        "Imports TMDB's error type alone, to tell a genre reference Media could not read from a "
+        "film list; every read goes through Media's own cinema door (the instance's public "
+        "catalogue, no person's data), and the update that runs it files the feed's consultation."
     ),
     "domains/writing/export_runner.py": (
         "An explicit document copy uploads the person's saved bytes to the chosen drive. "

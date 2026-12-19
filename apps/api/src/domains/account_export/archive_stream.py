@@ -5,10 +5,11 @@ import json
 import os
 import tempfile
 import zipfile
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator, Sequence
 from contextlib import ExitStack, aclosing, asynccontextmanager
-from pathlib import Path
-from typing import IO, ParamSpec, TypeVar
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import IO, Final, ParamSpec, TypeVar
 from uuid import UUID
 
 from src.core.config import settings
@@ -21,7 +22,24 @@ Markdown = Callable[[str, list[Row], str | None], str | None]
 
 #: The table whose rows promise a knowledge-space original, and where they go.
 _RAG_DOCUMENTS_TABLE = "rag_documents"
-_RAG_FILES_LABEL = "files/rag_documents"
+RAG_FILES_FOLDER: Final = "files/rag_documents"
+
+
+@dataclass(frozen=True, slots=True)
+class FileSelection:
+    """One storage root's share of an account's archive (``file_roots``, ADR-145).
+
+    Attributes:
+        folder: Where its files go in the archive (``files/…``).
+        directory: The account's own tree in that root.
+        chosen: The files or directories of that tree the archive carries, relative to
+            it; ``None`` carries the whole tree. One that cannot be carried is said in
+            the folder's missing list, never silently dropped.
+    """
+
+    folder: str
+    directory: Path
+    chosen: frozenset[PurePosixPath] | None = None
 
 
 class ExportTooLargeError(Exception):
@@ -111,29 +129,54 @@ class StreamingArchive:
         self._readable = None
         self.check_size()
 
-    def files(self, owner: UUID) -> None:
-        written: dict[str, set[str]] = {}
-        for label, base in (
-            ("files/attachments", settings.attachments_storage_path),
-            (_RAG_FILES_LABEL, settings.rag_spaces_storage_path),
-        ):
-            directory = Path(base) / str(owner)
-            if directory.is_symlink() or not directory.is_dir():
-                continue
-            for current, dirs, files in os.walk(directory, followlinks=False):
-                dirs[:] = sorted(d for d in dirs if not (Path(current) / d).is_symlink())
-                for filename in sorted(files):
-                    path = Path(current) / filename
-                    if path.is_symlink() or not path.is_file():
-                        continue
-                    relative = path.relative_to(directory).as_posix()
-                    info = zipfile.ZipInfo(f"{label}/{relative}")
-                    info.compress_type = zipfile.ZIP_STORED
-                    with path.open("rb") as source, self.archive.open(info, "w") as destination:
-                        _copy_chunks(source, destination, self.check_size)
-                    self.check_size()
-                    written.setdefault(label, set()).add(relative)
-        self._state_missing_originals(written.get(_RAG_FILES_LABEL, set()))
+    def files(self, selections: Sequence[FileSelection]) -> None:
+        written = {selection.folder: self._carry(selection) for selection in selections}
+        self._state_missing_originals(written.get(RAG_FILES_FOLDER, set()))
+
+    def _carry(self, selection: FileSelection) -> set[str]:
+        """Copy one selection's files; say every chosen entry the archive does not hold.
+
+        Never through a link and never out of the account's own tree: the tree itself,
+        a chosen entry and every file under one are refused when they are links, and a
+        chosen entry whose real place is outside the tree is not carried. A file deleted
+        between the walk and its read (the meetings' reaper, the person) is no failure of
+        the archive: a chosen one is said with the others, a whole tree goes on without it.
+        """
+        chosen = sorted(selection.chosen or (), key=PurePosixPath.as_posix)
+        written: set[str] = set()
+        for start in _starts(selection, chosen):
+            for path in _regular_files(start):
+                relative = path.relative_to(selection.directory).as_posix()
+                # Two chosen entries may hold the same file; a deleted one is not held.
+                if relative not in written and self._copy(path, f"{selection.folder}/{relative}"):
+                    written.add(relative)
+        self._state_missing_chosen(selection.folder, chosen, written)
+        return written
+
+    def _state_missing_chosen(
+        self, folder: str, chosen: Sequence[PurePosixPath], written: set[str]
+    ) -> None:
+        """Say every chosen entry the archive does not hold, beside the selection's files."""
+        missing = [entry.as_posix() for entry in chosen if not _holds(written, entry)]
+        if not missing:
+            return
+        self.archive.writestr(
+            f"{folder}/{RAG_SPACES_ARCHIVE_MISSING_MEMBER}", "\n".join(missing) + "\n"
+        )
+        self.check_size()
+
+    def _copy(self, path: Path, member: str) -> bool:
+        """Copy one file into the archive; False when it was deleted since the walk listed it."""
+        try:
+            source = path.open("rb")
+        except FileNotFoundError:
+            return False
+        info = zipfile.ZipInfo(member)
+        info.compress_type = zipfile.ZIP_STORED
+        with source, self.archive.open(info, "w") as destination:
+            _copy_chunks(source, destination, self.check_size)
+        self.check_size()
+        return True
 
     def _state_missing_originals(self, written: set[str]) -> None:
         """Name every listed knowledge document whose original the archive could not hold.
@@ -150,7 +193,7 @@ class StreamingArchive:
         if not missing:
             return
         self.archive.writestr(
-            f"{_RAG_FILES_LABEL}/{RAG_SPACES_ARCHIVE_MISSING_MEMBER}", "\n".join(missing) + "\n"
+            f"{RAG_FILES_FOLDER}/{RAG_SPACES_ARCHIVE_MISSING_MEMBER}", "\n".join(missing) + "\n"
         )
         self.check_size()
 
@@ -166,6 +209,55 @@ class StreamingArchive:
 
 def _scalar(value: object) -> str:
     return value.hex() if isinstance(value, bytes) else str(value)
+
+
+def _starts(selection: FileSelection, chosen: Sequence[PurePosixPath]) -> list[Path]:
+    """Where a selection's walk starts: its whole tree, its carriable chosen entries, or nowhere.
+
+    Nowhere when the tree itself is a link or no directory; the whole tree when nothing was
+    chosen (``chosen is None``); else each chosen entry the tree may carry.
+    """
+    directory = selection.directory
+    if directory.is_symlink() or not directory.is_dir():
+        return []
+    if selection.chosen is None:
+        return [directory]
+    return [directory / entry for entry in chosen if _carriable(directory, entry)]
+
+
+def _carriable(directory: Path, entry: PurePosixPath) -> bool:
+    """A chosen entry names its place plainly, exists, is no link, and lies in the tree.
+
+    Plainly: no ``..`` and no absolute path, even one that lands inside — the archive's
+    member names are built from it, and an unzip tool may follow what they climb.
+    """
+    if entry.is_absolute() or ".." in entry.parts:
+        return False
+    start = directory / entry
+    return (
+        not start.is_symlink()
+        and start.exists()
+        and start.resolve().is_relative_to(directory.resolve())
+    )
+
+
+def _holds(written: set[str], entry: PurePosixPath) -> bool:
+    """Whether the archive holds a chosen entry: the file itself, or a file under it."""
+    name = entry.as_posix()
+    return name in written or any(path.startswith(f"{name}/") for path in written)
+
+
+def _regular_files(start: Path) -> Iterator[Path]:
+    """Every regular file at or under ``start``, never through a link, in a stable order."""
+    if start.is_file():
+        yield start
+        return
+    for current, dirs, files in os.walk(start, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if not (Path(current) / d).is_symlink())
+        for filename in sorted(files):
+            path = Path(current) / filename
+            if not path.is_symlink() and path.is_file():
+                yield path
 
 
 def _copy_chunks(source: IO[bytes], destination: IO[bytes], check: Callable[[], None]) -> None:
@@ -192,6 +284,7 @@ async def write_streaming_archive(
     rows: RowStream,
     render: Markdown,
     language: str,
+    files: Sequence[FileSelection] = (),
 ) -> None:
     async with _open_sink(path, render, language) as sink:
         await run_disk_io(sink.profile, profile)
@@ -207,7 +300,7 @@ async def write_streaming_archive(
             if batch:
                 await run_disk_io(sink.rows, batch)
             await run_disk_io(sink.end_table)
-        await run_disk_io(sink.files, owner)
+        await run_disk_io(sink.files, files)
     if (await run_disk_io(path.stat)).st_size > settings.account_export_max_bytes:
         raise ExportTooLargeError("export_too_large")
 

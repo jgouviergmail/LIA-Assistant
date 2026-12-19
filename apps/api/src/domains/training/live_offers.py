@@ -21,12 +21,13 @@ from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.live.connector_service import LiveConnectorService
 from src.domains.live.pricing import is_priced
 from src.domains.live.providers import (
-    PROVIDERS,
     AgentSyncing,
     IsolatedAgents,
     LanguageVoices,
     LiveProvider,
     VoiceLanguageBinding,
+    all_providers,
+    live_provider_of,
     served_audio_transport,
 )
 from src.domains.training.errors import refuse
@@ -64,7 +65,7 @@ def require_voice_offer(provider: LiveProvider) -> None:
 
 def assert_rehearsal_providers() -> None:
     """Fail startup when a registered provider could only rehearse on the person's agent."""
-    lacking = sorted(p.provider_id for p in PROVIDERS.values() if not rehearses_privately(p))
+    lacking = sorted(p.provider_id for p in all_providers() if not rehearses_privately(p))
     if lacking:
         raise ValueError(f"training_live_provider_without_isolated_agent:{','.join(lacking)}")
 
@@ -85,7 +86,7 @@ def names_language_voices(provider: LiveProvider) -> bool:
 
 def assert_language_voices() -> None:
     """Fail startup when a registered provider leaves the voice of a practised language unsaid."""
-    lacking = sorted(p.provider_id for p in PROVIDERS.values() if not names_language_voices(p))
+    lacking = sorted(p.provider_id for p in all_providers() if not names_language_voices(p))
     if lacking:
         raise ValueError(f"training_live_provider_without_language_voice:{','.join(lacking)}")
 
@@ -106,7 +107,7 @@ async def read_voice_offer(db: AsyncSession, owner: UUID, enabled: bool) -> Voic
     if connector is None:
         return VoiceOffer(reason="training_live_connector_missing")
     chosen = connectors.connector_settings(connector)
-    provider = PROVIDERS[ConnectorType(connector.connector_type)]
+    provider = live_provider_of(ConnectorType(connector.connector_type), chosen.model)
     reason = voice_offer(provider).refusal
     # The ordinary Live rule, not a rehearsal list: a tariff-billed model with no
     # tariff never starts (``LiveService._admit``).

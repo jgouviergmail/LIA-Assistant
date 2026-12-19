@@ -287,9 +287,7 @@ function GrantsBody({
   const { t } = useTranslation(lng);
   return (
     <div className="space-y-5" aria-busy={state.refreshing || undefined}>
-      {!page.enabled && (
-        <p className="text-sm text-muted-foreground">{t(`${SECTION}.disabled`)}</p>
-      )}
+      {!page.enabled && <p className="text-sm text-muted-foreground">{t(`${SECTION}.disabled`)}</p>}
       {page.total === 0 ? (
         <p className="text-sm text-muted-foreground">{t(`${SECTION}.empty`)}</p>
       ) : (
@@ -319,7 +317,12 @@ export function ActAuthorizationsSettings({ lng }: BaseSettingsProps) {
     body = (
       <div className="flex items-center gap-3">
         <p className="text-sm text-muted-foreground">{t('common.error')}</p>
-        <RetryButton type="button" size="sm" busy={state.loading} onRetry={() => void state.retry()}>
+        <RetryButton
+          type="button"
+          size="sm"
+          busy={state.loading}
+          onRetry={() => void state.retry()}
+        >
           {t('common.retry')}
         </RetryButton>
       </div>

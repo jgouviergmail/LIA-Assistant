@@ -126,4 +126,36 @@ describe('useMCPServerFormBehavior', () => {
 
     expect(result.current.candidates).toEqual({});
   });
+
+  it('one choice for every tool is a candidate per tool, a later single one kept', () => {
+    // « Never ask » for all (owner request 2026-12-18), then one tool brought back.
+    const { result } = setup();
+
+    act(() => result.current.setToolChoices(['delete_note', 'read_note'], 'never'));
+    act(() => result.current.setToolChoice('read_note', null));
+
+    expect(result.current.candidates).toEqual({
+      tool_choices: { delete_note: 'never', read_note: null },
+    });
+  });
+
+  it('a tool switched in the form is a candidate, saved with the rest, never at once', () => {
+    const { result } = setup();
+
+    act(() => result.current.setToolStates(['delete_note', 'read_note'], false));
+    act(() => result.current.setToolState('read_note', true));
+
+    expect(result.current.candidates).toEqual({
+      tool_states: { delete_note: false, read_note: true },
+    });
+  });
+
+  it('reset forgets the tools switched in the form', () => {
+    const { result } = setup();
+
+    act(() => result.current.setToolStates(['delete_note'], false));
+    act(() => result.current.reset(ITERATIVE));
+
+    expect(result.current.candidates).toEqual({});
+  });
 });

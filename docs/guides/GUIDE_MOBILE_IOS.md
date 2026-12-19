@@ -90,9 +90,21 @@ iOS today — the same engine, the same origin split.
 | Apple Developer Program | signing and publishing | 99 USD per year |
 | An iPhone simulator runtime | measurement | see the version trap in [§9](#9-traps-measured-on-this-platform) |
 
-There is **no CocoaPods step**: Capacitor 8 generates `App.xcodeproj` plus
-`CapApp-SPM/Package.swift` and uses Swift Package Manager. There is **no
+There is **no CocoaPods step**: Capacitor 8 and 9 generate `App.xcodeproj` plus
+`CapApp-SPM/Package.swift` and use Swift Package Manager. There is **no
 `.xcworkspace`** — build with `-project`.
+
+**Capacitor 9 (2026-12-19) moved the template to the SwiftUI app lifecycle**: an
+`App.swift` `@main` app hosting a `CapacitorView`, no `Main.storyboard`, and an
+`Info.plist` without scene storyboard keys. The shell overlays `CapacitorView.swift`
+so it builds `MainViewController` instead of a plain `CAPBridgeViewController` —
+the job the storyboard did until then — and rebases its `Info.plist` on the new
+template. `App.swift` stays the template's: it hands every opened URL to
+`SceneDelegateProxy`, which still posts the `.capacitorOpenURL` notification
+`MainViewController` observes (read in the 9.2.0 sources). Preparation was run
+on the 9.2.0 template (generation, overlay, the five Swift sources declared, the
+shared scheme); only the macOS CI run compiles it, and the sign-in return and
+the push registration are yet to be measured on a simulator or an iPhone.
 
 ---
 
@@ -133,10 +145,12 @@ benefit here.
 the stored value:
 
 ```swift
-// planned: read the URL the user typed at first launch
+// apps/mobile/native/ios/App/App/MainViewController.swift
 override func instanceDescriptor() -> InstanceDescriptor {
     let descriptor = super.instanceDescriptor()
-    descriptor.serverURL = UserDefaults.standard.string(forKey: "lia_server_url")
+    if let serverUrl = ServerUrlStore.read(), !serverUrl.isEmpty {
+        descriptor.serverURL = serverUrl
+    }
     return descriptor
 }
 ```
@@ -201,6 +215,17 @@ keep the iOS PWA (which does receive Web Push, added to the home screen), or you
 publish your own iOS build under your own Apple Developer account and use plain
 APNs — the delivery path branches on the token, not on configuration, so both
 work side by side.
+
+**What the settings screen shows.** WKWebView has no `Notification`, so the page
+cannot read the permission a browser would: `LiaShell.get()` states it,
+`permissions.notifications` — `granted` (authorized, provisional or ephemeral),
+`denied` once refused (iOS never asks twice), `default` before the question.
+Written on 2026-12-19 beside its Android twin, which a phone measured
+([GUIDE_MOBILE_ANDROID.md](./GUIDE_MOBILE_ANDROID.md), « The notification switch
+stayed off »); only the macOS CI compiles it, and no device has run it yet. The
+Android shell also had to KEEP the WebView's geolocation grant for the page to
+read it; what WKWebView's Permissions API answers for geolocation is not
+measured.
 
 ### Operating a relay (publishers only)
 

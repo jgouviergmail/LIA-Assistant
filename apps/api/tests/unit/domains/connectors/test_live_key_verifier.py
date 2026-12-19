@@ -1,7 +1,8 @@
 """The live key is verified by a FREE probe: the model listing, filtered on the
 live generation method and on a conversational purpose. A model without the
-method — or a transcription/translation model that carries it (measured
-2026-09-18) — is not offered; a key the provider refuses never reaches ACTIVE."""
+method — unless declared to serve it though listed without (measured
+2026-12-17) — or a transcription/translation model that carries it (measured
+2026-09-18) is not offered; a key the provider refuses never reaches ACTIVE."""
 
 from __future__ import annotations
 
@@ -43,6 +44,23 @@ async def test_listing_keeps_conversational_live_models_only() -> None:
     with patch(f"{MODULE}._models_of", AsyncMock(return_value=listing)):
         names = await list_live_model_names("AIza-test-key")
     assert names == ["gemini-3.8-live", "gemini-3.8-live-extended-thinking"]
+
+
+async def test_a_live_model_listed_without_its_method_is_kept_only_where_declared() -> None:
+    """Measured 2026-12-17: the listing states NO action for ``gemini-live-1``, which
+    opens on ``BidiGenerateContent`` all the same, nor for ``gemini-live-duplex-1``,
+    which the Live Interactions API alone serves. The declaration names the first,
+    exactly; an undeclared name listed without the method stays out."""
+    listing = _models(
+        ("gemini-live-1", []),
+        ("gemini-live-duplex-1", []),
+        ("gemini-live-1-transcribe", []),
+        ("gemini-unknown-live", []),
+        ("gemini-4-live", ["bidiGenerateContent"]),
+    )
+    with patch(f"{MODULE}._models_of", AsyncMock(return_value=listing)):
+        names = await list_live_model_names("AIza-test-key")
+    assert names == ["gemini-4-live", "gemini-live-1"]
 
 
 async def test_a_key_that_lists_a_live_model_is_verified() -> None:

@@ -7,10 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.domains.agents.application.authorization import load_actor
 from src.domains.agents.application.availability import require_application_tools
 from src.domains.agents.application.routine_read_schemas import RoutineProjection, RoutineRead
-from src.domains.scheduled_actions.schemas import (
-    ScheduledActionListResponse,
-    ScheduledActionResponse,
-)
+from src.domains.scheduled_actions.schemas import ScheduledActionListResponse
 from src.domains.scheduled_actions.service import ScheduledActionService
 from src.domains.scheduled_actions.week_projection import project_routine_week
 
@@ -54,7 +51,8 @@ async def read_routines(
         result = RoutineProjection(
             view="settings",
             settings=ScheduledActionListResponse(
-                scheduled_actions=[ScheduledActionResponse.model_validate(row) for row in rows],
+                # The studio's own door: each discussion as it is now (ADR-378 amendment).
+                scheduled_actions=await source.describe(actor_id, rows),
                 total=total,
             ),
             returned_count=len(rows),

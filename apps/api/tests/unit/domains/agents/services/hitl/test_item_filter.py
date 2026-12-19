@@ -360,12 +360,16 @@ class TestParseFilterResponse:
         ],
     )
     def test_commentary_or_booleans_never_become_positional_exclusions(self, service, response):
-        assert service._parse_filter_response(response, max_index=5) == []
+        # Unreadable is said, never read as « nothing matches »: the caller keeps every item.
+        assert service._parse_filter_response(response, max_index=5) is None
 
-    def test_parse_non_list_returns_empty(self, service):
-        """Test non-list JSON returns empty list."""
-        result = service._parse_filter_response('{"not": "a list"}', max_index=5)
-        assert result == []
+    def test_parse_non_list_is_no_verdict(self, service):
+        """A JSON value that is not a list names no position."""
+        assert service._parse_filter_response('{"not": "a list"}', max_index=5) is None
+
+    def test_parse_only_out_of_range_positions_is_no_verdict(self, service):
+        """A list holding no position of the shown items says nothing about them."""
+        assert service._parse_filter_response("[7, 9]", max_index=5) is None
 
     def test_parse_handles_float_indices(self, service):
         """Test float indices are handled (should be filtered)."""

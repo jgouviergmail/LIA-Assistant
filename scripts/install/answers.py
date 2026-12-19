@@ -319,6 +319,7 @@ def collect_reconfiguration(
         news=bool(collected["news"]),
         composio=bool(collected["composio"]),
         external_access=bool(collected["external_access"]),
+        external_audio_direct=bool(collected.get("external_audio_direct", False)),
         web_search=bool(collected["web_search"]),
         ntfy_server=bool(collected["ntfy_server"]),
         ntfy_domain=_text("ntfy_domain"),
@@ -404,6 +405,7 @@ def collect_answers(
         news=bool(collected.get("news", False)),
         composio=bool(collected.get("composio", False)),
         external_access=bool(collected.get("external_access", False)),
+        external_audio_direct=bool(collected.get("external_audio_direct", False)),
         # Always asked, so an answers file without it holds the default (on).
         web_search=bool(collected["web_search"]),
         # Always asked too, its default off; the follow-ups only when it runs.

@@ -20,6 +20,8 @@ from src.domains.users.models import User
 
 #: The device routes, under the API prefix.
 _ASSISTANT_PATH = "/assistant"
+#: The Live door, under the device routes (spec 2026-12-15 § 5.2).
+_LIVE_PATH = "/live"
 
 
 def rest_resource_url() -> str:
@@ -29,6 +31,15 @@ def rest_resource_url() -> str:
         ``{api_url}{api_prefix}/assistant``, with no trailing slash.
     """
     return f"{settings.api_url.rstrip('/')}{settings.api_prefix}{_ASSISTANT_PATH}"
+
+
+def live_door_url() -> str:
+    """The address an Audio Direct key opens its voice sessions at.
+
+    Returns:
+        ``{api_url}{api_prefix}/assistant/live``, with no trailing slash.
+    """
+    return f"{rest_resource_url()}{_LIVE_PATH}"
 
 
 async def external_access_view(db: AsyncSession, user: User) -> ExternalAccessView:

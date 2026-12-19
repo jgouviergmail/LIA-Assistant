@@ -54,6 +54,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { useEndCurrentLiveSession } from '@/hooks/useEndCurrentLiveSession';
 import type { UseLiveSessionReturn } from '@/hooks/useLiveSession';
 import { liveErrorKey, wakeRefusalKey } from '@/lib/live/live-message';
 import { isAppleMobile } from '@/lib/live/support';
@@ -75,6 +76,9 @@ export interface LiveBannerProps {
 }
 
 /** Endings the person did not choose and cannot read in the thread's card alone. */
+/** How long the refusal offering « end this session » stays: time enough to read and press. */
+const END_CURRENT_TOAST_MS = 15_000;
+
 const TOLD_OUTCOMES = new Set<LiveOutcome>([
   'provider_closed',
   'resumption_failed',
@@ -114,16 +118,24 @@ function useOutcomeToast(): void {
   const outcome = useLiveStore(state => state.outcome);
   const error = useLiveStore(state => state.error);
   const detail = useLiveStore(state => state.detail);
+  const endCurrent = useEndCurrentLiveSession();
   useEffect(() => {
     if (outcome === null) return;
-    if (outcome === 'error') toast.error(t(liveErrorKey(error)));
+    // One voice session at a time (owner rule 2026-12-16): the session another tab
+    // or device holds — or one a vanished page left open — is ended on the person's word.
+    if (outcome === 'error' && error === 'session_in_progress') {
+      toast.error(t(liveErrorKey(error)), {
+        duration: END_CURRENT_TOAST_MS,
+        action: { label: t('live.end_current.action'), onClick: () => void endCurrent() },
+      });
+    } else if (outcome === 'error') toast.error(t(liveErrorKey(error)));
     else if (outcome === 'mic_denied') toast.error(t('live.outcome.mic_denied'));
     else if (TOLD_OUTCOMES.has(outcome)) {
       const why = outcome === 'provider_closed' && detail ? ` — ${detail}` : '';
       toast.info(`${t('live.captions.title')} · ${t(`live.outcome.${outcome}`)}${why}`);
     }
     useLiveStore.getState().acknowledge();
-  }, [outcome, error, detail, t]);
+  }, [outcome, error, detail, t, endCurrent]);
 }
 
 /**

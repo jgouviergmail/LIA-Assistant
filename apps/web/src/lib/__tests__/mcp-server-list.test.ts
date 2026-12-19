@@ -40,4 +40,28 @@ describe('visibleMCPServers', () => {
       'a',
     ]);
   });
+
+  it('orders the last used first, a server never used last, by name among them', () => {
+    // « Last used » (owner request 2026-12-18): when LIA last called one of its tools.
+    const servers = [
+      { ...NOTES, last_used_at: '2026-12-10T08:00:00Z' },
+      { ...CAFE, last_used_at: null },
+      { ...BANK, last_used_at: '2026-12-17T21:30:00Z' },
+      server({ id: 'd', name: 'Agenda', last_used_at: undefined }),
+    ];
+    expect(
+      visibleMCPServers(servers, { q: '', state: 'all', sort: 'last_used' }).map(s => s.id)
+    ).toEqual(['c', 'a', 'd', 'b']);
+  });
+
+  it('orders the most tools first, by name among equals', () => {
+    const servers = [
+      { ...NOTES, tool_count: 3 },
+      { ...CAFE, tool_count: 12 },
+      { ...BANK, tool_count: 3 },
+    ];
+    expect(
+      visibleMCPServers(servers, { q: '', state: 'all', sort: 'tools' }).map(s => s.id)
+    ).toEqual(['b', 'c', 'a']);
+  });
 });

@@ -27,7 +27,7 @@ from src.infrastructure.cache.pricing_cache import get_cached_usd_eur_rate
 from src.infrastructure.llm.decision_types import DecisionAttempt, DecisionCharge
 from src.infrastructure.llm.inference_params import capture_inference_params
 from src.infrastructure.llm.jev_debug_models import JevAction
-from src.infrastructure.llm.jev_debug_store import begin_trace, finish_trace
+from src.infrastructure.llm.jev_debug_store import DecisionAnswer, begin_trace, finish_trace
 from src.infrastructure.llm.jev_http import jev_http_client
 from src.infrastructure.llm.typesafe_client import (
     ChoiceAnswer,
@@ -37,6 +37,7 @@ from src.infrastructure.llm.typesafe_client import (
     DecisionUsage,
     InvalidResponseReason,
     NoulAnswer,
+    ScoreAnswer,
     TypeSafeCancelledError,
     TypeSafeClient,
     TypeSafeError,
@@ -142,7 +143,9 @@ async def choose_many_with_jev(
     )
     if attempt.outcome == "success":
         # Every answer a gate judged, whatever the consumer then decides (ADR-374).
-        record_judgements(usage, judged_scores(usage, attempt.answers, attempt.nouls))
+        record_judgements(
+            usage, judged_scores(usage, attempt.answers, attempt.nouls, attempt.scores)
+        )
     return replace(attempt, thresholds=snapshot.thresholds)
 
 
@@ -254,9 +257,10 @@ async def _execute_decision(
     rate = get_cached_usd_eur_rate()
     answers: dict[str, ChoiceAnswer] = {}
     nouls: dict[str, NoulAnswer] = {}
+    scores: dict[str, ScoreAnswer] = {}
     counters, model, failure = None, config.model, None
     charge = None
-    response_answer: ChoiceAnswer | NoulAnswer | dict[str, ChoiceAnswer | NoulAnswer] | None = None
+    response_answer: DecisionAnswer | dict[str, DecisionAnswer] | None = None
     status_code = None
     invalid_response_reason = None
     reported_model: str | None = None
@@ -272,18 +276,19 @@ async def _execute_decision(
                         state,
                         questions,
                     )
-                    answers, nouls = result.answers, result.nouls
+                    answers, nouls, scores = result.answers, result.nouls, result.scores
                     counters, model = result.usage, result.model
-                    merged: dict[str, ChoiceAnswer | NoulAnswer] = {
+                    merged: dict[str, DecisionAnswer] = {
                         **result.answers,
                         **result.nouls,
+                        **result.scores,
                     }
                     response_answer = (
                         merged.get("selection") if not isinstance(question, Mapping) else merged
                     )
                     reported_model = result.model
                     if model != config.model:
-                        answers, nouls, failure = {}, {}, "unexpected_model"
+                        answers, nouls, scores, failure = {}, {}, {}, "unexpected_model"
                 except (TypeSafeError, TypeSafeCancelledError) as exc:
                     counters, model, failure = exc.usage, exc.model or config.model, exc.code
                     status_code = exc.status_code
@@ -348,6 +353,7 @@ async def _execute_decision(
         answer=answers.get("selection"),
         answers=answers,
         nouls=nouls,
+        scores=scores,
         charge=charge,
         outcome=failure or "success",
         diagnostic=diagnostic,

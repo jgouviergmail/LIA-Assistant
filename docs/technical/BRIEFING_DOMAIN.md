@@ -342,6 +342,23 @@ ONE door, `weather_fetchers._open_weather`, which reads the person's place throu
 address, no home required (2026-11-26; the proactive cascade, which requires a home, serves the
 heartbeat, interests and discussions).
 
+Every weather reading carries what its act cost (`WeatherReading.cost`, `domains/shared/run_cost.
+RunCost`: the chat meter's five figures, read from the act's own tracker; a cached answer bills no
+request; a cost that cannot be read leaves the reading whole). The weather page closes on that
+line, as a chat answer does, and the feed's weather cards show it (owner rule ADR-272, 2026-12-14).
+
+The weather page reads where the browser is while its geolocation is on in LIA (ADR-219
+amendment 2026-12-14): the position goes with the read (`?lat=&lon=`, rounded to two decimals),
+for that read alone, never stored; the place says `live`. An opening reads once: the read waits
+for the geolocation's start-up (`useGeolocation().initialized`), which ends on the browser's
+answer and never reopens, so a retry of the hook neither hides the reading nor reads it again;
+the read then follows the rounded point. Otherwise, with no home, the place is
+the position the browser shares under « Remember my last position » (`use_last_known_location`),
+sent at most every 30 minutes and fresh for `last_known_location_ttl_hours`. Back after that
+freshness lapsed, the page reads before the browser sends the new one: a page that found no
+place reads again once it lands (`useLastKnownLocationSync` announces `locations`), a page
+showing a reading is not read again for a position sent (2026-12-14).
+
 ### Synthesis fallback (frontend)
 
 When `text.synthesis === null` after the synthesis query has resolved, `<TodayBriefing>` renders a discreet single-line fallback instead of leaving the slot empty:

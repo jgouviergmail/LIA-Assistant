@@ -180,8 +180,12 @@ def _assert_effect_completeness(registry: Any) -> None:
     from src.domains.tool_assists.catalogue import assert_assist_registry_completeness
     from src.domains.tool_assists.passage import assert_passage_origins_complete
     from src.domains.tool_assists.selection import assert_selection_actions_complete
+    from src.infrastructure.startup.domain_surfaces import assert_domain_surfaces
 
     guards: tuple[BootGuard, ...] = (
+        # A domain no row decides is a domain the voice, the radio, the heartbeat or the
+        # discussions never hear of (measured 2026-12-15, four domains).
+        ("domain_surfaces_incomplete", "Domain surfaces", assert_domain_surfaces),
         ("effect_gate_incomplete", "Effect gate", assert_effect_gate_completeness),
         ("draft_sources_incomplete", "Draft source authority", assert_draft_source_completeness),
         ("tool_assists_incomplete", "Tool assists", assert_assist_registry_completeness),
@@ -354,19 +358,18 @@ async def init_agent_registry(
                 logger.error("telephony_vendors_incomplete", error=str(exc), exc_info=True)
                 raise StartupCompletenessError(f"Telephony vendors incomplete: {exc}") from exc
 
-            # Live read-only tools of an owner call (lot 7): every allow-listed
-            # tool must be a catalogue tool that only reads, exposing only
-            # parameters its manifest declares — checked whether or not the
-            # flag is on, so switching it on never discovers a stale list.
-            try:
-                from src.domains.agents.telephony.live_tools import (
-                    assert_live_tools_completeness,
-                )
+        # What a voice may look up (ADR-290 lot 7, ADR-300 wave 4): every derived
+        # tool must be describable and filed on a declared section. Outside the
+        # telephony flag — a direct live session reads the same list and is gated by
+        # the live capability alone — and whatever the lookups' own switch says, so
+        # switching either on never discovers a stale list.
+        try:
+            from src.domains.agents.telephony.live_tools import assert_live_tools_completeness
 
-                assert_live_tools_completeness(registry.list_tool_manifests(), registry=registry)
-            except RuntimeError as exc:
-                logger.error("telephony_live_tools_incomplete", error=str(exc), exc_info=True)
-                raise StartupCompletenessError(f"Telephony live tools incomplete: {exc}") from exc
+            assert_live_tools_completeness(registry.list_tool_manifests(), registry=registry)
+        except RuntimeError as exc:
+            logger.error("voice_lookups_incomplete", error=str(exc), exc_info=True)
+            raise StartupCompletenessError(f"Voice lookups incomplete: {exc}") from exc
 
         # Browser (F7 - lazy-initialized, Chromium only starts on first browser tool call).
         # The browser runs its own loop inside browser_task_tool: no compiled agent is

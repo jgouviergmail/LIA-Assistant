@@ -806,10 +806,11 @@ tasks:
 
   heartbeat:decisions:measure:
     desc: Measure what the heartbeat decision does with stated contexts on real models (dev API; PAID, on demand — HEARTBEAT_AUTONOME.md)
-    # A MEASUREMENT, never a gate. Fourteen stated contexts (an ordinary
-    # afternoon, a meeting soon, an early train before the pause, a departure
-    # inside its window, a moment that waited, a disliked kind…) go through the
-    # decision's own messages and the structured door, on the PROOF account.
+    # A MEASUREMENT, never a gate. Stated contexts (an ordinary afternoon, a
+    # meeting soon, an early train before the pause, a departure inside its
+    # window, a moment that waited, a disliked kind, an evening's picks, an
+    # article whose title gives an order…) go through the decision's own
+    # messages, the structured door and its floors, on the PROOF account.
     # `--baseline-prompt FILE` asks another decision prompt on the same contexts:
     # how a revision meets its predecessor. `--dry-run` sizes the run and asks no
     # model; it stops past `--budget-eur`; `--out` appends one JSON line per run.
@@ -963,6 +964,26 @@ tasks:
     # moving the threshold's default.
     cmds:
       - cmd: docker exec lia-api-dev python -m scripts.memories.measure_pin_judge {{.CLI_ARGS}}
+
+  psyche:appraisal:measure:
+    desc: Check the psyche-appraisal observation on its held-out exchanges (dev API; PAID, on demand — ADR-325)
+    # A MEASUREMENT, never a gate, on the PROOF account: every invented exchange of
+    # scripts/psyche/appraisal_corpus.py asked the four Scores the observation asks, through
+    # the production door, each answer folded into the band it is compared on. A draw on the
+    # OPPOSITE band fails the run. `--draws N`, `--rows-out PATH`, `--dry-run`.
+    cmds:
+      - cmd: docker exec lia-api-dev python -m scripts.psyche.measure_appraisal {{.CLI_ARGS}}
+
+  interests:repeat:measure:
+    desc: Measure the « story already told » observation on its corpus (dev API; PAID, on demand — ADR-325)
+    # A MEASUREMENT, never a gate, on the PROOF account: every invented story of
+    # scripts/interests/story_repeat_corpus.py asked through the production door (usage
+    # `story_repeat`), with the state and the question the observation builds, and read by
+    # the production verdict. Wrong verdicts come first; the held-out split tolerates none.
+    # `--draws N`, `--split`, `--budget-eur`, `--rows-out PATH`, `--dry-run`. Re-run it
+    # before moving the margin's default or rewording the question.
+    cmds:
+      - cmd: docker exec lia-api-dev python -m scripts.interests.measure_story_repeat {{.CLI_ARGS}}
 
   journals:portrait:measure:
     desc: Seed a synthetic persona into the PROOF account on dev and measure what the portrait publishes (NETWORK, billed, on demand)
@@ -1384,10 +1405,10 @@ tasks:
     desc: promtool validation of the live Prometheus rules + alert unit tests (F025)
     cmds:
       - cmd: docker run --rm -v "{{.ROOT_DIR}}/infrastructure/observability/prometheus:/cfg"
-          --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+          --entrypoint promtool prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
           check rules /cfg/recording_rules.yml /cfg/alerts-core.yml /cfg/alerts-core.development.yml
       - cmd: docker run --rm -v "{{.ROOT_DIR}}/infrastructure/observability/prometheus:/cfg"
-          --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+          --entrypoint promtool prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
           test rules /cfg/tests/alerts_core_test.yml
 
   test:alertmanager:
@@ -1462,7 +1483,8 @@ tasks:
         platforms: [linux, darwin]
       # CLAUDE.md is read whole at every session: its size and the length of a
       # block are a stated budget. A justified addition lifts them with one
-      # sentence (`task docs:budget`); what stops here is the unstated one.
+      # sentence (`task docs:budget`); what stops here is the unstated one. The
+      # area rules (.claude/rules/areas/) are held to load with the code they name.
       - cmd: apps/api/.venv/Scripts/python scripts/audit/claude_md_budget.py
         platforms: [windows]
       - cmd: apps/api/.venv/bin/python scripts/audit/claude_md_budget.py
@@ -1506,7 +1528,7 @@ tasks:
         platforms: [linux, darwin]
 
   docs:sync-agents:
-    desc: Regenerate AGENTS.md from CLAUDE.md (single source, generated mirror)
+    desc: Regenerate every AGENTS.md from its CLAUDE.md, the root one with the area rules
     cmds:
       - cmd: apps/api/.venv/Scripts/python scripts/audit/agents_mirror.py --fix
         platforms: [windows]
@@ -1517,7 +1539,7 @@ tasks:
     # `-- --update` tightens and never loosens. `-- --raise "<why>"` and
     # `-- --allow "<start of the block>" "<why>"` lift a limit for a justified
     # addition; the sentence stays in scripts/audit/claude_md_budget.json.
-    desc: Tighten the CLAUDE.md budget, or lift it with a written reason
+    desc: Tighten the CLAUDE.md and area-rule budget, or lift it with a written reason
     cmds:
       - cmd: apps/api/.venv/Scripts/python scripts/audit/claude_md_budget.py {{.CLI_ARGS}}
         platforms: [windows]
@@ -1638,6 +1660,7 @@ tasks:
         tests/unit/core/test_debug_observation.py tests/unit/core/test_debug_observation_port.py
         tests/unit/infrastructure/debug_observation
         tests/integration/infrastructure/debug_observation
+        tests/unit/domains/feed tests/integration/domains/feed
         tests/integration/domains/agents/test_debug_history.py
         tests/unit/domains/agents/api/test_debug_history_lifetime.py
         tests/unit/domains/agents/api/test_debug_observations.py
@@ -1992,6 +2015,13 @@ tasks:
         tests/unit/domains/agents/services/catalogue/test_category_door.py
         tests/unit/domains/agents/registry/test_tool_category_completeness.py
         tests/unit/domains/agents/orchestration/test_tool_mutation_classification.py
+        tests/unit/domains/external_access/test_audio_availability.py
+        tests/unit/domains/external_access/test_audio_settings_router.py
+        tests/unit/domains/external_access/test_live_router.py
+        tests/integration/domains/external_access/test_audio_entry_door_db.py
+        tests/integration/domains/external_access/test_audio_keys_db.py
+        tests/integration/domains/external_access/test_audio_keys_migration_pg.py
+        tests/integration/domains/external_access/test_live_door_flow.py
     cmds:
       - cmd: .venv/Scripts/ruff check src tests
         platforms: [windows]
@@ -2029,13 +2059,16 @@ tasks:
     # Mirrors the CI job `lint-frontend` step for step. The three ratchets were
     # CI-only until 2026-07-25, which is how a one-line a11y fix redded the
     # complexity ratchet one commit after passing every local gate.
-    desc: Lint frontend code (installed = lockfile, eslint + tsc + a11y/react-hooks/complexity/double-cast ratchets)
+    desc: Lint frontend code (installed = lockfile, eslint + prettier + tsc + a11y/react-hooks/complexity/double-cast ratchets)
     dir: "{{.WEB_DIR}}"
     cmds:
       # First: every check below reads node_modules, and a green verdict over packages
       # the lockfile no longer pins says nothing about the production build (2026-11-18).
       - pnpm lockfile:installed
       - pnpm lint
+      # Prettier, pinned in apps/web devDependencies: named by CLAUDE.md and `pnpm format`
+      # since the start, gated by nothing until 2026-12-14 (192 files had drifted).
+      - pnpm format:check
       - pnpm a11y:ratchet
       - pnpm react-hooks:ratchet
       - pnpm cc:ratchet
@@ -2841,22 +2874,36 @@ tasks:
       - clean:frontend
       - clean:docker
 
+  # The three clean tasks delete through ONE junction-safe door, scripts/dev/clean_local.py,
+  # run by the HOST's Python (3.12+): clean:backend deletes the API's virtualenv itself.
+  # Only declared targets git ignores; links removed as links, never followed (Windows
+  # PowerShell 5.1's Remove-Item -Recurse, used before, follows pnpm's junctions); a
+  # target written in the last 30 min or named by a running process (host or container)
+  # is skipped unless `-- --force`; a deletion is verified, a partial one exits 1.
   clean:backend:
-    desc: Clean backend artifacts
-    dir: "{{.API_DIR}}"
+    desc: "Clean backend artifacts (.venv, caches, reports, bytecode): junction-safe, in-use skipped (`-- --force` includes)"
     cmds:
-      - cmd: powershell -Command "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue .venv, __pycache__, .pytest_cache, .mypy_cache, .ruff_cache, htmlcov, .coverage; Get-ChildItem -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue; Get-ChildItem -Recurse -File -Filter *.pyc | Remove-Item -Force -ErrorAction SilentlyContinue"
+      - cmd: python scripts/dev/clean_local.py --group backend --apply {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: rm -rf .venv __pycache__ .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage && find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true && find . -type f -name "*.pyc" -delete 2>/dev/null || true
+      - cmd: python3 scripts/dev/clean_local.py --group backend --apply {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   clean:frontend:
-    desc: Clean frontend artifacts
-    dir: "{{.WEB_DIR}}"
+    desc: "Clean frontend artifacts (node_modules, .next contents, out, coverage): junction-safe, in-use skipped (`-- --force` includes)"
     cmds:
-      - cmd: powershell -Command "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue node_modules, .next, out, coverage"
+      - cmd: python scripts/dev/clean_local.py --group frontend --apply {{.CLI_ARGS}}
         platforms: [windows]
-      - cmd: rm -rf node_modules .next out coverage
+      - cmd: python3 scripts/dev/clean_local.py --group frontend --apply {{.CLI_ARGS}}
+        platforms: [linux, darwin]
+
+  clean:local:
+    desc: "Artefacts sessions leave (Next proof builds, output/, .tmp/, coverage, type caches): a dry run; `-- --apply` deletes"
+    # The working tree reached 80 GB on 2026-12-14, 52 of them leftovers: ignored by
+    # git, uploaded by the folder's sync; exports/ (media) is never a target.
+    cmds:
+      - cmd: python scripts/dev/clean_local.py {{.CLI_ARGS}}
+        platforms: [windows]
+      - cmd: python3 scripts/dev/clean_local.py {{.CLI_ARGS}}
         platforms: [linux, darwin]
 
   clean:docker:

@@ -150,6 +150,7 @@ couverture de branches mesurée.
 | `type-check` | `tsc --noEmit --incremental false` | incluse dans `task lint:frontend` |
 | `test` / `test:watch` / `test:coverage` | Vitest | `task test:frontend` / `task test:frontend:coverage` |
 | `format` | Prettier sur `src` | `task format:frontend` |
+| `format:check` | Prettier en vérification sur `src` (version épinglée dans `devDependencies`) | incluse dans `task lint:frontend` |
 | `dev` / `build` / `start` | Next.js | `task dev:web` |
 
 Le `type-check` est **non incrémental** délibérément : `tsconfig.json` pose
@@ -174,14 +175,24 @@ elle échoue, il affiche la commande de reconstruction au lieu de lancer le fron
 
 ```json
 {
-  // Python
-  "python.defaultInterpreterPath": "${workspaceFolder}/apps/api/venv/bin/python",
-  "python.linting.enabled": true,
-  "python.linting.ruffEnabled": true,
-  "python.formatting.provider": "black",
-  "python.formatting.blackPath": "${workspaceFolder}/apps/api/venv/bin/black",
+  // Python — l'interpréteur du venv de l'API (Windows : apps/api/.venv/Scripts/python.exe)
+  "python.defaultInterpreterPath": "${workspaceFolder}/apps/api/.venv/bin/python",
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
+
+  // Formatage et lint par les extensions d'outil (ms-python.black-formatter,
+  // charliermarsh.ruff) : l'extension Python ne lit plus python.linting.* ni
+  // python.formatting.*. « fromEnvironment » prend Black et Ruff dans le venv,
+  // aux versions des gates (task lint:backend), plutôt que celles qu'elles embarquent.
+  "black-formatter.importStrategy": "fromEnvironment",
+  "ruff.importStrategy": "fromEnvironment",
+  "[python]": {
+    "editor.defaultFormatter": "ms-python.black-formatter",
+    "editor.codeActionsOnSave": {
+      "source.organizeImports.ruff": "explicit",
+      "source.fixAll.ruff": "explicit"
+    }
+  },
 
   // Format on save
   "editor.formatOnSave": true,
@@ -215,6 +226,16 @@ elle échoue, il affiche la commande de reconstruction au lieu de lancer le fron
   "git.autofetch": true
 }
 ```
+
+#### Pyright / Pylance (`pyrightconfig.json`)
+
+Le `pyrightconfig.json` de la racine sert la **navigation** de Pylance et de tout client
+Pyright (aller à la définition, références) : il fait résoudre les imports par le venv de
+l'API, avec `apps/api` pour racine du code (`from src…`, `from tests…`), le kit
+d'opérations à la version de Python qu'il cible, et les scripts de la racine depuis la
+racine du dépôt (`from scripts…`). Il ne vérifie **pas** les types
+(`typeCheckingMode: "off"`) : MyPy strict reste l'autorité (`task lint:backend`), et deux
+vérificateurs en désaccord ne produiraient que du bruit.
 
 ### Variables d'Environnement
 

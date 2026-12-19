@@ -1,22 +1,27 @@
 """A native total refusal never gains approval, edits, or an unrelated account."""
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
 from pydantic import SecretStr
 
 from src.core.context import current_tracker
+from src.core.time_utils import now_utc
 from src.domains.agents.services.hitl import jev_rejection
 from src.domains.agents.services.hitl_classifier import ClassificationResult, HitlResponseClassifier
 from src.domains.chat.service import TrackingContext
 from src.domains.llm.pricing_service import ModelPrice
-from src.domains.llm_config.jev_gates import gate_defaults
+from src.domains.llm_config import jev_statistics_sink as sink_module
+from src.domains.llm_config.jev_fallback_agreement import UnappliedAnswer
+from src.domains.llm_config.jev_gates import confidence_bucket, gate_defaults
 from src.domains.llm_config.jev_registry import JevUsage
 from src.domains.llm_config.jev_settings import DecisionConfiguration, JevSnapshot
+from src.domains.llm_config.jev_statistics_sink import JevStatisticsSink
 from src.infrastructure.llm import jev_runtime
 from src.infrastructure.llm.decision_types import DecisionAttempt
 from src.infrastructure.llm.typesafe_client import (
@@ -30,6 +35,15 @@ from tests.helpers.billing_records import pending_calls
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 USER = UUID("00000000-0000-0000-0000-000000000029")
 ACTIONS = [{"name": "send_email_tool", "args": {"to": "synthetic@example.test"}}]
+#: A withdrawal the shipped gate refuses, whatever value it is requalified at.
+REFUSED_CONFIDENCE = float(gate_defaults(JevUsage.HITL_REJECTION)["rejection"]) - 0.1
+
+
+@pytest.fixture
+def sink() -> Iterator[JevStatisticsSink]:
+    fresh = JevStatisticsSink()
+    with patch.object(sink_module, "_SINK", fresh):
+        yield fresh
 
 
 def _answer(choice="reject_all", confidence=1.0):
@@ -76,8 +90,9 @@ def _classifier(monkeypatch, decision="APPROVE"):
 
 async def test_current_tracker_has_authority_before_graph_runtime(native_context):
     tracker, native, action = native_context
-    result = await jev_rejection.try_reject_all("Stop all proposed work.", ACTIONS)
-    assert result.choice == "reject_all"
+    rejection, unapplied = await jev_rejection.try_reject_all("Stop all proposed work.", ACTIONS)
+    assert rejection.choice == "reject_all"
+    assert unapplied is None  # applied: the classifier never ran, nothing to compare
     request = native.await_args.kwargs
     assert request["usage"] is JevUsage.HITL_REJECTION
     assert request["user_id"] == tracker.user_id
@@ -126,8 +141,54 @@ async def test_other_replies_keep_original_classifier(native_context, monkeypatc
 async def test_only_successful_certain_total_refusal_is_admitted(native_context, outcome, answer):
     _, native, action = native_context
     native.return_value = DecisionAttempt(answer=answer, outcome=outcome)
-    assert await jev_rejection.try_reject_all("Stop.", ACTIONS) is None
+    rejection, unapplied = await jev_rejection.try_reject_all("Stop.", ACTIONS)
+    assert rejection is None
+    # Only a withdrawal the gate alone refused is left for the classifier to confirm.
+    refused = outcome == "success" and answer.choice == "reject_all"
+    assert unapplied == (
+        UnappliedAnswer(JevUsage.HITL_REJECTION, "rejection", answer.confidence, True)
+        if refused
+        else None
+    )
     assert action.await_args.kwargs["action"] == "fallback"
+
+
+@pytest.mark.parametrize(
+    ("decision", "agreed"),
+    [("REJECT", True), ("APPROVE", False), ("EDIT", False), ("REPLAN", False), ("AMBIGUOUS", None)],
+)
+async def test_a_refused_withdrawal_is_compared_with_the_classifier_verdict(
+    native_context, monkeypatch, sink, decision, agreed
+):
+    """A question sent back to the person is no verdict: it is no disagreement either."""
+    _, native, _ = native_context
+    native.return_value = DecisionAttempt(
+        answer=_answer(confidence=REFUSED_CONFIDENCE), outcome="success"
+    )
+    classifier, _ = _classifier(monkeypatch, decision)
+    result = await classifier.classify("No thanks, drop it.", ACTIONS)
+    assert result.decision == decision
+    key = (
+        now_utc().date(),
+        JevUsage.HITL_REJECTION.value,
+        "rejection",
+        confidence_bucket(REFUSED_CONFIDENCE),
+        agreed,
+    )
+    assert sink.take().fallback == ({} if agreed is None else {key: 1})
+
+
+async def test_a_classifier_that_failed_is_no_disagreement(native_context, monkeypatch, sink):
+    _, native, _ = native_context
+    native.return_value = DecisionAttempt(
+        answer=_answer(confidence=REFUSED_CONFIDENCE), outcome="success"
+    )
+    classifier, baseline = _classifier(monkeypatch)
+    baseline.side_effect = RuntimeError("synthetic provider failure")
+    classifier.llm.ainvoke = AsyncMock(side_effect=RuntimeError("synthetic provider failure"))
+    with pytest.raises(RuntimeError):
+        await classifier.classify("No thanks, drop it.", ACTIONS)
+    assert sink.take().fallback == {}
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -199,14 +260,15 @@ async def test_pending_action_mutation_abstains(native_context):
         return DecisionAttempt(answer=_answer(), outcome="success")
 
     native.side_effect = change
-    assert await jev_rejection.try_reject_all("Stop everything.", pending) is None
+    # The classifier answers about the CHANGED actions: another question, no comparison.
+    assert await jev_rejection.try_reject_all("Stop everything.", pending) == (None, None)
     assert action.await_args.kwargs["action"] == "fallback"
 
 
 @pytest.mark.parametrize("pending", [[], [{"name": "invalid", "args": {"value": float("nan")}}]])
 async def test_unsupported_or_empty_actions_do_not_call_native(native_context, pending):
     _, native, _ = native_context
-    assert await jev_rejection.try_reject_all("No.", pending) is None
+    assert await jev_rejection.try_reject_all("No.", pending) == (None, None)
     native.assert_not_awaited()
 
 
@@ -214,7 +276,7 @@ async def test_no_current_owner_preserves_baseline(native_context):
     _, native, _ = native_context
     token = current_tracker.set(None)
     try:
-        assert await jev_rejection.try_reject_all("No.", ACTIONS) is None
+        assert await jev_rejection.try_reject_all("No.", ACTIONS) == (None, None)
     finally:
         current_tracker.reset(token)
     native.assert_not_awaited()
@@ -225,11 +287,11 @@ async def test_runtime_account_mismatch_never_spends(native_context, monkeypatch
     monkeypatch.setattr(
         jev_rejection, "runtime_context_if_running", lambda: SimpleNamespace(user_id=UUID(int=30))
     )
-    assert await jev_rejection.try_reject_all("No.", ACTIONS) is None
+    assert await jev_rejection.try_reject_all("No.", ACTIONS) == (None, None)
     native.assert_not_awaited()
 
 
 async def test_optional_native_exception_does_not_replace_classifier(native_context):
     _, native, _ = native_context
     native.side_effect = RuntimeError("synthetic native failure")
-    assert await jev_rejection.try_reject_all("No.", ACTIONS) is None
+    assert await jev_rejection.try_reject_all("No.", ACTIONS) == (None, None)

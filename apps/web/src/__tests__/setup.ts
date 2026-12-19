@@ -12,7 +12,9 @@
 import '@testing-library/jest-dom';
 import { configure } from '@testing-library/react';
 import React from 'react';
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
+
+import { dismissAllToasts } from './toasts';
 
 // Testing Library waits 1 s in `findBy*` and `waitFor` by default — a framework
 // default nobody here calibrated, like Vitest's 5 s per-test default before it
@@ -24,6 +26,18 @@ import { vi } from 'vitest';
 // keeps; a wait that succeeds still resolves as soon as its condition holds,
 // only a failing one reports later.
 configure({ asyncUtilTimeout: 5_000 });
+
+// A toast a test leaves drawn is removed before the test lets go, in EVERY file.
+// Sonner removes a dismissed toast from a raw timer it never clears
+// (`TIME_BEFORE_UNMOUNT`, 200 ms); left running past the file's jsdom, it set
+// state with no `window` and failed a whole CI run (2026-12-14). Registered after
+// Testing Library's own cleanup, so it runs first (hooks unwind in reverse), while
+// the toaster is still mounted. Only a test with a toast still drawn waits; a fake
+// timer never fires after its test, so it cannot leak (`./toasts.ts`).
+afterEach(async () => {
+  if (typeof document === 'undefined' || vi.isFakeTimers()) return;
+  if (document.querySelector('[data-sonner-toast]')) await dismissAllToasts();
+});
 
 // Mock Next.js router
 vi.mock('next/navigation', () => ({

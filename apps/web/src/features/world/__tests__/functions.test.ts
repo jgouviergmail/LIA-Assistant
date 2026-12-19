@@ -14,10 +14,12 @@ const ALL: SettingsSearchAvailability = {
   peersEnabled: true,
   sandboxEgressEnabled: true,
   externalAccessEnabled: true,
+  externalAudioAccessEnabled: true,
   browserEnabled: true,
   liveEnabled: true,
   radioEnabled: true,
   mediaEnabled: true,
+  feedEnabled: true,
   newsEnabled: true,
   channelsEnabled: true,
   psycheEnabled: true,
@@ -68,7 +70,6 @@ describe('native world function inventory', () => {
     for (const item of actual)
       expect(item.titleKey).toBe(SETTINGS_SEARCH_META[item.token].titleKey);
     expect(functionPlace('memories')).toBe('memory');
-    expect(functionPlace('rag-spaces')).toBe('library');
     expect(functionPlace('language')).toBe('transverse');
   });
   it('never offers administration even to a superuser, including administrative sections outside the admin tab', () => {

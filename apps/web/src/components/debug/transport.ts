@@ -20,8 +20,8 @@ const Reservation = z
   .strictObject({
     id: z.uuid(),
     token: z.string().min(1).max(256),
-    conversation_id: z.uuid().nullable(),
-    conversation_revision: z.number().int().nonnegative().nullable(),
+    conversation_id: z.uuid(),
+    conversation_revision: z.number().int().nonnegative(),
     lease_ms: z.number().int().min(3000).max(30000),
     renew_ms: z.number().int().min(1000).max(10000),
     // The server's bound on one fact; the reader holds each frame to it.
@@ -40,16 +40,17 @@ export interface ObservationSession {
   done: Promise<void>;
   readRun(runId: string, signal: AbortSignal): Promise<RunHistory>;
 }
-type ObservationTarget = ObservationScope | { kind: 'jev' };
+/** Both views follow one discussion: its events, or the JEV calls its work makes. */
+type ObservationTarget = ObservationScope | ({ kind: 'jev' } & ObservationScope);
 
 function sameScope(
   scope: ObservationTarget,
-  actual: { conversation_id: string | null; conversation_revision: number | null }
+  actual: { conversation_id: string; conversation_revision: number }
 ): boolean {
-  return 'kind' in scope
-    ? actual.conversation_id === null && actual.conversation_revision === null
-    : actual.conversation_id === scope.conversation_id &&
-        actual.conversation_revision === scope.conversation_revision;
+  return (
+    actual.conversation_id === scope.conversation_id &&
+    actual.conversation_revision === scope.conversation_revision
+  );
 }
 
 /** Creation is deferred one microtask so React's discarded StrictMode mount makes no request. */

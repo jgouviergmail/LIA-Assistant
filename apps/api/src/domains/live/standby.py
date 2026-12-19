@@ -29,14 +29,21 @@ from src.core.config import settings
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE, LIVE_DIRECT_TRANSCRIPT_MAX_ROWS
 from src.core.reservation_work import require_reserved_work
 from src.domains.connectors.models import ConnectorType
+from src.domains.live.activity import phone_call_in_progress
 from src.domains.live.errors import (
     LiveRefusedError,
     raise_live_mint_rate_limited,
+    raise_live_phone_call_in_progress,
     raise_live_session_awake,
     raise_live_session_expired,
     raise_live_session_not_found,
 )
-from src.domains.live.providers import PROVIDERS, setup_inputs_from_dict, setup_inputs_to_dict
+from src.domains.live.opening_clock import OpeningClock, OpeningOutcome, agent_phase_name
+from src.domains.live.providers import (
+    live_provider_of,
+    setup_inputs_from_dict,
+    setup_inputs_to_dict,
+)
 from src.domains.live.schemas import (
     LiveStandbyRequest,
     LiveStandbyResponse,
@@ -60,6 +67,8 @@ from src.infrastructure.streaming.live_capacity import (
 )
 
 if TYPE_CHECKING:
+    from src.domains.connectors.models import Connector
+    from src.domains.live.providers import LiveProvider, LiveSetupInputs
     from src.domains.live.service import LiveService
     from src.domains.live.session_store import LiveSessionRecord, LiveSessionStore
     from src.domains.users.models import User
@@ -167,9 +176,77 @@ async def wake(
 
     The credential is minted BEFORE the record is written: a refused mint
     leaves the session asleep, exactly as it was, and the person's next wake
-    tries again.
+    tries again. Every phase is timed (latency lot 0).
     """
-    record = await service._owned_record(user, session_id, language=language)
+    clock = OpeningClock("wake")
+    provider_label, mode_label = "none", "none"
+    outcome: OpeningOutcome = "refused"
+    try:
+        with clock.phase("admit"):
+            record = await service._owned_record(user, session_id, language=language)
+        provider_label, mode_label = record.provider, record.mode
+        woken = await _wake(
+            service,
+            user,
+            record,
+            payload,
+            clock,
+            language=language,
+            timezone=timezone,
+            display_name=display_name,
+        )
+        outcome = "ok"
+        return woken
+    finally:
+        clock.finish(provider=provider_label, mode=mode_label, outcome=outcome)
+
+
+async def _render_on_wake(
+    service: LiveService,
+    user: User,
+    record: LiveSessionRecord,
+    *,
+    now: datetime,
+    language: str,
+    timezone: str,
+    display_name: str,
+) -> tuple[Connector, LiveProvider, LiveSetupInputs]:
+    """The session's connector, provider and a setup rendered NOW, on the wire it started on."""
+    connector = await service.connectors.connector_of(user, record.provider, language=language)
+    provider = live_provider_of(ConnectorType(connector.connector_type), record.model)
+    kept = setup_inputs_from_dict(record.setup_inputs)
+    inputs = await render_setup_inputs(
+        service.connectors,
+        provider,
+        user,
+        service.connectors.settings_for_model(connector, record.model),
+        mode=as_voice_session_mode(record.mode),
+        language=language,
+        timezone=timezone,
+        display_name=display_name,
+        now=now,
+        personality=await service._personality_of(user.id),
+        psyche_block=await service._inner_state_of(user.id, timezone),
+        # The wire the session STARTED on: never a fresh read (ADR-373).
+        cue_dialect=dialect_named(kept.cue_dialect),
+    )
+    # The wire the session opened on stays the session's.
+    return connector, provider, replace(inputs, audio_transport=kept.audio_transport)
+
+
+async def _wake(
+    service: LiveService,
+    user: User,
+    record: LiveSessionRecord,
+    payload: LiveWakeRequest,
+    clock: OpeningClock,
+    *,
+    language: str,
+    timezone: str,
+    display_name: str,
+) -> LiveWakeResponse:
+    """The wake itself, on the record the person owns, phase by phase."""
+    session_id = record.session_id
 
     def refused(outcome: str) -> None:
         live_session_wakes_total.labels(
@@ -188,55 +265,63 @@ async def wake(
     if await service._rate_limited(user.id):
         refused("rate_limited")
         raise_live_mint_rate_limited(language)
+    if await phone_call_in_progress(user.id):
+        # One voice session at a time (owner rule 2026-12-16): it sleeps on.
+        refused("phone_call_in_progress")
+        raise_live_phone_call_in_progress(language)
     store = await service._store()
-    connector = await service.connectors.connector_of(user, record.provider, language=language)
-    connector_type = ConnectorType(connector.connector_type)
-    provider = PROVIDERS[connector_type]
-    kept = setup_inputs_from_dict(record.setup_inputs)
-    inputs = await render_setup_inputs(
-        service.connectors,
-        provider,
-        user,
-        service.connectors.settings_for_model(connector, record.model),
-        mode=as_voice_session_mode(record.mode),
-        language=language,
-        timezone=timezone,
-        display_name=display_name,
-        now=now,
-        personality=await service._personality_of(user.id),
-        psyche_block=await service._inner_state_of(user.id, timezone),
-        # The wire the session STARTED on: never a fresh read (ADR-373).
-        cue_dialect=dialect_named(kept.cue_dialect),
+    connector, provider, inputs = await clock.timed(
+        "render",
+        _render_on_wake(
+            service,
+            user,
+            record,
+            now=now,
+            language=language,
+            timezone=timezone,
+            display_name=display_name,
+        ),
     )
-    # The wire the session opened on stays the session's.
-    inputs = replace(inputs, audio_transport=kept.audio_transport)
-    api_key = await service.connectors.api_key_of(user.id, connector_type)
-
-    async def _asleep_still() -> None:
-        refused("provider_error")
-
+    api_key = await clock.timed(
+        "credential",
+        service.connectors.api_key_of(user.id, ConnectorType(connector.connector_type)),
+    )
     # An agent-bound provider learns a tool set that changed meanwhile before
     # the credential exists; a vendor refusal leaves the session asleep. The
     # render's reads end before the vendor is asked (ADR-304).
     await service.db.commit()
+
+    async def _asleep_still() -> None:
+        refused("provider_error")
+
     try:
         async with waking_capacity(language=language):
-            await service._sync_agent(provider, connector, api_key, inputs, language=language)
-            credential = await service._mint(
-                provider,
-                api_key,
-                inputs,
-                expires_at=awake.expires_at,
-                language=language,
-                on_failure=_asleep_still,
+            await clock.timed(
+                agent_phase_name(provider),
+                service._sync_agent(provider, connector, api_key, inputs, language=language),
             )
-            awake = replace(awake, setup_inputs=setup_inputs_to_dict(inputs))
-            if provider.connection == "offer":
-                awake = replace(
-                    awake, nonce=credential.credential, nonce_until=credential.connect_deadline_at
-                )
-            if not await store.extend(awake, ttl_seconds=awake.remaining_life_seconds(now)):
-                raise_live_session_not_found(language)
+            credential = await clock.timed(
+                "mint",
+                service._mint(
+                    provider,
+                    api_key,
+                    inputs,
+                    expires_at=awake.expires_at,
+                    holder=awake.credential_holder,
+                    language=language,
+                    on_failure=_asleep_still,
+                ),
+            )
+            with clock.phase("claim"):
+                awake = replace(awake, setup_inputs=setup_inputs_to_dict(inputs))
+                if provider.connection == "offer":
+                    awake = replace(
+                        awake,
+                        nonce=credential.credential,
+                        nonce_until=credential.connect_deadline_at,
+                    )
+                if not await store.extend(awake, ttl_seconds=awake.remaining_life_seconds(now)):
+                    raise_live_session_not_found(language)
     except LiveRefusedError as error:
         if error.code == "instance_busy":
             refused("instance_busy")

@@ -68,6 +68,7 @@ from src.infrastructure.observability.metrics_voice import (
     voice_tts_requests_total,
     voice_tts_transport_fallbacks_total,
 )
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -134,6 +135,7 @@ class FishAudioTTSClient:
         # One persistent client per TTSClient instance: sentences are synthesised
         # back to back, and the TLS handshake (Hong Kong, measured) would dominate.
         self._http_client = httpx.AsyncClient(
+            verify=shared_http1_tls_context(),
             base_url=base_url.rstrip("/"),
             timeout=timeout_seconds,
             transport=http_transport,

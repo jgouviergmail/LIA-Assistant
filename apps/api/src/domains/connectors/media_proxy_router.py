@@ -50,6 +50,7 @@ from src.domains.connectors.media_attribution import media_spend_context
 from src.domains.usage_limits.enforcement import raise_for_blocked_verdict
 from src.domains.usage_limits.service import UsageLimitService
 from src.domains.users.models import User
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -101,7 +102,10 @@ async def serve_billed_image(
     if not verdict.allowed:
         raise_for_blocked_verdict(verdict, layer="media_proxy")
 
-    async with media_spend_context(run, sig, user_id), httpx.AsyncClient() as client:
+    async with (
+        media_spend_context(run, sig, user_id),
+        httpx.AsyncClient(verify=shared_http1_tls_context()) as client,
+    ):
         response = await client.get(url, follow_redirects=True, timeout=timeout)
         if response.status_code != 200:
             logger.warning(f"{operation}_proxy_error", status_code=response.status_code)

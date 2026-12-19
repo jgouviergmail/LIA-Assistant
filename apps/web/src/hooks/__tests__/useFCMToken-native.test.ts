@@ -40,8 +40,11 @@ vi.mock('@/lib/firebase', () => firebase);
 const { isNativeShell } = vi.hoisted(() => ({ isNativeShell: vi.fn() }));
 vi.mock('@/lib/native/shell', () => ({ isNativeShell }));
 
-const { enrolNativePush } = vi.hoisted(() => ({ enrolNativePush: vi.fn() }));
-vi.mock('@/lib/native/push', () => ({ enrolNativePush }));
+const { enrolNativePush, nativeNotificationPermission } = vi.hoisted(() => ({
+  enrolNativePush: vi.fn(),
+  nativeNotificationPermission: vi.fn(),
+}));
+vi.mock('@/lib/native/push', () => ({ enrolNativePush, nativeNotificationPermission }));
 
 import { useFCMToken, type EnrollmentResult } from '../useFCMToken';
 
@@ -53,9 +56,23 @@ beforeEach(() => {
   firebase.getNotificationPermission.mockReturnValue('unsupported');
   firebase.isIOSPWA.mockReturnValue(false);
   isNativeShell.mockReturnValue(true);
+  // An older shell, by default: it says nothing of its permission.
+  nativeNotificationPermission.mockResolvedValue(null);
   api.get.mockResolvedValue({ tokens: [] });
   api.post.mockResolvedValue(undefined);
 });
+
+/** A registered device, as `GET /notifications/tokens` lists it. */
+function device(type: 'android' | 'ios' | 'web', active = true) {
+  return {
+    id: `${type}-device`,
+    device_type: type,
+    device_name: null,
+    is_active: active,
+    created_at: '2026-12-19T01:34:54Z',
+    last_used_at: null,
+  };
+}
 
 async function enrol(): Promise<EnrollmentResult> {
   const { result } = renderHook(() => useFCMToken());
@@ -90,6 +107,68 @@ describe('the feature is offered at all', () => {
     // There is no `Notification.permission` to read in a shell: asking the
     // host is the only way to learn it, so nothing is claimed before then.
     await waitFor(() => expect(result.current.permissionStatus).toBe('default'));
+  });
+});
+
+describe('the permission is the shell’s word', () => {
+  it('a shell that reports its notifications allowed reads granted, before any enrolment', async () => {
+    nativeNotificationPermission.mockResolvedValue('granted');
+    firebase.getDeviceType.mockReturnValue('android');
+
+    const { result } = renderHook(() => useFCMToken());
+
+    // The settings switch needs exactly this to show an enrolled device: until
+    // 2026-12-19 a shell always read "default" and the switch stayed off.
+    await waitFor(() => expect(result.current.permissionStatus).toBe('granted'));
+  });
+
+  it('a shell that reports them off reads default, a device registered or not', async () => {
+    nativeNotificationPermission.mockResolvedValue('default');
+    firebase.getDeviceType.mockReturnValue('android');
+    api.get.mockResolvedValue({ tokens: [device('android')] });
+
+    const { result } = renderHook(() => useFCMToken());
+
+    // Notifications switched off in the system settings: the token is still on
+    // the server, but nothing would be shown — the shell's word wins.
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/notifications/tokens'));
+    await waitFor(() => expect(result.current.registeredTokens).toHaveLength(1));
+    expect(result.current.permissionStatus).toBe('default');
+  });
+
+  it('an older shell that says nothing is read from this platform’s registered device', async () => {
+    firebase.getDeviceType.mockReturnValue('android');
+    api.get.mockResolvedValue({ tokens: [device('web'), device('android')] });
+
+    const { result } = renderHook(() => useFCMToken());
+
+    await waitFor(() => expect(result.current.permissionStatus).toBe('granted'));
+  });
+
+  it('an older shell with only another platform registered stays undecided', async () => {
+    firebase.getDeviceType.mockReturnValue('android');
+    api.get.mockResolvedValue({ tokens: [device('web'), device('android', false)] });
+
+    const { result } = renderHook(() => useFCMToken());
+
+    await waitFor(() => expect(result.current.registeredTokens).toHaveLength(2));
+    expect(result.current.permissionStatus).toBe('default');
+  });
+
+  it('a refresh asks the shell again, so another screen’s enrolment shows here', async () => {
+    firebase.getDeviceType.mockReturnValue('android');
+    const { result } = renderHook(() => useFCMToken());
+    await waitFor(() => expect(nativeNotificationPermission).toHaveBeenCalled());
+    expect(result.current.permissionStatus).toBe('default');
+
+    // The enrolment prompt is another instance of this hook: what it learnt
+    // reaches the settings screen through the refresh that follows it.
+    nativeNotificationPermission.mockResolvedValue('granted');
+    await act(async () => {
+      await result.current.refreshTokens();
+    });
+
+    expect(result.current.permissionStatus).toBe('granted');
   });
 });
 

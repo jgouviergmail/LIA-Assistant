@@ -49,6 +49,7 @@ from src.domains.voice.voices_catalog import (
     keep_voice_list,
 )
 from src.infrastructure.cache.redis import get_redis_cache
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -270,6 +271,7 @@ async def fetch_fish_voice(
         FishVoicesError: When the vendor cannot be read (a 404 is no error: ``None``).
     """
     async with httpx.AsyncClient(
+        verify=shared_http1_tls_context(),
         base_url=base_url,
         timeout=FISHAUDIO_VOICES_TIMEOUT_SECONDS,
         transport=transport,
@@ -301,6 +303,7 @@ async def list_fish_voices(
         FishVoicesError: When the vendor cannot be read.
     """
     async with httpx.AsyncClient(
+        verify=shared_http1_tls_context(),
         base_url=base_url,
         timeout=FISHAUDIO_VOICES_TIMEOUT_SECONDS,
         transport=transport,

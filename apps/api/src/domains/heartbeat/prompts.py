@@ -28,6 +28,7 @@ from src.domains.heartbeat.schemas import (
     HeartbeatContext,
     HeartbeatDecision,
     HeartbeatOutcome,
+    withhold_background_alone,
     withhold_low_priority,
 )
 from src.domains.heartbeat.sms_context import sms_decision_allowed, sms_owner_matches
@@ -114,6 +115,30 @@ def withhold_beyond_departure(
     if not departure_only or decision.action != "notify" or SOURCE_LABEL in decision.sources_used:
         return decision
     return HeartbeatDecision.withheld(_WRITING_WITHHELD, HeartbeatOutcome.WITHHELD_WHILE_WRITING)
+
+
+def held_to_the_floors(decision: HeartbeatDecision, context: HeartbeatContext) -> HeartbeatDecision:
+    """What the model decided, held to every rule the code enforces on it.
+
+    One chain for the decision door and for whoever measures it
+    (``scripts/heartbeat/measure_decisions``): a bench that applied its own copy would
+    measure a door that does not exist. The first floor that withholds names the outcome:
+    a notification its author rated low, one resting on background sources alone, one that
+    does not tell the advice a pass was admitted for.
+
+    Args:
+        decision: The model's answer.
+        context: What the decision was shown: the interests it may be centred on, and
+            whether the pass was admitted for the departure advice alone.
+
+    Returns:
+        The decision as it was, or the skip a floor put in its place.
+    """
+    topics = {str(interest.get("topic")) for interest in context.trending_interests or ()}
+    return withhold_beyond_departure(
+        withhold_background_alone(withhold_low_priority(decision), interest_topics=topics),
+        departure_only=context.departure_only,
+    )
 
 
 def render_verified_facts(facts_block: str) -> str:
@@ -203,9 +228,7 @@ async def get_heartbeat_decision(
             "Source changed or SMS selection was not actionable and grounded.",
             HeartbeatOutcome.SOURCE_WITHDRAWN,
         )
-    decision = withhold_beyond_departure(
-        withhold_low_priority(decision), departure_only=context.departure_only
-    )
+    decision = held_to_the_floors(decision, context)
     tokens_in = token_capture.tokens_in
     tokens_out = token_capture.tokens_out
     tokens_cache = token_capture.tokens_cache

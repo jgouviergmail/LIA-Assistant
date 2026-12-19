@@ -216,24 +216,47 @@ export function buildAudioPricesPayload(
   return mode === 'create' ? {} : { clear_audio_prices: true };
 }
 
-/** The image rate block of the create/update payload (ADR-299 amendment 2026-12-04). */
+/** The camera rate block of the create/update payload (ADR-299 amendment 2026-12-04). */
 export interface VideoPricePayload {
   video_input_unit_price?: string;
   clear_video_price?: boolean;
 }
 
-/** Build the image rate block from the form state.
+/** Whether the form offers a camera rate: on every live model (kind `realtime`), whatever
+ *  its unit — the live meter reads it (ADR-299 amendment 2026-12-18) — and on a token-billed
+ *  tariff, where an image rate has always been offered. A speech model billed by the minute
+ *  or the hour takes no camera: nothing there to price. */
+export function videoRateApplies(formData: ModelPricingFormData): boolean {
+  return formData.kind === 'realtime' || formData.pricing_unit === 'per_1m_tokens';
+}
+
+/** Whether the camera rate must be typed: a live model whose « vision » capability says it
+ *  sees is offered the camera, and its price is the vendor's (owner decision 2026-12-18:
+ *  checked whenever a model is added). One that does not see takes 0 when left empty. */
+export function videoRateRequired(formData: ModelPricingFormData): boolean {
+  return formData.kind === 'realtime' && formData.supports_vision;
+}
+
+/** Build the camera rate block from the form state.
  *
- *  A rate on a token-billed unit travels as is. Otherwise the block is empty at
- *  create time (no image rate) and the explicit clearing at update time — an
- *  omitted rate INHERITS the current row's, the cached price's own trap. */
+ *  A typed rate the form offers travels as is, stated in the form's unit (amendment
+ *  2026-12-18: per million image tokens, or per minute (hour) of shared video), so a
+ *  change of unit restates it. A live model that takes no camera states 0 when left
+ *  empty (owner decision 2026-12-18: « un 0 par défaut »). Otherwise the block is empty
+ *  at create time (no camera rate) and the explicit clearing at update time — an omitted
+ *  rate INHERITS the current row's, the cached price's own trap; a rate the form does not
+ *  offer is never stored, and a model that sees is never priced 0 by default: left empty
+ *  (the form requires it), its session offers no camera rather than a free one. */
 export function buildVideoPricePayload(
   formData: ModelPricingFormData,
   mode: 'create' | 'update'
 ): VideoPricePayload {
-  const declared =
-    formData.pricing_unit === 'per_1m_tokens' && formData.video_input_unit_price.trim() !== '';
-  if (declared) return { video_input_unit_price: formData.video_input_unit_price };
+  if (videoRateApplies(formData) && formData.video_input_unit_price.trim() !== '') {
+    return { video_input_unit_price: formData.video_input_unit_price };
+  }
+  if (formData.kind === 'realtime' && !videoRateRequired(formData)) {
+    return { video_input_unit_price: '0' };
+  }
   return mode === 'create' ? {} : { clear_video_price: true };
 }
 

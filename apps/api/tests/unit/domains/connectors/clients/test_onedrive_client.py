@@ -24,6 +24,7 @@ from src.domains.connectors.clients.microsoft_onedrive_client import MicrosoftOn
 from src.domains.connectors.clients.normalizers.onedrive_normalizer import normalize_drive_item
 from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
 from src.domains.connectors.schemas import ConnectorCredentials
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 pytestmark = pytest.mark.unit
 
@@ -114,8 +115,9 @@ async def test_new_writing_copy_uses_graph_conflict_policy_and_one_credential_fr
             status, json=FILE if status == 201 else {"error": {"code": "nameAlreadyExists"}}
         )
 
-    def factory(*, follow_redirects: bool, timeout: float) -> httpx.AsyncClient:
+    def factory(*, follow_redirects: bool, timeout: float, verify: object) -> httpx.AsyncClient:
         assert follow_redirects is False
+        assert verify is shared_http1_tls_context()
         return real_client(transport=httpx.MockTransport(respond), timeout=timeout)
 
     monkeypatch.setattr(httpx, "AsyncClient", factory)

@@ -329,7 +329,9 @@ describe('InterestsSettings — editing the signals', () => {
     expect(positive).toHaveValue(20);
 
     await user.click(screen.getByRole('button', { name: 'interests.edit_button' }));
-    await waitFor(() => expect(updateInterest).toHaveBeenCalledWith('i1', { positive_signals: 20 }));
+    await waitFor(() =>
+      expect(updateInterest).toHaveBeenCalledWith('i1', { positive_signals: 20 })
+    );
   });
 
   it('says nothing about a bound the list did not answer', async () => {

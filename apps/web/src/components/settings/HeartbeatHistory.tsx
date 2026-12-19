@@ -44,27 +44,6 @@ export interface HeartbeatHistoryProps {
   locale: string;
 }
 
-/** Canonical backend labels, in the order the decision prompt lists them. */
-const KNOWN_SOURCES = new Set([
-  'UPCOMING_CALENDAR_EVENTS',
-  'PENDING_TASKS',
-  'UNREAD_EMAILS',
-  'CURRENT_WEATHER',
-  'WEATHER_CHANGES',
-  'USER_INTERESTS',
-  'USER_MEMORIES',
-  'JOURNAL_ENTRIES',
-  'HEALTH_SIGNALS',
-  'UPCOMING_BIRTHDAYS',
-  'OPEN_LOOPS',
-  'DEPARTURE_ADVICE',
-  // No longer emitted (ADR-375 retired the missed-routine section it labelled);
-  // kept so the notifications written before it still read in the history.
-  'HABITS',
-  'WORKBOARD',
-  'ANTICIPATED_MOMENT',
-]);
-
 /** The three the column is documented to hold — it is a plain string, not an
  *  enum, so a fourth is possible and must not surface as a missing i18n key.
  *  Its TONE is decided by `priorityTone`, which stays neutral for an unknown
@@ -108,14 +87,15 @@ export function HeartbeatHistory({
         ? [{ key: 'trigger_moment', label: t('heartbeat.history.trigger_moment') }]
         : []),
       ...item.sources_used.map(source => {
-        // Read canonical labels even in older lower-case history. Unknown
-        // values remain exactly what the server sent, never a missing key.
+        // Read canonical labels even in older lower-case history. The locale IS
+        // the list of the sources this screen can name (the API holds the six
+        // catalogues to its own vocabulary): a label it does not hold stays
+        // exactly what the server sent, never a missing key. A list kept here
+        // beside it had fallen three labels behind the decision's own.
         const canonicalSource = source.toUpperCase();
         return {
           key: source,
-          label: KNOWN_SOURCES.has(canonicalSource)
-            ? t(`heartbeat.history.source_${canonicalSource}`)
-            : source,
+          label: t(`heartbeat.history.source_${canonicalSource}`, { defaultValue: source }),
           tone: heartbeatSourceChipTone(canonicalSource),
         };
       }),

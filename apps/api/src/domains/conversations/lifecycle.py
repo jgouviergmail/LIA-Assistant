@@ -33,6 +33,7 @@ from src.domains.conversations.waiting_models import WaitingMessage
 from src.domains.users.active_reader import require_active_owner_read
 from src.infrastructure.database.owner_lock import hold_owner_lock
 from src.infrastructure.discussion_invalidation import invalidate_conversation_discussions
+from src.infrastructure.routine_discussion_names import keep_last_name_for_routines
 
 logger = structlog.get_logger(__name__)
 
@@ -212,6 +213,10 @@ class ConversationLifecycle:
             row.runtime_id = uuid4()
         else:
             row.deleted_at = datetime.now(UTC)
+            if row.title is not None:
+                # A routine running here recreates it under its LAST name (ADR-378
+                # amendment 2026-12-18): kept by those routines before it is erased.
+                await keep_last_name_for_routines(self.db, owner, identity, row.title)
             # The title is the person's own words: it leaves with the messages.
             row.title = CONVERSATION_RETIRED_TITLE
         operation = ConversationOperation(

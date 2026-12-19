@@ -54,8 +54,12 @@ class JevUsageStatus(BaseModel):
     enabled: bool = Field(description="Stored local preference.")
     effective: bool = Field(description="Global and local switches on, configuration ready.")
     readiness: Readiness = Field(description="Configuration readiness code.")
+    observes: bool = Field(
+        description="The usage only observes: its answers are compared, never applied."
+    )
     gates: list[JevGateStatus] = Field(
-        default_factory=list, description="This usage's thresholds; none for an observer."
+        default_factory=list,
+        description="This usage's thresholds; none for an extraction observer.",
     )
     qualified: bool = Field(
         default=True, description="Every threshold equals the value its record qualified."
@@ -111,6 +115,7 @@ async def get_jev_settings(db: AsyncSession) -> JevSettingsResponse:
                 enabled=flags[usage.value],
                 effective=flags["global"] and flags[usage.value] and readiness == "ready",
                 readiness=readiness,
+                observes=spec.observes,
                 gates=gates,
                 qualified=all(gate.value == gate.default for gate in gates),
             )

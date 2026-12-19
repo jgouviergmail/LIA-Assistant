@@ -8,7 +8,7 @@ import { outlinePackages, paragraphsChanged, type VersionOutline } from './versi
  * - `marking`: the saved version is shown while what it changed is being marked;
  * - `tracked`: the engine wrote the changes as revisions, on the page of the version before;
  * - `outlined`: the paragraphs the version changed or added are marked on its own page (what
- *   the engine cannot write as revisions: a heading, a list, a picture, a table, a link);
+ *   the engine cannot write as revisions: a picture, a table, a link, measured on 2.40);
  * - `unchanged`: no paragraph changed (the pages or the styles may have);
  * - `unmarked`: what changed could not be told; the version is shown as it was saved.
  */
@@ -151,7 +151,8 @@ function comparison<Snapshot, Differences>(instance: VersionEngine<Snapshot, Dif
  *
  * @returns Whether the page now shows the saved version with its changes marked. False when
  *   the two pages are the same, or when the engine cannot write their differences as
- *   revisions (measured: a heading, a list, a picture, a table, a link).
+ *   revisions (measured on 2.40: a picture, a table, a link; a heading and an alignment are
+ *   written as revisions).
  */
 export async function markVersionChanges<Snapshot, Differences>(
   base: VersionEngine<Snapshot, Differences>,
@@ -208,8 +209,7 @@ function paragraphStart(blockId: string): ParagraphStart {
 
 /** What the walk steps through: the engine's revisions, or the paragraphs outlined. */
 type Walk =
-  | { kind: 'revisions'; ids: readonly string[] }
-  | { kind: 'paragraphs'; ids: readonly string[] };
+  { kind: 'revisions'; ids: readonly string[] } | { kind: 'paragraphs'; ids: readonly string[] };
 
 /**
  * A saved version in the history, read and never edited: its own page is shown as soon as it

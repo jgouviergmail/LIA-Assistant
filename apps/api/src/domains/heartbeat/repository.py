@@ -12,15 +12,21 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import structlog
-from sqlalchemy import and_, func, select, update
+from sqlalchemy import Select, and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, raiseload
 
 from src.domains.heartbeat.models import HeartbeatNotification, HeartbeatTrigger
 from src.domains.shared.display_queries import display_name_key, read_display_page
 from src.domains.shared.display_query import DisplayQuery
+from src.infrastructure.database.day_tally import DayTally, DayWindow, read_day_tally
 
 logger = structlog.get_logger(__name__)
+
+
+def _history_rows(user_id: UUID) -> Select[tuple[UUID]]:
+    """The history's rows: the ONE filter its count, its tally and its badge share."""
+    return select(HeartbeatNotification.id).where(HeartbeatNotification.user_id == user_id)
 
 
 class HeartbeatNotificationRepository:
@@ -147,11 +153,23 @@ class HeartbeatNotificationRepository:
             Exact count.
         """
         result = await self.db.execute(
-            select(func.count())
-            .select_from(HeartbeatNotification)
-            .where(HeartbeatNotification.user_id == user_id)
+            select(func.count()).select_from(_history_rows(user_id).subquery())
         )
         return int(result.scalar() or 0)
+
+    async def tally_history_for_user(self, user_id: UUID, day: DayWindow) -> DayTally:
+        """The history's exact total and how many were sent on the person's ``day``.
+
+        Args:
+            user_id: Owner.
+            day: The person's local day, as instants.
+
+        Returns:
+            Both figures, from one statement over the history's own rows.
+        """
+        return await read_day_tally(
+            self.db, _history_rows(user_id), HeartbeatNotification.created_at, day
+        )
 
     async def get_recent_by_user(
         self,

@@ -8,12 +8,7 @@ import type { GameDelivery, GameIntent } from './game-protocol';
 import { FRESH_SNAPSHOT_MS } from './movement';
 
 export type LinkStatus =
-  | 'connecting'
-  | 'reconnecting'
-  | 'online'
-  | 'ended'
-  | 'unavailable'
-  | 'outdated';
+  'connecting' | 'reconnecting' | 'online' | 'ended' | 'unavailable' | 'outdated';
 interface Options {
   url: string;
   scene: string;

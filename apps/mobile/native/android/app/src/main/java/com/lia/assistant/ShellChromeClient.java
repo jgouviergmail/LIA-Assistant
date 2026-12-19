@@ -3,6 +3,7 @@ package com.lia.assistant;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Message;
+import android.webkit.GeolocationPermissions;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -10,7 +11,8 @@ import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebChromeClient;
 
 /**
- * Where a new window goes: a link the person pressed, a sandboxed frame's included.
+ * Where a new window goes — a link the person pressed, a sandboxed frame's included — and how long
+ * a granted position lasts.
  *
  * <p>Measured on Android 16 with Capacitor 8.5.3: a {@code target="_blank"} link in the frame of a
  * mail's original layout opened nothing, because a WebView only reports a new window once it is
@@ -21,6 +23,28 @@ final class ShellChromeClient extends BridgeWebChromeClient {
 
     ShellChromeClient(Bridge bridge) {
         super(bridge);
+    }
+
+    /**
+     * Grant the page's position the way Capacitor does, and let the WebView KEEP the grant.
+     *
+     * <p>Capacitor answers every request with {@code retain=false}, so the WebView keeps nothing and
+     * the page's Permissions API answers {@code prompt} for ever. Measured 2026-12-19 on a phone: a
+     * position obtained at 15 m while the page read {@code prompt}, so location showed inactive and
+     * was never refreshed. Kept, the grant reads {@code granted}, across reloads and restarts
+     * (measured on the Android 17 emulator). A refusal is never kept, and {@link MainActivity}
+     * clears every kept grant once the app no longer holds a location permission, so the answer
+     * stays true.
+     */
+    @Override
+    public void onGeolocationPermissionsShowPrompt(
+        String origin,
+        GeolocationPermissions.Callback callback
+    ) {
+        super.onGeolocationPermissionsShowPrompt(
+            origin,
+            (asked, allow, retain) -> callback.invoke(asked, allow, allow)
+        );
     }
 
     @Override

@@ -28,7 +28,8 @@ async def main(cases: Path, output: Path) -> None:
     rows = []
     with patch(
         "src.domains.agents.services.hitl.jev_item_filter.try_filter_items",
-        AsyncMock(return_value=None),
+        # Nothing kept natively and no answer to compare: the existing filter alone decides.
+        AsyncMock(return_value=(None, {})),
     ):
         for case in json.loads(cases.read_text(encoding="utf-8")):
             row = {"id": case["id"], "expected": case["keep"], "model": config.model}

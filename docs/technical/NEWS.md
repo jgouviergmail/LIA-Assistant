@@ -15,6 +15,7 @@ News is an owned reading workspace with public-source collection, immutable revi
 | Evidence-bound editorial assistance | News `ai/` |
 | Scheduler and native billing composition | `apps/api/src/infrastructure/scheduler/news.py`, `news_runs.py`, `news_model.py`, `news_accounting.py` |
 | Assistant context and two passive tools | `apps/api/src/domains/agents/news/`, `agents/tools/news_tools.py` |
+| What other surfaces read of a person's News (ADR-423) | News `window.py` — a WINDOW of the person's own selection (subscriptions, curation, favourite categories when they chose some, words ready), read by the feed and by the heartbeat (unread, last hours, a handful of titles); News `discussion_source.py` — the articles they SAVED, as a proactive discussion may start from them (a consent, off by default). The radio tells ONE count from the home card's overview, never an article; the voice searches the page the assistant's tool reads |
 | Frontend | `apps/web/src/components/news/`, `apps/web/src/hooks/useNews.ts`, `apps/web/src/components/dashboard/cards/NewsCard.tsx` |
 
 The page is `/{language}/dashboard/news`; saved copies and exact article revisions have distinct URLs. Settings own sources, subjects, collection consent and independent feed assistance switches. The normal application session authenticates every API route; every object lookup verifies private ownership. Disabled collection leaves owned reading and removal available.

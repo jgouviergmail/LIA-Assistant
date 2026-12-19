@@ -8,6 +8,7 @@ import { useEyesWidgetStore } from '@/stores/eyesWidgetStore';
 import {
   EYE_STYLE_IDS,
   HYBRID_EYE_STYLE_IDS,
+  isModelEyeStyle,
   isRigEyeStyle,
   type EyeStyleId,
 } from '@/components/eyes/eye-styles';
@@ -115,6 +116,14 @@ function historyPortrait(
   expect(face).toHaveAttribute('data-expression', expression);
   expect(face).toHaveAttribute('data-motion', 'off');
   expect(face).toHaveAttribute('data-life', 'off');
+  if (isModelEyeStyle(style)) {
+    // One flat canvas, painted once by the page's single studio: no graphics context here.
+    expect(face).toHaveAttribute('data-style', style);
+    expect(face).toHaveAttribute('data-avatar-variant', variant);
+    expect(row.querySelectorAll('canvas')).toHaveLength(1);
+    expect(row.querySelector('[data-model-canvas="live"]')).toBeNull();
+    return;
+  }
   expect(row.querySelector('canvas')).toBeNull();
   if (isRigEyeStyle(style)) {
     expect(face).toHaveAttribute('data-style', style);

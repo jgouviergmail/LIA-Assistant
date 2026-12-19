@@ -55,6 +55,11 @@ class FactKind(StrEnum):
     NEWSROOM = "newsroom"
     #: What the listener practised this week in Focus or Theatre: counts, time, titles.
     PRACTICE = "practice"
+    #: What is on the listener's screens tonight (TV, cinema, streaming): titles, channels,
+    #: hours — the Media section's own picks, never a synopsis.
+    SCREEN = "screen"
+    #: What waits to be read in the listener's own News: a count, never an article.
+    READING = "reading"
 
 
 class Sensitivity(StrEnum):

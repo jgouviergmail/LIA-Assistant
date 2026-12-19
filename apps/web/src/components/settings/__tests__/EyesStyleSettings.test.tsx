@@ -13,8 +13,10 @@ import userEvent from '@testing-library/user-event';
 
 import { EyesStyleSettings } from '../EyesStyleSettings';
 import {
+  DRAWN_EYE_STYLE_IDS,
   EYE_STYLE_IDS,
   HYBRID_EYE_STYLE_IDS,
+  MODEL_EYE_STYLE_IDS,
   RIG_EYE_STYLE_IDS,
   DEFAULT_EYE_STYLE,
 } from '@/components/eyes/eye-styles';
@@ -123,12 +125,22 @@ describe('EyesStyleSettings', () => {
     }
   });
 
-  it('each option carries two live previews with the style data attribute', () => {
+  it('each drawn option carries two live previews with the style data attribute', () => {
     render(<EyesStyleSettings lng="en" />);
-    for (const id of EYE_STYLE_IDS) {
+    for (const id of DRAWN_EYE_STYLE_IDS) {
       const option = screen.getByRole('button', { name: `eyes.styles.${id}.name` });
       const previews = option.querySelectorAll(`[data-style='${id}']`);
       expect(previews).toHaveLength(2);
+    }
+  });
+
+  it('shows a 3D companion once, with no gender caption: it is the same for both', () => {
+    render(<EyesStyleSettings lng="en" />);
+    for (const id of MODEL_EYE_STYLE_IDS) {
+      const option = screen.getByRole('button', { name: `eyes.styles.${id}.name` });
+      expect(option.querySelectorAll(`[data-style='${id}']`)).toHaveLength(1);
+      expect(option).not.toHaveTextContent('eyes.variants.female');
+      expect(option).not.toHaveTextContent('eyes.variants.male');
     }
   });
 

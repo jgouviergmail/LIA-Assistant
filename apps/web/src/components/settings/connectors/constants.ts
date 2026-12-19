@@ -43,12 +43,7 @@ export const GOOGLE_CONNECTOR_TYPES = [
  * account, so « My connectors » neither lists nor offers them (ADR-307).
  * A backend test refuses any keyless type here.
  */
-export const API_KEY_CONNECTOR_TYPES = [
-  'perplexity',
-  'brave_search',
-  'simli',
-  'composio',
-] as const;
+export const API_KEY_CONNECTOR_TYPES = ['perplexity', 'brave_search', 'simli', 'composio'] as const;
 
 export const APPLE_CONNECTOR_TYPES = ['apple_email', 'apple_calendar', 'apple_contacts'] as const;
 

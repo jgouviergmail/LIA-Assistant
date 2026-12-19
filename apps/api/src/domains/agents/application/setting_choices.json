@@ -1486,7 +1486,9 @@
       "workboard": "Tickets Workboard",
       "sms": "SMS",
       "focus": "Séances de concentration",
-      "theatre": "Répétitions du Théâtre"
+      "theatre": "Répétitions du Théâtre",
+      "watchlist": "Films et séries à voir",
+      "news": "Articles conservés"
     },
     "en": {
       "calendar": "Appointments",
@@ -1512,7 +1514,9 @@
       "workboard": "Workboard tickets",
       "sms": "SMS",
       "focus": "Focus sessions",
-      "theatre": "Theatre rehearsals"
+      "theatre": "Theatre rehearsals",
+      "watchlist": "Films and series to watch",
+      "news": "Kept articles"
     },
     "de": {
       "calendar": "Termine",
@@ -1538,7 +1542,9 @@
       "workboard": "Workboard-Tickets",
       "sms": "SMS",
       "focus": "Fokus-Sitzungen",
-      "theatre": "Theater-Proben"
+      "theatre": "Theater-Proben",
+      "watchlist": "Vorgemerkte Filme und Serien",
+      "news": "Gespeicherte Artikel"
     },
     "es": {
       "calendar": "Citas",
@@ -1564,7 +1570,9 @@
       "workboard": "Tickets de Workboard",
       "sms": "SMS",
       "focus": "Sesiones de concentración",
-      "theatre": "Ensayos del Teatro"
+      "theatre": "Ensayos del Teatro",
+      "watchlist": "Películas y series por ver",
+      "news": "Artículos guardados"
     },
     "it": {
       "calendar": "Appuntamenti",
@@ -1590,7 +1598,9 @@
       "workboard": "Ticket Workboard",
       "sms": "SMS",
       "focus": "Sessioni di concentrazione",
-      "theatre": "Prove del Teatro"
+      "theatre": "Prove del Teatro",
+      "watchlist": "Film e serie da vedere",
+      "news": "Articoli conservati"
     },
     "zh-CN": {
       "calendar": "约会",
@@ -1616,7 +1626,9 @@
       "workboard": "Workboard 工单",
       "sms": "短信",
       "focus": "专注时段",
-      "theatre": "剧场演练"
+      "theatre": "剧场演练",
+      "watchlist": "想看的电影和剧集",
+      "news": "已保存的文章"
     }
   },
   "discussions.topic": {
@@ -2166,7 +2178,7 @@
       "interest": "Centres d'intérêt",
       "journal": "Journal",
       "mcp": "Serveur externe (MCP)",
-      "memory": "Mémoire à long terme",
+      "memory": "Échanges passés",
       "peer": "Pairs",
       "perplexity": "Recherche Perplexity",
       "place": "Lieux",
@@ -2215,7 +2227,7 @@
       "interest": "Interests",
       "journal": "Journal",
       "mcp": "External server (MCP)",
-      "memory": "Long-term memory",
+      "memory": "Past exchanges",
       "peer": "Peers",
       "perplexity": "Perplexity search",
       "place": "Places",
@@ -2264,7 +2276,7 @@
       "interest": "Interessen",
       "journal": "Tagebuch",
       "mcp": "Externer Server (MCP)",
-      "memory": "Langzeitgedächtnis",
+      "memory": "Frühere Gespräche",
       "peer": "Peers",
       "perplexity": "Perplexity-Suche",
       "place": "Orte",
@@ -2313,7 +2325,7 @@
       "interest": "Intereses",
       "journal": "Diario",
       "mcp": "Servidor externo (MCP)",
-      "memory": "Memoria a largo plazo",
+      "memory": "Intercambios pasados",
       "peer": "Pares",
       "perplexity": "Búsqueda Perplexity",
       "place": "Lugares",
@@ -2362,7 +2374,7 @@
       "interest": "Interessi",
       "journal": "Diario",
       "mcp": "Server esterno (MCP)",
-      "memory": "Memoria a lungo termine",
+      "memory": "Scambi passati",
       "peer": "Peer",
       "perplexity": "Ricerca Perplexity",
       "place": "Luoghi",
@@ -2411,7 +2423,7 @@
       "interest": "兴趣",
       "journal": "日记",
       "mcp": "外部服务器（MCP）",
-      "memory": "长期记忆",
+      "memory": "过往交流",
       "peer": "联结伙伴",
       "perplexity": "Perplexity 搜索",
       "place": "地点",

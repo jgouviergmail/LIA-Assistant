@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, case, func, or_, select
+from sqlalchemy import ColumnElement, Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.repository import BaseRepository
@@ -46,6 +46,21 @@ def delivered_with_peer(
         func.btrim(User.full_name) != "",
         func.btrim(User.full_name) != PEER_UNKNOWN_DISPLAY_NAME,
     )
+
+
+def delivered_rows(user_id: UUID) -> Select[tuple[UUID]]:
+    """The delivered messages the reader's timeline holds, as rows to count.
+
+    The ONE statement the hub's total and its « today » tally read (ADR-185).
+
+    Args:
+        user_id: The reader.
+
+    Returns:
+        The id statement carrying the timeline's own predicates.
+    """
+    counterpart, clauses = delivered_with_peer(user_id)
+    return select(PeerMessage.id).join(User, User.id == counterpart).where(*clauses)
 
 
 class PeerHistoryRepository(BaseRepository[PeerMessage]):

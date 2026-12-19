@@ -85,17 +85,15 @@ describe('one durable browser gesture', () => {
   });
 
   it('restores a search by tab after reload without storing its private words', async () => {
-    const read = vi.fn(
-      async (id: string): Promise<MediaAIReceipt<'search'>> => ({
-        ...receipt(id),
-        operation: 'search',
-        result: {
-          answer: { tab: 'stream', unmatched: 0, stream: null, tv: null, cinema: null },
-          usage: null,
-          held: true,
-        },
-      })
-    );
+    const read = vi.fn(async (id: string): Promise<MediaAIReceipt<'search'>> => ({
+      ...receipt(id),
+      operation: 'search',
+      result: {
+        answer: { tab: 'stream', unmatched: 0, stream: null, tv: null, cinema: null },
+        usage: null,
+        held: true,
+      },
+    }));
     const reader = { metadata: async () => metadata, read };
     const original = new MediaAiRequest(
       'a',

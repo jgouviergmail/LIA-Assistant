@@ -9,6 +9,7 @@ import {
   focusWorkspace as workspace,
   activeFocusInterval as activeInterval,
 } from '../fixtures/focus-session';
+import { suiteIso, suiteNow } from '../fixtures/clock';
 
 test('the header keeps the one creation action, and a common duration is one tap', async ({
   page,
@@ -84,7 +85,7 @@ test('a running clock stands on its ring within a phone first screen, accessibly
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await authenticate();
-  const now = Date.now();
+  const now = suiteNow();
   const state = workspace();
   const current = activeInterval(now);
   state.current = current;
@@ -94,7 +95,7 @@ test('a running clock stands on its ring within a phone first screen, accessibly
     idleNotificationStream,
     {
       url: /\/api\/v1\/focus(?:\?.*)?$/,
-      handler: route => route.fulfill({ json: { ...state, server_now: new Date().toISOString() } }),
+      handler: route => route.fulfill({ json: { ...state, server_now: suiteIso() } }),
     },
     { url: '**/api/v1/focus/shared', json: { server_now: state.server_now, rhythms: [] } },
   ]);

@@ -7,6 +7,12 @@ import { enterWorld, revealWorldActions } from '../fixtures/world-admission';
 import { installAudioProbe } from '../fixtures/world-sound';
 import { WORLD } from '../../src/features/world/definition';
 import type { WorldMessage } from '../../src/features/world/message-protocol';
+import { pinSuiteClock, suiteNow } from '../fixtures/clock';
+
+// This journey builds its page without the shared fixture: it pins the suite's present itself.
+test.beforeEach(async ({ context }) => {
+  await pinSuiteClock(context);
+});
 
 test.use({ hasTouch: true });
 for (const width of [390, 1440])
@@ -31,7 +37,7 @@ for (const width of [390, 1440])
       await page.route('**/api/v1/world/messages/read', route => {
         reads++;
         return route.fulfill({
-          json: { server_time: Date.now() / 1000, ttl_seconds: 1800, truncated: false, messages },
+          json: { server_time: suiteNow() / 1000, ttl_seconds: 1800, truncated: false, messages },
         });
       });
       const preferences: string[] = [];
@@ -104,8 +110,8 @@ for (const width of [390, 1440])
         text: 'Bonjour',
         language: 'fr',
         status: 'original',
-        created_at: Date.now() / 1000,
-        expires_at: Date.now() / 1000 + 1800,
+        created_at: suiteNow() / 1000,
+        expires_at: suiteNow() / 1000 + 1800,
         receipt: null,
       });
       messages = [make('54ec38c4-bc86-470f-a40a-c3a0879ef010')];

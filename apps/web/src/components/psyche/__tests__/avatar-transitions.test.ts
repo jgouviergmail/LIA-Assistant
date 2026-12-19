@@ -43,10 +43,7 @@ describe('emotionBurstGlyph', () => {
     ['emotion off the whitelist', 'amusement', 'confusion', strong, true, false],
     ['intensity under the threshold', 'amusement', 'tenderness', strong - 0.01, true, false],
     ['reader asking for less motion', 'amusement', 'tenderness', strong, true, true],
-  ] as const)(
-    'stays quiet for a %s',
-    (_case, previous, next, intensity, live, reducedMotion) => {
-      expect(emotionBurstGlyph(previous, next, intensity, live, reducedMotion)).toBeNull();
-    }
-  );
+  ] as const)('stays quiet for a %s', (_case, previous, next, intensity, live, reducedMotion) => {
+    expect(emotionBurstGlyph(previous, next, intensity, live, reducedMotion)).toBeNull();
+  });
 });

@@ -17,7 +17,10 @@ import structlog
 from src.core.constants import ELEVENLABS_TOOLS_LIST_MAX_PAGES, ELEVENLABS_TOOLS_PAGE_SIZE
 from src.core.vendor_refusal import VoiceVendorRefusal
 from src.domains.telephony.schemas import OutboundCallResult, PhoneNumberInfo
+from src.domains.voice.vendor_refusal import ELEVENLABS_CODE_PATHS, body_code
 from src.domains.voice_sessions.tool_sets import ToolRelease
+from src.domains.voice_sessions.vendor_timing import send_to_vendor
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -204,12 +207,18 @@ class ElevenLabsAgentsClient:
             headers=self._headers,
             timeout=self._timeout,
             transport=self._transport,
+            verify=shared_http1_tls_context(),
         )
+
+    async def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        async with self._client() as client:
+            return await client.request(method, path, **kwargs)
 
     async def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         try:
-            async with self._client() as client:
-                resp = await client.request(method, path, **kwargs)
+            resp = await send_to_vendor(
+                "elevenlabs", method, path, lambda: self._send(method, path, **kwargs)
+            )
         except httpx.RequestError as error:
             logger.warning(
                 "elevenlabs_api_transport_error", method=method, error_type=type(error).__name__
@@ -228,6 +237,9 @@ class ElevenLabsAgentsClient:
                 path=path,
                 status_code=resp.status_code,
                 auth_error=auth_error,
+                # The vendor's bounded code, never its words (ADR-345): what
+                # tells a refusal's cause apart without the body.
+                vendor_code=body_code(resp, *ELEVENLABS_CODE_PATHS),
             )
             logger.debug("elevenlabs_api_error_detail", text=resp.text)
             raise ElevenLabsAgentsError(

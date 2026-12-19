@@ -12,13 +12,29 @@
  *  - the request is composed from the input transcript and lands in the
  *    thread as a user bubble, its answer streams;
  *  - the answer goes back to the voice as `session.commentary.append`;
- *  - End asks `session.close` and posts the outcome.
+ *  - End asks `session.close` and posts the outcome;
+ *  - a model that sees (GPT-Live-1.2, ADR-299 amendment 2026-12-18) gets the
+ *    person's camera as a TRACK: a send-only video transceiver negotiated in
+ *    the offer, the camera's own track put on its sender and taken back with
+ *    no new offer, each change told by a silent `session.thinking.append`, and
+ *    the shared seconds billed by the meter at the camera's rate.
  *
  * No backend, LLM, or paid provider is contacted.
  */
 import { test, expect, type MockRoute } from '../fixtures';
 import { liveSessionDeadlines } from '../fixtures/live';
 import { avatarRoutes, installSimliPeer } from '../fixtures/simli';
+
+declare global {
+  interface Window {
+    /** What the page sent on the fake provider's events channel. */
+    __liveSent?: Array<Record<string, unknown>>;
+    /** What the page put on the camera's sender: a track's kind, or null taken back. */
+    __videoTracks?: Array<string | null>;
+    /** Each bound the page set on the camera's sender: its first encoding. */
+    __videoBounds?: Array<Record<string, unknown>>;
+  }
+}
 
 test.use({
   launchOptions: {
@@ -104,6 +120,19 @@ const LIVE_CONFIG = {
   idle_timeout_bounds: { min: 5, max: 3600 },
   unlimited_value: 0,
   tone_lines: {},
+};
+
+/** GPT-Live-1.2's session: a model that sees, its camera priced by the minute shared. */
+const SEEING_START = {
+  ...START,
+  model: 'gpt-live-1.2',
+  capabilities: { ...CAPABILITIES, video_input: true },
+  rates: { ...START.rates, video_input_unit_price: 0.02 },
+  video: { frame_interval_ms: 1000, max_edge_px: 768, jpeg_quality: 0.7, resolution: 'medium' },
+};
+const SEEING_CONFIG = {
+  ...LIVE_CONFIG,
+  camera_lines: { camera_shared: 'CAMERA SHARED', camera_stopped: 'CAMERA STOPPED' },
 };
 
 function sseAnswer(text: string): string {
@@ -272,6 +301,7 @@ const FAKE_WEBRTC = `
     constructor() {
       super();
       this.channels = [];
+      this.transceivers = [];
       this.localDescription = null;
       this.remoteDescription = null;
       this.iceGatheringState = 'complete';
@@ -281,10 +311,32 @@ const FAKE_WEBRTC = `
     }
     createDataChannel(label) { const c = new FakeChannel(label); this.channels.push(c); window.__liveChannel = c; return c; }
     addTrack() {}
+    // The camera's sender: what the page puts on it is kept on window.__videoTracks.
+    addTransceiver(kind, init) {
+      const tracks = [];
+      const bounds = [];
+      window.__videoTracks = tracks;
+      window.__videoBounds = bounds;
+      let encodings = [{ active: true }];
+      const transceiver = {
+        kind,
+        direction: init && init.direction,
+        currentDirection: null,
+        sender: {
+          getParameters() { return { encodings: encodings.map(e => ({ ...e })) }; },
+          async setParameters(p) { encodings = p.encodings; bounds.push({ ...p.encodings[0] }); },
+          async replaceTrack(track) { tracks.push(track ? track.kind : null); },
+        },
+      };
+      this.transceivers.push(transceiver);
+      return transceiver;
+    }
     async createOffer() { return { type: 'offer', sdp: 'v=0\\r\\no=- 1 1 IN IP4 0.0.0.0\\r\\ns=offer\\r\\n' }; }
     async setLocalDescription(d) { this.localDescription = d; }
     async setRemoteDescription(d) {
       this.remoteDescription = d;
+      // The provider's answer keeps the camera send-only: it takes the video.
+      for (const transceiver of this.transceivers) transceiver.currentDirection = 'sendonly';
       const channel = this.channels[0];
       setTimeout(() => {
         channel.open();
@@ -437,8 +489,7 @@ test.describe('chat live session on GPT-Live', () => {
     });
 
     // The answer goes back to the voice as spoken commentary on the delegation.
-    const sent = () =>
-      page.evaluate(() => (window as unknown as { __liveSent: unknown[] }).__liveSent);
+    const sent = () => page.evaluate(() => window.__liveSent ?? []);
     await expect
       .poll(async () =>
         (await sent()).some(
@@ -464,10 +515,83 @@ test.describe('chat live session on GPT-Live', () => {
       outcome: 'ended',
       detail: null,
       provider_conversation_id: null,
+      opening: expect.objectContaining({ minted_ms: expect.any(Number) }),
     });
     expect((await sent()).some(e => (e as { type: string }).type === 'session.close')).toBe(true);
     const card = page.getByTestId('live-session-summary');
     await expect(card).toBeVisible();
     await expect(card).toContainText('0,0021 €');
+  });
+
+  test('shares the camera of a model that sees as a track, tells the model, bills its minutes', async ({
+    page,
+    context,
+    authenticate,
+    mockApi,
+  }) => {
+    await context.grantPermissions(['microphone', 'camera']);
+    await authenticate();
+    const endBodies: unknown[] = [];
+    await mockApi([
+      ...routes([], [], endBodies),
+      { url: '**/api/v1/live/config', json: SEEING_CONFIG },
+      {
+        url: '**/api/v1/live/sessions',
+        method: 'POST',
+        handler: route =>
+          route.fulfill({
+            json: {
+              ...SEEING_START,
+              ...liveSessionDeadlines(
+                START.session_max_minutes,
+                LIVE_CONFIG.connect_window_seconds
+              ),
+            },
+          }),
+      },
+    ]);
+    await page.addInitScript(FAKE_WEBRTC);
+
+    await page.goto('/fr/dashboard/chat');
+    await page.getByRole('button', { name: 'Voix et session live' }).click();
+    await page.getByRole('menuitem', { name: 'Session Live (OpenAI)' }).click();
+    const banner = page.getByRole('region', { name: 'Session live' });
+    await expect(banner.getByRole('status')).toContainText('Tu parles avec LIA');
+    const meter = banner.getByTestId('live-meter');
+    // The provider's 90 s at 0.05 $ a minute, 0.9 € the dollar: the voice alone.
+    await expect(meter).toContainText('0,0675 €');
+
+    const tracks = () => page.evaluate(() => window.__videoTracks ?? []);
+    const notices = async () =>
+      (await page.evaluate(() => window.__liveSent ?? [])).filter(
+        event => event.type === 'session.thinking.append' && event.delegation_id === null
+      );
+    // Negotiated, never opened: nothing is on the camera's sender before the press.
+    expect(await tracks()).toEqual([]);
+
+    const camera = banner.getByRole('button', { name: 'Montrer ma caméra à LIA' });
+    await camera.click();
+    await expect(camera).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('LIA voit ta caméra')).toBeVisible();
+    // The camera's own track on the connection, and the model told, silently.
+    await expect.poll(tracks).toEqual(['video']);
+    // Held to the published pace before it travelled: one image a second, never enlarged.
+    const bounds = await page.evaluate(() => window.__videoBounds ?? []);
+    expect(bounds).toEqual([expect.objectContaining({ maxFramerate: 1 })]);
+    expect(bounds[0].scaleResolutionDownBy).toBeGreaterThanOrEqual(1);
+    await expect.poll(async () => (await notices()).map(e => e.content)).toEqual(['CAMERA SHARED']);
+    // Each second shared adds the camera's 0.02 $ a minute to the meter.
+    await expect.poll(() => meter.innerText(), { timeout: 10_000 }).not.toContain('0,0675 €');
+
+    await camera.click();
+    await expect(camera).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(tracks).toEqual(['video', null]);
+    await expect
+      .poll(async () => (await notices()).map(e => e.content))
+      .toEqual(['CAMERA SHARED', 'CAMERA STOPPED']);
+
+    await banner.getByRole('button', { name: 'Terminer la session live' }).click();
+    await expect(banner).toHaveCount(0);
+    await expect.poll(() => endBodies.length).toBe(1);
   });
 });

@@ -1,11 +1,12 @@
 /** Synthetic clock and private workspace for both native presentation hosts. */
 import type { FocusInterval, FocusWorkspace } from '../../src/types/focus';
+import { suiteIso } from './clock';
 
 export const intervalId = '00000000-0000-4000-8000-0000000000f1';
 
 export function focusWorkspace(bounds: Partial<FocusWorkspace['bounds']> = {}): FocusWorkspace {
   return {
-    server_now: new Date().toISOString(),
+    server_now: suiteIso(),
     can_create: true,
     can_coach: true,
     current: null,

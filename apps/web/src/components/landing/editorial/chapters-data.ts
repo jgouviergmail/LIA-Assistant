@@ -49,6 +49,8 @@ import {
   BookOpen,
   Bot,
   Calculator,
+  Sparkles,
+  Vibrate,
   Brain,
   Cpu,
   CalendarClock,
@@ -97,6 +99,7 @@ import {
   Package,
   PlugZap,
   Puzzle,
+  Rows3,
   ShieldCheck,
   Smartphone,
   TabletSmartphone,
@@ -123,16 +126,19 @@ export type ChapterId =
   | 'inform'
   | 'document'
   | 'practice'
-  | 'world';
+  | 'world'
+  | 'companion';
 
 export const WORLD_CHAPTER_ANCHOR = 'chapter-world';
 
-export interface ChapterConfig {
-  id: ChapterId;
+/** The chapters shown by a film of their own rather than an infographic. */
+type FilmedChapterId = 'companion';
+
+interface ChapterBase {
   /** Shared illustration tone and fallback scene; a chapter may show a capture. */
   scene: ProductSceneId;
   /** i18n suffix under `landing.chapters.`: a stable name, never the chapter's place. */
-  key: 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8' | 'c9' | 'c10' | 'c11';
+  key: 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8' | 'c9' | 'c10' | 'c11' | 'c12';
   /** Anchor id (chapter rail + deep links). */
   anchor: string;
   num: string;
@@ -143,6 +149,17 @@ export interface ChapterConfig {
   /** Alternating card background for visual rhythm. */
   tinted: boolean;
 }
+
+export type ChapterConfig =
+  | (ChapterBase & { id: Exclude<ChapterId, FilmedChapterId>; film?: undefined })
+  | (ChapterBase & {
+      id: FilmedChapterId;
+      /**
+       * Shown by a film of its own instead of an infographic: the companion's eyes, filmed from
+       * the device's engine (`CompanionFilm`, owner request 2026-12-19).
+       */
+      film: true;
+    });
 
 export const CHAPTERS: readonly ChapterConfig[] = [
   {
@@ -292,6 +309,7 @@ export const CHAPTERS: readonly ChapterConfig[] = [
     num: '08',
     benefits: 4,
     catalog: [
+      'feed',
       'weather',
       'news',
       'news_ai',
@@ -364,6 +382,25 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'world_audio',
     ],
     tinted: true,
+  },
+  {
+    id: 'companion',
+    scene: 'call',
+    key: 'c12',
+    anchor: 'chapter-companion',
+    num: '12',
+    benefits: 4,
+    catalog: [
+      'companion_device',
+      'companion_conversation',
+      'companion_touch',
+      'companion_motion',
+      'companion_mood',
+      'companion_life',
+      'companion_open',
+    ],
+    tinted: false,
+    film: true,
   },
 ] as const;
 
@@ -532,6 +569,15 @@ export const REQUIRED_FEATURE_KEYS: readonly string[] = [
   'notification_channels',
   'composio',
   'external_access',
+  // the feed and the companion on a desk (v7.1.0)
+  'feed',
+  'companion_device',
+  'companion_conversation',
+  'companion_touch',
+  'companion_motion',
+  'companion_mood',
+  'companion_life',
+  'companion_open',
 ] as const;
 
 /** Icon per feature card, inherited from the former features wall. */
@@ -652,4 +698,12 @@ export const FEATURE_ICONS: Record<string, LucideIcon> = {
   notification_channels: BellDot,
   composio: PlugZap,
   external_access: Cpu,
+  feed: Rows3,
+  companion_device: Eye,
+  companion_conversation: AudioLines,
+  companion_touch: Hand,
+  companion_motion: Vibrate,
+  companion_mood: Heart,
+  companion_life: Sparkles,
+  companion_open: ShieldCheck,
 };

@@ -251,6 +251,21 @@ class _Reading:
         )
 
 
+def shown_at(rows: Sequence[MailAnalysisItem], *, zone: ZoneInfo, now: datetime) -> list[Shown]:
+    """The rows still shown at ``now``, each judged as the panel judges it, the most pressing
+    first — the panel's own reading, for a reader of its judgement elsewhere (the feed, ADR-422).
+
+    Args:
+        rows: The rows of the mailbox, as :meth:`MailAnalysisItemRepository.shown` reads them.
+        zone: The person's display zone: where their day starts.
+        now: The instant of the reading.
+
+    Returns:
+        The rows still shown, judged.
+    """
+    return _Reading(zone=zone, now=now).shown(rows)
+
+
 async def _today(db: AsyncSession, user_id: UUID, *, since: datetime) -> MailAnalysisToday:
     """What the person's analysis did since ``since``, and what it was billed for it."""
     return MailAnalysisToday(

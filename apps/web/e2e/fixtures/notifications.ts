@@ -212,6 +212,21 @@ export const NOTIFICATION_COUNTS = {
   workboard: 1,
 } satisfies HubCounts;
 
+/**
+ * Each section's entries dated on the person's day (owner request 2026-12-18), and when
+ * that day ends: Paris's midnight after `NOTIFICATIONS_NOW`.
+ */
+export const NOTIFICATION_TODAY = {
+  ends_at: '2026-10-15T22:00:00Z',
+  peer_messages: 0,
+  proactive: 2,
+  interests: 1,
+  reminders: 1,
+  scheduled: 0,
+  offers: 0,
+  workboard: 1,
+} satisfies NonNullable<HubCounts['today']>;
+
 export interface NotificationRead {
   path: string;
   query: string;
@@ -327,7 +342,11 @@ export function notificationsRoutes(
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ ...NOTIFICATION_COUNTS, offers: proposalRows.length }),
+          body: JSON.stringify({
+            ...NOTIFICATION_COUNTS,
+            offers: proposalRows.length,
+            today: NOTIFICATION_TODAY,
+          }),
         });
       },
     },

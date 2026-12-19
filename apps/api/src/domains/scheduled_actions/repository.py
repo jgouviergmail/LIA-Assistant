@@ -10,7 +10,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 import structlog
-from sqlalchemy import Result, select, update
+from sqlalchemy import ColumnElement, Result, Select, and_, case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.repository import BaseRepository
@@ -21,8 +21,22 @@ from src.domains.scheduled_actions.models import (
     TriggerKind,
 )
 from src.domains.users.models import User
+from src.infrastructure.database.day_tally import DayTally, DayWindow, read_day_tally
 
 logger = structlog.get_logger(__name__)
+
+
+def _armed() -> ColumnElement[bool]:
+    """A routine the scheduler will run at its next instant: switched on and active."""
+    return and_(
+        ScheduledAction.is_enabled.is_(True),
+        ScheduledAction.status == ScheduledActionStatus.ACTIVE.value,
+    )
+
+
+def _owned_rows(user_id: UUID) -> Select[tuple[UUID]]:
+    """Every routine the person owns: what the limit counts and the hub lists."""
+    return select(ScheduledAction.id).where(ScheduledAction.user_id == user_id)
 
 
 class ScheduledActionRepository(BaseRepository[ScheduledAction]):
@@ -135,15 +149,25 @@ class ScheduledActionRepository(BaseRepository[ScheduledAction]):
 
     async def count_for_user(self, user_id: UUID) -> int:
         """Count scheduled actions for a user (for limit enforcement)."""
-        from sqlalchemy import func
-
-        stmt = (
-            select(func.count())
-            .select_from(ScheduledAction)
-            .where(ScheduledAction.user_id == user_id)
-        )
+        stmt = select(func.count()).select_from(_owned_rows(user_id).subquery())
         result = await self.db.execute(stmt)
         return result.scalar_one()
+
+    async def tally_for_user(self, user_id: UUID, day: DayWindow) -> DayTally:
+        """Every routine the person owns, and how many will run on their ``day``.
+
+        A paused or finished routine stays in the total (it is still theirs, listed
+        in the hub) but never in the day's figure: its next instant is not a run.
+
+        Args:
+            user_id: The owner.
+            day: The person's local day, as instants.
+
+        Returns:
+            Both figures, from one statement over the routines the hub lists.
+        """
+        runs_next = case((_armed(), ScheduledAction.next_trigger_at), else_=None)
+        return await read_day_tally(self.db, _owned_rows(user_id), runs_next, day)
 
     async def close_finished(self) -> int:
         """Close the routines that have no future left (ADR-281, lot 5).
@@ -174,8 +198,7 @@ class ScheduledActionRepository(BaseRepository[ScheduledAction]):
         statement = (
             update(ScheduledAction)
             .where(
-                ScheduledAction.is_enabled.is_(True),
-                ScheduledAction.status == ScheduledActionStatus.ACTIVE.value,
+                _armed(),
                 ScheduledAction.next_trigger_at.is_(None),
                 ScheduledAction.trigger_kind != TriggerKind.WEBHOOK.value,
             )
@@ -206,8 +229,7 @@ class ScheduledActionRepository(BaseRepository[ScheduledAction]):
 
         stmt = (
             select(ScheduledAction)
-            .where(ScheduledAction.is_enabled.is_(True))
-            .where(ScheduledAction.status == ScheduledActionStatus.ACTIVE.value)
+            .where(_armed())
             # A finished series carries a NULL trigger, and `NULL <= now()` is
             # UNKNOWN in SQL — so it is excluded here by construction rather
             # than by a filter someone must remember to write.

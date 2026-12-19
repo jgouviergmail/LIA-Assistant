@@ -24,6 +24,7 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect, loadedChatRoutes, waitForHydration, type MockRoute } from '../fixtures';
 import { scanPage } from '../a11y/scan';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
+import { suiteIso } from '../fixtures/clock';
 
 const PHONE = { width: 320, height: 720 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -36,7 +37,7 @@ function automaticAnswer(engine: 'pipeline' | 'react', daysAgo: number): Record<
     role: 'assistant',
     content: '<p>Voici le plan de la semaine.</p>',
     message_metadata: { execution_engine: engine },
-    created_at: new Date(Date.now() - daysAgo * DAY_MS).toISOString(),
+    created_at: suiteIso(-daysAgo * DAY_MS),
   };
 }
 

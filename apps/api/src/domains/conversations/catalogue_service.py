@@ -1,6 +1,7 @@
 """Discussion identity, owner-serialized creation and idempotent catalogue acts."""
 
 import hashlib
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
@@ -266,10 +267,81 @@ class ConversationCatalogueService:
             result = await self._replay(owner_id, receipt, digest)
             await self.db.commit()
             return result
-        if not settings.secondary_conversations_enabled:
-            raise ForbiddenError(detail=APIMessages.secondary_conversations_disabled())
+        _refuse_withdrawn_creation()
         return_window = await self._return_window(owner_id)
         _, transition = await self._primary_in_transaction(owner_id)
+        row = self._new_secondary(
+            owner_id,
+            title=request.title or APIMessages.conversation_untitled(),
+            title_auto=request.title is None,
+        )
+        self.db.add(
+            ConversationCreationReceipt(
+                user_id=owner_id,
+                request_id=request.request_id,
+                payload_hash=digest,
+                conversation_id=row.id,
+            )
+        )
+        await self.db.flush()
+        result = ConversationCreateResult(
+            conversation=ConversationResponse.model_validate(row), replayed=False
+        )
+        await self.db.commit()
+        record_secondary_created(transition)
+        _record_return(return_window)
+        logger.info(
+            "secondary_conversation_created", user_id=str(owner_id), conversation_id=str(row.id)
+        )
+        return result
+
+    async def add_secondary(
+        self,
+        owner_id: UUID,
+        title: str,
+        *,
+        language: str | None,
+        audit_metadata: Mapping[str, str],
+    ) -> tuple[Conversation, Literal["created", "reactivated"] | None]:
+        """Add a titled annex inside a compound act, which commits it with its own writes.
+
+        A routine creating the discussion it runs in binds itself to it in the
+        same transaction (ADR-378 amendment 2026-12-18). The caller holds the
+        owner lock (``CONVERSATION_OWNER_LOCK_SCOPE``) and commits; then it calls
+        :func:`record_secondary_created`. No receipt is written: the caller's own
+        conditional write is its idempotence. Nobody RETURNED to the app, so the
+        return-rate metric is not moved.
+
+        Args:
+            owner_id: The account.
+            title: The annex's title, already held to the catalogue's grammar.
+            language: The account's language, should Main have to be created.
+            audit_metadata: Who made it, for the audit row: identifiers, never words.
+
+        Returns:
+            The annex (flushed) and Main's transition, if Main had to be ensured.
+
+        Raises:
+            ForbiddenError: Creation is withdrawn on this instance.
+        """
+        _refuse_withdrawn_creation()
+        await self._require_active_owner(owner_id)
+        _, transition = await self._primary_in_transaction(owner_id, language)
+        row = self._new_secondary(
+            owner_id, title=title, title_auto=False, audit_metadata=dict(audit_metadata)
+        )
+        await self.db.flush()
+        return row, transition
+
+    def _new_secondary(
+        self,
+        owner_id: UUID,
+        *,
+        title: str,
+        title_auto: bool,
+        audit_metadata: dict[str, str] | None = None,
+    ) -> Conversation:
+        """A new annex and its ``created`` audit row, added to the session (not flushed)."""
         identity = uuid4()
         row = Conversation(
             id=identity,
@@ -277,40 +349,24 @@ class ConversationCatalogueService:
             user_id=owner_id,
             kind=ConversationKind.SECONDARY,
             revision=0,
-            title=request.title or APIMessages.conversation_untitled(),
-            title_auto=request.title is None,
+            title=title,
+            title_auto=title_auto,
             message_count=0,
             total_tokens=0,
         )
         self.db.add_all(
             [
                 row,
-                ConversationCreationReceipt(
-                    user_id=owner_id,
-                    request_id=request.request_id,
-                    payload_hash=digest,
-                    conversation_id=identity,
-                ),
                 ConversationAuditLog(
                     user_id=owner_id,
                     conversation_id=identity,
                     action="created",
                     message_count_at_action=0,
+                    audit_metadata=audit_metadata,
                 ),
             ]
         )
-        await self.db.flush()
-        result = ConversationCreateResult(
-            conversation=ConversationResponse.model_validate(row), replayed=False
-        )
-        await self.db.commit()
-        _record_primary_transition(transition)
-        conversation_created_total.inc()
-        _record_return(return_window)
-        logger.info(
-            "secondary_conversation_created", user_id=str(owner_id), conversation_id=str(identity)
-        )
-        return result
+        return row
 
     async def _primary_in_transaction(
         self,
@@ -386,6 +442,26 @@ def _record_primary_transition(transition: Literal["created", "reactivated"] | N
         conversation_created_total.inc()
     elif transition == "reactivated":
         conversation_reactivated_total.inc()
+
+
+def record_secondary_created(transition: Literal["created", "reactivated"] | None) -> None:
+    """Count a committed annex creation, and Main's transition if it had one.
+
+    Args:
+        transition: What ensuring Main did in the same transaction.
+    """
+    _record_primary_transition(transition)
+    conversation_created_total.inc()
+
+
+def _refuse_withdrawn_creation() -> None:
+    """Refuse a new annex while the instance withdraws creation (ADR-378 rollout switch).
+
+    Raises:
+        ForbiddenError: ``SECONDARY_CONVERSATIONS_ENABLED`` is off.
+    """
+    if not settings.secondary_conversations_enabled:
+        raise ForbiddenError(detail=APIMessages.secondary_conversations_disabled())
 
 
 def _record_return(window: str | None) -> None:

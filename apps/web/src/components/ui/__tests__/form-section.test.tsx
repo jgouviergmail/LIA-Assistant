@@ -13,11 +13,11 @@
  *   in `apps/web/CLAUDE.md`).
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { Clock } from '@/lib/icons';
 import { describe, expect, it } from 'vitest';
 
-import { FormSection } from '../form-section';
+import { FormSection, FormSectionBands } from '../form-section';
 
 describe('FormSection', () => {
   it('names the group so its fields are announced together', () => {
@@ -109,5 +109,49 @@ describe('FormSection', () => {
     expect(screen.getByRole('group', { name: 'Quand' }).parentElement).not.toHaveClass(
       'bg-background'
     );
+  });
+});
+
+describe('FormSectionBands', () => {
+  /** The legend naming a group: the element the band is drawn on. */
+  const legendOf = (name: string) =>
+    within(screen.getByRole('group', { name })).getByText(name).closest('legend');
+
+  it('sets every title inside it on the band, a group a nested editor mounts included', () => {
+    // The routine form holds groups it does not render itself (the generic
+    // schedule editor, the webhook fields): the band must reach them without
+    // their knowing who mounted them.
+    function NestedEditor() {
+      return (
+        <div>
+          <FormSection icon={Clock} title="Où">
+            <span />
+          </FormSection>
+        </div>
+      );
+    }
+    render(
+      <FormSectionBands>
+        <FormSection icon={Clock} title="Quand">
+          <span />
+        </FormSection>
+        <NestedEditor />
+      </FormSectionBands>
+    );
+    for (const name of ['Quand', 'Où']) {
+      expect(legendOf(name)).toHaveClass('bg-primary/15', 'w-full', 'rounded-lg');
+      // Still the GROUP's name, and the icon still repeats it in the theme colour.
+      expect(legendOf(name)!.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
+  it('leaves a form outside it as it was', () => {
+    // The reminders mount the same schedule editor: they keep their plain titles.
+    render(
+      <FormSection icon={Clock} title="Quand">
+        <span />
+      </FormSection>
+    );
+    expect(legendOf('Quand')).not.toHaveClass('bg-primary/15');
   });
 });

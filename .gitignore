@@ -197,8 +197,12 @@ loki_data/
 # VS Code
 .vscode/
 
-# Claude Code
-.claude/
+# Claude Code: local to each machine (hooks, settings, the owner's standing
+# instructions), except the versioned area rules of CLAUDE.md (.claude/rules/areas/).
+.claude/*
+!.claude/rules/
+.claude/rules/*
+!.claude/rules/areas/
 
 # Vim / Emacs
 *.swp

@@ -50,6 +50,7 @@ from src.domains.connectors.schemas import HueBridgeCredentials, HueConnectionMo
 from src.domains.connectors.session_scope import connector_unit_of_work
 from src.infrastructure.rate_limiting import RedisRateLimiter, get_rate_limiter
 from src.infrastructure.resilience import CircuitBreaker, CircuitBreakerError, get_circuit_breaker
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -690,7 +691,9 @@ class PhilipsHueClient:
         Returns:
             List of bridge info dicts with 'id', 'internalipaddress', 'port'.
         """
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT_HUE_API) as client:
+        async with httpx.AsyncClient(
+            verify=shared_http1_tls_context(), timeout=HTTP_TIMEOUT_HUE_API
+        ) as client:
             response = await client.get(HUE_DISCOVERY_URL)
             response.raise_for_status()
             result: list[dict[str, Any]] = response.json()

@@ -245,17 +245,20 @@ class SmartPlannerService:
         apply_tool_exclusions(filtered, exclude_tools)
 
         from src.domains.agents.services.planner.jev_consultation import (
+            compare_with_plan,
             try_consultation_plan,
         )
 
-        if not (
-            validation_feedback or clarification_response or clarification_field or existing_plan
-        ):
-            native = await try_consultation_plan(
+        # A first planning only: a re-plan answers a feedback, never the bare request.
+        native, unserved_listing = (
+            (None, None)
+            if validation_feedback or clarification_response or clarification_field or existing_plan
+            else await try_consultation_plan(
                 intelligence, config, filtered, journal_context=journal_context
             )
-            if native is not None:
-                return native
+        )
+        if native is not None:
+            return native
 
         logger.info(
             "smart_planner_start",
@@ -305,8 +308,10 @@ class SmartPlannerService:
                 tool_selection_result=tool_selection_result,
             )
             # Also attach catalogue to panic result
+            compare_with_plan(unserved_listing, panic_result)
             return panic_result
 
+        compare_with_plan(unserved_listing, result)
         return result
 
     async def _plan_with_catalogue(

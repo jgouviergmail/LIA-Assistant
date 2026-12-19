@@ -25,6 +25,7 @@ from src.core.session_dependencies import get_current_active_session
 from src.domains.users.models import User
 from src.infrastructure.observability.log_facts import url_host
 from src.infrastructure.utils.bounded_read import BodyTooLargeError, read_bounded
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -206,7 +207,7 @@ async def proxy_profile_image(
     )
 
     try:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(verify=shared_http1_tls_context()) as client:
             # SEC-026: follow redirects MANUALLY. With `follow_redirects=True`,
             # httpx walks the whole chain and only then hands back the final
             # response — so the destination was checked *after* it had already

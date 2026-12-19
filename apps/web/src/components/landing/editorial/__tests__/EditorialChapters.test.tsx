@@ -27,6 +27,11 @@ vi.mock('../ChapterIllustration', () => ({
     <div data-testid={`illustration-${id}`} data-lng={lng} aria-label={alt} />
   ),
 }));
+vi.mock('../CompanionFilm', () => ({
+  CompanionFilm: ({ lng, labels }: { lng: string; labels: { description: string } }) => (
+    <div data-testid="companion-film" data-lng={lng} aria-label={labels.description} />
+  ),
+}));
 vi.mock('../SecurityDetail', () => ({ SecurityDetail: () => <div /> }));
 vi.mock('../WorldPlaces', () => ({ WorldPlaces: () => <div data-testid="world-places" /> }));
 
@@ -47,20 +52,37 @@ describe('EditorialChapters', () => {
     expect(CHAPTERS[1]?.id).toBe('act');
     expect(CHAPTERS.find(chapter => chapter.id === 'inform')?.num).toBe('08');
     expect(CHAPTERS.find(chapter => chapter.id === 'document')?.num).toBe('09');
-    expect(CHAPTERS.at(-2)?.id).toBe('practice');
-    expect(CHAPTERS.at(-1)?.num).toBe('11');
+    expect(CHAPTERS.at(-3)?.id).toBe('practice');
+    // From LIA's world to the desk: the companion closes the chapters (owner, 2026-12-19).
+    expect(CHAPTERS.at(-2)?.id).toBe('world');
+    expect(CHAPTERS.at(-1)?.id).toBe('companion');
+    expect(CHAPTERS.at(-1)?.num).toBe('12');
   });
 
   it('shows each chapter its own infographic, in the page s language, named by its title', async () => {
     render(await EditorialChapters({ lng: 'de' }));
 
-    for (const chapter of CHAPTERS) {
+    for (const chapter of CHAPTERS.filter(entry => !entry.film)) {
       const region = screen.getByRole('region', { name: chapter.key });
       const illustration = within(region).getByTestId(`illustration-${chapter.id}`);
       expect(illustration).toHaveAttribute('data-lng', 'de');
       // The translated alternative names the picture; the mocked `t` echoes its key.
       expect(illustration).toHaveAttribute('aria-label', 'landing.chapters.illustration_alt');
     }
+  });
+
+  it('shows the companion by its own film, in the page s language, never an infographic', async () => {
+    render(await EditorialChapters({ lng: 'es' }));
+
+    const companion = screen.getByRole('region', { name: 'c12' });
+    expect(companion).toHaveAttribute('id', 'chapter-companion');
+    const film = within(companion).getByTestId('companion-film');
+    expect(film).toHaveAttribute('data-lng', 'es');
+    expect(film).toHaveAttribute('aria-label', 'landing.chapters.c12.film_description');
+    expect(within(companion).queryByTestId('illustration-companion')).toBeNull();
+    expect(CHAPTERS.filter(chapter => chapter.film).map(chapter => chapter.id)).toEqual([
+      'companion',
+    ]);
   });
 
   it('files the detailed tools under their chapter, the overview first', () => {

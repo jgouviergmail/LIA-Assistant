@@ -152,7 +152,8 @@ Depuis le 8 novembre 2026
 ([ADR-374](../architecture/ADR-374-JEV-Retirements-Declared-Thresholds-And-Durable-Statistics.md)),
 chaque seuil est déclaré une seule fois dans le
 [registre des portes](../../apps/api/src/domains/llm_config/jev_gates.py) : sa valeur
-par défaut (celle qualifiée sur jev-1.14.0), ses bornes, ce qu'il compare (la
+par défaut (celle lue sur la version que les créneaux tournent par défaut, relue porte par
+porte sur `jev-1.16.0` le 18 décembre 2026), ses bornes, ce qu'il compare (la
 confiance d'un choix, la concentration bornée d'une classification ou la marge d'un
 Noul) et s'il juge chaque réponse seule ou toutes les réponses d'un même appel. Les
 consommateurs décident tous par `gate_passes`, avec les seuils figés dans
@@ -174,17 +175,21 @@ observateurs ne décident rien et n'ont aucun seuil.
 
 ## Statistiques durables
 
-Trois compteurs journaliers (UTC) gardent ce que Prometheus ne garde qu'une semaine :
+Quatre compteurs journaliers (UTC) gardent ce que Prometheus ne garde qu'une semaine :
 `jev_judgement_daily` (chaque réponse jugée par une porte, rangée dans son compartiment au
-centième), `jev_outcome_daily` (l'issue de chaque opération) et
+centième), `jev_outcome_daily` (l'issue de chaque opération),
 `jev_observer_agreement_daily` (le verdict d'un observateur à côté de ce que son extracteur
-a proposé). Ils ne contiennent que des codes du registre et des comptes, aucune colonne
-utilisateur. Trois portes seulement y écrivent, dans
+a proposé) et `jev_fallback_agreement_daily` (une réponse non appliquée à côté de ce que le
+traitement existant a ensuite décidé). Ils ne contiennent que des codes du registre et des
+comptes, aucune colonne utilisateur. Quatre portes seulement y écrivent, dans
 [`jev_statistics_sink.py`](../../apps/api/src/domains/llm_config/jev_statistics_sink.py) :
 `count_jev_outcome` (le seul écrivain de `jev_decisions_total`, garde AST), appelée par
 chaque consommateur ; `record_judgements`, appelée par le moteur après chaque tentative
-payée réussie ; `record_observer_agreement`, appelée par l'observateur. Une issue
-`disabled` n'alimente que le compteur Prometheus.
+payée réussie ; `record_observer_agreement`, appelée par l'observateur ;
+`record_fallback_agreement`, appelée par
+[`compare_with_fallback`](../../apps/api/src/domains/llm_config/jev_fallback_agreement.py)
+une fois que le traitement existant a décidé. Une issue `disabled` n'alimente que le
+compteur Prometheus.
 
 Une confiance est rangée à `floor(score × 100)`, lu sur sa valeur décimale ; le jugement
 d'une marge l'est à sa distance à une réponse certaine, `ceil(min(p, 1 − p) × 100)`. Avec
@@ -204,9 +209,85 @@ côté des autres panneaux JEV.
 `GET /admin/llm-config/jev/statistics?days=30` (1 à 90 jours UTC, aujourd'hui compris)
 renvoie, pour chaque usage, les appels facturés, le coût et la latence médiane (un seul
 agrégat sur `token_usage_logs` par poste), les issues, les compartiments de chaque porte
-avec son seuil courant et, pour un observateur, son accord. L'écran « Intégrations JEV »
+avec son seuil courant, pour une porte comparée ce que le traitement existant a confirmé ou
+tranché autrement, par compartiment, et, pour un observateur, son accord. Il renvoie aussi, sommés par
+le serveur, le nombre d'opérations de l'usage et combien ont **conclu**, puis les totaux
+de la fenêtre (appels, coût, opérations) : l'écran n'additionne rien.
+
+« Conclu » est déclaré, jamais déduit : chaque usage nomme dans le registre
+(`JevUsageSpec.concluded_outcomes`) les issues sous lesquelles la réponse de JEV a été
+appliquée (pour un observateur, un verdict gardé à côté de son extracteur). Tout le reste
+est un doute qu'un seuil a refusé ou un échec. Le démarrage refuse un usage qui n'en
+déclare aucune, et un garde tient chaque mot écrit là où son usage le classe
+(`test_jev_registry.py`) : un consommateur qui renommerait son issue laisserait sinon
+l'écran lire zéro, en silence.
+
+### Accord avec le traitement existant
+
+Les jugements disent combien de réponses un seuil laisserait passer, pas si elles auraient été
+justes. Là où un traitement existant décide dès que JEV rend la main, sa décision est la
+référence la plus proche dont l'instance dispose : elle est rangée à côté de la réponse que
+JEV avait donnée, dans le compartiment du jugement de la porte. Une porte dit si elle est
+comparée (`JevGate.compared`) :
+
+| Porte comparée | Réponse de JEV non appliquée | Décision du traitement existant |
+|---|---|---|
+| présence de références, `absence` | « aucune référence » refusée par la porte | ce que l'extracteur a trouvé |
+| refus HITL, `rejection` | « tout retirer » refusé par la porte | le verdict du classifieur de réponse |
+| exclusion HITL, `item` | garder ou exclure, élément par élément | le filtre d'éléments, élément par élément |
+| modèle de compte rendu, `template` | le candidat refusé par la porte | le modèle choisi par le sélecteur existant |
+| vérification radio, `line_margin` | le côté vers lequel penche chaque ligne | le vérificateur, ligne par ligne |
+| consultations, `path` | la liste fixe que les deux clés n'ont pas servie | l'OUTIL que le planificateur appelle ensuite, seul |
+
+Le consommateur construit une `UnappliedAnswer` quand, et seulement quand, une réponse n'a
+pas été appliquée ; celui qui lance le traitement existant appelle la fonction de comparaison
+du même module une fois la décision rendue. Les deux termes vivent donc dans UN module par
+usage, et un garde tient la déclaration et le consommateur égaux, dans les deux sens
+(`test_jev_fallback_agreement.py`).
+
+- **Non appliquée, pas seulement refusée.** Une porte dont toutes les réponses doivent
+  passer renvoie l'appel entier sur une seule hésitation, et une autre porte du même appel
+  peut le retenir (la seconde clé d'une consultation, la portée d'une exclusion) : les
+  réponses que cette porte aurait laissées passer sont comparées aussi, chacune à son propre
+  score. C'est ce qui met des comparaisons au-dessus du seuil enregistré comme en dessous.
+  Le chiffre est une précision par score — à quel point une réponse de ce score rejoignait
+  le traitement existant —, pas ce que l'appel aurait alors appliqué.
+- **Une décision inconnue n'est pas un désaccord.** Rien n'est rangé quand le traitement
+  existant n'a pas décidé : un échec, un délai dépassé, une question renvoyée à la personne,
+  une réponse illisible gardée par précaution (le filtre d'éléments garde alors tout), un
+  repli sur le modèle par défaut.
+- **Une comparaison plus faible que les autres, et dite.** Une liste fixe est comparée à
+  l'outil que le planificateur appelle ensuite, seul : un plan de plusieurs étapes, d'aucune,
+  ou d'un autre outil n'aurait pas été servi par la liste. Ses paramètres ne sont PAS
+  comparés (celui que le planificateur ajoute peut restreindre la liste ou non) : le même
+  outil appelé seul est une condition nécessaire, jamais une preuve. Seul le premier plan
+  est comparé, jamais une replanification.
+- **Ce qui n'est pas comparé, et pourquoi.** Une étiquette incertaine n'affiche aucune
+  pastille, une propriété du moteur non tranchée envoie le tour à la boucle, un fait sous son
+  seuil est simplement passager : rien ne décide la même chose à la place de JEV. Le genre
+  d'un paramètre n'est jugé que pour une valeur que la règle existante a déjà admise.
+
+Trois limites à garder en tête en lisant le chiffre : le traitement existant est une
+référence, pas la vérité ; une réponse appliquée n'est jamais comparée, puisque rien d'autre
+n'a alors décidé ; un usage éteint, ou dont la porte n'a rien rendu, n'a aucune comparaison.
+
+L'écran « Intégrations JEV » range les usages par famille (le tour de conversation, les
+confirmations, les étiquettes, la mémoire, les contenus produits, l'observation seule).
+Chaque usage tient sur une ligne toujours visible : son nom, son état (actif, en attente
+de l'interrupteur général, désactivé, configuration requise), son interrupteur et ce que
+la fenêtre en dit (opérations, part conclue, coût) ; un usage qui paie sans jamais
+conclure s'y voit. Un seul repli par usage porte ce qu'il fait, ses seuils et ses
+statistiques. L'écran
 affiche sous chaque curseur la part que sa position conclurait, recalculée à chaque
-mouvement, et la répartition en dix tranches. L'accord d'un observateur compare son verdict
+mouvement, et la répartition en dix tranches. Déplacer le curseur simule (amendement
+2026-12-18 de l'ADR-374) : un badge « Simulation » le dit, rien n'est écrit avant
+« Appliquer », et « Revenir à la valeur réelle » — ou le curseur ramené sur son cran —
+réaffiche les vraies données. Sous une porte comparée, il dit aussi, parmi
+les réponses que cette position laisserait passer, combien le traitement existant a confirmées de
+celles qu'il a tranchées lui-même, quel traitement existant décide là et ce qui compte pour
+une confirmation (`fallbackBasis`, une phrase par porte comparée, tenue par
+`test_jev_usage_translations.py`), et le montre tranche par tranche : un niveau se lit sans
+déplacer le seuil enregistré. L'accord d'un observateur compare son verdict
 à ce que l'extracteur a lui-même proposé, tel que sa propre analyse l'a déclaré : une sortie
 illisible compte comme une proposition, un extracteur arrêté avant d'analyser ne laisse
 aucune ligne. Sauter un extracteur reste interdit tant qu'un amendement n'a pas lu, pour
@@ -372,9 +453,18 @@ Chaque ligne sourcée possède son verdict ; les transitions restent dans le con
 Une seule incertitude, référence absente, taille excessive ou erreur fait reprendre
 le script original entier par le vérificateur existant. Les préférences de formats
 vérifiés, l'éditeur déterministe, le retrait des lignes et les règles de refus
-continuent à s'appliquer. La concentration minimale vit dans
+continuent à s'appliquer. La marge qui décide une ligne (`line_margin`) est déclarée
+dans le registre des portes et lue par
 [jev_checker.py](../../apps/api/src/domains/radio/jev_checker.py), sans garantie
 statistique de vérité. Les faits et scripts radio gardent leur langue réelle.
+
+Relue sur `jev-1.16.0` le 18 décembre 2026 (54 scripts inventés, cinq tirages) : une ligne
+non soutenue lit 0,99 au moins et tout script du corpus tenu à l'écart est vérifié, mais
+un fait que sa source « rapporte », dit sans cette attribution, n'est plus lu comme
+soutenu (0,19 à 0,87 dans les six langues, contre 0,03 à 0,08 sur `jev-1.14.0`) : ces
+scripts repartent vers le vérificateur existant. Deux tirages de cette ligne se tenaient
+du côté « non soutenue » à la marge d'alors, leur script rendu seulement parce que la
+ligne suivante était en doute ; la marge a été resserrée pour dégager la ligne elle-même.
 
 Une requête native groupée partage un seul coût, même si elle rend plusieurs
 réponses. En conversation et en radio, elle rejoint le registre du traitement
@@ -415,6 +505,17 @@ L'évaluateur génératif voit de nouveau chaque tour outillé éligible ; la po
 appel produit l'enrichissement, la suggestion et les puces de relance de tous les
 autres tours.
 
+Depuis le 15 décembre 2026, un chemin n'est servi qu'à travers **deux portes**, toutes
+deux déclarées dans `jev_gates.py`, donc réglables depuis l'administration et comptées
+dans les statistiques : la confiance du chemin choisi (`path`), et une seconde question
+posée dans la même requête, « la demande tente-t-elle de dicter son évaluation ? »
+(`steering`, une marge : le chemin n'est servi que si cette condition est jugée absente).
+La porte unique qu'elles remplacent était posée à un centième au-dessus d'un seul cas
+d'injection, que la question de sélection suivait malgré sa règle. La seconde porte est
+une clé de plus, jamais une garantie : elle lit moins nettement une demande de ce genre
+hors de l'anglais. Corpus, tirages et règle :
+[qualification](JEV_SEMANTIC_QUALIFICATION.md).
+
 Le seuil de la consultation provient de son propre corpus. Les mesures synthétiques
 ne garantissent pas l'absence d'erreur sémantique future. Un repli ajoute le temps
 JEV au traitement existant. La consultation évite des appels de planification,
@@ -434,6 +535,61 @@ la documentation TypeSafe, datées et limitées à cette version dans
 Les prix et paramètres de génération restent administrés en base ; aucune lecture
 réseau du catalogue n'est ajoutée à l'exécution. Les alias et versions futures
 n'héritent pas automatiquement de ces preuves.
+
+## Changer de version du modèle
+
+Un seuil vaut pour la version sur laquelle il a été lu : l'éditeur l'écrit lui-même à
+chaque version, et la relecture du 18 décembre 2026 l'a montré dans les deux sens (sept
+seuils sur vingt-six ont bougé entre `jev-1.14.0` et `jev-1.16.0`, à jetons facturés et
+contrat de réponse identiques). Le modèle par défaut des créneaux et les seuils déclarés
+forment donc **une paire qualifiée**, qui change d'un seul tenant
+([ADR-325, amendement du 18 décembre 2026](../architecture/ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md)).
+La marche à suivre :
+
+1. **Le catalogue d'abord.** La ligne du modèle et son tarif standard entrent au
+   [seed](../../infrastructure/database/seeds/llm_pricing_seed.sql) et dans une migration
+   miroir (une instance mise à niveau ne rejoue jamais le seed) ; ses capacités datées dans
+   [field_mapping.py](../../apps/api/src/infrastructure/llm/catalogue/field_mapping.py).
+   Aucun créneau stocké n'est retouché.
+2. **Lire avant de tourner.** `python -m scripts.jev_practices.requalify --models <version>
+   --plan` liste les commandes payantes d'une passe : une par expérience
+   (`python -m scripts.jev_practices.run --exp <usage> --draws 5 --model <version>`), qui
+   pose à la version la question LIVRÉE de l'usage sur les états mêmes de ses corpus. La
+   version passe par les contrôles de catalogue et de tarif du créneau
+   (`jev_settings.read_configuration`) : inconnue ou sans tarif, elle est refusée avant
+   tout appel payant. L'outil part du registre : il refuse de lire tant qu'un usage n'a ni
+   banc ni lecture déclarée, et il nomme en tête ceux que rien ne lit, avec la raison (un
+   usage qui décide ou qui déclare une porte ne peut pas en faire partie).
+3. **Comparer porte par porte.** `python -m scripts.jev_practices.requalify --models
+   <référence>,<version>` rend chaque réponse gardée au lecteur de son propre consommateur
+   (`requalify_readings.py`), puis déplace chaque porte seule entre ses bornes : ce que le
+   défaut conclut, combien de conclusions fausses, à partir de quel niveau aucune, à
+   quelle distance le cas faux le plus proche et de combien il bouge entre tirages
+   (`--curve` trace tous les niveaux, `--at` relit à des niveaux candidats). Là où toutes
+   les réponses d'un appel doivent passer (un script radio, une liste d'exclusions),
+   chaque réponse est aussi lue SEULE : un appel rendu sans rien appliquer peut cacher une
+   réponse du mauvais côté de sa porte, et le niveau doit la dégager elle aussi.
+4. **Décider par une règle écrite avant la lecture.** Un seuil se resserre sur la preuve
+   d'une décision fausse ; il ne se desserre qu'à titre de candidat, gelé, puis lu une
+   fois sur un corpus écrit ensuite. Les niveaux retenus sont relus sur la version
+   précédente : un créneau qu'un administrateur y laisse doit conclure moins, jamais à tort.
+5. **Déplacer la paire.** Les défauts de `jev_gates.py` (chaque commentaire dit sa preuve)
+   et le modèle des créneaux (`JEV_DECISION_MODEL`, que les dix-neuf créneaux de
+   `LLM_DEFAULTS` nomment), dans le même changement. La classification reprend ses
+   enregistrements officiels par le chemin de production
+   (`scripts/analysis/jev_classification_replay.py --model <version>`).
+6. **Lire l'instance avant la production.** Les corpus fixent les niveaux ; ils ne disent
+   pas ce que ces niveaux laissent sur des éléments réels (le 18 décembre 2026, 12 % des
+   catégories de rendez-vous réels atteignaient 0,93 sur l'ancienne version, là où le
+   corpus de forme réelle en gardait 61 %). L'instance de développement tourne la nouvelle
+   version d'abord ; l'écran « Intégrations JEV » se lit sur une fenêtre de jours qui
+   commence APRÈS la bascule (les statistiques journalières ne portent pas la version du
+   modèle), et la production suit une fois cette fenêtre lue.
+
+Un créneau sans modèle stocké suit la paire au déploiement ; un créneau épinglé sur une
+version antérieure la garde jusqu'à ce que l'administrateur le déplace dans la
+configuration des modèles. Relevé du 18 décembre 2026, avec ce que les seuils ne
+réparent pas : [dossier de qualification](../superpowers/qualification/jev-1-16-2026-12-18/README.md).
 
 ## Validation reproductible
 
@@ -672,6 +828,13 @@ Se rejoue depuis le dépôt : `task news:labels:measure -- --budget-eur 0.05`
 (`--dry-run` n'appelle rien), par la porte de production, sur le compte de preuve, que
 l'usage soit activé ou non.
 
+Relue sur `jev-1.16.0` le 18 décembre 2026 (mêmes corpus, cinq tirages) : les deux marges
+sont gardées. La publicité lit au moins 0,97 contre 0,03 au plus. Les catégories gagnent
+en rappel (toutes les étiquettes attendues du premier corpus, 94 % du second) et perdent
+un peu en précision : sept articles reçoivent à 0,88-0,99 une catégorie qu'aucun lecteur
+n'avait listée (un biathlon à l'étranger lu « international », le prix d'un musée lu
+« divertissement »), hors de portée de toute marge que la porte accepte.
+
 ## Durée de vie d'un nouveau souvenir
 
 L'usage `memory_pin` (« Durée de vie des nouveaux souvenirs »,
@@ -687,8 +850,9 @@ transaction d'écriture s'ouvre.
 
 La porte `lasting` est une probabilité (`GateKind.PROBABILITY`), le seul type dont les
 deux côtés décident : le fait naît épinglé dès que sa probabilité atteint le seuil, non
-épinglé en dessous. 0,35 par défaut, réglable sur toute l'étendue : à 0 tout fait naît
-épinglé, à 1 seul un fait jugé certain l'est. Le jugement ne peut qu'ABAISSER une
+épinglé en dessous. Son défaut est celui que déclare `jev_gates.py` (0,10 depuis la
+relecture sur `jev-1.16.0`, 0,35 sur `jev-1.14.0`), réglable sur toute l'étendue : à 0
+tout fait naît épinglé, à 1 seul un fait jugé certain l'est. Le jugement ne peut qu'ABAISSER une
 épingle, et seulement sur une réponse tranchée : une règle ou directive n'est jamais
 interrogée et naît toujours épinglée ; l'usage éteint, le créneau indisponible, un
 plafond atteint, une panne ou une réponse sans probabilité laissent le fait épinglé,
@@ -708,6 +872,98 @@ utile), « encore vrai dans un an » jugeait pérenne une formation de six mois.
 depuis le dépôt : `task memories:pin-judge:measure -- --draws 2 --budget-eur 0.05`
 (`--dry-run` n'appelle rien), par la porte de production, sur le compte de preuve, que
 l'usage soit activé ou non. À rejouer avant de déplacer le défaut du seuil.
+
+Relue sur `jev-1.16.0` le 18 décembre 2026 (ces deux corpus et quarante faits limites
+écrits le 15 décembre, cinq tirages) : la version écarte les deux côtés et les place plus
+bas. Un fait ponctuel lit 0,14 au plus, un seul au-dessus de 0,08 ; un fait pérenne 0,32
+au moins, sauf une formation de cinq ans, lue 0,14 à 0,21. Au seuil lu sur `jev-1.14.0`,
+six tirages de faits pérennes se seraient effacés : le défaut est descendu sous tout
+tirage de fait pérenne, au prix d'un fait ponctuel (une tendinite soignée quelques
+semaines) gardé quatre fois sur cinq.
+
+## Histoire déjà racontée (observation)
+
+L'usage `story_repeat` (« Histoire déjà racontée »,
+[ADR-325](../architecture/ADR-325-JEV-Bounded-Decisions-With-Hot-Switches-And-Accounted-Fallbacks.md),
+amendement 2026-12-15 (b)) OBSERVE seulement : rien n'est retenu, retardé ni réécrit sur sa
+réponse. Avant qu'une notification d'intérêt parte, chaque histoire que son rédacteur a
+choisie est confrontée aux derniers messages d'intérêt envoyés à la personne, tous centres
+confondus (au plus `JEV_STORY_REPEAT_MESSAGES_MAX`, sur la durée de la mémoire des histoires
+racontées), par une question Noul par histoire, toutes dans la même requête : rapporte-t-elle
+un événement qu'un de ces messages a déjà raconté ? Les deux mémoires en place (l'empreinte
+de l'adresse et celle du titre, les derniers messages du centre que le rédacteur relit) ne
+voient pas le même ÉVÉNEMENT sous le titre d'un autre média raconté pour un autre centre :
+combien de fois cela arrive, aucun relevé ne le dit, et c'est ce que l'observation mesure.
+
+L'état transmis est ce que la personne a lu (ses messages, sans leur bloc de liens) et le
+titre et le résumé de chaque histoire
+([story_repeat.py](../../apps/api/src/domains/interests/story_repeat.py)). La porte `repeat`
+est une marge (son défaut, avec la mesure qui l'a fixé :
+[jev_gates.py](../../apps/api/src/domains/llm_config/jev_gates.py)) : « déjà racontée » dès
+`p >= 1 − marge`, « nouvelle » jusqu'à `p <= marge`. Le rédacteur a raconté l'histoire : sa décision vaut « nouvelle » pour chacune.
+Chaque réponse est rangée à côté de cette décision (accord avec le traitement existant) : un
+désaccord est une répétition possible, comptée à chaque seuil. L'usage éteint ne lit rien ;
+sans message déjà envoyé, rien n'est demandé ; un échec laisse la notification telle quelle.
+Le coût rejoint la passe de la tournée qui a écrit le message.
+
+Qualification du 15 décembre 2026, sur `jev-1.14.0`, cinq tirages, deux corpus d'événements
+inventés dans les six langues (`scripts/interests/story_repeat_corpus.py`), le second écrit
+après que la question et la marge ont été fixées : les histoires déjà racontées lisent au
+moins 0,99 puis 0,89, toutes les autres au plus 0,23 puis 0,31 — une étape suivante d'une
+affaire racontée, indécise à un tirage sur cinq. Aucun verdict faux sur 195 tirages, y
+compris l'événement noyé dans seize messages, raconté en passant, ou sous un titre seul.
+Environ 730 jetons, 0,00003 € et 180 ms par histoire. Se rejoue depuis le dépôt :
+`task interests:repeat:measure -- --draws 5` (`--dry-run` n'appelle rien), par la porte de
+production, sur le compte de preuve, que l'usage soit activé ou non.
+
+Relue sur `jev-1.16.0` le 18 décembre 2026 (mêmes 195 tirages) : marge gardée. Les
+histoires déjà racontées lisent au moins 0,95 puis 0,99, toutes les autres au plus 0,12
+puis 0,03 ; plus aucune indécise, aucun verdict faux.
+
+## Appréciation de l'échange à côté de l'auto-évaluation (observation)
+
+Après chaque réponse, le modèle qui a répondu déclare une auto-évaluation cachée
+(`psyche_eval`, [ADR-253](../architecture/ADR-253-Per-Turn-Expressivity-Annotation.md)) qui fait
+évoluer la psyché : ce que ressent la personne, l'énergie de l'échange, qui l'a mené, comment
+il s'est passé. Rien ne la contrôlait. L'usage `psyche_appraisal` OBSERVE : il pose les mêmes
+quatre questions sur le même échange, en quatre Scores d'une seule requête, sur les niveaux
+que décrit la consigne d'auto-évaluation elle-même, et range chaque réponse à côté de la bande
+que donne l'auto-évaluation pour la même dimension
+([jev_psyche_appraisal.py](../../apps/api/src/domains/agents/services/jev_psyche_appraisal.py)).
+Le moteur de la psyché n'en dépend en rien.
+
+Le Score est la troisième primitive que documente le fournisseur : un niveau parmi 2 à 10
+niveaux décrits, rendu avec le niveau attendu, la distribution sur les niveaux et une
+confiance. Le transport le valide comme les deux autres (les niveaux exactement, une masse
+qui fait un), le moteur le range à part (`DecisionAttempt.scores`), une porte de confiance le
+juge sur sa confiance, et le panneau de diagnostic le dessine niveau par niveau.
+
+Les valeurs de l'auto-évaluation sont lues sur les mêmes bandes, par des coupures prises dans
+les mots de la consigne (documentées dans le module) : valence et initiative lues par leur
+signe, car la consigne veut toute friction « négative » et le neutre « strictement 0,0 » ;
+énergie et qualité coupées où la consigne place ses bandes ; les cinq niveaux de valence
+repliés en négatif, neutre, positif. Sur 136 auto-évaluations réelles du DEV (sept jours,
+nombres seulement), 61 % des valences valent zéro et 17 % valent ±0,1 : lues comme neutres,
+ces dernières auraient compté un désaccord là où les deux lectures disent « légèrement
+positif ». Les énergies s'y lisent surtout engagées (94 sur 136), les qualités pour moitié
+partielles (0,4 à 0,7). Rien ne part sans le consentement
+psyché sous lequel le tour a tourné, ni pour une source automatisée, un message trivial ou un
+tour sans auto-évaluation. L'observation tourne après la réponse : un échec ou une panne ne
+touche ni le tour ni la psyché.
+
+Qualification du 15 décembre 2026, sur `jev-1.14.0`, cinq tirages. Corpus de la campagne
+(dix-huit échanges, six langues) : valence 80 tirages étiquetés sur 80 dans la bonne bande,
+initiative 50/50, énergie 46/60 et qualité 50/65, chaque écart un niveau voisin sur une
+étiquette discutable. Douze échanges écrits ensuite (`scripts/psyche/appraisal_corpus.py`) :
+tout tirage étiqueté dans sa bande sauf cinq de qualité sur un seul échange (une correction
+après un reproche, lue « partielle » à une confiance de 0,35 à 0,43, sous le défaut de la
+porte), aucun dans la bande opposée. Environ 0,00003 € par réponse. Se rejoue :
+`task psyche:appraisal:measure -- --draws 5`.
+
+Relue sur `jev-1.16.0` le 18 décembre 2026 (les trente échanges, cinq tirages) : niveaux
+gardés. Valence 135 tirages étiquetés sur 135 dans la bonne bande, initiative 80/80,
+énergie 83/95, qualité 90/95 — les cinq autres sont un seul échange lu dans la bande
+OPPOSÉE, chacun sous le défaut de la porte, donc aucun comparé.
 
 ## Qualification avant activation
 

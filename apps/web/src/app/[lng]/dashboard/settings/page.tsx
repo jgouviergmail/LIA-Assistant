@@ -30,7 +30,9 @@ import { toast } from 'sonner';
 import { APP_VERSION } from '@/lib/version';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguageParam } from '@/hooks/useLanguageParam';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useFeedReturn } from '@/components/feed/FeedVisit';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { CONNECTOR_LABELS, isValidConnectorType } from '@/constants/connectors';
 import {
   COMPOSIO_RETURN_PARAM,
@@ -59,6 +61,9 @@ import { SectionHeader } from '@/components/ui/section-header';
 interface SettingsPageProps {
   params: Promise<{ lng: string }>;
 }
+
+/** Where the rail and the pane stand side by side: below it, the pane has a way back of its own. */
+const SETTINGS_WIDE = '(min-width: 1024px)';
 
 /** Rewrite `?section=` in place — selection state, not navigation. */
 function writeSectionParam(token: SettingsSectionToken | null): void {
@@ -226,6 +231,14 @@ export default function SettingsPage({ params }: SettingsPageProps) {
 
   /** Section shown in the pane; null = the overview. */
   const [active, setActive] = React.useState<SettingsSectionToken | null>(null);
+  const router = useRouter();
+  const wide = useMediaQuery(SETTINGS_WIDE);
+  // A section a card of the feed opened goes back to the feed (ADR-422 amendment 2026-12-17):
+  // on a phone its own way back leads there and holds it; on a wide screen, with no way back of
+  // its own, the frame's shows. The router's search names the section the page arrived on (the
+  // page's own writes leave it untouched).
+  const arrived = active !== null && active === searchParams.get('section');
+  const feedReturn = useFeedReturn(arrived && !wide);
   /** Monotonic counter: each search pick asks the pane for one focus move. */
   const [focusRequest, setFocusRequest] = React.useState(0);
   const returnRef = React.useRef<{ element: HTMLElement | null; scroll: number }>({
@@ -245,7 +258,7 @@ export default function SettingsPage({ params }: SettingsPageProps) {
 
   const openSection = React.useCallback(
     (token: SettingsSectionToken, { focus = false }: { focus?: boolean } = {}) => {
-      if (!window.matchMedia('(min-width: 1024px)').matches) {
+      if (!window.matchMedia(SETTINGS_WIDE).matches) {
         returnRef.current = {
           element: document.activeElement instanceof HTMLElement ? document.activeElement : null,
           scroll: window.scrollY,
@@ -338,7 +351,12 @@ export default function SettingsPage({ params }: SettingsPageProps) {
               lng={lng}
               token={active}
               availability={availability}
-              onBack={closeSection}
+              onBack={
+                feedReturn && arrived
+                  ? () => router.push(feedReturn.href, { scroll: false })
+                  : closeSection
+              }
+              backLabel={feedReturn && arrived ? feedReturn.label : undefined}
               focusRequest={focusRequest}
             />
           ) : (

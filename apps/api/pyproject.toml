@@ -1,6 +1,6 @@
 [project]
 name = "lia-api"
-version = "7.0.0"
+version = "7.1.0"
 description = "LIA Assistant - AI conversational assistant with multi-agent orchestration"
 license = "AGPL-3.0-or-later"
 authors = [
@@ -160,6 +160,9 @@ module = [
     # XXE-safe XML parsing (knowledge spaces, the Media TV guides): no stubs shipped.
     "defusedxml",
     "defusedxml.*",
+    # The driver's own connect failures, which SQLAlchemy does not translate
+    # (`database/errors.DATABASE_FAILURES`): asyncpg ships no type information.
+    "asyncpg.*",
 ]
 ignore_missing_imports = true
 follow_imports = "skip"
@@ -242,6 +245,21 @@ disable_error_code = ["no-any-return", "no-untyped-def", "arg-type", "call-arg",
 [[tool.mypy.overrides]]
 module = ["src.infrastructure.llm.*"]
 disable_error_code = ["no-any-return", "arg-type", "assignment", "override", "union-attr"]
+
+# The JEV transport, its runtime and its diagnostics emit none of the codes the block
+# above disables (measured 2026-12-15): every one is back on for them, whatever that
+# block says (an enabled code wins over a disabled one). With ``union-attr`` off, a
+# Score's levels were read as a Noul's two sides there, unseen.
+[[tool.mypy.overrides]]
+module = [
+    "src.infrastructure.llm.decision_types",
+    "src.infrastructure.llm.jev_debug_models",
+    "src.infrastructure.llm.jev_debug_store",
+    "src.infrastructure.llm.jev_http",
+    "src.infrastructure.llm.jev_runtime",
+    "src.infrastructure.llm.typesafe_client",
+]
+enable_error_code = ["no-any-return", "arg-type", "assignment", "override", "union-attr"]
 
 # NOTE (F020): the exemption surface was ratcheted from 481 → 91 (module, code)
 # pairs. Modules removed entirely from the blocks above now type-check under

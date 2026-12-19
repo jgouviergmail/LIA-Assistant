@@ -7,15 +7,7 @@ import { SKETCHES, type SketchName } from './sketches';
 import { isChilled, type WeatherSceneName } from './weather-scenes';
 
 export type RigCharacterId =
-  | RigEyeStyleId
-  | 'spirit'
-  | 'moss'
-  | 'lumen'
-  | 'nimbo'
-  | 'orbit'
-  | 'bip'
-  | 'boulon'
-  | 'oscar';
+  RigEyeStyleId | 'spirit' | 'moss' | 'lumen' | 'nimbo' | 'orbit' | 'bip' | 'boulon' | 'oscar';
 export interface ActingProfile {
   readonly identity: RigCharacterId;
   readonly signature: SketchName;

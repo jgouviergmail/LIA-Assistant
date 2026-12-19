@@ -28,7 +28,7 @@ from src.core.constants import (
     FISHAUDIO_STT_MODEL_DEFAULT,
     OLLAMA_PROVIDER_NAME,
     OPENAI_PROVIDER_NAME,
-    OPENAI_STT_DIARIZE_MODEL_DEFAULT,
+    OPENAI_STT_MODEL_DEFAULT,
     STT_PROVIDER_FALLBACK_ORDER,
 )
 from src.core.remote_stt import (
@@ -38,6 +38,7 @@ from src.core.remote_stt import (
     remote_stt_slot,
 )
 from src.domains.meetings.models import MeetingSttEnginePreference, MeetingSttProvider
+from src.domains.voice.stt.openai_stt import labels_speakers
 
 logger = structlog.get_logger(__name__)
 
@@ -50,6 +51,18 @@ _PROVIDER_ENUM = {
 
 #: The remote engines that name no speaker: their transcript is one voice.
 _NO_SPEAKERS: frozenset[str] = frozenset({OLLAMA_PROVIDER_NAME})
+
+
+def _names_speakers(provider: str, model: str) -> bool:
+    """Whether the engine's transcript separates speakers, as announced before recording.
+
+    Never Ollama's; OpenAI's only on its speaker-labelling model, the same
+    predicate its client sends its request by (``labels_speakers``) -- its
+    default, ``gpt-transcribe``, labels none.
+    """
+    if provider in _NO_SPEAKERS:
+        return False
+    return provider != OPENAI_PROVIDER_NAME or labels_speakers(model)
 
 
 @dataclass(frozen=True)
@@ -86,7 +99,7 @@ def _remote_model_for(provider: str, slot_provider: str, slot_model: str) -> str
     if provider == slot_provider and slot_model:
         return slot_model
     if provider == OPENAI_PROVIDER_NAME:
-        return OPENAI_STT_DIARIZE_MODEL_DEFAULT
+        return OPENAI_STT_MODEL_DEFAULT
     return DEFAULT_ELEVENLABS_STT_MODEL
 
 
@@ -118,7 +131,7 @@ def _first_remote(exclude: frozenset[MeetingSttProvider]) -> ResolvedEngine | No
         return ResolvedEngine(
             provider=_PROVIDER_ENUM[provider],
             model=model,
-            diarized=provider not in _NO_SPEAKERS,
+            diarized=_names_speakers(provider, model),
             api_key=api_key,
             cost_per_hour_eur=_cost_per_hour_eur(provider, model),
             local_rtf_estimate=None,

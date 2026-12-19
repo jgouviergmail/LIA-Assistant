@@ -7,6 +7,7 @@ import httpx
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
 from src.core.config import settings
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 SIMLI_ORIGIN = "https://api.simli.ai"
 SIMLI_RESPONSE_MAX_BYTES = 65_536
@@ -46,6 +47,7 @@ class SimliHttpClient:
     ) -> object:
         try:
             async with httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 base_url=SIMLI_ORIGIN,
                 timeout=settings.avatar_http_timeout_seconds,
                 follow_redirects=False,

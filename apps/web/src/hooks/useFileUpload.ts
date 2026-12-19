@@ -53,9 +53,7 @@ export interface ServerAttachmentMeta {
 }
 
 export type AddServerAttachmentOutcome =
-  | { ok: true }
-  | { error: 'max_attachments'; max: number }
-  | { error: 'already_attached' };
+  { ok: true } | { error: 'max_attachments'; max: number } | { error: 'already_attached' };
 
 interface UseFileUploadOptions {
   maxImageSizeMB?: number;

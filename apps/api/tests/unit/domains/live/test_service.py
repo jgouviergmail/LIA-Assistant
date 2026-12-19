@@ -14,6 +14,7 @@ import pytest
 
 from src.core.config import settings
 from src.core.constants import LIVE_DELEGATION_TOOL_NAME, LIVE_SESSION_RECORD_GRACE_SECONDS
+from src.core.conversation_execution import ExecutionRevoked
 from src.core.i18n_live import get_live_phrases
 from src.domains.live.errors import LiveRefusedError
 from src.domains.live.preferences import LivePreferences
@@ -301,16 +302,16 @@ async def test_a_held_slot_with_no_readable_record_refuses_409() -> None:
     assert raised.value.code == "session_in_progress"
 
 
-async def test_a_held_slot_of_the_same_account_is_superseded_then_claimed() -> None:
-    # A tab that died without closing its books must not lock the person out
-    # until the record's TTL: the new start closes the previous session with
-    # its own outcome and takes the slot.
-    previous = _record(USER.id)
+async def test_a_sleeping_session_of_the_same_account_is_superseded_then_claimed() -> None:
+    # One voice session at a time (owner rule 2026-12-16): a session ASLEEP holds
+    # no provider connection and costs nothing, so a new start closes it with its
+    # own outcome and takes the slot. An AWAKE one refuses the start instead.
+    previous = replace(_record(USER.id), standby_since=_now())
     service, store, archive = _service(_connector(), claimed=False, record=previous)
     store.claim_answers[:] = [True]
     provider = _fake_provider()
     with (
-        patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
         patch(f"{CLOSING}.session_run_ids", AsyncMock(return_value=[])),
         patch(f"{CLOSING}.session_voice_rows", AsyncMock(return_value=[])),
         patch(f"{CLOSING}.count_voice_turns", AsyncMock(return_value=0)),
@@ -328,8 +329,8 @@ async def test_a_held_slot_of_the_same_account_is_superseded_then_claimed() -> N
     assert store.claim.await_count == 1
 
 
-async def test_a_held_slot_whose_close_fails_refuses_409() -> None:
-    previous = _record(USER.id)
+async def test_a_sleeping_session_whose_close_fails_refuses_409() -> None:
+    previous = replace(_record(USER.id), standby_since=_now())
     service, store, _ = _service(_connector(), claimed=False, record=previous)
     service._supersede = AsyncMock(return_value=False)  # type: ignore[method-assign]
     with pytest.raises(LiveRefusedError) as raised:
@@ -344,7 +345,7 @@ async def test_native_full_instance_refuses_before_redis_or_provider() -> None:
     provider = _fake_provider()
     with (
         patch("src.domains.live.session_start.opening_work", side_effect=refusal),
-        patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
         pytest.raises(LiveRefusedError) as raised,
     ):
         await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
@@ -360,7 +361,7 @@ async def test_a_record_superseded_during_its_own_mint_is_refused_and_never_coun
     service, store, _ = _service(_connector())
     store.get = AsyncMock(return_value=_record(USER.id))  # another token holds the slot
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
     assert raised.value.code == "session_in_progress"
@@ -385,7 +386,7 @@ async def test_an_agent_bound_provider_prepares_the_agent_before_the_claim() -> 
         return {**metadata, "elevenlabs_live_tools": {"f1": ["t1"]}}
 
     provider.sync_agent = _sync
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -401,7 +402,7 @@ async def test_an_agent_bound_provider_prepares_the_agent_before_the_claim() -> 
 
     failing.sync_agent = _refuse
     service, store, _ = _service(_connector())
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": failing}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": failing}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
     assert raised.value.code == "provider_refused"
@@ -409,10 +410,303 @@ async def test_an_agent_bound_provider_prepares_the_agent_before_the_claim() -> 
     failing.mint.assert_not_awaited()
 
 
+def _two_providers() -> tuple[SimpleNamespace, SimpleNamespace, MagicMock, MagicMock]:
+    """The account holds two live connectors and prefers the first (Gemini)."""
+    preferred, other = _connector(), _connector(model="gpt-live-1", voice="alloy")
+    other.connector_type = "gpt_live"
+    gemini, openai = _fake_provider(), _fake_provider("openai-credential")
+    openai.provider_id, openai.connector_type, openai.default_model = (
+        "openai",
+        "gpt_live",
+        "gpt-live-1",
+    )
+    openai.knows_voice = MagicMock(side_effect=lambda name: name == "alloy")
+    return preferred, other, gemini, openai
+
+
+async def test_a_named_provider_opens_on_its_connector_whatever_the_accounts_choice() -> None:
+    # Spec 2026-12-15 § 5.2: a device declares the wire it speaks; its start opens on that
+    # provider's connector even when the account's browser sessions prefer another.
+    preferred, other, gemini, openai = _two_providers()
+    service, store, _ = _service(preferred)
+    service.connectors.active_connectors = AsyncMock(  # type: ignore[method-assign]
+        return_value=[preferred, other]
+    )
+    providers = {"gemini_live": gemini, "gpt_live": openai}
+    grant = uuid.uuid4()
+    with patch("src.domains.live.providers.PROVIDERS", providers):
+        response = await service.start(
+            USER,
+            language="fr",
+            timezone="Europe/Paris",
+            display_name="Alex",
+            provider_id="openai",
+            external_grant_id=grant,
+        )
+    assert (response.provider, response.credential) == ("openai", "openai-credential")
+    assert openai.mint.await_count == 1 and gemini.mint.await_count == 0
+    record = store.claim.call_args.args[0]
+    assert (record.provider, record.external_grant_id) == ("openai", grant)
+
+
+async def test_a_named_provider_without_its_connector_refuses_connector_missing() -> None:
+    preferred, _, gemini, _ = _two_providers()
+    service, store, _ = _service(preferred)
+    with (
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": gemini}),
+        pytest.raises(LiveRefusedError) as raised,
+    ):
+        await service.start(
+            USER, language="fr", timezone="Europe/Paris", display_name="Alex", provider_id="openai"
+        )
+    assert (raised.value.status_code, raised.value.code) == (409, "connector_missing")
+    store.claim.assert_not_awaited()
+    gemini.mint.assert_not_awaited()
+
+
+async def test_a_device_never_opens_a_model_on_another_wire_than_its_providers() -> None:
+    # A device's firmware speaks each provider's OWN wire (the Fish Audio agents' LiveKit):
+    # the same connector's Realtime API model (ADR-300 amendment 2026-12-17) is refused at
+    # the opening, before any vendor is asked, rather than handed a credential it cannot use.
+    realtime_model = "realtime-1-mini"
+    fish = _connector(model=realtime_model, voice="5a6c59358bf045998201643ca0ecfa4b")
+    fish.connector_type = "fishaudio_live"
+    agents, realtime = _fake_provider("vendor-token"), _fake_provider("ek-fish-abc")
+    for provider in (agents, realtime):
+        provider.provider_id, provider.connector_type = "fishaudio", "fishaudio_live"
+        provider.billing = "vendor"
+    realtime.capabilities_of = MagicMock(
+        return_value=LiveModelCapabilities(
+            async_delegation=False,
+            delivery_scheduling=False,
+            reports_idle=False,
+            cancels_on_interruption=False,
+            configurable_vad=False,
+            resumes=False,
+            thinking=False,
+            direct_tools=True,
+        )
+    )
+    service, store, _ = _service(fish)
+    with (
+        patch("src.domains.live.providers.PROVIDERS", {"fishaudio_live": agents}),
+        patch(
+            "src.domains.live.providers.MODEL_PROVIDERS",
+            {"fishaudio_live": {realtime_model: realtime}},
+        ),
+        pytest.raises(LiveRefusedError) as raised,
+    ):
+        await service.start(
+            USER,
+            language="fr",
+            timezone="Europe/Paris",
+            display_name="Alex",
+            mode="direct",
+            provider_id="fishaudio",
+            external_grant_id=uuid.uuid4(),
+        )
+    assert (raised.value.status_code, raised.value.code) == (409, "device_wire_unsupported")
+    assert raised.value.detail["message"] == get_live_phrases("fr")["device_wire_unsupported"]
+    store.claim.assert_not_awaited()
+    realtime.mint.assert_not_awaited()
+    agents.mint.assert_not_awaited()
+
+
+def _fish_wires() -> tuple[SimpleNamespace, MagicMock, MagicMock, str]:
+    """A Fish Audio connector on its Realtime model, with the agents' and the Realtime wires."""
+    realtime_model = "realtime-1-mini"
+    fish = _connector(model=realtime_model, voice="5a6c59358bf045998201643ca0ecfa4b")
+    fish.connector_type = "fishaudio_live"
+    agents, realtime = _fake_provider("vendor-token"), _fake_provider("ek-fish-abc")
+    for provider in (agents, realtime):
+        provider.provider_id, provider.connector_type = "fishaudio", "fishaudio_live"
+        provider.billing = "vendor"
+    agents.audio_transports, agents.wires = ("webrtc",), {"webrtc": "fishaudio-agent"}
+    realtime.audio_transports = ("websocket",)
+    realtime.wires = {"websocket": "fishaudio-realtime"}
+    realtime.capabilities_of = MagicMock(
+        return_value=LiveModelCapabilities(
+            async_delegation=False,
+            delivery_scheduling=False,
+            reports_idle=False,
+            cancels_on_interruption=False,
+            configurable_vad=False,
+            resumes=False,
+            thinking=False,
+            direct_tools=True,
+        )
+    )
+    return fish, agents, realtime, realtime_model
+
+
+async def test_a_device_declaring_its_wires_is_refused_a_model_on_none_of_them() -> None:
+    # Design 2026-12-17 § 3.2: the device's own list decides, before any vendor is asked.
+    fish, agents, realtime, realtime_model = _fish_wires()
+    service, store, _ = _service(fish)
+    with (
+        patch("src.domains.live.providers.PROVIDERS", {"fishaudio_live": agents}),
+        patch(
+            "src.domains.live.providers.MODEL_PROVIDERS",
+            {"fishaudio_live": {realtime_model: realtime}},
+        ),
+        pytest.raises(LiveRefusedError) as raised,
+    ):
+        await service.start(
+            USER,
+            language="fr",
+            timezone="Europe/Paris",
+            display_name="Alex",
+            mode="direct",
+            device_wires=("fishaudio-agent", "gemini-live"),
+            external_grant_id=uuid.uuid4(),
+        )
+    assert (raised.value.status_code, raised.value.code) == (409, "device_wire_unsupported")
+    store.claim.assert_not_awaited()
+    realtime.mint.assert_not_awaited()
+    agents.mint.assert_not_awaited()
+
+
+async def test_a_device_whose_every_wire_was_set_aside_is_never_read_as_one_of_before() -> None:
+    # The door left aside every name the device declared (none it serves): still a device's list,
+    # so nothing it speaks, where a firmware of before is served its provider's own wire (the
+    # Fish Audio agents' room, the account's choice here).
+    fish, agents, realtime, realtime_model = _fish_wires()
+    fish.connector_metadata = {**fish.connector_metadata, "model": "an-agent-model"}
+    agents.capabilities_of = realtime.capabilities_of  # a direct session it would serve
+    service, store, _ = _service(fish)
+    with (
+        patch("src.domains.live.providers.PROVIDERS", {"fishaudio_live": agents}),
+        patch(
+            "src.domains.live.providers.MODEL_PROVIDERS",
+            {"fishaudio_live": {realtime_model: realtime}},
+        ),
+        pytest.raises(LiveRefusedError) as raised,
+    ):
+        await service.start(
+            USER,
+            language="fr",
+            timezone="Europe/Paris",
+            display_name="Alex",
+            mode="direct",
+            device_wires=(),
+            external_grant_id=uuid.uuid4(),
+        )
+    assert (raised.value.status_code, raised.value.code) == (409, "device_wire_unsupported")
+    store.claim.assert_not_awaited()
+    agents.mint.assert_not_awaited()
+
+
+async def test_a_device_declaring_the_models_wire_opens_it_on_the_accounts_choice() -> None:
+    # The firmware that speaks the Realtime socket is served the model the account chose,
+    # where a firmware of before (no wires) is refused it (the test above this pair).
+    fish, agents, realtime, realtime_model = _fish_wires()
+    service, store, _ = _service(fish)
+    with (
+        patch("src.domains.live.providers.PROVIDERS", {"fishaudio_live": agents}),
+        patch(
+            "src.domains.live.providers.MODEL_PROVIDERS",
+            {"fishaudio_live": {realtime_model: realtime}},
+        ),
+    ):
+        response = await service.start(
+            USER,
+            language="fr",
+            timezone="Europe/Paris",
+            display_name="Alex",
+            device_wires=("fishaudio-agent", "fishaudio-realtime"),
+            external_grant_id=uuid.uuid4(),
+        )
+    assert response.audio_transport == "websocket"
+    assert store.claim.call_args.args[0].setup_inputs["audio_transport"] == "websocket"
+    realtime.mint.assert_awaited_once()
+    agents.mint.assert_not_awaited()
+    # The credential is held by a device: no page origin binds it (design 2026-12-17 § 3.5).
+    assert realtime.mint.await_args.kwargs["holder"] == "device"
+
+
+async def test_a_browsers_credential_is_held_by_a_page() -> None:
+    service, _, _ = _service(_connector())
+    provider = _fake_provider()
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
+        await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
+    assert provider.mint.await_args.kwargs["holder"] == "page"
+
+
+async def test_the_devices_order_decides_between_two_wires_the_provider_speaks() -> None:
+    service, store, _ = _service(_connector())
+    provider = _fake_provider()
+    provider.audio_transports = ("websocket", "webrtc")
+    provider.wires = {"websocket": "gemini-live", "webrtc": "gemini-rtc"}
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
+        response = await service.start(
+            USER,
+            language="fr",
+            timezone="Europe/Paris",
+            display_name="Alex",
+            device_wires=("gemini-rtc", "gemini-live"),
+            external_grant_id=uuid.uuid4(),
+        )
+    assert response.audio_transport == "webrtc"
+    assert store.claim.call_args.args[0].setup_inputs["audio_transport"] == "webrtc"
+
+
+async def test_no_named_provider_keeps_the_accounts_choice_and_names_no_key() -> None:
+    preferred, other, gemini, openai = _two_providers()
+    service, store, _ = _service(preferred)
+    service.connectors.active_connectors = AsyncMock(  # type: ignore[method-assign]
+        return_value=[preferred, other]
+    )
+    providers = {"gemini_live": gemini, "gpt_live": openai}
+    with patch("src.domains.live.providers.PROVIDERS", providers):
+        response = await service.start(
+            USER, language="fr", timezone="Europe/Paris", display_name="Alex"
+        )
+    assert response.provider == "gemini" and openai.mint.await_count == 0
+    assert store.claim.call_args.args[0].external_grant_id is None
+
+
+async def test_a_reservation_revoked_while_the_provider_is_prepared_is_said_not_a_500() -> None:
+    # The discussion reset — or another opening retired the reservation — between the
+    # reservation and the provider's preparation: nothing translated the revocation, and the
+    # browser was answered a bare 500. It is now said as every other revoked request is.
+    service, _, _ = _service(_connector())
+    provider = _fake_provider()
+    with (
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
+        patch(f"{MODULE}.require_live_work", AsyncMock(side_effect=ExecutionRevoked())),
+        pytest.raises(LiveRefusedError) as raised,
+    ):
+        await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
+    assert (raised.value.status_code, raised.value.code) == (404, "session_not_found")
+    # Nothing reached the provider; a claim taken before is retired by the next opening, its
+    # reservation being closed (`prepare_live_retirement`).
+    provider.mint.assert_not_awaited()
+
+
+async def test_a_session_a_key_opened_is_driven_by_that_key_alone() -> None:
+    grant = uuid.uuid4()
+    opened_by_key = replace(_record(USER.id), external_grant_id=grant)
+    service, _, _ = _service(_connector(), record=opened_by_key)
+
+    await service.require_key_session(USER, opened_by_key.session_id, grant, language="fr")
+    for session_id, key in (
+        (opened_by_key.session_id, uuid.uuid4()),
+        ("t" * 32, grant),
+    ):
+        with pytest.raises(LiveRefusedError) as raised:
+            await service.require_key_session(USER, session_id, key, language="fr")
+        assert raised.value.code == "session_not_found"
+
+    browsers, _, _ = _service(_connector(), record=_record(USER.id))
+    with pytest.raises(LiveRefusedError) as raised:
+        await browsers.require_key_session(USER, "s" * 32, grant, language="fr")
+    assert raised.value.code == "session_not_found"
+
+
 async def test_start_mints_and_returns_the_setup() -> None:
     service, store, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -456,7 +750,7 @@ async def test_start_hands_the_mandate_lias_inner_state_when_the_engine_has_one(
     service._inner_state_of = AsyncMock(  # type: ignore[method-assign]
         return_value="<InnerVoice>\nRight now, inside, you are slightly serene.\n</InnerVoice>"
     )
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
     service._inner_state_of.assert_awaited_once_with(USER.id, "Europe/Paris")
     mandate = provider.mint.call_args.args[1].system_instruction
@@ -467,7 +761,7 @@ async def test_start_hands_the_mandate_lias_inner_state_when_the_engine_has_one(
 async def test_webrtc_preference_does_not_change_a_gemini_session() -> None:
     service, _, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER,
             language="fr",
@@ -486,7 +780,7 @@ async def test_a_provider_with_one_wire_runs_on_it_whatever_the_browser_asked() 
     service, store, _ = _service(_connector())
     provider = _fake_provider()
     provider.audio_transports = ("webrtc",)
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER,
             language="fr",
@@ -517,7 +811,7 @@ async def test_an_agent_the_person_must_settle_refuses_the_start_in_its_own_word
         raise LiveAgentNotReady(reason)  # type: ignore[arg-type]
 
     provider.sync_agent = _not_ready
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
     assert raised.value.code == code
@@ -546,7 +840,7 @@ async def test_start_reads_the_models_own_cap_and_silence() -> None:
     )
     service, store, _ = _service(connector)
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -580,7 +874,7 @@ async def test_an_unlimited_cap_rolls_by_extension_slices_never_for_ever() -> No
     )
     service, store, _ = _service(connector)
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -605,7 +899,7 @@ async def test_a_rolling_renewal_is_not_the_persons_extension() -> None:
     service, store, _ = _service(_connector(), record=record)
     provider = _fake_provider()
     with (
-        patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
         patch(f"{MODULE}.settings") as cfg,
         patch(f"{MODULE}.live_session_extensions_total") as metric,
     ):
@@ -626,7 +920,7 @@ async def test_a_provider_mint_failure_releases_the_claim_and_answers_422() -> N
     provider = _fake_provider()
     provider.mint = AsyncMock(side_effect=RuntimeError("boom"))
     with (
-        patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
         pytest.raises(LiveRefusedError) as raised,
     ):
         await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
@@ -641,7 +935,7 @@ async def test_renew_mints_a_fresh_credential_for_the_same_setup() -> None:
     record = _record(USER.id)
     service, _, _ = _service(_connector(), record=record)
     provider = _fake_provider("auth_tokens/fresh")
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         renewed = await service.renew_credential(USER, "s" * 32, language="fr")
     assert renewed.credential == "auth_tokens/fresh"
     inputs = provider.mint.call_args.args[1]
@@ -668,7 +962,7 @@ async def test_a_reconnection_prepares_the_persons_agent_again_before_its_creden
         return dict(metadata)
 
     provider.sync_agent = _sync
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         renewed = await service.renew_credential(USER, "s" * 32, language="fr")
     assert renewed.credential == "auth_tokens/fresh"
     inputs = seen["inputs"]
@@ -683,7 +977,7 @@ async def test_a_reconnection_prepares_the_persons_agent_again_before_its_creden
     refusing.sync_agent = _refuse
     service, _, _ = _service(_connector(), record=_record(USER.id))
     with (
-        patch(f"{MODULE}.PROVIDERS", {"gemini_live": refusing}),
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": refusing}),
         pytest.raises(LiveRefusedError) as raised,
     ):
         await service.renew_credential(USER, "s" * 32, language="fr")
@@ -696,7 +990,7 @@ async def test_extend_adds_the_extension_from_the_current_expiry() -> None:
     service, store, _ = _service(_connector(), record=record)
     provider = _fake_provider()
     with (
-        patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
         patch(f"{MODULE}.settings") as cfg,
     ):
         cfg.live_extension_minutes = 10
@@ -720,7 +1014,7 @@ async def test_extend_adds_the_extension_from_the_current_expiry() -> None:
     store.register_active.assert_awaited_once_with("s" * 32, response.expires_at)
     # A second extension stacks: unlimited, each explicit (owner decision).
     with (
-        patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
         patch(f"{MODULE}.settings") as cfg,
     ):
         cfg.live_extension_minutes = 10
@@ -792,6 +1086,9 @@ def test_setup_inputs_round_trip_is_equality_over_every_field() -> None:
     assert setup_inputs_from_dict(setup_inputs_to_dict(webrtc)) == webrtc
     cues = replace(webrtc, cue_dialect=ELEVENLABS_AGENT_TAGS.name)
     assert setup_inputs_from_dict(setup_inputs_to_dict(cues)) == cues
+    # The session's language survives too (Fish Audio's Realtime API names it).
+    spoken = replace(cues, language="fr")
+    assert setup_inputs_from_dict(setup_inputs_to_dict(spoken)) == spoken
     # A record written before the wire existed reads as words alone.
     legacy = setup_inputs_to_dict(delegated)
     del legacy["cue_dialect"]
@@ -804,7 +1101,7 @@ def test_setup_inputs_round_trip_is_equality_over_every_field() -> None:
 async def test_sample_speaks_the_sentence_of_the_language_on_the_stored_key_as_wav() -> None:
     service, _, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.connectors.sample_voice(
             USER, LiveVoiceSampleRequest(voice="Kore"), language="fr"
         )
@@ -820,7 +1117,7 @@ async def test_sample_uses_the_forms_key_before_the_connector_exists() -> None:
     service, _, _ = _service(None)
     service.connectors.api_key_of = AsyncMock(return_value="")  # type: ignore[method-assign]
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         await service.connectors.sample_voice(
             USER, LiveVoiceSampleRequest(voice="Kore", api_key="AIza-form-key"), language="en"
         )
@@ -830,7 +1127,7 @@ async def test_sample_uses_the_forms_key_before_the_connector_exists() -> None:
 async def test_sample_refuses_a_voice_off_the_list_before_any_call() -> None:
     service, _, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.connectors.sample_voice(
                 USER, LiveVoiceSampleRequest(voice="Nope"), language="fr"
@@ -843,7 +1140,7 @@ async def test_sample_without_any_key_names_the_missing_connector() -> None:
     service, _, _ = _service(None)
     service.connectors.api_key_of = AsyncMock(return_value="")  # type: ignore[method-assign]
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.connectors.sample_voice(
                 USER, LiveVoiceSampleRequest(voice="Kore"), language="fr"
@@ -854,7 +1151,7 @@ async def test_sample_without_any_key_names_the_missing_connector() -> None:
 async def test_sample_is_bounded_by_its_own_limiter() -> None:
     service, _, _ = _service(_connector(), allowed=False)
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.connectors.sample_voice(
                 USER, LiveVoiceSampleRequest(voice="Kore"), language="fr"
@@ -867,7 +1164,7 @@ async def test_a_provider_failure_on_a_sample_is_a_refusal_in_its_words() -> Non
     service, _, _ = _service(_connector())
     provider = _fake_provider()
     provider.sample_voice = AsyncMock(side_effect=ValueError("the provider returned no audio"))
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.connectors.sample_voice(
                 USER, LiveVoiceSampleRequest(voice="Kore"), language="fr"
@@ -883,7 +1180,7 @@ async def test_activation_refuses_a_voice_the_provider_does_not_know() -> None:
     provider = _fake_provider()
     with (
         patch(f"{CMODULE}.ConnectorService") as connectors,
-        patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}),
+        patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}),
     ):
         connectors.return_value.validate_api_key = AsyncMock(return_value=(True, "ok"))
         with pytest.raises(LiveRefusedError) as raised:
@@ -903,7 +1200,7 @@ async def test_a_level_off_the_models_ladder_is_refused_before_the_probe() -> No
     # listing publishes per model is the one the write path enforces.
     service, _, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.connectors.update_connector_settings(
                 USER,
@@ -921,7 +1218,7 @@ async def test_a_model_that_requires_a_level_refuses_none_before_the_probe() -> 
     # provider's 1007 after a paid probe.
     service, _, _ = _service(_connector())
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         with pytest.raises(LiveRefusedError) as raised:
             await service.connectors.update_connector_settings(
                 USER,
@@ -938,7 +1235,7 @@ async def test_update_settings_probes_the_model_and_stores_a_new_dict() -> None:
     old_metadata = connector.connector_metadata
     service, _, _ = _service(connector)
     provider = _fake_provider()
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.connectors.update_connector_settings(
             USER,
             "gemini",
@@ -1018,7 +1315,7 @@ async def test_list_models_is_the_union_of_every_active_key_each_naming_its_prov
             )
         ]
     )
-    with patch(f"{CMODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         listing = await service.connectors.list_models(USER, language="fr")
     assert [m.provider for m in listing.models] == ["gemini"]
 
@@ -1056,7 +1353,7 @@ async def test_start_on_an_offer_provider_keeps_the_nonce_on_the_record() -> Non
     # written on the record under its claim, and the browser is told how to connect.
     service, store, _ = _service(_openai_connector())
     provider = _offer_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gpt_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gpt_live": provider}):
         started = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -1070,7 +1367,7 @@ async def test_start_on_an_offer_provider_keeps_the_nonce_on_the_record() -> Non
 
 async def test_start_on_a_token_provider_writes_no_nonce() -> None:
     service, store, _ = _service(_connector())
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": _fake_provider()}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": _fake_provider()}):
         started = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -1093,7 +1390,7 @@ async def test_exchange_offer_consumes_the_nonce_once_and_hands_the_answer() -> 
     service, store, _ = _service(_openai_connector(), record=record)
     provider = _offer_provider()
     payload = LiveOfferRequest(credential="nonce-" + "n" * 40, sdp="v=0 " + "o" * 20)
-    with patch(f"{MODULE}.PROVIDERS", {"gpt_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gpt_live": provider}):
         answer = await service.exchange_offer(USER, record.session_id, payload, language="fr")
         assert answer.sdp == "v=0 answer"
         provider.exchange_offer.assert_awaited_once()
@@ -1123,13 +1420,13 @@ async def test_exchange_offer_refuses_a_stale_nonce_a_foreign_one_and_a_token_pr
     service, _, _ = _service(_openai_connector(), record=stale)
     provider = _offer_provider()
     good = LiveOfferRequest(credential="nonce-" + "n" * 40, sdp="v=0 " + "o" * 20)
-    with patch(f"{MODULE}.PROVIDERS", {"gpt_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gpt_live": provider}):
         with pytest.raises(LiveRefusedError) as expired:
             await service.exchange_offer(USER, stale.session_id, good, language="fr")
         assert expired.value.code == "credential_invalid"
     fresh = replace(stale, nonce_until=_now() + timedelta(seconds=30))
     service, _, _ = _service(_openai_connector(), record=fresh)
-    with patch(f"{MODULE}.PROVIDERS", {"gpt_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gpt_live": provider}):
         with pytest.raises(LiveRefusedError) as foreign:
             await service.exchange_offer(
                 USER,
@@ -1141,7 +1438,7 @@ async def test_exchange_offer_refuses_a_stale_nonce_a_foreign_one_and_a_token_pr
     provider.exchange_offer.assert_not_awaited()
     # A Gemini session has no offer to exchange: the browser opened its socket itself.
     service, _, _ = _service(_connector(), record=_record(USER.id))
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": _fake_provider()}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": _fake_provider()}):
         with pytest.raises(LiveRefusedError) as wrong:
             await service.exchange_offer(USER, "s" * 32, good, language="fr")
     assert wrong.value.code == "provider_refused"
@@ -1164,7 +1461,7 @@ async def test_exchange_offer_reports_the_providers_refusal_and_burns_the_nonce(
         side_effect=OpenAiLiveRefused("forbidden", "Voice session access denied.")
     )
     payload = LiveOfferRequest(credential="nonce-" + "n" * 40, sdp="v=0 " + "o" * 20)
-    with patch(f"{MODULE}.PROVIDERS", {"gpt_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gpt_live": provider}):
         with pytest.raises(LiveRefusedError) as refused:
             await service.exchange_offer(USER, record.session_id, payload, language="fr")
     assert refused.value.code == "provider_refused"
@@ -1181,8 +1478,8 @@ async def test_an_extension_on_an_offer_provider_moves_the_cap_and_mints_nothing
     service, store, _ = _service(_openai_connector(), record=record)
     provider = _offer_provider()
     with (
-        patch(f"{MODULE}.PROVIDERS", {"gpt_live": provider}),
-        patch(f"{MODULE}.provider_by_id", lambda _pid: provider),
+        patch("src.domains.live.providers.PROVIDERS", {"gpt_live": provider}),
+        patch(f"{MODULE}.provider_by_id", lambda _pid, _model=None: provider),
     ):
         extended = await service.extend(USER, record.session_id, language="fr")
     assert extended.credential is None
@@ -1202,7 +1499,7 @@ async def test_an_elevenlabs_webrtc_extension_keeps_the_conversation_open() -> N
     )
     service, _, _ = _service(_connector(), record=record)
     provider = _fake_provider()
-    with patch(f"{MODULE}.provider_by_id", lambda _pid: provider):
+    with patch(f"{MODULE}.provider_by_id", lambda _pid, _model=None: provider):
         extended = await service.extend(USER, record.session_id, language="fr")
     assert extended.credential is None
     provider.mint.assert_not_awaited()
@@ -1212,7 +1509,7 @@ async def test_a_reconnection_on_an_offer_provider_writes_a_fresh_nonce() -> Non
     record = replace(_record(USER.id), provider="openai", model="gpt-live-1")
     service, store, _ = _service(_openai_connector(), record=record)
     provider = _offer_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gpt_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gpt_live": provider}):
         minted = await service.renew_credential(USER, record.session_id, language="fr")
     assert minted.connection == "offer"
     kept = await store.get(USER.id)
@@ -1223,7 +1520,7 @@ async def test_a_reconnection_mints_on_the_sessions_provider_not_the_current_cho
     # A switch made mid-session must not reconnect elsewhere.
     service, _, _ = _service(_connector(), record=_record(USER.id))
     provider = _fake_provider()
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         await service.renew_credential(USER, "s" * 32, language="fr")
     provider.mint.assert_awaited_once()
 
@@ -1421,7 +1718,7 @@ async def test_start_asks_how_the_engine_expresses_itself_and_freezes_it_on_the_
     service, store, _ = _service(_connector())
     provider = _fake_provider()
     provider.expression_dialect = AsyncMock(return_value=ELEVENLABS_AGENT_TAGS)
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -1437,7 +1734,7 @@ async def test_an_engine_that_cannot_be_read_speaks_in_words_alone() -> None:
     service, store, _ = _service(_connector())
     provider = _fake_provider()
     provider.expression_dialect = AsyncMock(side_effect=RuntimeError("vendor down"))
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         response = await service.start(
             USER, language="fr", timezone="Europe/Paris", display_name="Alex"
         )
@@ -1459,6 +1756,6 @@ async def test_no_vendor_is_asked_while_the_start_s_reads_hold_a_transaction() -
         return NO_CUES
 
     provider.expression_dialect = _expression
-    with patch(f"{MODULE}.PROVIDERS", {"gemini_live": provider}):
+    with patch("src.domains.live.providers.PROVIDERS", {"gemini_live": provider}):
         await service.start(USER, language="fr", timezone="Europe/Paris", display_name="Alex")
     assert "vendor" in order and "commit" in order[: order.index("vendor")]

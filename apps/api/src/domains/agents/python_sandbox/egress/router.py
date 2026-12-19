@@ -35,6 +35,7 @@ from src.domains.agents.python_sandbox.egress.schemas import (
     EgressGrantListResponse,
     EgressGrantResponse,
     EgressGrantScopeUpdate,
+    EgressGrantsRevokedResponse,
     ReachableHost,
     ReachableHostsResponse,
 )
@@ -148,6 +149,25 @@ async def reachable_hosts(
     return ReachableHostsResponse(
         items=items, ask_enabled=settings.python_sandbox_egress_ask_enabled
     )
+
+
+@router.delete(
+    "/all",
+    response_model=EgressGrantsRevokedResponse,
+    summary="Revoke every grant of the account",
+)
+async def revoke_all_grants(
+    user: User = Depends(get_current_active_session),
+    db: AsyncSession = Depends(get_db),
+) -> EgressGrantsRevokedResponse:
+    """Every host the person allowed, revoked in one transaction (owner request 2026-12-18).
+
+    Declared BEFORE ``/{grant_id}``: « all » is this route, never a malformed id. The next
+    run that declares one of these hosts asks again, as after a single revoke.
+    """
+    revoked = await EgressGrantRepository(db).delete_all_for_user(user.id)
+    await db.commit()
+    return EgressGrantsRevokedResponse(revoked=revoked)
 
 
 @router.patch(

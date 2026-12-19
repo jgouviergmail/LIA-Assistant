@@ -598,3 +598,54 @@ Paris, 02:09 in Auckland, the night the clocks go back) and
 `tests/unit/domains/media/ai/test_search.py`. Replayed on the shipped code (the real router and
 planner nodes, production's slots, the clock frozen at 02:09 on the 13th, 20 plans): 20
 `view='tomorrow'`, each read by `view_day` as the 14th.
+
+## Amendment 2026-12-17 — « Films of the director »: a work's makers, read through one door
+
+Owner request: « beside "Why watch it", add "Films of the director", which reads and shows the
+director's filmography, the latest first: the poster (opening the film's detail), the title, the
+year, the genre ». A series' creators stand where a film's directors stand (« Works of the
+creator »), and the assistant reads what the page shows.
+
+1. **ONE door for a work's makers and their pages** (`domains/media/people.py`): who made a work
+   (a film's directors, a series' creators, those TMDB names by id, within the sheet's own
+   bound `MEDIA_CINEMA_DIRECTORS_MAX`), and each one's TMDB page — the works they directed or created, an adult work never —
+   cached per person and language. « Why watch it » reads it too (`ai/why_people.py` keeps only
+   what its brief makes of a career): no second reading of a person. A page cached before this
+   form is a miss, never a misread.
+2. **The works are read once asked** (ADR-414: a sheet opened reads nothing of them):
+   `GET /media/works/{kind}/{tmdb_id}/makers` (`domains/media/makers.py`), behind the section's
+   switch. The makers are read together, each one's works the latest first through ONE order
+   (`makers.release_order`: a work with no date last, the identity breaking ties), cut at
+   `MEDIA_MAKER_WORKS_MAX` with the exact total; genres are named in the reader's language for
+   the kinds shown alone. A page TMDB could not read is `unavailable`, never « no work »; a
+   work none of whose makers TMDB names by id says so. No model, nothing billed: TMDB is the
+   instance's keyless connector, and the page's read is the person's own
+   (`effects/direct_client_callers.py`).
+3. **The shelf is the section's own** (`components/media/WorkMakers.tsx`): the film sheet, the
+   Stream sheet (a series' creators, a film's directors) and the sheet of a broadcast matched to a
+   TMDB film offer it, with or without the section's AI, as a fold (`Disclosure`) closed on
+   arrival: its first opening reads, and it folds again and reopens on what was read (owner
+   request: « the directors' films must fold »); another work drawn in the sheet starts folded. Each maker's works stand on the lists'
+   grid and poster card (`POSTER_GRID`, `PosterCard`): the first `FIRST_WORKS_SHOWN`, the others
+   on a press;
+   the year and the genres under the title, a « Series » badge; the work shown is marked and
+   opens nothing. The TV guide matches no series to TMDB (none of the 1,124 measured on the dev
+   stack), so a broadcast offers it for a matched film alone.
+4. **A poster opens its work in place of the sheet** (`media-opener.ts`, owned by the page): a
+   film in the current tab's sheet when that tab shows films, else Cinema's; a series in Stream's.
+   The sheet starts again at its top, its title holding the keyboard the pressed poster held
+   (`MediaWorkHeading`). A newer request makes whatever dialog a panel had open give way, one
+   door for the three panels (`use-requested-dialog.ts`); a sheet the feed opened still leads
+   back to the feed when it closes (ADR-422 amendment 2026-12-17).
+5. **The assistant reads the same door**: `get_film_directors_works_tool` (film agent) and
+   `get_series_creators_works_tool` (series agent), from a work's TMDB id — a person's name alone
+   is not searched. They answer `films` and `series` apart, each id in its own namespace and each
+   a card of its kind, a work two makers made once (`made_by` naming both), and the makers with
+   their status, exact total and cut; `limit` is bounded by `MEDIA_TOOL_MAKER_WORKS_MAX`,
+   published (ADR-184). The voice does not hold them: a TMDB id is a handle it cannot name, as
+   for the sheets' own tools.
+
+Tests: `tests/unit/domains/media/test_people.py`, `test_makers.py`, `test_makers_router.py`,
+`tests/unit/domains/agents/tools/test_media_makers_tools.py`; the web's `WorkMakers`,
+`media-opener`, `use-requested-dialog` and `MediaWorkHeading` suites; the hermetic journey
+« Films by the director » of `e2e/smoke/dashboard-media.spec.ts` at 320, 390 and 1280 px.

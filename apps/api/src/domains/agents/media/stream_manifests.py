@@ -14,6 +14,7 @@ from src.core.constants import (
 )
 from src.domains.agents.constants import AGENT_SERIES, CONTEXT_DOMAIN_SERIES
 from src.domains.agents.context.registry import ContextTypeDefinition, ContextTypeRegistry
+from src.domains.agents.media.makers_manifests import MAKERS_TOOL_MANIFESTS
 from src.domains.agents.media.stream_wordings import (
     KEEP_DESCRIPTION,
     PLATFORM_DESCRIPTION,
@@ -362,8 +363,15 @@ STREAM_TOOL_MANIFESTS = [
 
 SERIES_AGENT_MANIFEST = AgentManifest(
     name=AGENT_SERIES,
-    description="Series in Media Stream, title lookup, dated regional offers, details and personal watch list.",
-    tools=[tool.name for tool in STREAM_TOOL_MANIFESTS if tool.agent == AGENT_SERIES],
+    description=(
+        "Series in Media Stream, title lookup, dated regional offers, details, the other works "
+        "of a series' creators and personal watch list."
+    ),
+    tools=[
+        tool.name
+        for tool in (*STREAM_TOOL_MANIFESTS, *MAKERS_TOOL_MANIFESTS)
+        if tool.agent == AGENT_SERIES
+    ],
     max_parallel_runs=2,
     default_timeout_ms=10000,
     prompt_version="v1",

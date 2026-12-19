@@ -199,6 +199,80 @@ describe('useSandboxEgress', () => {
     await waitFor(() => expect(result.current.grants).toHaveLength(2));
   });
 
+  it('revokes every grant in one request, says how many, and shows none once answered', async () => {
+    // Seven held, two on the page: the server revoked them ALL, so the exact total is zero
+    // at once, never « five » until the re-read lands.
+    seed(7);
+    mutation.answer = { revoked: 7 };
+    const landed = Promise.withResolvers<boolean>();
+    queries.reread = landed.promise;
+    const { result } = renderHook(() => useSandboxEgress());
+    let count: number | null = null;
+    await act(async () => {
+      count = await result.current.revokeAll();
+    });
+    expect(count).toBe(7);
+    expect(mutation.calls).toEqual([
+      { method: 'DELETE', endpoint: '/sandbox/egress-grants/all', body: undefined },
+    ]);
+    expect(result.current.grants).toEqual([]);
+    expect(result.current.total).toBe(0);
+    // Both surfaces are read again; the list follows the server once its answer lands.
+    expect(queries.refetch).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      landed.resolve(true);
+      await landed.promise;
+    });
+    expect(result.current.grants).toEqual([]);
+  });
+
+  it('shows any fresher read after revoking all, even when its own re-read failed', async () => {
+    // The re-read that followed « revoke all » failed; a host allowed next is read by the
+    // form's own refresh: that fresher page is the server's word, shown as it is.
+    seed(2);
+    mutation.answer = { revoked: 2 };
+    queries.reread = Promise.resolve(false);
+    const { result, rerender } = renderHook(() => useSandboxEgress());
+    await act(async () => {
+      await result.current.revokeAll();
+    });
+    expect(result.current.total).toBe(0);
+    const fresh = {
+      items: [
+        {
+          id: 'g-9',
+          host: 'registry.npmjs.org',
+          share_turn_data: false,
+          created_at: '2026-12-18T08:00:00Z',
+          last_used_at: null,
+        },
+      ],
+      total: 1,
+      limit: 50,
+      offset: 0,
+      max_limit: 50,
+      max_per_user: 50,
+    };
+    queries.byPath[GRANTS_PATH] = { data: fresh, loading: false, error: null };
+    rerender();
+    expect(result.current.grants.map(g => g.host)).toEqual(['registry.npmjs.org']);
+    expect(result.current.total).toBe(1);
+  });
+
+  it('keeps every grant when revoking all is refused, and says it with a null', async () => {
+    seed(2);
+    mutation.fail = true;
+    const { result } = renderHook(() => useSandboxEgress());
+    let count: number | null = 0;
+    await act(async () => {
+      count = await result.current.revokeAll();
+    });
+    expect(count).toBeNull();
+    expect(result.current.grants).toHaveLength(2);
+    expect(result.current.total).toBe(2);
+    expect(queries.refetch).not.toHaveBeenCalled();
+  });
+
   it('keeps the overrides when the re-read of the grants failed', async () => {
     seed();
     queries.reread = Promise.resolve(false);

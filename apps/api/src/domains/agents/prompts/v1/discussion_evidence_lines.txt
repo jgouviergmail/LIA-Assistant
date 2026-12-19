@@ -33,3 +33,10 @@ email_sent_nuance|The person wrote and sent this message: "from" is them, "to" n
 email_answered_nuance|The mailbox marks this message as answered: the person has already replied to it, so it no longer awaits a reply from them. A message with no such mark says nothing either way.
 
 private_sessions_nuance|What the person did this week in a private workspace: counts, time and their own titles. Never what was written, said or reviewed there; not a measure of success or of how they feel.
+
+kept_title_frame|Kept to watch, in their {scope} list: the {what} "{title}"; original title: {original}; released: {released}; kept on {kept_on}
+kept_title_nuance|A title the person chose to keep to watch later: an intention, not proof they watched it, liked it or still mean to.
+
+saved_article_frame|Saved article: "{title}"; source: {source}; published: {published}; saved on {saved_on}
+saved_article_preview|Preview: {preview}
+saved_article_nuance|An article the person chose to keep: not proof they read it or agree with it. Its title and preview are the publisher's words, translated.

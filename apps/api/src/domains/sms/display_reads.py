@@ -119,7 +119,7 @@ class SmsDisplayReader:
             owner,
             query,
             window,
-            direction="conversation",
+            direction="received" if query.received_only else "conversation",
             sender_digest=sender_digest,
             thread_digests=thread_digests,
         )

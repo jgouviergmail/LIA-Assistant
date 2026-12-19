@@ -276,7 +276,13 @@ export function useApiQuery<T = unknown>(
   const stableRead = useMemo(() => read, [readKey]);
   // What the current request reads — never how it is cancelled (a signal) nor
   // when it is re-read (`refreshOn`).
-  const requestKey = JSON.stringify([endpoint, paramsKey ?? null, configKey ?? null, readKey ?? null, deps]);
+  const requestKey = JSON.stringify([
+    endpoint,
+    paramsKey ?? null,
+    configKey ?? null,
+    readKey ?? null,
+    deps,
+  ]);
 
   const fetchData = useCallback(
     async (lifetime: AbortSignal): Promise<QueryReadOutcome> => {

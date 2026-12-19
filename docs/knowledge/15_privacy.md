@@ -132,13 +132,13 @@ The point: even if someone borrows your open session, they cannot quietly lock y
 You can download a **complete archive of your data** at any time (GDPR right to portability).
 
 **📦 What the archive contains:**
-• Your profile and settings
+• Your profile and settings, including what LIA keeps encrypted, made readable: your phone number, your home, your last known position — and the portrait LIA draws of you
 • Conversations, memories, journal — as readable **Markdown** AND structured **JSON**
-• Your uploaded files (attachments, knowledge-space documents)
+• Your files: attachments, knowledge-space documents, kept meeting recordings, the skills you wrote
 
-**🚫 What it never contains:** connector credentials, security keys, push tokens — secret material is unexportable by design.
+**🚫 What it never contains:** your password, connector credentials, security keys, push tokens — secret material is unexportable by design. Skills and plugins from a third party are not in it either: the archive only says which ones you installed.
 
-**⚙️ How:** **Settings > Security > Data export** → Request an export → a push notification tells you when the ZIP is ready (downloadable for 24 h).
+**⚙️ How:** **Settings › Preferences › Security › Data export** → Request an export → a push notification tells you when the ZIP is ready (downloadable for 24 h, meeting recordings included, even if their retention ends sooner).
 
 ## What is left on the device when I sign out?
 
@@ -154,6 +154,7 @@ Nothing that belongs to you. Signing out does not just close the session: it cle
 
 **💬 Content:**
 • The message draft in progress is deleted
+• The last feed shown, which your browser keeps to open it at once, is erased
 • No access token was ever stored in the browser (BFF architecture), so there is none to remove
 
 The same cleanup runs if another account signs in through the same tab without a sign-out first — after a session expires, for instance.

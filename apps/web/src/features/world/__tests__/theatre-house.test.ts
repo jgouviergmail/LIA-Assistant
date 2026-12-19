@@ -102,10 +102,16 @@ describe('the house of the little theatre', () => {
 
   it('gives LIA a seat in the house and a look at the wings', () => {
     const sim = createSimulation(WORLD, 3);
-    const seat = locateHaunt(sim, LIA_HAUNTS.find(haunt => haunt.id === 'theatre-seat')!);
+    const seat = locateHaunt(
+      sim,
+      LIA_HAUNTS.find(haunt => haunt.id === 'theatre-seat')!
+    );
     expect(seat?.seat?.kind).toBe('sit');
     expect(seat?.stands.length).toBeGreaterThan(0);
-    const wings = locateHaunt(sim, LIA_HAUNTS.find(haunt => haunt.id === 'wings')!);
+    const wings = locateHaunt(
+      sim,
+      LIA_HAUNTS.find(haunt => haunt.id === 'wings')!
+    );
     expect(wings?.stands.length).toBeGreaterThan(0);
     expect(inside(wings!.focus.x, wings!.focus.y)).toBe(true);
   });

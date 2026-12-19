@@ -32,7 +32,11 @@ describe('shared work details', () => {
     renderWithProviders(
       <Dialog open>
         <DialogContent>
-          <MediaWorkHeading title="The whole work title" originalTitle="Original work" />
+          <MediaWorkHeading
+            workKey="movie:1"
+            title="The whole work title"
+            originalTitle="Original work"
+          />
           <MediaTrailerButton trailer={source} />
         </DialogContent>
       </Dialog>
@@ -43,5 +47,44 @@ describe('shared work details', () => {
     expect(link).toHaveAttribute('href', source.url);
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+});
+
+describe('a work drawn in place of another, in an open sheet', () => {
+  function sheet(workKey: string, title: string) {
+    return (
+      <Dialog open>
+        <DialogContent>
+          <MediaWorkHeading key={workKey} workKey={workKey} title={title} />
+          <div style={{ height: 2000 }} />
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  it('starts the sheet again at its top, its title holding the keyboard the poster held', () => {
+    const { rerender } = renderWithProviders(sheet('movie:1', 'First work'));
+    const dialog = screen.getByRole('dialog');
+    dialog.scrollTop = 900;
+    // The pressed poster left with the work it showed: the keyboard is nowhere.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+
+    rerender(sheet('movie:2', 'Second work'));
+
+    expect(dialog.scrollTop).toBe(0);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Second work' }));
+  });
+
+  it('leaves the sheet alone when it opens, or draws the same work again', () => {
+    const { rerender } = renderWithProviders(sheet('movie:1', 'First work'));
+    const dialog = screen.getByRole('dialog');
+    const opened = document.activeElement;
+    dialog.scrollTop = 300;
+
+    rerender(sheet('movie:1', 'First work'));
+
+    expect(dialog.scrollTop).toBe(300);
+    expect(document.activeElement).toBe(opened);
+    expect(document.activeElement).not.toBe(screen.getByRole('heading', { name: 'First work' }));
   });
 });

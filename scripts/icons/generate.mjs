@@ -373,6 +373,10 @@ if (checkOnly) {
 } else {
   fs.writeFileSync(noticePath, notice);
 }
+// The sources are written as the repository's Prettier prints them (`pnpm format:check`
+// gates apps/web/src), the way doc_maps.py serialises its JSON; the check compares tokens,
+// so it holds either way.
+const prettier = require('prettier');
 for (const [relative, content] of outputs) {
   const target = path.join(OUTPUT_ROOT, relative);
   if (checkOnly) {
@@ -383,8 +387,9 @@ for (const [relative, content] of outputs) {
       throw new Error(`Generated icon source is stale: ${target}`);
     }
   } else {
+    const options = (await prettier.resolveConfig(target)) ?? {};
     fs.mkdirSync(OUTPUT_ROOT, { recursive: true });
-    fs.writeFileSync(target, content);
+    fs.writeFileSync(target, await prettier.format(content, { ...options, filepath: target }));
   }
 }
 const manifestPath = path.join(SCRIPT_ROOT, 'manifest.json');

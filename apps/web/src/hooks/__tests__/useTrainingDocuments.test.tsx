@@ -4,8 +4,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { theatreWorkspace } from '../../../e2e/fixtures/training';
 import { useTrainingDocuments } from '../useTrainingDocuments';
 
-vi.mock('@/lib/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+vi.mock('@/lib/logger', () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 const bounds = theatreWorkspace().bounds;
 
 it('adds independent document previews without creating an ordinary attachment and removes one', async () => {
@@ -20,19 +25,33 @@ it('adds independent document previews without creating an ordinary attachment a
   });
   vi.stubGlobal('fetch', fetcher);
   const hook = renderHook(() => useTrainingDocuments([], bounds));
-  await act(async () => hook.result.current.add([new File(['Terms'], 'contract.txt'), new File(['Facts'], 'report.txt')]));
-  expect(hook.result.current.documents.map(document => document.name)).toEqual(['contract.txt', 'report.txt']);
+  await act(async () =>
+    hook.result.current.add([
+      new File(['Terms'], 'contract.txt'),
+      new File(['Facts'], 'report.txt'),
+    ])
+  );
+  expect(hook.result.current.documents.map(document => document.name)).toEqual([
+    'contract.txt',
+    'report.txt',
+  ]);
   expect(fetcher).toHaveBeenCalledTimes(2);
   act(() => hook.result.current.remove(0));
   expect(hook.result.current.documents[0].name).toBe('report.txt');
 });
 
 it('keeps an earlier successful preview when the next file fails, without automatic retry', async () => {
-  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ name: 'first.txt', text: 'Read facts.' }))
-    .mockResolvedValueOnce(Response.json({ detail: { error_code: 'training_document_empty' } }, { status: 422 }));
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ name: 'first.txt', text: 'Read facts.' }))
+    .mockResolvedValueOnce(
+      Response.json({ detail: { error_code: 'training_document_empty' } }, { status: 422 })
+    );
   vi.stubGlobal('fetch', fetcher);
   const hook = renderHook(() => useTrainingDocuments([], bounds));
-  await act(async () => hook.result.current.add([new File(['Facts'], 'first.txt'), new File([''], 'scan.pdf')]));
+  await act(async () =>
+    hook.result.current.add([new File(['Facts'], 'first.txt'), new File([''], 'scan.pdf')])
+  );
   expect(hook.result.current.documents).toEqual([{ name: 'first.txt', text: 'Read facts.' }]);
   expect(hook.result.current.error).toBe('unreadable');
   expect(hook.result.current.busy).toBe(false);
@@ -41,10 +60,16 @@ it('keeps an earlier successful preview when the next file fails, without automa
 
 it('enforces count before upload and refuses an oversized combined preview without discarding earlier text', async () => {
   const existing = { name: 'existing.txt', text: 'x'.repeat(bounds.documents_chars) };
-  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ name: 'extra.txt', text: 'More text.' }));
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json({ name: 'extra.txt', text: 'More text.' }));
   vi.stubGlobal('fetch', fetcher);
   const hook = renderHook(() => useTrainingDocuments([existing], bounds));
-  await act(async () => hook.result.current.add(Array.from({ length: bounds.documents_count }, () => new File([''], 'file.txt'))));
+  await act(async () =>
+    hook.result.current.add(
+      Array.from({ length: bounds.documents_count }, () => new File([''], 'file.txt'))
+    )
+  );
   expect(fetcher).not.toHaveBeenCalled();
   expect(hook.result.current.error).toBe('too_many');
   await act(async () => hook.result.current.add([new File(['More'], 'extra.txt')]));
@@ -55,11 +80,16 @@ it('enforces count before upload and refuses an oversized combined preview witho
 it('cancels the request when the editor leaves and never starts a second simultaneous import', async () => {
   const pending = Promise.withResolvers<Response>();
   let signal: AbortSignal | null | undefined;
-  const fetcher = vi.fn<typeof fetch>().mockImplementation((_url, config) => { signal = config?.signal; return pending.promise; });
+  const fetcher = vi.fn<typeof fetch>().mockImplementation((_url, config) => {
+    signal = config?.signal;
+    return pending.promise;
+  });
   vi.stubGlobal('fetch', fetcher);
   const hook = renderHook(() => useTrainingDocuments([], bounds));
   let operation: Promise<void> | undefined;
-  act(() => { operation = hook.result.current.add([new File(['Facts'], 'brief.txt')]); });
+  act(() => {
+    operation = hook.result.current.add([new File(['Facts'], 'brief.txt')]);
+  });
   await act(async () => hook.result.current.add([new File(['Again'], 'other.txt')]));
   expect(fetcher).toHaveBeenCalledTimes(1);
   hook.unmount();

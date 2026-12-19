@@ -29,6 +29,7 @@ import structlog
 from src.core.config import settings
 from src.core.exceptions import MaxRetriesExceededError
 from src.core.i18n import resolve_language
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -126,6 +127,7 @@ class WikipediaClient:
         """Get or create reusable HTTP client."""
         if self._http_client is None:
             self._http_client = httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 timeout=settings.http_timeout_wikipedia,
                 limits=httpx.Limits(
                     max_keepalive_connections=5,

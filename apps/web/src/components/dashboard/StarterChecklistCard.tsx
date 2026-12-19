@@ -146,6 +146,9 @@ function CelebrationLine({ t }: { t: (key: string) => string }) {
   );
 }
 
+/** Where an item is done: its settings section, or the page that holds it. */
+type ChecklistTarget = { section: SettingsSectionToken } | { page: string };
+
 /**
  * Where each item sends the user.
  *
@@ -153,18 +156,24 @@ function CelebrationLine({ t }: { t: (key: string) => string }) {
  * the bare settings page — "choose a personality" landed the user at the top of
  * ~30 collapsed accordions, with nothing indicating where to look. The tokens
  * are keys of SETTINGS_SECTIONS, whose targets are checked against the
- * components that declare them.
+ * components that declare them. The knowledge spaces left the settings (owner
+ * request 2026-12-18): their item goes to their page, the same screen.
  */
-const ITEM_SECTIONS: Record<ChecklistItemId, SettingsSectionToken> = {
-  home: 'location',
-  connector: 'connectors',
-  personality: 'personality',
-  voice: 'voice-mode',
-  telegram: 'channels',
-  heartbeat: 'heartbeat',
-  space: 'rag-spaces',
-  automation: 'scheduled-actions',
+const ITEM_TARGETS: Record<ChecklistItemId, ChecklistTarget> = {
+  home: { section: 'location' },
+  connector: { section: 'connectors' },
+  personality: { section: 'personality' },
+  voice: { section: 'voice-mode' },
+  telegram: { section: 'channels' },
+  heartbeat: { section: 'heartbeat' },
+  space: { page: '/dashboard/spaces' },
+  automation: { section: 'scheduled-actions' },
 };
+
+/** An item's link, prefixed by the reader's language as a section's is. */
+function targetHref(lng: string, target: ChecklistTarget): string {
+  return 'section' in target ? settingsSectionHref(lng, target.section) : `/${lng}${target.page}`;
+}
 
 /** Live detection of each item — tolerant: a failed probe = not done. */
 function useChecklistDetection(): Record<ChecklistItemId, boolean> {
@@ -302,7 +311,7 @@ function ChecklistBody({
                 </span>
               ) : (
                 <Link
-                  href={settingsSectionHref(lng, ITEM_SECTIONS[id])}
+                  href={targetHref(lng, ITEM_TARGETS[id])}
                   className="text-foreground/90 hover:text-primary hover:underline"
                 >
                   {t(`dashboard.checklist.items.${id}`)}

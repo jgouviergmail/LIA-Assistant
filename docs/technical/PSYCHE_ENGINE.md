@@ -217,6 +217,14 @@ User sends message
 └──────────────────────────────────────────────────────┘
 ```
 
+**The self-report, observed.** Nothing in the engine checks what the answering model declares.
+When the JEV usage `psyche_appraisal` is switched on, the same exchange (the person's message
+and the answer, never the declaration) is read independently as four degrees — how the person
+feels, the exchange's energy, who led it, how well it went — and each reading is counted beside
+the self-report's band for the same dimension, under the psyche consent the turn ran under. The
+engine never reads the result: the administration screen shows how often the two agree. Bands,
+cuts and measurements: [JEV integration](JEV_INTEGRATION.md#appréciation-de-léchange-à-côté-de-lauto-évaluation-observation).
+
 ---
 
 ## Personality Profiles (14 Personalities)

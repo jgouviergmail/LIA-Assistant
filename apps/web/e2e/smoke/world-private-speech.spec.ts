@@ -6,6 +6,7 @@ import { waitForMockGate } from '../fixtures/api-mock';
 import { WORLD } from '../../src/features/world/definition';
 import type { PrivateMessageWrite, WorldMailbox } from '../../src/features/world/message-protocol';
 import en from '../../locales/en/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 const PEER = '5010c2c2-4bd0-4d21-9c08-b4502db25001';
 
@@ -37,7 +38,7 @@ for (const width of [390, 1280]) {
       ],
     });
     const mailbox: WorldMailbox = {
-      server_time: Date.now() / 1000,
+      server_time: suiteNow() / 1000,
       ttl_seconds: 1800,
       truncated: false,
       messages: [],
@@ -49,7 +50,7 @@ for (const width of [390, 1280]) {
     await mockApi([
       {
         url: '**/api/v1/world/messages/read',
-        handler: route => route.fulfill({ json: { ...mailbox, server_time: Date.now() / 1000 } }),
+        handler: route => route.fulfill({ json: { ...mailbox, server_time: suiteNow() / 1000 } }),
       },
       {
         url: '**/api/v1/world/messages/send',
@@ -57,7 +58,7 @@ for (const width of [390, 1280]) {
           const sent: PrivateMessageWrite = route.request().postDataJSON();
           expect(sent.recipient).toBe(PEER);
           if (!(await waitForMockGate(accepted, signal))) return;
-          const now = Date.now() / 1000;
+          const now = suiteNow() / 1000;
           mailbox.messages = [
             {
               id: sent.id,

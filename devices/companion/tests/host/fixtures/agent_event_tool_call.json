@@ -1,0 +1,1 @@
+{"type":"client_tool.call","callId":"call_7f3a","toolName":"lookup","params":{"request":"Quel temps fera-t-il demain à Lyon ?","limit":3},"expectsResponse":true,"timeoutMs":25000}

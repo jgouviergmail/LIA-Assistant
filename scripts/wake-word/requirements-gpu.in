@@ -14,8 +14,9 @@ onnx==1.23.1
 onnxscript==0.7.2
 # Security floors on purely transitive packages (ADR-331: a fix lives in its
 # manifest, never in a lockfile alone).
-aiohttp>=3.14.4  # via datasets, fsspec: the eight advisories published with 3.14.4 (GHSA-9xw5-w5jj-pvcg among them)
-opentelemetry-api>=1.45.1  # GHSA-xcq7-p3pf-p88h (unbounded tracestate parsing), pulled by fastapi
+aiohttp>=3.14.5  # via datasets, fsspec: the eight advisories published with 3.14.4 (GHSA-9xw5-w5jj-pvcg among them); 3.14.5 stands outside the repository record's contradictory '<=3.14.4'
+platformdirs>=4.14.0  # via pooch (librosa): GHSA-2gh9-8m4r-2xwh and the five published with it, fixed in 4.14.0
+opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h (unbounded tracestate parsing), GHSA-mf5v-w3w3-f6cg (quadratic traceparent parsing, fixed in 1.45.2), pulled by fastapi
 filelock>=4.4.2  # GHSA-fc9f-wpf7-548x (fixed in 4.3.3), GHSA-57mj-2m8m-5rrq and GHSA-wr33-425q-xc9r (fixed in 4.4.2), low, found by the dependency watch on 2026-12-13; after four advisories of November 2026 fixed in 4.3.0 (GHSA-jcf5-mpj4-xfg8, medium; GHSA-386w-3w6q-9c53, GHSA-69rv-9gxw-r2jh, GHSA-gvhc-qmqx-22pq), GHSA-v4x8-3wr5-3wq8 (high) and thirteen more fixed in 4.2.1; pulled by torch, datasets, huggingface-hub and modelscope
 certifi>=2026.10.18  # GHSA-6q48-6c7w-9gw2 (critical, distrusted emSign roots removed), pulled by requests and httpx
 setuptools>=84.1.0  # GHSA-xmj3-9gf7-h52w (low, Windows path escape via namespace_packages.txt), pulled by torch
@@ -26,3 +27,6 @@ gradio>=6.32.0  # pulled by VoxCPM: the first Gradio 6 that accepts Pillow 13 (p
 pillow>=13.0.0  # the 43 Pillow advisories fixed in 13.0.0 (GHSA-v9pv-5gc8-w2m6 and the global ones, GHSA-w889-685w-c8fh critical among them), pulled by gradio and matplotlib
 fastapi>=0.163.2  # GHSA-f56c-v883-vx8r (quadratic request-parameter extraction), pulled by gradio
 pydantic>=2.14.3  # GHSA-3r8g-cqwr-jr29, GHSA-gj4f-r7mf-jjxh, GHSA-qpmf-fgh3-ff25, GHSA-955g-x97g-8mcp, pulled by gradio and fastapi
+urllib3>=2.8.1  # GHSA-3964-798m-7ccq, GHSA-8qhf-47q9-4g2j, GHSA-rhw4-jf8v-p749 (high: chunked responses, multi-member gzip streams, proxy headers through tunnels), GHSA-c576-wqhc-7pm8, found by the dependency watch on 2026-12-19; pulled by requests
+starlette>=1.11.1  # GHSA-g2cf-gvmv-xqv6 (high, multipart decoding in a client-chosen charset), GHSA-r9ph-x68w-rx5r (trailing newline in a request path), pulled by fastapi (gradio)
+python-multipart>=0.0.36  # GHSA-qj86-fwff-p8c8 (boundary scanning), GHSA-2mhv-3mch-9wvq (Content-Disposition smuggling), GHSA-v2qr-c7qm-5hwr (Windows drive-prefixed names), pulled by gradio

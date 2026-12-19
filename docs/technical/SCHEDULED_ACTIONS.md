@@ -16,8 +16,9 @@ Les Scheduled Actions permettent aux utilisateurs de configurer des taches recur
 - Un **prompt d'instruction** pour l'assistant
 - Une **horloge** : récurrence calendaire ou condition vérifiée par le système
 - Un **fuseau horaire** (herite du profil utilisateur)
+- Une **discussion** où elle s'exécute : Principale par défaut, une discussion annexe, ou une nouvelle discussion créée à sa première exécution (voir [La discussion où elle s'exécute](#la-discussion-où-elle-sexécute-adr-378-amendement-2026-12-18))
 
-Les resultats sont archives dans la conversation de l'utilisateur et notifies via FCM push, Redis SSE et les canaux externes liés.
+Les resultats sont archives dans la discussion de la routine et notifies via FCM push, Redis SSE et les canaux externes liés.
 
 > **Canaux externes** (programme Telegram, lot 1). Le résultat d'une routine part aussi vers les canaux liés et actifs de la personne (`send_notification_to_channels()`, quand `CHANNELS_ENABLED=true`) : `scheduled_action_notices.notify_result` les sert AVANT le push FCM — la séquence FCM laisse des écritures non commitées sur la session du tick, et un canal n'attend pas derrière elle (ADR-304). Le corps est rendu par la porte unique de Telegram (`telegram_answer_html`), dans la langue de la personne ; un canal en échec est journalisé (`scheduled_action_channels_failed`) et n'empêche ni le push ni le SSE.
 
@@ -25,7 +26,7 @@ Les resultats sont archives dans la conversation de l'utilisateur et notifies vi
 
 - au **premier échec d'une série** ; les échecs suivants de la même série se taisent, la personne le sait déjà ;
 - à la **mise en pause** après les échecs consécutifs ;
-- quand la **limite d'utilisation** écarte une routine : cet avis est celui du COMPTE, réclamé une fois par fenêtre (`SCHEDULED_ACTIONS_QUOTA_NOTICE_COOLDOWN_HOURS`), quelle que soit la routine qui a rencontré la limite la première.
+- quand la **limite d'utilisation** écarte une routine : cet avis est celui du COMPTE, réclamé une fois par fenêtre (`SCHEDULED_ACTIONS_QUOTA_NOTICE_COOLDOWN_HOURS`), quelle que soit la routine qui a rencontré la limite la première ; il part dans Principale, jamais dans la discussion d'une routine.
 
 Une exécution lancée à la main est attendue : elle dit toujours comment elle s'est terminée. Chaque avis part APRÈS le commit du résultat du tick, et n'écrit aucune ligne de registre : c'est un compte rendu d'état, pas un acte de l'initiative de LIA.
 
@@ -94,6 +95,8 @@ scheduled_actions
 ├── condition_state (JSONB, nullable) -- registre des faits : {seen, last_checked_at, last_check_error, last_fired_at}
 ├── webhook_key (String 64, unique, nullable) -- routine webhook : la clé de son adresse (ADR-386)
 ├── webhook_secret (Text, nullable) -- routine webhook : son secret HMAC, chiffré, montré une seule fois
+├── target_conversation_id (UUID, nullable, FK conversations.id SET NULL) -- la discussion où elle s'exécute, par identité (ADR-378)
+├── target_conversation_title (String, nullable) -- le nom sous lequel cette discussion est créée, ou recréée une fois supprimée
 ├── user_timezone (String 50, default "Europe/Paris")
 ├── next_trigger_at (DateTime TZ, UTC, nullable) -- Calcule ; NULL = plus rien
 ├── is_enabled (Boolean, default true)
@@ -192,6 +195,50 @@ et avant l'inférence. Une réservation obsolète est annulée seulement si son
 token correspond encore ; elle ne libère ni ne consomme une réservation plus
 récente. Ce contrôle ne promet pas une transaction exactement une fois chez un
 fournisseur externe. Voir [les commandes applicatives](APPLICATION_COMMANDS.md).
+
+### La discussion où elle s'exécute (ADR-378, amendement 2026-12-18)
+
+Le formulaire demande **Où elle s'exécute** après tout le « quand » : Principale
+(par défaut), une discussion annexe du compte, ou **Nouvelle discussion…** et son
+nom. La routine tient la discussion par son IDENTITÉ (`target_conversation_id`),
+à côté du nom sous lequel la faire (`target_conversation_title`) ; le CHECK
+`ck_scheduled_actions_discussion_named` exige ce nom dès qu'une identité est
+tenue, et ne lit qu'une colonne que la clé étrangère touche (ADR-276). Les deux
+NULL : Principale ; un nom seul : une discussion à créer à la prochaine exécution.
+
+- **Un nom est résolu à l'enregistrement, une fois** (`discussion_target.choose_discussion`,
+  appelé par le service à la création et à la modification, et par la préparation
+  de la carte de l'assistant, que la confirmation écrit telle qu'elle l'a montrée) :
+  une identité doit être une discussion annexe vivante du compte
+  (`routine_discussion_unavailable`) ; un nom désigne l'annexe vivante qui le porte
+  exactement, est refusé quand plusieurs le portent (`routine_discussion_ambiguous` ;
+  l'assistant reçoit `DISAMBIGUATION_REQUIRED` ou `NOT_FOUND`), et sinon attend la
+  première exécution. Rien n'est créé à l'enregistrement. Une modification envoie
+  la PAIRE : envoyer l'une des deux moitiés remplace les deux.
+- **Renommer ne change rien** : l'identité tient. Chaque lecteur montre le nom
+  ACTUEL de la discussion (`ScheduledActionService.describe`, une lecture pour toute
+  la liste : réglages, hub, assistant), ou l'état « créée à la première exécution »,
+  « recréée à la prochaine exécution ».
+- **Supprimer la discussion la fait recréer** : la suppression écrit son dernier
+  nom dans les routines qui la tiennent, dans la même transition SQL et avant
+  d'effacer le titre (`infrastructure/routine_discussion_names.py`).
+- **À l'exécution** (`infrastructure/scheduler/routine_discussion.py`) : sous le
+  verrou du propriétaire, la paire est relue ; la routine s'exécute dans sa
+  discussion tant qu'elle vit, sinon la discussion est créée (`add_secondary`,
+  audit `source: routine`) et toutes les routines du compte qui l'attendent (la
+  même identité supprimée, ou le même nom en attente) y sont liées en UNE requête :
+  deux exécutions simultanées font une seule discussion. Une discussion
+  réinitialisée entre ce choix et l'admission est choisie à nouveau, une fois
+  (`run_admitted`). Création désactivée : l'exécution va dans Principale.
+- **Ce qu'elle envoie y va** : le résultat, les avis d'échec et la proposition
+  d'une routine « proposer d'abord », dont le lien ouvre cette discussion avec son
+  intention (`/dashboard/chat?conversation=<id>&intent=…`). Un lien vers une
+  discussion supprimée avant le clic n'ouvre rien : l'exécution suivante la recrée
+  et propose à nouveau.
+- **Lancée à la main depuis le chat, elle répond là où on la lance** (décision du
+  propriétaire du 2026-12-18) : la carte de l'assistant ne nomme pas la discussion
+  des exécutions planifiées. **Tester** dans les réglages exécute là où vont les
+  exécutions planifiées.
 
 ### Deux horloges : une planification, ou les vérifications du système (ADR-322)
 
@@ -386,6 +433,11 @@ Quand l'utilisateur modifie son fuseau horaire (dans `users/service.py`), toutes
 | `lib/routine-templates.ts` | Les modèles (fonctions pures) : `applyRoutineTemplate`, `routineTemplateOf`, `clearRoutineTemplate`, `blankRoutineFields` (le vide du formulaire, une seule source) |
 | `lib/scheduled-actions.ts` | Helpers purs : `numberByTriggerTime`, `buildTimelineGrid`, `chipState`, `rovingTarget`, `routineZones`, `weekDates` |
 | `hooks/useScheduledActions.ts` | Hook CRUD avec optimistic updates, auto-refresh, `initialLoading` monotone et la lecture de `/week` refetchee apres chaque mutation |
+| `components/settings/RoutineDiscussionField.tsx` | La section « Où elle s'exécute » : Principale, une discussion du compte, une discussion supprimée à recréer, ou une nouvelle discussion et son nom (ADR-378, amendement 2026-12-18) |
+| `components/settings/RoutineDiscussionLine.tsx` | La ligne de la carte (et du hub) qui dit où s'exécute la routine ; rien pour Principale |
+| `lib/routine-discussion.ts`, `lib/discussion-title.ts` | Le choix de discussion (fonctions pures) : ce qu'envoient la création et la modification, le nom refusé avant l'envoi (la grammaire des titres, partagée avec la création d'une discussion) |
+| `hooks/useDiscussionChoices.ts` | Les discussions annexes du compte, lues seulement pendant que le formulaire est ouvert, une page bornée par `conversations.page_max_limit` |
+| `components/ui/form-section.tsx` (`FormSectionBands`) | Chaque titre de section du formulaire sur un bandeau, ceux de l'éditeur de planification compris |
 
 ### UI
 
@@ -449,3 +501,4 @@ Cles `scheduled_actions.*` dans les 6 langues (fr, en, es, de, it, zh).
 | `tests/unit/domains/scheduled_actions/test_trigger.py`, `test_condition_ledger.py`, `test_one_clock_migration.py` | ADR-322 : cadence, phase et fin d'une routine sur condition ; nouveauté des faits ; fin gardée par la migration |
 | `tests/unit/infrastructure/scheduler/test_condition_evaluators.py`, `tests/integration/domains/scheduled_actions/test_condition_ticks_pg.py` | chaque condition : l'identité de ses faits et ses garde-fous (unitaire), puis la vie de son registre sur PostgreSQL — tous les types de `CONDITION_TYPES`, tenus par une assertion de complétude |
 | `tests/integration/domains/scheduled_actions/test_one_clock_migration_pg.py`, `test_one_clock_service_pg.py` | contre PostgreSQL : migration aller-retour (fins gardées, réparations, `null` JSON), CHECK réel, écritures du service dans les deux modes |
+| `tests/integration/domains/scheduled_actions/test_routine_discussion_pg.py`, `tests/integration/infrastructure/test_routine_discussion_resolution_pg.py`, `tests/integration/test_application_routine_discussion.py` | ADR-378 (amendement 2026-12-18), contre PostgreSQL : CHECK et clé étrangère réels, résolution d'un nom à l'enregistrement, dernier nom gardé à la suppression, deux exécutions simultanées pour une seule discussion, la carte de l'assistant confirmée telle qu'elle a été montrée |

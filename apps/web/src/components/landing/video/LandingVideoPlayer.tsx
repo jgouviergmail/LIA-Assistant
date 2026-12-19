@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * The ONE `<video>` element of the visit (ADR-330, amended), in one of three
+ * The ONE `<video>` element with sound of the visit (ADR-330, amended; a chapter's muted film,
+ * `CompanionFilm`, is a file of its own and never this element), in one of three
  * places: FRAMED over the landing's slot — placed in document coordinates, so
  * it scrolls with the page natively and is re-measured only when the layout
  * moves —, DOCKED bottom-left while its music plays with no slot on the page

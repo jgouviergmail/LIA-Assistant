@@ -98,8 +98,7 @@ export interface FocusGrant {
 }
 /** One history entry to delete: a session with its kept recap, or a recap alone. */
 export type FocusEraseItem =
-  | { kind: 'interval'; id: string; revision: number }
-  | { kind: 'outcome'; id: string };
+  { kind: 'interval'; id: string; revision: number } | { kind: 'outcome'; id: string };
 export interface FocusBulkErase {
   command_id: string;
   items: FocusEraseItem[];

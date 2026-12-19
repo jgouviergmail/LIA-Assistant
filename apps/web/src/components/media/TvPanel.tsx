@@ -52,6 +52,7 @@ import {
   MEDIA_PREPARING_RETRY_MS,
 } from './media-chrome';
 import type { MediaOpenRequest } from './open-request';
+import { useRequestedDialog } from './use-requested-dialog';
 import { TvBroadcastDialog } from './TvBroadcastDialog';
 import { TvChannelCard } from './TvChannelCard';
 import { TvFilters, type TvFilterState } from './TvFilters';
@@ -74,6 +75,8 @@ interface TvPanelProps {
   assist?: ReactNode;
   /** A broadcast another part of the page asks this panel to open. */
   request?: MediaOpenRequest | null;
+  /** The person closed the broadcast's dialog (`useRequestedDialog`). */
+  onDialogClosed?: () => void;
 }
 
 type DialogTarget = NonNullable<Parameters<typeof TvBroadcastDialog>[0]['target']>;
@@ -407,18 +410,23 @@ function GuideStatus({ reads, children }: { reads: GuideReads; children: ReactNo
   );
 }
 
-/**
- * The broadcast dialog's target: the one the panel opened, or a request it has not closed.
- *
- * Derived during render: a request is shown until its own number is closed.
- */
-function useDialogTarget(request: MediaOpenRequest | null | undefined) {
-  const [opened, setOpened] = useState<DialogTarget | null>(null);
-  const [closed, setClosed] = useState<number | null>(null);
-  const asked = request?.kind === 'broadcast' && request.id !== closed ? request : null;
-  const target: DialogTarget | null = asked ? { ref: asked.ref, seen: asked.seen } : opened;
-  const close = () => (asked ? setClosed(asked.id) : setOpened(null));
-  return { target, zone: asked?.zone ?? null, setOpened, close };
+/** The broadcast dialog's target: one the panel opened, or a request it has not closed. */
+function useDialogTarget(
+  request: MediaOpenRequest | null | undefined,
+  onClosed: (() => void) | undefined
+) {
+  const dialog = useRequestedDialog<'broadcast', DialogTarget>(
+    request,
+    'broadcast',
+    asked => ({ ref: asked.ref, seen: asked.seen }),
+    onClosed
+  );
+  return {
+    target: dialog.target,
+    zone: dialog.asked?.zone ?? null,
+    setOpened: dialog.open,
+    close: dialog.close,
+  };
 }
 
 export function TvPanel({
@@ -429,6 +437,7 @@ export function TvPanel({
   visible = true,
   assist = null,
   request = null,
+  onDialogClosed,
 }: TvPanelProps) {
   const { state, change, reset, applySearch } = useGuideChoices(
     initialView,
@@ -440,7 +449,7 @@ export function TvPanel({
   const favorites = useFavoriteChannels(writer);
   const reads = useGuideReads(state, favorites);
   const nowMs = useNow(MEDIA_CLOCK_STEP_MS);
-  const dialog = useDialogTarget(request);
+  const dialog = useDialogTarget(request, onDialogClosed);
   // Owned here, beyond the dialog: a reminder on its way survives the dialog closing.
   const reminders = useBroadcastReminders(writer.shown?.reminder_lead_minutes ?? null, nowMs);
   const facts = filterFacts(state, reads.first.data);

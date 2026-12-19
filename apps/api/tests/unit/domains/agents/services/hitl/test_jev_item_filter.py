@@ -1,17 +1,31 @@
 """Native HITL exclusion is atomic, positional and never authorizes an action."""
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
 
+from src.core.time_utils import now_utc
+from src.domains.llm_config import jev_statistics_sink as sink_module
+from src.domains.llm_config.jev_fallback_agreement import UnappliedAnswer
 from src.domains.llm_config.jev_gates import gate_defaults
 from src.domains.llm_config.jev_registry import JevUsage
+from src.domains.llm_config.jev_statistics_sink import JevStatisticsSink
 from src.infrastructure.llm.decision_types import DecisionAttempt
 from src.infrastructure.llm.typesafe_client import ChoiceAnswer
 
 pytestmark = pytest.mark.unit
+
+EXCLUSION = JevUsage.HITL_EXCLUSION
+
+
+@pytest.fixture
+def sink() -> Iterator[JevStatisticsSink]:
+    fresh = JevStatisticsSink()
+    with patch.object(sink_module, "_SINK", fresh):
+        yield fresh
 
 
 def answer(choice, confidence=0.999):
@@ -27,7 +41,15 @@ def clear_answers(items):
     return {**items, "reference_scope": answer("clear", 0.8)}
 
 
-async def call(items, answers, *, outcome="success", mutate=False, criteria="Exclude newsletters"):
+async def call(items, answers, **kwargs):
+    """What the native filter keeps, with the request it sent and its debug record."""
+    kept, _, request, debug = await call_with_unapplied(items, answers, **kwargs)
+    return kept, request, debug
+
+
+async def call_with_unapplied(
+    items, answers, *, outcome="success", mutate=False, criteria="Exclude newsletters"
+):
     from src.domains.agents.services.hitl import jev_item_filter as module
 
     async def native(**kwargs):
@@ -42,8 +64,8 @@ async def call(items, answers, *, outcome="success", mutate=False, criteria="Exc
         patch.object(module, "choose_many_with_jev", AsyncMock(side_effect=native)) as request,
         patch.object(module, "record_action", AsyncMock()) as debug,
     ):
-        result = await module.try_filter_items(items, criteria, "run")
-    return result, request, debug
+        kept, unapplied = await module.try_filter_items(items, criteria, "run")
+    return kept, unapplied, request, debug
 
 
 async def test_full_previews_shared_in_one_batch_and_original_indices_kept():
@@ -168,6 +190,77 @@ async def test_duplicate_names_cannot_expand_singular_exclusion_when_scope_is_am
     assert debug.call_args.kwargs["target"] == "item_filter"
 
 
+async def test_a_list_handed_back_keeps_each_item_answer_for_comparison():
+    """One hesitant item sends the WHOLE list back: the clear ones were not applied either."""
+    kept, unapplied, _, _ = await call_with_unapplied(
+        [{"subject": "a"}, {"subject": "b"}, {"subject": "c"}],
+        clear_answers(
+            {
+                "item_0": answer("exclude"),
+                "item_1": answer("keep", 0.6),
+                "item_2": answer("uncertain"),
+            }
+        ),
+    )
+    assert kept is None
+    # An abstention decides nothing about its item: there is nothing to compare for it.
+    assert unapplied == {
+        0: UnappliedAnswer(EXCLUSION, "item", 0.999, False),
+        1: UnappliedAnswer(EXCLUSION, "item", 0.6, True),
+    }
+
+
+async def test_an_applied_changed_or_failed_list_leaves_nothing_to_compare():
+    items = [{"subject": "a"}, {"subject": "b"}]
+    verdicts = clear_answers({"item_0": answer("exclude"), "item_1": answer("keep")})
+    assert (await call_with_unapplied(list(items), verdicts))[:2] == ([1], {})
+    # Judged on a list that changed meanwhile: the filter answers another question.
+    assert (await call_with_unapplied(list(items), verdicts, mutate=True))[:2] == (None, {})
+    assert (await call_with_unapplied(list(items), verdicts, outcome="timeout"))[:2] == (None, {})
+
+
+@pytest.mark.parametrize(
+    ("filter_answer", "agreed"),
+    [("[0]", (True, True)), ("[]", (False, True)), ("[0, 1]", (True, False))],
+)
+async def test_each_unapplied_item_answer_is_compared_with_the_existing_filter(
+    sink, filter_answer, agreed
+):
+    """Item 0 was « exclude » at 0.999, item 1 « keep » at 0.6: the filter confirms each or not."""
+    from src.domains.agents.services.hitl import item_filter as service_module
+    from src.domains.agents.services.hitl import jev_item_filter as module
+
+    unapplied = {
+        0: UnappliedAnswer(EXCLUSION, "item", 0.999, False),
+        1: UnappliedAnswer(EXCLUSION, "item", 0.6, True),
+    }
+    llm = SimpleNamespace(ainvoke=AsyncMock(return_value=SimpleNamespace(text=filter_answer)))
+    with patch.object(service_module, "get_llm", return_value=llm):
+        service = service_module.ItemFilterService()
+    with patch.object(module, "try_filter_items", AsyncMock(return_value=(None, unapplied))):
+        await service.filter([{"title": "a"}, {"title": "b"}], "a", "r")
+    day = now_utc().date()
+    assert sink.take().fallback == {
+        (day, EXCLUSION.value, "item", 99, agreed[0]): 1,
+        (day, EXCLUSION.value, "item", 60, agreed[1]): 1,
+    }
+
+
+async def test_an_unreadable_filter_answer_keeps_every_item_and_compares_nothing(sink):
+    from src.domains.agents.services.hitl import item_filter as service_module
+    from src.domains.agents.services.hitl import jev_item_filter as module
+
+    unapplied = {0: UnappliedAnswer(EXCLUSION, "item", 0.999, False)}
+    llm = SimpleNamespace(
+        ainvoke=AsyncMock(return_value=SimpleNamespace(text="Item 0 matches, I would drop it."))
+    )
+    with patch.object(service_module, "get_llm", return_value=llm):
+        service = service_module.ItemFilterService()
+    with patch.object(module, "try_filter_items", AsyncMock(return_value=(None, unapplied))):
+        assert await service.filter([{"title": "a"}, {"title": "b"}], "a", "r") == [0, 1]
+    assert sink.take().fallback == {}
+
+
 async def test_clear_scope_does_not_lower_the_individual_item_threshold():
 
     result, _, _ = await call(
@@ -189,10 +282,10 @@ async def test_real_service_shortcut_and_fallback_share_the_existing_contract():
     llm = SimpleNamespace(ainvoke=AsyncMock(return_value=SimpleNamespace(text="[1]")))
     with patch.object(service_module, "get_llm", return_value=llm):
         service = service_module.ItemFilterService()
-    with patch.object(module, "try_filter_items", AsyncMock(return_value=[1])):
+    with patch.object(module, "try_filter_items", AsyncMock(return_value=([1], {}))):
         assert await service.filter([{"title": "a"}, {"title": "b"}], "a", "r") == [1]
         llm.ainvoke.assert_not_awaited()
-    with patch.object(module, "try_filter_items", AsyncMock(return_value=None)):
+    with patch.object(module, "try_filter_items", AsyncMock(return_value=(None, {}))):
         assert await service.filter([{"title": "a"}, {"title": "b"}], "b", "r") == [0]
         llm.ainvoke.assert_awaited_once()
 

@@ -18,8 +18,9 @@ import { useMCPServerBehavior } from '@/hooks/useMCPServerBehavior';
 import { useMCPToolStateFlow } from '@/hooks/useMCPToolStateFlow';
 import type { UserMCPServer } from '@/hooks/useUserMCPServers';
 import { Wrench } from '@/lib/icons';
-import type { MCPToolBehavior } from '@/lib/mcp-behavior';
+import { toolsCommon, type MCPToolBehavior } from '@/lib/mcp-behavior';
 import { cn } from '@/lib/utils';
+import { MCPToolBulkActions } from './MCPToolBulkActions';
 import { ToolDisplayName } from './ToolDisplayName';
 
 const PREFIX = 'settings.mcp.tools';
@@ -129,7 +130,7 @@ export function MCPServerToolsDialog({
           </DialogTitle>
           <DialogDescription>{t(`${PREFIX}.description`)}</DialogDescription>
         </DialogHeader>
-        <div className="min-w-0 space-y-3" aria-busy={states.busyTool !== null}>
+        <div className="min-w-0 space-y-3" aria-busy={states.busyTool !== null || states.busyAll}>
           {!behavior && loading && (
             <div className="space-y-2">
               <Skeleton className="h-14 w-full" label={t('settings.mcp.behavior.loading')} />
@@ -149,6 +150,18 @@ export function MCPServerToolsDialog({
               <p role="status" className="text-sm text-muted-foreground">
                 {t(`${PREFIX}.summary`, { off, count: tools.length })}
               </p>
+              {/* Every tool at once (owner request 2026-12-18): one request, whole or not. */}
+              <MCPToolBulkActions
+                common={toolsCommon(tools)}
+                onAllEnabled={enabled =>
+                  states.setAll(
+                    tools.map(tool => tool.tool_name),
+                    enabled
+                  )
+                }
+                busy={states.busyAll}
+                t={t}
+              />
               <ul className="space-y-2">
                 {tools.map(tool => (
                   <ToolSwitchRow

@@ -48,6 +48,7 @@ import { movieWriter, type WatchlistWriter } from './use-watchlist-writer';
 import { useMediaWatchlist } from './MediaWatchlistProvider';
 import { useArrivingPageFocus } from './use-arriving-page-focus';
 import type { MediaOpenRequest } from './open-request';
+import { useRequestedDialog } from './use-requested-dialog';
 import { WatchlistView } from './WatchlistView';
 import { WatchlistUnread } from './WatchlistUnread';
 import { POSTER_GRID } from './poster-layout';
@@ -69,19 +70,8 @@ interface CinemaPanelProps {
   assist?: ReactNode;
   /** A film another part of the page asks this panel to open. */
   request?: MediaOpenRequest | null;
-}
-
-/**
- * The film dialog's target: the one the panel opened, or a request it has not closed.
- *
- * Derived during render: a request is shown until its own number is closed.
- */
-function useFilmTarget(request: MediaOpenRequest | null | undefined) {
-  const [opened, setOpened] = useState<FilmPreview | null>(null);
-  const [closed, setClosed] = useState<number | null>(null);
-  const asked = request?.kind === 'film' && request.id !== closed ? request : null;
-  const close = () => (asked ? setClosed(asked.id) : setOpened(null));
-  return { film: asked ? asked.film : opened, setOpened, close };
+  /** The person closed the film's dialog (`useRequestedDialog`). */
+  onDialogClosed?: () => void;
 }
 
 function RowsSkeleton({ count }: { count: number }) {
@@ -377,6 +367,7 @@ export function CinemaPanel({
   visible = true,
   assist = null,
   request = null,
+  onDialogClosed,
 }: CinemaPanelProps) {
   const { t } = useTranslation();
   const region = useRef<HTMLDivElement>(null);
@@ -387,7 +378,7 @@ export function CinemaPanel({
     initialView,
     onLinkChange
   );
-  const dialog = useFilmTarget(request);
+  const dialog = useRequestedDialog(request, 'film', asked => asked.film, onDialogClosed);
   const onList = view === 'watchlist';
   const searching = Boolean(query) && !onList;
   const titleRead = useCinemaTitleSearch(query, visible && !onList);
@@ -451,14 +442,14 @@ export function CinemaPanel({
           writer={writer}
           grid={SAVED_WORK_GRID}
           skeleton={count => <RowsSkeleton count={count} />}
-          onOpen={dialog.setOpened}
+          onOpen={dialog.open}
           onBrowse={() => chooseView('all')}
         />
       ) : searching ? (
         <CinemaTitleResults
           read={titleRead}
           writer={writer}
-          onOpen={dialog.setOpened}
+          onOpen={dialog.open}
           onClose={() => setQuery('')}
         />
       ) : (
@@ -467,11 +458,11 @@ export function CinemaPanel({
           cut={cut}
           first={first}
           writer={writer}
-          onOpen={dialog.setOpened}
+          onOpen={dialog.open}
           onWhole={() => setCut(WHOLE_CINEMA)}
         />
       )}
-      <CinemaFilmDialog film={dialog.film} writer={writer} ai={ai} onClose={dialog.close} />
+      <CinemaFilmDialog film={dialog.target} writer={writer} ai={ai} onClose={dialog.close} />
     </div>
   );
 }

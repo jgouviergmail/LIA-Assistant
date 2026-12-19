@@ -23,12 +23,24 @@ const GPT_LIVE: LiveRates = {
 };
 
 describe('describeMeter', () => {
+  it('a minute-billed model that sees: the minutes its camera was shared join the cost', () => {
+    const seeing = { ...GPT_LIVE, video_input_unit_price: 0.02 };
+    // Two minutes, one with the camera: 0.12 USD, 0.108 EUR at 0.9.
+    expect(describeMeter(EMPTY_METER, seeing, 120, null, 'fr', 60).cost).toBe('0,1080 €');
+    expect(describeMeter(EMPTY_METER, seeing, 120, null, 'fr').cost).toBe('0,0900 €');
+    // A token-billed model's camera is in its tokens: the seconds change nothing.
+    expect(describeMeter(EMPTY_METER, GEMINI, 0, null, 'fr', 60).cost).toBe('0,0000 €');
+  });
+
   it('a token-billed model: tokens in the locale, the cost with four decimals, the context', () => {
     const meter = accumulateUsage(EMPTY_METER, {
       tokens: {
         textIn: 1029,
         audioIn: 198,
         videoIn: 0,
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 20,
         audioOut: 48,
         thoughts: 115,
@@ -54,6 +66,9 @@ describe('describeMeter', () => {
         textIn: 10,
         audioIn: 5,
         videoIn: 0,
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 0,
         audioOut: 0,
         thoughts: 0,

@@ -21,6 +21,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, waitFor, renderHook } from '@/__tests__/test-utils';
 import { makeUser } from '@/__tests__/factories';
 import { CHAT_DRAFT_STORAGE_KEY_PREFIX } from '@/lib/constants';
+import { keepFeed, readKeptFeed } from '@/lib/feed/kept';
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ default: { get, post } }));
@@ -446,6 +447,35 @@ describe('AuthProvider — signing out', () => {
 
     expect(localStorage.getItem(`${CHAT_DRAFT_STORAGE_KEY_PREFIX}u1`)).toBeNull();
     expect(localStorage.getItem(`${CHAT_DRAFT_STORAGE_KEY_PREFIX}other`)).toBe('autre compte');
+  });
+
+  it('removes the feed the page kept for the next visit (ADR-422 amendment 2026-12-19)', async () => {
+    // « Nothing of yours stays on the device » (FAQ, privacy): the last feed shown included.
+    const now = Date.parse('2026-12-19T09:00:00Z');
+    keepFeed(
+      'u1',
+      {
+        cards: [],
+        totals: [],
+        built_at: '2026-12-19T08:30:00Z',
+        next_refresh_at: null,
+        seen_at: null,
+        refresh_minutes: 60,
+        depth_days: 7,
+        cut: false,
+        grounds: {},
+      },
+      now
+    );
+    const rendered = await settled(renderAuth());
+    // Signing in as its own account keeps it: it is there for the next visit.
+    expect(readKeptFeed('u1', now)).not.toBeNull();
+
+    await act(async () => {
+      await rendered.context().logout();
+    });
+
+    expect(readKeptFeed('u1', now)).toBeNull();
   });
 
   it('has no draft to purge when signing out from an anonymous state', async () => {

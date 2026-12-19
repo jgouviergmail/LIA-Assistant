@@ -49,13 +49,15 @@ from src.domains.live.errors import (
     raise_live_session_standby,
 )
 from src.domains.live.offer_exchange import exchange_owned_offer
+from src.domains.live.opening_clock import OpeningClock, OpeningOutcome, agent_phase
 from src.domains.live.pricing import rates_for
 from src.domains.live.providers import (
-    PROVIDERS,
     AgentSyncing,
+    CredentialHolder,
     LiveAgentNotReady,
     LiveProvider,
     LiveSetupInputs,
+    live_provider_of,
     provider_by_id,
     setup_inputs_from_dict,
 )
@@ -187,7 +189,14 @@ class LiveService:
         *,
         language: str,
     ) -> None:
-        """Let an agent-bound provider prepare the person's agent; keep what it holds on the connector."""
+        """Let an agent-bound provider prepare the person's agent; keep what it holds on the connector.
+
+        A failure here — lost in transit or cancelled included — is never quarantined:
+        the preparation is idempotent (the next one re-reads the agent and repairs its
+        tools) and precedes any credential, so no session nor anything billable can
+        exist at the vendor. Retaining the opening would only block the account's Live
+        until a restart (measured in dev 2026-12-16).
+        """
         if not isinstance(provider, AgentSyncing):
             return
         await self.db.commit()
@@ -196,9 +205,6 @@ class LiveService:
             synced = await provider.sync_agent(
                 api_key, dict(connector.connector_metadata or {}), inputs
             )
-        except asyncio.CancelledError as exc:
-            await quarantine_uncertain(exc)
-            raise
         except LiveAgentNotReady as exc:
             # A KNOWN refusal: the provider wrote nothing, and the person is
             # told what to settle on its portal (ADR-393).
@@ -206,7 +212,6 @@ class LiveService:
             logger.info("live_agent_not_ready", provider=provider.provider_id, reason=exc.reason)
             raise_live_agent_not_ready(language, exc.reason)
         except Exception as exc:
-            await quarantine_uncertain(exc)
             live_mint_total.labels(provider=provider.provider_id, outcome="provider_error").inc()
             logger.warning("live_agent_sync_failed", error_type=type(exc).__name__)
             raise_live_provider_refused(language, type(exc).__name__)
@@ -222,6 +227,7 @@ class LiveService:
         inputs: LiveSetupInputs,
         *,
         expires_at: datetime,
+        holder: CredentialHolder,
         language: str,
         on_failure: Callable[[], Awaitable[None]],
     ) -> LiveCredentialResponse:
@@ -232,7 +238,11 @@ class LiveService:
         await require_live_work()
         try:
             credential = await provider.mint(
-                api_key, inputs, expires_at=expires_at, connect_deadline_at=connect_deadline_at
+                api_key,
+                inputs,
+                expires_at=expires_at,
+                connect_deadline_at=connect_deadline_at,
+                holder=holder,
             )
         except asyncio.CancelledError as exc:
             await quarantine_uncertain(exc)
@@ -277,25 +287,43 @@ class LiveService:
         return replace(nonced, record_revision=nonced.record_revision + 1)
 
     async def _admit(
-        self, user: User, mode: LiveSessionMode, *, language: str, require_tools: bool = True
+        self,
+        user: User,
+        mode: LiveSessionMode,
+        *,
+        language: str,
+        require_tools: bool = True,
+        provider_id: str | None = None,
     ) -> tuple[Connector, LiveProvider, LiveConnectorSettings, LiveRates | None]:
         """The refusals of a start, in order: no connector, rate limit, no tariff, no such mode.
+
+        Args:
+            user: The account.
+            mode: The session's mode.
+            language: The refusals' language.
+            require_tools: Whether a direct session needs the model's direct tools.
+            provider_id: The provider a device named (spec 2026-12-15 § 5.2): its connector,
+                whatever the account's choice; None keeps the account's choice.
 
         Returns:
             The connector, its provider, the chosen settings and the model's
             rates — None on a vendor-billed provider, which the platform
             prices nothing of.
         """
-        connector = await self.connectors.chosen_connector(user)
+        connector = (
+            await self.connectors.chosen_connector(user)
+            if provider_id is None
+            else await self.connectors.active_connector_of(user.id, provider_id)
+        )
         if connector is None:
             live_mint_total.labels(provider="none", outcome="connector_missing").inc()
             raise_live_connector_missing(language)
-        provider = PROVIDERS[ConnectorType(connector.connector_type)]
+        chosen = self.connectors.connector_settings(connector)
+        provider = live_provider_of(ConnectorType(connector.connector_type), chosen.model)
         await self.db.commit()
         if await self._rate_limited(user.id):
             live_mint_total.labels(provider=provider.provider_id, outcome="rate_limited").inc()
             raise_live_mint_rate_limited(language)
-        chosen = self.connectors.connector_settings(connector)
         # A tariff-billed model with no tariff is not offered and does not
         # start (owner rule 2026-09-19): the meter it feeds would have nothing
         # to multiply by. A vendor-billed provider's session (an ElevenLabs
@@ -333,8 +361,17 @@ class LiveService:
         mode: LiveSessionMode = "delegated",
         audio_transport: Literal["websocket", "webrtc"] = "websocket",
         selection: ConversationSelection | None = None,
+        provider_id: str | None = None,
+        device_wires: tuple[str, ...] | None = None,
+        external_grant_id: uuid.UUID | None = None,
     ) -> LiveSessionStartResponse:
-        """Pin the target before setup, through the common Live opening protocol."""
+        """Pin the target before setup, through the common Live opening protocol.
+
+        ``provider_id`` opens on that provider's connector, whatever the account's choice;
+        ``device_wires`` are the wires a device's firmware speaks, in its order (design
+        2026-12-17); ``external_grant_id`` names the Audio Direct key that opens the session,
+        which alone drives it afterwards (spec 2026-12-15 § 5.3). All are None for the browser.
+        """
         return await start_session(
             self,
             user,
@@ -344,6 +381,9 @@ class LiveService:
             mode=mode,
             audio_transport=audio_transport,
             selection=selection or ConversationSelection(),
+            provider_id=provider_id,
+            device_wires=device_wires,
+            external_grant_id=external_grant_id,
         )
 
     async def run_tool(
@@ -394,6 +434,25 @@ class LiveService:
         if record.in_standby:
             raise_live_session_standby(language)
         return record
+
+    async def require_key_session(
+        self, user: User, session_id: str, grant_id: uuid.UUID, *, language: str
+    ) -> None:
+        """A session an Audio Direct key drives is one that key opened (spec 2026-12-15 § 5.3).
+
+        Args:
+            user: The key's account.
+            session_id: The session the device names.
+            grant_id: The key the device calls with.
+            language: The refusal's language.
+
+        Raises:
+            LiveRefusedError: 404 ``session_not_found`` for another session, a browser's
+                session, or one another key opened.
+        """
+        record = await self._owned_record(user, session_id, language=language)
+        if record.external_grant_id != grant_id:
+            raise_live_session_not_found(language)
 
     async def standby(
         self, user: User, session_id: str, payload: LiveStandbyRequest, *, language: str
@@ -452,29 +511,42 @@ class LiveService:
         new conversation on the agent, which must find its tools exact like the
         start and the wake did — a refusal refuses the reconnection.
         """
-        connector = await self.connectors.connector_of(user, record.provider, language=language)
-        connector_type = ConnectorType(connector.connector_type)
-        provider = PROVIDERS[connector_type]
 
         async def _nothing() -> None:
             return None
 
-        api_key = await self.connectors.api_key_of(user.id, connector_type)
-        await self.db.commit()
-        inputs = setup_inputs_from_dict(record.setup_inputs)
-        await self._sync_agent(provider, connector, api_key, inputs, language=language)
-        minted = await self._mint(
-            provider,
-            api_key,
-            inputs,
-            expires_at=record.expires_at,
-            language=language,
-            on_failure=_nothing,
-        )
-        if await self._keep_nonce(await self._store(), provider, record, minted) is None:
-            # The claim went to a successor while the credential was minted.
-            raise_live_session_not_found(language)
-        return minted
+        clock = OpeningClock("reconnect")
+        outcome: OpeningOutcome = "refused"
+        try:
+            with clock.phase("credential"):
+                connector = await self.connectors.connector_of(
+                    user, record.provider, language=language
+                )
+                connector_type = ConnectorType(connector.connector_type)
+                inputs = setup_inputs_from_dict(record.setup_inputs)
+                provider = live_provider_of(connector_type, inputs.model)
+                api_key = await self.connectors.api_key_of(user.id, connector_type)
+                await self.db.commit()
+            with agent_phase(clock, provider):
+                await self._sync_agent(provider, connector, api_key, inputs, language=language)
+            with clock.phase("mint"):
+                minted = await self._mint(
+                    provider,
+                    api_key,
+                    inputs,
+                    expires_at=record.expires_at,
+                    holder=record.credential_holder,
+                    language=language,
+                    on_failure=_nothing,
+                )
+            with clock.phase("finish"):
+                if await self._keep_nonce(await self._store(), provider, record, minted) is None:
+                    # The claim went to a successor while the credential was minted.
+                    raise_live_session_not_found(language)
+            outcome = "ok"
+            return minted
+        finally:
+            clock.finish(provider=record.provider, mode=record.mode, outcome=outcome)
 
     async def exchange_offer(
         self, user: User, session_id: str, payload: LiveOfferRequest, *, language: str
@@ -485,23 +557,39 @@ class LiveService:
         and the browser asks for a fresh credential to try again (« one
         credential opens one connection », on both providers).
         """
-        async with session_work(self, user, session_id, language=language):
-            record = await self._awake_record(user, session_id, language=language)
-            connector = await self.connectors.connector_of(user, record.provider, language=language)
-            provider = PROVIDERS[ConnectorType(connector.connector_type)]
-            api_key = await self.connectors.api_key_of(
-                user.id, ConnectorType(connector.connector_type)
-            )
-            return await exchange_owned_offer(
-                self.db,
-                await self._store(),
-                record,
-                provider,
-                api_key,
-                setup_inputs_from_dict(record.setup_inputs),
-                payload,
-                language=language,
-            )
+        clock = OpeningClock("offer")
+        provider_label, mode_label = "none", "none"
+        outcome: OpeningOutcome = "refused"
+        try:
+            async with session_work(self, user, session_id, language=language):
+                with clock.phase("credential"):
+                    record = await self._awake_record(user, session_id, language=language)
+                    provider_label, mode_label = record.provider, record.mode
+                    connector = await self.connectors.connector_of(
+                        user, record.provider, language=language
+                    )
+                    provider = live_provider_of(
+                        ConnectorType(connector.connector_type),
+                        str(record.setup_inputs.get("model", "")),
+                    )
+                    api_key = await self.connectors.api_key_of(
+                        user.id, ConnectorType(connector.connector_type)
+                    )
+                with clock.phase("offer_exchange"):
+                    answer = await exchange_owned_offer(
+                        self.db,
+                        await self._store(),
+                        record,
+                        provider,
+                        api_key,
+                        setup_inputs_from_dict(record.setup_inputs),
+                        payload,
+                        language=language,
+                    )
+            outcome = "ok"
+            return answer
+        finally:
+            clock.finish(provider=provider_label, mode=mode_label, outcome=outcome)
 
     async def extend(self, user: User, session_id: str, *, language: str) -> LiveExtendResponse:
         """Prolong the session by the published extension, on the person's explicit word.
@@ -522,10 +610,14 @@ class LiveService:
         """
         async with session_work(self, user, session_id, language=language):
             record = await self._owned_record(user, session_id, language=language)
-            provider = provider_by_id(record.provider)
+            model = str(record.setup_inputs.get("model", ""))
+            provider = provider_by_id(record.provider, model)
             reconnects = (
                 provider is not None
                 and provider.connection == "token"
+                # A model that cannot resume would open a NEW conversation: its
+                # token outlives any cap (Fish Realtime), nothing reconnects.
+                and provider.capabilities_of(model).resumes
                 and record.setup_inputs.get("audio_transport") != "webrtc"
                 # Asleep there is no connection to reconnect (ADR-329).
                 and not record.in_standby
@@ -638,6 +730,21 @@ class LiveService:
             return False
         logger.info("live_session_superseded", session_id=previous.session_id)
         return True
+
+    async def end_current(self, user: User, *, language: str) -> LiveEndResponse:
+        """End the session the account holds, wherever it runs — the person's own act.
+
+        One voice session at a time (owner rule 2026-12-16): a start refused by
+        a session another tab or device holds offers « end this session »; the
+        refused page does not know that session's id, so this door reads it from
+        the account's record. Its open page is told at once (``session_end``).
+        """
+        record = await (await self._store()).get(user.id)
+        if record is None:
+            raise_live_session_not_found(language)
+        return await self.end(
+            user, record.session_id, LiveEndRequest(outcome="ended"), language=language
+        )
 
     async def end(
         self, user: User, session_id: str, payload: LiveEndRequest, *, language: str

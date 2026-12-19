@@ -46,11 +46,9 @@ class FakeContext {
   close = vi.fn(async () => {
     this.state = 'closed';
   });
-  decodeAudioData = vi.fn(
-    async (buffer: ArrayBuffer): Promise<DecodedAudio> => ({
-      text: String.fromCharCode(...new Uint8Array(buffer)),
-    })
-  );
+  decodeAudioData = vi.fn(async (buffer: ArrayBuffer): Promise<DecodedAudio> => ({
+    text: String.fromCharCode(...new Uint8Array(buffer)),
+  }));
 
   constructor() {
     FakeContext.latest = this;

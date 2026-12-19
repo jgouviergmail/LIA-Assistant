@@ -70,6 +70,10 @@ class TestTheNature:
             (["USER_MEMORIES", "UPCOMING_CALENDAR_EVENTS"], HeartbeatNature.AGENDA),
             (["WEATHER_CHANGES"], HeartbeatNature.WEATHER),
             (["UPCOMING_BIRTHDAYS", "USER_MEMORIES"], HeartbeatNature.BIRTHDAY),
+            # Serendipity is « for you », and anything dated beside it still titles.
+            (["TONIGHT_ON_SCREENS"], HeartbeatNature.FOR_YOU),
+            (["NEWS_FEED", "USER_INTERESTS"], HeartbeatNature.FOR_YOU),
+            (["NEWS_FEED", "UNREAD_EMAILS"], HeartbeatNature.MAIL),
             ([], HeartbeatNature.GENERAL),
         ],
     )

@@ -92,9 +92,7 @@ describe('routine templates', () => {
   });
 
   it('leaves alone what a template does not own', () => {
-    expect(applyRoutineTemplate(blank(), 'inbox_triage', TODAY, t).execution_mode).toBe(
-      'pipeline'
-    );
+    expect(applyRoutineTemplate(blank(), 'inbox_triage', TODAY, t).execution_mode).toBe('pipeline');
   });
 
   it('knows the template a form holds, and none once its instruction is edited', () => {

@@ -175,6 +175,8 @@ _DOCKERFILES = (
     "apps/web/Dockerfile.dev",
     "scripts/wake-word/Dockerfile",
     "scripts/wake-word/Dockerfile.gpu",
+    # The companion firmware's host toolchain (PC tests, simulator, glyph baker): never shipped.
+    "devices/companion/tests/host/Dockerfile",
 )
 #: What runs on the production host: the deploy chain is read where it is declared.
 _CHAIN_DECLARATION = "scripts/deploy/lib/deploy_readiness_gate.sh"

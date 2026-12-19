@@ -11,6 +11,7 @@ Schemas:
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -51,6 +52,8 @@ HeartbeatSourceLabel = Literal[
     "WORKBOARD",
     "FOCUS_SESSIONS",
     "THEATRE_REHEARSALS",
+    "TONIGHT_ON_SCREENS",
+    "NEWS_FEED",
     "ANTICIPATED_MOMENT",
 ]
 """Canonical source labels for the decision structured output (ADR-135).
@@ -126,6 +129,8 @@ class HeartbeatOutcome(StrEnum):
     #: The person was writing to LIA: the pass was admitted for the departure
     #: advice alone, and the notification did not tell it.
     WITHHELD_WHILE_WRITING = "withheld_while_writing"
+    #: The model notified from background sources alone (``BACKGROUND_SOURCE_LABELS``).
+    BACKGROUND_ONLY_WITHHELD = "background_only_withheld"
     #: What the decision rested on changed, or was not the model's to use.
     SOURCE_WITHDRAWN = "source_withdrawn"
     #: Nothing was aggregated that a decision could rest on: no model call.
@@ -336,6 +341,48 @@ def withhold_low_priority(decision: HeartbeatDecision) -> HeartbeatDecision:
     )
 
 
+#: The sources there is something of for everyone, every day: what the person did in Focus
+#: and in the Theatre this week, tonight's picks, the day's unread articles. Never alone a
+#: reason to interrupt, at both levels — none of them makes a context « meaningful »
+#: (``HeartbeatContext.has_meaningful_context``: alone, none buys a decision), and a
+#: notification citing nothing else is withheld (``withhold_background_alone``). Each lands
+#: on the context field named after its label.
+BACKGROUND_SOURCE_LABELS: frozenset[HeartbeatSourceLabel] = frozenset(
+    {"FOCUS_SESSIONS", "THEATRE_REHEARSALS", "TONIGHT_ON_SCREENS", "NEWS_FEED"}
+)
+
+_BACKGROUND_WITHHELD = "The decision rested on background sources alone: withheld."
+
+
+def withhold_background_alone(
+    decision: HeartbeatDecision, *, interest_topics: Collection[str] = frozenset()
+) -> HeartbeatDecision:
+    """Turn a notification that rests on background sources alone into a skip.
+
+    The decision prompt publishes the rule (« BACKGROUND ALONE ») and the code holds it
+    (ADR-284): a programme or an article is told when it meets something of the person's —
+    an interest, a memory, their agenda — which the decision then cites beside it. Centred
+    on one of their interests (``interest_topic``), it meets one, whatever label it forgot;
+    a topic they do not have anchors nothing. One that cites nothing at all is left as
+    decided: no citation is no evidence of what it rests on.
+
+    Args:
+        decision: What the model decided.
+        interest_topics: The interests the decision was shown.
+
+    Returns:
+        The decision as it was, or a skip in its place.
+    """
+    cited = set(decision.sources_used)
+    rests_on_background = bool(cited) and cited <= BACKGROUND_SOURCE_LABELS
+    anchored = decision.interest_topic in interest_topics
+    if decision.action != "notify" or not rests_on_background or anchored:
+        return decision
+    return HeartbeatDecision.withheld(
+        _BACKGROUND_WITHHELD, HeartbeatOutcome.BACKGROUND_ONLY_WITHHELD
+    )
+
+
 # ---------------------------------------------------------------------------
 # Context Aggregation
 # ---------------------------------------------------------------------------
@@ -435,6 +482,16 @@ class HeartbeatContext:
     focus_sessions: list[str] | None = None
     theatre_rehearsals: list[str] | None = None
 
+    # Tonight's picks of the Media section — {screen, title} plus the channel and
+    # the start on the person's clock for a broadcast, what a Stream pick is and
+    # whether the person keeps it. And what is unread and newly published in the
+    # person's News — {unread, hours, headlines: [{title, source, published}]}.
+    # Serendipity, and third parties' words (rendered as external content): there
+    # are picks every evening and articles every day, so neither is alone a reason
+    # to ask for a decision (absent from has_meaningful_context).
+    tonight_on_screens: list[dict[str, Any]] | None = None
+    news_feed: dict[str, Any] | None = None
+
     # Learned rhythm (ADR-214) — {"rhythm": {class: [window labels]}}. The
     # missed-routine offer it used to carry is retired (ADR-375): proposals
     # are shown by the code, in the chat and in Alertes › Propositions.
@@ -455,10 +512,10 @@ class HeartbeatContext:
     # Recent notification history (anti-redundancy cross-type)
     recent_heartbeats: list[dict[str, str]] | None = None
     recent_interest_notifications: list[dict[str, str]] | None = None
-    # Other proactive surfaces delivered in the same window (P10): fired
-    # reminders, scheduled-action results, telephony call reports. Entries
-    # carry {kind, created_at, content} so the decision LLM can detect a
-    # same-topic multi-surface pile-up.
+    # Other proactive surfaces told in the same window (P10): the events
+    # ``other_surfaces.WINDOW_EVENTS`` declares, plus the routines that ran
+    # (title and last run). Entries carry {kind, created_at, content} so the
+    # decision LLM can detect a same-topic multi-surface pile-up.
     recent_other_notifications: list[dict[str, str]] | None = None
 
     # Source tracking

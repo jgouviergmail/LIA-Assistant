@@ -32,7 +32,11 @@ from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE, OUT_OF_TURN_EXECUTION_MODE_DEFAULT
+from src.core.constants import (
+    CONVERSATION_TITLE_MAX_LENGTH,
+    DEFAULT_USER_DISPLAY_TIMEZONE,
+    OUT_OF_TURN_EXECUTION_MODE_DEFAULT,
+)
 from src.core.recurrence import RecurrenceSpec
 from src.domains.shared.mcp_preapproval import MCPPreapproval, stored_server_keys
 from src.infrastructure.database.models import BaseModel, UUIDMixin
@@ -40,6 +44,16 @@ from src.infrastructure.database.session import Base
 
 if TYPE_CHECKING:
     from src.domains.users.models import User
+
+#: The SQL comments of the discussion a routine runs in, mirrored word for word
+#: by migration ``1f6c3e8a9b27`` (replay check).
+TARGET_CONVERSATION_ID_COMMENT = (
+    "The discussion the routine runs in, by identity (a rename or a reset keeps it). "
+    "NULL with a name: to create at the next run; NULL with none: Main (ADR-378)."
+)
+TARGET_CONVERSATION_TITLE_COMMENT = (
+    "The name the routine's discussion is created, or recreated once deleted, under."
+)
 
 
 class ScheduledActionStatus(str, Enum):
@@ -261,6 +275,23 @@ class ScheduledAction(BaseModel):
         comment="WEBHOOK kind only: its HMAC secret, encrypted. NULL otherwise.",
     )
 
+    # ADR-378 amendment 2026-12-18: the discussion a routine runs in, held by its
+    # IDENTITY — a rename or a reset keeps it — and the name it is created, or
+    # recreated once deleted, under. Both NULL: Main. A name alone: a discussion
+    # created at the first run. The foreign key nulls the identity alone, which
+    # the CHECK below accepts (ADR-276). SQL `comment=` mirrors the migration.
+    target_conversation_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+        comment=TARGET_CONVERSATION_ID_COMMENT,
+    )
+    target_conversation_title: Mapped[str | None] = mapped_column(
+        String(CONVERSATION_TITLE_MAX_LENGTH),
+        nullable=True,
+        comment=TARGET_CONVERSATION_TITLE_COMMENT,
+    )
+
     # Status
     is_enabled: Mapped[bool] = mapped_column(
         Boolean,
@@ -335,6 +366,11 @@ class ScheduledAction(BaseModel):
             name="ck_scheduled_actions_webhook_address",
         ),
         UniqueConstraint("webhook_key", name="uq_scheduled_actions_webhook_key"),
+        # A discussion held by identity keeps the name it is recreated under.
+        CheckConstraint(
+            "target_conversation_id IS NULL OR target_conversation_title IS NOT NULL",
+            name="ck_scheduled_actions_discussion_named",
+        ),
     )
 
     @property

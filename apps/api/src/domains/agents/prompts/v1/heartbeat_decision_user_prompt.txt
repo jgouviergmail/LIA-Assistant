@@ -7,5 +7,5 @@ RECENT HEARTBEAT NOTIFICATIONS (contents shown, with the user's reaction when th
 RECENT INTEREST NOTIFICATIONS (avoid overlapping topics):
 {recent_interests}
 
-OTHER RECENT PROACTIVE MESSAGES (reminders, automations, call reports — the user already received these, do not pile up on the same topics):
+OTHER RECENT PROACTIVE MESSAGES (reminders, alerts, automations, board and meeting notices, opened discussions, call reports — the user already received these, do not pile up on the same topics):
 {recent_other}

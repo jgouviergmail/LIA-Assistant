@@ -288,3 +288,58 @@ discussion. The transition does not read that table and cannot reach it; the his
 governed by its own switch, its own count of days and its own erasure. The confirmations of
 both acts say where the words stay. Proof on PostgreSQL, through this lifecycle:
 `apps/api/tests/integration/domains/conversations/test_exchange_history_db.py`.
+
+## Amendment 2026-12-18 — a routine runs in the discussion it names
+
+The owner asked for a place to say where a routine runs: « L'utilisateur peut sélectionner une
+discussion existante ou définir une nouvelle discussion qui sera créée à la première exécution. Si
+la discussion sélectionnée ou définie a été supprimée elle sera automatiquement recréée. Si la
+discussion sélectionnée ou définie a été renommée entre temps : aucun impact. » Scheduled ticks
+went to Main (decision above, amendment 2026-11-14); they now go to the discussion the routine
+names, Main when it names none. The [analysis](../superpowers/plans/2026-12-18-routine-discussion-cible-analyse.md)
+records the verified facts and the alternatives.
+
+- **Held by identity, with the name it is made under.** `scheduled_actions` carries
+  `target_conversation_id` (a foreign key that sets NULL) and `target_conversation_title`
+  (migration `1f6c3e8a9b27`). Both NULL: Main. A name alone: a discussion to create at the next
+  run. An identity holds its name too (`ck_scheduled_actions_discussion_named`, one column; the
+  key's action nulls the identity alone, which it accepts: ADR-276). A rename keeps the identity,
+  so it changes nothing; every reader shows the discussion's CURRENT name, one read per listing
+  (`ScheduledActionService.describe`, the studio's, the hub's and the assistant's door).
+- **A name is resolved where the person sees it, once.** `discussion_target.choose_discussion`
+  answers at the save of the form and at the preparation of the assistant's card, whose
+  confirmation then writes the discussion it named: an id must be one of the account's live side
+  discussions (`routine_discussion_unavailable`); a name designates the live side discussion
+  bearing exactly it, several bearing it is refused (`routine_discussion_ambiguous`; the
+  assistant's tools answer `DISAMBIGUATION_REQUIRED` and `NOT_FOUND`), none bearing it is
+  created at the first run. Nothing is created at the save.
+- **A deleted discussion is recreated under its last name.** The deletion writes the
+  discussion's last name into the routines that hold it, in the same SQL transition and before
+  the title is erased (`infrastructure/routine_discussion_names.py`). At the tick,
+  `infrastructure/scheduler/routine_discussion.py` takes the owner's lock, rereads the pair,
+  runs in the discussion while it lives, else creates it (`add_secondary`, audited
+  `source: routine`) and binds in ONE conditional `UPDATE` every routine of the account waiting
+  on that deleted identity or that name: two ticks make one discussion. A discussion reset
+  between the choice and the admission is chosen again once; creation switched off runs the
+  tick in Main.
+- **What a tick sends goes there.** Its result, its failure notices and the proposal of a
+  routine that asks first (its link opens that discussion with its intent). The usage-ceiling
+  notice is the account's and stays in Main. A link to a discussion deleted before the click
+  opens nothing; the next tick recreates it and proposes again.
+- **A run asked in the chat answers where it is asked** (owner decision 2026-12-18: « pour le
+  lancement à la main : on exécute dans la discussion courante, plus logique »): the 2026-11-14
+  return to the discussion of origin is unchanged, and the assistant's card for a run never
+  names the routine's own discussion. « Tester » from the settings is a scheduled-like run: it
+  goes where the ticks go.
+- **The name is the person's data.** It is a column of the routine: exported, erased and
+  classified with it.
+
+Guards: on PostgreSQL `apps/api/tests/integration/domains/scheduled_actions/test_routine_discussion_pg.py`,
+`apps/api/tests/integration/infrastructure/test_routine_discussion_resolution_pg.py` (two
+concurrent ticks, one discussion) and `apps/api/tests/integration/test_application_routine_discussion.py`;
+`apps/api/tests/unit/infrastructure/scheduler/test_scheduled_action_executor.py`,
+`test_scheduled_action_notices.py` and the routine cards
+(`apps/api/tests/unit/domains/agents/application/cards/test_routine_cards.py`); in the browser
+`ScheduledActionsSettings.test.tsx`, `routine-discussion.test.ts` and the journey
+`apps/web/e2e/smoke/routine-discussion.spec.ts`. The [technical reference](../technical/SECONDARY_CONVERSATIONS.md)
+and [the routines' document](../technical/SCHEDULED_ACTIONS.md) describe the user-visible states.

@@ -203,6 +203,33 @@ def test_the_audio_pair_survives_a_real_write_and_read() -> None:
     assert Decimal(str(values["audio_output_unit_price"])) == Decimal("12")
 
 
+def test_a_live_models_vision_and_camera_by_the_minute_survive_a_real_write_and_read() -> None:
+    """ADR-299 amendment 2026-12-18: the vision capability decides the live camera and the
+    rate is the tariff's unit's; a 0 stays a stated 0 (« takes no camera »), never a blank."""
+    live = {
+        "provider": "openai",
+        "kind": "realtime",
+        "is_reasoning_model": False,
+        "reasoning_enum_values": None,
+        "pricing_unit": "per_audio_minute",
+        "input_unit_price": "0.05",
+        "output_unit_price": "0",
+    }
+    seeing = _round_trip(
+        _row(model_name="live-seeing", supports_vision=True, video_input_unit_price="0.02", **live)
+    )
+    assert seeing["supports_vision"] is True
+    assert seeing["pricing_unit"] == "per_audio_minute"
+    assert Decimal(str(seeing["video_input_unit_price"])) == Decimal("0.02")
+
+    blind = _round_trip(
+        _row(model_name="live-blind", supports_vision=False, video_input_unit_price="0", **live)
+    )
+    assert blind["supports_vision"] is False
+    assert blind["video_input_unit_price"] not in (None, "")
+    assert Decimal(str(blind["video_input_unit_price"])) == Decimal("0")
+
+
 def test_an_absent_audio_pair_comes_back_empty() -> None:
     values = _round_trip(_row())
 

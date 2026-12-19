@@ -40,6 +40,17 @@ def detached_live_work(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("src.domains.live.session_start.prepare_live_retirement", prepare_owner)
 
+    async def no_phone_call(owner: UUID) -> bool:
+        """No call is in flight; the exclusivity tests say otherwise, native tests read SQL."""
+        return False
+
+    for door in (
+        "src.domains.live.session_start",
+        "src.domains.live.standby",
+        "src.domains.training.live_runtime",
+    ):
+        monkeypatch.setattr(f"{door}.phone_call_in_progress", no_phone_call)
+
     async def provider_ready() -> None:
         """Native tests cover the SQL fence; this suite exercises provider decisions."""
 

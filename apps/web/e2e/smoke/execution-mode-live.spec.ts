@@ -17,6 +17,7 @@ import {
   type MockRoute,
 } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
+import { suiteNow } from '../fixtures/clock';
 
 const CONVERSATION_ID = '00000000-0000-4000-8000-00000000b390';
 const QUESTION_ID = '00000000-0000-4000-8000-00000000b391';
@@ -39,7 +40,7 @@ for (const { engine, name, said } of ENGINES) {
       mockApi,
     }, testInfo) => {
       const user = await authenticate({ execution_mode: 'auto' });
-      const time = Date.now();
+      const time = suiteNow();
       let archiveAvailable = false;
       const historyReads: boolean[] = [];
       const requests: unknown[] = [];

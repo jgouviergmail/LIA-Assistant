@@ -17,10 +17,7 @@ export interface PeerName {
 
 /** Who a ticket names, once the ids have been resolved to people. */
 export type PartyLabel =
-  | { kind: 'lia' }
-  | { kind: 'me' }
-  | { kind: 'peer'; name: string }
-  | { kind: 'unknown' };
+  { kind: 'lia' } | { kind: 'me' } | { kind: 'peer'; name: string } | { kind: 'unknown' };
 
 /**
  * Who holds this ticket.

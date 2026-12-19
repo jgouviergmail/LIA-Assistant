@@ -19,10 +19,22 @@ import {
   preferences,
 } from './fixtures';
 
-const { get, post, address } = vi.hoisted(() => ({
+const { get, post, address, push, feed } = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
   address: { search: '' },
+  push: vi.fn(),
+  // The feed's way back while the page is a card's destination (`FeedVisit.tsx`).
+  feed: {
+    back: null as { href: string; label: string } | null,
+    claims: [] as boolean[],
+  },
+}));
+vi.mock('@/components/feed/FeedVisit', () => ({
+  useFeedReturn: (claim: boolean) => {
+    feed.claims.push(claim);
+    return feed.back;
+  },
 }));
 vi.mock('@/lib/api-client', async importOriginal => {
   const original = await importOriginal<typeof import('@/lib/api-client')>();
@@ -32,7 +44,7 @@ vi.mock('@/lib/api-client', async importOriginal => {
 });
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(address.search),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/fr/dashboard/media',
 }));
 vi.mock('@/hooks/useAuth', async () => {
@@ -63,6 +75,9 @@ beforeEach(() => {
   resetAIAccount();
   get.mockReset();
   post.mockReset();
+  push.mockReset();
+  feed.back = null;
+  feed.claims = [];
   address.search = '';
   window.history.replaceState(null, '', '/fr/dashboard/media');
   get.mockImplementation((endpoint: string, config?: { params?: Params }) => {
@@ -163,6 +178,31 @@ describe('the media page', () => {
     expect(window.location.search).toBe('?tab=cinema&view=best_rated');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes a dialog a card of the feed opened back to the feed, holding its way back', async () => {
+    address.search = '?tab=cinema&film=7';
+    feed.back = { href: '/fr/dashboard/feed', label: 'feed.return.label' };
+    const { user } = renderWithProviders(<MediaPage available />);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('heading', { name: 'Le Film' })).toBeVisible();
+    // The frame's way back lies under the dialog: the dialog holds it.
+    expect(feed.claims.at(-1)).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(push).toHaveBeenCalledWith('/fr/dashboard/feed', { scroll: false });
+  });
+
+  it('leaves a dialog the person opened in Media where it is, even after a card', async () => {
+    address.search = '?tab=cinema';
+    feed.back = { href: '/fr/dashboard/feed', label: 'feed.return.label' };
+    const { user } = renderWithProviders(<MediaPage available />);
+
+    await user.click(await screen.findByRole('button', { name: 'Le Film' }));
+    await screen.findByRole('dialog');
+    await user.keyboard('{Escape}');
+    expect(push).not.toHaveBeenCalled();
+    expect(feed.claims.every(claim => !claim)).toBe(true);
   });
 
   it('keeps an unread film identifiable and retryable without offering a fabricated preview', async () => {

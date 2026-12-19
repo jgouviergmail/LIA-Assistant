@@ -26,6 +26,7 @@ from tests.unit.infrastructure.llm.reasoning.test_family_coverage import (
     _catalogue_rows,
     _split_values,
 )
+from tests.unit.seed_extraction import retired_by_the_operator
 
 pytestmark = pytest.mark.unit
 
@@ -99,7 +100,13 @@ def test_every_migrated_catalogue_field_equals_its_seed_field() -> None:
     for name, migrated in _migration_rows(_load()).items():
         row = dict(migrated)
         assert row.pop("capability_provenance") == "verified"
-        assert row == {column: _cell(value) for column, value in seed_rows[name].items()}, name
+        expected = {column: _cell(value) for column, value in seed_rows[name].items()}
+        if retired_by_the_operator(name, "is_active"):
+            # The operator retired it in production (gemini-4-argon, 2026-12-13): the
+            # seed says so, the migration keeps the row it wrote at its own date.
+            assert expected.pop("is_active") == "false", name
+            row.pop("is_active")
+        assert row == expected, name
     seed = " ".join(_SEED.read_text(encoding="utf-8").split())
     assert (
         "SET capability_provenance = 'verified' "
@@ -166,7 +173,9 @@ def test_tariffs_equal_the_seed_and_the_definitive_vendor_prices() -> None:
         row = dated[name]
         assert tuple(_price(row[key]) for key in ("input", "cached", "output")) == expected
         assert row["unit"] == "per_1m_tokens"
-        assert row["active"] == "true"
+        # A tariff the operator retired stays in the bundle as history, inactive.
+        retired = retired_by_the_operator(name, "is_active")
+        assert row["active"] == ("false" if retired else "true"), name
 
 
 def test_upgrade_only_adds_missing_rows_and_preserves_administered_values(

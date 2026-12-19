@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter
+from pydantic_core import to_jsonable_python
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,6 +41,11 @@ _CONFIGURATION_FIELDS = frozenset(
         "requires_approval",
         "notify_only_when_new",
         "execution_mode",
+        # Where it runs (ADR-378 amendment 2026-12-18). The executor binds a name
+        # to the discussion it creates: a card prepared before that is stale and
+        # asked again, never applied to a routine that changed under it.
+        "target_conversation_id",
+        "target_conversation_title",
     }
 )
 _JSON: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
@@ -48,8 +54,10 @@ _JSON: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 def routine_snapshot(row: ScheduledAction) -> RoutineSnapshot:
     if set(ScheduledActionCreate.model_fields) != _CONFIGURATION_FIELDS:
         raise ValueError("Review new routine settings before preparing confirmation")
+    # A column's value in its JSON form: the discussion's identity is a UUID.
     configuration = {
-        name: _JSON.validate_python(getattr(row, name)) for name in _CONFIGURATION_FIELDS
+        name: _JSON.validate_python(to_jsonable_python(getattr(row, name)))
+        for name in _CONFIGURATION_FIELDS
     }
     configuration.update(
         user_timezone=row.user_timezone,

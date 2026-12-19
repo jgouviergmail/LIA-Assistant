@@ -57,6 +57,10 @@ def _runs_media(answers: Mapping[str, Any]) -> bool:
     return bool(answers.get("media"))
 
 
+def _offers_device_voice(answers: Mapping[str, Any]) -> bool:
+    return answers.get("external_access") is True and answers.get("live_mode") is True
+
+
 def _yes_no(value: bool) -> str:
     return "yes" if value else "no"
 
@@ -95,6 +99,7 @@ def build_reconfiguration_questions(current: PublicAnswers) -> tuple[Question, .
         "news": _yes_no(current.news),
         "composio": _yes_no(current.composio),
         "external_access": _yes_no(current.external_access),
+        "external_audio_direct": _yes_no(current.external_audio_direct),
         "web_search": _yes_no(current.web_search),
         "ntfy_server": _yes_no(current.ntfy_server),
         "ntfy_domain": current.ntfy_domain,
@@ -305,6 +310,15 @@ def build_questions() -> tuple[Question, ...]:
             kind=QuestionKind.BOOL,
             message_id="question.external_access",
             default="no",
+        ),
+        # Audio Direct (ADR-424): the person's own device holds their Live direct
+        # session with a key of its own; asked only beside external access and Live.
+        Question(
+            key="external_audio_direct",
+            kind=QuestionKind.BOOL,
+            message_id="question.external_audio_direct",
+            default="no",
+            applies=_offers_device_voice,
         ),
         # Offered ON (ADR-382): without it, a person with no search key of their
         # own finds no web link at all; a person's own key always wins.

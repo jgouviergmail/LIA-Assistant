@@ -45,7 +45,7 @@ import {
   type ComposioToolkitState,
 } from '@/lib/composio';
 import { formatNumber } from '@/lib/format';
-import { Blocks, LayoutGrid } from '@/lib/icons';
+import { Blocks, LayoutGrid, Tags } from '@/lib/icons';
 import { navigateToAuthorizationUrl } from '@/lib/safe-navigation';
 import { composioStateTone } from '@/lib/status-tone';
 
@@ -214,6 +214,7 @@ export function ComposioCatalogueDialog({ ownerId, lng, onChanged, onClose, t }:
               ))}
             >
               <ListChoice
+                icon={Tags}
                 label={t(`${PREFIX}.category`)}
                 value={criteria.category}
                 options={[

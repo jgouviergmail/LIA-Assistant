@@ -32,7 +32,9 @@ vi.mock('@/lib/api-client', async importOriginal => {
 });
 const auth = vi.hoisted((): { user: ReturnType<typeof makeUser> | null } => ({ user: null }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: auth.user }) }));
-const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+const { toast } = vi.hoisted(() => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
 vi.mock('sonner', () => ({ toast }));
 
 import { learningNotice, WritingStyleSettings, writingStyleState } from '../WritingStyleSettings';
@@ -221,7 +223,9 @@ describe('WritingStyleSettings', () => {
   });
 
   it('hands the focus to the switch when the switch went off meanwhile', async () => {
-    get.mockResolvedValueOnce(style(NOTHING)).mockResolvedValue(style({ ...NOTHING, enabled: false }));
+    get
+      .mockResolvedValueOnce(style(NOTHING))
+      .mockResolvedValue(style({ ...NOTHING, enabled: false }));
     post.mockResolvedValue(answer({ outcome: 'switched_off', mails_read: 0, usage: null }));
     render();
     const control = await theSwitch();
@@ -321,7 +325,11 @@ describe('WritingStyleSettings', () => {
     await userEvent.click(control);
 
     await waitFor(() => expect(control).toHaveAttribute('aria-checked', 'false'));
-    expect(patch).toHaveBeenCalledWith('/writing-style', { writing_style_enabled: false }, undefined);
+    expect(patch).toHaveBeenCalledWith(
+      '/writing-style',
+      { writing_style_enabled: false },
+      undefined
+    );
     expect(screen.getByText(`${PREFIX}.off_kept`)).toBeInTheDocument();
     expect(toast.success).toHaveBeenCalledWith(`${PREFIX}.switched_off`);
     expect(control).toHaveFocus();

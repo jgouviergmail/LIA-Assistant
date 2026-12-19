@@ -28,7 +28,7 @@ from src.core.content_classification import (
     ContentClassification,
     EmailClassification,
 )
-from src.core.debug_observation import observer_present
+from src.core.debug_observation import visible_jev_scope
 from src.core.exceptions import UsageLimitExceededError
 from src.domains.agents.prompts.prompt_loader import PromptName, load_prompt
 from src.domains.agents.services.qualification.batches import (
@@ -282,7 +282,7 @@ async def _evaluate(
             perf_counter() - started
         )
         await cache.write(keys, accepted, operation.now)
-        if not observer_present(operation.user_id, "jev"):
+        if visible_jev_scope(operation.user_id) is None:
             return accepted
         await record_action(
             operation.user_id,

@@ -5,7 +5,7 @@
 > updated, what recurs every year, and the platform behaviours that were
 > **measured** rather than assumed.
 >
-> **Status (2026-10-27).** Authored shell sources and regeneration/build tasks
+> **Status (2026-12-19).** Authored shell sources and regeneration/build tasks
 > exist in `apps/mobile/`. Historical sections marked *(planned)* retain their
 > release-design scope; source or preparation success is not proof of store
 > publication or physical-device behavior. The World sharing qualification below
@@ -45,8 +45,9 @@ is unaffected: Service Workers work here unconditionally (measured).
 
 ## 2. What is measured on this engine
 
-Android 16 / WebView 133, Capacitor 8.5.0, under LIA's **real production
-headers** — the probe imports them from
+Android 17 / WebView 145 with Capacitor 9.2.0 (2026-12-19), and Android 16 /
+WebView 133 with Capacitor 8.7.1 (2026-12-18), on emulators, under LIA's **real
+production headers** — the probe imports them from
 [apps/web/src/lib/csp.ts](../../apps/web/src/lib/csp.ts) rather than copying them.
 
 | Behaviour | Result |
@@ -59,10 +60,10 @@ headers** — the probe imports them from
 | Service Worker (offline shell, ADR-146) | **yes**, scope `/` |
 | Notifications / Push API | **absent** → push must be native |
 | `crossOriginIsolated` / `SharedArrayBuffer` | **absent**, even under COEP `require-corp` — no longer a loss: the wake word does not need them (ADR-329) |
-| The wake word's engine (ONNX Runtime Web, single-threaded WASM in a module worker, ADR-329) | **to measure** — `task mobile:probe:*` reports `wake_runtime`; the engine needs neither `SharedArrayBuffer` nor isolation, so nothing in the shell's headers should refuse it |
+| The wake word's engine (ONNX Runtime Web, single-threaded WASM in a module worker, ADR-329) | **yes** — measured 2026-12-18 on the emulator: `wake_runtime` ok (5 frames, 0.6 ms for one stage of one 80 ms chunk); the engine needs neither `SharedArrayBuffer` nor isolation. Not yet measured on a physical device |
 | `getUserMedia`, `MediaRecorder`, geolocation | **yes** — the API exists; an actual capture also needs `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS` in the manifest overlay (`apps/mobile/native/android/…/AndroidManifest.xml`), which Capacitor checks before granting the WebView's `AUDIO_CAPTURE` request. The bench only measures presence. |
-| `getUserMedia({ video })` — the camera a live session may show a model that sees (ADR-299 amendment 2026-12-04) | **declared, not measured on a device** — the overlay declares `CAMERA` (Capacitor grants a WebView's `VIDEO_CAPTURE` request only then) with `android.hardware.camera` not required. Its cost, accepted: a file input's photo, which went to the camera app with no prompt while `CAMERA` was undeclared, now asks for the permission first — Android refuses that intent to an app that declares the permission without holding it. Reaches users with the next store release. |
-| Outbound WebSocket to the live provider under the production `connect-src` (ADR-299) | **to measure** — `task mobile:probe:*` now reports `external_websocket`: `open` or `error` (the provider refuses a handshake without a credential, which is fine); `blocked:*` would mean the policy or the engine refused the socket before it left the page |
+| `getUserMedia({ video })` — the camera a live session may show a model that sees (ADR-299 amendment 2026-12-04) | **declared, measured on the emulator** — on 2026-12-18 the real debug shell, with `CAMERA` and `RECORD_AUDIO` held, answered `getUserMedia({ video })` and `({ audio })` with live tracks; not yet measured on a physical device. The overlay declares `CAMERA` (Capacitor grants a WebView's `VIDEO_CAPTURE` request only then) with `android.hardware.camera` not required. Its cost, accepted: a file input's photo, which went to the camera app with no prompt while `CAMERA` was undeclared, now asks for the permission first — Android refuses that intent to an app that declares the permission without holding it. Reaches users with the next store release. |
+| Outbound WebSocket to the live provider under the production `connect-src` (ADR-299) | **leaves the page** — measured 2026-12-18: `external_websocket` = `error`, the provider refusing a handshake without a credential, which is the expected answer; `blocked:*` would mean the policy or the engine refused the socket before it left the page |
 | A WebRTC offer with a data channel (the GPT-Live wire, ADR-300) and an AudioWorklet module from a `blob:` URL (the live PCM player) under the production CSP | `task mobile:probe:*` reports `webrtc_offer` (`offer` expected) and `audio_worklet_blob` (`loaded` expected) — **measured on Android 2026-09-19: `offer` and `loaded`** |
 | A WebRTC session to GPT-Live (ADR-300): `getUserMedia` handed to a peer connection, the `oai-events` data channel, remote audio on a track | **to measure** — no CSP directive governs a peer connection, so the policy is not the question; the WebView's WebRTC support and the microphone permission plumbing are. Measured on desktop Chromium only |
 
@@ -78,8 +79,8 @@ Two consequences worth stating plainly:
   engine required cross-origin isolation, which the WebView never grants — even
   under `require-corp`, measured twice — so the shell fell back to tap-to-speak.
   The current engine runs single-threaded WebAssembly in a worker and needs no
-  shared memory; whether it runs in this WebView is what the probe's
-  `wake_runtime` measures, not yet measured on a device. A live session asleep
+  shared memory; the probe's `wake_runtime` measured it running in this
+  WebView on the emulator (2026-12-18), not yet on a physical device. A live session asleep
   hears its phrase only while the page is visible.
 
 Re-measure at any time:
@@ -111,8 +112,8 @@ throwaway emulator: the APK stays the one that ships.
 
 The engine probe measures what the WebView can do; a second bench holds the
 REAL shell to its own guarantees — setup screen, HTTPS refusal, the offline
-screen on an unreachable server, deep-link routing and refusal, and the
-"forget" escape hatch — by driving the debug build over the WebView devtools
+screen on an unreachable server, deep-link routing and refusal, the "forget"
+escape hatch, the back gesture and notification taps — by driving the debug build over the WebView devtools
 socket, serverless by design (`scripts/mobile-probe/README.md`, shell bench
 section, including the two live defects its first runs caught):
 
@@ -128,7 +129,8 @@ task mobile:verify:android         # builds the debug APK, drives the real app
 |---|---|---|
 | JDK 21 | Gradle toolchain | Android Studio ships one under `jbr/` |
 | Android SDK, platform-tools | build + `adb` | |
-| Platform for the target API | compile SDK | API 37 = Android 17 |
+| Platform for the target API | compile SDK | API 37 = Android 17 (`platforms/android-37.0`) |
+| Android command-line tools | installing platforms and emulator images | `cmdline-tools/latest`; since version 24, `sdkmanager` hands over to the Android CLI (`android sdk …`, metrics off with `--no-metrics`) |
 | An emulator image or a device | measurement and manual testing | x86_64 on a PC; the ARM images will not boot |
 | Google Play Console account | publishing | one-off 25 USD |
 
@@ -151,16 +153,16 @@ task mobile:prepare:android
 ```
 
 [`prepare.mjs`](../../apps/mobile/scripts/prepare.mjs) owns generation, native
-overlays and generated Gradle adjustments. It removes only the known unused
-`flatDir` blocks in `android/app/build.gradle` and
-`android/capacitor-cordova-android-plugins/build.gradle`, after verifying that
-there are no Cordova plugins or local JAR/AAR artifacts. An unexpected block
-shape or artifact stops preparation for review rather than removing a repository
-that may be needed. The local artifact directories may contain `.gitkeep` files;
-other files and symbolic links are refused. Both Gradle files are validated
-before either is changed. Module wiring, Maven repositories, `fileTree`
-dependencies and Firebase declarations remain in place. Change the preparation
-sources, not the generated Gradle files.
+overlays and generated Gradle adjustments. Since Capacitor 9 it changes no
+repository: the template wires no `flatDir` and no Cordova module while no
+Cordova plugin exists (`cap add` still extracts a `capacitor-cordova-android-plugins`
+directory, `flatDir` included, that no settings file includes — Gradle never
+evaluates it). Preparation refuses what would bring a local repository back: a
+Cordova plugin, the Cordova module wired into `settings.gradle` or
+`capacitor.settings.gradle`, a `flatDir` in a Gradle file the build evaluates,
+and any file in `android/app/libs` but a `.gitkeep` (the app module compiles
+`fileTree(include: ['*.jar'], dir: 'libs')`). It writes nothing to check this.
+Change the preparation sources, not the generated Gradle files.
 
 Run `task mobile:test` for the Node-based preparation and build contracts,
 including these refusal paths; it needs no Android SDK. Native compilation
@@ -196,11 +198,24 @@ value before delegating:
 
 ```java
 // apps/mobile/native/android/.../MainActivity.java
+CapConfig declared = CapConfig.loadDefault(this);
 this.config = new CapConfig.Builder(this)
-        .setServerUrl(ServerUrlStore.read(this))
+        .setServerUrl(serverUrl)
+        .setErrorPath(OFFLINE_ERROR_PATH)
+        .setLoggingEnabled(declared.isLoggingEnabled())
+        .setInitialFocus(declared.isInitialFocus())
         .create();
 super.load();
 ```
+
+The Builder starts from nothing: it does not read `capacitor.config.json`, so
+every `server.*` value the file declares is carried by hand (`errorPath` was
+lost that way once, and the offline screen with it). Its own defaults differ from
+the file's too, read in Capacitor 8.7.1 and 9.2.0: it logs every plugin call
+WITH its data in release builds (an OAuth address, a push configuration, a photo
+in base64), and leaves the WebView unfocused. Both are read from the parsed file
+(`CapConfig.loadDefault`), which resolves them the way the unconfigured state
+does. `apps/api/tests/unit/test_mobile_shell_pages_guard.py` holds all three.
 
 `ServerUrlStore.normalise` refuses anything that is not a usable HTTPS origin,
 and the setup screen additionally **probes** the address natively before storing
@@ -284,14 +299,50 @@ should still be told: **keep the API on the same site as the web app** —
 
 ### Android 17 (API 37) behaviour changes that reach this app
 
-From the [official behaviour-changes page](https://developer.android.com/about/versions/17/behavior-changes-17):
+Since Capacitor 9 (2026-12-19) the shell targets API 37 — `minSdk` 26 (Android
+8.0; Android 7.x devices are no longer served), `compileSdk` and `targetSdk` 37,
+read on the built APK. From the
+[official behaviour-changes page](https://developer.android.com/about/versions/17/behavior-changes-17)
+for apps targeting it:
 
-- **Certificate Transparency is enabled by default and cannot be opted out of.**
-  A self-hoster whose certificate is not CT-logged would see connections refused.
-  Certificates from public CAs (Let's Encrypt included) are logged; a private or
-  internal CA needs verifying before telling users the app supports it.
+- **Certificate Transparency is enabled by default.** Certificates from public
+  CAs (Let's Encrypt included) are logged. A private or internal CA was never an
+  option for this shell anyway: it declares no network security configuration,
+  so it trusts the system store alone, never a user-installed CA.
 - **ECH is used for TLS connections**, tunable per domain through the
   `<domainEncryption>` element of the network security configuration.
+- **The local network needs a runtime permission** — next section.
+
+### A server on the local network: `ACCESS_LOCAL_NETWORK`
+
+An app targeting API 37 starts blocked from every local network address, and
+["traffic originating from Android Webviews … inherit[s] permission state from
+the host app"](https://developer.android.com/privacy-and-security/local-network-permission):
+a LIA served on the person's own network would never load. Measured on the
+Android 17 emulator (2026-12-19) against a stand-in HTTPS server the emulator
+reaches as `10.0.2.2`: without the permission a WebView `fetch` hung with no
+connection reaching the server; granted, the TCP connection and the TLS
+handshake reached it at once.
+
+The manifest declares `ACCESS_LOCAL_NETWORK`, and it is asked for only when the
+configured server's address is local (`LocalNetworkAccess`,
+`ShellLinkRules.isLocalNetworkAddress`: the private IPv4 ranges, link-local,
+100.64.0.0/10, IPv6 unique-local and link-local, or a `.local` name — the
+platform's page lists no ranges, so these are the ones a self-hosted server is
+found on):
+
+- **at setup**, by `LiaShell.probe`, before it connects. The probe runs whatever
+  the answer, and names a refusal only when the connection then fails
+  (`reason: "local_network_denied"`, which the setup screen explains in six
+  languages). Measured: prompt shown; refused, the probe answered
+  `local_network_denied` after its connect timeout;
+- **at launch**, by `MainActivity`, for a server stored before the shell
+  targeted API 37 (`INTERNET` granted the access implicitly then) or after a
+  revocation. Measured: the prompt is shown over the app; granted, the activity
+  is rebuilt and the server retried.
+
+A server reached on a public address (a domain behind a tunnel, a public IP) is
+not affected.
 
 ---
 
@@ -351,9 +402,9 @@ inside the disabled `CapacitorCookies` plugin. Measured: a restart 28 s after th
 session cookie was set **loses it**; the same restart at 60 s keeps it.
 
 A user who signs in and leaves the app within that window is signed out — the
-most likely moment for someone to background an app. **The shell owes a
-`CookieManager.getInstance().flush()` on pause** *(planned)*. Reproduce the
-hazard on demand:
+most likely moment for someone to background an app. **The shell calls
+`CookieManager.getInstance().flush()` on pause** (`MainActivity.onPause`).
+Reproduce the hazard on demand:
 
 ```bash
 task mobile:probe:android -- --settle 25000
@@ -417,13 +468,104 @@ stores the challenge in the flow's server-side state; the callback returns
 session cookie — in the WebView's own jar. See
 [apps/api/src/domains/auth/native_handoff.py](../../apps/api/src/domains/auth/native_handoff.py).
 
-What the shell still owes *(planned)*: opening the system browser (Custom Tabs),
-registering the custom scheme, drawing the verifier and keeping it, and handing
-the deep link back to the WebView.
+**The shell side is implemented too.** `LiaShell.openExternal` hands the
+authorization address to the system browser (an `ACTION_VIEW` intent, not a
+Custom Tab), the manifest registers the `lia://` hosts, the web layer draws the
+verifier and keeps it (`apps/web/src/lib/native/shell.ts`), and `MainActivity`
+puts the WebView on the page the deep link names — on a cold start too, when
+the system browser reclaimed the shell during the sign-in.
 
 **Connectors need none of this.** Their callbacks are stateless — the user id
 travels in the server-side OAuth state — so they already succeed without a
 cookie. They only need the return trip.
+
+### A tapped notification opened nothing
+
+Firebase builds the intent of a tapped notification from the push's
+`click_action` — `new Intent("OPEN_CHAT")`, restricted to this package
+(`CommonNotificationBuilder.createTargetIntent`) — and copies the push's data
+into its extras. Until 2026-12-18 no activity declared that action: the tap
+resolved to nothing (`unable to resolve Intent { act=OPEN_CHAT … }`, measured on
+the merged manifest) and the notification simply disappeared.
+
+The manifest overlay now declares `OPEN_CHAT`, and `MainActivity` opens the
+push's `url` under the service worker's rule (`ShellLinkRules.notificationPath`):
+a dashboard page of the stored server, the chat otherwise — never another host.
+The tap's intent is consumed like a deep link's, because `recreate()` replays
+the launch intent. `apps/api/tests/unit/test_mobile_notification_action_guard.py`
+holds every `click_action` the server writes to the manifest, and the shell bench
+fires the tap warm, cold, and with a foreign address.
+
+The presentation is still Firebase's defaults: the push names a `reminders`
+channel the shell never creates, so notifications land in Firebase's
+« Miscellaneous » channel, and no small icon is declared.
+
+### Back left the app
+
+Capacitor handles no back gesture without its `App` plugin, which this shell
+does not ship (no `OnBackPressedCallback` anywhere in its core): every back left
+the app, whatever page the person was on. `MainActivity` now walks the WebView's
+history first (`WebView.goBack()`), and leaves the way the platform would at its
+start. The offline screen leaves at once — going back there would replay the
+failed navigation — and `/native-auth` replaces its own history entry, so a code
+already spent is never stepped back onto.
+
+Measuring it has a trap: Chromium skips, on back, the history entries a page
+added before any user activation (the history manipulation intervention). A
+`pushState` driven over devtools with no click before it creates entries no back
+reaches; the bench presses the page first.
+
+### The notification switch stayed off on an enrolled phone
+
+Measured 2026-12-19 on a phone: the shell had registered its FCM token (the
+server listed the device, active), yet the settings switch showed notifications
+off. A WebView has no `Notification`, so the page had no permission to read: in a
+shell `useFCMToken` answered `default` until an enrolment in the SAME hook
+instance said otherwise — and the enrolment dialog is another instance than the
+settings screen. In a shell the device list was not even read on mount, since
+that read waited for a `granted` that never came.
+
+`LiaShell.get()` now states the permission in the page's own vocabulary,
+`permissions.notifications`: Android answers `granted` when
+`NotificationManagerCompat.areNotificationsEnabled()`, `default` otherwise
+(`registerPush` can still ask, and says `permission_denied` when Android
+refuses); iOS answers from `UNUserNotificationCenter`, `denied` included, since
+iOS never asks twice (written, not compiled here: the macOS CI compiles it). The
+hook asks on every refresh, in each instance, and reads the device list once
+mounted. A shell older than this states nothing: the page then reads `granted`
+when an active device of the platform is registered — the fact the settings
+screen already reads as « this device ».
+
+The repair is the page's: once deployed, an enrolled device shows enrolled with
+any shell. An updated shell makes the answer exact, notifications switched off in
+Android's settings included. The shell bench reads the permission granted, then
+withdrawn (`pm revoke android.permission.POST_NOTIFICATIONS`).
+
+### Location stayed inactive although a position was obtained
+
+Measured 2026-12-19 on a phone: location permission granted, a position obtained
+at 15 m, and the page's `navigator.permissions.query({name: 'geolocation'})` still
+answered `prompt` — so the location setting read « inactive », and the position
+was never refreshed at launch or on return, both of which wait for `granted`.
+Capacitor's `BridgeWebChromeClient` answers the WebView's geolocation prompt with
+`callback.invoke(origin, true, false)`: allowed, never RETAINED, and the WebView's
+Permissions API answers `granted` only for an origin it kept a grant for.
+
+`ShellChromeClient` keeps the grant Capacitor gives (`retain` = `allow`; a
+refusal is never kept), and `MainActivity` aligns the WebView's grants with the
+app's Android permission after the load and on every resume: the stored server's
+origin is allowed while a location permission is held — a permission granted by
+an older shell, or in Android's settings while LIA was away, reads `granted` at
+once — and every kept grant is cleared when none is held. Without that clearing a
+kept grant outlives the permission: measured `granted` read and the position
+refused (`POSITION_UNAVAILABLE`) after `pm revoke`.
+
+Measured on the Android 17 emulator against a real server's sign-in page: held
+and never asked → `granted`; revoked (Android kills the process) and restarted →
+`prompt`; granted again in the background, then back in the same process →
+`granted`. The shell bench holds the kept grant, its survival across a restart
+and its clearing on the setup screen; it has no server, so no page of the
+configured origin ever loads there. iOS is not measured.
 
 ### Emulator images
 
@@ -442,6 +584,11 @@ not supported by the QEMU2 emulator"). Install `system-images;android-NN;google_
 | TLS refused on API 37 | Certificate not CT-logged | Use a publicly-trusted, CT-logged certificate |
 | Voice mode has no wake word | No model for the interface language, or the engine failed to load (`wake_runtime`) | The badge offers tap-to-speak; check the language and the probe's `wake_runtime` |
 | No push | Web push does not exist in a WebView | Native FCM, `device_type='android'` |
+| A server on the local network never loads | Android 17 blocks the local network until `ACCESS_LOCAL_NETWORK` is granted | Allow it when asked, or in the app's settings (Nearby devices) |
+| Tapping a notification does nothing | A shell older than 2026-12-18: no activity declared `OPEN_CHAT` | Update the app |
+| Back closes the app from any page | A shell older than 2026-12-18: no back handling | Update the app |
+| The notification switch stays off on an enrolled phone | A web app older than 2026-12-19 cannot read a shell's permission | Deploy the web app; an updated app states its permission instead of letting the page infer it |
+| Location reads « inactive » although a position was obtained | A shell older than 2026-12-19: Capacitor never keeps the WebView's grant | Update the app |
 
 ---
 

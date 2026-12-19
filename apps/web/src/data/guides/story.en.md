@@ -4,24 +4,24 @@
 
 **Version**: 3.0
 **Date**: 2026-11-14
-**Application**: LIA v7.0.0
+**Application**: LIA v7.1.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
 
 ## 1. The essentials
 
-LIA is a complete multi-agent AI assistant. She has business connectors, she speaks, she remembers, she connects her users with one another and she works in six languages. I designed her, directed her development and keep her running in production, as a personal project.
+LIA is a complete multi-agent AI assistant. She has business connectors, she speaks, she remembers, she connects her users with one another and she works in six languages, in the browser, on iOS and Android, and on a small ESP32-S3 companion. I designed her, directed her development and keep her running in production, as a personal project.
 
 Nearly all of the code was written by an AI. My job was to direct it: a written engineering rulebook, automated checks that block anything non-compliant, a review of every change and regular audits. The result can be measured: the latest technical audit gives **7.9/10** across 24 areas. The repository is open source, and the full audit report is public, with its strengths and weaknesses, which I stand by.
 
 | Indicator | Value |
 | --- | --- |
 | Code written by an AI that was directed, supervised and checked | **≈ 100%** |
-| Source lines (excluding tests), spread across some seventy backend domain packages | **1,558,280** |
-| Automated tests inventoried, in suites matched to commits and to releases | **116,486** |
-| Documented architecture decisions (ADR) | **418** |
-| Versions shipped at a steady pace | **303** |
+| Source lines (excluding tests), spread across some seventy backend domain packages | **1,590,370** |
+| Automated tests inventoried, in suites matched to commits and to releases | **118,441** |
+| Documented architecture decisions (ADR) | **422** |
+| Versions shipped at a steady pace | **304** |
 | Languages, with parity checked automatically | **6** |
 | Technical audit across 24 areas | **7.9/10** |
 
@@ -64,7 +64,7 @@ The shared world gives the assistant places: a library for knowledge, a multimed
 
 I also wanted using an assistant to leave room for doing things yourself. The Tools workspace uses the same connected services, but a gesture by hand there calls no model and is not recorded as LIA’s act; what a click asks of it stays a proposal, traced and billed to whoever asked. Delegation and direct control can share an interface while keeping clear who decided, who acted and what was approved.
 
-Here are three structural decisions, among the 418 documented.
+Here are three structural decisions, among the 422 documented.
 
 The first is about **sovereignty**: I did not want any irreversible dependency on a vendor. The AI models (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity and local models through Ollama) all go through the same abstraction, so each use can switch provider through configuration alone, with costs compared. On the services side, Google, Apple and Microsoft are interchangeable in each category, whether mail, calendar or contacts. Self-hosting gives control of the server: account data is stored on the instance and connector credentials are encrypted. The remote services the person chooses still receive the data they need for their part of the request.
 

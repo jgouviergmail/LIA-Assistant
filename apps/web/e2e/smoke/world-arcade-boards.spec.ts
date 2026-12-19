@@ -8,6 +8,7 @@ import { WORLD } from '../../src/features/world/definition';
 import { compileGameCabinets, type GameKind } from '../../src/features/world/game-catalogue';
 import { arcadeFixture } from '../../src/features/world/__tests__/fixtures/arcade';
 import en from '../../locales/en/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 for (const kind of ['four_in_row', 'reversi'] as const satisfies readonly GameKind[]) {
   for (const [device, viewport] of [
@@ -27,8 +28,8 @@ for (const kind of ['four_in_row', 'reversi'] as const satisfies readonly GameKi
       const user = await authenticate();
       const game = arcadeFixture(kind);
       game.players[0].id = user.id;
-      game.turn_until = Date.now() / 1000 + 60;
-      game.expires_at = Date.now() / 1000 + 900;
+      game.turn_until = suiteNow() / 1000 + 60;
+      game.expires_at = suiteNow() / 1000 + 900;
       const cabinet = compileGameCabinets(WORLD).find(item => item.id === game.cabinet);
       const prop = WORLD.props.find(item => item.id === cabinet?.prop);
       if (!cabinet || !prop) throw new Error('Missing arcade geometry');

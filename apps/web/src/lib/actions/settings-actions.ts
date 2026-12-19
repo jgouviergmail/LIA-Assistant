@@ -86,13 +86,7 @@ export interface CatalogueStatus {
 
 // Mirrors backend LLMModelKindLiteral / PricingUnitLiteral.
 export type LLMModelKindName =
-  | 'chat'
-  | 'image'
-  | 'audio'
-  | 'realtime'
-  | 'tts'
-  | 'embedding'
-  | 'decision';
+  'chat' | 'image' | 'audio' | 'realtime' | 'tts' | 'embedding' | 'decision';
 export type LLMPricingUnitName = 'per_1m_tokens' | 'per_audio_minute' | 'per_audio_hour';
 
 /** One UTC window of a time-based tariff (ADR-223). Mirrors the backend

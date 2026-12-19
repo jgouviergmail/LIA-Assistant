@@ -37,17 +37,16 @@ const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice, useMCPToo
       previewStrategy: vi.fn(async () => ({ questions_lost: [] })),
     };
     return {
-      useMCPServerBehavior: vi.fn(
-        (): BehaviorQuery => ({
-          behavior: undefined,
-          loading: false,
-          error: null,
-          refetch: vi.fn(),
-        })
-      ),
+      useMCPServerBehavior: vi.fn((): BehaviorQuery => ({
+        behavior: undefined,
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+      })),
       useMCPBehaviorPreview: vi.fn(() => previews),
-      useMCPToolChoice: vi.fn(() => ({ setToolChoice: vi.fn() })),
-      useMCPToolState: vi.fn(() => ({ setToolState: vi.fn() })),
+      // Each hook's whole public shape: one tool, or every tool in one request.
+      useMCPToolChoice: vi.fn(() => ({ setToolChoice: vi.fn(), setToolChoices: vi.fn() })),
+      useMCPToolState: vi.fn(() => ({ setToolState: vi.fn(), setToolStates: vi.fn() })),
     };
   });
 vi.mock('@/hooks/useMCPServerBehavior', () => ({
@@ -409,6 +408,26 @@ describe('MCPServersSettings — the server cards', () => {
     expect(screen.queryByRole('button', { name: 'common.show_more' })).not.toBeInTheDocument();
   });
 
+  it('says when LIA last used a server, and nothing when it has not (2026-12-18)', () => {
+    useUserMCPServers.mockReturnValue(
+      hook({
+        servers: [
+          server({ id: 'used', name: 'Used MCP', last_used_at: '2026-12-17T21:30:00Z' }),
+          server({ id: 'idle', name: 'Idle MCP', last_used_at: null }),
+        ],
+        total: 2,
+      })
+    );
+    render();
+
+    const card = (name: string) =>
+      within(screen.getByRole('list'))
+        .getAllByRole('listitem')
+        .find(item => item.textContent?.includes(name));
+    expect(card('Used MCP')).toHaveTextContent('settings.mcp.last_used');
+    expect(card('Idle MCP')).not.toHaveTextContent('settings.mcp.last_used');
+  });
+
   it('names every row action, none of them revealed by hover', () => {
     useUserMCPServers.mockReturnValue(hook({ servers: [server()] }));
     render();
@@ -646,7 +665,7 @@ describe('MCPServersSettings — the page as the owner asked it (2026-12-09)', (
 
   it('offers every server its tools, each switch saying what it does', async () => {
     const setToolState = vi.fn().mockResolvedValue(undefined);
-    useMCPToolState.mockReturnValue({ setToolState });
+    useMCPToolState.mockReturnValue({ setToolState, setToolStates: vi.fn() });
     useMCPServerBehavior.mockReturnValue({
       behavior: mcpBehaviorFixture({
         tools: [
@@ -680,5 +699,38 @@ describe('MCPServersSettings — the page as the owner asked it (2026-12-09)', (
     expect(
       within(dialog).queryByRole('button', { name: 'settings.mcp.tools.composio' })
     ).toBeNull();
+  });
+
+  it('switches every tool on or off in ONE request (owner request 2026-12-18)', async () => {
+    const setToolStates = vi.fn().mockResolvedValue(undefined);
+    useMCPToolState.mockReturnValue({ setToolState: vi.fn(), setToolStates });
+    useMCPServerBehavior.mockReturnValue({
+      behavior: mcpBehaviorFixture({
+        tools: [
+          mcpToolBehaviorFixture({ tool_name: 'delete_note' }),
+          mcpToolBehaviorFixture({ tool_name: 'read_note', enabled: false }),
+        ],
+      }),
+      loading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    useUserMCPServers.mockReturnValue(hook({ servers: [ON], total: 1 }));
+    const { user } = render();
+
+    await user.click(within(screen.getByRole('listitem')).getByRole('button', { name: TOOLS }));
+    const dialog = await screen.findByRole('dialog', { name: 'settings.mcp.tools.title' });
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'settings.mcp.behavior.bulk.use_all' })
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'settings.mcp.behavior.bulk.use_none' })
+    );
+
+    expect(setToolStates.mock.calls).toEqual([
+      ['on', { delete_note: true, read_note: true }],
+      ['on', { delete_note: false, read_note: false }],
+    ]);
   });
 });

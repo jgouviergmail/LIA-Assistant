@@ -20,6 +20,7 @@ import { WorkWatchToggle } from './StreamWorkCard';
 import { StreamOffers } from './StreamOffers';
 import { WhyWatch } from './ai/WhyWatch';
 import { TranslatableText } from './ai/TranslatableText';
+import { WorkMakers } from './WorkMakers';
 
 export type WorkPreview = { ref: WorkRef } & Partial<WorkSnapshot>;
 
@@ -45,6 +46,24 @@ function Synopsis({
       work={{ work: work.ref, country }}
       ai={ai && Boolean(work.overview)}
       originalNote={other ? t('media.cinema.film.overview_language', { language: other }) : null}
+    />
+  );
+}
+
+/**
+ * The works of who made it (no model, nothing billed: offered with or without the section's AI):
+ * a series' creators, a film's directors — the rule « Why watch it » reads.
+ */
+function StreamMakers({ detail, country }: { detail: StreamDetail; country: string }) {
+  const series = detail.work.ref.kind === 'tv';
+  const makers = series ? detail.creators : detail.directors;
+  if (makers.length === 0) return null;
+  return (
+    <WorkMakers
+      work={detail.work.ref}
+      country={country}
+      role={series ? 'creator' : 'director'}
+      count={makers.length}
     />
   );
 }
@@ -101,6 +120,7 @@ function Facts({
       <StreamOffers detail={detail} fresh={fresh} />
       <Synopsis work={work} country={country} ai={ai} />
       <WhyWatch work={{ work: work.ref, country }} enabled={ai} />
+      <StreamMakers detail={detail} country={country} />
       {(['creators', 'directors', 'producers', 'cast'] as const).map(role =>
         detail[role].length ? (
           <section key={role} className="space-y-1">
@@ -133,6 +153,7 @@ function Body({ work, country, ai }: { work: WorkPreview; country: string; ai: b
   return (
     <>
       <MediaWorkHeading
+        workKey={workKey(work.ref)}
         title={title}
         originalTitle={shown.original_title}
         posterUrl={shown.poster_url}

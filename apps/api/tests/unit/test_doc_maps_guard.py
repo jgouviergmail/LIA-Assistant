@@ -337,6 +337,32 @@ class TestTheDataFilesStayAsPrettierWritesThem:
         text = doc_maps.dump_json({"stack": ["模" * 45]})
         assert text.startswith('{\n  "stack": [\n')
 
+    def test_a_data_file_a_script_wrote_its_own_way_is_named_then_put_back(
+        self, tmp_path: Path
+    ) -> None:
+        """Measured five times by 2026-12-15: a script writing an entry with ``json.dumps``
+        passes every check of the data and reds ``pnpm format:check``."""
+        entry = {
+            "entries": [{"adr": 1, "functional": ["f.a", "f.b"], "technical": ["t." + "x" * 98]}]
+        }
+        kept = tmp_path / "functional.json"
+        doc_maps.write_json(kept, {"bricks": [{"id": "f.a"}]})
+        dumped = tmp_path / "history.json"
+        dumped.write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8", newline="\n")
+        one_line = tmp_path / "text" / "history.en.json"
+        one_line.parent.mkdir()
+        one_line.write_text(json.dumps({"entries": {}}) + "\n", encoding="utf-8", newline="\n")
+        crlf = tmp_path / "text" / "history.fr.json"
+        crlf.write_bytes(doc_maps.dump_json({"entries": {}}).replace("\n", "\r\n").encode())
+
+        assert doc_maps.misformatted(tmp_path) == [dumped, one_line, crlf]
+
+        assert doc_maps.reformat(tmp_path) == [dumped, one_line, crlf]
+
+        assert doc_maps.misformatted(tmp_path) == []
+        assert json.loads(dumped.read_text(encoding="utf-8")) == entry
+        assert dumped.read_bytes() == doc_maps.dump_json(entry).encode()
+
 
 @pytest.mark.unit
 def test_the_repository_maps_are_true_and_up_to_date() -> None:
@@ -346,6 +372,7 @@ def test_the_repository_maps_are_true_and_up_to_date() -> None:
     docs_dir = REPO_ROOT / doc_maps.DOCS_DIR
     maps = doc_maps.load_maps(data_dir, docs_dir / "templates" / "icons.json")
     assert doc_maps.check_all(maps, tree) == []
+    assert doc_maps.misformatted(data_dir) == []
     facts = json.loads((data_dir / "facts.json").read_text(encoding="utf-8"))
     assert facts == doc_maps.site_facts(tree)
     for page, spec in doc_maps.PAGES.items():

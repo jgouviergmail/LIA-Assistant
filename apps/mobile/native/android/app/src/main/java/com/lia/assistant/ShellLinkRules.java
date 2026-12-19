@@ -1,6 +1,11 @@
 package com.lia.assistant;
 
 import java.io.UnsupportedEncodingException;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -9,10 +14,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Which way an address goes, and what a file is called.
+ * Which way an address goes, what a file is called, which page a notification opens, and which
+ * addresses are the local network's.
  *
- * <p>Pure, so the JVM tests hold it: {@link ShellFiles} and {@link ShellChromeClient} only apply
- * what it decides. One published app serves every self-hosted server, so nothing here names a
+ * <p>Pure, so the JVM tests hold it: {@link ShellFiles}, {@link ShellChromeClient},
+ * {@link LocalNetworkAccess} and {@link MainActivity} only apply what it decides. One published app serves every self-hosted server, so nothing here names a
  * host: "the server" is whatever the person typed at first launch.
  */
 final class ShellLinkRules {
@@ -27,7 +33,54 @@ final class ShellLinkRules {
     private static final Pattern ENCODED_NAME =
         Pattern.compile("filename\\*=UTF-8''([^;\\s]+)", Pattern.CASE_INSENSITIVE);
 
+    /** Where a notification tap lands when its push names no page the shell may open. */
+    static final String NOTIFICATION_FALLBACK_PATH = "/dashboard/chat";
+
+    /**
+     * The pages a notification may open: the dashboard, in any of the app's languages.
+     *
+     * <p>The same rule as {@code notificationTarget} in the web app's service worker
+     * ({@code apps/web/public/firebase-messaging-sw.js}), so a tap lands on the same page in the
+     * shell as in the browser.
+     */
+    private static final Pattern NOTIFICATION_PATH =
+        Pattern.compile("^/(?:(?:fr|en|es|de|it|zh)/)?dashboard(?:/.*)?$");
+
     private ShellLinkRules() {}
+
+    /**
+     * The page a notification tap opens, as a path of the configured server.
+     *
+     * <p>The server writes the address a push carries, and the tap still never leaves the person's
+     * own server: anything with a scheme or a host, anything outside the dashboard, or anything
+     * unreadable opens the chat instead.
+     *
+     * @param url The {@code url} the push carried; may be null.
+     * @return A path starting with {@code /}, with its query and fragment.
+     */
+    static String notificationPath(String url) {
+        if (url == null || url.isEmpty()) {
+            return NOTIFICATION_FALLBACK_PATH;
+        }
+        URI uri;
+        try {
+            uri = new URI(url).normalize();
+        } catch (URISyntaxException unreadable) {
+            return NOTIFICATION_FALLBACK_PATH;
+        }
+        String path = uri.getRawPath();
+        if (
+            uri.getScheme() != null ||
+            uri.getRawAuthority() != null ||
+            path == null ||
+            !NOTIFICATION_PATH.matcher(path).matches()
+        ) {
+            return NOTIFICATION_FALLBACK_PATH;
+        }
+        String query = uri.getRawQuery();
+        String fragment = uri.getRawFragment();
+        return path + (query != null ? "?" + query : "") + (fragment != null ? "#" + fragment : "");
+    }
 
     /**
      * Whether an address may be handed to another application.
@@ -100,6 +153,53 @@ final class ShellLinkRules {
         } catch (IllegalArgumentException | UnsupportedEncodingException unreadable) {
             return null;
         }
+    }
+
+    /**
+     * Whether an address is one of the local network's, which Android 17 lets an app targeting it
+     * reach only with {@code ACCESS_LOCAL_NETWORK}.
+     *
+     * <p>The platform's page states the rule without listing ranges, so this names the ones a
+     * self-hosted server is found on: the private IPv4 ranges, link-local, carrier-grade NAT
+     * (100.64.0.0/10, where overlay VPNs such as Tailscale number their devices), and IPv6
+     * unique-local and link-local. Loopback is not a local network. Asking where the platform
+     * would not have needed it costs one prompt, and the connection still decides.
+     *
+     * @param address A resolved address; may be null.
+     * @return True for an address of the local network.
+     */
+    static boolean isLocalNetworkAddress(InetAddress address) {
+        if (address == null || address.isLoopbackAddress()) {
+            return false;
+        }
+        if (address.isSiteLocalAddress() || address.isLinkLocalAddress()) {
+            return true;
+        }
+        byte[] bytes = address.getAddress();
+        if (address instanceof Inet4Address) {
+            // 100.64.0.0/10: carrier-grade NAT.
+            return (bytes[0] & 0xff) == 100 && (bytes[1] & 0xc0) == 0x40;
+        }
+        // fc00::/7: unique local addresses.
+        return address instanceof Inet6Address && (bytes[0] & 0xfe) == 0xfc;
+    }
+
+    /**
+     * Whether a host name is resolved on the local network itself (mDNS), which also needs the
+     * permission — before any address exists to classify.
+     *
+     * @param host A host name; may be null.
+     * @return True for a {@code .local} name.
+     */
+    static boolean isLocalNetworkName(String host) {
+        if (host == null) {
+            return false;
+        }
+        String name = host.toLowerCase(Locale.ROOT);
+        if (name.endsWith(".")) {
+            name = name.substring(0, name.length() - 1);
+        }
+        return name.endsWith(".local");
     }
 
     private static String parentOf(String host) {

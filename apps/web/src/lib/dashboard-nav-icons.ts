@@ -18,6 +18,7 @@ import {
   MessageSquare,
   MessageSquareText,
   NotebookPen,
+  Rows3,
   Settings,
   SquareKanban,
   Timer,
@@ -31,6 +32,7 @@ import type { DashboardDestination, DashboardNavGroupId } from './dashboard-nav'
 /** A new destination cannot ship without its illustration on both surfaces. */
 export const DESTINATION_ICONS: Readonly<Record<DashboardDestination['segment'], LucideIcon>> = {
   '': LayoutDashboard,
+  feed: Rows3,
   chat: MessageSquare,
   // The weather card's own glyph.
   weather: CloudSun,

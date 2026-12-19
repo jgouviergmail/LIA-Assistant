@@ -55,12 +55,11 @@ async function prepareDevice(
 
 test.use({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
 
-test('a first visit to the landing shows male Bip in extra large', async ({ page, baseURL }) => {
+test('a first visit to the landing shows Bip in 3D, in extra large', async ({ page, baseURL }) => {
   await prepareDevice(page, baseURL, 'female');
   await page.goto('/en');
   const widget = page.locator('.lia-eyes-widget');
-  const identity = widget.locator('[data-character="bip"][data-spirit-companion="male"]');
-  const face = identity.locator('.lia-eyes[data-style="billes"]');
+  const face = widget.locator('.lia-model[data-character="bip3d"]');
   await expect(widget).toHaveCount(1);
   await expect(face).toBeVisible();
   await expect(face).toHaveClass(/lia-eyes--xl/);
@@ -79,9 +78,7 @@ test('the fixed landing identity preserves a saved Cozmo size and female prefere
   await prepareDevice(page, baseURL, 'female', preferences);
   await page.goto('/en');
   const widget = page.locator('.lia-eyes-widget');
-  const face = widget.locator(
-    '[data-character="bip"][data-spirit-companion="male"] .lia-eyes[data-style="billes"]'
-  );
+  const face = widget.locator('.lia-model[data-character="bip3d"]');
   await expect(widget).toHaveCount(1);
   await expect(face).toBeVisible();
   await expect(face).toHaveClass(/lia-eyes--xl/);

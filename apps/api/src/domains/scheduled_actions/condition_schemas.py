@@ -115,6 +115,20 @@ def routine_control(reason: str) -> JsonDict:
     return {"x-semantic-disposition": {"category": "control", "reason": reason}}
 
 
+def routine_description(reason: str) -> JsonDict:
+    """The semantic disposition of what a routine's reader is told: a description, never an entity.
+
+    The reading side of :func:`routine_control`, for the same contracts.
+
+    Args:
+        reason: What the value describes.
+
+    Returns:
+        The ``json_schema_extra`` of the field.
+    """
+    return {"x-semantic-disposition": {"category": "description", "reason": reason}}
+
+
 def _is_blank(value: object) -> bool:
     """Whether a parameter says nothing: absent, or a text of blanks."""
     return value is None or (isinstance(value, str) and not value.strip())

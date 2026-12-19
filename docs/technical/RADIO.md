@@ -234,9 +234,23 @@ a partnership or a reduction is advertising.
 ## The listener's material
 
 Two parts, decided by the source (`personal.py`): the **day** (appointments,
-reminders, tasks, commitments, tickets, birthdays, unread mail, received SMS, the weather)
-and the **corner** (health, meetings, notifications, people gone quiet,
-knowledge spaces, kept answers, the conversation under way).
+reminders, tasks, commitments, tickets, birthdays, unread mail, received SMS, the weather,
+tonight on the listener's screens) and the **corner** (health, meetings, notifications,
+people gone quiet, knowledge spaces, kept answers, the conversation under way, the
+listener's own News).
+
+**Tonight's screens and the listener's News** (ADR-324 decision 48, ADR-423) are read from
+the briefing's `media` and `news` sections like the other briefing sources. `media` tells
+what the listener keeps and that airs tonight first, then one of each screen (TV, cinema,
+streaming), then the rest — a title, the guide's own genre, a channel and an hour on the
+GUIDE's clock, which is said (a guide is its country's, and a listener living elsewhere
+would hear the wrong hour from a bare one); an airing both kept and picked is one fact;
+never a synopsis. `news_feed` tells ONE count of unread articles and how many sources are
+followed, nothing when everything is read or the instance withdrew News: an article never
+enters a personal pack (material isolation). Their fact kinds are `screen` and `reading`.
+A source the deployment does not mount is not offered among the settings' sources
+(`personal.SOURCE_FEATURE_FLAGS`, read by `options.build_options`); a choice stored
+before stays accepted.
 
 **The journal** (ADR-324 decision 41) is the one programme that tells them, in the
 edition of the moment on the listener's clock (`formats.JournalEdition`,
@@ -281,7 +295,10 @@ surface gained the sections `agenda`, `tasks`, `mails`, `sent_mails`, `reminders
   any cache or source read; dashboard display preferences do not hide radio sources.
   Cache hits (including empty days) open nothing. Live reads are recorded once per
   source under the radio session, together with the other parts' reads; a failed
-  section never voices its stale payload. Costs stay on the session's tracker.
+  section never voices its stale payload. A section that is NOT CONFIGURED (no
+  connector, a feature the instance does not offer) opened nothing and is recorded
+  neither as read nor as failed — the briefing's own rule, in one function both read
+  (`briefing/consultations.read_outcome`). Costs stay on the session's tracker.
 - The other sources are read by `readers/` (one table, `OWN_READERS`, asserted
   complete at import), concurrently, each on its own short session (ADR-304);
   what they opened is recorded on the radio's consultation surface.

@@ -23,11 +23,13 @@ Two rules that are structural, not stylistic:
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.core.recurrence import served_slot
 from src.core.time_utils import now_utc
 from src.domains.scheduled_actions.models import (
@@ -39,6 +41,29 @@ from src.domains.scheduled_actions.run_repository import ScheduledActionRunRepos
 from src.infrastructure.database.errors import database_error_fields
 
 logger = structlog.get_logger(__name__)
+
+
+async def fired_its_daily_share(db: AsyncSession, action: ScheduledAction, now: datetime) -> bool:
+    """Whether a condition routine already fired its daily share (ADR-322).
+
+    Counted from the run history, since the local midnight of the routine's
+    day: the history is the record of what ran, and a second counter beside it
+    would be a second answer to the same question.
+
+    Args:
+        db: The tick's session.
+        action: The routine.
+        now: The tick's start (UTC).
+
+    Returns:
+        True once ``scheduled_actions_condition_max_fires_per_day`` fires happened.
+    """
+    tz = ZoneInfo(action.user_timezone)
+    local_midnight = datetime.combine(now.astimezone(tz).date(), datetime.min.time(), tz)
+    fires = await ScheduledActionRunRepository(db).count_fires_since(
+        action.id, local_midnight.replace(fold=0).astimezone(UTC)
+    )
+    return fires >= settings.scheduled_actions_condition_max_fires_per_day
 
 
 def is_manual_run(due_at: datetime | None, started_at: datetime) -> bool:

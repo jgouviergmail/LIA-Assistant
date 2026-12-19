@@ -85,6 +85,22 @@ def _no_connectors() -> Any:
     return repo
 
 
+@pytest.fixture(autouse=True)
+def switched_on(monkeypatch: pytest.MonkeyPatch) -> set[Any]:
+    """The operator's switches, read from the instance: all off unless a test opens one.
+
+    Read from the environment, four probes (Focus, Theatre, Media, News) answered whatever
+    the machine running the suite had switched on.
+    """
+    opened: set[Any] = set()
+
+    async def is_capability_enabled(capability: Any) -> bool:
+        return capability in opened
+
+    monkeypatch.setattr(source_availability, "is_capability_enabled", is_capability_enabled)
+    return opened
+
+
 class TestTheFiveSourcesThatWereNeverAvailable:
     async def test_a_learned_profile_makes_habits_available(self) -> None:
         with (
@@ -192,6 +208,40 @@ class TestTheFiveSourcesThatWereNeverAvailable:
                 _user(memory_enabled=True, journals_enabled=True), MagicMock()
             )
         assert available == [s for s in HEARTBEAT_SOURCE_ORDER if s in available]
+
+
+class TestMediaAndNewsFollowTheInstanceAndThePerson:
+    """A switch that yields nothing for ever is what the panel must never show."""
+
+    async def _available(self, follows: bool = False) -> list[str]:
+        with (
+            patch(f"{_MODULE}.ConnectorRepository", return_value=_no_connectors()),
+            patch(f"{_MODULE}.settings", _settings()),
+            patch(f"{_MODULE}._has_habit_profile", AsyncMock(return_value=False)),
+            patch(f"{_MODULE}.follows_a_source", AsyncMock(return_value=follows)),
+        ):
+            return await compute_available_sources(_user(), MagicMock())
+
+    async def test_media_follows_the_instances_switch(self, switched_on: set[Any]) -> None:
+        from src.domains.feature_switches.registry import PlatformCapability
+
+        assert "media" not in await self._available()
+
+        switched_on.add(PlatformCapability.MEDIA)
+
+        assert "media" in await self._available()
+
+    async def test_news_needs_the_switch_and_a_followed_source(self, switched_on: set[Any]) -> None:
+        from src.domains.feature_switches.registry import PlatformCapability
+
+        # A followed source the instance no longer serves: nothing to read from.
+        assert "news" not in await self._available(follows=True)
+
+        switched_on.add(PlatformCapability.NEWS)
+
+        # News offered to a person who follows no source: a switch with nothing behind it.
+        assert "news" not in await self._available(follows=False)
+        assert "news" in await self._available(follows=True)
 
 
 class TestWeatherIsTheInstancesGoogleWeather:

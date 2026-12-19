@@ -33,7 +33,7 @@ Ce document constitue la **reference officielle** des versions de toutes les tec
 
 | Technologie | Version | Role |
 |-------------|---------|------|
-| **Next.js** | 16.4.5 | Framework React SSR/SSG |
+| **Next.js** | 16.5.2 | Framework React SSR/SSG |
 | **React** | 19.3.1 | UI Library |
 | **TypeScript** | 6.0.3 | Type safety |
 | **Tailwind CSS** | 4.3.3 | Utility-first CSS |

@@ -250,6 +250,15 @@ class UserMCPServer(BaseModel):
         nullable=True,
         doc="Last successful connection timestamp",
     )
+    last_used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        doc=(
+            "When LIA last called one of the server's tools and the server answered "
+            "(owner request 2026-12-18): what the list sorts by « last used ». Stamped "
+            "after the call, in a transaction of its own (`user_mcp/use_stamp.py`)."
+        ),
+    )
     last_error: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

@@ -66,6 +66,7 @@ from src.domains.connectors.clients.weather_normalization import (
     three_hour_blocks,
 )
 from src.domains.connectors.models import ConnectorType
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -198,6 +199,7 @@ class GoogleWeatherClient:
             raise RuntimeError("GoogleWeatherClient used after close()")
         if self._http is None:
             self._http = httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 timeout=float(settings.http_timeout_weather),
                 event_hooks=source_http_hooks(self.user_id),
                 limits=httpx.Limits(

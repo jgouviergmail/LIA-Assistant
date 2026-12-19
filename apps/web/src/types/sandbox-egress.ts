@@ -41,3 +41,9 @@ export interface EgressGrantListResponse {
   /** How many grants the account may keep; past it an approval holds for its run only. */
   max_per_user: number;
 }
+
+/** What « revoke all » removed (`EgressGrantsRevokedResponse`). */
+export interface EgressGrantsRevoked {
+  /** The exact number of grants revoked; zero when none was held. */
+  revoked: number;
+}

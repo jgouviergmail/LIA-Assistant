@@ -21,6 +21,8 @@
 
 import * as React from 'react';
 
+import type { LucideIcon } from '@/lib/icons';
+
 import { Label } from './label';
 
 /** What a labelled control needs to resolve its accessibility wiring. */
@@ -86,6 +88,8 @@ export function useFieldA11y({ id, error, describedBy }: UseFieldA11yOptions): F
 export interface FieldFrameProps {
   /** Visible label text; omitted when the caller names the control otherwise. */
   label?: string;
+  /** A title icon before the label's words (a filter's field): decorative, never read. */
+  labelIcon?: LucideIcon;
   /** What acts on the field, at the end of the label's line: the field gains no height. */
   labelEnd?: React.ReactNode;
   /** Id of the control the label points at. */
@@ -113,6 +117,7 @@ export interface FieldFrameProps {
  */
 export function FieldFrame({
   label,
+  labelIcon,
   labelEnd,
   fieldId,
   error,
@@ -125,10 +130,16 @@ export function FieldFrame({
     // with the default inline label, margins were computed but never rendered,
     // which is why earlier recalibrations were invisible on screen.
     <div className="w-full space-y-3">
-      {label && !labelEnd && <Label htmlFor={fieldId}>{label}</Label>}
+      {label && !labelEnd && (
+        <Label htmlFor={fieldId} icon={labelIcon}>
+          {label}
+        </Label>
+      )}
       {label && labelEnd && (
         <div className="flex items-center justify-between gap-2">
-          <Label htmlFor={fieldId}>{label}</Label>
+          <Label htmlFor={fieldId} icon={labelIcon}>
+            {label}
+          </Label>
           {labelEnd}
         </div>
       )}

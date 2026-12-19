@@ -23,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import defaultdict, deque
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any, Final, NoReturn
@@ -202,6 +202,10 @@ class UserMCPClientPool:
         # Told when a server's catalogue proved stale at use (spec 2026-10-21 §5.5);
         # installed by the composition root, which owns the revalidation.
         self.on_stale_catalogue: Callable[[UUID, UUID], None] | None = None
+        # Told when one of a server's tools ANSWERED a call — a result or a tool error the
+        # server returned, never a call that did not reach an answer (owner request
+        # 2026-12-18); installed by the composition root, which stamps « last used ».
+        self.on_tool_answered: Callable[[UUID], Awaitable[None]] | None = None
         # Network discoveries of this process at once (spec 2026-10-21 §5.3).
         self.discovery_slots = asyncio.Semaphore(settings.mcp_user_preparation_concurrency)
 
@@ -508,6 +512,7 @@ class UserMCPClientPool:
             entry.last_used = time.monotonic()
             if check is not None:
                 settle_declaration(entry, check, check.verdict, self.on_stale_catalogue)
+            await self._tell_answered(server_id)
             return result
         except MCPDeclarationChangedError as changed:
             settle_declaration(entry, check, changed.reason, self.on_stale_catalogue)
@@ -515,8 +520,18 @@ class UserMCPClientPool:
         except MCPRateLimitError as exc:
             await self._cooldowns.record(key, exc.retry_after)
             raise
+        except MCPToolExecutionError:
+            # AFTER its two subclasses above (a call refused unsent, a server's « too many »):
+            # here the server answered with an error of its tool, so the server was used.
+            await self._tell_answered(server_id)
+            raise
         finally:
             entry.active_calls = max(0, entry.active_calls - 1)
+
+    async def _tell_answered(self, server_id: UUID) -> None:
+        """Tell the port that one of the server's tools answered (its stamp never raises)."""
+        if self.on_tool_answered is not None:
+            await self.on_tool_answered(server_id)
 
     async def read_resource(
         self,

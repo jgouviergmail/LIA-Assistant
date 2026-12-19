@@ -108,7 +108,9 @@ it('does not start a network upload after its discussion was retired during comp
   compressImage.mockReturnValueOnce(compression.promise);
   const hook = renderHook(() => useFileUpload());
   let pending: Promise<UploadOutcome> | undefined;
-  act(() => { pending = hook.result.current.uploadFile(file); });
+  act(() => {
+    pending = hook.result.current.uploadFile(file);
+  });
   hook.unmount();
   compression.resolve({ blob: file, width: 1, height: 1 });
   await Promise.resolve();

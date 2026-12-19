@@ -61,6 +61,10 @@ NODES_LIVING_ON_A_PAGE = {
     # The inbox analysis is turned on, read and acted on above the Tools'
     # mailbox (2026-11-24): the panel IS its place.
     "mail_analysis": "/dashboard/tools",
+    # The knowledge spaces had a settings section beside their page; the owner
+    # removed it on 2026-12-18 (« n'est plus utile dans ce menu »): the page and
+    # its header destination are their one place.
+    "spaces": "/dashboard/spaces",
 }
 
 #: Nodes the product has nowhere to send the reader for. Empty since

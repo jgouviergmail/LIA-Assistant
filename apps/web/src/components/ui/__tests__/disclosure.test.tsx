@@ -186,6 +186,71 @@ describe('richer header content (meta, icon classes)', () => {
     expect(screen.queryByText('contenu')).not.toBeInTheDocument();
   });
 
+  it('shows a leading badge before its badge, each a pill of its own', () => {
+    const { container } = renderWithProviders(
+      <Disclosure
+        icon={Bell}
+        title="Rappels"
+        badge="12"
+        leadingBadge="3"
+        leadingBadgeClassName="text-success"
+      >
+        <p>contenu</p>
+      </Disclosure>
+    );
+
+    // Read while folded, like the badge it stands before.
+    const lead = screen.getByText('3');
+    const badge = screen.getByText('12');
+    expect(container.querySelector('summary')).toContainElement(lead);
+    expect(lead.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Side by side, never one pill nested in the other (two backgrounds).
+    expect(lead).not.toContainElement(badge);
+    expect(lead).toHaveClass('rounded-full', 'text-success');
+  });
+
+  it('shows a labelled figure and says its phrase, on the whole pill', () => {
+    const { container } = renderWithProviders(
+      <Disclosure
+        icon={Bell}
+        title="Rappels"
+        badge="12"
+        badgeLabel="12 au total"
+        leadingBadge="3"
+        leadingBadgeLabel="3 aujourd'hui"
+      >
+        <p>contenu</p>
+      </Disclosure>
+    );
+
+    // Seen: the figures alone. Heard: each phrase, the bare figures silent.
+    for (const [figure, phrase] of [
+      ['3', "3 aujourd'hui"],
+      ['12', '12 au total'],
+    ]) {
+      const shown = screen.getByText(figure);
+      expect(shown).toHaveAttribute('aria-hidden', 'true');
+      // The tooltip covers the pill, not only the glyphs: the drawn part fills it.
+      expect(shown).toHaveAttribute('title', phrase);
+      expect(shown).toHaveClass('block');
+      expect(screen.getByText(phrase)).toHaveClass('sr-only');
+      expect(shown.parentElement).toContainElement(screen.getByText(phrase));
+    }
+    expect(container.querySelector('summary')).toHaveTextContent("3 aujourd'hui");
+  });
+
+  it('keeps an unlabelled badge a single pill, as every other caller draws it', () => {
+    renderWithProviders(
+      <Disclosure icon={Bell} title="Historique" badge="57">
+        <p>contenu</p>
+      </Disclosure>
+    );
+
+    const pill = screen.getByText('57');
+    expect(pill).toHaveClass('rounded-full', 'px-2');
+    expect(pill).not.toHaveAttribute('aria-hidden');
+  });
+
   it('renders exactly as before when no meta is given', () => {
     const { container } = renderWithProviders(
       <Disclosure icon={Bell} title="Historique" description="Dix dernières">

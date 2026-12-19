@@ -21,7 +21,13 @@ import { LOCALE_MAP, type Language } from '@/i18n/settings';
 export const CONTENDER_IDS = ['lia', 'openclaw', 'hermes', 'muse', 'dots', 'duet'] as const;
 export type ContenderId = (typeof CONTENDER_IDS)[number];
 export type CompetitorId = Exclude<ContenderId, 'lia'>;
-export const COMPETITOR_IDS: readonly CompetitorId[] = ['openclaw', 'hermes', 'muse', 'dots', 'duet'];
+export const COMPETITOR_IDS: readonly CompetitorId[] = [
+  'openclaw',
+  'hermes',
+  'muse',
+  'dots',
+  'duet',
+];
 
 /** Proper names: the same in every language. */
 export const CONTENDER_NAMES: Readonly<Record<ContenderId, string>> = {

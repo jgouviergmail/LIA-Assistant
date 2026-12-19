@@ -207,7 +207,10 @@ describe("LIA's own day", () => {
       ['stage', 'spotlight'],
       ['kitchen-garden', 'vegetable'],
     ] as const) {
-      const place = locateHaunt(sim, LIA_HAUNTS.find(haunt => haunt.id === id)!)!;
+      const place = locateHaunt(
+        sim,
+        LIA_HAUNTS.find(haunt => haunt.id === id)!
+      )!;
       const played = centre(place.play!);
       expect(played.kind).toBe(kind);
       const from = 'at' in place.haunt.where ? place.stands[0] : place.focus;

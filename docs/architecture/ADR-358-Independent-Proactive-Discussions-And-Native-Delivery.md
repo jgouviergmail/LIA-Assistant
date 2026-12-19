@@ -273,3 +273,25 @@ alone. One owner decision and two corrections:
 A proactive discussion's delivery reads the person's channels for the `discussion` event: its push
 (devices, ntfy, Telegram) and its toast follow the grid, and its opening is queued on the banner in
 the archive's transaction.
+
+## Amendment 2026-12-15 (ADR-423)
+
+Two sources join the catalogue, each a consent like every other and therefore off until the person
+switches it on ([ADR-423](ADR-423-Every-Agent-Domain-Is-Decided-On-Every-Surface.md)). Each
+declares the deployment setting without which the instance holds nothing of it
+(`SourceDefinition.feature_flag`): there, the settings offer no switch that would command
+nothing, and a consent already stored stays in the policy.
+
+- `watchlist`, the films and series the person keeps (`media/discussion_source.py`): the list's own
+  table, read natively like the workboard — page, exact total, cursor, a title found by either of its
+  names, one re-read by its reference. A kept title is told as an INTENTION, never a viewing; that it
+  airs tonight stays the airing alert's to tell (ADR-401).
+- `news`, the articles the person SAVED (`news/discussion_source.py`), through News' own doors (the
+  saved page, the localized article): their language, words ready, an exact total, News' own
+  continuation. Never the feed — an article that merely arrived is no gesture of theirs. A News
+  refusal is read by the status it carries: 404 is a fact gone (stale), 409 a continuation whose
+  selection moved — never a failed source.
+
+Both are current objects (a title is still kept, or it is gone). Their frames and usage nuances live
+in `discussion_evidence_lines.txt`. Evidence, on PostgreSQL:
+`tests/integration/domains/proactive_discussions/test_kept_titles_and_saved_articles.py`.

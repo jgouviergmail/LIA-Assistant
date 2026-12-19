@@ -151,6 +151,9 @@ EXPECTED_CAPABILITIES: frozenset[str] = frozenset(
         # both switches preserve the person's source choices, retained copies and archives.
         "news",
         "news_ai",
+        # 2026-12-14 (ADR-422) — the feed: an operator may withdraw the page and its header
+        # door while each source keeps its records and the feed its entries.
+        "feed",
     }
 )
 

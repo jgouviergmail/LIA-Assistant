@@ -18,12 +18,7 @@ import {
 import type { LiveFinality, LiveTranscriptRole, TrainingLiveStart } from './types';
 
 export type TrainingVoiceState =
-  | 'opening'
-  | 'active'
-  | 'closing'
-  | 'closed'
-  | 'uncertain'
-  | 'refused';
+  'opening' | 'active' | 'closing' | 'closed' | 'uncertain' | 'refused';
 
 function finalUsageRefused(error: unknown): boolean {
   return (

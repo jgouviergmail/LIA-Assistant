@@ -40,6 +40,7 @@ import { avatarRoutes, installSimliPeer, spokenWave } from '../fixtures/simli';
 import { keepShot } from '../fixtures/evidence';
 import { scanPage } from '../a11y/scan';
 import { expectNoOverflow } from './overflow-report';
+import { suiteNow } from '../fixtures/clock';
 
 declare global {
   interface Window {
@@ -244,7 +245,7 @@ function routes(
       method: 'POST',
       handler: async route => {
         standbyBodies.push({ url: 'standby', body: route.request().postDataJSON() });
-        const now = Date.now();
+        const now = suiteNow();
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -757,6 +758,7 @@ test.describe('chat live session', () => {
       outcome: 'ended',
       detail: null,
       provider_conversation_id: null,
+      opening: expect.objectContaining({ minted_ms: expect.any(Number) }),
     });
     const card = page.getByTestId('live-session-summary');
     await expect(card).toBeVisible();
@@ -854,6 +856,7 @@ test.describe('chat live session', () => {
       outcome: 'ended',
       detail: null,
       provider_conversation_id: null,
+      opening: expect.objectContaining({ minted_ms: expect.any(Number) }),
     });
     // The card says what became of the words (ADR-301): relayed to the chat
     // as the person's own turn — the fate the end answered.
@@ -1050,4 +1053,80 @@ test.describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () 
       )
       .toEqual(['ended']);
   });
+});
+
+test('a start refused for a session held elsewhere offers to end it, then starts', async ({
+  page,
+  context,
+  authenticate,
+  mockApi,
+}) => {
+  // One voice session at a time (owner rule 2026-12-16): nothing starts beside an
+  // awake session; the person ends it on their word, never automatically.
+  await context.grantPermissions(['microphone']);
+  await authenticate();
+  await mockApi(routes([], []));
+  const starts: number[] = [];
+  const endedCurrent: string[] = [];
+  await page.route('**/api/v1/live/sessions', async (route, request) => {
+    if (request.method() !== 'POST') return route.fallback();
+    starts.push(starts.length + 1);
+    if (starts.length > 1) return route.fallback();
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        detail: { code: 'session_in_progress', message: 'A live session is already open.' },
+      }),
+    });
+  });
+  await page.route('**/api/v1/live/sessions/current/end', async route => {
+    endedCurrent.push(route.request().method());
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        summary_message_id: null,
+        duration_seconds: 42,
+        delegations: 0,
+        voice_turns: 0,
+        extensions: 0,
+        usage: null,
+        relay: null,
+        standbys: 0,
+        standby_seconds: 0,
+      }),
+    });
+  });
+  await page.routeWebSocket(/generativelanguage\.googleapis\.com/, ws => {
+    ws.onMessage(message => {
+      const received = JSON.parse(String(message)) as Record<string, unknown>;
+      if (received.setup) ws.send(Buffer.from(JSON.stringify({ setupComplete: {} })));
+    });
+  });
+
+  await page.goto('/fr/dashboard/chat');
+  const voiceMenu = page.getByRole('button', { name: 'Voix et session live' });
+  await voiceMenu.click();
+  await page.getByRole('menuitem', { name: 'Session Live (Gemini)' }).click();
+
+  const refusal = page.getByText(
+    'Une session live est déjà en cours sur ce compte (peut-être sur un autre appareil).'
+  );
+  await expect(refusal).toBeVisible();
+  await page.getByRole('button', { name: 'Terminer cette session' }).click();
+  await expect(
+    page.getByText('La session est terminée : tu peux en lancer une nouvelle.')
+  ).toBeVisible();
+  expect(endedCurrent).toEqual(['POST']);
+  // The refusal leaves with its action; the next press meets the header, not its exit.
+  await expect(refusal).toBeHidden();
+
+  await voiceMenu.click();
+  await page.getByRole('menuitem', { name: 'Session Live (Gemini)' }).click();
+  const banner = page.getByRole('region', { name: 'Session live' });
+  await expect(banner.getByRole('button', { name: 'Terminer la session live' })).toBeVisible();
+  // The banner shows from the click; the start request leaves after the audio warms up.
+  await expect.poll(() => starts.length).toBe(2); // the refused start, then the one that opened
+  await banner.getByRole('button', { name: 'Terminer la session live' }).click();
 });

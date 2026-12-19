@@ -157,7 +157,7 @@ describe('normalizeSearchText', () => {
         return text.length;
       };
       const ranges: Array<{ start: number; end: number }> = [];
-      for (let from = 0; query; ) {
+      for (let from = 0; query;) {
         const ns = normalized.indexOf(query, from);
         if (ns === -1) break;
         ranges.push({ start: startOf(ns), end: endOf(ns + query.length) });

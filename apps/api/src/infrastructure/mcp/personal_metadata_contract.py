@@ -110,6 +110,12 @@ class PersonalMCPReadItem(BaseModel):
     tools: tuple[PersonalMCPToolItem, ...]
     next_tool_offset: int | None
     last_connected_at: AwareDatetime | None
+    # When LIA last called one of its tools and the server answered (owner request
+    # 2026-12-18); defaulted, a stored payload without it was never used since recorded.
+    # Typed from birth: an instant, never added to the semantic debt.
+    last_used_at: AwareDatetime | None = Field(
+        default=None, json_schema_extra={"x-semantic-type": "datetime"}
+    )
     has_connection_error: bool
     created_at: AwareDatetime
     updated_at: AwareDatetime

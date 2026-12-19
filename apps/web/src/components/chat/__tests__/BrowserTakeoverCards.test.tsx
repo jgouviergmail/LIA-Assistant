@@ -63,7 +63,9 @@ describe('BrowserTakeoverCards — the card an archived answer carries (ADR-403)
           metadata={{ browser_takeovers: [{ ...archived, reason: 'human_check' }] }}
         />
       );
-      expect(screen.getByRole('heading', { name: 'example.org a besoin de toi' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: 'example.org a besoin de toi' })
+      ).toBeInTheDocument();
       expect(screen.getByText('Vérification humaine')).toBeInTheDocument();
     } finally {
       await language.changeLanguage('en');

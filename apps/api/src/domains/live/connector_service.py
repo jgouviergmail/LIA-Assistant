@@ -60,10 +60,14 @@ from src.domains.live.preference_commands import update_live_preferences
 from src.domains.live.preferences import LivePreferences, read_live_preferences
 from src.domains.live.pricing import is_priced, split_priced
 from src.domains.live.providers import (
-    PROVIDERS,
     LiveProvider,
     LiveSetupInputs,
+    connector_models,
+    connector_provider,
+    live_connector_types,
+    live_provider_of,
     provider_by_id,
+    voices_provider_of,
 )
 from src.domains.live.schemas import (
     LiveConnectorActivateRequest,
@@ -105,17 +109,21 @@ def _declared_only(models: list[LiveModel], *, default_model: str) -> LiveModels
     # A tariff-billed provider's model is priced under its own name; a
     # VENDOR-billed provider's models (an ElevenLabs agent) are offered
     # whatever the tariff table holds — the platform prices nothing of them.
-    tariffed = [model for model in models if not _vendor_billed(model.provider)]
+    # The model decides the wire: a Fish Audio agent is vendor-billed, the same
+    # connector's Realtime API model is priced by the tariff table.
+    tariffed = [model for model in models if not _vendor_billed(model.provider, model.name)]
     priced, unpriced = split_priced(model.name for model in tariffed)
     priced_set = set(priced)
     offered = [
-        model for model in models if _vendor_billed(model.provider) or model.name in priced_set
+        model
+        for model in models
+        if _vendor_billed(model.provider, model.name) or model.name in priced_set
     ]
     return LiveModelsResponse(models=offered, default_model=default_model, unpriced=unpriced)
 
 
-def _vendor_billed(provider_id: str) -> bool:
-    provider = provider_by_id(provider_id)
+def _vendor_billed(provider_id: str, model: str) -> bool:
+    provider = provider_by_id(provider_id, model)
     return provider is not None and provider.billing == "vendor"
 
 
@@ -140,7 +148,7 @@ class LiveConnectorService:
         """Every ACTIVE connector of the ``live`` category, in the providers' order."""
         repository = ConnectorService(self.db).repository
         found: list[Connector] = []
-        for connector_type in PROVIDERS:
+        for connector_type in live_connector_types():
             if connector_type not in CONNECTOR_FUNCTIONAL_CATEGORIES["live"]:
                 continue
             connector = await repository.get_by_user_and_type(user_id, connector_type)
@@ -160,16 +168,26 @@ class LiveConnectorService:
             return None
         wanted = self.preferences(user).provider
         for connector in connectors:
-            if PROVIDERS[ConnectorType(connector.connector_type)].provider_id == wanted:
+            if connector_provider(ConnectorType(connector.connector_type)).provider_id == wanted:
                 return connector
         return connectors[0]
 
+    async def active_connector_of(self, user_id: uuid.UUID, provider_id: str) -> Connector | None:
+        """The account's active connector of ONE provider, or None (an unknown id included)."""
+        for connector in await self.active_connectors(user_id):
+            if (
+                connector_provider(ConnectorType(connector.connector_type)).provider_id
+                == provider_id
+            ):
+                return connector
+        return None
+
     async def connector_of(self, user: User, provider_id: str, *, language: str) -> Connector:
         """The account's active connector of ONE provider, or the coded refusal."""
-        for connector in await self.active_connectors(user.id):
-            if PROVIDERS[ConnectorType(connector.connector_type)].provider_id == provider_id:
-                return connector
-        raise_live_connector_missing(language)
+        connector = await self.active_connector_of(user.id, provider_id)
+        if connector is None:
+            raise_live_connector_missing(language)
+        return connector
 
     def _set_active_provider(self, user: User, provider_id: str) -> None:
         """The connector the person last saved is the one the sessions open on (a NEW dict)."""
@@ -180,7 +198,7 @@ class LiveConnectorService:
     def connector_settings(connector: Connector) -> LiveConnectorSettings:
         """The current model and its own settings, as the connector metadata holds them."""
         metadata = connector.connector_metadata or {}
-        provider = PROVIDERS[ConnectorType(connector.connector_type)]
+        provider = connector_provider(ConnectorType(connector.connector_type))
         model = str(metadata.get("model") or provider.default_model)
         return LiveConnectorService.settings_for_model(connector, model)
 
@@ -210,9 +228,10 @@ class LiveConnectorService:
 
     def connector_response(self, connector: Connector, *, active: bool) -> LiveConnectorResponse:
         """The connector as the settings show it."""
-        provider = PROVIDERS[ConnectorType(connector.connector_type)]
+        kind = ConnectorType(connector.connector_type)
         metadata = connector.connector_metadata or {}
         chosen = self.connector_settings(connector)
+        provider = live_provider_of(kind, chosen.model)
         return LiveConnectorResponse(
             provider=provider.provider_id,
             connector_type=ConnectorType(connector.connector_type).value,
@@ -231,7 +250,7 @@ class LiveConnectorService:
         chosen = await self.chosen_connector(user)
         connectors = await self.active_connectors(user.id)
         active_provider = (
-            PROVIDERS[ConnectorType(chosen.connector_type)].provider_id if chosen else None
+            connector_provider(ConnectorType(chosen.connector_type)).provider_id if chosen else None
         )
         return LiveConnectorsResponse(
             connectors=[self.connector_response(c, active=c is chosen) for c in connectors],
@@ -283,6 +302,7 @@ class LiveConnectorService:
             trigger_tokens=settings.live_context_trigger_tokens,
             target_tokens=settings.live_context_target_tokens,
             cue_dialect=cue_dialect.name,
+            language=language,
         )
 
     async def _check_choice(
@@ -336,7 +356,8 @@ class LiveConnectorService:
         """Verify the key, check the choice, store — one door (spec A10)."""
         from src.core.exceptions import raise_invalid_input
 
-        provider = provider_by_id(payload.provider)
+        # The chosen model decides the wire it is judged on (ADR-300 amendment 2026-12-17).
+        provider = provider_by_id(payload.provider, payload.model)
         if provider is None:
             raise_invalid_input("unknown live provider", field="provider")
         connector_type = provider.connector_type
@@ -396,7 +417,7 @@ class LiveConnectorService:
                 await require_capability_fresh(self.db, PlatformCapability.LIVE)
             kind = ConnectorType(connector.connector_type)
             await self._check_choice(
-                PROVIDERS[kind],
+                live_provider_of(kind, desired.model),
                 await self.api_key_of(actor.id, kind),
                 actor,
                 desired,
@@ -424,11 +445,12 @@ class LiveConnectorService:
         for connector in connectors:
             connector_type = ConnectorType(connector.connector_type)
             models.extend(
-                await PROVIDERS[connector_type].list_models(
-                    await self.api_key_of(user.id, connector_type)
+                await connector_models(
+                    connector_provider(connector_type),
+                    await self.api_key_of(user.id, connector_type),
                 )
             )
-        first = PROVIDERS[ConnectorType(connectors[0].connector_type)]
+        first = connector_provider(ConnectorType(connectors[0].connector_type))
         return _declared_only(models, default_model=first.default_model)
 
     async def discover_models(
@@ -445,7 +467,7 @@ class LiveConnectorService:
         )
         if not ok:
             raise_invalid_input(message, field="api_key")
-        models = await provider.list_models(api_key)
+        models = await connector_models(provider, api_key)
         return _declared_only(models, default_model=provider.default_model)
 
     async def list_voices(
@@ -460,7 +482,7 @@ class LiveConnectorService:
         if connector is None:
             raise_live_connector_missing(language)
         connector_type = ConnectorType(connector.connector_type)
-        provider = PROVIDERS[connector_type]
+        provider = voices_provider_of(connector_type)
         return await provider.list_voices(await self.api_key_of(user.id, connector_type))
 
     @staticmethod
@@ -482,7 +504,8 @@ class LiveConnectorService:
         limiter under the mint's published bounds; refused for a voice off
         the list before any call is made.
         """
-        provider = next((p for p in PROVIDERS.values() if p.provider_id == payload.provider), None)
+        own = provider_by_id(payload.provider)
+        provider = voices_provider_of(own.connector_type) if own is not None else None
         if provider is None or not provider.knows_voice(payload.voice):
             live_voice_samples_total.labels(
                 provider=payload.provider, outcome="voice_unknown"

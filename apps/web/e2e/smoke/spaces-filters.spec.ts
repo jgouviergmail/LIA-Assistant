@@ -98,7 +98,9 @@ for (const width of [390, 1280]) {
   });
 }
 
-for (const path of ['/en/dashboard/spaces', '/en/dashboard/settings?section=rag-spaces']) {
+// The page is the spaces' one place: their settings section was removed on 2026-12-18
+// (owner request « n'est plus utile dans ce menu »).
+for (const path of ['/en/dashboard/spaces']) {
   test(`space filtering and ordering at ${path}`, async ({ page, authenticate, mockApi }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await authenticate();

@@ -62,7 +62,6 @@ export const CAPABILITY_SECTION: Readonly<Record<string, SettingsSectionToken>> 
   live: 'live-mode',
   avatar: 'avatar',
   radio: 'radio',
-  spaces: 'rag-spaces',
   journals: 'journals',
   skills: 'skills',
   plugins: 'plugins',
@@ -99,14 +98,16 @@ export const CAPABILITY_SECTION_TAB: Readonly<
  * board's only door besides a notification, until the owner made the board a
  * destination of the header (2026-11-11) and that section went. The inbox
  * analysis is turned on above the Tools' mailbox, where its mails are shown
- * (2026-11-24). Each star leads to the page itself — and every page named here
- * is a destination the header offers (`lib/dashboard-nav.ts`), which the
- * sibling test holds.
+ * (2026-11-24). The knowledge spaces' section held the very screen of their
+ * page until the owner removed it (2026-12-18). Each star leads to the page
+ * itself — and every page named here is a destination the header offers
+ * (`lib/dashboard-nav.ts`), which the sibling test holds.
  */
 export const CAPABILITY_PAGE: Readonly<Record<string, string>> = {
   news: '/dashboard/news',
   relations: '/dashboard/relations',
   workboard: '/dashboard/workboard',
+  spaces: '/dashboard/spaces',
   mail_analysis: '/dashboard/tools',
 };
 

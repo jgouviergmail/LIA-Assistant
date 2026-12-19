@@ -29,6 +29,7 @@ import structlog
 
 from src.core import constants
 from src.domains.feature_switches.public_state import PublicCapabilityState
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -100,6 +101,7 @@ def read_capabilities(payload: object) -> dict[str, PublicCapabilityState] | Non
 async def _read(target: str, transport: httpx.AsyncBaseTransport | None) -> dict | None:
     try:
         async with httpx.AsyncClient(
+            verify=shared_http1_tls_context(),
             transport=transport,
             timeout=constants.DEMO_CAPABILITIES_FETCH_TIMEOUT_SECONDS,
             follow_redirects=False,

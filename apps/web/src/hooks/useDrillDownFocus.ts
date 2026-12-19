@@ -42,7 +42,8 @@ export function useDrillDownFocus(
     last.current = openId;
     if (!enabled || openId === closed) return;
     if (openId) opened?.current?.focus({ preventScroll: true });
-    else if (closed) (rows.current.get(closed) ?? fallback?.current)?.focus({ preventScroll: true });
+    else if (closed)
+      (rows.current.get(closed) ?? fallback?.current)?.focus({ preventScroll: true });
   }, [openId, enabled, opened, fallback]);
 
   return rowRef;

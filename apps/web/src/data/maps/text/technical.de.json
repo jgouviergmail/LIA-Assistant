@@ -86,6 +86,12 @@
       "stack": ["FastAPI", "PostgreSQL", "SHA-256"],
       "src": "aeb3bd366b43"
     },
+    "t.companion": {
+      "name": "Firmware des Begleiters",
+      "role": "Die C-Firmware des ESP32-S3 (ESP-IDF 5.5): die Augen-Engine und ihre Szenen, der AMOLED-Bildschirm, angesteuert über geänderte Rechtecke, Berührung, Beschleunigungssensor und Gyroskop, das Audio des Codecs und die direkte Live-Sitzung, geöffnet über LIAs Audio-Direct-Tür, wobei der Ton vom Gerät zum Anbieter geht, ohne LIA zu passieren. Dieselbe Engine, nach WebAssembly kompiliert, treibt den Simulator an und filmt das Video der Startseite; Host-Tests prüfen sie in einem Container.",
+      "stack": ["C (ESP-IDF 5.5)", "ESP32-S3", "FreeRTOS", "WebAssembly"],
+      "src": "178a632042a5"
+    },
     "t.edge": {
       "name": "Tunnel, CSP und Rate-Limit",
       "role": "Den Dienst ohne eingehenden Port erreichbar machen, festlegen, was der Browser laden darf, die Rate pro Aufrufer begrenzen und die Adresse des Aufrufers an einer einzigen Stelle lesen.",
@@ -477,7 +483,7 @@
     },
     "t.nativeavatar": {
       "name": "Rig und Volumen nativer Begleiter",
-      "role": "Dasselbe Rig steuert Gesicht, Körper und Accessoires. Ein begrenztes, aus Alpha abgeleitetes Mesh gibt der Frontalzeichnung angenähertes Volumen; Gesichtsebenen bleiben DOM/SVG-Projektionen, der Schal wird davor komponiert. Sichtbarkeit, reduzierte Bewegung und Bereitschaft steuern Ressourcen und Fallback. Eine optionale Laufzeitkampagne wählt BIP je Browser-Ursprung, ohne Avatar-Spalte im Konto.",
+      "role": "Dasselbe Rig steuert Gesicht, Körper und Accessoires, und zwei Leser zeigen es. Bei den gezeichneten Begleitern gibt ein begrenztes, aus Alpha abgeleitetes Mesh der Frontalzeichnung angenähertes Volumen; Gesichtsebenen bleiben DOM/SVG-Projektionen, der Schal wird davor komponiert. Bip 3D ist ein echtes Modell: Körper, Gesicht, Accessoires und Wetter bilden ein einziges WebGL-Bild. Sichtbarkeit, reduzierte Bewegung und Bereitschaft steuern Ressourcen und Fallback. Eine optionale Laufzeitkampagne wählt BIP je Browser-Ursprung, ohne Avatar-Spalte im Konto.",
       "stack": [
         "React / DOM / SVG",
         "Gemeinsames natives Rig",
@@ -485,7 +491,7 @@
         "Offline-Artwork",
         "Browserlokale Präferenzen"
       ],
-      "src": "42c09ed2a4e1"
+      "src": "60621894ff66"
     },
     "t.phone_ingestion": {
       "name": "Telefon-Eingang",
@@ -526,6 +532,12 @@
       "role": "Ein schriftlicher Gesprächspartner und ein eigener Coach, freigegebene Dokumente und Recherchen, SQL-Ausführungsrechte pro Übung, native Kosten und getrennt aufbewahrte Auswahlen. Live muss noch qualifiziert werden.",
       "stack": ["FastAPI", "PostgreSQL", "React"],
       "src": "9109d3542798"
+    },
+    "t.feed": {
+      "name": "Der Feed",
+      "role": "Eine Domäne, die nur liest, ohne Modell und ohne geplanten Job: Eine Aktualisierung liest die Anbieter parallel, behält ihre Antworten in Redis und trägt die neuen Schlüssel in feed_entries ein, datiert nach ihrer Aufnahme; eine Anzeige liest die Daten von LIA erneut und zeigt nur eingetragene, nicht entfernte Schlüssel. Eine Quelle pro Art, ein Register, dessen Vollständigkeit der Start prüft.",
+      "stack": ["FastAPI", "PostgreSQL", "Redis"],
+      "src": "561cea1c36ff"
     }
   },
   "flows": {

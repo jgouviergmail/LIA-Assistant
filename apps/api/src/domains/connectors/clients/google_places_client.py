@@ -43,6 +43,7 @@ from src.domains.connectors.clients.google_geocoding_helpers import GOOGLE_GEOCO
 from src.domains.connectors.models import ConnectorType
 from src.infrastructure.cache import PlacesCache
 from src.infrastructure.observability.log_facts import log_unreadable_text
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -248,6 +249,7 @@ class GooglePlacesClient(CacheableMixin[PlacesCache]):
         """Get or create reusable HTTP client with connection pooling."""
         if self._http_client is None:
             self._http_client = httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 timeout=settings.http_timeout_external_api,
                 limits=httpx.Limits(
                     max_keepalive_connections=HTTP_MAX_KEEPALIVE_CONNECTIONS,

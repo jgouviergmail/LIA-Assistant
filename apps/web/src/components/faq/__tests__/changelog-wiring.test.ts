@@ -79,9 +79,7 @@ describe('FAQ changelog wiring', () => {
     const titled = /^v\d+(\.\d+){1,2} — \p{Extended_Pictographic}/u;
     const bundles = { de, en, es, fr, it: itLocale, zh };
     const bare = Object.entries(bundles).flatMap(([locale, bundle]) =>
-      Object.entries(
-        bundle.faq.changelog.versions as Record<string, { title: string }>
-      )
+      Object.entries(bundle.faq.changelog.versions as Record<string, { title: string }>)
         .filter(([key, version]) => atOrAfter(key) && !titled.test(version.title))
         .map(([key]) => `${locale}:${key}`)
     );

@@ -214,6 +214,7 @@ test('shows official warnings and rule firings in Alerts with Heartbeat disabled
           status: 'ok',
           error_code: null,
           generated_at: cut,
+          cost: null,
           data: {
             today_iso: '2026-11-22',
             source: 'last_known',

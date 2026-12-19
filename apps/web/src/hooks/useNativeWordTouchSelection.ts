@@ -10,13 +10,15 @@ const EDGE_PX = 72;
 const EDGE_STEP_PX = 12;
 const INPUT_EVENTS = ['keydown', 'beforeinput', 'compositionstart'] as const;
 
-type Session = Pick<NativeWordSession, 'touchDown' | 'touchUp' | 'restore' | 'selectWords'>;
+type Session = Pick<NativeWordSession, 'touchDown' | 'touchUp' | 'restore' | 'pressAt' | 'drawTo'>;
 
 /**
  * A finger selects in the Word pages as it does anywhere on a phone. A long press takes the
- * word under it; moving without lifting then draws the range, which the editor follows itself
- * because the page no longer pans; lifting widens both ends to whole words. A finger that
- * scrolls or zooms selects nothing: the selection it found is the selection it leaves.
+ * word under it; moving without lifting then draws the range from that word to the finger,
+ * and the page no longer pans; lifting widens both ends to whole words. The session finds
+ * the text under the finger itself: the editor places no caret under a finger that has not
+ * lifted, and follows no touch that draws. A finger that scrolls or zooms selects nothing:
+ * the selection it found is the selection it leaves.
  */
 export function useNativeWordTouchSelection(
   root: RefObject<HTMLElement | null>,
@@ -41,6 +43,8 @@ export function useNativeWordTouchSelection(
       const above = press.y < header + EDGE_PX;
       if (!above && press.y <= window.innerHeight - EDGE_PX) return;
       window.scrollBy({ top: above ? -EDGE_STEP_PX : EDGE_STEP_PX, behavior: 'instant' });
+      // The text moved under the finger that stays: the range follows it.
+      session.drawTo(press.x, press.y);
       frame = requestAnimationFrame(edge);
     };
     const stop = () => {
@@ -55,9 +59,8 @@ export function useNativeWordTouchSelection(
       if (event.pointerType !== 'touch' || !event.isPrimary) return;
       // Read before the editor reports the caret it places for this touch.
       prior = found;
-      // A touch is captured by the element it lands on, and the editor repaints that element
-      // as soon as its selection changes: the capture is lost with it, and the editor takes
-      // that loss for the end of the drag. Without it, the editor's own capture is the only one.
+      // A touch is captured by the element it lands on, a run of text the editor repaints as
+      // soon as the selection changes: a capture lost with it would end the gesture mid-way.
       const target = event.target;
       if (target instanceof Element && target.hasPointerCapture(event.pointerId))
         target.releasePointerCapture(event.pointerId);
@@ -78,8 +81,9 @@ export function useNativeWordTouchSelection(
       press = { id, x, y };
       timer = window.setTimeout(() => {
         timer = 0;
+        if (!press) return;
         held = true;
-        session.selectWords();
+        void session.pressAt(press.x, press.y);
       }, LONG_PRESS_MS);
     };
     const move = (event: TouchEvent) => {
@@ -93,6 +97,7 @@ export function useNativeWordTouchSelection(
       // The finger now draws a selection: the page must not pan under it.
       event.preventDefault();
       press = { id: press.id, x: touch.clientX, y: touch.clientY };
+      session.drawTo(press.x, press.y);
       if (!frame) frame = requestAnimationFrame(edge);
     };
     const end = (event: TouchEvent) => {

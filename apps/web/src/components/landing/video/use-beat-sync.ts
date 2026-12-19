@@ -1,8 +1,8 @@
 /**
  * The beat-synced titles (ADR-330, amended), as one hook: the beat map is
  * loaded once the video plays with its sound on, and the driver runs while
- * that holds and the reader did not ask for less motion. It writes on the
- * DOCUMENT (`:root`), so the titles of whatever page the visitor is on read
+ * that holds and the reader did not ask for less motion. It looks for what beats
+ * in the whole DOCUMENT, so the titles of whatever page the visitor is on follow
  * it — the element lives in the layout, not in the landing. Each video of a
  * playlist has its own map: the one loaded is the playing video's, and the
  * driver never runs one video's map against another's clock.

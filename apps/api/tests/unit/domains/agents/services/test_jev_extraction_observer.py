@@ -2,7 +2,7 @@
 
 import asyncio
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -11,6 +11,9 @@ from src.infrastructure.llm.typesafe_client import ChoiceAnswer
 from tests.helpers.debug_observation import observing
 
 pytestmark = pytest.mark.unit
+
+#: The account whose discussion runs the extraction (the JEV view follows it).
+OWNER = UUID(int=1)
 
 
 @pytest.mark.parametrize("choice", ["empty", "useful", "uncertain"])
@@ -22,7 +25,7 @@ async def test_every_native_judgment_keeps_baseline_and_records_actual_output(ch
         type="choice", choice=choice, confidence=0.99, probabilities={choice: 0.99, "other": 0.01}
     )
     with (
-        observing(),
+        observing(owner_id=OWNER),
         patch.object(
             module,
             "choose_with_jev",
@@ -33,7 +36,7 @@ async def test_every_native_judgment_keeps_baseline_and_records_actual_output(ch
         baseline = AsyncMock(return_value='[{"action":"update","content":"new fact"}]')
         async with module.observe_extraction(
             JevUsage.OBSERVE_MEMORY,
-            str(uuid4()),
+            str(OWNER),
             "run",
             "Complete policy and full rendered context",
         ) as observed:
@@ -111,14 +114,14 @@ async def test_debug_storage_failure_is_nonfatal_and_output_is_bounded():
     from src.domains.llm_config.jev_registry import JevUsage
 
     with (
-        observing(),
+        observing(owner_id=OWNER),
         patch.object(
             module, "choose_with_jev", AsyncMock(return_value=DecisionAttempt(outcome="disabled"))
         ),
         patch.object(module, "record_action", AsyncMock(side_effect=OSError())) as record,
     ):
         async with module.observe_extraction(
-            JevUsage.OBSERVE_INTERESTS, str(uuid4()), "r", "p"
+            JevUsage.OBSERVE_INTERESTS, str(OWNER), "r", "p"
         ) as observed:
             observed.set_output("x" * 20000)
     _, value = record.call_args.kwargs["observed_result"]
@@ -129,8 +132,8 @@ async def test_debug_storage_failure_is_nonfatal_and_output_is_bounded():
 def test_unusual_baseline_output_remains_inspectable_and_never_breaks_extraction(text):
     from src.domains.agents.services.jev_extraction_observer import ExtractionObservation
 
-    with observing() as probe:
-        observation = ExtractionObservation(owner=uuid4())
+    with observing(owner_id=OWNER) as probe:
+        observation = ExtractionObservation(owner=OWNER)
         observation.set_output(text)
         assert observation.result is not None
         assert observation.result.text == text[:6000]
@@ -149,7 +152,7 @@ async def test_hidden_panel_does_not_receive_the_baseline_proposal() -> None:
     from src.domains.llm_config.jev_registry import JevUsage
 
     with (
-        observing() as probe,
+        observing(owner_id=OWNER) as probe,
         patch.object(
             module,
             "choose_with_jev",
@@ -159,7 +162,7 @@ async def test_hidden_panel_does_not_receive_the_baseline_proposal() -> None:
     ):
         probe.visible = False
         async with module.observe_extraction(
-            JevUsage.OBSERVE_MEMORY, str(uuid4()), "run", "prompt"
+            JevUsage.OBSERVE_MEMORY, str(OWNER), "run", "prompt"
         ) as observed:
             observed.set_output("baseline")
     record.assert_not_awaited()

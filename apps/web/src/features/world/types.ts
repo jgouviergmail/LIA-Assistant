@@ -47,13 +47,7 @@ export type Ground =
   | 'slate';
 /** The look a language-quarter storefront borrows; every venue practises every language. */
 export type StorefrontLook =
-  | 'civic'
-  | 'italian'
-  | 'german'
-  | 'english'
-  | 'spanish'
-  | 'french'
-  | 'chinese';
+  'civic' | 'italian' | 'german' | 'english' | 'spanish' | 'french' | 'chinese';
 export type PropKind =
   | 'storefront'
   | 'marketStall'
@@ -162,14 +156,7 @@ export type PropKind =
   | 'pinwheel';
 export type WallFinish = 'plaster' | 'oak' | 'brick' | 'glass' | 'acoustic' | 'slate';
 export type TreeSpecies =
-  | 'broadleaf'
-  | 'birch'
-  | 'conifer'
-  | 'flowering'
-  | 'willow'
-  | 'maple'
-  | 'poplar'
-  | 'pine';
+  'broadleaf' | 'birch' | 'conifer' | 'flowering' | 'willow' | 'maple' | 'poplar' | 'pine';
 export interface TreePresentation {
   species: TreeSpecies;
   maturity: 'young' | 'mature' | 'grand';

@@ -29,6 +29,7 @@ vi.mock('@/lib/live/session-controller', () => ({
       standby: vi.fn(async () => {}),
       wake: vi.fn(async () => {}),
       pageHidden: vi.fn(),
+      leavePage: vi.fn(),
       setChat: vi.fn(),
     };
     h.instances.push(instance);
@@ -161,6 +162,15 @@ describe('useLiveSession', () => {
     expect(h.instances[0].end).toHaveBeenCalledWith('ended');
     document.dispatchEvent(new Event('visibilitychange'));
     expect(h.instances[0].pageHidden).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the controller when the page goes away, until it unmounts', () => {
+    const { unmount } = renderHook(() => useLiveSession(() => bindings('a')));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(h.instances[0].leavePage).toHaveBeenCalledOnce();
+    unmount();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(h.instances[0].leavePage).toHaveBeenCalledOnce();
   });
 
   it('does not end anything on unmount when no session is open', () => {

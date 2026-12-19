@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import type { MockRoute } from './api-mock';
 
 export function writingEmptyAssists(url: string): MockRoute[] {
@@ -17,4 +18,15 @@ export function writingEmptyAssists(url: string): MockRoute[] {
       },
     },
   ];
+}
+
+/**
+ * The counter of the walk through a version's changes. The engine announces to screen readers
+ * in a status region of its own inside the same panel (`data-sd-announcer-region`, SuperDoc
+ * 2.40): the walk is the panel's other status.
+ */
+export function changeWalk(changes: Locator): Locator {
+  return changes
+    .getByRole('status')
+    .and(changes.page().locator(':not([data-sd-announcer-region])'));
 }

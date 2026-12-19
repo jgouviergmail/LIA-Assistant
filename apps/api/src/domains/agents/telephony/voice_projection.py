@@ -9,15 +9,21 @@ never reads an identifier, a link or a nested structure, so every item is
 first reduced to what can be SAID, and the item-by-item paging of ADR-286
 then decides how many fit.
 
-Three rules, each a function of the SHAPE, never of the tool:
+Four rules, each a function of the SHAPE, never of the tool:
 
 - a key that names an identifier, a link, a payload or a wire detail is
   dropped (``id``, ``htmlLink``, ``iCalUID``, ``etag``, ``colorId``,
-  ``payload``, ``mimeType``…);
+  ``payload``, ``mimeType``, a page's ``next_cursor`` or fingerprint…);
 - a scalar is kept, a long text cut at :data:`MAX_SPOKEN_TEXT_CHARS`;
 - a nested value speaks through its spoken form when it has one (a
   ``formatted`` date, a ``name``, a ``title``…) and is dropped otherwise; a
-  list of words is joined into words, a list of records becomes a count.
+  list of words is joined into words, a list of records becomes a count;
+- a tally keyed by identifiers is dropped whole (counts per subscription id):
+  it names nothing a voice can say. One keyed by words is kept.
+
+An identifier is recognised by its NAME, never by what a value looks like: a
+handle a lookup takes back (a passage's ``ref``) reaches the voice model, which
+hands it over again.
 """
 
 from __future__ import annotations
@@ -28,11 +34,18 @@ from typing import Any, Final
 #: A long text is cut here, with an ellipsis: a voice reads a gist, not a body.
 MAX_SPOKEN_TEXT_CHARS: Final = 240
 #: Keys a voice never reads: identifiers, links, wire details (matched on the
-#: lower-cased key, ``camelCase`` included).
+#: lower-cased key, ``camelCase`` included). A page's continuation and its fingerprint
+#: are wire details like a token: a voice cannot hand the first back (the parameter
+#: is not offered to it, ``voice_parameters``) and says nothing of the second.
 _UNSPOKEN_KEY: Final = re.compile(
-    r"(^|_)(id|ids|uid|token|etag|self|kind|mimetype|mime_type|internaldate|internal_date)$"
+    r"(^|_)(id|ids|uid|token|cursor|version|etag|self|kind|mimetype|mime_type"
+    r"|internaldate|internal_date)$"
     r"|link$|url$|uri$|^ical|^payload$|color_?id$|^etag$",
     re.IGNORECASE,
+)
+#: A key that IS an identifier (a UUID, dashed or not).
+_IDENTIFIER_KEY: Final = re.compile(
+    r"^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$", re.IGNORECASE
 )
 #: The fields a nested value speaks through, in order of preference.
 _SPOKEN_FORMS: Final = ("formatted", "display", "name", "title", "summary", "label", "text")
@@ -40,6 +53,15 @@ _SPOKEN_FORMS: Final = ("formatted", "display", "name", "title", "summary", "lab
 
 def _is_unspoken(key: str) -> bool:
     return bool(_UNSPOKEN_KEY.search(key.replace("-", "_")))
+
+
+def _keyed_by_identifiers(value: Any) -> bool:
+    """Whether a mapping is a tally per identifier: it names nothing a voice can say."""
+    return (
+        isinstance(value, dict)
+        and bool(value)
+        and all(_IDENTIFIER_KEY.match(str(key)) for key in value)
+    )
 
 
 def _spoken_text(value: str) -> str:
@@ -110,7 +132,7 @@ def compact_items(data: dict[str, Any]) -> dict[str, Any]:
     for key, value in data.items():
         if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
             out[key] = [compact_item(v) for v in value]
-        elif _is_unspoken(str(key)):
+        elif _is_unspoken(str(key)) or _keyed_by_identifiers(value):
             continue
         else:
             out[key] = value

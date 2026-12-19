@@ -14,6 +14,9 @@
  *   Re-measured 2026-11-06: 38 manifests (`agent_count` of `catalogue_initialized`
  *   on dev).
  * - tools: tool manifests the running catalogue actually EXPOSES, not the count
+ *   Re-measured 2026-12-19 (v7.1.0): 379 native tool manifests and 42 agent
+ *   manifests, the same method; Media's two makers tools joined (the director's
+ *   films, the creator's works).
  *   Re-measured 2026-12-13 (v7.0.0): 377 native tool manifests and 42 agent
  *   manifests from initialize_catalogue in a cold, test-configured interpreter
  *   with every flag of CATALOGUE_FEATURE_FLAGS on. Joined, among others: the four
@@ -142,6 +145,10 @@
  *   over the 471 of v1.29.0 (instance ceiling, administrable capabilities and
  *   demonstrator envelope, ADR-216/217/218; 466 at v1.27.7).
  * - tests: SUM of both suites, rounded DOWN (the landing renders it as "N+").
+ *   Measured for v7.1.0: backend 90,017 in 5,562 files
+ *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-19)
+ *   + frontend 28,424 in 2,047 files (vitest list, 2026-12-19)
+ *   = 118,441; rounded strictly down to 118,400.
  *   Measured for v7.0.0: backend 88,741 in 5,463 files
  *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-13)
  *   + frontend 27,745 in 2,005 files (vitest list, 2026-12-13)
@@ -517,14 +524,14 @@
 
 export const LANDING_STATS = {
   agents: 42,
-  tools: 377,
+  tools: 379,
   providers: 7,
   voiceLanguages: 99,
-  metrics: 710,
+  metrics: 715,
   uiLanguages: 6,
-  tests: 116400,
-  adrs: 418,
-  releases: 303,
+  tests: 118400,
+  adrs: 422,
+  releases: 304,
   auditScore: '7.9/10',
   auditAreas: 24,
   composioApps: 2000,

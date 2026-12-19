@@ -111,3 +111,34 @@ ajoutée, et 542 → 553 SLOC sur un modèle `users` déjà proche de son plafon
 **Filtrer après la récupération.** Plus simple d'une ligne, mais la source
 serait toujours interrogée : le quota dépensé, l'appel visible dans le journal
 d'audit du fournisseur, et l'utilisateur en droit de demander pourquoi.
+
+## Amendement 2026-12-15 — deux sources d'arrière-plan, une fenêtre décidée par événement ([ADR-423](ADR-423-Every-Agent-Domain-Is-Decided-On-Every-Surface.md))
+
+**Deux sources.** `media` (la sélection du soir de la section Média : télé, cinéma,
+streaming) et `news` (les articles non lus que les sources suivies viennent de
+publier), allumées par défaut comme toute source ajoutée, sur chaque table de la
+surface. Le heartbeat ne dit jamais qu'un film gardé passe ce soir : ce fait est à
+l'alerte de diffusion (ADR-401), et la porte des diffusions n'est pas interrogée.
+Leurs titres sont des paroles de tiers, rendus dans un bloc de contenu externe.
+
+**Une source d'arrière-plan n'est jamais seule un motif d'interruption.** Il y a
+une sélection chaque soir et des articles chaque jour pour tout le monde, comme il
+y a une semaine de Concentration ou de Théâtre. Une déclaration
+(`BACKGROUND_SOURCE_LABELS`) tient la règle aux deux niveaux : seules, ces sources
+ne déclenchent aucun appel de décision, et une notification qui ne cite qu'elles,
+centrée sur aucun des centres d'intérêt montrés (`interest_topic`), est retenue
+par le code (`withhold_background_alone`, issue
+`background_only_withheld`). Le prompt de décision l'énonce, comme chaque plancher
+que le code tient (ADR-284).
+
+**La fenêtre anti-doublon est décidée par événement.** Elle demandait un type
+archivé, `proactive_reminder`, que rien n'écrit : un rappel sonné n'y est jamais
+entré. Chaque événement du registre des notifications est désormais lu sous son
+nom, ou écarté avec sa raison (`heartbeat/other_surfaces.py`) ; une notification
+d'administration est hors fenêtre par le groupe que le registre lui donne, et un
+type de tâche hérite de la décision de son événement. Un événement sans décision
+refuse le démarrage.
+
+**Non mesuré.** L'effet des lignes ajoutées au prompt de décision : le banc est
+dimensionné (`task heartbeat:decisions:measure -- --dry-run`), sa mesure payante
+reste à lancer.

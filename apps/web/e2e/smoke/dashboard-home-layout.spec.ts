@@ -28,6 +28,7 @@ import { expectDarkIconControlContrast } from '../fixtures/icon-control-contrast
 import { expectNoOverflow, prepareTheme } from './overflow-report';
 import { expectOnOneLine, expectUnder } from './phone-lines';
 import { scanPage } from '../a11y/scan';
+import { suiteIso } from '../fixtures/clock';
 
 type Locale = 'fr' | 'de' | 'en';
 type Theme = 'light' | 'dark' | 'oled';
@@ -1278,8 +1279,8 @@ for (const sample of [
       priority: 'normal' as const,
       reply_expected: true,
       evidence_scope: 'snippet' as const,
-      evaluated_at: new Date().toISOString(),
-      valid_until: new Date(Date.now() + 3_600_000).toISOString(),
+      evaluated_at: suiteIso(),
+      valid_until: suiteIso(3_600_000),
     };
     const mails = briefing.cards.mails.data!;
     const [answered, waiting, ...others] = mails.items;

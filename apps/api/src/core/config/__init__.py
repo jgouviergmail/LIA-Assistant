@@ -54,6 +54,7 @@ from .document_generation import DocumentGenerationSettings
 from .document_ocr import DocumentOcrSettings
 from .email_share import EmailShareSettings
 from .external_access import ExternalAccessSettings
+from .feed import FeedSettings
 from .focus import FocusSettings
 from .habits import HabitsSettings
 from .health_metrics import HealthMetricsSettings
@@ -144,6 +145,7 @@ class Settings(
     AttachmentsSettings,
     BriefingSettings,
     ActivitySettings,
+    FeedSettings,
     RAGSpacesSettings,
     DocumentOcrSettings,
     RelationsSettings,
@@ -569,6 +571,7 @@ __all__ = [
     "PluginsSettings",
     "SkillsSettings",
     "ActivitySettings",
+    "FeedSettings",
     "RAGSpacesSettings",
     "DocumentOcrSettings",
     "BrowserSettings",

@@ -2349,12 +2349,15 @@ html:not(.dark) .cosmos .cosmos-grain {
 }
 
 /* Beat-synced titles and effects (ADR-330, amended). While the landing video
-   plays with its sound on, its driver (lib/landing/beat-sync.ts) writes its
-   custom properties on the DOCUMENT — `--beat` (every beat), `--beat-bar`
-   (the bar beats alone), `--beat-hue` (a drift in degrees on a cycle of
-   bars), `--beat-progress` (the position in the track) and `--beat-turn-0..2`
-   (the hero lines' turns) — and marks it `data-beat`; every cosmos page reads them, since the
-   element lives in the layout and the music goes on across the pages.
+   plays with its sound on, its driver (lib/landing/beat-sync.ts) marks the
+   document `data-beat` and writes its custom properties on each element that
+   beats — `--beat` (every beat), `--beat-bar` (the bar beats alone),
+   `--beat-hue` (a drift in degrees on a cycle of bars), `--beat-progress` (the
+   way between two beats) and `--beat-turn-0..2` (the hero lines' turns) — on
+   every cosmos page, since the element lives in the layout and the music goes on
+   across the pages. A rule that beats declares its selector and what it reads in
+   the driver's `BEATING`: written on the root, they restyled the whole page at
+   every frame.
    Transform and opacity only — nothing in the page moves but the box of the
    thing that beats. A left-aligned title scales from its left edge: scaling it
    from the centre would walk its first letter by ~10px at 1088px. */

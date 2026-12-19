@@ -38,18 +38,22 @@ since 2026-11-11: the summarizer writes with the ``compaction`` slot, which
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from src.core.constants import (
+    DEFAULT_ELEVENLABS_STT_MODEL,
     FALLBACK_MODELS_DEFAULT,
+    FISHAUDIO_STT_MODEL_DEFAULT,
     GEMINI_LIVE_DEFAULT_MODEL,
     GEMINI_TTS_SAMPLE_MODEL_DEFAULT,
     INTEREST_EMBEDDING_MODEL_DEFAULT,
     JOURNAL_EMBEDDING_MODEL_DEFAULT,
     MEMORY_EMBEDDING_MODEL_DEFAULT,
-    OPENAI_STT_DIARIZE_MODEL_DEFAULT,
+    OPENAI_STT_MODEL_DEFAULT,
     PERPLEXITY_SEARCH_MODEL_DEFAULT,
     RAG_SPACES_EMBEDDING_MODEL_DEFAULT,
 )
@@ -62,8 +66,18 @@ from src.infrastructure.llm.catalogue.field_mapping import (
     registry_facts,
 )
 from src.infrastructure.llm.catalogue.vendor_announcements import announced_shutdown
+from tests.unit.infrastructure.llm.reasoning.test_family_coverage import _catalogue_rows
 
 pytestmark = pytest.mark.unit
+
+_SEED = (
+    Path(__file__).resolve().parents[4] / "infrastructure" / "database" / "seeds"
+) / "llm_pricing_seed.sql"
+_SEED_ACTIVE_TARIFF = re.compile(
+    r"^\s*\('(?P<model>[^']+)',\s*[0-9.]+,\s*(?:NULL|[0-9.]+),\s*[0-9.]+,\s*'[a-z_0-9]+',"
+    r"\s*'[^']+',\s*true\)",
+    re.M,
+)
 
 #: The model defaults a provider path calls directly — no ``LLM_DEFAULTS`` slot —
 #: with the provider that serves each. Not listed: a default no registry and no
@@ -78,7 +92,7 @@ DIRECT_MODEL_DEFAULTS: dict[str, tuple[str, str]] = {
     "JOURNAL_EMBEDDING_MODEL_DEFAULT": ("gemini", JOURNAL_EMBEDDING_MODEL_DEFAULT),
     "RAG_SPACES_EMBEDDING_MODEL_DEFAULT": ("gemini", RAG_SPACES_EMBEDDING_MODEL_DEFAULT),
     "PERPLEXITY_SEARCH_MODEL_DEFAULT": ("perplexity", PERPLEXITY_SEARCH_MODEL_DEFAULT),
-    "OPENAI_STT_DIARIZE_MODEL_DEFAULT": ("openai", OPENAI_STT_DIARIZE_MODEL_DEFAULT),
+    "OPENAI_STT_MODEL_DEFAULT": ("openai", OPENAI_STT_MODEL_DEFAULT),
 }
 
 
@@ -148,6 +162,52 @@ def test_direct_model_defaults_are_known_and_not_retiring(
         _facts(provider, bare) is not None
     ), f"{constant}={model!r} is known to no registry and to no vendor page LIA reads"
     assert not _retiring(provider, bare), f"{constant}={model!r} is retiring"
+
+
+#: Every model a code path names by a constant, the transcription engines included,
+#: each of which a fresh install runs from the bundle alone. Measured 2026-12-17: the
+#: meetings' OpenAI fallback named two rows the operator had retired in production
+#: and the bundle then held inactive -- a transcription no tariff priced.
+_BUNDLED_DEFAULTS: dict[str, str] = {
+    **{name: model for name, (_provider, model) in DIRECT_MODEL_DEFAULTS.items()},
+    "FISHAUDIO_STT_MODEL_DEFAULT": FISHAUDIO_STT_MODEL_DEFAULT,
+    "DEFAULT_ELEVENLABS_STT_MODEL": DEFAULT_ELEVENLABS_STT_MODEL,
+    **{
+        f"FALLBACK_MODELS_DEFAULT[{index}]": name.strip()
+        for index, name in enumerate(FALLBACK_MODELS_DEFAULT.split(","))
+        if name.strip()
+    },
+}
+
+
+def _why_not_bundled(model: str) -> str | None:
+    """Why a fresh install could not run ``model`` priced: absent, retired or unpriced."""
+    bare = model.removeprefix("models/")  # the Gemini SDK's resource spelling
+    rows = {row["model_name"]: row for row in _catalogue_rows()}
+    if bare not in rows:
+        return "absent"
+    if rows[bare]["is_active"] != "true":
+        return "retired"
+    priced = {m["model"] for m in _SEED_ACTIVE_TARIFF.finditer(_SEED.read_text(encoding="utf-8"))}
+    return None if bare in priced else "unpriced"
+
+
+@pytest.mark.parametrize(
+    ("constant", "model"), sorted(_BUNDLED_DEFAULTS.items()), ids=sorted(_BUNDLED_DEFAULTS)
+)
+def test_every_code_default_is_an_active_priced_row_of_the_bundle(
+    constant: str, model: str
+) -> None:
+    """A default the bundle retired or prices nowhere runs unpriced on a fresh install:
+    every euro it spends is counted at zero (the owner rule « every cost traced »)."""
+    assert _why_not_bundled(model) is None, f"{constant}={model!r}: {_why_not_bundled(model)}"
+
+
+def test_the_bundle_check_refuses_what_it_exists_to_refuse() -> None:
+    """Proven on the two cases it was written for: the default it replaced, retired by
+    the operator on 2026-12-11, and a name the bundle never held."""
+    assert _why_not_bundled("gpt-4o-transcribe-diarize") == "retired"
+    assert _why_not_bundled("gpt-no-such-model") == "absent"
 
 
 def test_a_vendor_dated_shutdown_is_seen_without_any_registry(

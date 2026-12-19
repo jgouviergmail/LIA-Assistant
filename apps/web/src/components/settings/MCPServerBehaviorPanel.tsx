@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 import type { TFunction } from 'i18next';
-import { AlertTriangle, Info, ScanSearch } from '@/lib/icons';
+import { AlertTriangle, Info, ScanSearch, Wrench } from '@/lib/icons';
 
 import { Badge } from '@/components/ui/badge';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import {
   MCP_EXECUTION_MODES,
+  toolsCommon,
   type MCPExecutionMode,
   type MCPModeBehavior,
   type MCPServerBehavior,
@@ -17,6 +18,7 @@ import {
   type MCPToolChoice,
 } from '@/lib/mcp-behavior';
 import { cn } from '@/lib/utils';
+import { MCPToolBulkActions } from './MCPToolBulkActions';
 import { ToolDisplayName } from './ToolDisplayName';
 
 const PREFIX = 'settings.mcp.behavior';
@@ -35,8 +37,16 @@ interface Props {
   pendingChoices?: Readonly<Record<string, MCPToolChoice | null>>;
   /** Offered where the person may switch a tool off or back on (the person's own page). */
   onToolEnabled?: (tool: MCPToolBehavior, enabled: boolean) => void;
+  /** States switched in a form and not saved yet: shown at once, before the preview answers. */
+  pendingStates?: Readonly<Record<string, boolean>>;
   /** The tool whose new state is being saved: its switch keeps the focus, busy. */
   busyTool?: string | null;
+  /** Offered where every tool may be switched at once (« use all / use none »). */
+  onAllEnabled?: (enabled: boolean) => unknown;
+  /** Offered where every tool's choice may be made at once (« always / never / by default »). */
+  onAllChoice?: (choice: MCPToolChoice | null) => unknown;
+  /** A change of every tool is being saved. */
+  busyAll?: boolean;
   t: TFunction;
 }
 
@@ -260,10 +270,15 @@ export function MCPServerBehaviorPanel({
   onToolChoice,
   pendingChoices,
   onToolEnabled,
+  pendingStates,
   busyTool = null,
+  onAllEnabled,
+  onAllChoice,
+  busyAll = false,
   t,
 }: Props) {
   const titleId = useId();
+  const toolsTitleId = useId();
   if (!behavior) {
     if (loading)
       return (
@@ -275,6 +290,12 @@ export function MCPServerBehaviorPanel({
     return notice ? <p className="text-xs text-muted-foreground">{notice}</p> : null;
   }
   const decision = behavior.confirmation.always ? 'always' : 'as_declared';
+  // A state switched in the form shows at once, as a choice made there does.
+  const tools = behavior.tools.map(tool =>
+    pendingStates && Object.hasOwn(pendingStates, tool.tool_name)
+      ? { ...tool, enabled: pendingStates[tool.tool_name] }
+      : tool
+  );
   return (
     <section
       className={cn('@container space-y-3 transition-opacity', updating && 'opacity-60')}
@@ -304,11 +325,23 @@ export function MCPServerBehaviorPanel({
           <ModeBlock key={mode} mode={mode} behavior={behavior[mode]} t={t} />
         ))}
       </div>
-      {behavior.tools.length > 0 && (
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-muted-foreground">{t(`${PREFIX}.tools_title`)}</p>
+      {tools.length > 0 && (
+        <section className="space-y-2" aria-labelledby={toolsTitleId}>
+          {/* A title with its icon, as what the server will do is titled (owner request
+              2026-12-18), never a grey caption. */}
+          <h5 id={toolsTitleId} className="flex items-center gap-2 text-sm font-medium">
+            <Wrench className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            {t(`${PREFIX}.tools_title`)}
+          </h5>
+          <MCPToolBulkActions
+            common={toolsCommon(behavior.tools, { states: pendingStates, choices: pendingChoices })}
+            onAllEnabled={onToolEnabled ? onAllEnabled : undefined}
+            onAllChoice={onToolChoice ? onAllChoice : undefined}
+            busy={busyAll}
+            t={t}
+          />
           <ul className="space-y-1.5">
-            {behavior.tools.map(tool => (
+            {tools.map(tool => (
               <ToolRow
                 key={tool.tool_name}
                 tool={tool}
@@ -321,7 +354,7 @@ export function MCPServerBehaviorPanel({
               />
             ))}
           </ul>
-        </div>
+        </section>
       )}
       {behavior.unattended_refused.length > 0 && (
         <p className="text-xs text-muted-foreground">{unattendedSentence(behavior, t)}</p>

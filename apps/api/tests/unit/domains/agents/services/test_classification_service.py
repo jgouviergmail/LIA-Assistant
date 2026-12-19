@@ -123,10 +123,12 @@ async def test_five_events_explain_cached_results_without_inventing_native_calls
     monkeypatch.setattr(diagnostic, "_cached_fact", freeze)
     record = AsyncMock()
     monkeypatch.setattr(service, "record_action", record)
-    with observing("test-run") as probe:
+    owner = uuid4()
+    # Classified for the account whose discussion runs it: the JEV view follows it.
+    with observing("test-run", owner_id=owner) as probe:
         probe.visible = visible
         result = await service.qualify_observations(
-            user_id=uuid4(),
+            user_id=owner,
             provider="google_calendar",
             source_scope="calendar-binding",
             observations=values,
@@ -165,9 +167,10 @@ async def test_each_native_batch_answer_names_its_appointment_lazily(
         )
         for index in range(5)
     ]
-    with observing("test-run"):
+    owner = uuid4()
+    with observing("test-run", owner_id=owner):
         await service.qualify_observations(
-            user_id=uuid4(),
+            user_id=owner,
             provider="google_calendar",
             source_scope="calendar-binding",
             observations=values,
@@ -302,7 +305,7 @@ async def test_real_native_transport_and_accounting_close_one_bill_even_for_an_u
     monkeypatch.setattr(
         jev_http.httpx,
         "AsyncClient",
-        lambda: original_http(transport=httpx.MockTransport(response)),
+        lambda **kwargs: original_http(**{**kwargs, "transport": httpx.MockTransport(response)}),
     )
     monkeypatch.setattr(jev_runtime, "enforce_usage_limit", AsyncMock())
     monkeypatch.setattr(jev_runtime, "begin_trace", AsyncMock(return_value=None))

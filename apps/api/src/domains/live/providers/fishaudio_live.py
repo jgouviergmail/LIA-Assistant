@@ -2,16 +2,15 @@
 
 The fourth provider of ADR-299/ADR-300 and the second whose « model » is an
 AGENT of the person's: they pick one agent of their Fish Audio workspace, and
-everything but the prompt, LIA's tools and the opening stays on the Fish Audio
-portal — the model behind the agent, the voice, the language, the turn-taking.
+everything but the prompt and LIA's tools stays on the Fish Audio
+portal — the model behind the agent, the voice, the language, the turn-taking,
+the opening (owner decision 2026-12-17: its first-message prompt, interruptible).
 What differs from the first agent-bound provider is the vendor's, MEASURED on
 the real API (2026-11-18):
 
-- **an agent runs its last PUBLISHED version.** The tools LIA attaches and the
-  silent opening (ADR-373: the person speaks first, every word the agent says
-  comes from the mandate) are written by ONE atomic publication, only when the
-  version that runs lacks them, and never over the person's own unpublished
-  edits (``voice_sessions/fishaudio_workspace``) — a start refused for that
+- **an agent runs its last PUBLISHED version.** The tools LIA attaches are
+  written by ONE atomic publication, only when the version that runs lacks
+  them, and never over the person's own unpublished edits (``voice_sessions/fishaudio_workspace``) — a start refused for that
   says so in the person's language (:class:`LiveAgentNotReady`);
 - **the session is created by the API, not by the browser.** ``mint`` posts
   the prompt override on the person's key and hands the browser the vendor's
@@ -38,9 +37,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, replace
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import Any, Final
 from urllib.parse import urlsplit
 
@@ -50,11 +51,16 @@ import structlog
 from src.core.config import settings
 from src.core.constants import (
     FISHAUDIO_AGENT_BLOCKING_TOOL_TIMEOUT_MAX_SECONDS,
+    FISHAUDIO_AGENT_REALTIME_MODE,
+    FISHAUDIO_AGENT_REALTIME_MODEL,
     FISHAUDIO_AGENT_SESSION_OVERRIDES,
     FISHAUDIO_AGENT_TOOL_WAIT_MARGIN_SECONDS,
     FISHAUDIO_AGENTS_LIVEKIT_HOST,
     FISHAUDIO_AGENTS_TRANSPORT,
     FISHAUDIO_LIVE_TOOL_KINDS_METADATA_KEY,
+    FISHAUDIO_LIVE_TOOL_STAMPS_METADATA_KEY,
+    FISHAUDIO_LIVE_TOOL_STAMPS_TRUST_SECONDS,
+    FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY,
     FISHAUDIO_LIVE_TOOLS_METADATA_KEY,
     LIVE_PORTAL_VOICE,
 )
@@ -73,6 +79,7 @@ from src.domains.live.providers.agent_tool_sets import (
 )
 from src.domains.live.providers.protocol import (
     AudioTransport,
+    CredentialHolder,
     LanguageVoice,
     LiveAgentNotReady,
     LiveBilling,
@@ -98,9 +105,12 @@ from src.domains.voice_sessions.fishaudio_workspace import (
     adopted_set,
     grant_overrides,
     hold_set,
+    kept_stamps,
     publish_requirements,
+    read_opening,
     read_published,
     release_left,
+    repaired_set,
     require_settled_draft,
     session_requirements,
 )
@@ -114,8 +124,6 @@ from src.infrastructure.observability.metrics_live import live_agent_tools_swept
 
 logger = structlog.get_logger(__name__)
 
-#: How the agent opens a live session: it does not — the person speaks first.
-_SILENT_OPENING: Final = "off"
 #: The publication state of an agent that has a version to run.
 _PUBLISHED: Final = "live"
 #: The engine whose voice is its own, whatever the TTS model beside it.
@@ -165,6 +173,64 @@ class FishAudioLiveRefused(Exception):
 def _mapping(value: object) -> dict[str, Any]:
     """The value as a mapping, or an empty one."""
     return value if isinstance(value, dict) else {}
+
+
+def _recorded_stamps(metadata: dict[str, Any]) -> dict[str, str]:
+    """The tool stamps the connector recorded at its last openings (``read_recorded``)."""
+    stamps = _mapping(metadata.get(FISHAUDIO_LIVE_TOOL_STAMPS_METADATA_KEY))
+    return {tool_id: stamp for tool_id, stamp in stamps.items() if isinstance(stamp, str)}
+
+
+def _trusted_stamps(metadata: dict[str, Any], fingerprint: str, now: datetime) -> dict[str, str]:
+    """The stamps an opening of this set may trust: none once its last full read is a day old.
+
+    A stamp moves with every write the vendor was measured to make; a change it
+    would make without moving one would otherwise never be seen. So at least one
+    opening a day reads every tool of THIS set in full, as every opening did
+    before (``FISHAUDIO_LIVE_TOOL_STAMPS_TRUST_SECONDS``) — the date is the set's,
+    never the connector's: a direct session's full read vouches nothing for the
+    delegated set.
+    """
+    read_at = _instant(
+        _mapping(metadata.get(FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY)).get(fingerprint)
+    )
+    if read_at is None or now - read_at > timedelta(
+        seconds=FISHAUDIO_LIVE_TOOL_STAMPS_TRUST_SECONDS
+    ):
+        return {}
+    return _recorded_stamps(metadata)
+
+
+def _stamped(
+    metadata: dict[str, Any],
+    fingerprint: str,
+    trusted: dict[str, str],
+    seen: dict[str, str],
+    rewritten: Iterable[str],
+    now: datetime,
+) -> dict[str, Any]:
+    """The connector's stamps after an opening, and when each held set was last read in full.
+
+    Read once the opening stored its held sets: only their tools keep a stamp,
+    only their fingerprints a date.
+    """
+    held = _mapping(metadata.get(FISHAUDIO_LIVE_TOOLS_METADATA_KEY))
+    read_at = {
+        key: value
+        for key, value in _mapping(
+            metadata.get(FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY)
+        ).items()
+        if key in held and isinstance(value, str)
+    }
+    if not trusted:
+        read_at[fingerprint] = now.isoformat()
+    recorded = recorded_tool_ids(metadata, tools_key=FISHAUDIO_LIVE_TOOLS_METADATA_KEY)
+    return {
+        FISHAUDIO_LIVE_TOOL_STAMPS_METADATA_KEY: kept_stamps(
+            _recorded_stamps(metadata), seen, recorded, rewritten
+        ),
+        FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY: read_at,
+    }
 
 
 def _text(value: object) -> str | None:
@@ -217,8 +283,20 @@ def set_bodies(inputs: LiveSetupInputs) -> list[dict[str, Any]]:
     return [client_tool_body(d, timeout_seconds=timeout) for d in declarations_of(inputs)]
 
 
+def _runs_realtime(config: dict[str, Any]) -> bool:
+    """Whether the agent runs its calls on ONE speech-to-speech model (``mode: realtime``).
+
+    Its ``llm``, ``asr`` and speech engine are then « kept, not used » (the
+    vendor's realtime-mode guide, read 2026-12-17): naming them would tell the
+    person of models their sessions never hear.
+    """
+    return config.get("mode") == FISHAUDIO_AGENT_REALTIME_MODE
+
+
 def voice_model_of(config: dict[str, Any]) -> str | None:
-    """What an agent speaks with: its speech engine, or the TTS model its voice runs on."""
+    """What an agent speaks with: its realtime model, its speech engine, or its voice's TTS model."""
+    if _runs_realtime(config):
+        return FISHAUDIO_AGENT_REALTIME_MODEL
     voice = _mapping(config.get("voice"))
     if voice.get("engine") == _SPEECH_ENGINE:
         return _SPEECH_ENGINE
@@ -226,7 +304,9 @@ def voice_model_of(config: dict[str, Any]) -> str | None:
 
 
 def llm_of(config: dict[str, Any]) -> str | None:
-    """The LLM behind an agent: the platform model, or the person's own endpoint's."""
+    """The model behind an agent's words: its realtime model, the platform LLM, or the person's own."""
+    if _runs_realtime(config):
+        return FISHAUDIO_AGENT_REALTIME_MODEL
     llm = _mapping(config.get("llm"))
     return _text(llm.get("model")) or _text(_mapping(llm.get("custom")).get("model"))
 
@@ -340,6 +420,7 @@ class FishAudioLiveProvider:
     default_model = ""
     billing: LiveBilling = "vendor"
     audio_transports: tuple[AudioTransport, ...] = ("webrtc",)
+    wires: Mapping[AudioTransport, str] = MappingProxyType({"webrtc": "fishaudio-agent"})
     #: A voice model declares the languages it was made in, and carries their accent.
     voice_language: VoiceLanguageBinding = "bound"
 
@@ -523,6 +604,7 @@ class FishAudioLiveProvider:
         *,
         expires_at: datetime,
         connect_deadline_at: datetime,
+        holder: CredentialHolder = "page",
     ) -> LiveCredential:
         """Create ONE conversation on the agent and hand its session token over, whole.
 
@@ -564,8 +646,8 @@ class FishAudioLiveProvider:
         vendor replacing the list it is sent. The agent's tools are LIA's
         referential (ADR-373): the version sessions run must name EXACTLY this
         session's set — recorded once per fingerprint of the bodies LIA sends,
-        held against what the workspace serves before it is handed over — and
-        open in silence; the person's own tools and LIA's other set are
+        held against what the workspace serves before it is handed over; the
+        opening is the portal's (2026-12-17). The person's own tools and LIA's other set are
         detached, never deleted. One atomic publication writes what that
         version lacks; nothing is published when it lacks nothing.
 
@@ -597,8 +679,10 @@ class FishAudioLiveProvider:
         client = self._client(api_key)
         agent_id = inputs.model
         updated: dict[str, Any] = dict(metadata)
+        now = datetime.now(UTC)
         bodies = set_bodies(inputs)
         fingerprint = tools_fingerprint(bodies)
+        trusted = _trusted_stamps(updated, fingerprint, now)
         held, kinds = held_sets(
             updated,
             tools_key=FISHAUDIO_LIVE_TOOLS_METADATA_KEY,
@@ -610,7 +694,18 @@ class FishAudioLiveProvider:
         reshaped = recorded if recorded is not None and len(recorded) != len(bodies) else []
         created: list[str] = []
         try:
-            published = await read_published(client, agent_id)
+            # The version, the overrides and the recorded tools — the set the
+            # holding below verifies — read side by side (latency lot 2026-12-16).
+            # A tool untouched since it was last read in full is vouched for by
+            # its stamp: one listing instead of a read per tool (2026-12-17).
+            reads = await read_opening(
+                client,
+                agent_id,
+                repaired_set(recorded, bodies),
+                bodies=bodies,
+                stamps=trusted,
+            )
+            published = reads.published
             # The set the agent already runs, when a sibling connector on the
             # same workspace published the very bodies this one would create.
             adopted = await adopted_set(
@@ -621,19 +716,18 @@ class FishAudioLiveProvider:
                 # publication is certain, and a draft that would refuse it
                 # refuses here, before a tool is created for nothing.
                 await require_settled_draft(client, agent_id, published)
-            await grant_overrides(
-                client,
-                agent_id,
-                await client.get_agent(agent_id),
-                FISHAUDIO_AGENT_SESSION_OVERRIDES,
+            await grant_overrides(client, agent_id, reads.agent, FISHAUDIO_AGENT_SESSION_OVERRIDES)
+            kept = adopted or await hold_set(
+                client, recorded, bodies, surface="live", served=reads.served
             )
-            kept = adopted or await hold_set(client, recorded, bodies, surface="live")
             created = kept.created
             await publish_requirements(
                 client,
                 agent_id,
                 published,
-                session_requirements(kept.ids, first_message_mode=_SILENT_OPENING),
+                # The opening is the portal's: its mode, its first-message prompt,
+                # whether it may be interrupted (owner decision 2026-12-17).
+                session_requirements(kept.ids, first_message_mode=None),
             )
         except FishAudioAgentNotReady as refusal:
             await _remove(client, created)
@@ -654,6 +748,7 @@ class FishAudioLiveProvider:
         updated[FISHAUDIO_LIVE_TOOLS_METADATA_KEY] = held
         updated[FISHAUDIO_LIVE_TOOL_KINDS_METADATA_KEY] = kinds
         current = recorded_tool_ids(updated, tools_key=FISHAUDIO_LIVE_TOOLS_METADATA_KEY)
+        updated.update(_stamped(updated, fingerprint, trusted, reads.stamps, kept.rewritten, now))
         outcomes = await release_left(
             client,
             [

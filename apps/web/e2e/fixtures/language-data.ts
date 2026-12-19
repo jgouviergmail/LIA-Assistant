@@ -19,6 +19,7 @@ import { EMPTY_TRAINING_PREPARATION } from '../../src/lib/training-preparation';
 import { quarterVenues } from '../../src/features/world/language-quarter';
 import { QUARTER_RESIDENTS } from '../../src/features/world/quarter-folk';
 import { theatreAttempt } from './training';
+import { suiteIso } from './clock';
 
 export { ITALIAN_QUARTER, LANGUAGE_CATALOG } from './language-catalog';
 
@@ -132,7 +133,7 @@ export function languageAttempt(overrides: Partial<TrainingAttempt> = {}): Train
 export function coffeeDebrief(revision: number): DebriefRecord {
   return {
     execution_id: 'debrief-1',
-    created_at: new Date().toISOString(),
+    created_at: suiteIso(),
     evidence_ids: ['learner-1'],
     evidence_revision: revision,
     added_entry_ids: ['entry-1', 'entry-2'],

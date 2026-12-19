@@ -131,6 +131,20 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
       return <ExternalAccessSettings lng={lng} />;
     },
   },
+  'external-audio-access': {
+    feature: 'external-audio-access',
+    render: async lng => {
+      const { ExternalAudioAccessSettings } = await import('./ExternalAudioAccessSettings');
+      return <ExternalAudioAccessSettings lng={lng} />;
+    },
+  },
+  feed: {
+    feature: 'feed',
+    render: async lng => {
+      const { FeedSettings } = await import('./FeedSettings');
+      return <FeedSettings lng={lng} />;
+    },
+  },
 
   // ---- Preferences / Security
   'security-auth': {
@@ -304,6 +318,13 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
       return <PsycheSettings lng={lng} />;
     },
   },
+  journals: {
+    feature: 'journals',
+    render: async lng => {
+      const { JournalsSettings } = await import('./JournalsSettings');
+      return <JournalsSettings lng={lng} />;
+    },
+  },
   memories: {
     feature: 'memory-settings',
     render: async lng => {
@@ -387,13 +408,6 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
       return <RemindersSettings lng={lng} />;
     },
   },
-  journals: {
-    feature: 'journals',
-    render: async lng => {
-      const { JournalsSettings } = await import('./JournalsSettings');
-      return <JournalsSettings lng={lng} />;
-    },
-  },
   'health-metrics': {
     feature: 'health-metrics',
     render: async lng => {
@@ -415,13 +429,6 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
     render: async lng => {
       const { PluginsSettings } = await import('./PluginsSettings');
       return <PluginsSettings lng={lng} />;
-    },
-  },
-  'rag-spaces': {
-    feature: 'rag-spaces',
-    render: async lng => {
-      const { SpacesSettingsSection } = await import('@/components/spaces/SpacesSettingsSection');
-      return <SpacesSettingsSection lng={lng} />;
     },
   },
   meetings: {

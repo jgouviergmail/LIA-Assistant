@@ -2,6 +2,7 @@
 import type { DestinationFeatures } from '../../src/lib/dashboard-nav';
 
 export const EVERY_DESTINATION: Required<DestinationFeatures> = {
+  feed_enabled: true,
   language_quarter_enabled: true,
   theatre_enabled: true,
   world_enabled: true,

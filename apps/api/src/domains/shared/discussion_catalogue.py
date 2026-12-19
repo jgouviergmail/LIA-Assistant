@@ -15,7 +15,11 @@ class SourceDefinition:
     around now rather than around a past instant; ``connector_category`` the
     connector category that serves the source (``CONNECTOR_FUNCTIONAL_CATEGORIES``),
     so a connector's removal forgets what it served and an opening's delivery
-    checks the connector still selected — None for a source no connector serves.
+    checks the connector still selected — None for a source no connector serves;
+    ``feature_flag`` the deployment setting without which the instance holds nothing
+    of it: the settings then offer no switch that would command nothing. None is
+    offered on every instance — the older sources predate the rule, and each one's
+    reader answers for a feature switched off.
     """
 
     domain: str
@@ -24,6 +28,7 @@ class SourceDefinition:
     indivisible: bool = False
     current_object: bool = False
     connector_category: str | None = None
+    feature_flag: str | None = None
 
 
 SOURCE_REGISTRY: Mapping[SourceKey, SourceDefinition] = MappingProxyType(
@@ -90,6 +95,20 @@ SOURCE_REGISTRY: Mapping[SourceKey, SourceDefinition] = MappingProxyType(
         ),
         SourceKey.THEATRE: SourceDefinition(
             "theatre", operations=("recent",), indivisible=True, current_object=True
+        ),
+        # What the person keeps to watch and to read (2026-12-15): their own gesture, a
+        # current list — a title or an article is still kept, or it is gone.
+        SourceKey.WATCHLIST: SourceDefinition(
+            "film",
+            operations=("recent", "search", "detail", "history"),
+            current_object=True,
+            feature_flag="media_enabled",
+        ),
+        SourceKey.NEWS: SourceDefinition(
+            "news_article",
+            operations=("recent", "search", "detail"),
+            current_object=True,
+            feature_flag="news_enabled",
         ),
     }
 )

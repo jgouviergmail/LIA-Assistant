@@ -15,6 +15,14 @@ on an undeclared model is refused with the same word. « Declared » means the
 tariff can price a live session: a time-billed unit, or a token-billed tariff
 WITH its audio pair — the text rates alone would leave every turn's cost
 unavailable and a spend ceiling unenforceable.
+
+A token the provider reads from its cache costs less (Gemini Live 1, read
+2026-12-17: « Implicit caching only (95% discount) »). The vendor states ONE
+discount for every modality — its 0.0375 text, 0.15 audio and 0.05 image cache
+prices are each 5 % of the input price — so the tariff's text pair carries it:
+:func:`cache_ratio`, read by the browser's meter and the Theatre's mirror alike.
+A vendor whose cache discount differed by modality would need a price per
+modality; none LIA offers in the live mode does.
 """
 
 from __future__ import annotations
@@ -28,7 +36,25 @@ from src.infrastructure.cache.pricing_cache import (
     get_cached_usd_eur_rate,
 )
 
-__all__ = ["is_priced", "rates_for", "split_priced"]
+__all__ = ["cache_ratio", "is_priced", "rates_for", "split_priced"]
+
+
+def cache_ratio(rates: LiveRates) -> float:
+    """What a cached input token costs, as a share of its modality's input rate.
+
+    Args:
+        rates: The session's published rates.
+
+    Returns:
+        ``cached_input_unit_price / input_unit_price`` when both are stated and
+        the cache costs less; 1.0 otherwise — no cache price, a free input, or
+        an older server: a cached token is then billed at its full rate, an
+        over-report, never an under-report.
+    """
+    cached = rates.cached_input_unit_price
+    if cached is None or rates.input_unit_price <= 0 or cached >= rates.input_unit_price:
+        return 1.0
+    return cached / rates.input_unit_price
 
 
 def _prices_a_live_session(price: CachedModelPrice) -> bool:
@@ -66,6 +92,8 @@ def rates_for(model: str) -> LiveRates | None:
         audio_input_unit_price=price.audio_input_unit_price,
         audio_output_unit_price=price.audio_output_unit_price,
         video_input_unit_price=price.video_input_unit_price,
+        # The cache's effective text rate: the input rate when none is declared.
+        cached_input_unit_price=price.cached_input_unit_price,
         usd_eur_rate=get_cached_usd_eur_rate(),
     )
 

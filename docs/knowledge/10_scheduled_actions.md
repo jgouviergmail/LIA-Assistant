@@ -12,7 +12,7 @@ A scheduled routine uses the recurrence engine:
 **📋 Principle:**
 • You define a **title**, an **instruction** and a **schedule**
 • LIA executes the instruction automatically on chosen days and times
-• Results appear in your conversation + push notification
+• Results appear in the routine's discussion (Main unless you choose another) + push notification
 
 **🗓️ Schedules you can express:**
 • Every day, or every N days — "*every three days at 7:30am*"
@@ -70,7 +70,7 @@ You can test an action **immediately** without waiting for the scheduled time:
 **▶️ Test button:**
 • Click the **Test** button on the action card
 • Execution starts in the background
-• Results appear in your conversation + push notification
+• Results appear in the routine's discussion + push notification
 
 **💡 Usefulness:**
 • Verify the instruction produces the expected result
@@ -225,6 +225,23 @@ Yes, where your instance offers it. Under **When it runs**, choose **When anothe
 **⏱️ Within a minute:** each call is kept and served at the next pass of the scheduler; calls that arrive together are served by one run. The routine reads what each call sent as **data, never as instructions**: a call can tell it what happened, never what to do.
 
 **⏸️ Paused, or another trigger:** a paused routine refuses calls, and the calls already kept wait for it. Choosing another trigger erases its address, its secret and the calls still waiting. Such a routine has no **Test now** and cannot ask first: it has nothing to run without a call.
+
+## In which discussion does a routine run?
+
+In the routine's form, the section **Where it runs** comes after **When it runs**:
+
+• **Main** — the default
+• **One of your side discussions** — chosen from the list
+• **New discussion…** — type its name: it is created at the routine's first run. If one of your side discussions already bears exactly that name, the routine runs there; if several bear it, choose the right one in the list
+
+**🔁 What happens next:**
+• **Renamed** — nothing changes: the routine keeps the same discussion, and its card shows the new name
+• **Deleted** — it is recreated under its last name at the next run
+• Several routines waiting for the same new discussion all run in the one created
+
+**📍 What goes there:** each run's answer, the notice of a failure, and the proposal of a routine that asks before running (its notification opens that discussion). The notice that your usage limit holds your routines back concerns the whole account: it stays in Main.
+
+**▶️ Run by hand:** asked from the chat, a routine answers in the discussion you ask it from. The **Test** button of the settings runs it where its scheduled runs go.
 
 ## Can I manage scheduled actions through chat?
 

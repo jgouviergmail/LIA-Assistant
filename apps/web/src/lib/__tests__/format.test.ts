@@ -13,7 +13,19 @@
 import { describe, expect, it } from 'vitest';
 
 import { fallbackLng } from '@/i18n/settings';
-import { formatCompactNumber, formatCycleDates, formatDate, formatEuro, formatFileSize, formatNumber, formatPercent, formatPhone, formatPhonesInText, getCycleDates } from '../format';
+import {
+  formatCompactNumber,
+  formatCycleDates,
+  formatDate,
+  formatEuro,
+  formatFileSize,
+  formatList,
+  formatNumber,
+  formatPercent,
+  formatPhone,
+  formatPhonesInText,
+  getCycleDates,
+} from '../format';
 
 describe('formatNumber', () => {
   it('groups thousands with the locale separator (spaces normalized for fr)', () => {
@@ -178,5 +190,14 @@ describe('formatPhonesInText', () => {
   it('returns non-string / empty input unchanged', () => {
     expect(formatPhonesInText('')).toBe('');
     expect(formatPhonesInText(null as unknown as string)).toBeNull();
+  });
+});
+
+describe('formatList — words joined as the app’s language joins them', () => {
+  it('joins with the language’s own words and signs, never a bare comma', () => {
+    expect(formatList(['E-mails', 'Météo', 'Télé'], 'fr')).toBe('E-mails, Météo et Télé');
+    expect(formatList(['Emails', 'Weather', 'TV'], 'en')).toBe('Emails, Weather, and TV');
+    expect(formatList(['邮件', '天气', '电视'], 'zh')).toBe('邮件、天气和电视');
+    expect(formatList(['TV', 'Cinema'], 'en', 'disjunction')).toBe('TV or Cinema');
   });
 });

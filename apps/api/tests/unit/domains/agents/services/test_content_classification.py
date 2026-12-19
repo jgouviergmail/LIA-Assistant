@@ -204,14 +204,22 @@ def reply(probability: float) -> NoulAnswer:
     return NoulAnswer(type="noul", noul=probability)
 
 
+#: The declared reply margin: read, so a requalified default moves no assertion.
+_REPLY_MARGIN = float(gate_defaults(JevUsage.EMAIL_CLASSIFICATION)["reply_expected"])
+
+
 @pytest.mark.parametrize(
     ("category", "probability", "expected"),
     [
-        ("professional", 0.9, True),
-        ("personal", 0.1, False),
+        ("professional", 1.0, True),
+        ("personal", 0.0, False),
         ("professional", 0.5, None),
-        ("professional", 0.7, True),
-        ("personal", 0.3, False),
+        # The declared margin decides, inclusive on both sides; one hundredth inside it
+        # nothing is claimed.
+        ("professional", round(1 - _REPLY_MARGIN, 2), True),
+        ("personal", _REPLY_MARGIN, False),
+        ("professional", round(1 - _REPLY_MARGIN - 0.01, 2), None),
+        ("personal", round(_REPLY_MARGIN + 0.01, 2), None),
         # Spam and phishing expect no legitimate reply, whatever the question reads.
         ("spam", 0.95, False),
         ("phishing_scam", 0.95, False),

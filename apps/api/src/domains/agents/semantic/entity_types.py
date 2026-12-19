@@ -122,7 +122,7 @@ TMDB_FILM_ID = SemanticType(
     category=TypeCategory.RESOURCE_ID,
     description="TMDB's identifier of a film (a film at the cinema, or matched to a broadcast)",
     source_domains=["broadcast", "film"],
-    used_in_tools=["get_film_details_tool"],
+    used_in_tools=["get_film_details_tool", "get_film_directors_works_tool"],
 )
 
 TMDB_SERIES_ID = SemanticType(
@@ -131,5 +131,9 @@ TMDB_SERIES_ID = SemanticType(
     category=TypeCategory.RESOURCE_ID,
     description="TMDB television series identifier; never interchangeable with a film id",
     source_domains=["series"],
-    used_in_tools=["get_series_details_tool", "update_series_watchlist_tool"],
+    used_in_tools=[
+        "get_series_details_tool",
+        "get_series_creators_works_tool",
+        "update_series_watchlist_tool",
+    ],
 )

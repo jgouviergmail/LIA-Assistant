@@ -107,9 +107,10 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
     ),
     # Long-term memory as an active lookup (ADR-313): what LIA remembers about
     # the person, searched on demand for a subject the turn discovers. The
-    # passive per-turn injection (memory_injection) is unchanged. Deliberately
-    # absent from PHONE_DOMAINS: the voice has its own door to the same memories
-    # (the native ``recall_memories`` lookup).
+    # passive per-turn injection (memory_injection) is unchanged. The voice offers
+    # the domain for what was SAID (the exchange search) and keeps its own door to
+    # the memories: the native ``recall_memories`` lookup stands for the memory
+    # search, which a voice is never offered beside it (``shared/domain_surfaces``).
     "memory": DomainConfig(
         name="memory",
         display_name="Long-term memory",

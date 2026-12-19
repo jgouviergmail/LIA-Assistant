@@ -12,6 +12,7 @@ import React, {
 import { useLocalizedRouter } from '@/hooks/useLocalizedRouter';
 import { clearInputDraft } from '@/hooks/useInputDraft';
 import {
+  purgeOwnedClientStorage,
   purgeSensitiveClientStorage,
   purgeSensitiveClientStorageOnAccountChange,
 } from '@/lib/client-storage-purge';
@@ -432,6 +433,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       // which cannot be attributed to a user once written (debug metrics
       // history carries the request text and execution details).
       purgeSensitiveClientStorage();
+      // And what the browser kept under the account's own name (the feed last
+      // shown, ADR-422 amendment 2026-12-19): it lives as long as the session.
+      purgeOwnedClientStorage(null);
       replaceSessionUser(null);
       router.push('/login');
     }

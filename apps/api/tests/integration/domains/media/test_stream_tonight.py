@@ -14,7 +14,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from src.domains.briefing import media_card
-from src.domains.media import stream_tonight, tonight
+from src.domains.media import person_tonight, stream_tonight, tonight
 from src.domains.media.preferences import update_preferences
 from src.domains.media.schemas import MediaPreferencesUpdate
 from src.domains.media.stream_admission import AdmissionAuthority
@@ -81,8 +81,10 @@ async def test_home_personalizes_only_from_its_owner_after_committing_sql(
 
     reads["on_read"] = sql_closed
     monkeypatch.setattr(tonight, "read_stream_tonight", real_read)
-    monkeypatch.setattr(media_card, "get_db_context", session)
-    monkeypatch.setattr(media_card, "is_capability_enabled", AsyncMock(return_value=True))
+    # The person's evening is the section's own door's to read; the airings door stays
+    # the card's.
+    monkeypatch.setattr(person_tonight, "get_db_context", session)
+    monkeypatch.setattr(person_tonight, "is_capability_enabled", AsyncMock(return_value=True))
     monkeypatch.setattr(
         media_card,
         "airings_of",
@@ -91,7 +93,7 @@ async def test_home_personalizes_only_from_its_owner_after_committing_sql(
         ),
     )
     now = datetime.now(UTC)
-    monkeypatch.setattr(media_card, "now_utc", lambda: now)
+    monkeypatch.setattr(person_tonight, "now_utc", lambda: now)
     works = [
         _work(42, "tv", genres=(18,)),
         _work(42),

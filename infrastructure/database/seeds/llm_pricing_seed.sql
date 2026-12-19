@@ -8,7 +8,28 @@
 -- tariff an administrator had saved again that night was carried; on 2026-12-02
 -- GPT-Live-1.1, Gemini 4 Neon and Fish Audio S3 Pro joined, read on their
 -- vendors' pages; on 2026-12-04 Gemini 4 Live, Qwen4 Max and Qwen4 35B-A3B
--- joined, read on theirs)
+-- joined, read on theirs; on 2026-12-17 Gemini Live 1, Gemini Live Duplex 1
+-- and Fish Audio Realtime1-Mini joined, read on theirs, and Gemini 4 Neon's
+-- page was read again: its row stands unchanged. The same day, at the owner's
+-- request, the bundle took over the retirements the operator made in production
+-- through the admin screen (journal `llm_model_deactivated`): twenty-two OpenAI
+-- models on 2026-12-11 -- gpt-4.1, gpt-4.1-mini, gpt-4o, gpt-4o-mini, their
+-- audio, realtime and search previews, gpt-4o-mini-transcribe,
+-- gpt-4o-transcribe-diarize, gpt-5, gpt-5.1, gpt-5-mini, gpt-5-nano, gpt-5-pro,
+-- gpt-5-search-api, gpt-audio, gpt-audio-mini, gpt-realtime, gpt-realtime-mini --
+-- and gemini-4-argon on 2026-12-13: each catalogue row inactive, each tariff kept
+-- as history, inactive, so applying the bundle re-activates none of them; and the
+-- rename of s2.1-pro-free to s3-pro-free made there on 2026-12-15, with
+-- gpt-transcribe, OpenAI's current transcription model, added the same day; on
+-- 2026-12-18 Jev 1.16 joined, read on its vendor's pages, and GPT-Live-1.2, read
+-- on OpenAI's; on 2026-12-19 six live models that take images were marked as
+-- seeing: the live camera reads ``supports_vision`` since ADR-299's amendment of
+-- 2026-12-18)
+--
+-- A model joining this bundle states whether it takes images (``supports_vision``,
+-- read on its vendor's page), and a live one (kind ``realtime``) its camera rate in
+-- its tariff's unit, 0 when it takes no camera: a guard test holds the two together
+-- (a positive rate on a row that sees, 0 on one that does not).
 -- Prices in USD per the unit each row declares (per_1m_tokens for text
 -- models, per_audio_hour for speech models — the unit travels with the row
 -- since 2026-08-15; the previous generation hardcoded per_1m_tokens and
@@ -61,20 +82,20 @@ INSERT INTO llm_models (
 ) VALUES
     ('openai', 'chatgpt-image-latest', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'image', NULL, NULL, false),
     ('openai', 'computer-use-preview', 8192, 4096, true, true, false, true, false, false, true, true, true, true, 'chat', NULL, NULL, true),
-    ('openai', 'gpt-4.1', 1047576, 32768, true, true, true, true, true, false, true, true, true, true, 'chat', NULL, NULL, true),
-    ('openai', 'gpt-4.1-mini', 1047576, 32768, true, true, true, true, true, false, true, true, true, true, 'chat', NULL, NULL, true),
+    ('openai', 'gpt-4.1', 1047576, 32768, true, true, true, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
+    ('openai', 'gpt-4.1-mini', 1047576, 32768, true, true, true, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
     ('openai', 'gpt-4.1-nano', 1047576, 32768, true, true, true, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
-    ('openai', 'gpt-4o', 128000, 16384, true, true, true, true, true, false, true, true, true, true, 'chat', NULL, NULL, true),
+    ('openai', 'gpt-4o', 128000, 16384, true, true, true, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
     ('openai', 'gpt-4o-2024-05-13', 128000, 4096, true, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
-    ('openai', 'gpt-4o-audio-preview', 128000, 16384, true, true, false, true, false, false, true, true, true, true, 'audio', NULL, NULL, true),
-    ('openai', 'gpt-4o-mini', 128000, 16384, true, true, true, true, true, false, true, true, true, true, 'chat', NULL, NULL, true),
-    ('openai', 'gpt-4o-mini-audio-preview', 128000, 16384, true, true, false, true, false, false, true, true, true, true, 'audio', NULL, NULL, true),
-    ('openai', 'gpt-4o-mini-realtime-preview', 128000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, true),
-    ('openai', 'gpt-4o-mini-search-preview', 128000, 16384, true, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, true),
-    ('openai', 'gpt-4o-realtime-preview', 128000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, true),
-    ('openai', 'gpt-4o-search-preview', 128000, 16384, true, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, true),
-    ('openai', 'gpt-5', 272000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, 'openai_gpt5', true),
-    ('openai', 'gpt-5.1', 272000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["none", "low", "medium", "high"]'::jsonb, 'openai_gpt5_1', true),
+    ('openai', 'gpt-4o-audio-preview', 128000, 16384, true, true, false, true, false, false, true, true, true, true, 'audio', NULL, NULL, false),
+    ('openai', 'gpt-4o-mini', 128000, 16384, true, true, true, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
+    ('openai', 'gpt-4o-mini-audio-preview', 128000, 16384, true, true, false, true, false, false, true, true, true, true, 'audio', NULL, NULL, false),
+    ('openai', 'gpt-4o-mini-realtime-preview', 128000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, false),
+    ('openai', 'gpt-4o-mini-search-preview', 128000, 16384, true, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
+    ('openai', 'gpt-4o-realtime-preview', 128000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, false),
+    ('openai', 'gpt-4o-search-preview', 128000, 16384, true, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
+    ('openai', 'gpt-5', 272000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, 'openai_gpt5', false),
+    ('openai', 'gpt-5.1', 272000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["none", "low", "medium", "high"]'::jsonb, 'openai_gpt5_1', false),
     ('openai', 'gpt-5.1-chat-latest', 128000, 16384, false, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
     ('openai', 'gpt-5.1-codex', 272000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'openai_gpt5_1_codex', false),
     ('openai', 'gpt-5.1-codex-max', 272000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh"]'::jsonb, 'openai_gpt5_1_codex_max', false),
@@ -123,13 +144,13 @@ INSERT INTO llm_models (
     ('openai', 'gpt-6.2-sol', 922000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high", "xhigh", "max"]'::jsonb, NULL, true),
     ('openai', 'gpt-5-chat-latest', 128000, 16384, false, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
     ('openai', 'gpt-5-codex', 272000, 128000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'openai_gpt5_codex', false),
-    ('openai', 'gpt-5-mini', 272000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, 'openai_gpt5', true),
-    ('openai', 'gpt-5-nano', 272000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, 'openai_gpt5', true),
-    ('openai', 'gpt-5-pro', 272000, 272000, true, true, false, true, true, true, false, false, false, false, 'chat', '["high"]'::jsonb, 'openai_gpt5_pro', true),
-    ('openai', 'gpt-5-search-api', 272000, 128000, true, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, true),
-    ('openai', 'gpt-audio', 128000, 16384, true, false, false, true, false, false, true, true, true, true, 'audio', NULL, NULL, true),
+    ('openai', 'gpt-5-mini', 272000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, 'openai_gpt5', false),
+    ('openai', 'gpt-5-nano', 272000, 128000, true, true, true, true, true, true, false, false, false, false, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, 'openai_gpt5', false),
+    ('openai', 'gpt-5-pro', 272000, 272000, true, true, false, true, true, true, false, false, false, false, 'chat', '["high"]'::jsonb, 'openai_gpt5_pro', false),
+    ('openai', 'gpt-5-search-api', 272000, 128000, true, true, false, true, true, false, true, true, true, true, 'chat', NULL, NULL, false),
+    ('openai', 'gpt-audio', 128000, 16384, true, false, false, true, false, false, true, true, true, true, 'audio', NULL, NULL, false),
     ('openai', 'gpt-audio-1.5', 128000, 16384, true, false, false, true, false, false, true, true, true, true, 'audio', NULL, NULL, true),
-    ('openai', 'gpt-audio-mini', 128000, 16384, true, false, false, true, false, false, true, true, true, true, 'audio', NULL, NULL, true),
+    ('openai', 'gpt-audio-mini', 128000, 16384, true, false, false, true, false, false, true, true, true, true, 'audio', NULL, NULL, false),
     ('openai', 'gpt-image-1', 8192, 4096, true, true, false, true, false, false, true, true, true, true, 'image', NULL, NULL, false),
     ('openai', 'gpt-image-1.5', 8192, 4096, true, true, false, true, false, false, true, true, true, true, 'image', NULL, NULL, false),
     ('openai', 'gpt-image-1-mini', 8192, 4096, true, true, false, true, false, false, true, true, true, true, 'image', NULL, NULL, false),
@@ -141,9 +162,9 @@ INSERT INTO llm_models (
     -- placeholders no reader consults for an image model. Migration 45cf916cc02f
     -- carries it to upgraded instances.
     ('openai', 'gpt-image-2.6-flare', 8192, 4096, false, true, false, true, true, false, true, true, true, true, 'image', NULL, NULL, true),
-    ('openai', 'gpt-realtime', 32000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, true),
-    ('openai', 'gpt-realtime-1.5', 32000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, true),
-    ('openai', 'gpt-realtime-mini', 128000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, true),
+    ('openai', 'gpt-realtime', 32000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, false),
+    ('openai', 'gpt-realtime-1.5', 32000, 4096, true, true, false, true, true, false, true, true, true, true, 'realtime', NULL, NULL, true),
+    ('openai', 'gpt-realtime-mini', 128000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, false),
     ('openai', 'gpt-live-1', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
     -- GPT-Live-1.1, read 2026-12-02 on developers.openai.com/api/docs/models/gpt-live-1.1:
     -- audio and text in and out, no image, streaming and function calling, no
@@ -151,6 +172,14 @@ INSERT INTO llm_models (
     -- catalogue's defaults and the row stays `declared`, like gpt-live-1's.
     -- Mirrored by migration 3cb8a9b75bd0.
     ('openai', 'gpt-live-1.1', 8192, 4096, true, false, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
+    -- GPT-Live-1.2 (released 2026-12-18), read that day on its model page: audio,
+    -- text and video in (« Send microphone audio and video over the same WebRTC
+    -- connection »), audio and text out, streaming and function calling, served by
+    -- /v1/live/sessions. The page states no token limit (the conversations guide
+    -- gives a session 128 000 tokens, no output limit anywhere), so the window
+    -- keeps the catalogue's defaults and the row stays `declared`, like 1.1's.
+    -- Mirrored by migration def90e92e5b5.
+    ('openai', 'gpt-live-1.2', 8192, 4096, true, false, false, true, true, false, false, false, false, false, 'realtime', NULL, NULL, true),
     ('openai', 'o1', 200000, 100000, true, true, true, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'openai_o_series', false),
     ('openai', 'o1-mini', 128000, 65536, true, true, true, true, true, false, false, false, false, false, 'chat', NULL, NULL, true),
     ('openai', 'o1-pro', 200000, 100000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'openai_o_series', false),
@@ -257,9 +286,9 @@ INSERT INTO llm_models (
     -- native-audio name used to carry `audio`, which offered a bidi model to the
     -- voice_transcription slot -- and a row that already existed kept it until
     -- migration 43891b5db14c. Token limits are the catalogue's defaults.
-    ('gemini', 'gemini-2.5-flash-native-audio-latest', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
-    ('gemini', 'gemini-2.5-flash-native-audio-preview-09-2025', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
-    ('gemini', 'gemini-2.5-flash-native-audio-preview-12-2025', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, false),
+    ('gemini', 'gemini-2.5-flash-native-audio-latest', 8192, 4096, true, true, false, true, true, false, false, false, false, false, 'realtime', NULL, NULL, true),
+    ('gemini', 'gemini-2.5-flash-native-audio-preview-09-2025', 8192, 4096, true, true, false, true, true, false, false, false, false, false, 'realtime', NULL, NULL, true),
+    ('gemini', 'gemini-2.5-flash-native-audio-preview-12-2025', 8192, 4096, true, true, false, true, true, false, false, false, false, false, 'realtime', NULL, NULL, false),
     ('gemini', 'gemini-2.5-flash-preview-09-2025', 1048576, 65535, true, true, false, true, true, false, true, true, false, false, 'chat', NULL, NULL, false),
     ('gemini', 'gemini-2.5-flash-preview-tts', 8192, 16384, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, false),
     ('gemini', 'gemini-2.5-pro', 1048576, 65536, true, true, false, true, true, true, true, true, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'gemini_2_5_pro', true),
@@ -267,8 +296,8 @@ INSERT INTO llm_models (
     ('gemini', 'gemini-3.1-flash-lite-preview', 1048576, 65536, true, true, false, true, true, true, true, true, false, false, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, 'gemini_3_x_flash', false),
     ('gemini', 'gemini-3.1-flash-live-preview', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, false),
     ('gemini', 'gemini-3.1-pro-preview', 1048576, 65536, true, true, false, true, true, true, true, true, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'gemini_3_x_pro', true),
-    ('gemini', 'gemini-3.8-live', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
-    ('gemini', 'gemini-3.8-live-extended-thinking', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
+    ('gemini', 'gemini-3.8-live', 8192, 4096, true, true, false, true, true, false, false, false, false, false, 'realtime', NULL, NULL, true),
+    ('gemini', 'gemini-3.8-live-extended-thinking', 8192, 4096, true, true, false, true, true, false, false, false, false, false, 'realtime', NULL, NULL, true),
     -- Gemini 4 Live (released 2026-12-02), read 2026-12-04 on its model page
     -- (aistudio.google.com/docs/models/gemini-4-live) and the Live API's model
     -- comparison: text, image, audio and video in, text and audio out, 131 072
@@ -277,6 +306,23 @@ INSERT INTO llm_models (
     -- mode alone (no level sent: domains/live/providers/gemini.py says why).
     -- Mirrored by migration d4f7a2c9e1b3.
     ('gemini', 'gemini-4-live', 131072, 65536, true, false, false, true, true, true, false, false, false, false, 'realtime', NULL, NULL, true),
+    -- Gemini Live 1 (stable, released 2026-12-16), read 2026-12-17 on its model page
+    -- (aistudio.google.com/docs/models/gemini-live-1), « Thinking in the Live API »
+    -- and the Live API's capabilities: Gemini 4 Live's shape -- text, image, audio
+    -- and video in, text and audio out, 131 072 tokens in and 65 536 out, function
+    -- calling, no structured outputs, implicit caching only, thinking configurable
+    -- with the same two tool lifecycles. Served by BidiGenerateContent, the wire LIA
+    -- speaks; the vendor's recommended upgrade from Gemini 4 Live and both 3.8 Live
+    -- models. LIA runs its fast default mode alone (no level sent).
+    ('gemini', 'gemini-live-1', 131072, 65536, true, false, false, true, true, true, false, false, false, false, 'realtime', NULL, NULL, true),
+    -- Gemini Live Duplex 1 (v1beta, released 2026-12-16), read 2026-12-17 on its
+    -- model page, its duplex guide and its model card: full-duplex, audio and 1 FPS
+    -- video in, audio and transcripts out, asynchronous function calling, no
+    -- structured outputs, thinking low/medium/high. « 64K » in and out on the model
+    -- card, read in thousands so the row never claims more. Served by the Live
+    -- Interactions API ALONE -- not by BidiGenerateContent, the wire LIA speaks --
+    -- so no key lists it as a live model LIA can open, and no session offers it.
+    ('gemini', 'gemini-live-duplex-1', 64000, 64000, true, false, false, true, true, true, false, false, false, false, 'realtime', NULL, NULL, true),
     ('gemini', 'gemini-3.5-flash', 1048576, 65536, true, true, false, true, true, true, true, true, true, true, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, NULL, false),
     ('gemini', 'gemini-3.5-flash-lite', 1048576, 65536, true, true, false, true, true, true, true, true, true, true, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, NULL, false),
     ('gemini', 'gemini-3.6-flash', 1048576, 65536, true, true, false, true, true, true, true, true, true, true, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, NULL, true),
@@ -290,7 +336,7 @@ INSERT INTO llm_models (
     -- Official model card and migration guide, checked 2026-10-25:
     -- ai.google.dev/gemini-api/docs/models/gemini-4-argon and /latest-model.
     -- Shared 1M context, 64K synchronous output; sampling is ignored.
-    ('gemini', 'gemini-4-argon', 1048576, 65536, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, NULL, true),
+    ('gemini', 'gemini-4-argon', 1048576, 65536, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, NULL, false),
     -- Gemini 4 Carbon (released 2026-11-10) and Hydrogen (2026-11-12), read
     -- 2026-11-18 on their model pages, « What's new » pages and the thinking
     -- guide: Argon's shape -- one 1 048 576-token window shared by input,
@@ -383,14 +429,24 @@ INSERT INTO llm_models (
     ('elevenlabs', 'scribe_v2', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, true),
     -- OpenAI transcription models (ADR-258): the meetings fallback engine when no
     -- ElevenLabs key exists. Audio-billed per minute; `-diarize` returns speakers.
-    ('openai', 'gpt-4o-transcribe-diarize', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, true),
-    ('openai', 'gpt-4o-mini-transcribe', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, true),
+    ('openai', 'gpt-4o-transcribe-diarize', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, false),
+    ('openai', 'gpt-4o-mini-transcribe', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, false),
+    -- gpt-transcribe, read 2026-12-17 on its model page, the transcription guide and
+    -- the deprecations page: « the recommended model for transcribing recorded
+    -- speech », the replacement of the four models OpenAI shuts down on 2027-02-26
+    -- (the two above among them). It labels no speaker. Migration 5c1d8e3a7b29.
+    ('openai', 'gpt-transcribe', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, true),
     -- Fish Audio speech synthesis (ADR-345): billed per million UTF-8 BYTES of
     -- text, carried on the input axis as tokens. The vendor states no request
     -- length, so the window keeps the column default (provenance 'declared').
     -- Mirrored by migration a9326a120b55.
     ('fishaudio', 's2.1-pro', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
-    ('fishaudio', 's2.1-pro-free', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
+    -- s3-pro-free, the row s2.1-pro-free became: Fish Audio's « S3 Pro Free »
+    -- (changelog 2026-12-02) is S3 Pro at no cost under fair-use limits and « replaces
+    -- s2.1-pro-free ». Production renamed the row on 2026-12-15 (its tariffs follow
+    -- it) and moved its two speech slots; migration 5c1d8e3a7b29 does the same on an
+    -- upgraded instance. `latency: "low"` is not available on it.
+    ('fishaudio', 's3-pro-free', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
     ('fishaudio', 's2-pro', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
     ('fishaudio', 's1', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
     ('fishaudio', 'drama-3', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
@@ -400,6 +456,14 @@ INSERT INTO llm_models (
     -- (provenance 'declared'). No free S3 model exists: a name the API does not
     -- know is served and billed as s2.1-pro. Mirrored by migration c7b3ae4fe3ed.
     ('fishaudio', 's3-pro', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
+    -- Fish Audio Realtime1-Mini (released 2026-12-14), read 2026-12-17 on its product
+    -- page, the Fish Realtime and agents' realtime-mode guides: the API id is
+    -- `realtime-1-mini`, a full-duplex speech-to-speech model, audio in and out,
+    -- function tools. Its launch post states a 262K context and no output limit, so
+    -- the window keeps the catalogue's defaults, which no reader consults for a
+    -- live model, and the row stays `declared`. An agent runs it in `mode:
+    -- realtime` (domains/live/providers/fishaudio_live.py).
+    ('fishaudio', 'realtime-1-mini', 8192, 4096, true, false, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
     -- Fish Audio speech-to-text (ADR-345), the shape of every remote transcription row.
     ('fishaudio', 'transcribe-1', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, true),
     ('fishaudio', 'transcribe-1-pro', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, true),
@@ -408,7 +472,15 @@ INSERT INTO llm_models (
     ('typesafe', 'jev-1.13.0', 32000, 1, false, false, false, false, false, false, false, false, false, false, 'decision', NULL, NULL, true),
     -- docs.typesafe.ai/models, checked 2026-10-25: 32K per question;
     -- the native single-question client does not opt into long context/images.
-    ('typesafe', 'jev-1.14.0', 32000, 1, false, false, false, false, false, false, false, false, false, false, 'decision', NULL, NULL, true)
+    ('typesafe', 'jev-1.14.0', 32000, 1, false, false, false, false, false, false, false, false, false, false, 'decision', NULL, NULL, true),
+    -- Jev 1.16 (released 2026-12-16), read 2026-12-18 on docs.typesafe.ai/models and
+    -- its changelog: the same 64K per request and 32K per question, the same request
+    -- and answers (Choice, Noul, Score; Box is not asked). Images and the 262K long
+    -- context stay behind opt-in « Danger Zone » headers the native client never
+    -- sends, so no vision is declared. The vendor's first « LTSafe » model: a
+    -- lifespan guaranteed through 2028-12-16, twelve months' notice before any
+    -- retirement. Mirrored by migration 511082d5b06a.
+    ('typesafe', 'jev-1.16.0', 32000, 1, false, false, false, false, false, false, false, false, false, false, 'decision', NULL, NULL, true)
 ON CONFLICT (model_name) DO NOTHING
 RETURNING model_name
 )
@@ -456,6 +528,21 @@ WHERE model_name = 'gemini-4-neon'
 UPDATE llm_models
 SET capability_provenance = 'verified'
 WHERE model_name IN ('gemini-4-live', 'qwen4-max', 'qwen4-35b-a3b')
+  AND model_name IN (SELECT model_name FROM _lia_inserted_models)
+  AND capability_provenance = 'declared';
+
+-- Read on their vendor's pages on 2026-12-17 (migration 7f3e2b9c5d14 carries them).
+-- Realtime1-Mini, added the same day, is not vouched for: no output limit is stated.
+UPDATE llm_models
+SET capability_provenance = 'verified'
+WHERE model_name IN ('gemini-live-1', 'gemini-live-duplex-1')
+  AND model_name IN (SELECT model_name FROM _lia_inserted_models)
+  AND capability_provenance = 'declared';
+
+-- Read on its vendor's pages on 2026-12-18 (migration 511082d5b06a carries it).
+UPDATE llm_models
+SET capability_provenance = 'verified'
+WHERE model_name = 'jev-1.16.0'
   AND model_name IN (SELECT model_name FROM _lia_inserted_models)
   AND capability_provenance = 'declared';
 
@@ -514,11 +601,18 @@ CREATE TEMP TABLE _lia_pricing_bundle (
 INSERT INTO _lia_pricing_bundle VALUES
     ('jev-1.13.0', 0.042000, NULL, 0.000000, 'per_1m_tokens', '2026-09-28T00:00:00+00:00', true),
     ('jev-1.14.0', 0.042000, NULL, 0.000000, 'per_1m_tokens', '2026-10-25T00:00:00+00:00', true),
+    -- Jev 1.16, read 2026-12-18 on typesafe.ai/pricing and docs.typesafe.ai/models:
+    -- the standard rate of every Jev model, 0.042 USD per million input tokens, output
+    -- free. Its launch rate (half of it, « through Dec 31, 2026 (UTC) ») is
+    -- deliberately not applied, at the owner's request: until that date the vendor
+    -- bills half of what this row records. The US-only endpoint's 1.1x is not
+    -- expressed either: no request of LIA goes through it.
+    ('jev-1.16.0', 0.042000, NULL, 0.000000, 'per_1m_tokens', '2026-12-18T00:00:00+00:00', true),
     -- Standard definitive rates, deliberately applied now at the owner's
     -- request, rather than the promotion through 2026-11-30. Google pricing:
     -- ai.google.dev/gemini-api/docs/pricing#gemini-4-argon (2026-10-25).
     -- Implicit cache only; output includes thinking, with no context tiers.
-    ('gemini-4-argon', 4.000000, 0.200000, 20.000000, 'per_1m_tokens', '2026-10-25T00:00:00+00:00', true),
+    ('gemini-4-argon', 4.000000, 0.200000, 20.000000, 'per_1m_tokens', '2026-10-25T00:00:00+00:00', false),
     -- Gemini 4 Carbon: its regular Standard rates, 4 / 0.20 / 20 « starting
     -- December 1, 2026 », applied now like Argon's rather than the introductory
     -- 2 / 0.10 / 10 « through November 30, 2026 ». Gemini 4 Hydrogen publishes
@@ -639,6 +733,19 @@ INSERT INTO _lia_pricing_bundle VALUES
     -- 0.75 in and 4.50 out, thinking included; no context caching, so no cached
     -- price. Its audio and image rates are set by the blocks at the end of this file.
     ('gemini-4-live', 0.750000, NULL, 4.500000, 'per_1m_tokens', '2026-12-04T00:00:00+00:00', true),
+    -- Gemini Live 1, read 2026-12-17 on its model page and the pricing page: the
+    -- paid tier, Gemini 4 Live's list prices (text 0.75 in, 4.50 out, thinking
+    -- included), and a cache read Gemini 4 Live did not have: implicit caching
+    -- only, a 95 % discount -- 0.0375 on text (0.15 on audio and 0.05 on image and
+    -- video, which no column carries). Audio pair and image rate: the two blocks
+    -- below. No free-tier, introductory or batch rate is expressed.
+    ('gemini-live-1', 0.750000, 0.037500, 4.500000, 'per_1m_tokens', '2026-12-17T00:00:00+00:00', true),
+    -- Gemini Live Duplex 1, read 2026-12-17 on its model page and the pricing page:
+    -- billed by the session's time, per second, 0.09 USD a minute with audio alone.
+    -- Not expressed by this row: the camera's 0.015 a minute on top (0.105 with
+    -- video), the thinking tokens (1.50 in, 7.50 out, 0.075 on a cache read, per
+    -- 1M) and the 0.02 standby minute (« coming soon »).
+    ('gemini-live-duplex-1', 0.090000, NULL, 0.000000, 'per_audio_minute', '2026-12-17T00:00:00+00:00', true),
     ('gemini-3.5-flash', 1.500000, 1.000000, 9.000000, 'per_1m_tokens', '2026-05-21T17:57:32.004506+00:00', false),
     ('gemini-3.5-flash', 1.500000, 0.150000, 9.000000, 'per_1m_tokens', '2026-05-21T19:34:39.408402+00:00', false),
     ('gemini-3.5-flash-lite', 0.300000, 0.030000, 2.500000, 'per_1m_tokens', '2026-08-05T19:29:06.78327+00:00', false),
@@ -673,20 +780,20 @@ INSERT INTO _lia_pricing_bundle VALUES
     -- the same price: the bundle carries production's active row, so applying it
     -- never undoes the operator's write.
     ('gemini-embedding-001', 0.150000, NULL, 0.000000, 'per_1m_tokens', '2026-11-18T00:48:57.482225+00:00', true),
-    ('gpt-4.1', 2.000000, 0.500000, 8.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-4.1-mini', 0.400000, 0.100000, 1.600000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
+    ('gpt-4.1', 2.000000, 0.500000, 8.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-4.1-mini', 0.400000, 0.100000, 1.600000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-4.1-nano', 0.100000, 0.025000, 0.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
-    ('gpt-4o', 2.500000, 1.250000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
+    ('gpt-4o', 2.500000, 1.250000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-4o-2024-05-13', 5.000000, NULL, 15.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
-    ('gpt-4o-audio-preview', 2.500000, NULL, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-4o-mini', 0.150000, 0.075000, 0.600000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-4o-mini-audio-preview', 0.150000, NULL, 0.600000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-4o-mini-realtime-preview', 0.600000, 0.300000, 2.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-4o-mini-search-preview', 0.150000, NULL, 0.600000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-4o-realtime-preview', 5.000000, 2.500000, 20.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-4o-search-preview', 2.500000, NULL, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-5', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-5.1', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
+    ('gpt-4o-audio-preview', 2.500000, NULL, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-4o-mini', 0.150000, 0.075000, 0.600000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-4o-mini-audio-preview', 0.150000, NULL, 0.600000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-4o-mini-realtime-preview', 0.600000, 0.300000, 2.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-4o-mini-search-preview', 0.150000, NULL, 0.600000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-4o-realtime-preview', 5.000000, 2.500000, 20.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-4o-search-preview', 2.500000, NULL, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-5', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-5.1', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-5.1-chat-latest', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-5.1-codex', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-5.1-codex-max', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
@@ -731,22 +838,22 @@ INSERT INTO _lia_pricing_bundle VALUES
     ('gpt-6.2-sol', 2.000000, 0.100000, 10.000000, 'per_1m_tokens', '2026-11-18T00:00:00+00:00', true),
     ('gpt-5-chat-latest', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-5-codex', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
-    ('gpt-5-mini', 0.250000, 0.025000, 2.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-5-nano', 0.050000, 0.005000, 0.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-5-pro', 15.000000, NULL, 120.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-5-search-api', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-audio', 2.500000, NULL, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
+    ('gpt-5-mini', 0.250000, 0.025000, 2.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-5-nano', 0.050000, 0.005000, 0.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-5-pro', 15.000000, NULL, 120.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-5-search-api', 1.250000, 0.125000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
+    ('gpt-audio', 2.500000, NULL, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-audio-1.5', 2.500000, NULL, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-audio-mini', 0.600000, NULL, 2.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
+    ('gpt-audio-mini', 0.600000, NULL, 2.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-image-1', 5.000000, 1.250000, 0.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-image-1', 5.000000, 1.250000, 0.000000, 'per_1m_tokens', '2026-05-07T07:43:45.511924+00:00', false),
     ('gpt-image-1.5', 5.000000, 1.250000, 10.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-image-1.5', 5.000000, 1.250000, 10.000000, 'per_1m_tokens', '2026-05-07T07:43:51.76427+00:00', false),
     ('gpt-image-1-mini', 2.000000, 0.200000, 0.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-image-1-mini', 2.000000, 0.200000, 0.000000, 'per_1m_tokens', '2026-05-07T07:44:05.018511+00:00', false),
-    ('gpt-realtime', 4.000000, 0.400000, 16.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
+    ('gpt-realtime', 4.000000, 0.400000, 16.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('gpt-realtime-1.5', 4.000000, 0.400000, 16.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
-    ('gpt-realtime-mini', 0.600000, 0.060000, 2.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', true),
+    ('gpt-realtime-mini', 0.600000, 0.060000, 2.400000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('llama3.2', 0.000000, NULL, 0.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('mistral', 0.000000, NULL, 0.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
     ('o1', 15.000000, 7.500000, 60.000000, 'per_1m_tokens', '2026-03-19T00:08:59.327299+00:00', false),
@@ -802,9 +909,11 @@ INSERT INTO _lia_pricing_bundle VALUES
     ('qwen4-max', 1.413000, 0.071000, 4.240000, 'per_1m_tokens', '2026-12-04T00:00:00+00:00', true),
     ('qwen4-35b-a3b', 0.057000, 0.003000, 0.339000, 'per_1m_tokens', '2026-12-04T00:00:00+00:00', true),
     ('gpt-4o-mini-transcribe', 0.003000, NULL, 0.000000, 'per_audio_minute', '2026-09-02T12:00:00+00:00', false),
-    ('gpt-4o-mini-transcribe', 0.003000, NULL, 0.000000, 'per_audio_minute', '2026-10-19T10:27:07.358335+00:00', true),
+    ('gpt-4o-mini-transcribe', 0.003000, NULL, 0.000000, 'per_audio_minute', '2026-10-19T10:27:07.358335+00:00', false),
     ('gpt-4o-transcribe-diarize', 0.006000, NULL, 0.000000, 'per_audio_minute', '2026-09-02T12:00:00+00:00', false),
-    ('gpt-4o-transcribe-diarize', 0.006000, NULL, 0.000000, 'per_audio_minute', '2026-10-19T10:27:13.621046+00:00', true),
+    ('gpt-4o-transcribe-diarize', 0.006000, NULL, 0.000000, 'per_audio_minute', '2026-10-19T10:27:13.621046+00:00', false),
+    -- gpt-transcribe: 0.0045 USD per minute (model page and pricing page, 2026-12-17).
+    ('gpt-transcribe', 0.004500, NULL, 0.000000, 'per_audio_minute', '2026-12-17T00:00:00+00:00', true),
     ('elevenlabs-agents', 0.100000, NULL, 0.000000, 'per_audio_minute', '2026-09-19T20:00:00+00:00', false),
     ('eleven_v3_conversational', 50.000000, NULL, 0.000000, 'per_1m_tokens', '2026-09-20T12:00:00+00:00', false),
     ('eleven_v3_conversational', 50.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-19T10:26:07.095491+00:00', true),
@@ -818,8 +927,12 @@ INSERT INTO _lia_pricing_bundle VALUES
     -- has no published price (owner decision 2026-10-14). Migration a9326a120b55.
     ('s2.1-pro', 15.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-13T00:00:00+00:00', false),
     ('s2.1-pro', 15.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-19T10:27:45.184288+00:00', true),
-    ('s2.1-pro-free', 0.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-13T00:00:00+00:00', false),
-    ('s2.1-pro-free', 0.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-19T10:27:48.58411+00:00', true),
+    -- s3-pro-free: the free model's history under its new name, and the row the
+    -- administration screen wrote when production renamed it (2026-12-15), as
+    -- production holds them. 0 USD per million UTF-8 bytes (pricing page, 2026-12-17).
+    ('s3-pro-free', 0.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-13T00:00:00+00:00', false),
+    ('s3-pro-free', 0.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-19T10:27:48.58411+00:00', false),
+    ('s3-pro-free', 0.000000, NULL, 0.000000, 'per_1m_tokens', '2026-12-15T10:26:07.885016+00:00', true),
     ('s2-pro', 15.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-13T00:00:00+00:00', false),
     ('s2-pro', 15.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-19T10:27:52.058067+00:00', true),
     ('s1', 15.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-13T00:00:00+00:00', false),
@@ -830,6 +943,12 @@ INSERT INTO _lia_pricing_bundle VALUES
     -- Fish Audio S3 Pro, read 2026-12-02 on the pricing page: 15 USD per million
     -- UTF-8 bytes, the S2 models' price. Migration c7b3ae4fe3ed.
     ('s3-pro', 15.000000, NULL, 0.000000, 'per_1m_tokens', '2026-12-02T00:00:00+00:00', true),
+    -- Fish Audio Realtime1-Mini, read 2026-12-17 on the pricing and rate-limits page:
+    -- 1.20 USD per session hour on the Realtime API, billed per second. An AGENT in
+    -- realtime mode is billed at the agents' conversation rate instead (0.07 USD a
+    -- minute, read on the agents' pricing page), which the vendor's own record
+    -- states: LIA reads that record and never prices an agent session.
+    ('realtime-1-mini', 1.200000, NULL, 0.000000, 'per_audio_hour', '2026-12-17T00:00:00+00:00', true),
     -- Fish Audio speech-to-text, per audio hour rounded up to the second (pricing page).
     ('transcribe-1', 0.360000, NULL, 0.000000, 'per_audio_hour', '2026-10-13T00:00:00+00:00', false),
     ('transcribe-1', 0.360000, NULL, 0.000000, 'per_audio_hour', '2026-10-19T10:28:08.382368+00:00', true),
@@ -842,6 +961,11 @@ INSERT INTO _lia_pricing_bundle VALUES
     -- billed apart. The 0.02 standby rate (a WebRTC session whose inference is
     -- paused) is not expressed: LIA's standby holds no connection (ADR-329).
     ('gpt-live-1.1', 0.050000, NULL, 0.000000, 'per_audio_minute', '2026-12-02T00:00:00+00:00', true),
+    -- GPT-Live-1.2, read 2026-12-18 on its model page and the pricing page: the same
+    -- 0.05 per ACTIVE minute, billed per second; 0.07 while the caller shares video,
+    -- whose 0.02 is set by the image and video block at the end of this file. The
+    -- 0.02 standby rate is not expressed (ADR-329). Migration def90e92e5b5.
+    ('gpt-live-1.2', 0.050000, NULL, 0.000000, 'per_audio_minute', '2026-12-18T00:00:00+00:00', true),
     ('scribe_v1', 0.220000, NULL, 0.000000, 'per_audio_hour', '2026-05-07T23:19:14.990416+00:00', false),
     ('scribe_v1', 0.220000, NULL, 0.000000, 'per_audio_hour', '2026-05-07T23:20:54.056007+00:00', false),
     ('scribe_v1', 0.220000, NULL, 0.000000, 'per_audio_hour', '2026-10-19T10:27:55.57525+00:00', true),
@@ -1008,13 +1132,15 @@ WHERE m.id = p.model_id AND m.model_name = 'deepseek-v4-pro' AND p.is_active;
 -- tier bills audio at 3.00 in / 12.00 out. GPT-Live is billed by the minute
 -- (per_audio_minute above) and declares no audio pair. Migration
 -- f1a3c5e7b9d2 writes the same values; a guard test holds the two equal.
--- Gemini 4 Live (read 2026-12-04, the same pair) by migration d4f7a2c9e1b3.
+-- Gemini 4 Live (read 2026-12-04, the same pair) by migration d4f7a2c9e1b3,
+-- Gemini Live 1 (read 2026-12-17, the same pair) by migration 7f3e2b9c5d14.
 -- ============================================================================
 UPDATE llm_model_pricing p
 SET audio_input_unit_price = 3.000000,
     audio_output_unit_price = 12.000000
 FROM llm_models m
 WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
+    'gemini-live-1',
     'gemini-4-live',
     'gemini-3.8-live',
     'gemini-3.8-live-extended-thinking',
@@ -1026,18 +1152,22 @@ WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
 
 -- ============================================================================
 -- Image and video input rates (ADR-299 amendment 2026-12-04) — a live model
--- that sees bills the person's camera at a rate of its own, per million
--- tokens. Set HERE, on the active row, by absolute values (idempotent). Read
+-- that sees bills the person's camera at a rate of its own, in the row's unit:
+-- per million tokens here, per minute shared on a time-billed row (amendment
+-- 2026-12-18, the last block). Set HERE, on the active row, by absolute values
+-- (idempotent). Read
 -- on 2026-12-04 from ai.google.dev/gemini-api/docs/pricing: 1.00 on the 3.8
 -- live tier, 3.00 on 2.5 Flash native audio (« audio / video »); the retired
 -- 3.1 Flash Live preview is left without. Migration c63f9e1ad2b8 writes the
 -- same values; a guard test holds the two equal. Gemini 4 Live (1.00, read the
--- same day on its model page) by migration d4f7a2c9e1b3.
+-- same day on its model page) by migration d4f7a2c9e1b3; Gemini Live 1 (1.00,
+-- « image/video at 1 FPS », read 2026-12-17) by migration 7f3e2b9c5d14.
 -- ============================================================================
 UPDATE llm_model_pricing p
 SET video_input_unit_price = 1.000000
 FROM llm_models m
 WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
+    'gemini-live-1',
     'gemini-4-live',
     'gemini-3.8-live',
     'gemini-3.8-live-extended-thinking'
@@ -1049,6 +1179,45 @@ WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
     'gemini-2.5-flash-native-audio-preview-09-2025',
     'gemini-2.5-flash-native-audio-preview-12-2025',
     'gemini-2.5-flash-native-audio-latest'
+);
+-- The rate follows the tariff's unit (ADR-299 amendment 2026-12-18): on a
+-- time-billed row it prices each minute the person shares their camera.
+-- GPT-Live-1.2, read 2026-12-18 on the pricing page: « the $0.07 per minute video
+-- rate includes $0.05 for audio and $0.02 for video. The extra $0.02 applies only
+-- while the caller shares video ». Migration def90e92e5b5 writes the same value.
+UPDATE llm_model_pricing p
+SET video_input_unit_price = 0.020000
+FROM llm_models m
+WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
+    'gpt-live-1.2'
+);
+-- Every live tariff states its camera rate, 0 where the model takes no camera (owner
+-- request 2026-12-18: « il faut généraliser ce coût vidéo/image […] quitte à mettre 0
+-- pour les modèles qui ne le proposent pas »); the row's ``supports_vision`` agrees with
+-- it, since the live camera reads that column (migration d8f3d6a7cb97). GPT-Live-1 and 1.1 take audio and text
+-- alone, Fish Audio's Realtime1-Mini audio alone. Gemini Live Duplex 1, read 2026-12-18
+-- on the pricing page: « $0.105 per minute […] ($0.09 audio + $0.015 video) ». The
+-- OpenAI Realtime API's gpt-realtime-1.5, read the same day: « Image » $5.00 per 1M.
+-- Migration d2e10cbe3dd4 writes the same values.
+UPDATE llm_model_pricing p
+SET video_input_unit_price = 0.000000
+FROM llm_models m
+WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
+    'gpt-live-1',
+    'gpt-live-1.1',
+    'realtime-1-mini'
+);
+UPDATE llm_model_pricing p
+SET video_input_unit_price = 0.015000
+FROM llm_models m
+WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
+    'gemini-live-duplex-1'
+);
+UPDATE llm_model_pricing p
+SET video_input_unit_price = 5.000000
+FROM llm_models m
+WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
+    'gpt-realtime-1.5'
 );
 
 -- ============================================================================

@@ -59,7 +59,7 @@ from src.domains.telephony.workspace_tools import (
 from src.domains.voice.cue_prompt import palette
 from src.domains.voice.expressive_cues import NO_CUES, CueDialect
 from src.domains.voice_sessions.expression import (
-    PERSON_CUES,
+    PERSON_PALETTE_CUES,
     STRANGER_CUES,
     agent_dialect,
     expression_of,
@@ -299,7 +299,7 @@ class ElevenLabsTelephony:
         if expression_of(dialect) != "cues":
             return dialect
         tts = palette_block(
-            raw, palette(dialect, PERSON_CUES if kind is CallKind.SELF else STRANGER_CUES)
+            raw, palette(dialect, PERSON_PALETTE_CUES if kind is CallKind.SELF else STRANGER_CUES)
         )
         if tts is None:
             return dialect

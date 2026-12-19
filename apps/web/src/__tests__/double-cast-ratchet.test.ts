@@ -54,7 +54,9 @@ describe('compare', () => {
 
 describe('shrink', () => {
   it('lowers a count, drops a cleared file, and never adds or raises one', () => {
-    expect(shrink({ 'a.ts': 1, 'b.ts': 5, 'new.ts': 2 }, { 'a.ts': 2, 'b.ts': 3, 'c.ts': 1 })).toEqual({
+    expect(
+      shrink({ 'a.ts': 1, 'b.ts': 5, 'new.ts': 2 }, { 'a.ts': 2, 'b.ts': 3, 'c.ts': 1 })
+    ).toEqual({
       'a.ts': 1,
       'b.ts': 3,
     });

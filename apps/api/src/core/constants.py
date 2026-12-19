@@ -479,6 +479,15 @@ MEDIA_AI_WHY_TITLE_CHARS = 160
 MEDIA_AI_WHY_PEOPLE_MAX = 2
 MEDIA_AI_WHY_CAREER_WORKS_MAX = 8
 MEDIA_AI_WHY_BIOGRAPHY_CHARS = 1500
+#: « Films of the director » (ADR-401 amendment 2026-12-17): how many of one maker's works an
+#: answer carries, its exact total beside (`MEDIA_MAKER_WORKS_MAX`). Measured 2026-12-17 on real
+#: TMDB pages: 168 works for the most prolific director read, 7 to 132 for the others.
+MEDIA_MAKER_WORKS_MAX_DEFAULT = 200
+MEDIA_MAKER_WORKS_MAX_MIN = 20
+MEDIA_MAKER_WORKS_MAX_MAX = 500
+#: What the assistant's tool hands the model of one maker's works per call (newest first).
+MEDIA_TOOL_MAKER_WORKS_DEFAULT = 20
+MEDIA_TOOL_MAKER_WORKS_MAX = 60
 #: What the answer may hold, stated in the prompt and held by the code (cut, never refused).
 MEDIA_AI_WHY_PITCH_CHARS = 900
 MEDIA_AI_WHY_POINTS_MAX = 4
@@ -896,6 +905,10 @@ NEWS_DISCOVERY_SAMPLE_ITEMS: Final = 3
 NEWS_DISCOVERY_RECEIPT_MAX_CHARS: Final = 16384
 RATE_LIMIT_NEWS_READS_PER_MINUTE: Final = 120
 RATE_LIMIT_NEWS_WRITES_PER_MINUTE: Final = 30
+# The feed (ADR-422): a read serves what the last update kept, so a page polls cheaply;
+# a write is one dismissal, restore or « seen » mark.
+RATE_LIMIT_FEED_READS_PER_MINUTE: Final = 60
+RATE_LIMIT_FEED_WRITES_PER_MINUTE: Final = 60
 RATE_LIMIT_NEWS_DISCOVERY_PER_MINUTE: Final = 6
 NEWS_TRANSLATION_POLICY: Final = "local_words_v2"
 NEWS_TRANSLATION_FRAMING_TOKENS: Final = 512
@@ -4046,6 +4059,11 @@ HEARTBEAT_CONTEXT_EMAILS_MAX_DEFAULT = 5
 HEARTBEAT_CONTEXT_BIRTHDAYS_DAYS_DEFAULT = 1
 # Hard cap on birthday entries injected into the decision prompt.
 HEARTBEAT_BIRTHDAYS_MAX_ITEMS = 5
+# The person's News as the heartbeat reads them (2026-12-15): what appeared in the last
+# hours and is still unread, a handful of titles — a notification is about now, and an
+# article three weeks unread is no news.
+HEARTBEAT_CONTEXT_NEWS_HOURS: Final = 24
+HEARTBEAT_CONTEXT_NEWS_MAX: Final = 5
 # Departure advice (P6): lookahead window and Routes-ETA cache TTL.
 HEARTBEAT_DEPARTURE_LOOKAHEAD_HOURS_DEFAULT = 3
 HEARTBEAT_DEPARTURE_CACHE_TTL_SECONDS_DEFAULT = 900
@@ -4949,6 +4967,10 @@ MCP_DEFAULT_RATE_LIMIT_CALLS = 60
 MCP_DEFAULT_RATE_LIMIT_WINDOW = 60
 MCP_MAX_SERVERS_DEFAULT = 20
 MCP_MAX_TOOLS_PER_SERVER_DEFAULT = 40
+# How long the « last used » stamp of a personal MCP server may wait for its row (owner request
+# 2026-12-18): informational, so a row busy longer is skipped, never waited for (the API-key
+# stamp's doctrine, ADR-304).
+MCP_SERVER_USE_STAMP_LOCK_TIMEOUT_MS = 500
 # The longest raw tool name a person's per-tool confirmation choice is stored for.
 MCP_TOOL_CHOICE_NAME_MAX_LENGTH = 255
 # Act authority (ADR-418): a grant names an act (authority/acts.Act) and a normalised target
@@ -5381,6 +5403,25 @@ ACTIVITY_TIMELINE_SOURCE_CAP_DEFAULT = 200  # max rows fetched per source
 # cap bounds the payload and is surfaced as an explicit `truncated` flag)
 ACTIVITY_TIMELINE_PAGE_SIZE_DEFAULT = 25  # default page size of the API
 
+# The feed (« Fil », ADR-422): one list of cards over the person's sources, each card dated
+# by when it was ADDED. Same placement doctrine as the blocks above: the config imports these
+# without importing the feed domain. The choices are the owner's (2026-12-14), offered to the
+# person in Settings › Feed; everything else bounds a read.
+FEED_REFRESH_MINUTES_CHOICES: Final[tuple[int, ...]] = (15, 30, 60, 240, 720, 1440)
+FEED_REFRESH_MINUTES_DEFAULT: Final = 60
+FEED_DEPTH_DAYS_CHOICES: Final[tuple[int, ...]] = (1, 7, 14, 30)
+FEED_DEPTH_DAYS_DEFAULT: Final = 14
+FEED_SOURCE_CAP_DEFAULT: Final = 100  # cards one source may bring; its exact total stands beside
+FEED_RESPONSE_CARDS_MAX_DEFAULT: Final = 500  # cards one answer may carry; a cut is said (`cut`)
+FEED_SOURCE_TIMEOUT_SECONDS_DEFAULT: Final = 8.0  # a slower source reads as unavailable
+FEED_FORCED_REFRESH_MIN_INTERVAL_SECONDS_DEFAULT: Final = 60  # the refresh button's floor
+FEED_UPCOMING_HOURS_DEFAULT: Final = 24  # « à venir » : events, tasks, reminders, routines
+FEED_CINEMA_DAYS_DEFAULT: Final = 7  # films coming to the cinema within this many days
+FEED_ENTRIES_RETENTION_DAYS_DEFAULT: Final = 35  # beyond the deepest depth on offer (30 days)
+FEED_KEPT_GRACE_SECONDS_DEFAULT: Final = 300  # a kept provider answer outlives its interval by this
+FEED_HEALTH_SERIES_DAYS: Final = 7  # a health card draws the week ending on its day
+FEED_CACHE_PREFIX: Final = "feed:v1"
+
 # Briefing synthesis audio (Lot 4-A2): the "listen" button TTS-es the text
 # the user is looking at. Bounds are cost bounds (paid TTS providers).
 BRIEFING_AUDIO_MAX_CHARS_DEFAULT = 1600
@@ -5504,6 +5545,9 @@ JEV_CONSULTATION_ANALYZER_CONFIDENCE_MIN = 0.9
 # Guarded parameter values: at most this many values of one call are judged
 # (one request each).
 JEV_PARAMETER_KIND_MAX_VALUES = 8
+# How many of the person's last interest messages one story is held against: several weeks
+# of them, whatever their interest, where the writer is shown the last few of one interest.
+JEV_STORY_REPEAT_MESSAGES_MAX = 24
 # A JEV call waits as long as its slot says; this only stands in for a slot with none.
 JEV_DEFAULT_TIMEOUT_SECONDS = 2.0
 # The administration screen's statistics window (ADR-374), in whole UTC days.
@@ -6476,10 +6520,13 @@ OPENAI_PROVIDER_NAME = "openai"
 # Remote STT providers the file-transcription path knows, in fallback order
 # (ADR-258): the admin `voice_transcription` slot names the PREFERRED remote
 # model; when its provider has no key, the next provider with a key is used.
-# OpenAI's diarizing model is the default there because minutes need speakers;
-# both prices are administered in llm_model_pricing (per_audio_minute).
-OPENAI_STT_DIARIZE_MODEL_DEFAULT = "gpt-4o-transcribe-diarize"
-OPENAI_STT_MODEL_DEFAULT = "gpt-4o-mini-transcribe"
+# OpenAI's model there is its recommended file-transcription model (read
+# 2026-12-17): the four it shuts down on 2027-02-26 -- the speaker-labelling
+# `gpt-4o-transcribe-diarize` among them -- name it as their replacement, and
+# production retired the two 4o rows LIA used on 2026-12-11. It labels no
+# speaker: a meeting transcribed by OpenAI says so (`meetings/engine.py`). Its
+# price is administered in llm_model_pricing (per_audio_minute).
+OPENAI_STT_MODEL_DEFAULT = "gpt-transcribe"
 DEFAULT_ELEVENLABS_STT_MODEL = "scribe_v2"
 DEFAULT_ELEVENLABS_BASE_URL = "https://api.elevenlabs.io/v1"
 ELEVENLABS_TTS_MAX_CONCURRENCY_DEFAULT = 5
@@ -9734,6 +9781,13 @@ LIVE_NON_CONVERSATIONAL_MODEL_WORDS: tuple[str, ...] = (
     "translate",
     "robotics",
 )
+#: Conversational models the vendor serves over ``BidiGenerateContent`` though its
+#: listing states no action for them (measured 2026-12-17 on the dev key:
+#: ``supported_actions`` empty for ``gemini-live-1``, whose setup the Constrained
+#: socket accepted the same day with LIA's single-use token). Exact names, each one
+#: a measurement: ``gemini-live-duplex-1``, listed the same way, is served by the
+#: Live Interactions API alone and is NOT one of them.
+LIVE_BIDI_MODELS_LISTED_WITHOUT_ACTION: tuple[str, ...] = ("gemini-live-1",)
 #: The model preselected in the connector form. A DEFAULT, never « the model
 #: used »: the person picks among what their key discovers.
 GEMINI_LIVE_DEFAULT_MODEL: str = "gemini-3.8-live"
@@ -9828,6 +9882,17 @@ ELEVENLABS_LIVE_TOOL_TIMEOUT_MAX_SECONDS: int = 120
 #: hold a session start.
 ELEVENLABS_TOOLS_PAGE_SIZE: int = 100
 ELEVENLABS_TOOLS_LIST_MAX_PAGES: int = 20
+#: The most suggested audio tags an agent's palette holds (``conversation_config.
+#: tts.suggested_audio_tags``): the vendor refuses more with ``invalid_parameters``
+#: (measured 2026-12-17). Every palette LIA writes is held under it by a test.
+ELEVENLABS_AGENT_PALETTE_MAX: int = 20
+#: How long a READ of a voice agents API (Fish Audio, ElevenLabs) waits before
+#: it is sent a second time, the first answer winning (``voice_sessions/
+#: vendor_timing.send_to_vendor``). Measured 2026-12-17: a stuck read waits 2 to
+#: 2.6 s, while on a slow evening a sound one takes up to 1.2 s (p90 0.6-0.8 s);
+#: at 0.6 s a fifth of those reads went twice and the second won only half the
+#: time. Past one second a read is far likelier stuck than slow.
+VOICE_VENDOR_READ_HEDGE_AFTER_SECONDS: float = 1.0
 #: How long the activation probe keeps the conversation open AFTER the metadata:
 #: measured 2026-09-19, the provider answers the metadata FIRST and closes 1008
 #: on a refused initiation only afterwards — a probe that returns on the
@@ -9885,6 +9950,45 @@ FISHAUDIO_AGENT_TOOL_READ_CONCURRENCY: int = 32
 #: The title of the versions LIA publishes on the person's agent, so they read
 #: as LIA's in the agent's own history.
 FISHAUDIO_AGENT_VERSION_TITLE: str = "LIA"
+#: How an agent runs its calls (``config.mode``, docs.fish.audio « Realtime
+#: mode », read 2026-12-17): ``pipeline``, the default, chains recognition, an
+#: LLM and a voice; ``realtime`` runs ONE speech-to-speech model, the agent's
+#: ``llm``, ``asr`` and speech engine kept and not used (a call realtime cannot
+#: take falls back to them, from its start).
+FISHAUDIO_AGENT_PIPELINE_MODE: str = "pipeline"
+FISHAUDIO_AGENT_REALTIME_MODE: str = "realtime"
+#: The model an agent in realtime mode runs, by the vendor's API id (the seed
+#: prices it under the same name).
+FISHAUDIO_AGENT_REALTIME_MODEL: str = "realtime-1-mini"
+#: The models the Fish Audio Live connector ALSO opens directly, without an agent,
+#: on the vendor's Realtime API (owner decision 2026-12-17, ADR-300 amendment): the
+#: browser speaks to the model over a WebSocket, as with Gemini Live, priced by the
+#: tariff table at its session hour.
+FISHAUDIO_REALTIME_MODELS: tuple[str, ...] = (FISHAUDIO_AGENT_REALTIME_MODEL,)
+#: The Realtime API's socket; the model is named in its query (``?model=``).
+FISHAUDIO_REALTIME_WS_URL: str = "wss://api.fish.audio/v1/realtime"
+#: Where a single-use browser token (``ek-fish-…``) is minted on the person's key.
+FISHAUDIO_TOKEN_MINT_PATH: str = "/v1/auth/tokens"
+#: Where a key states its own scopes (no scope needed to ask, read 2026-12-17).
+FISHAUDIO_KEY_SELF_PATH: str = "/apikey/self"
+#: The scope a Realtime socket needs, the one its token is minted with.
+FISHAUDIO_REALTIME_SCOPE: str = "realtime:write"
+#: The scopes a key needs for the browser to open the Realtime API: a Classic key
+#: cannot mint (``classic_key_cannot_mint``, measured 2026-12-17).
+FISHAUDIO_REALTIME_KEY_SCOPES: tuple[str, ...] = ("tokens:mint", FISHAUDIO_REALTIME_SCOPE)
+#: The bounds the vendor publishes for a token's own life, and the longest session it
+#: may open (a Realtime session is given it: LIA's own clock ends the session).
+FISHAUDIO_TOKEN_TTL_SECONDS_MIN: int = 30
+FISHAUDIO_TOKEN_TTL_SECONDS_MAX: int = 900
+FISHAUDIO_TOKEN_SESSION_SECONDS_MAX: int = 14400
+#: The rate of the PCM the browser sends and hears on the Realtime API (its default;
+#: 8 to 48 kHz accepted). The web transport declares the same (``FISHAUDIO_REALTIME_RATE``).
+FISHAUDIO_REALTIME_SAMPLE_RATE: int = 24000
+#: How many of the person's own voices the Realtime voice list reads, newest first.
+FISHAUDIO_REALTIME_OWN_VOICES_MAX: int = 50
+#: The speech model a Realtime voice is sampled with in the settings (the Realtime
+#: model speaks the voice itself; the sample is the same library voice).
+FISHAUDIO_REALTIME_SAMPLE_TTS_MODEL: str = "s3-pro"
 #: The vendor's OWN author in its voice library (« Fish Official », read
 #: 2026-11-25 on the voice its quickstart names): the voices it designed itself,
 #: each declaring ONE language and tagged with its region (``es-mx``, ``fr-ca``).
@@ -9905,6 +10009,14 @@ VOICE_AGENT_NEUTRAL_SPEED: float = 1.0
 #: set (the delegation function, the direct tools) currently holds.
 FISHAUDIO_LIVE_TOOLS_METADATA_KEY: str = "fishaudio_live_tools"
 FISHAUDIO_LIVE_TOOL_KINDS_METADATA_KEY: str = "fishaudio_live_tool_kinds"
+#: Each recorded tool's ``updated_at`` when it was last read in full and held
+#: LIA's body: an opening reads again only a tool whose listed stamp moved.
+FISHAUDIO_LIVE_TOOL_STAMPS_METADATA_KEY: str = "fishaudio_live_tool_stamps"
+#: When an opening last read every recorded tool in full (ISO 8601, UTC).
+FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY: str = "fishaudio_live_tools_full_read_at"
+#: How long the stamps are trusted after a full read: a day, so a change the vendor
+#: would make without moving a stamp is still seen within a day.
+FISHAUDIO_LIVE_TOOL_STAMPS_TRUST_SECONDS: int = 24 * 3600
 #: A vendor settles a conversation's bill AFTER the socket closes: measured
 #: 2026-09-20 on the real API, ``in-progress`` and no cost while the close
 #: frame lands, the bill stated 0.3 s after the close handshake, ``done`` at
@@ -9927,6 +10039,16 @@ LIVE_DURATION_UNLIMITED: int = 0
 #: Longest technical detail a client may attach to how a live session ended
 #: (a provider's close code and reason) — logged, never shown.
 LIVE_END_DETAIL_MAX_CHARS: int = 200
+#: The most wires a device may declare it speaks at a Live opening (design 2026-12-17): a
+#: firmware speaks a handful; a list past it is refused as malformed.
+LIVE_DEVICE_WIRES_MAX: int = 8
+#: The version of the device door's contract ``/config`` publishes (design 2026-12-17): from 2,
+#: a device declares the wires it speaks and is opened on the account's Live choice; a device
+#: that reads an older one names its provider, as before.
+EXTERNAL_ACCESS_AUDIO_DIRECT_CONTRACT: int = 2
+#: Longest delay the browser may report for a stage of a live opening, from the start
+#: click (latency lot 0, 2026-12-16): beyond it the figure is a stuck tab, not a measure.
+LIVE_OPENING_STAGE_MAX_MS: int = 120_000
 #: The most lookups a DIRECT live session may run (ADR-300 wave 4) — the default of
 #: ``LIVE_DIRECT_TOOL_CALLS_MAX``; a voice model in a loop must not spend for ever.
 LIVE_DIRECT_TOOL_CALLS_MAX_DEFAULT: int = 60
@@ -10205,6 +10327,10 @@ SMS_WRITER_THREAD_MESSAGES = 10
 # started by Siri, an ESP32, a web server — talk to LIA in plain text with a personal key.
 # Off until an operator opens it, then off for each person until they turn it on.
 EXTERNAL_ACCESS_ENABLED_DEFAULT = False
+# Audio Direct (spec 2026-12-15 § 5.1): a key of its own lets the person's device hold a Live
+# direct session of the account. Off until an operator opens it; it also needs Live and the
+# external-access ceiling, since its key is an external-access key.
+EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED_DEFAULT = False
 # Measured 2026-12-11 (production, 30 days): pipeline turns p50 22.6 s, ReAct p50 37.2 s with
 # 42 % above 45 s. A device waits 25 s by default, then reads the answer through its handle;
 # a wait never outlasts the edge's read timeout (100 s), hence the 90 s ceiling.

@@ -507,7 +507,10 @@ function ReplyBannerScene({ active, labels }: SceneProps) {
               iconsShown ? 'opacity-100' : 'opacity-0'
             )}
           >
-            <Reply className={cn('h-3 w-3', phase === 'banner' && 'text-primary')} aria-hidden="true" />
+            <Reply
+              className={cn('h-3 w-3', phase === 'banner' && 'text-primary')}
+              aria-hidden="true"
+            />
             <Copy className="h-3 w-3" aria-hidden="true" />
           </span>
         </div>

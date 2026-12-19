@@ -58,6 +58,9 @@ _INTERNAL_CONFIG_FIELDS = frozenset(
         "delegation_lines",
         "direct_lines",
         "tone_lines",
+        # The camera's two notices to the model (ADR-299 amendment 2026-12-18), the
+        # browser transport's words like the lines above: no setting, no projection.
+        "camera_lines",
         "delegation_tool_name",
         "turn_text_max_chars",
     }
@@ -80,7 +83,9 @@ def assert_live_choice_projection_coverage() -> None:
             },
         ),
         (LiveModelsResponse, {"models", "default_model", "unpriced"}),
-        (LiveVoice, {"name", "characteristic"}),
+        # ``label``: a library voice's title (Fish Audio's Realtime API), the
+        # person's own voices or the vendor's, reviewed 2026-12-17.
+        (LiveVoice, {"name", "characteristic", "label"}),
         (
             LiveVoicesResponse,
             {"provider", "voices", "provenance", "published_at", "source"},

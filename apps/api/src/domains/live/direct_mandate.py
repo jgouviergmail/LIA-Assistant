@@ -207,6 +207,8 @@ async def build_direct_setup_inputs(
     personality: str,
     psyche_block: str,
     cue_dialect: CueDialect = NO_CUES,
+    specs: tuple[LiveToolSpec, ...] | None = None,
+    context: str | None = None,
 ) -> LiveSetupInputs:
     """Everything a provider renders into a DIRECT session's setup.
 
@@ -224,12 +226,18 @@ async def build_direct_setup_inputs(
         personality: The configured personality instruction, or "".
         psyche_block: LIA's inner state block, or "".
         cue_dialect: What the session's engine performs (ADR-373).
+        specs: The tools already derived for this opening (the agent is prepared on
+            them while the mandate renders), or None to derive them here.
+        context: The context block already read for this opening (read from its
+            first instant, latency lot 2026-12-17), or None to read it here.
 
     Returns:
         The setup inputs: the direct mandate, no delegation, the declared tools.
     """
-    specs = await direct_tool_specs(disabled_domains, user_id)
-    context = await direct_context(user_id, language=language, timezone=timezone)
+    if specs is None:
+        specs = await direct_tool_specs(disabled_domains, user_id)
+    if context is None:
+        context = await direct_context(user_id, language=language, timezone=timezone)
     mandate = render_direct_mandate(
         DirectMandateInputs(
             language=language,
@@ -243,6 +251,39 @@ async def build_direct_setup_inputs(
             cue_dialect=cue_dialect,
         )
     )
+    return direct_inputs(
+        model=model,
+        voice=voice,
+        thinking_level=thinking_level,
+        preferences=preferences,
+        specs=specs,
+        mandate=mandate,
+        cue_dialect=cue_dialect,
+        language=language,
+    )
+
+
+def direct_inputs(
+    *,
+    model: str,
+    voice: str,
+    thinking_level: str | None,
+    preferences: LivePreferences,
+    specs: tuple[LiveToolSpec, ...],
+    mandate: str,
+    cue_dialect: CueDialect,
+    language: str | None = None,
+) -> LiveSetupInputs:
+    """A DIRECT session's setup from its tools and its mandate — the one assembly.
+
+    The agent of an agent-bound provider is prepared on these inputs with an EMPTY
+    mandate while the real one renders (latency lot, 2026-12-16): its preparation
+    reads the model, the tools and the expression, never the instruction, and both
+    come from the same ``specs`` here.
+
+    Returns:
+        The setup inputs: the mandate, no delegation, the declared tools.
+    """
     declarations: tuple[dict[str, Any], ...] = tuple(function_declaration(spec) for spec in specs)
     return LiveSetupInputs(
         model=model,
@@ -255,6 +296,7 @@ async def build_direct_setup_inputs(
         trigger_tokens=settings.live_context_trigger_tokens,
         target_tokens=settings.live_context_target_tokens,
         cue_dialect=cue_dialect.name,
+        language=language,
     )
 
 
@@ -265,6 +307,7 @@ __all__ = [
     "browser_lines",
     "build_direct_setup_inputs",
     "direct_context",
+    "direct_inputs",
     "direct_lines",
     "direct_tool_specs",
     "refusal_line",

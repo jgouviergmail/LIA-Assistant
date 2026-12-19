@@ -160,7 +160,10 @@ the assistant's confirmed card is one `draft:sms` effect with its outcomes.
 **What a line is.** The number decides, never a contact's label: a new SMS goes to a
 `mobile_line` (the autocompletion offers nothing else, a typed number is shown in E.164 or
 refused with its reason); an answer goes to the `reply_line` that texted, or, for a sender
-that is a name, to one mobile line of its contact. On the page a received SMS carries a
+that is a name (what an iPhone gives for a contact it knows), to one mobile line of its
+contact: the ONE line the contacts give that name starts chosen, the contact validated
+(`useSmsSoleRecipient`, owner 2026-12-14), and several lines, a cut list or none open the
+search for the person to choose — never a guess. On the page a received SMS carries a
 « Reply » icon at the left of its deletion, which opens that answer field in a dialog
 (`SmsReplyAction.tsx`, owner request 2026-11-25); the message a notification opens keeps
 its own « Reply » under the text and carries no second door (`SmsMessageCard.replyDoor`).
@@ -186,9 +189,11 @@ with the person's session (`public/firebase-messaging-sw.js`); the in-app notice
 the three on one row under the message, at one height, centred (`useSmsReceivedToast`,
 `ToastActions`, `lib/sms/erase.eraseOneSms`, shared with the page's trash); ntfy carries « Reply » as a `view` action, never an HTTP one
 (`ntfy_delivery.NtfyViewAction`). « Reply » opens the focused message's answer field
-(`?reply=1`); once the answer is handed over the field closes, what became of it stands in
-its place with the focus, and the page's address drops `reply`, so a reload never reopens it
-(`SmsFocusedMessage`, `SmsArchiveSection`); a refusal keeps the field and its words.
+(`?reply=1`); once the answer is handed over, what became of it is said by a notice in the
+state's words (`SmsReply`: « handed to your iPhone », never « sent ») and the page returns
+to its normal display: the message leaves, the address drops `message` and `reply`, the
+keyboard lands on the archive, and a reload never reopens anything (`SmsFocusedMessage`,
+`SmsArchiveSection`, owner 2026-12-14); a refusal keeps the field and its words.
 « Cancel » closes the field without sending, the focus back on « Reply », and the address
 drops `reply` too; it waits while an answer is already leaving.
 

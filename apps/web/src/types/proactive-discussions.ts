@@ -28,6 +28,8 @@ export const discussionSourceSchema = z.enum([
   'sms',
   'focus',
   'theatre',
+  'watchlist',
+  'news',
 ]);
 export const discussionTopics = [
   'health',

@@ -1,0 +1,318 @@
+{
+  "about": "Every text the companion shows, in the six languages of LIA. tools/glyphs/bake.ps1 turns it into components/texts (the texts by id) and the glyphs they need (components/display_out/src/glyph_data.c); run it after any change here: a host test refuses texts baked from an older version of this file.",
+  "languages": ["fr", "en", "de", "es", "it", "zh"],
+  "texts": {
+    "listening_on": {
+      "fr": "Écoute activée",
+      "en": "Listening on",
+      "de": "Zuhören aktiviert",
+      "es": "Escucha activada",
+      "it": "Ascolto attivato",
+      "zh": "聆听已开启"
+    },
+    "listening_off": {
+      "fr": "Écoute désactivée",
+      "en": "Listening off",
+      "de": "Zuhören deaktiviert",
+      "es": "Escucha desactivada",
+      "it": "Ascolto disattivato",
+      "zh": "聆听已关闭"
+    },
+    "restarting": {
+      "fr": "Redémarrage…",
+      "en": "Restarting…",
+      "de": "Neustart…",
+      "es": "Reiniciando…",
+      "it": "Riavvio…",
+      "zh": "正在重启…"
+    },
+    "card_wifi": {
+      "fr": "Wi-Fi",
+      "en": "Wi-Fi",
+      "de": "WLAN",
+      "es": "Wi-Fi",
+      "it": "Wi-Fi",
+      "zh": "Wi-Fi"
+    },
+    "card_lia": {
+      "fr": "LIA",
+      "en": "LIA",
+      "de": "LIA",
+      "es": "LIA",
+      "it": "LIA",
+      "zh": "LIA"
+    },
+    "card_session": {
+      "fr": "Dernière session",
+      "en": "Last session",
+      "de": "Letzte Sitzung",
+      "es": "Última sesión",
+      "it": "Ultima sessione",
+      "zh": "上次会话"
+    },
+    "card_power": {
+      "fr": "Alimentation",
+      "en": "Power",
+      "de": "Stromversorgung",
+      "es": "Alimentación",
+      "it": "Alimentazione",
+      "zh": "电源"
+    },
+    "card_version": {
+      "fr": "Version",
+      "en": "Version",
+      "de": "Version",
+      "es": "Versión",
+      "it": "Versione",
+      "zh": "版本"
+    },
+    "power_mains": {
+      "fr": "secteur",
+      "en": "mains",
+      "de": "Netz",
+      "es": "red eléctrica",
+      "it": "rete elettrica",
+      "zh": "外接电源"
+    },
+    "power_battery": {
+      "fr": "batterie",
+      "en": "battery",
+      "de": "Akku",
+      "es": "batería",
+      "it": "batteria",
+      "zh": "电池"
+    },
+    "not_yet": {
+      "fr": "—",
+      "en": "—",
+      "de": "—",
+      "es": "—",
+      "it": "—",
+      "zh": "—"
+    },
+    "not_set": {
+      "fr": "non configuré",
+      "en": "not set up",
+      "de": "nicht eingerichtet",
+      "es": "sin configurar",
+      "it": "non configurato",
+      "zh": "未设置"
+    },
+    "searching": {
+      "fr": "recherche…",
+      "en": "searching…",
+      "de": "Suche…",
+      "es": "buscando…",
+      "it": "ricerca…",
+      "zh": "搜索中…"
+    },
+    "reachable": {
+      "fr": "joignable",
+      "en": "reachable",
+      "de": "erreichbar",
+      "es": "accesible",
+      "it": "raggiungibile",
+      "zh": "可访问"
+    },
+    "unreachable": {
+      "fr": "injoignable",
+      "en": "unreachable",
+      "de": "nicht erreichbar",
+      "es": "inaccesible",
+      "it": "non raggiungibile",
+      "zh": "无法访问"
+    },
+    "address_refused": {
+      "fr": "adresse refusée",
+      "en": "address refused",
+      "de": "Adresse abgelehnt",
+      "es": "dirección rechazada",
+      "it": "indirizzo rifiutato",
+      "zh": "地址被拒绝"
+    },
+    "card_volume": {
+      "fr": "Volume",
+      "en": "Volume",
+      "de": "Lautstärke",
+      "es": "Volumen",
+      "it": "Volume",
+      "zh": "音量"
+    },
+    "volume_value": {
+      "fr": "{} %",
+      "en": "{}%",
+      "de": "{} %",
+      "es": "{} %",
+      "it": "{}%",
+      "zh": "{}%"
+    },
+    "notice_cap_reached": {
+      "fr": "Temps écoulé",
+      "en": "Time is up",
+      "de": "Zeit abgelaufen",
+      "es": "Tiempo agotado",
+      "it": "Tempo scaduto",
+      "zh": "时间已到"
+    },
+    "notice_connection_lost": {
+      "fr": "Connexion perdue",
+      "en": "Connection lost",
+      "de": "Verbindung verloren",
+      "es": "Conexión perdida",
+      "it": "Connessione persa",
+      "zh": "连接已断开"
+    },
+    "notice_taken_elsewhere": {
+      "fr": "Reprise ailleurs",
+      "en": "Taken over elsewhere",
+      "de": "Anderswo übernommen",
+      "es": "Retomada en otro sitio",
+      "it": "Ripresa altrove",
+      "zh": "已在别处接续"
+    },
+    "notice_unreachable": {
+      "fr": "LIA injoignable",
+      "en": "LIA unreachable",
+      "de": "LIA nicht erreichbar",
+      "es": "LIA inaccesible",
+      "it": "LIA non raggiungibile",
+      "zh": "无法连接 LIA"
+    },
+    "notice_key_refused": {
+      "fr": "Clé refusée",
+      "en": "Key refused",
+      "de": "Schlüssel abgelehnt",
+      "es": "Clave rechazada",
+      "it": "Chiave rifiutata",
+      "zh": "密钥被拒绝"
+    },
+    "notice_not_connected": {
+      "fr": "Voix non connectée",
+      "en": "Voice not connected",
+      "de": "Stimme nicht verbunden",
+      "es": "Voz no conectada",
+      "it": "Voce non collegata",
+      "zh": "语音未连接"
+    },
+    "notice_busy": {
+      "fr": "Déjà en conversation",
+      "en": "Already talking",
+      "de": "Bereits im Gespräch",
+      "es": "Ya en conversación",
+      "it": "Già in conversazione",
+      "zh": "对话已在进行"
+    },
+    "notice_too_soon": {
+      "fr": "Trop d'essais",
+      "en": "Too many tries",
+      "de": "Zu viele Versuche",
+      "es": "Demasiados intentos",
+      "it": "Troppi tentativi",
+      "zh": "尝试次数过多"
+    },
+    "notice_agent_unset": {
+      "fr": "Agent vocal pas prêt",
+      "en": "Voice agent not ready",
+      "de": "Agent nicht bereit",
+      "es": "Agente no listo",
+      "it": "Agente non pronto",
+      "zh": "语音代理未就绪"
+    },
+    "money_eur": {
+      "fr": "{} €",
+      "en": "€{}",
+      "de": "{} €",
+      "es": "{} €",
+      "it": "{} €",
+      "zh": "€{}"
+    },
+    "money_usd": {
+      "fr": "{} $",
+      "en": "${}",
+      "de": "{} $",
+      "es": "{} US$",
+      "it": "{} $",
+      "zh": "US${}"
+    },
+    "decimal_separator": {
+      "fr": ",",
+      "en": ".",
+      "de": ",",
+      "es": ",",
+      "it": ",",
+      "zh": "."
+    },
+    "credits": {
+      "fr": "{} crédits",
+      "en": "{} credits",
+      "de": "{} Credits",
+      "es": "{} créditos",
+      "it": "{} crediti",
+      "zh": "{} 积分"
+    },
+    "notice_vendor_bill": {
+      "fr": "Coût : {}",
+      "en": "Cost: {}",
+      "de": "Kosten: {}",
+      "es": "Coste: {}",
+      "it": "Costo: {}",
+      "zh": "费用：{}"
+    },
+    "notice_model_unsupported": {
+      "fr": "Modèle non compatible",
+      "en": "Model not supported",
+      "de": "Modell nicht unterstützt",
+      "es": "Modelo no compatible",
+      "it": "Modello non supportato",
+      "zh": "不支持此模型"
+    },
+    "notice_budget_reached": {
+      "fr": "Budget atteint",
+      "en": "Budget reached",
+      "de": "Budget erreicht",
+      "es": "Presupuesto agotado",
+      "it": "Budget esaurito",
+      "zh": "预算已用尽"
+    },
+    "notice_refused": {
+      "fr": "Refusé par LIA",
+      "en": "Refused by LIA",
+      "de": "Von LIA abgelehnt",
+      "es": "Rechazado por LIA",
+      "it": "Rifiutato da LIA",
+      "zh": "LIA 已拒绝"
+    },
+    "notice_voice_unavailable": {
+      "fr": "Voix indisponible",
+      "en": "Voice unavailable",
+      "de": "Stimme nicht verfügbar",
+      "es": "Voz no disponible",
+      "it": "Voce non disponibile",
+      "zh": "语音不可用"
+    },
+    "notice_safe_mode": {
+      "fr": "Mode sans échec",
+      "en": "Safe mode",
+      "de": "Abgesicherter Modus",
+      "es": "Modo seguro",
+      "it": "Modalità provvisoria",
+      "zh": "安全模式"
+    },
+    "notice_waiting": {
+      "fr": "Patiente un peu…",
+      "en": "Hold on…",
+      "de": "Einen Moment…",
+      "es": "Espera un poco…",
+      "it": "Aspetta un attimo…",
+      "zh": "请稍候…"
+    },
+    "notice_initialising": {
+      "fr": "Initialisation…",
+      "en": "Starting up…",
+      "de": "Wird gestartet…",
+      "es": "Iniciando…",
+      "it": "Avvio in corso…",
+      "zh": "正在初始化…"
+    }
+  }
+}

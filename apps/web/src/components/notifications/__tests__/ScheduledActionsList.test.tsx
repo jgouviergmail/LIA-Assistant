@@ -35,6 +35,22 @@ describe('ScheduledActionsList', () => {
     expect(screen.getByText('notifications_hub.next_run')).toBeInTheDocument();
   });
 
+  it('names the side discussion a routine runs in, as its card does, and Main never', () => {
+    // ADR-378 amendment 2026-12-18: the hub and the settings read one line.
+    render(
+      <ScheduledActionsList
+        actions={[
+          row({ target_discussion: { state: 'live', id: 'd1', title: 'Veille IA' } }),
+          row({ id: 'r2', title: 'In Main' }),
+        ]}
+        locale="en-GB"
+      />
+    );
+
+    expect(screen.getByText('Veille IA')).toBeInTheDocument();
+    expect(screen.getAllByText('scheduled_actions.discussion.label')).toHaveLength(1);
+  });
+
   it('announces no run for a condition routine, only its check cadence', () => {
     render(
       <ScheduledActionsList

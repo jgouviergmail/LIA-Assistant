@@ -101,7 +101,8 @@ async function mockMedia(
 
 const section = (page: Page) => page.getByTestId('landing-video');
 const player = (page: Page) => page.getByTestId('landing-video-player');
-const video = (page: Page) => page.locator('video');
+/** The operator's video, the one with sound: the companion chapter shows a muted film of its own. */
+const video = (page: Page) => player(page).locator('video');
 const isPaused = (page: Page) => video(page).evaluate(v => (v as HTMLVideoElement).paused);
 const isMuted = (page: Page) => video(page).evaluate(v => (v as HTMLVideoElement).muted);
 /** The file the element is playing, by its name. */
@@ -337,6 +338,17 @@ test.describe('landing video — configured, motion allowed, the browser allows 
     await expect
       .poll(() => heroTitle.evaluate(el => getComputedStyle(el).transform), { timeout: 5_000 })
       .not.toBe('none');
+    // So does the companion, told itself: a value on the document is inherited, and
+    // restyled the whole page at every frame (ten pictures a second, 2026-12-19).
+    const eyes = page.locator('.lia-eyes-widget .lia-eyes');
+    await expect
+      .poll(() => eyes.evaluate(el => (el as HTMLElement).style.getPropertyValue('--beat')))
+      .not.toBe('');
+    expect(
+      await page.evaluate(() =>
+        [...document.documentElement.style].filter(name => name.startsWith('--beat'))
+      )
+    ).toEqual([]);
 
     await scrollToCta(page);
     const dock = page.getByRole('group', { name: 'Vidéo en lecture' });

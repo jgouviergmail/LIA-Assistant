@@ -1,7 +1,9 @@
 /** One serialization for the public discussion coordinate on all HTTP doors. */
 import type { ConversationSelection, ConversationSummary } from '@/types/conversation';
 
-export function discussionSelection(target: ConversationSummary | null): ConversationSelection | undefined {
+export function discussionSelection(
+  target: ConversationSummary | null
+): ConversationSelection | undefined {
   if (target === null) return undefined;
   return { conversation_id: target.id, conversation_revision: target.revision };
 }

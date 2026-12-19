@@ -9,13 +9,24 @@ import { useAvatarStyleRollout } from '../useAvatarStyleRollout';
 vi.mock('@/lib/api-client', () => ({ readPublicUiJson: vi.fn() }));
 const read = vi.mocked(readPublicUiJson);
 
+/** What `GET /api/runtime-ui` answers for a campaign naming no style (route.test.ts). */
+const BIP_CAMPAIGN = {
+  avatarStyleRolloutId: 'production-bip-v3',
+  avatarStyleRollout: { id: 'production-bip-v3', style: 'bip' },
+};
+/** What it answers for a campaign naming BIP 3D: pages that could only apply BIP see none. */
+const BIP3D_CAMPAIGN = {
+  avatarStyleRolloutId: null,
+  avatarStyleRollout: { id: 'production-bip3d-20261219', style: 'bip3d' },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   useEyesWidgetStore.setState({ appliedAvatarStyleRolloutId: null });
   useEyesWidgetStore.getState().reset();
   useEyesWidgetStore.getState().setStyle('cozmo');
-  read.mockResolvedValue({ avatarStyleRolloutId: 'production-bip-v3' });
+  read.mockResolvedValue(BIP_CAMPAIGN);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,16 +41,58 @@ describe('authenticated avatar campaign', () => {
     expect(useEyesWidgetStore.getState().style).toBe('billes');
   });
 
-  it.each([null, {}, { avatarStyleRolloutId: '' }, { avatarStyleRolloutId: 42 }])(
-    'leaves the saved choice alone for unavailable/invalid configuration %j',
-    async config => {
-      read.mockResolvedValue(config);
-      renderHook(useAvatarStyleRollout);
-      await waitFor(() => expect(read).toHaveBeenCalledOnce());
-      expect(useEyesWidgetStore.getState().style).toBe('cozmo');
-      expect(useEyesWidgetStore.getState().appliedAvatarStyleRolloutId).toBeNull();
-    }
-  );
+  it('selects the style a later campaign names, once, over the BIP an earlier one selected', async () => {
+    localStorage.setItem(
+      EYES_WIDGET_PREFS_KEY,
+      JSON.stringify({
+        state: {
+          style: 'bip',
+          visible: false,
+          size: 'sm',
+          position: { xPct: 20, yPct: 30 },
+          appliedAvatarStyleRolloutId: 'production-bip-v3',
+        },
+        version: 0,
+      })
+    );
+    read.mockResolvedValue(BIP3D_CAMPAIGN);
+    const first = renderHook(useAvatarStyleRollout);
+    await waitFor(() => expect(useEyesWidgetStore.getState().style).toBe('bip3d'));
+    expect(useEyesWidgetStore.getState()).toMatchObject({
+      appliedAvatarStyleRolloutId: 'production-bip3d-20261219',
+      visible: false,
+      size: 'sm',
+      position: { xPct: 20, yPct: 30 },
+    });
+    expect(JSON.parse(localStorage.getItem(EYES_WIDGET_PREFS_KEY) ?? '{}')).toMatchObject({
+      state: { style: 'bip3d', appliedAvatarStyleRolloutId: 'production-bip3d-20261219' },
+    });
+    act(() => useEyesWidgetStore.getState().setStyle('cozmo'));
+    first.unmount();
+    renderHook(useAvatarStyleRollout);
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(useEyesWidgetStore.getState().style).toBe('cozmo');
+  });
+
+  it.each([
+    null,
+    {},
+    { avatarStyleRolloutId: '' },
+    { avatarStyleRolloutId: 42 },
+    // The bare id is the form kept for pages built before campaigns named their style.
+    { avatarStyleRolloutId: 'production-bip-v3' },
+    { avatarStyleRollout: null },
+    { avatarStyleRollout: 'bip3d' },
+    { avatarStyleRollout: { style: 'bip3d' } },
+    { avatarStyleRollout: { id: '', style: 'bip3d' } },
+    { avatarStyleRollout: { id: 'production-bip3d-20261219', style: 'unknown' } },
+  ])('leaves the saved choice alone for unavailable/invalid configuration %j', async config => {
+    read.mockResolvedValue(config);
+    renderHook(useAvatarStyleRollout);
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    expect(useEyesWidgetStore.getState().style).toBe('cozmo');
+    expect(useEyesWidgetStore.getState().appliedAvatarStyleRolloutId).toBeNull();
+  });
 
   it('leaves preferences alone when the configuration request fails', async () => {
     read.mockRejectedValue(new Error('unavailable'));
@@ -71,7 +124,7 @@ describe('authenticated avatar campaign', () => {
     const signal = read.mock.calls[0][1]?.signal;
     mounted.unmount();
     expect(signal?.aborted).toBe(true);
-    await act(async () => answer?.({ avatarStyleRolloutId: 'production-bip-v3' }));
+    await act(async () => answer?.(BIP_CAMPAIGN));
     expect(useEyesWidgetStore.getState().style).toBe('cozmo');
   });
 
@@ -97,7 +150,7 @@ describe('authenticated avatar campaign', () => {
         version: 0,
       })
     );
-    await act(async () => answer?.({ avatarStyleRolloutId: 'production-bip-v3' }));
+    await act(async () => answer?.(BIP_CAMPAIGN));
     expect(useEyesWidgetStore.getState()).toMatchObject({
       style: 'billes',
       visible: false,

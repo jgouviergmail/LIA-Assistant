@@ -28,6 +28,8 @@ vi.mock('@/lib/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+import { subscribeApplicationResource } from '@/lib/application-resources';
+
 import { useLastKnownLocationSync } from '../useLastKnownLocationSync';
 
 const COORDS = { lat: 43.6045, lon: 1.4442, accuracy: 25, timestamp: Date.now() };
@@ -56,6 +58,26 @@ describe('useLastKnownLocationSync', () => {
       })
     );
     await waitFor(() => expect(localStorage.getItem(LAST_LOCATION_PUSH_TS_KEY)).not.toBeNull());
+  });
+
+  it('announces the place it sent, so a page that found none reads again', async () => {
+    const read = vi.fn();
+    const unsubscribe = subscribeApplicationResource(authed().user.id, 'locations', read);
+    renderHook(() => useLastKnownLocationSync());
+
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    unsubscribe();
+  });
+
+  it('announces nothing when the push fails', async () => {
+    put.mockRejectedValue(new Error('offline'));
+    const read = vi.fn();
+    const unsubscribe = subscribeApplicationResource(authed().user.id, 'locations', read);
+    renderHook(() => useLastKnownLocationSync());
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(read).not.toHaveBeenCalled();
+    unsubscribe();
   });
 
   it('respects the client-side throttle window', async () => {

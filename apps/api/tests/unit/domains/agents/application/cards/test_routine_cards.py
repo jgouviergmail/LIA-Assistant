@@ -42,6 +42,8 @@ pytestmark = pytest.mark.unit
 
 CLOCK = "\N{ALARM CLOCK}"
 NAME = ("Nom", "Veille")
+#: Where it runs (ADR-378 amendment 2026-12-18): said on every creation, Main included.
+IN_MAIN = ("Discussion", "Principale")
 INSTRUCTION = ("Instruction pour l’assistant", "Fais-moi un point.")
 #: A routine runs in ReAct unless its form says otherwise (`ScheduledActionCreate`).
 DEFAULT_MODE = ("Exécution", "Mode ReAct")
@@ -73,6 +75,7 @@ class TestCreation:
             NAME,
             INSTRUCTION,
             ("Quand", "Démarrée par un appel signé à son adresse"),
+            IN_MAIN,
             DEFAULT_MODE,
         ]
         assert warned(spec) == [SECRET, RUNS_COST]
@@ -118,8 +121,8 @@ class TestCreation:
         self, shape: str, watched: list[tuple[str, str]]
     ) -> None:
         said = facts(card(routine_creation(**routine_of(shape))))
-        assert said[:2] == [NAME, INSTRUCTION] and said[-1] == DEFAULT_MODE
-        assert said[3:-1] == watched
+        assert said[:2] == [NAME, INSTRUCTION] and said[-2:] == [IN_MAIN, DEFAULT_MODE]
+        assert said[3:-2] == watched
         assert _when(said).startswith("Vérifiée environ toutes les")
 
     def test_a_watch_with_a_last_day_says_it(self) -> None:
@@ -145,6 +148,25 @@ class TestCreation:
         content = {**routine_creation(**routine_of("time")), "command_id": str(uuid4())}
         assert unavailable(card(content))
 
+    def test_a_side_discussion_is_named_and_one_to_make_says_when_it_is_made(self) -> None:
+        # ADR-378 amendment 2026-12-18: the person reads where it will run before consenting.
+        held = facts(
+            card(
+                routine_creation(
+                    **routine_of(
+                        "time",
+                        target_conversation_id=str(uuid4()),
+                        target_conversation_title="Veille IA",
+                    )
+                )
+            )
+        )
+        assert held[-2:] == [("Discussion", "Veille IA"), DEFAULT_MODE]
+        to_make = facts(
+            card(routine_creation(**routine_of("time", target_conversation_title="Lectures")))
+        )
+        assert ("Discussion", "Lectures (créée à sa première exécution)") in to_make
+
 
 class TestRun:
     def test_a_manual_run_names_the_routine_what_it_does_and_whom_it_trusts(self) -> None:
@@ -165,6 +187,18 @@ class TestRun:
     def test_a_run_of_something_already_there_is_unavailable(self) -> None:
         content = routine_run(routine_of("time"))
         assert unavailable(card({**content, "before": content["after"]}))
+
+    def test_a_manual_run_does_not_name_the_discussion_of_its_scheduled_runs(self) -> None:
+        # Asked in the chat, it runs where it is asked (the person's decision, 2026-12-18).
+        spec = card(
+            routine_run(
+                routine_of(
+                    "time", target_conversation_id=str(uuid4()), target_conversation_title="Veille"
+                )
+            )
+        )
+        assert not unavailable(spec)
+        assert "Discussion" not in dict(facts(spec))
 
 
 class TestUpdate:
@@ -208,6 +242,32 @@ class TestUpdate:
     def test_a_setting_asked_as_it_stands_is_still_said(self) -> None:
         content = routine_update(routine_of("time"), {"execution_mode": "react"})
         assert facts(card(content)) == [NAME, DEFAULT_MODE]
+
+    @pytest.mark.parametrize(
+        ("stored", "changes", "said"),
+        [
+            (
+                {},
+                {"target_conversation_title": "Lectures"},
+                "Principale → Lectures (créée à sa première exécution)",
+            ),
+            (
+                {"target_conversation_id": str(uuid4()), "target_conversation_title": "Veille"},
+                {"target_conversation_id": None, "target_conversation_title": None},
+                "Veille → Principale",
+            ),
+        ],
+    )
+    def test_a_move_to_another_discussion_reads_old_then_new(
+        self, stored: dict[str, object], changes: dict[str, object], said: str
+    ) -> None:
+        content = routine_update(routine_of("time", **stored), changes)
+        assert dict(facts(card(content)))["Discussion"] == said
+
+    def test_a_routine_that_keeps_its_discussion_does_not_name_it(self) -> None:
+        stored = {"target_conversation_id": str(uuid4()), "target_conversation_title": "Veille"}
+        content = routine_update(routine_of("time", **stored), {"title": "Veille du matin"})
+        assert "Discussion" not in dict(facts(card(content)))
 
     def test_a_schedule_the_card_cannot_read_makes_the_card_unavailable(self) -> None:
         """Never a traceback, never a dump: the one sentence of a card that cannot be read."""

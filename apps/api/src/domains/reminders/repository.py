@@ -21,6 +21,7 @@ from src.domains.reminders.models import Reminder, ReminderStatus
 from src.domains.reminders.queries import pending_reminders
 from src.domains.shared.display_queries import display_name_key, read_display_page
 from src.domains.shared.display_query import DisplayQuery
+from src.infrastructure.database.day_tally import DayTally, DayWindow, read_day_tally
 
 logger = structlog.get_logger(__name__)
 
@@ -144,6 +145,18 @@ class ReminderRepository(BaseRepository[Reminder]):
         """
         stmt = select(func.count()).select_from(pending_reminders(user_id).subquery())
         return int((await self.db.execute(stmt)).scalar() or 0)
+
+    async def tally_pending_for_user(self, user_id: UUID, day: DayWindow) -> DayTally:
+        """The waiting reminders and how many of them ring on the person's ``day``.
+
+        Args:
+            user_id: Owner — scopes the read.
+            day: The person's local day, as instants.
+
+        Returns:
+            Both figures, from one statement over the pending set itself.
+        """
+        return await read_day_tally(self.db, pending_reminders(user_id), Reminder.trigger_at, day)
 
     async def get_all_for_user(
         self,

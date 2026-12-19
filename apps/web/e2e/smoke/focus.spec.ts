@@ -9,6 +9,7 @@ import type {
   FocusWorkspace,
 } from '../../src/types/focus';
 import type { BoardPage, TicketRow } from '../../src/types/workboard';
+import { suiteIso, suiteNow } from '../fixtures/clock';
 
 const intervalId = '00000000-0000-4000-8000-0000000000f1';
 
@@ -72,7 +73,7 @@ test('pause keeps the same remaining time after reload and resumes directly from
   browserName,
 }) => {
   await authenticate();
-  let now = Date.now();
+  let now = suiteNow();
   const state = workspace();
   const current = interval({
     duration: { elapsed_seconds: 300, planned_seconds: 1500 },
@@ -175,7 +176,7 @@ test('a paused session shows first, never blocks a new one, and waits while the 
 }) => {
   // Owner rule 2026-11-19: only a prepared or running session holds the one clock.
   await authenticate();
-  const now = Date.now();
+  const now = suiteNow();
   const newId = '00000000-0000-4000-8000-0000000000f2';
   const state = workspace();
   const paused = interval({
@@ -194,7 +195,7 @@ test('a paused session shows first, never blocks a new one, and waits while the 
   await mockApi([
     {
       url: /\/api\/v1\/focus(?:\?.*)?$/,
-      handler: route => route.fulfill({ json: { ...state, server_now: new Date().toISOString() } }),
+      handler: route => route.fulfill({ json: { ...state, server_now: suiteIso() } }),
     },
     { url: '**/api/v1/focus/shared', json: { server_now: state.server_now, rhythms: [] } },
     {
@@ -278,7 +279,7 @@ test('the server deadline opens the recap without a finish click or an AI reques
 }) => {
   await authenticate();
   const state = workspace();
-  let now = Date.now();
+  let now = suiteNow();
   const deadline = now + 10000;
   const current = interval({
     phase: 'active',
@@ -564,7 +565,7 @@ const words = {
 };
 function workspace(): FocusWorkspace {
   return {
-    server_now: new Date().toISOString(),
+    server_now: suiteIso(),
     can_create: true,
     can_coach: true,
     current: null,
@@ -591,7 +592,7 @@ function workspace(): FocusWorkspace {
 function interval(overrides: Partial<FocusInterval> = {}): FocusInterval {
   return {
     duration: { elapsed_seconds: 0, planned_seconds: 1500 },
-    created_at: new Date().toISOString(),
+    created_at: suiteIso(),
     saved: false,
     session: { id: intervalId, title: words.intention },
     id: intervalId,
@@ -603,7 +604,7 @@ function interval(overrides: Partial<FocusInterval> = {}): FocusInterval {
     deadline_at: null,
     paused_at: null,
     ended_at: null,
-    expires_at: new Date(Date.now() + 86400000).toISOString(),
+    expires_at: suiteIso(86400000),
     ticket_id: null,
     content: { ...words },
     ...overrides,
@@ -886,7 +887,7 @@ test('preparation never starts a clock or calls a model; lost ACK retries the sa
   await mockApi([
     {
       url: /\/api\/v1\/focus(?:\?.*)?$/,
-      handler: route => route.fulfill({ json: { ...state, server_now: new Date().toISOString() } }),
+      handler: route => route.fulfill({ json: { ...state, server_now: suiteIso() } }),
     },
     { url: '**/api/v1/focus/shared', json: { server_now: state.server_now, rhythms: [] } },
     {
@@ -895,7 +896,7 @@ test('preparation never starts a clock or calls a model; lost ACK retries the sa
       json: {
         resource_id: intervalId,
         grant: 'inert-fixture',
-        expires_at: new Date(Date.now() + 600000).toISOString(),
+        expires_at: suiteIso(600000),
       },
     },
     {
@@ -928,8 +929,8 @@ test('preparation never starts a clock or calls a model; lost ACK retries the sa
           interval({
             revision: 2,
             phase: 'active',
-            started_at: new Date().toISOString(),
-            deadline_at: new Date(Date.now() + 1500000).toISOString(),
+            started_at: suiteIso(),
+            deadline_at: suiteIso(1500000),
           }),
         ];
         return route.fulfill({
@@ -997,7 +998,7 @@ test('the closing form saves the written recap in one explicit act and explains 
   state.current = interval({
     phase: 'active',
     started_at: state.server_now,
-    deadline_at: new Date(Date.now() + 900000).toISOString(),
+    deadline_at: suiteIso(900000),
   });
   state.intervals = [state.current];
   state.history_total = 1;
@@ -1230,7 +1231,7 @@ test('an invitation is visible and can be declined without creating a personal i
                     membership: 'invited',
                     duration_seconds: 1500,
                     deadline_at: null,
-                    valid_until: new Date(Date.now() + 45000).toISOString(),
+                    valid_until: suiteIso(45000),
                     admission_closed: false,
                     participants: [{ id: 'peer', name: 'Fictional Peer', organizer: true }],
                   },

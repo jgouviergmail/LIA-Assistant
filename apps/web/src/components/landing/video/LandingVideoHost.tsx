@@ -2,7 +2,8 @@
 
 /**
  * The landing video's host (ADR-330, amended): mounted by the `[lng]` layout
- * around every page, it keeps ONE `<video>` element for the whole visit. The
+ * around every page, it keeps ONE `<video>` element with sound for the whole visit (a chapter's
+ * muted film is not its, ADR-330 amendment 2026-12-19). The
  * landing's section registers its frame here; the element is framed over it,
  * docked when its music plays with no frame on the page, and gone on the
  * sign-in and dashboard routes (`lib/landing/player-routes.ts`).

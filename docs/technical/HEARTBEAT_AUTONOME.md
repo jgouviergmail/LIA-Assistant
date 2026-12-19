@@ -120,7 +120,9 @@ The `ContextAggregator` fetches all sources in parallel via `asyncio.gather(retu
 | Activity | `conversations/activity_probe.fetch_last_seen_at` — the LAST of the person's last visible human message and their last presence ping (`last_presence_at`): someone who reads without writing is not absent (ADR-214 c) | Always available | None |
 | Recent heartbeats | HeartbeatNotification table (10 items / 7 days, CONTENT excerpts — ADR-135), each with the person's reaction when they gave one (`engagement.reaction_of`: `liked`, `disliked`, or `answered` within `HEARTBEAT_REPLY_WINDOW_MINUTES`) | Always available | [] |
 | Recent interest notifications | InterestNotification JOIN | Always available | [] |
-| Recent other proactive messages | Archived `proactive_reminder`/`proactive_phone_call` conversation messages + `ScheduledAction.last_executed_at` (extended anti-redundancy window — P10, the SURFACE OVERLAP rule of the decision prompt) | Always available | [] |
+| Tonight on screens | `heartbeat/media_context.fetch_media_context` — tonight's picks of the Media section (TV, cinema, Stream) through the section's door for one person (`media/person_tonight.read_person_tonight`); titles, a channel and a start on the PERSON's clock; never a kept film's airing, which is the airing alert's to tell (ADR-401) — the airings door is not asked, so no read of the guide is noted (ADR-423) | `MEDIA_ENABLED` + the operator's switch, read at call time | None — a BACKGROUND source (see below) |
+| News feed | `heartbeat/news_context.fetch_news_context` — the unread articles the person's sources published in the last `HEARTBEAT_CONTEXT_NEWS_HOURS` hours, `HEARTBEAT_CONTEXT_NEWS_MAX` titles beside the window's exact count, through News' own window (`news/window.read_window`, shared with the feed: the person's curation and favourite categories) — ADR-423 | `NEWS_ENABLED` + the operator's switch, and a followed source | None — a BACKGROUND source (see below) |
+| Recent other proactive messages | The archived messages of every notification EVENT the window reads (`heartbeat/other_surfaces.py`: a fired reminder under the scheduler's own stamp, a discussion LIA opened, a weather alert, an airing alert, a call report, a board or meeting notice) + `ScheduledAction.last_executed_at` (extended anti-redundancy window — P10, the SURFACE OVERLAP rule of the decision prompt). Decided by event, complete against `NotificationEvent` at boot: read under its own name, or left out for a written reason (the heartbeats and the interests have their own windows, a peer's or an SMS's words are a third party's, an administration notice is out by the registry's own group) — ADR-423 | Always available | [] |
 | Time | Computed from timezone | Always available | Always OK |
 
 Both second-pass sources (journals AND memories) run after the parallel gather
@@ -129,6 +131,34 @@ The standalone fetchers and the pure weather-transition rules live in
 `src/domains/heartbeat/context_sources.py` (extracted — file-size ratchet), the
 departure advice in `heartbeat/departure.py`; `ContextAggregator` keeps thin
 delegate methods.
+
+**A background source is never alone a reason to interrupt** (ADR-197 amendment
+2026-12-15, ADR-423). What the person did in Focus and in the Theatre this week,
+tonight's picks, the day's unread articles: there is some for everyone, every day.
+One declaration, `BACKGROUND_SOURCE_LABELS` (`heartbeat/schemas.py`), holds the rule
+at both levels: none of them makes a context « meaningful »
+(`HeartbeatContext.has_meaningful_context`), so alone none buys a decision call; and
+a notification whose `sources_used` holds nothing else, and whose `interest_topic`
+names none of the interests the decision was shown, is withheld
+(`withhold_background_alone`): centred on a real interest, it meets one, whatever
+label it forgot to cite. The decision prompt states it (« BACKGROUND ALONE »),
+as it states every floor the code holds. A programme or an article is told when it
+meets one of the person's interests, a memory or their agenda — which the decision
+then cites beside it. Titles of programmes and of articles are third parties' words:
+the context renders them inside an external-content block
+(`context_prompt._quoted`).
+
+**The decision's floors are one chain**, `heartbeat/prompts.held_to_the_floors`: a
+notification its author rated low, one resting on background sources alone, one that
+does not tell the advice a pass was admitted for. The decision door applies it, and
+so does the bench that measures a prompt
+(`scripts/heartbeat/measure_decisions.py`) — it used to apply a copy of its own.
+
+**Provider calls per tick** (ADR-414) for the two sources: News is a local read.
+Media reads the guide and the Stream picks locally; the cinema's ranking comes from
+the instance's shared TMDB cache (`MEDIA_TMDB_LIST_TTL_SECONDS`, per country and
+language), which a tick refreshes when it has expired — where only an opened home
+card did before.
 
 **The calendar is read through the pause** (`heartbeat/quiet_band.py`). A pass
 runs only inside the person's window and read the calendar
@@ -309,6 +339,7 @@ that notified is a ratio of the same series, by what woke them (`tick`, `push`,
 | `nothing_notable`, `low_value`, `already_covered`, `bad_timing` | the model | the ground of a skip, from the closed list `HeartbeatSkipReason` the schema publishes and the prompt states (`skip_reason`) |
 | `unspecified` | the code | the model skipped and named no ground the list knows |
 | `low_priority_withheld` | the code | the model notified and rated its own notification `low` |
+| `background_only_withheld` | the code | the model notified citing nothing but background sources (`BACKGROUND_SOURCE_LABELS`: Focus, Theatre, tonight's picks, the News feed) |
 | `withheld_while_writing` | the code | the person was writing to LIA, the pass was admitted for the departure advice alone, and the notification did not cite it |
 | `source_withdrawn` | the code | what the decision rested on changed, or was not the model's to use (SMS guard) |
 | `no_context`, `inactive` | the code | no model call: nothing to decide on, or an account away for too long |

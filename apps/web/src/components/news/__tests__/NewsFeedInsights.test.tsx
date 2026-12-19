@@ -307,6 +307,19 @@ describe('the essentials of the feed', () => {
     ).not.toBeInTheDocument();
   });
 
+  it("reads the person's subjects first, then the events several sources tell", async () => {
+    // Owner, 2026-12-15: the subjects on the left (above on a phone), the events on the right;
+    // the order a keyboard and a screen reader meet them is the order drawn.
+    wire();
+    mount();
+    const subjects = await screen.findByRole('region', { name: 'news.ai.subjects_title' });
+    const events = screen.getByRole('region', { name: 'news.ai.events_title' });
+    expect(subjects.parentElement).toBe(events.parentElement);
+    expect(
+      subjects.compareDocumentPosition(events) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
   it('says which articles speak of each followed subject, and why', async () => {
     wire();
     mount();

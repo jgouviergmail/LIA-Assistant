@@ -28,6 +28,7 @@ import structlog
 from src.core.config import settings
 from src.core.i18n import resolve_language
 from src.domains.connectors.clients.google_api_tracker import track_google_api_call
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -59,6 +60,7 @@ def _get_geocoding_client() -> httpx.AsyncClient:
     global _geocoding_client
     if _geocoding_client is None:
         _geocoding_client = httpx.AsyncClient(
+            verify=shared_http1_tls_context(),
             timeout=settings.http_timeout_geocoding_api,
             limits=httpx.Limits(
                 max_keepalive_connections=5,

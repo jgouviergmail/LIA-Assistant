@@ -26,7 +26,7 @@ import structlog
 from src.core.context import current_tracker
 from src.domains.agents.prompts.prompt_loader import PromptName, load_prompt
 from src.domains.agents.services.engine_resolution import EngineReason
-from src.domains.llm_config.jev_gates import gate_passes
+from src.domains.llm_config.jev_gates import judged_absent
 from src.domains.llm_config.jev_registry import JevUsage
 from src.domains.llm_config.jev_statistics_sink import count_jev_outcome
 from src.infrastructure.llm.decision_types import DecisionAttempt
@@ -46,8 +46,6 @@ _QUESTIONS: tuple[tuple[str, PromptName, EngineReason], ...] = (
     ("open_ended", "jev_execution_mode_open_ended_question", EngineReason.OPEN_ENDED),
     ("named_in_text", "jev_execution_mode_named_in_text_question", EngineReason.NAMED_IN_TEXT),
 )
-#: A Noul is about the property's PRESENCE: below one half, it leans towards absence.
-_PRESENCE_LEANING = 0.5
 
 
 @cache
@@ -77,8 +75,7 @@ def property_absent(thresholds: Mapping[str, Decimal], key: str, noul: float) ->
     Returns:
         True only when the property is judged absent.
     """
-    decided = gate_passes(thresholds, JevUsage.EXECUTION_MODE, key, noul)
-    return decided and noul < _PRESENCE_LEANING
+    return judged_absent(thresholds, JevUsage.EXECUTION_MODE, key, noul)
 
 
 def shape_verdict(attempt: DecisionAttempt) -> EngineReason:

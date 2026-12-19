@@ -16,7 +16,8 @@ import { I18nextProvider } from 'react-i18next';
 import en from '../../../../locales/en/translation.json';
 import fr from '../../../../locales/fr/translation.json';
 
-const { post, get, location, config } = vi.hoisted(() => ({
+const { post, get, location, config, toast } = vi.hoisted(() => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), message: vi.fn() },
   post: vi.fn(),
   get: vi.fn(),
   location: { search: '' },
@@ -28,6 +29,7 @@ const { post, get, location, config } = vi.hoisted(() => ({
   },
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(location.search) }));
+vi.mock('sonner', () => ({ toast }));
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'owner', timezone: 'Europe/Paris' } }),
 }));
@@ -286,7 +288,7 @@ it('does not read a focused message id that is not one', async () => {
   expect(readPaths().some(path => path.includes('invalid-private-value'))).toBe(false);
 });
 
-it('lets a notification’s « Reply » go once the answer is handed over: a reload never reopens it', async () => {
+it('returns to the page’s normal display once the answer is handed over: a reload never reopens it', async () => {
   const line = '+33612345678';
   config.current = {
     features: { sms_enabled: true },
@@ -340,13 +342,19 @@ it('lets a notification’s « Reply » go once the answer is handed over: a rel
   });
   fireEvent.click(within(focused).getByRole('button', { name: en.sms.send.reply_action }));
 
-  expect(
-    await within(focused).findByRole('list', { name: en.sms.send.outcomes_label })
-  ).toHaveTextContent(en.sms.state.emailed);
-  expect(within(focused).queryByLabelText(en.sms.send.message_label)).toBeNull();
-  // The address keeps the message the notification named, and nothing else of it changes.
+  // The message the notification named leaves with its answer: the page's normal display.
+  await waitFor(() => expect(focused).not.toBeInTheDocument());
+  expect(screen.queryByLabelText(en.sms.send.message_label)).toBeNull();
+  // What became of the answer is said once: « handed to your iPhone », never « sent ».
+  expect(toast.success).toHaveBeenCalledWith(en.sms.state.emailed);
+  // The keyboard lands on the archive, never on the page.
+  await waitFor(() =>
+    expect(screen.getByLabelText(en.sms.archive, { selector: 'div[tabindex="-1"]' })).toHaveFocus()
+  );
+  // The address lets go of what named the message: a reload, a restored tab or a step back
+  // shows the page as it is, the message among the others.
   expect(window.location.pathname).toBe('/en/dashboard/sms');
-  expect(window.location.search).toBe(`?message=${message.id}`);
+  expect(window.location.search).toBe('');
   expect(window.location.hash).toBe('#sms');
 });
 

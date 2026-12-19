@@ -5,7 +5,7 @@ import { test, expect, type MockRoute } from '../fixtures';
 import type { ApiNetworkGuard } from '../fixtures/api-network-guard';
 import { writingConfig } from '../fixtures/app-config';
 import { installDevHmr } from '../fixtures/dev-hmr';
-import { writingEmptyAssists } from '../fixtures/writing';
+import { changeWalk, writingEmptyAssists } from '../fixtures/writing';
 import { writingNativeFixture } from '../fixtures/writing-native';
 import { writingProposalFixture } from '../fixtures/writing-proposal';
 import type {
@@ -13,6 +13,12 @@ import type {
   WritingProposalReview,
   WritingSnapshot,
 } from '../../src/types/writing';
+
+// The Word engine dates the person's revisions in its document worker, which the suite's
+// shift cannot reach before it starts (e2e/fixtures/clock.ts): page and worker read one clock.
+test.use({
+  realClock: "The Word engine dates revisions in its document worker; the page compares them with its own clock.",
+});
 
 const PROPOSAL = '4b6f2c1e-9d7a-4e3b-8c5f-1a2b3c4d5e6f';
 const INSERTED = 'A new paragraph proposed by LIA.';
@@ -667,7 +673,7 @@ test('shows a saved Word version on its own page in the history, its changes mar
   await expect(
     changes.getByText('Paragraph 1. A document should keep its words').first()
   ).toBeVisible();
-  const walk = changes.getByRole('status');
+  const walk = changeWalk(changes);
   await expect(walk).toHaveText(/^Modification 1 sur [2-9]$/, { timeout: 20000 });
   // It opens on its first change, which is the document's second paragraph.
   await expect(
@@ -715,6 +721,6 @@ test('shows a saved Word version on its own page in the history, its changes mar
   await expect(
     first.getByText('Paragraph 1. A document should keep its words').first()
   ).toBeVisible({ timeout: 60000 });
-  await expect(first.getByRole('status')).toHaveCount(0);
+  await expect(changeWalk(first)).toHaveCount(0);
   await expect(first.getByText(INSERTED)).toHaveCount(0);
 });

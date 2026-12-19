@@ -50,6 +50,8 @@ const OWN_DOORS: Readonly<Record<string, string>> = {
   theatre_enabled: 'lib/training/availability.ts',
   language_quarter_enabled: 'lib/training/availability.ts',
   media_enabled: 'lib/media/availability.ts',
+  // ADR-422: the feed's destination, page and settings section.
+  feed_enabled: 'lib/feed/availability.ts',
   // The section's AI (lot H): its door is the section's, which composes both switches.
   media_ai_enabled: 'lib/media/availability.ts',
   // ADR-403: the kept sign-ins are listed with the browser.
@@ -120,9 +122,10 @@ describe('a capability flag has one reader', () => {
     const named = DASHBOARD_DESTINATIONS.flatMap(d => (d.feature ? [d.feature] : []));
 
     for (const flag of new Set(named)) {
-      expect(Boolean(OWN_DOORS[flag]) || GENERIC_FLAGS.some(generic => generic === flag), flag).toBe(
-        true
-      );
+      expect(
+        Boolean(OWN_DOORS[flag]) || GENERIC_FLAGS.some(generic => generic === flag),
+        flag
+      ).toBe(true);
     }
   });
 

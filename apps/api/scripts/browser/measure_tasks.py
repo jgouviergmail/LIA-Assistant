@@ -325,7 +325,7 @@ def summary(runs: list[Run]) -> str:
     """One row per version and model: success, cost per success, tokens, calls, time."""
     rows = [
         "| variant | model | passed | USD | USD per passed | input tokens, cache included (median) | "
-        "calls (median) | seconds (median) | budget ended |",
+        + "calls (median) | seconds (median) | budget ended |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     groups: dict[tuple[str, str], list[Run]] = {}

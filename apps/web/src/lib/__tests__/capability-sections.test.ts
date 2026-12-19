@@ -90,6 +90,13 @@ describe('CAPABILITY_PAGE — a capability whose place is a page, not a section'
     expect(pageOfCapability('workboard')).toBe('/dashboard/workboard');
   });
 
+  it('sends the knowledge spaces to their own page: they left the settings', () => {
+    // The owner removed the spaces' settings section on 2026-12-18: their page,
+    // a destination of the header, was already the same screen.
+    expect(sectionOfCapability('spaces')).toBeNull();
+    expect(pageOfCapability('spaces')).toBe('/dashboard/spaces');
+  });
+
   it('sends the relations to their own page too: what they configure is shown there', () => {
     // ADR-269 put the debrief's switch on the Relations page, where its result
     // is read. The star used to fall back to the settings root, which holds

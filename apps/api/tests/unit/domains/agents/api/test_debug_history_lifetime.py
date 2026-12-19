@@ -10,6 +10,7 @@ from fastapi import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.conversation_target import ConversationRef
+from src.core.debug_observation import jev_observation_scope
 from src.core.exceptions import ResourceNotFoundError
 from src.domains.agents.api import debug_router
 from src.domains.agents.api.debug_history import DebugHistoryRepository, HistorySection, RunHistory
@@ -26,7 +27,8 @@ async def test_durable_read_lifetime(phase: str, monkeypatch: pytest.MonkeyPatch
 
     user = User(id=uuid4(), is_active=True, is_superuser=True)
     target = Mock(spec=ConversationRef)
-    lease = Lease(str(uuid4()), str(user.id), "nonce", "jev" if phase == "jev" else "chat", True)
+    scope = jev_observation_scope(uuid4(), 1) if phase == "jev" else "chat"
+    lease = Lease(str(uuid4()), str(user.id), "nonce", scope, True)
     store = Mock(spec=PresenceStore)
     inside = False
     reads = 0
@@ -68,11 +70,9 @@ async def test_durable_read_lifetime(phase: str, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(debug_router, "_store", control)
     monkeypatch.setattr(debug_router, "get_db_context", database)
     monkeypatch.setattr(debug_router, "_authorized", AsyncMock(return_value=lease))
-    monkeypatch.setattr(
-        debug_router,
-        "_require_current_scope",
-        AsyncMock(return_value=None if phase == "jev" else target),
-    )
+    # A JEV lease watches its discussion too: it is refused by its view, not by a
+    # missing discussion.
+    monkeypatch.setattr(debug_router, "_require_current_scope", AsyncMock(return_value=target))
     monkeypatch.setattr(DebugHistoryRepository, "read_run", read_run)
     monkeypatch.setattr(UserRepository, "get_by_id", AsyncMock(return_value=user))
     if phase == "active":

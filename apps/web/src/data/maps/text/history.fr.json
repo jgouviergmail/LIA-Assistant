@@ -1461,7 +1461,7 @@
     },
     "342": {
       "title": "Une campagne d'avatar runtime, activée par l'opérateur",
-      "summary": "Une option serveur vide par défaut permet de présenter BIP lors de la prochaine visite authentifiée, par origine et navigateur. Un identifiant explicite change uniquement le style et son marqueur ; visibilité, taille, positions et choix manuels ultérieurs sont conservés. Aucune colonne avatar n'est ajoutée au compte. Web Locks coordonne les onglets quand disponible ; sans lui, la relecture récente ne garantit pas une transaction simultanée. Désactiver la campagne arrête les nouvelles applications sans rétablir d'anciens choix, et n'atteint pas les appareils hors ligne."
+      "summary": "Une option serveur vide par défaut permet de présenter le style d'avatar qu'elle nomme (BIP par défaut) lors de la prochaine visite authentifiée, par origine et navigateur. Un identifiant explicite change uniquement le style et son marqueur ; visibilité, taille, positions et choix manuels ultérieurs sont conservés. Aucune colonne avatar n'est ajoutée au compte. Web Locks coordonne les onglets quand disponible ; sans lui, la relecture récente ne garantit pas une transaction simultanée. Désactiver la campagne arrête les nouvelles applications sans rétablir d'anciens choix, et n'atteint pas les appareils hors ligne."
     },
     "343": {
       "title": "Le portrait lit toute la matière, et son résumé est une synthèse",
@@ -1589,7 +1589,7 @@
     },
     "378": {
       "title": "Principale reste permanente et chaque discussion a son propre contexte d’exécution",
-      "summary": "Un badge ouvre Principale et les annexes nommées, avec leurs historiques et leurs compteurs. Les messages automatiques arrivent dans Principale, tandis que les réglages et les apprentissages sont communs au compte. Réinitialiser ou supprimer retire la génération visée et laisse un reçu qui suit son nettoyage. Un processus tué en plein travail ne bloque plus rien : PostgreSQL atteste qu’il est mort, et ce qu’il tenait est libéré par le prochain qui en a besoin."
+      "summary": "Un badge ouvre Principale et les annexes nommées, avec leurs historiques et leurs compteurs. Les messages automatiques arrivent dans Principale, sauf ceux d’une routine qui nomme sa discussion (créée à sa première exécution, recréée si on la supprime), tandis que les réglages et les apprentissages sont communs au compte. Réinitialiser ou supprimer retire la génération visée et laisse un reçu qui suit son nettoyage. Un processus tué en plein travail ne bloque plus rien : PostgreSQL atteste qu’il est mort, et ce qu’il tenait est libéré par le prochain qui en a besoin."
     },
     "379": {
       "title": "Un e-mail listé dit si l'on y a déjà répondu",
@@ -1754,6 +1754,22 @@
     "421": {
       "title": "Les images et vidéos d'un outil, à leur place dans la réponse",
       "summary": "Quand un outil rapporte des photos, des vidéos ou un graphique (un serveur MCP comme YouTube ou AllTrails, une recherche web), LIA les montre dans sa réponse, à côté de ce qu'ils illustrent : c'est le modèle qui rédige la réponse qui choisit lesquels montrer, où, et à quelle taille, de la vignette à la pleine largeur. L'affichage s'adapte à ton écran, téléphone compris ; une image seule s'affiche entière, une vidéo s'ouvre sur son site. Les montrer ne coûte aucun appel de plus."
+    },
+    "422": {
+      "title": "Le fil : tout ce qui est nouveau, en une liste de cartes",
+      "summary": "Une page entre Accueil et Chat rassemble ce qui est nouveau pour toi dans LIA — e-mails importants, rendez-vous, tâches, SMS, météo, télé, news, réunions, santé, notifications et ce que t'envoient tes pairs —, la carte la plus récemment ajoutée en premier et les types mêlés. Une mise à jour, au rythme que tu choisis, lit les fournisseurs et note les nouveautés ; un affichage relit tout le reste, si bien qu'un élément effacé disparaît aussitôt. Aucun modèle n'est appelé, et rien n'est lu quand le fil est fermé."
+    },
+    "423": {
+      "title": "Média et News partout où LIA parle d'elle-même, et une garde pour le prochain domaine",
+      "summary": "Au téléphone et en Live direct, LIA peut désormais chercher dans le programme télé, les films, les séries, tes News et tes échanges passés ; ta radio annonce la soirée sur tes écrans et le nombre d'articles à lire ; les notifications et les discussions peuvent partir de ce que tu gardes à voir ou à lire. Une sélection télé ou un article ne te dérange jamais à lui seul : il faut qu'il rejoigne un de tes centres d'intérêt, un souvenir ou ton agenda. Et désormais, tout nouveau domaine doit dire ce que chacune de ces fonctions en fait, sinon LIA refuse de démarrer."
+    },
+    "424": {
+      "title": "Ton compagnon parle avec LIA en Live direct, avec une clé à lui",
+      "summary": "Un appareil à toi, comme le compagnon LIA, peut maintenant tenir une vraie conversation à voix haute avec LIA, comme le mode Live direct de l'application : il consulte ton agenda, tes mails ou tes notes pendant qu'il te parle, et ce que vous vous êtes dit devient ensuite ton propre message. Il suit le fournisseur et le modèle que tu as choisis dans LIA pour le mode Live, et peut afficher ce que coûte la conversation. Une nouvelle section des réglages, « Accès externe (Audio Direct) », lui fabrique sa clé ; la révoquer l'arrête tout de suite. Quiconque parle à l'appareil pendant qu'il écoute parle en ton nom : la section le dit."
+    },
+    "425": {
+      "title": "Un compagnon en vraie 3D, animé par le même moteur",
+      "summary": "Bip 3D est un nouveau compagnon, à côté de Bip et le même pour les deux genres : un vrai modèle 3D, dont le corps, les gestes, le parapluie, l'écharpe et la couronne de glace ont du volume. Il joue les mêmes humeurs et les mêmes scènes que les compagnons dessinés, parce qu'il lit le même moteur, et sa bouche reste un seul trait qui se courbe sans jamais s'ouvrir. Quand l'appareil ne peut pas dessiner en 3D, une image fixe du modèle reste affichée. Les autres compagnons suivront un par un."
     }
   }
 }

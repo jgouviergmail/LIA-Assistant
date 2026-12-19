@@ -201,8 +201,8 @@ test.describe('dashboard header: the row under a mouse', () => {
     }, testInfo) => {
       await prepareTheme(page, theme);
       const rest = await openRow(page);
-      // Eight destinations and three rubrics (owner, 2026-12-02).
-      expect(rest.icons.length).toBe(11);
+      // Nine destinations and three rubrics (owner, 2026-12-02; the feed, ADR-422).
+      expect(rest.icons.length).toBe(12);
       expect(rest.icons.every(icon => !icon.touched)).toBe(true);
       expect(rest.title.opacity).toBe(0);
       await page.screenshot({

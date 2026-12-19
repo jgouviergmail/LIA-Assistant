@@ -53,11 +53,7 @@ it('reads numeric option values and refuses missing, mixed or malformed sizing',
   }
 });
 
-it('reads the address of the link under the selection, and claims none where there is none', () => {
-  expect(nativeFormatting({ link: command('https://example.org/a') }).link).toBe(
-    'https://example.org/a'
-  );
-  for (const value of [null, undefined, '', '  ', {}, 1])
-    expect(nativeFormatting({ link: command(value) }).link).toBeNull();
-  expect(nativeFormatting({}).link).toBeNull();
+it('never takes the link from the toolbar, whose hyperlink read lags behind an edit', () => {
+  // The link under the selection has one source: the document's own hyperlinks.
+  expect(nativeFormatting({ link: command('https://example.org/a') })).not.toHaveProperty('link');
 });

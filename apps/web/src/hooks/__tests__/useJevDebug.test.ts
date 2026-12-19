@@ -3,6 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import apiClient from '@/lib/api-client';
 import { useJevDebug } from '../useJevDebug';
 
+/** The discussion the panel shows: its JEV view is the only one read. */
+const SCOPE = {
+  conversation_id: '00000000-0000-4000-8000-000000000002',
+  conversation_revision: 1,
+};
+
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.useFakeTimers();
@@ -17,7 +23,7 @@ describe('temporary JEV feed polling', () => {
     const get = vi
       .spyOn(apiClient, 'get')
       .mockResolvedValue({ calls: [], limit: 30, retention_seconds: 3600 });
-    const { rerender, unmount } = renderHook(({ enabled }) => useJevDebug(enabled), {
+    const { rerender, unmount } = renderHook(({ enabled }) => useJevDebug(SCOPE, enabled), {
       initialProps: { enabled: false },
     });
     await act(async () => {
@@ -29,6 +35,9 @@ describe('temporary JEV feed polling', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(get).toHaveBeenCalledTimes(1);
+    // The read names the discussion: no other discussion's calls can answer it.
+    expect(get.mock.calls[0][0]).toBe('/debug/jev');
+    expect(get.mock.calls[0][1]).toEqual(expect.objectContaining({ params: SCOPE }));
     rerender({ enabled: false });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15000);
@@ -41,7 +50,7 @@ describe('temporary JEV feed polling', () => {
     const get = vi
       .spyOn(apiClient, 'get')
       .mockResolvedValue({ calls: [], limit: 30, retention_seconds: 3600 });
-    const { result, unmount } = renderHook(() => useJevDebug());
+    const { result, unmount } = renderHook(() => useJevDebug(SCOPE));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });

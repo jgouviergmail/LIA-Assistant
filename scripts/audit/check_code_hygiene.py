@@ -27,8 +27,15 @@ import argparse
 import ast
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:  # pragma: no cover - import plumbing
+    sys.path.insert(0, str(_HERE))
+
+import env_example_refs  # noqa: E402  (deliberate: needs the sys.path line above)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 API_SRC = REPO_ROOT / "apps" / "api" / "src"
@@ -371,6 +378,23 @@ def check_env_example_completeness() -> CheckResult:
     return result
 
 
+def check_env_example_references() -> CheckResult:
+    """Every variable the code reads is documented in `.env.example` (fatal).
+
+    The pre-commit hook's check, run on every tracked Python file so a new read
+    fails the long gates instead of the release commit (`env_example_refs.py`,
+    the ONE implementation the hook calls too).
+    """
+    result = CheckResult(
+        "env_example_references",
+        "Environment variables read by the code but missing from .env.example",
+    )
+    missing = env_example_refs.missing_names(env_example_refs.tracked_python_files(REPO_ROOT))
+    result.failed = bool(missing)
+    result.details = [f"{name}  ({', '.join(files)})" for name, files in missing.items()]
+    return result
+
+
 CHECKS = (
     check_chat_deep_link_navigation,
     check_bak_files,
@@ -380,7 +404,58 @@ CHECKS = (
     check_alembic_single_head,
     check_compose_entrypoint_needs_no_exec_bit,
     check_env_example_completeness,
+    check_env_example_references,
 )
+
+
+def _declared_names() -> dict[str, Callable[[], CheckResult]]:
+    """Map each registered check's ``--only`` name to the check, running none of them.
+
+    The name lives in ONE place: the string literal a check passes to its
+    ``CheckResult``. Reading it from this file's syntax tree lets ``--list`` and
+    ``--only`` name a check without running every scan — instantiating each check
+    to read ``.name`` made ``--only alembic_head`` take 25 s for a 0.3 s check
+    (measured 2026-12-14).
+
+    Returns:
+        The checks of ``CHECKS`` keyed by their declared name, in registration order.
+
+    Raises:
+        RuntimeError: When a registered check declares no literal name, several
+            names, or a name another check already declares.
+    """
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    declared: dict[str, set[str]] = {}
+    for node in tree.body:
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        for call in ast.walk(node):
+            if not (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id == "CheckResult"
+            ):
+                continue
+            literal = (
+                call.args[0]
+                if call.args
+                else next((kw.value for kw in call.keywords if kw.arg == "name"), None)
+            )
+            if isinstance(literal, ast.Constant) and isinstance(literal.value, str):
+                declared.setdefault(node.name, set()).add(literal.value)
+
+    names: dict[str, Callable[[], CheckResult]] = {}
+    for check in CHECKS:
+        found = declared.get(check.__name__, set())
+        if len(found) != 1:
+            raise RuntimeError(
+                f"{check.__name__} must declare exactly one literal CheckResult name"
+            )
+        name = next(iter(found))
+        if name in names:
+            raise RuntimeError(f"check name {name!r} is declared twice")
+        names[name] = check
+    return names
 
 
 def _emit(result: CheckResult) -> None:
@@ -404,7 +479,8 @@ def main() -> int:
     """Run the hygiene checks.
 
     Returns:
-        1 when a fatal check found something, 0 otherwise.
+        1 when a fatal check found something, 2 when ``--only`` names no check,
+        0 otherwise.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", help="run a single check by name")
@@ -420,16 +496,17 @@ def main() -> int:
     _annotate = args.github
 
     if args.list:
-        for check in CHECKS:
-            print(check().name)
+        for name in _declared_names():
+            print(name)
         return 0
 
     selected = list(CHECKS)
     if args.only:
-        selected = [c for c in CHECKS if c().name == args.only]
-        if not selected:
+        named = _declared_names()
+        if args.only not in named:
             print(f"unknown check: {args.only}", file=sys.stderr)
             return 2
+        selected = [named[args.only]]
 
     print("Code hygiene checks")
     failures = 0

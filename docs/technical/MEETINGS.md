@@ -156,10 +156,16 @@ devient une réunion par une seconde porte vers `stopped` ; rien n'a changé en 
 ### Chaîne de moteurs
 
 1. le fournisseur du slot admin `voice_transcription` s'il a une clé ;
-2. l'ordre de repli `STT_PROVIDER_FALLBACK_ORDER` (ElevenLabs Scribe, OpenAI `gpt-4o-transcribe-diarize`,
+2. l'ordre de repli `STT_PROVIDER_FALLBACK_ORDER` (ElevenLabs Scribe, OpenAI `gpt-transcribe`,
    puis Fish Audio — toujours `transcribe-1-pro` pour une réunion, le seul modèle qui marque les
    interlocuteurs et prend un long enregistrement, ADR-345), chacun derrière son interrupteur
-   (`core/remote_stt.remote_stt_enabled`) ;
+   (`core/remote_stt.remote_stt_enabled`). OpenAI arrête le 2027-02-26 ses quatre anciens modèles
+   de transcription, dont `gpt-4o-transcribe-diarize`, seul à séparer les interlocuteurs, et nomme
+   `gpt-transcribe` leur remplaçant (lu le 2026-12-17 ; la production avait retiré les deux lignes 4o
+   le 2026-12-11) : une réunion transcrite par OpenAI ne sépare plus les interlocuteurs, et le moteur
+   l'annonce avant l'enregistrement (`meetings/engine._names_speakers`, le même prédicat que la
+   requête, `voice/stt/openai_stt.labels_speakers`). Un créneau réglé sur le modèle `-diarize` les
+   sépare encore, jusqu'à son arrêt ;
 3. le Whisper local si `VOICE_STT_ENABLED` — sans plafond de durée, fenêtres VAD Silero ≤ 20 s
    (`voice/stt/long_audio.py`), sans séparation des interlocuteurs.
 

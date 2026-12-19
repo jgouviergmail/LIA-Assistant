@@ -138,7 +138,10 @@ describe('the small jokes stand where they can be seen', () => {
   it('gives LIA a detour by the flamingo and by the forbidden moles', () => {
     const sim = createSimulation(WORLD, 5);
     for (const id of ['flamingo', 'moles']) {
-      const place = locateHaunt(sim, LIA_HAUNTS.find(haunt => haunt.id === id)!);
+      const place = locateHaunt(
+        sim,
+        LIA_HAUNTS.find(haunt => haunt.id === id)!
+      );
       expect(place?.stands.length, id).toBeGreaterThan(0);
     }
   });

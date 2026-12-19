@@ -34,6 +34,7 @@ import type {
   TrainingRun,
   TrainingRunRequest,
 } from '../../src/types/training';
+import { suiteIso } from '../fixtures/clock';
 
 const LQ = en.languageQuarter;
 const COFFEE_TITLE = LQ.situations.order_coffee.title;
@@ -195,7 +196,7 @@ test('a first learner prepares a café situation, practises it and reads the deb
           json: {
             resource_id: id,
             grant: 'fixture',
-            expires_at: new Date(Date.now() + 60000).toISOString(),
+            expires_at: suiteIso(60000),
           },
         });
       },
@@ -231,7 +232,7 @@ test('a first learner prepares a café situation, practises it and reads the deb
         expect(request.revision).toBe(attempt.revision);
         runs.push(request.purpose);
         attempt.revision++;
-        answer(attempt, request, new Date().toISOString());
+        answer(attempt, request, suiteIso());
         return route.fulfill({ json: receipt(attempt, request.command_id) });
       },
     },
@@ -686,7 +687,7 @@ test('beside a resident while a session of the language is open, it comes first 
   // A café conversation in Italian, paused: the language's one open session.
   const attempt = languageAttempt({
     phase: 'paused',
-    started_at: new Date().toISOString(),
+    started_at: suiteIso(),
     card: COFFEE_CARD,
   });
   const endpoint = '**/api/v1/training/attempts/' + attempt.id;

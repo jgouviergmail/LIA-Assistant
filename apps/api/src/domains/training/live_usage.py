@@ -16,6 +16,7 @@ from src.core.constants import (
 from src.core.conversation_execution import ExecutionPhase
 from src.core.security.authorization import check_resource_ownership_by_user_id
 from src.domains.conversations.live_models import LiveReservation
+from src.domains.live.pricing import cache_ratio
 from src.domains.live.schemas import LiveRates, LiveVendorBill
 from src.domains.training.errors import refuse
 from src.domains.training.live_usage_models import TrainingLiveUsage
@@ -59,7 +60,11 @@ async def owned_usage(
 
 
 def estimate(rates: LiveRates, observation: LiveUsageObservation) -> Decimal | None:
-    """Mirror the native indicative meter using the tariff captured at opening."""
+    """Mirror the native indicative meter using the tariff captured at opening.
+
+    A token read from the provider's cache is billed at its modality's rate times
+    the tariff's cache ratio (``live/pricing.cache_ratio``), as the browser bills it.
+    """
     price = Decimal(str(rates.input_unit_price))
     if rates.pricing_unit == "per_1m_tokens":
         if observation.reports == 0:
@@ -68,11 +73,15 @@ def estimate(rates: LiveRates, observation: LiveUsageObservation) -> Decimal | N
             rates.audio_input_unit_price is None or rates.audio_output_unit_price is None
         ):
             return None
+        audio_price = Decimal(str(rates.audio_input_unit_price or 0))
+        cache_discount = Decimal(1) - Decimal(str(cache_ratio(rates)))
         usd = (
             observation.text_in * price
-            + observation.audio_in * Decimal(str(rates.audio_input_unit_price or 0))
+            + observation.audio_in * audio_price
             + (observation.text_out + observation.thoughts) * Decimal(str(rates.output_unit_price))
             + observation.audio_out * Decimal(str(rates.audio_output_unit_price or 0))
+            - (observation.cached_text_in * price + observation.cached_audio_in * audio_price)
+            * cache_discount
         ) / Decimal(1_000_000)
     elif rates.pricing_unit in {"per_audio_minute", "per_audio_hour"}:
         usd = (

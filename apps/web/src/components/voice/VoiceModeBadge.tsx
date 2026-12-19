@@ -61,13 +61,7 @@ const LONG_PRESS_DURATION_MS = 500;
 
 /** What the badge shows: at rest (idle, or the wake word loading or listening), or at work. */
 type BadgePhase =
-  | 'unsupported'
-  | 'idle'
-  | 'initializing'
-  | 'listening'
-  | 'recording'
-  | 'processing'
-  | 'speaking';
+  'unsupported' | 'idle' | 'initializing' | 'listening' | 'recording' | 'processing' | 'speaking';
 
 /** What the badge reads from the voice-mode hook to say where it stands. */
 interface BadgeSignals {

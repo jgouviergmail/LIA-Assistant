@@ -111,8 +111,10 @@ renderer's, never the response model's:
 
 ## Data
 
-- `external_access_grants`: one row per key (its encrypted label, level, « concise answers »,
-  last use, revocation), owned by the account (`ON DELETE CASCADE`).
+- `external_access_grants`: one row per key (its kind, encrypted label, level, « concise
+  answers », last use, revocation), owned by the account (`ON DELETE CASCADE`). The kind is
+  `personal_key` (an API key, with its level) or `audio_direct_key` (§ Audio Direct, no level and
+  no option): one check holds both.
 - `external_access_tokens`: the SHA-256 digest of each secret and its first characters; a rotation
   revokes the previous one.
 - `users.external_access_preferences`: the person's switch.
@@ -142,6 +144,90 @@ lifecycle call no provider.
 - Integration (PostgreSQL, Redis): `apps/api/tests/integration/domains/external_access/` (keys,
   entry door, discussions, idempotency, turn flow, run rows, the register's kind).
 - Web: `apps/web/src/components/settings/__tests__/ExternalAccess*.test.tsx`, the guide's route.
+
+## Audio Direct — the Live door (ADR-424)
+
+A key of a second kind, `audio_direct_key`, lets the person's device hold a Live direct session of
+the account, as the app does — the LIA companion (`devices/companion/`), or any device that speaks
+a Live provider's wire. Decision:
+[ADR-424](../architecture/ADR-424-Audio-Direct-A-Device-Key-Opens-The-Persons-Live-Direct-Session.md).
+Settings › External access (Audio Direct) makes the key (behind a re-authentication, shown once),
+lists it, gives it a new secret and revokes it (`domains/external_access/audio_settings_router.py`,
+under `/external-access/audio`). It has no level, no option and no switch of its own, and the
+section says that whoever speaks to the device while it listens speaks as the person.
+
+- **Switches**: one predicate, `audio_availability.audio_direct_deployed()`, holds
+  `EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED` (off by default), `LIVE_ENABLED` and
+  `EXTERNAL_ACCESS_ENABLED`. `/config` publishes it as `external_access_audio_direct_enabled`;
+  making and rotating a key ask it (403 `capability_disabled`, the capability guard's own answer,
+  before the re-authentication); the routes module mounts the door on the same three flags, in the
+  form the capability route table guard reads (`test_audio_availability.py` holds the two equal).
+  The keys' settings routes are mounted with the API keys' ones, so a key made before the operator
+  withdrew Audio Direct stays listed and revocable through them (the web shows the section only
+  where Audio Direct is offered). At run time the door asks the `external_access`
+  and `live` capabilities in the key's reading, before any secret is looked up
+  (`authenticate_audio_key`), as the plain-text door asks its own: closing either closes the door,
+  and the keys stay listed and revocable. The person's plain-text switch plays no part.
+- **Routes** under `{API_URL}{API_PREFIX}/assistant/live` (`live_router.py`, `live_door.py`), JSON in
+  and out:
+
+| Route | Request | Answer |
+|---|---|---|
+| `POST /sessions` | `wires` (or `provider`), `discussion`, `create` | 201: the session, its `wire`, the credential to join it, its bounds, `rates` and `session_budget_eur` |
+| `POST /sessions/{id}/tools` | `name`, `arguments` | `text`, `ok`, `activity` (`family`, `outcome`) |
+| `POST /sessions/{id}/turns` | `user_text`, `assistant_text` | 204; the server stamps the turn |
+| `POST /sessions/{id}/extend` | none | `expires_in_seconds`, and a fresh `credential` when the wire needs one |
+| `POST /sessions/{id}/credential` | none | a fresh credential to reconnect, on the session's own setup |
+| `POST /sessions/{id}/end` | `outcome`, `detail`, `provider_conversation_id` | `relay`, `duration_seconds`, `vendor_bill` |
+
+- **Keys**: each door reads its own kind; a key of the other kind answers the same 401 as an
+  unknown one. Every duration is relative, in seconds.
+- **Wires** (ADR-424 amendment 2026-12-17): every Live provider declares the name of each wire it
+  speaks (`LiveProvider.wires`: `fishaudio-agent`, `fishaudio-realtime`, `gemini-live`,
+  `elevenlabs-agent-ws`, `elevenlabs-agent-rtc`; GPT-Live's `openai-live-rtc` is joined through an
+  offer and never a device's). A device declares the wires its firmware speaks (`wires`, in its
+  order of preference): the session opens on the account's Live choice, on the first of them the
+  chosen model runs on, and the answer names that `wire`; a model on none of them is refused
+  `device_wire_unsupported` (409) before any vendor is asked. A name the door does not serve to a
+  device is left aside, never refused, so a firmware ahead of its server still opens. A firmware
+  of before names its `provider` instead and is opened on that provider's own wire alone.
+  `/config` publishes `external_access_audio_direct_contract` (2 = wires): a device speaks the
+  form its server knows. A connection lost on a wire that resumes (Gemini's `goAway`, or any close
+  but a normal one) asks `/credential`, three times in a row at most, as the page does; the
+  credential an extension answers renews the connection at once. A device's Realtime token names
+  no page origin (`LiveSessionRecord.credential_holder`).
+- **The person's meter**: the start answers the model's `rates` and the connector's
+  `session_budget_eur`, the end the vendor's own bill; the device prices the provider's usage
+  reports, ends the session at the ceiling (`budget_reached`) and shows the cost, as the page does.
+  Nothing of it is recorded (ADR-300).
+- **Answers**: every answer carries `X-LIA-Status` (`ok`, or `error` for a refusal) and
+  `Cache-Control: no-store`. A refusal is a sentence in the person's language with its code in
+  `X-LIA-Error`: the plain-text door's codes, and the Live service's own with its own sentence
+  (`domains/live/errors.py`). A discussion the device named, reset or deleted before the
+  reservation, answers `discussion_changed`; a reservation revoked while the provider is prepared
+  answers `session_not_found`, as on the browser's door.
+- **Ownership**: the session's record remembers the key that opened it
+  (`LiveSessionRecord.external_grant_id`), and `LiveService.require_key_session` refuses another
+  key, a browser's session or another session as `session_not_found`. One voice session at a time
+  (ADR-301 amendment 2026-12-16): a browser opening is refused (`session_in_progress`) while the
+  device's session is awake, and the reverse; the person ends the other one on their word
+  (`POST /live/sessions/current/end`). A revoked key is refused at its next request; the session
+  then expires at its cap, as a tab closed without ending.
+- **Admission**: the key's rate windows (the account's window shared with the API keys) and the
+  ceilings at the opening only; the lookups, turns, extension and end are bounded by the session's
+  ownership and its lookup budget.
+- **Observability**: `external_access_requests_total` counts the routes `live_start`, `live_tool`,
+  `live_turn`, `live_extend` and `live_end` under `ok` or `error`; the Live refusals reach
+  `external_access_refusals_total` by their codes.
+- **Provider calls (ADR-414)**: an opening costs what a browser opening costs; a lookup, its tool's
+  calls; an end, the vendor record read, the relay's synthesis and the relayed turn; turns,
+  extensions and the settings section call none.
+- **Tests**: `apps/api/tests/unit/domains/external_access/test_live_router.py`,
+  `test_audio_settings_router.py`, `test_audio_availability.py`; integration (PostgreSQL, Redis, a
+  simulated vendor) `test_audio_keys_db.py`, `test_audio_keys_migration_pg.py`,
+  `test_audio_entry_door_db.py`, `test_live_door_flow.py`; web
+  `apps/web/src/components/settings/__tests__/ExternalAudioAccessSettings.test.tsx` and the journey
+  `apps/web/e2e/smoke/external-audio-access-settings.spec.ts`.
 
 ## S5 — plain text keeps the facts
 

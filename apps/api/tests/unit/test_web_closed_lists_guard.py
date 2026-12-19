@@ -220,8 +220,21 @@ WEB_CLOSED_LISTS: Mapping[str, tuple[Declaration, ...]] = {
         "src.core.content_classification:EventCategory",
         "src.core.content_classification:ContentClassification.kind",
     ),
+    "lib/feed/schemas.ts": (
+        "src.domains.feed.constants:FeedKind",
+        "src.domains.feed.constants:FeedGround",
+        "src.domains.feed.schemas:IllustrationType",
+        "src.domains.feed.schemas:TargetType",
+        "src.domains.feed.schemas:SourceStatus",
+        "src.domains.feed.schemas:SourceNote",
+    ),
     "lib/mail-reply-state.ts": ("src.core.mail_reply_state:ReplyStatus",),
     "lib/mcp-known-servers.ts": ("src.infrastructure.mcp.known_servers:KnownServerAuth",),
+    "lib/media/makers.ts": (
+        "src.domains.media.makers_api:MakerWorkResponse.kind",
+        "src.domains.media.makers_api:MakerResponse.role",
+        "src.domains.media.makers_api:MakerResponse.status",
+    ),
     "lib/memories/exchange-history.ts": (
         "src.domains.conversations.exchange_history_models:ExchangeAuthor",
     ),

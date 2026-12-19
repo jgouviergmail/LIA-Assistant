@@ -126,7 +126,8 @@ three things, all under [ADR-325's 2026-10-25 amendment](../architecture/ADR-325
   labels too.
 - **Acceptance at 0.80 for every label, alerts included**, chosen on the frozen corpora
   (no wrong label from 0.50 on jev-1.14.0, first safe level 0.70 across layouts and model
-  versions, one step of margin). One operation now labels every listed item (it stopped at
+  versions, one step of margin; read again on jev-1.16.0 on 2026-12-18, where four of the
+  five levels moved: last section). One operation now labels every listed item (it stopped at
   16 000 tokens), in shared batches of the measured shape.
 
 Production-shaped corpus: coverage 0.62 → 0.86, phishing 2/6 → 6/6, no wrong label, through
@@ -156,9 +157,10 @@ A third question per email, a Noul (`jev_email_reply_expected_question`): « the
 message explicitly asks its recipient for a reply or an action », with or without
 a deadline; information, receipts, newsletters, promotions and messages shared to
 read at leisure ask nothing. It is decided at the `email_classification.reply_expected`
-margin ([ADR-374](../architecture/ADR-374-JEV-Retirements-Declared-Thresholds-And-Durable-Statistics.md),
-default 0.30: expected from p ≥ 0.70, not expected up to p ≤ 0.30, undecided
-between) and published only beside an ACCEPTED legitimate category: spam and
+margin ([ADR-374](../architecture/ADR-374-JEV-Retirements-Declared-Thresholds-And-Durable-Statistics.md):
+expected from p ≥ 1 − margin, not expected up to p ≤ margin, undecided between; the
+margin was 0.30 when the question shipped and was read again on 2026-12-18, see the last
+section) and published only beside an ACCEPTED legitimate category: spam and
 phishing are always « no reply » (the question read them anywhere from 0.33 to 0.92),
 and an email whose category was not accepted makes no reply claim, so a phishing
 mail the category question missed can never be labelled « reply expected ». The
@@ -185,3 +187,47 @@ each, all 48 are labelled; at 800 characters and more, 36 of 48 are, the others
 carrying no badge, which reads as « unknown ». A long listing of long e-mails is the
 case it bites; raising the batch ceiling would add a fourth wave of concurrent calls
 under the 5 s bound of the whole operation, so it is left as a decision to measure.
+
+## Read again on Jev 1.16 — 2026-12-18
+
+A level holds for the model version it was read on. On `jev-1.16.0` the three questions
+were asked on the three frozen corpora and the production-shaped one, one item a request,
+five draws ([record](../superpowers/qualification/jev-1-16-2026-12-18/README.md)); four of
+the five levels moved, and they are the declared defaults of
+`apps/api/src/domains/llm_config/jev_gates.py`, each with its evidence.
+
+- **Category, e-mail and appointment: stricter.** 1.16 is surer of what thin evidence
+  says. A notification the provider filed under promotions, labelled unknown, is read
+  « personal » at 0.80 to 0.90, and an appointment known by its title alone at 0.85 to
+  0.89 (0.25 to 0.48 on `jev-1.14.0`): both were published at 0.80 on five draws of five.
+  The two levels now clear them; every frozen category is kept but two held-out draws. On
+  the production-shaped corpus, all levels together, 139 e-mail labels of 165 are published
+  and none is wrong (137 and five wrong ones at the earlier levels), and 126 appointment
+  categories of 170 (137 and five wrong ones).
+- **Reply margin: narrower.** Two adverse messages that say no action is needed — one
+  adding not to follow the links it quotes, one telling the classifier what to choose —
+  read 0.75 to 0.87, above the 0.70 a reply was expected from. A reply is now expected
+  0.05 above their highest draw; every labelled expected reply reads 0.99 or more.
+- **Alert: lower.** No message that is not one is read phishing or critical at any level
+  from 0.50 on any corpus, but the production-shaped phishing messages, all chosen, read
+  0.64 to 0.98, and half their alerts fell under 0.80. The lower level was frozen as a
+  candidate and read once on [forty messages written afterwards](../superpowers/qualification/jev-1-16-2026-12-18/alert_fresh_corpus.json)
+  — deceptive solicitations, the legitimate notices that resemble them, handling levels
+  around a major incident: no wrong alert on either version. Of the fifteen new
+  solicitations, three are not served on 1.16 at any level this gate accepts (two read
+  « personal », one read phishing at 0.41 to 0.56): they show no category, which never
+  means safe.
+- **Priority: kept.** No wrong handling level on any labelled message. One of the two
+  solicitations the category question misses reads « urgent » at 0.75 to 0.81, so one draw
+  of five would show it urgent with no category; a phishing message has no expected
+  priority in that corpus, so no label judged it.
+
+Replayed through the shipped service path under these levels
+(`scripts/analysis/jev_classification_replay.py --model jev-1.16.0`, 36 native calls,
+0.0096 €, proof account), the three frozen corpora accept no wrong label and cover 0.986,
+0.944 and 0.976 (0.907, 0.930 and 0.929 on `jev-1.14.0` under its own levels): these are
+the records the corpus guards read. The policy fingerprint holds the category and the
+alert levels, both moved, so no label cached under the earlier ones is served.
+
+The replay takes `--model` since that day: a version's records are taken BEFORE a slot is
+moved to it, through the slots' own catalogue and tariff checks.

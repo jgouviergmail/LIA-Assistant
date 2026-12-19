@@ -32,6 +32,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import structlog
+from sqlalchemy.exc import SQLAlchemyError
 
 from src.core.config import settings
 from src.core.constants import (
@@ -51,7 +52,7 @@ from src.domains.media.title_match_pass import run_title_matching
 from src.domains.media.tv_repository import GenerationSummary
 from src.domains.media.tv_sources import TvSource, tv_source
 from src.domains.media.xmltv_parser import TvBatch, XmltvReadError, parse_batches
-from src.infrastructure.async_utils import write_through_cancellation
+from src.infrastructure.async_utils import safe_fire_and_forget, write_through_cancellation
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.observability.metrics_media import media_tv_refreshes_total
 from src.infrastructure.utils.bounded_read import (
@@ -387,6 +388,26 @@ async def note_guide_read(country_code: str, *, clock: Callable[[], datetime] = 
         await tv_repository.note_requested(db, key, now=now, resolution=_REQUEST_RESOLUTION)
         wanted = await tv_repository.refresh_wanted(db, key, now=now, retry_after=_ON_DEMAND_RETRY)
     return wanted
+
+
+async def note_read_and_refresh(code: str) -> None:
+    """Record a read of the guide and start the ONE refresh it is owed (the guide's rule).
+
+    The door of every reader that has no request to hang a refresh on: the airings, and the
+    feed's update, which reads the guide as Media's page does (owner 2026-12-14: the first of
+    the two pages visited prepares it). A country no guide declares is no read.
+
+    Args:
+        code: The country whose guide was read.
+    """
+    if country(code) is None:
+        return
+    try:
+        if await note_guide_read(code):
+            safe_fire_and_forget(refresh_tv_source(code))
+    except (SQLAlchemyError, OSError) as exc:
+        # The read itself still runs: what the guide holds is what it says.
+        logger.warning("media_guide_read_unrecorded", country=code, error_type=type(exc).__name__)
 
 
 async def run_media_tv_sweep(*, clock: Callable[[], datetime] = _utcnow) -> None:

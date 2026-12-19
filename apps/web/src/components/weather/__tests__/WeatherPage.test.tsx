@@ -18,6 +18,25 @@ vi.mock('@/lib/api-client', async importOriginal => {
 // weather alerts), not the reading under test: it is given, so every count of
 // the page's own reads below stays exact.
 const appConfig = vi.hoisted(() => ({ weatherAlertsMounted: false }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'u-1' } }) }));
+const { geolocation } = vi.hoisted(() => ({
+  geolocation: {
+    current: {
+      isEnabled: false,
+      coordinates: null,
+      error: null,
+      permission: 'prompt',
+      initialized: true,
+    } as {
+      isEnabled: boolean;
+      coordinates: { lat: number; lon: number } | null;
+      error: string | null;
+      permission: 'granted' | 'denied' | 'prompt' | 'unsupported';
+      initialized: boolean;
+    },
+  },
+}));
+vi.mock('@/hooks/useGeolocation', () => ({ useGeolocation: () => geolocation.current }));
 vi.mock('@/hooks/useAppConfig', () => ({
   useAppConfig: () => ({
     config: { features: { weather_alerts_enabled: appConfig.weatherAlertsMounted } },
@@ -25,6 +44,9 @@ vi.mock('@/hooks/useAppConfig', () => ({
     error: null,
   }),
 }));
+
+import { publishApplicationResources } from '@/lib/application-resources';
+import { ERROR_CODE_LOCATION_NOT_CONFIGURED } from '@/types/briefing';
 
 import { WeatherPage } from '../WeatherPage';
 
@@ -114,6 +136,7 @@ function answer(overrides: Partial<WeatherPageResponse> = {}): WeatherPageRespon
     error_code: null,
     generated_at: '2026-11-20T18:00:00Z',
     data: reading(),
+    cost: null,
     ...overrides,
   };
 }
@@ -121,6 +144,13 @@ function answer(overrides: Partial<WeatherPageResponse> = {}): WeatherPageRespon
 beforeEach(() => {
   get.mockReset();
   appConfig.weatherAlertsMounted = false;
+  geolocation.current = {
+    isEnabled: false,
+    coordinates: null,
+    error: null,
+    permission: 'prompt',
+    initialized: true,
+  };
 });
 
 /** The deployment's weather alerts, and the reading. */
@@ -435,5 +465,93 @@ describe('no reading', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Annecy' })).toBeVisible();
     release(answer());
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('what a reading cost', () => {
+  it('closes the page with its price, in the chat meter’s own line', async () => {
+    get.mockResolvedValue(
+      answer({
+        cost: {
+          tokens_in: 0,
+          tokens_out: 0,
+          tokens_cache: 0,
+          google_requests: 2,
+          cost_eur: 0.00855,
+        },
+      })
+    );
+    renderWithProviders(<WeatherPage lng="fr" />);
+
+    expect(await screen.findByText(/2 GOOGLE/)).toBeInTheDocument();
+    expect(screen.getByText(/0,008550/)).toBeInTheDocument();
+  });
+});
+
+describe('a page that found no place', () => {
+  const noPlace = () =>
+    answer({
+      status: 'not_configured',
+      error_code: ERROR_CODE_LOCATION_NOT_CONFIGURED,
+      data: null,
+      cost: null,
+    });
+
+  it('reads again once the browser’s position reaches the server', async () => {
+    // Back after the position's freshness lapsed: the page reads before the position is sent.
+    get.mockResolvedValueOnce(noPlace()).mockResolvedValueOnce(answer());
+    renderWithProviders(<WeatherPage lng="fr" />);
+    expect(await screen.findByText('weather_page.no_place_title')).toBeInTheDocument();
+
+    act(() => publishApplicationResources('u-1', new Set(['locations'])));
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Annecy' })).toBeVisible();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not read again for a position sent while it shows a reading', async () => {
+    get.mockResolvedValue(answer());
+    renderWithProviders(<WeatherPage lng="fr" />);
+    await screen.findByRole('heading', { level: 2, name: 'Annecy' });
+
+    act(() => publishApplicationResources('u-1', new Set(['locations'])));
+
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('where the browser is', () => {
+  it('reads there when the geolocation is on, rounded to the place, never to the doorstep', async () => {
+    // With no home and nothing remembered, the page still reads where the person is
+    // (owner, 2026-12-14): the position goes with this read alone, rounded to two decimals.
+    geolocation.current = {
+      isEnabled: true,
+      coordinates: { lat: 45.899123, lon: 6.129876 },
+      error: null,
+      permission: 'granted',
+      initialized: true,
+    };
+    get.mockResolvedValue(answer());
+    renderWithProviders(<WeatherPage lng="fr" />);
+
+    await screen.findByRole('heading', { level: 2, name: 'Annecy' });
+    expect(get.mock.calls[0][0]).toBe('/briefing/weather');
+    expect(get.mock.calls[0][1]?.params).toEqual({ lat: 45.9, lon: 6.13 });
+  });
+
+  it('sends no position while the geolocation is off', async () => {
+    get.mockResolvedValue(answer());
+    renderWithProviders(<WeatherPage lng="fr" />);
+
+    await screen.findByRole('heading', { level: 2, name: 'Annecy' });
+    expect(get.mock.calls[0][1]?.params).toBeUndefined();
+  });
+
+  it('names a place read there as the current position', async () => {
+    const live = reading();
+    get.mockResolvedValue(answer({ data: { ...live, place: { ...live.place, source: 'live' } } }));
+    renderWithProviders(<WeatherPage lng="fr" />);
+
+    expect(await screen.findByText('weather_page.source.live')).toBeVisible();
   });
 });

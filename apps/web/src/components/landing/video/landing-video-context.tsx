@@ -3,7 +3,7 @@
 /**
  * The seam between the landing's section and the player the layout owns
  * (ADR-330, amended): the section hands its FRAME over, the host positions the
- * one `<video>` element of the visit over it. Inert outside the host — the
+ * visit's one `<video>` element with sound over it. Inert outside the host — the
  * section then draws its frame and registers nowhere.
  */
 

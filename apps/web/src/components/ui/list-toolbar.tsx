@@ -4,7 +4,7 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { DISPLAY_SEARCH_MAX_LENGTH } from '@/lib/constants';
-import { Filter } from '@/lib/icons';
+import { ArrowUpDown, Filter, type LucideIcon } from '@/lib/icons';
 import { Disclosure, type DisclosureProps } from './disclosure';
 import { Label } from './label';
 import { SearchInput } from './search-input';
@@ -32,6 +32,7 @@ export function ListSearch({
   debounceMs = 0,
   loading = false,
   maxLength = DISPLAY_SEARCH_MAX_LENGTH,
+  fullWidth = false,
 }: {
   query: string;
   onQuery: (query: string) => void;
@@ -39,9 +40,11 @@ export function ListSearch({
   debounceMs?: number;
   loading?: boolean;
   maxLength?: number;
+  /** The field runs the list's whole width (the feed, owner request 2026-12-17). */
+  fullWidth?: boolean;
 }) {
   return (
-    <div className="w-full max-w-xl">
+    <div className={fullWidth ? 'w-full' : 'w-full max-w-xl'}>
       <SearchInput
         value={query}
         onSearchChange={onQuery}
@@ -56,19 +59,28 @@ export function ListSearch({
   );
 }
 
-/** Labels precede equally sized controls and share a fixed column on mobile. */
+/**
+ * Labels precede equally sized controls and share a fixed column on mobile. A label leads
+ * with its title icon, as every filter's title does (owner request 2026-12-18).
+ */
 export function ListField({
+  icon,
   label,
   htmlFor,
   children,
 }: {
+  icon: LucideIcon;
   label: string;
   htmlFor: string;
   children: ReactNode;
 }) {
   return (
     <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
-      <Label htmlFor={htmlFor} className="w-24 shrink-0 text-sm text-muted-foreground sm:w-auto">
+      <Label
+        htmlFor={htmlFor}
+        icon={icon}
+        className="w-28 shrink-0 text-sm text-muted-foreground sm:w-auto"
+      >
         {label}
       </Label>
       <div className="min-w-0 flex-1 sm:w-48 sm:flex-none">{children}</div>
@@ -92,11 +104,13 @@ export function ListControls({ children, chips }: { children?: ReactNode; chips?
 
 /** Native choice semantics, shared by the list's ordering and optional filters. */
 export function ListChoice<T extends string>({
+  icon,
   label,
   value,
   options,
   onChange,
 }: {
+  icon: LucideIcon;
   label: string;
   value: T;
   options: readonly Choice<T>[];
@@ -104,7 +118,7 @@ export function ListChoice<T extends string>({
 }) {
   const id = useId();
   return (
-    <ListField label={label} htmlFor={id}>
+    <ListField icon={icon} label={label} htmlFor={id}>
       <select
         id={id}
         value={value}
@@ -201,7 +215,13 @@ export function ListToolbar<T extends string>({
       <ListFilters active={active} surface={surface}>
         <ListControls chips={chips}>
           {children}
-          <ListChoice label={sortLabel} value={sort} options={sortOptions} onChange={onSort} />
+          <ListChoice
+            icon={ArrowUpDown}
+            label={sortLabel}
+            value={sort}
+            options={sortOptions}
+            onChange={onSort}
+          />
         </ListControls>
       </ListFilters>
     </div>

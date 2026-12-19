@@ -31,5 +31,4 @@ export type HomePreferences = z.infer<typeof homePreferencesSchema>;
 export type HomeDecoration = z.infer<typeof homeDecorationSchema>;
 export type HomeEdit = Pick<HomePreferences, 'palette'>;
 export type HomeWrite =
-  | (HomeEdit & { expected_revision: number })
-  | { expected_revision: number; reset: true };
+  (HomeEdit & { expected_revision: number }) | { expected_revision: number; reset: true };

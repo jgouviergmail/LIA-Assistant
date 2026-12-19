@@ -11,6 +11,7 @@ import { theatreAttempt, theatreWorkspace } from '../fixtures/training';
 import type { TrainingBulkErase, TrainingWorkspace } from '../../src/types/training';
 import type { BulkErasure } from '../../src/types/private-bulk';
 import { expectOneLeftEdge, expectTitleRuled } from '../fixtures/row-edges';
+import { suiteIso } from '../fixtures/clock';
 
 const KEPT = '00000000-0000-4000-8000-0000000000d1';
 const CLOSED = '00000000-0000-4000-8000-0000000000d2';
@@ -23,7 +24,7 @@ function history(): TrainingWorkspace {
     phase: 'closed',
     revision: 3,
     expires_at: null,
-    created_at: new Date(Date.now() - 86400000).toISOString(),
+    created_at: suiteIso(-86400000),
     preparation: { ...theatreAttempt().preparation, title: 'Ask for a raise' },
   });
   const state = theatreWorkspace();

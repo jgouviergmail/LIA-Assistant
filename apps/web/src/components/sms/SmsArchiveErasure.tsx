@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { Archive } from '@/lib/icons';
+import { Archive, CalendarDays } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Disclosure } from '@/components/ui/disclosure';
@@ -50,7 +50,7 @@ export function SmsArchiveErasure({
           }}
         >
           <ListControls>
-            <ListField htmlFor="sms-erase-from" label={t('sms.from')}>
+            <ListField icon={CalendarDays} htmlFor="sms-erase-from" label={t('sms.from')}>
               <Input
                 id="sms-erase-from"
                 type="date"
@@ -59,7 +59,7 @@ export function SmsArchiveErasure({
                 onChange={event => setFrom(event.target.value)}
               />
             </ListField>
-            <ListField htmlFor="sms-erase-to" label={t('sms.to')}>
+            <ListField icon={CalendarDays} htmlFor="sms-erase-to" label={t('sms.to')}>
               <Input
                 id="sms-erase-to"
                 type="date"

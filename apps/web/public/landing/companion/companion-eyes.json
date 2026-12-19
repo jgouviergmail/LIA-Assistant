@@ -1,0 +1,51 @@
+{
+  "engine": "f7a5621d11cfe2f97dba5da595d4d3ba9f91b51ac9efda42c2d3b846c25abdd7",
+  "fps": 30,
+  "seed": 18505453,
+  "films": {
+    "fr": {
+      "seconds": 231.1,
+      "frames": 6933,
+      "webm": "940f2e9c80b8",
+      "mp4": "bd9ec1ccdcb9",
+      "poster": "22aad4cf4896"
+    },
+    "en": {
+      "seconds": 231.1,
+      "frames": 6933,
+      "webm": "4fefa009e418",
+      "mp4": "b08c33c351c8",
+      "poster": "22aad4cf4896"
+    },
+    "de": {
+      "seconds": 231.1,
+      "frames": 6933,
+      "webm": "3c5f585f0037",
+      "mp4": "cff53d72135f",
+      "poster": "22aad4cf4896"
+    },
+    "es": {
+      "seconds": 231.1,
+      "frames": 6933,
+      "webm": "a3289917bb6f",
+      "mp4": "7fc148205b39",
+      "poster": "22aad4cf4896"
+    },
+    "it": {
+      "seconds": 231.1,
+      "frames": 6933,
+      "webm": "f764bd350d93",
+      "mp4": "bea60eca456a",
+      "poster": "22aad4cf4896"
+    },
+    "zh": {
+      "seconds": 231.1,
+      "frames": 6933,
+      "webm": "778b4913a491",
+      "mp4": "ec0daf3552a3",
+      "poster": "22aad4cf4896"
+    }
+  },
+  "width": 368,
+  "height": 448
+}

@@ -52,6 +52,11 @@ _REMOVED: Final = "routine_to_delete"
 
 #: What a health threshold compares with, as a sign every language reads.
 _DIRECTION_SIGNS: Final[Mapping[str, str]] = {"above": "≥", "below": "≤"}
+#: Where a routine runs: Main's name, and a discussion made at its first run.
+_MAIN_DISCUSSION: Final = "card.word.main_discussion"
+_DISCUSSION_TO_CREATE: Final = "card.word.discussion_to_create"
+#: The two leaves the discussion is read from, relative to the configuration.
+_DISCUSSION_LEAVES: Final = ("target_conversation_id", "target_conversation_title")
 #: The interface's own words of a condition (``setting_choices.json``).
 _CONDITIONS: Final = "routines.condition"
 _FORECASTS: Final = "routines.weather_kind"
@@ -104,6 +109,24 @@ def _threshold(condition: object, context: CardContext) -> str:
     sign = _DIRECTION_SIGNS[str(condition.get("direction"))]
     measure = choice_words(_HEALTH_METRICS, metric, context)
     return f"{measure} {sign} {value:g} {choice_words(_HEALTH_UNITS, metric, context)}"
+
+
+def _where(configuration: object, context: CardContext) -> str:
+    """Where a routine runs (ADR-378 amendment 2026-12-18): Main, a side discussion, or one to make.
+
+    Said on every creation — the person reads where it will run before consenting,
+    Main included — and on an edit when it moves.
+    """
+    if not isinstance(configuration, Mapping):
+        raise ValueError("A routine card with no configuration")
+    title = configuration.get("target_conversation_title")
+    if title is None:
+        return context.labels[_MAIN_DISCUSSION]
+    if not isinstance(title, str):
+        raise ValueError("A discussion name that is not text")
+    if configuration.get("target_conversation_id") is None:
+        return context.labels[_DISCUSSION_TO_CREATE].format(title=title)
+    return title
 
 
 def _asked(request: str | None, name: str) -> str | None:
@@ -160,6 +183,15 @@ def _routine(root: str, moving: Show, request: str | None = None) -> tuple[Fact,
         ),
         Fact(f"{condition}.within_hours", "card.label.hours_ahead", show=moving),
         Fact(f"{condition}.within_days", "card.label.days_ahead", show=moving),
+        Fact(
+            configured,
+            "card.label.discussion",
+            Kind.OWN,
+            moving,
+            icon=Icons.CHAT,
+            words=_where,
+            reads=_DISCUSSION_LEAVES,
+        ),
         *_how_it_runs(configured, moving, request),
     )
 
@@ -232,6 +264,12 @@ ROUTINE_VIEWS: Final[Mapping[str, View]] = {
                 "what starts it on its own: a manual run is now"
             ),
             f"{_RUN}.user_timezone": "the zone its schedule is kept in, which a manual run skips",
+            f"{_RUN}.configuration.target_conversation_id": (
+                "where its scheduled runs go: a run asked in the chat runs where it is asked"
+            ),
+            f"{_RUN}.configuration.target_conversation_title": (
+                "where its scheduled runs go: a run asked in the chat runs where it is asked"
+            ),
             f"{_RUN}.expected.title": "the stored title, the same as the one the card names",
             f"{_RUN}.expected.enabled": "the routine's state, which a manual run leaves as it is",
         },

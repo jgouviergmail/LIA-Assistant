@@ -95,7 +95,7 @@ function lowestPoint(path: string): number {
     }
     cursor = points[points.length - 1];
   };
-  for (let index = 0; index < tokens.length; ) {
+  for (let index = 0; index < tokens.length;) {
     const command = tokens[index];
     if (command === 'M') {
       cursor = read(index + 1);

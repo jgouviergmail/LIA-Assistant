@@ -49,7 +49,10 @@ describe('normalizeHitlPayload — stop asking', () => {
   it.each([
     ['no offer', {}],
     ['an offer without targets', { standing_offer: { act: 'mail', targets: [] } }],
-    ['an offer with a partial target', { standing_offer: { act: 'mail', targets: [{ kind: 'address' }] } }],
+    [
+      'an offer with a partial target',
+      { standing_offer: { act: 'mail', targets: [{ kind: 'address' }] } },
+    ],
     ['an offer without an act', { standing_offer: { targets: OFFER.targets } }],
   ])('drops the button with %s', (_case, request) => {
     const result = normalizeHitlPayload(wire(request));

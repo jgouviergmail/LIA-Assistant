@@ -28,7 +28,10 @@ words (ADR-303); the words are logged at DEBUG only (ADR-317). The HTTP client
 is built per call on the person's key and never kept (the singleton rule) —
 measured 2026-11-18, sharing one pool across a preparation's reads bought
 nothing: the vendor's own latency per request is what a start waits on, and
-what shortens it is how many reads run at once (``read_tools``).
+what shortens it is how many reads run at once (``read_tools``). Its TLS
+context is the process's shared one (``utils/tls_context``): measured
+2026-12-16, building a context per client spent about 1.15 s of the event
+loop on a start's 74 tool reads.
 ``transport`` is the seam the tests drive with ``httpx.MockTransport``.
 """
 
@@ -49,6 +52,8 @@ from src.core.constants import (
 )
 from src.core.vendor_refusal import VoiceVendorRefusal
 from src.domains.voice_sessions.tool_sets import ToolRelease
+from src.domains.voice_sessions.vendor_timing import send_to_vendor
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -115,12 +120,18 @@ class FishAudioAgentsClient:
             headers=self._headers,
             timeout=self._timeout,
             transport=self._transport,
+            verify=shared_http1_tls_context(),
         )
+
+    async def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        async with self._client() as client:
+            return await client.request(method, path, **kwargs)
 
     async def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         try:
-            async with self._client() as client:
-                response = await client.request(method, path, **kwargs)
+            response = await send_to_vendor(
+                "fishaudio", method, path, lambda: self._send(method, path, **kwargs)
+            )
         except httpx.RequestError as error:
             logger.warning(
                 "fishaudio_agents_transport_error", method=method, error_type=type(error).__name__
@@ -312,6 +323,14 @@ class FishAudioAgentsClient:
             raise FishAudioAgentsError(response.status_code, reason="invalid_response")
         logger.info("fishaudio_tool_created", tool_id=tool_id)
         return tool_id
+
+    async def list_tools(self) -> list[dict[str, Any]]:
+        """The workspace's tools as listed: a summary each, with its ``updated_at``.
+
+        Measured 2026-12-17: a row carries the tool's ``updated_at``, the very stamp
+        its entity serves, and any rewrite moves it — an identical one included.
+        """
+        return await self._pages("/tools", "tools")
 
     async def get_tool(self, tool_id: str) -> dict[str, Any] | None:
         """The tool as the workspace serves it, whole; None when it no longer holds it."""

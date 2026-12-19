@@ -12,6 +12,7 @@ import pytest
 
 from src.api.v1.routes import get_client_config
 from src.core.config import settings
+from src.core.constants import EXTERNAL_ACCESS_AUDIO_DIRECT_CONTRACT
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +33,13 @@ class TestClientConfigFlags:
         payload = await get_client_config()
         assert "peers_enabled" in payload["features"]
         assert payload["features"]["peers_enabled"] is bool(settings.peers_enabled)
+
+    async def test_the_device_door_publishes_the_contract_it_speaks(self):
+        # A device reads it at boot and declares its wires only to a server that speaks them
+        # (design 2026-12-17 § 3.3): an older server is answered in the form it knows.
+        payload = await get_client_config()
+        contract = payload["features"]["external_access_audio_direct_contract"]
+        assert contract == EXTERNAL_ACCESS_AUDIO_DIRECT_CONTRACT >= 2
 
     async def test_workboard_flag_present_and_mirrors_settings(self):
         """ADR-274: the board page, its settings section and the chat's ticket

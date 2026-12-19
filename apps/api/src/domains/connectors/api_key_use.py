@@ -23,10 +23,11 @@ from uuid import UUID
 
 import structlog
 from sqlalchemy import func, text, update
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError
 
 from src.core.constants import CONNECTOR_USE_STAMP_LOCK_TIMEOUT_MS
 from src.domains.connectors.models import Connector
+from src.infrastructure.database.errors import DATABASE_FAILURES
 from src.infrastructure.database.session import get_db_context
 
 logger = structlog.get_logger(__name__)
@@ -67,8 +68,10 @@ async def stamp_api_key_use(connector_id: UUID) -> None:
                     connector_id=str(connector_id),
                     error_type=type(exc).__name__,
                 )
-    except SQLAlchemyError as exc:
-        # The session itself could not be had or closed: same contract.
+    except DATABASE_FAILURES as exc:
+        # The session itself could not be had (a connection refused, unreachable or lost
+        # on the way — not translated by SQLAlchemy at connect, measured 2026-12-18) or
+        # closed: same contract.
         logger.debug(
             "api_key_use_stamp_skipped",
             connector_id=str(connector_id),

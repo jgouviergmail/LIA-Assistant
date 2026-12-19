@@ -63,6 +63,8 @@ from src.domains.heartbeat.engagement import reaction_of
 from src.domains.heartbeat.habit_context import fetch_habits_context
 from src.domains.heartbeat.health_context import fetch_health_signals
 from src.domains.heartbeat.mail_context import unread_mail_summaries
+from src.domains.heartbeat.media_context import fetch_media_context
+from src.domains.heartbeat.news_context import fetch_news_context
 from src.domains.heartbeat.repository import HeartbeatNotificationRepository
 from src.domains.heartbeat.schemas import HeartbeatContext, WeatherChange
 from src.domains.heartbeat.second_pass_query import build_second_pass_query
@@ -182,6 +184,9 @@ class ContextAggregator:
             # Each reader opens its own short session (``private_sessions``).
             ("focus", fetch_focus_context, common, False),
             ("theatre", fetch_theatre_context, common, False),
+            # Each asks its own section's door, which reads the operator's switch.
+            ("media", fetch_media_context, common, False),
+            ("news", fetch_news_context, common, False),
         )
         planned = [
             (name, self._with_fresh_session(fetch, *args) if scoped else fetch(*args))

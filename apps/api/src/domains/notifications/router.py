@@ -8,6 +8,7 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator
 from contextlib import aclosing, suppress
+from dataclasses import asdict
 from time import monotonic
 from uuid import uuid4
 
@@ -42,6 +43,7 @@ from src.domains.notifications.schemas import (
     BroadcastMessageRequest,
     BroadcastMessageResponse,
     HubCountsResponse,
+    HubTodayCounts,
     IosPushConfig,
     PushConfigResponse,
     TokenInfo,
@@ -756,4 +758,5 @@ async def get_hub_counts(
         discussions=counts.discussions,
         sms=counts.sms,
         weather_alerts=counts.weather_alerts,
+        today=HubTodayCounts.model_validate(asdict(counts.today)),
     )

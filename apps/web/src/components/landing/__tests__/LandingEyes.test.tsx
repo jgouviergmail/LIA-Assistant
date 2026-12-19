@@ -49,10 +49,10 @@ describe('LandingEyes', () => {
     expect(widget).toHaveAttribute('data-hitl', 'false');
   });
 
-  it('preserves masculine BIP at maximum size on desktop', () => {
+  it('presents BIP in 3D at maximum size on desktop', () => {
     render(<LandingEyes />);
     const widget = screen.getByTestId('eyes-widget');
-    expect(widget).toHaveAttribute('data-style', 'bip');
+    expect(widget).toHaveAttribute('data-style', 'bip3d');
     expect(widget).toHaveAttribute('data-size', 'xl');
     expect(widget).toHaveAttribute('data-variant', 'male');
   });

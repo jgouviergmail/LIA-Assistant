@@ -86,6 +86,16 @@ def init_focus_lifecycle() -> None:
         raise StartupCompletenessError("focus_lifecycle_not_installed") from exc
 
 
+def init_feed_sources() -> None:
+    """Refuse startup if a kind of the feed has no source (ADR-422)."""
+    from src.domains.feed.sources.registry import assert_feed_registry_completeness
+
+    try:
+        assert_feed_registry_completeness()
+    except RuntimeError as exc:
+        raise StartupCompletenessError("feed_registry_incomplete") from exc
+
+
 def init_training_lifecycle() -> None:
     """Refuse startup if rehearsal copies have no atomic source-erasure owner."""
     from src.core.training_live import assert_training_live_installed
@@ -1137,6 +1147,10 @@ def run_failfast_validations() -> None:
     _install_release_listener()
     _install_portrait_sources()
     _install_private_session_readers()
+    # One voice session at a time: the phone sees a Live session (owner rule 2026-12-16).
+    from src.infrastructure.startup.voice_exclusivity import install_voice_exclusivity
+
+    install_voice_exclusivity()
     _install_habit_usage_ports()
     _install_original_reprojectors()
 

@@ -34,6 +34,7 @@ from tenacity import (
 )
 
 from src.core.config import settings
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -198,7 +199,9 @@ class CurrencyRateService:
         )
         async def _fetch_rate_with_retry() -> CurrencyQuote:
             """Fetch currency rate with automatic retries for transient failures."""
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
+            async with httpx.AsyncClient(
+                verify=shared_http1_tls_context(), timeout=self._timeout
+            ) as client:
                 response = await client.get(
                     f"{self.api_url}/latest",
                     params={"from": from_currency, "to": to_currency},
@@ -288,7 +291,9 @@ class CurrencyRateService:
         if cached is not None and now - cached[1] < self._cache_ttl:
             return cached[0]
         try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
+            async with httpx.AsyncClient(
+                verify=shared_http1_tls_context(), timeout=self._timeout
+            ) as client:
                 response = await client.get(f"{self.api_url}/currencies")
                 response.raise_for_status()
                 payload = response.json()

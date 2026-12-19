@@ -40,9 +40,11 @@ from src.domains.briefing.weather_page_service import (
 )
 from src.domains.connectors.clients.google_weather_client import GoogleWeatherClient
 from src.domains.connectors.official_alerts import OfficialAlertsState
+from src.domains.shared.run_cost import RunCost
 from src.domains.users.models import User
 from src.infrastructure.cache.session_store import SessionStore
 from tests._routes import served_routes
+from tests.unit.domains.briefing.act_tracker import enter_act
 
 pytestmark = pytest.mark.unit
 
@@ -204,11 +206,14 @@ class TestTheAct:
             record_patch as record,
             act_patch as file_act,
         ):
-            spend.return_value.__aenter__ = AsyncMock()
-            spend.return_value.__aexit__ = AsyncMock(return_value=False)
+            enter_act(spend, google_requests=1, google_cost_eur=0.0042)
             answer = await read_weather_days(_user())
 
         assert answer.status is CardStatus.OK and answer.data == data
+        # What the act billed travels with the reading: a screen showing it shows its price.
+        assert answer.cost == RunCost(
+            tokens_in=0, tokens_out=0, tokens_cache=0, google_requests=1, cost_eur=0.0042
+        )
         assert isinstance(answer, WeatherDaysResponse)
         fetch.assert_awaited_once()
         assert spend.call_args.args[0].startswith(f"{WEATHER_DAYS_ROUTE}_")
@@ -216,6 +221,22 @@ class TestTheAct:
         assert record.call_args.kwargs["opened"] == ["weather"]
         assert record.call_args.kwargs["failed"] == ()
         assert file_act.await_args.kwargs["route"] == WEATHER_DAYS_ROUTE
+
+    async def test_a_cost_that_cannot_be_read_leaves_the_reading_whole(self) -> None:
+        # The price is shown beside the reading, never instead of it.
+        spend_patch, record_patch, act_patch = _accounting()
+        data = _days_data()
+        with (
+            patch(f"{_SERVICE}.fetch_weather_days", AsyncMock(return_value=data)),
+            spend_patch as spend,
+            record_patch,
+            act_patch,
+        ):
+            enter_act(spend).get_summary_dto.side_effect = RuntimeError("summary")
+            answer = await read_weather_days(_user())
+
+        assert answer.status is CardStatus.OK and answer.data == data
+        assert answer.cost is None
 
     async def test_a_provider_failure_is_an_error_recorded_as_failed(self) -> None:
         spend_patch, record_patch, act_patch = _accounting()
@@ -226,13 +247,15 @@ class TestTheAct:
             record_patch as record,
             act_patch,
         ):
-            spend.return_value.__aenter__ = AsyncMock()
-            spend.return_value.__aexit__ = AsyncMock(return_value=False)
+            enter_act(spend)
             answer = await read_weather_days(_user())
 
         assert answer.status is CardStatus.ERROR and answer.error_code == "rate_limited"
         assert answer.data is None
         assert record.call_args.kwargs["failed"] == ["weather"]
+        assert answer.cost == RunCost(
+            tokens_in=0, tokens_out=0, tokens_cache=0, google_requests=0, cost_eur=0.0
+        )
 
     async def test_no_place_is_not_configured_and_files_nothing(self) -> None:
         spend_patch, record_patch, act_patch = _accounting()
@@ -245,8 +268,7 @@ class TestTheAct:
             record_patch as record,
             act_patch as file_act,
         ):
-            spend.return_value.__aenter__ = AsyncMock()
-            spend.return_value.__aexit__ = AsyncMock(return_value=False)
+            enter_act(spend)
             answer = await read_weather_days(_user())
 
         assert answer.status is CardStatus.NOT_CONFIGURED
@@ -265,8 +287,7 @@ class TestTheAct:
             record_patch,
             act_patch as file_act,
         ):
-            spend.return_value.__aenter__ = AsyncMock()
-            spend.return_value.__aexit__ = AsyncMock(return_value=False)
+            enter_act(spend)
             await read_weather_page(_user())
 
         assert spend.call_args.args[2] == WEATHER_PAGE_ROUTE

@@ -13,8 +13,12 @@ from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from src.domains.interests.history_queries import interest_history_count_statement
+from src.domains.interests.history_queries import (
+    interest_history_count_statement,
+    interest_history_rows,
+)
 from src.domains.interests.models import InterestNotification, UserInterest
+from src.infrastructure.database.day_tally import DayTally, DayWindow, read_day_tally
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
@@ -50,6 +54,20 @@ class InterestNotificationRepository:
         """
         result = await self.db.execute(interest_history_count_statement(user_id))
         return int(result.scalar() or 0)
+
+    async def tally_history_for_user(self, user_id: UUID, day: DayWindow) -> DayTally:
+        """The history's exact total and how many were sent on the person's ``day``.
+
+        Args:
+            user_id: Owner.
+            day: The person's local day, as instants.
+
+        Returns:
+            Both figures, from one statement over the history's own rows.
+        """
+        return await read_day_tally(
+            self.db, interest_history_rows(user_id), InterestNotification.created_at, day
+        )
 
     async def get_history(
         self,
@@ -238,6 +256,35 @@ class InterestNotificationRepository:
             .limit(limit)
         )
         return tuple((sent_at, content) for sent_at, content in result.all())
+
+    async def get_recent_messages(
+        self, user_id: UUID, *, since: datetime, limit: int
+    ) -> tuple[str, ...]:
+        """The last messages a person received, whatever the interest, newest first.
+
+        What an observation holds a new story against: the writer is shown the last
+        messages of ONE interest, and the same event may have been told for another.
+        Uses ix_interest_notifications_user_created.
+
+        Args:
+            user_id: User UUID.
+            since: The oldest instant read (aware).
+            limit: The most messages returned.
+
+        Returns:
+            The messages as they were sent; a row that kept none is left out.
+        """
+        result = await self.db.execute(
+            select(InterestNotification.content)
+            .where(
+                InterestNotification.user_id == user_id,
+                InterestNotification.created_at >= since,
+                InterestNotification.content.is_not(None),
+            )
+            .order_by(InterestNotification.created_at.desc(), InterestNotification.id.desc())
+            .limit(limit)
+        )
+        return tuple(content for content in result.scalars() if content)
 
     async def update_feedback_by_run_id(
         self,

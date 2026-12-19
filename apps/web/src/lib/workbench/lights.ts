@@ -119,7 +119,6 @@ export function lampsByAnswer(lights: readonly WorkbenchLight[]): {
   };
 }
 
-
 /** The pseudo-room of the lamps no room owns (`?room=other`). */
 export const OTHER_LIGHTS = 'other';
 

@@ -67,7 +67,7 @@ async def test_the_panic_catalogue_is_seated_by_the_turn_s_scores() -> None:
     )
     with patch(
         "src.domains.agents.services.planner.jev_consultation.try_consultation_plan",
-        AsyncMock(return_value=None),
+        AsyncMock(return_value=(None, None)),
     ):
         await service.plan(_intelligence(), {}, tool_selection_result=selection)
 

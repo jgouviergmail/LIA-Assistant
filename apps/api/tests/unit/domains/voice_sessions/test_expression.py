@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 
+from src.core.constants import ELEVENLABS_AGENT_PALETTE_MAX
+from src.domains.voice.cue_prompt import palette
 from src.domains.voice.expressive_cues import (
     DELIVERY_CUES,
     ELEVENLABS_AGENT_TAGS,
@@ -26,6 +28,7 @@ from src.domains.voice.expressive_cues import (
 )
 from src.domains.voice_sessions.expression import (
     PERSON_CUES,
+    PERSON_PALETTE_CUES,
     STRANGER_CUES,
     agent_dialect,
     invented_cues,
@@ -145,3 +148,18 @@ def test_a_tag_outside_the_persons_palette_is_invented_whatever_its_case_or_blan
     assert invented_cues(tags, ELEVENLABS_AGENT_TAGS) == 2
     # An engine that performs no tag offered nothing: every tag is invented.
     assert invented_cues(["laughs"], NO_CUES) == 1
+
+
+@pytest.mark.parametrize("cues", [PERSON_PALETTE_CUES, STRANGER_CUES], ids=["person", "stranger"])
+def test_every_palette_written_on_an_agent_holds_under_the_vendors_limit(
+    cues: frozenset[Cue],
+) -> None:
+    # Measured 2026-12-17: ElevenLabs refuses a palette of more than 20 tags, and
+    # the whole vocabulary (23) was refused at every start and every own call.
+    assert 0 < len(palette(ELEVENLABS_AGENT_TAGS, cues)) <= ELEVENLABS_AGENT_PALETTE_MAX
+
+
+def test_the_palette_leaves_out_three_cues_the_voice_is_still_offered() -> None:
+    assert PERSON_CUES - PERSON_PALETTE_CUES == {Cue.SOFT, Cue.SLOW, Cue.RUSHED}
+    # The whole vocabulary, palette or not, would be refused by the vendor.
+    assert len(palette(ELEVENLABS_AGENT_TAGS, PERSON_CUES)) > ELEVENLABS_AGENT_PALETTE_MAX

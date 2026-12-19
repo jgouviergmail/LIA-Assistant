@@ -350,6 +350,10 @@ describe('GeminiLiveTransport', () => {
         audioIn: 198,
         // No camera on this turn: no image token.
         videoIn: 0,
+        // No cached share reported on this measured frame.
+        cachedTextIn: 0,
+        cachedAudioIn: 0,
+        cachedVideoIn: 0,
         textOut: 20,
         audioOut: 48,
         thoughts: 115,

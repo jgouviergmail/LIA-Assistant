@@ -13,6 +13,7 @@ import { test } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 
 import { briefingCardsMock, dashboardShellMocks } from '../fixtures/dashboard-shell';
+import { suiteIso } from '../fixtures/clock';
 
 const OUT = 'test-results/visual-review';
 
@@ -748,7 +749,7 @@ test.describe('visual review', () => {
     mockApi,
   }) => {
     await authenticate({ language: 'fr' });
-    await mockApi(radioMocks(new Date(Date.now() + 23 * 60_000).toISOString()));
+    await mockApi(radioMocks(suiteIso(23 * 60_000)));
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/fr/dashboard/radio');
     await page.getByRole('main').getByRole('button', { name: 'Lancer la radio' }).click();
@@ -770,7 +771,7 @@ test.describe('visual review', () => {
   }) => {
     await authenticate({ language: 'fr' });
     await mockApi([
-      ...radioMocks(new Date(Date.now() + 23 * 60_000).toISOString()),
+      ...radioMocks(suiteIso(23 * 60_000)),
       briefingCardsMock,
       {
         url: '**/api/v1/briefing/text',

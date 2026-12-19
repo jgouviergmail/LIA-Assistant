@@ -7,7 +7,7 @@ import pytest
 from src.core.constants import (
     DEFAULT_ELEVENLABS_STT_MODEL,
     FISHAUDIO_STT_MODEL_DEFAULT,
-    OPENAI_STT_DIARIZE_MODEL_DEFAULT,
+    OPENAI_STT_MODEL_DEFAULT,
 )
 from src.domains.llm_config.cache import LLMConfigOverrideCache
 from src.domains.meetings import engine as eng
@@ -47,7 +47,21 @@ def test_auto_falls_back_to_openai_when_elevenlabs_has_no_key() -> None:
     resolved = eng.resolve_engine(MeetingSttEnginePreference.AUTO)
     assert resolved is not None
     assert resolved.provider is MeetingSttProvider.OPENAI
-    assert resolved.model == OPENAI_STT_DIARIZE_MODEL_DEFAULT
+    assert resolved.model == OPENAI_STT_MODEL_DEFAULT == "gpt-transcribe"
+    # OpenAI's current model labels no speaker: the meeting says so before it records.
+    assert resolved.diarized is False
+
+
+def test_openai_announces_speakers_only_on_its_speaker_labelling_model() -> None:
+    """The slot may still name the deprecated ``-diarize`` model: its transcript
+    separates speakers, and the announcement says it, from the client's own predicate."""
+    _keys(openai="sk-y")
+    LLMConfigOverrideCache._overrides = {
+        "voice_transcription": {"provider": "openai", "model": "gpt-4o-transcribe-diarize"}
+    }
+    resolved = eng.resolve_engine(MeetingSttEnginePreference.AUTO)
+    assert resolved is not None
+    assert (resolved.model, resolved.diarized) == ("gpt-4o-transcribe-diarize", True)
 
 
 def test_auto_falls_back_to_local_when_no_provider_has_a_key(

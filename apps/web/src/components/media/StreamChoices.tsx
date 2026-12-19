@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/select';
 import { useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { languageOf } from '@/i18n/settings';
-import { Layers } from '@/lib/icons';
+import { Drama, Film, Globe2, Layers, MapPin, PlayCircle } from '@/lib/icons';
 import { countryName } from '@/lib/media/format';
 import { isCinemaOrigin, originLabel } from '@/lib/media/origins';
 import { oneOf } from '@/lib/media/url-state';
@@ -234,7 +234,7 @@ export function StreamChoices({
               : 'sm:max-w-[35.25rem] sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-2'
           )}
         >
-          <FilterField label={t('media.stream.kind')} htmlFor={`${id}-kind`}>
+          <FilterField icon={Film} label={t('media.stream.kind')} htmlFor={`${id}-kind`}>
             <NativeSelect
               id={`${id}-kind`}
               value={selectedKind}
@@ -257,14 +257,22 @@ export function StreamChoices({
           </FilterField>
           {!onList ? (
             <>
-              <FilterField label={t('media.stream.platform')} htmlFor={`${id}-platform`}>
+              <FilterField
+                icon={PlayCircle}
+                label={t('media.stream.platform')}
+                htmlFor={`${id}-platform`}
+              >
                 <PlatformSelect
                   id={`${id}-platform`}
                   value={filters.platform}
                   onChange={platform => onChange({ ...filters, platform })}
                 />
               </FilterField>
-              <FilterField label={t('media.settings.country')} htmlFor={`${id}-country`}>
+              <FilterField
+                icon={MapPin}
+                label={t('media.settings.country')}
+                htmlFor={`${id}-country`}
+              >
                 <NativeSelect
                   id={`${id}-country`}
                   value={filters.country}
@@ -277,7 +285,11 @@ export function StreamChoices({
                   ))}
                 </NativeSelect>
               </FilterField>
-              <FilterField label={t('media.cinema.filters.origin')} htmlFor={`${id}-origin`}>
+              <FilterField
+                icon={Globe2}
+                label={t('media.cinema.filters.origin')}
+                htmlFor={`${id}-origin`}
+              >
                 <NativeSelect
                   id={`${id}-origin`}
                   value={filters.origin ?? ''}
@@ -313,7 +325,7 @@ export function StreamChoices({
             <p className="text-xs text-muted-foreground">{t('media.stream.genre_hint')}</p>
             {WORK_KINDS.filter(kind => selectedKind === 'all' || selectedKind === kind).map(
               kind => (
-                <FilterGroup key={kind} label={t(`media.stream.genre_groups.${kind}`)}>
+                <FilterGroup key={kind} icon={Drama} label={t(`media.stream.genre_groups.${kind}`)}>
                   {available
                     .filter(ref => ref.kind === kind)
                     .map(ref => (

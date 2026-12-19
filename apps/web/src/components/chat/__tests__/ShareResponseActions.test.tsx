@@ -32,9 +32,11 @@ vi.mock('sonner', () => ({ toast }));
 // Spied rather than stubbed away: WHEN the connections are read, and what the
 // menu says about each state, are properties under test.
 const { usePeerRecipientsState } = vi.hoisted(() => ({
-  usePeerRecipientsState: vi.fn(
-    (_enabled: boolean): PeerRecipientsState => ({ recipients: [], loading: false, error: null })
-  ),
+  usePeerRecipientsState: vi.fn((_enabled: boolean): PeerRecipientsState => ({
+    recipients: [],
+    loading: false,
+    error: null,
+  })),
 }));
 vi.mock('@/hooks/usePeerRecipients', () => ({ usePeerRecipientsState }));
 

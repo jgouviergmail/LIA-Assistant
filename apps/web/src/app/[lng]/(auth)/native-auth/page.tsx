@@ -60,7 +60,9 @@ function NativeAuthContent() {
       return completeNativeSignIn(code, verifier);
     }).then(
       ({ mfaRequired }) => {
-        if (active) router.push(mfaRequired ? '/login?mfa=1' : '/dashboard');
+        // Replaced, never pushed: the shell's back gesture walks this history,
+        // and stepping back onto a code already spent would only show a failure.
+        if (active) router.replace(mfaRequired ? '/login?mfa=1' : '/dashboard');
       },
       (error: unknown) => {
         if (!active) return;

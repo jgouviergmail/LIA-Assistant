@@ -24,10 +24,7 @@ describe('LinkedText', () => {
   it('shows where a link goes before it is followed', () => {
     render(<LinkedText text="[link](https://click.example.org/a?b=1)" />);
 
-    expect(screen.getByRole('link')).toHaveAttribute(
-      'title',
-      'https://click.example.org/a?b=1'
-    );
+    expect(screen.getByRole('link')).toHaveAttribute('title', 'https://click.example.org/a?b=1');
   });
 
   it('draws no link for an address that may not be followed', () => {

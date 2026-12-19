@@ -177,6 +177,15 @@ def _md_section(section: ReportSection) -> list[str]:
     return lines
 
 
+def first_point(report: MeetingReport) -> str | None:
+    """The minutes' first point as Markdown: the first filled section that is not the transcript,
+    without its heading — what a glance at a meeting shows (the feed, ADR-422)."""
+    for section in report.sections:
+        if section.kind is not SectionKind.TRANSCRIPT and not section.is_empty():
+            return "\n".join(_md_section(section)[2:]).strip() or None
+    return None
+
+
 def render_markdown(report: MeetingReport, header: MinutesHeader) -> str:
     """Markdown — what the knowledge space indexes."""
     lines = [f"# {report.title}", "", f"*{header.minutes_label}*", ""]

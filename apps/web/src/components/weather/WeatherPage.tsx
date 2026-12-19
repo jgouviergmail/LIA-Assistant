@@ -17,9 +17,12 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
+import { meterFigures, UsageLine } from '@/components/ui/usage-line';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { useWeatherPage } from '@/hooks/useWeatherPage';
+import { languageOf } from '@/i18n/settings';
 import { capabilityMounted } from '@/lib/capability-availability';
+import type { RunCost } from '@/lib/run-cost';
 import { settingsSectionHref } from '@/lib/settings-sections';
 import { WeatherPageAlerts } from './WeatherPageAlerts';
 import { WeatherPageDays } from './WeatherPageDays';
@@ -46,11 +49,15 @@ function WeatherPageSkeleton() {
 
 function WeatherPageBody({
   data,
+  cost,
   alertsSettingsHref,
 }: {
   data: WeatherPageData;
+  /** What the reading cost the platform: shown as under a chat answer (owner, 2026-12-14). */
+  cost: RunCost | null;
   alertsSettingsHref?: string;
 }) {
+  const { i18n } = useTranslation();
   return (
     <div className="space-y-4">
       <WeatherPageHero data={data} />
@@ -82,6 +89,15 @@ function WeatherPageBody({
           </div>
         </div>
       </div>
+      {cost ? (
+        <UsageLine
+          figures={meterFigures(cost)}
+          cost={cost.cost_eur}
+          decimals={6}
+          locale={languageOf(i18n.language)}
+          className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-xs tabular-nums text-muted-foreground"
+        />
+      ) : null}
     </div>
   );
 }
@@ -165,7 +181,11 @@ export function WeatherPage({ lng }: { lng: string }) {
       {firstLoad ? (
         <WeatherPageSkeleton />
       ) : reading ? (
-        <WeatherPageBody data={reading} alertsSettingsHref={alertsSettingsHref} />
+        <WeatherPageBody
+          data={reading}
+          cost={answer?.cost ?? null}
+          alertsSettingsHref={alertsSettingsHref}
+        />
       ) : (
         <Unread answer={error ? undefined : answer} lng={lng} busy={busy} onRetry={refresh} />
       )}

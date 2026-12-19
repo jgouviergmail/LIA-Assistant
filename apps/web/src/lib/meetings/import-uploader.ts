@@ -27,9 +27,7 @@ export interface ImportUploadOptions {
 }
 
 export type ImportUploadResult =
-  | { kind: 'complete' }
-  | { kind: 'refused'; code: string }
-  | { kind: 'aborted' };
+  { kind: 'complete' } | { kind: 'refused'; code: string } | { kind: 'aborted' };
 
 /** How many chunks a file of `size` bytes travels in. */
 export function chunkCountOf(size: number, chunkBytes: number): number {

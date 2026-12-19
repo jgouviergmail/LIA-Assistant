@@ -5,6 +5,7 @@
 
 # Linting & Formatting
 black==26.10.1  # CVE-2026-114134 fix (the bundled GitHub Action; LIA runs black from this lock only)
+platformdirs>=4.14.0  # via black: GHSA-2gh9-8m4r-2xwh, GHSA-5pjc-393q-rwmf, GHSA-9w45-w2cj-r5hx, GHSA-jmm4-8x35-q6fq, GHSA-mmf6-974m-4f43, GHSA-rjcv-6975-fwqp (a planted runtime or cache directory), fixed in 4.14.0
 ruff==0.15.15
 mypy==1.20.1
 

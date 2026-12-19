@@ -4,7 +4,7 @@
 
 **Version**: 6.0
 **Date**: 2026-11-14
-**Application**: LIA v7.0.0
+**Application**: LIA v7.1.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -191,7 +191,7 @@ sequenceDiagram
     V->>P: It answers you out loud
 ```
 
-A Live session falls asleep instead of dying: during standby, the connection to the provider is closed and nothing is billed. The Live provider's spend is paid by the person's key and is never recorded by LIA. In Live direct, the voice reads your data itself without changing anything.
+A Live session falls asleep instead of dying: during standby, the connection to the provider is closed and nothing is billed. Paid by your key, the Live provider's spend is never recorded by LIA. In Live direct, opened from a desk device too, the voice only reads your data.
 
 The **phone** takes up the same two modes. LIA can call a third party for you after confirmation, or call you on a verified number, and you then have your data and all her functions on the phone, as in the chat. When LIA calls a third party, the calling agent has only a read-only free/busy tool: the protection of your calendar is structural, it does not depend on an instruction in a prompt. On the phone, Live mode exists only if the provider can reach your instance.
 
@@ -247,7 +247,7 @@ In the cards display, one of three modes to choose from along with plain HTML an
 
 The mobile apps are native shells published once per store. They load the server address entered at first launch and do not duplicate the interface, because a single app must serve everyone who hosts LIA. On Android, notifications go through your own server's Firebase project; on iOS, where only an app's publisher can send notifications, a minimal relay wakes the phone. Sharing a text or a link to LIA from the phone prepares a chat draft, which does not go out on its own.
 
-Around the chat, a companion with expressive eyes reacts to the whole cycle of an answer, and each answer carries a small mood avatar. **LIA World** is another interface: a shared house and garden where you stroll around, without any room granting extra rights. Voice between people and federation between instances are not implemented there. The presentation video, for its part, shows interface replicas and demonstration data.
+Around the chat, an expressive companion, drawn or in 3D, reacts to the whole cycle of an answer, and each answer carries a small mood avatar. **LIA World** is another interface: a shared house and garden where you stroll around, without any room granting extra rights. Voice between people and federation between instances are not implemented there. The presentation video, for its part, shows interface replicas and demonstration data.
 
 Two people on the same instance can link their assistants so that they pass messages to each other, and the Relations page gathers what concerns each person, with a debrief written by the model.
 

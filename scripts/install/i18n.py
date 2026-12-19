@@ -112,6 +112,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Offer external access? Each person's own devices (a Siri Shortcut, an Android automation, an ESP32) send messages to LIA and read the answers in plain text over REST, each with a revocable key of its own; the API must be reachable from those devices (yes/no)",
         "fr": "Proposer l'accès externe ? Les appareils de chaque personne (un raccourci Siri, une automatisation Android, un ESP32) envoient des messages à LIA et lisent ses réponses en texte brut par REST, chacun avec sa propre clé révocable ; l'API doit être joignable depuis ces appareils (yes/no)",
     },
+    "question.external_audio_direct": {
+        "en": "Offer Audio Direct? A device of each person's own, such as the LIA companion (an ESP32-S3 board), holds their Live direct session out loud with a revocable key of its own, on the Live provider they connect themselves (yes/no)",
+        "fr": "Proposer l'Audio Direct ? Un appareil de chaque personne, comme le compagnon LIA (une carte ESP32-S3), tient sa session Live directe à voix haute avec sa propre clé révocable, sur le fournisseur Live qu'elle connecte elle-même (yes/no)",
+    },
     "question.tmdb_api_key": {
         "en": "TMDB API key for Media's cinema (hidden; optional: press Enter to keep the TV guide alone; stays in the private .env)",
         "fr": "Clé d'API TMDB pour le cinéma de Média (masquée ; facultative : Entrée pour garder le seul programme TV ; reste dans le .env privé)",

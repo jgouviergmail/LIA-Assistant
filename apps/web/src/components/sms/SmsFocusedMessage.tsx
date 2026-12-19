@@ -10,7 +10,6 @@ import { accountTimezone } from '@/lib/account-timezone';
 import { smsAvailable, smsSendingAvailable } from '@/lib/sms/availability';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SmsSendOutcomes } from './SmsComposer';
 import { SmsMessageCard } from './SmsMessageList';
 import { SmsReply } from './SmsReply';
 import { useSmsSendingStatus } from './SmsSendingContext';
@@ -20,15 +19,17 @@ import type { Language } from '@/i18n/settings';
 /**
  * The message a notification, a card or a link named, shown first. Under a received SMS,
  * « Reply » opens the answer field (a link's `?reply=1` opens it at once); once the answer is
- * handed over the field closes and what became of it stands in its place — the field never
- * stays over the screen. « Cancel » closes it without sending, the focus back on « Reply ».
- * A refusal keeps the field open, its words intact.
+ * handed over the field closes, what became of it is said by the answer's own notice
+ * (`SmsReply`), and the page lets the message go (`onAnswered`: back to its normal display,
+ * owner 2026-12-14). « Cancel » closes it without sending, the focus back on « Reply ». A
+ * refusal keeps the field open, its words intact.
  */
 export function SmsFocusedMessage({
   messageId,
   lng,
   reply = false,
   onReplyClosed,
+  onAnswered,
 }: {
   messageId: string;
   lng: Language;
@@ -36,6 +37,8 @@ export function SmsFocusedMessage({
   reply?: boolean;
   /** The answer field closed, handed over or cancelled: the surface that carried `?reply=1` lets it go. */
   onReplyClosed?: () => void;
+  /** The answer was handed over: the page lets the message go and returns to its normal display. */
+  onAnswered?: (result: SmsSendResult) => void;
 }) {
   const { t } = useTranslation();
   const { config } = useAppConfig();
@@ -43,23 +46,21 @@ export function SmsFocusedMessage({
   const offered = smsAvailable(config);
   const sending = useSmsSendingStatus();
   const [replying, setReplying] = useState(reply);
-  const [answered, setAnswered] = useState<SmsSendResult | null>(null);
   const reopen = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const handedOver = (result: SmsSendResult) => {
-    setAnswered(result);
+    // Kept on screen by a page that does not let it go: the focus lands on « Reply ».
+    returnFocus.current = true;
     setReplying(false);
     onReplyClosed?.();
+    onAnswered?.(result);
   };
   const cancelled = () => {
     returnFocus.current = true;
     setReplying(false);
     onReplyClosed?.();
   };
-  const answerAgain = () => {
-    setAnswered(null);
-    setReplying(true);
-  };
+  const answerAgain = () => setReplying(true);
   // « Cancel » went with the field it closed: the focus lands on the « Reply » that reopens it.
   useEffect(() => {
     if (replying || !returnFocus.current) return;
@@ -126,19 +127,16 @@ export function SmsFocusedMessage({
                   onCancel={cancelled}
                 />
               ) : (
-                <>
-                  {answered && <AnswerOutcome result={answered} />}
-                  <Button
-                    ref={reopen}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={answerAgain}
-                  >
-                    <Reply className="h-4 w-4" aria-hidden="true" />
-                    {t('sms.send.reply_open')}
-                  </Button>
-                </>
+                <Button
+                  ref={reopen}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={answerAgain}
+                >
+                  <Reply className="h-4 w-4" aria-hidden="true" />
+                  {t('sms.send.reply_open')}
+                </Button>
               )}
             </div>
           )}
@@ -146,24 +144,6 @@ export function SmsFocusedMessage({
       ) : (
         <Skeleton className="m-4 h-12" label={t('common.loading')} />
       )}
-    </div>
-  );
-}
-
-/**
- * What became of an answer once its field closed. The send button that held the focus has
- * gone with the field: the focus lands here, so the outcome is read, never on the page itself;
- * a control the person moved to meanwhile keeps it.
- */
-function AnswerOutcome({ result }: { result: SmsSendResult }) {
-  const outcome = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (document.activeElement === null || document.activeElement === document.body)
-      outcome.current?.focus();
-  }, []);
-  return (
-    <div ref={outcome} tabIndex={-1} className="outline-offset-4">
-      <SmsSendOutcomes result={result} />
     </div>
   );
 }

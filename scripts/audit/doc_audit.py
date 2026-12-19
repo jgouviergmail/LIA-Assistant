@@ -65,6 +65,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+# ``agent_rules`` declares where the area rules live: they are documentation every
+# session touching their code reads, audited here with the rest. The directory is
+# injected explicitly because the CI guards load this file out-of-tree
+# (``spec_from_file_location``), where ``sys.path`` does not contain ``scripts/audit/``.
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:  # pragma: no cover - import plumbing
+    sys.path.insert(0, str(_HERE))
+
+from agent_rules import AREA_DIR  # noqa: E402  (deliberate: needs the sys.path line above)
+
 LINK_RE = re.compile(r"\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 CODE_PATH_RE = re.compile(
     r"(?<![\w/.-])((?:apps/(?:api|web)/|src/|scripts/|infrastructure/)[\w./-]+"
@@ -412,6 +422,7 @@ def doc_files(root: Path, tracked: tuple[frozenset[str], frozenset[str]] | None)
         candidate = root / extra
         if candidate.exists():
             files.append(candidate)
+    files.extend(sorted((root / AREA_DIR).rglob("*.md")))
     if tracked is None:
         return files
     tracked_files = tracked[0]

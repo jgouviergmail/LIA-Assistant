@@ -18,6 +18,10 @@
  *
  * The row clips what slides only while something slides: at rest a focus ring drawn past its
  * edge (a link the row's width) is the keyboard's, and nothing may cut it.
+ *
+ * What the slide reveals says what the act is: a delete by default (red, a bin), any other act
+ * in the neutral look with its own mark (the feed's « remove from the feed », owner 2026-12-14:
+ * one row, its final act changed).
  */
 
 import {
@@ -30,7 +34,7 @@ import {
 } from 'react';
 
 import { MonochromeIcons } from '@/lib/icon-style-context';
-import { Trash2 } from '@/lib/icons';
+import { Trash2, type LucideIcon } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 
 /** A travel below this is not yet a slide: a tap, or the start of a scroll. */
@@ -68,12 +72,24 @@ export interface SwipeRowProps extends HTMLAttributes<HTMLElement> {
    * row (a letter heading the rows under it stays put while its row slides).
    */
   as?: 'li' | 'div';
+  /** What the act is: a delete (default: red, a bin), or another act on a neutral ground. */
+  look?: 'delete' | 'neutral';
+  /** The mark the slide reveals for a neutral act (a delete keeps its bin). */
+  markIcon?: LucideIcon;
 }
+
+/** The ground and ink each look of the act wears behind the row. */
+const ACT_GROUND: Record<NonNullable<SwipeRowProps['look']>, string> = {
+  delete: 'bg-destructive text-destructive-foreground',
+  neutral: 'bg-muted text-foreground',
+};
 
 export function SwipeRow({
   onSwipe,
   surfaceClassName,
   as: Element = 'li',
+  look = 'delete',
+  markIcon,
   className,
   children,
   ...rest
@@ -176,23 +192,23 @@ export function SwipeRow({
 
   const armed = offset !== 0 && Math.abs(offset) >= armAt;
   const moving = offset !== 0 || settling;
+  const Mark = look === 'neutral' && markIcon ? markIcon : Trash2;
   return (
     <Element className={cn('relative', moving && 'overflow-hidden', className)} {...rest}>
       {moving ? (
         <div
           aria-hidden="true"
-          data-swipe-act=""
+          data-swipe-act={look}
           className={cn(
-            'absolute inset-0 flex items-center bg-destructive px-6 text-destructive-foreground',
+            'absolute inset-0 flex items-center px-6',
+            ACT_GROUND[look],
             side === 'start' ? 'justify-start' : 'justify-end'
           )}
         >
           {/* On the act's solid colour a glyph wears the label's colour, whatever icon style
               the person chose: a coloured family's fixed hues clash with red. */}
           <MonochromeIcons>
-            <Trash2
-              className={cn('size-5 motion-safe:transition-transform', armed && 'scale-125')}
-            />
+            <Mark className={cn('size-5 motion-safe:transition-transform', armed && 'scale-125')} />
           </MonochromeIcons>
         </div>
       ) : null}

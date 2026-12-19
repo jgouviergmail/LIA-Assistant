@@ -42,10 +42,9 @@ import asyncio
 import time
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
-from zoneinfo import ZoneInfo
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,7 +75,7 @@ from src.domains.scheduled_actions.models import (  # noqa: F401
     ScheduledRunOutcome,
     TriggerKind,
 )
-from src.domains.scheduled_actions.runs import is_manual_run, record_run
+from src.domains.scheduled_actions.runs import fired_its_daily_share, is_manual_run, record_run
 from src.domains.scheduled_actions.trigger import DueOccurrence, TriggerPlan
 from src.infrastructure.observability.metrics import (
     background_job_duration_seconds,
@@ -92,6 +91,7 @@ from src.infrastructure.scheduler.out_of_turn_run import (
     unattended_turn_seconds,
     worst_case_run_seconds,
 )
+from src.infrastructure.scheduler.routine_discussion import routine_discussion, run_admitted
 from src.infrastructure.scheduler.routine_webhook_gate import (
     rest_until,
     serve_calls,
@@ -180,7 +180,9 @@ class _Tick:
     occurrence: DueOccurrence | None = None
     """What was due, for a time routine; None for a run the person started and a watch."""
     target: returns.ReturnTarget | None = None
-    """Where a run asked in a discussion answers; None: Main, by omission."""
+    """Where the tick runs: the discussion a run was asked in, else its routine's; None: Main."""
+    own_discussion: bool = False
+    """Whether ``target`` is the routine's own discussion, read when the tick ran or proposed."""
 
 
 #: A tick with nothing to tell: a check that found nothing new, a proposal
@@ -203,31 +205,6 @@ def _ledger_of(action: ScheduledAction) -> ConditionLedger:
     """The routine's ledger, read as its condition type forgets (ADR-387)."""
     condition_type = (action.condition_config or {}).get("type")
     return ConditionLedger.read(action.condition_state, condition_type=condition_type)
-
-
-async def _daily_cap_reached(db: AsyncSession, action: ScheduledAction, now: datetime) -> bool:
-    """Whether a condition routine already fired its daily share (ADR-322).
-
-    Counted from the run history, since the local midnight of the routine's
-    day: the history is the record of what ran, and a second counter beside it
-    would be a second answer to the same question.
-
-    Args:
-        db: The tick's session.
-        action: The routine.
-        now: The tick's start (UTC).
-
-    Returns:
-        True once ``scheduled_actions_condition_max_fires_per_day`` fires happened.
-    """
-    from src.domains.scheduled_actions.run_repository import ScheduledActionRunRepository
-
-    tz = ZoneInfo(action.user_timezone)
-    local_midnight = datetime.combine(now.astimezone(tz).date(), datetime.min.time(), tz)
-    fires = await ScheduledActionRunRepository(db).count_fires_since(
-        action.id, local_midnight.replace(fold=0).astimezone(UTC)
-    )
-    return fires >= settings.scheduled_actions_condition_max_fires_per_day
 
 
 async def _condition_gate(
@@ -278,7 +255,7 @@ async def _condition_gate(
     )
     ledger = _ledger_of(action)
     fresh = [] if verdict.error else ledger.new_keys(verdict.keys)
-    capped = bool(fresh) and await _daily_cap_reached(db, action, started_at)
+    capped = bool(fresh) and await fired_its_daily_share(db, action, started_at)
     unserved = ledger.after_check(
         at=started_at, present=verdict.keys, fired=False, error=verdict.error
     )
@@ -472,6 +449,8 @@ async def execute_single_action(
         # during a push must not re-run a routine that already answered.
         await db.commit()
 
+        # Told where the tick ran: its routine's discussion, when asked in none.
+        where = ended.where or tick.target
         await tell_tick_end(
             db,
             ended,
@@ -479,8 +458,8 @@ async def execute_single_action(
             user_id=user_id,
             action=action,
             user_language=user_language,
-            discussion=returns.annex_of(tick.target),
-            origin=origin,
+            discussion=returns.annex_of(where),
+            origin=origin or returns.origin_of(where),
         )
         await db.commit()
 
@@ -531,12 +510,18 @@ async def _serve_tick(
 
     if not await _execution_is_authorized(db, action, guard, token=tick.token):
         return _NOTHING
+    if tick.target is None:
+        # Asked in no discussion: its routine's own, made now if it must be (ADR-378).
+        target = await routine_discussion(db, action, user_language)
+        tick = replace(tick, target=target, own_discussion=True)
     if action.requires_approval:
         # Propose-first: the run belongs to the CHAT (?intent= — ADR-173),
         # so it flows through the normal pipeline + HITL when the user
         # clicks. The tick only notifies, re-arms without counting an
         # execution, and writes its row.
-        await send_approval_notification(db, user=user, action=action, user_language=user_language)
+        await send_approval_notification(
+            db, user=user, action=action, user_language=user_language, where=tick.target
+        )
         await _rearm_reserved(repo, action, tick.token, tick.due_at, gate.served_state)
         await _record_unserved(tick, ScheduledRunOutcome.PROPOSED)
         await db.commit()
@@ -578,34 +563,43 @@ async def _run_pipeline(
     # ONE id for the run, across its attempts: the registers, the token logs
     # and a question the turn may leave on the thread all name it.
     run_id = generate_run_id()
-    result = await stream_instruction(
-        StreamRequest(
-            user_id=action.user_id,
-            # Main by omission, or the discussion a run asked in the chat was asked in.
-            conversation_id=returns.selection_of(tick.target).conversation_id,
-            conversation_revision=returns.selection_of(tick.target).conversation_revision,
-            prompt=action.action_prompt,
-            # What started the run (raw item names — the agent phrases them in
-            # the owner's language): read by the model, never shown as their words.
-            trigger_note=gate.note,
-            session_id=f"{SCHEDULED_ACTIONS_SESSION_PREFIX}{action.id}",
-            language=user_language,
-            timezone=user.timezone or DEFAULT_USER_DISPLAY_TIMEZONE,
-            display_name=resolve_user_display_name(user.full_name, user.email),
-            display_mode=getattr(user, "response_display_mode", None) or "cards",
-            timeout_seconds=_attempt_bound_seconds(),
-            max_attempts=SCHEDULED_ACTIONS_MAX_RETRIES + 1,
-            retry_delay_seconds=SCHEDULED_ACTIONS_RETRY_DELAY_SECONDS,
-            # The ROUTINE's own choice (the loop by default): nobody is there
-            # to steer a plan when it fires. Never the person's chat preference
-            # — the header toggle speaks for the chat alone.
-            execution_mode=action.execution_mode,
-            run_id=run_id,
-            # Spec D9: the servers its form ticked — the only pre-approval there is.
-            mcp_preapproval=action.mcp_preapproval,
-            quiet_when_nothing_new=action.notify_only_when_new,
-        )
+    request = StreamRequest(
+        user_id=action.user_id,
+        # Main by omission, the discussion it was asked in, or its routine's own.
+        conversation_id=returns.selection_of(tick.target).conversation_id,
+        conversation_revision=returns.selection_of(tick.target).conversation_revision,
+        prompt=action.action_prompt,
+        # What started the run (raw item names — the agent phrases them in
+        # the owner's language): read by the model, never shown as their words.
+        trigger_note=gate.note,
+        session_id=f"{SCHEDULED_ACTIONS_SESSION_PREFIX}{action.id}",
+        language=user_language,
+        timezone=user.timezone or DEFAULT_USER_DISPLAY_TIMEZONE,
+        display_name=resolve_user_display_name(user.full_name, user.email),
+        display_mode=getattr(user, "response_display_mode", None) or "cards",
+        timeout_seconds=_attempt_bound_seconds(),
+        max_attempts=SCHEDULED_ACTIONS_MAX_RETRIES + 1,
+        retry_delay_seconds=SCHEDULED_ACTIONS_RETRY_DELAY_SECONDS,
+        # The ROUTINE's own choice (the loop by default): nobody is there
+        # to steer a plan when it fires. Never the person's chat preference
+        # — the header toggle speaks for the chat alone.
+        execution_mode=action.execution_mode,
+        run_id=run_id,
+        # Spec D9: the servers its form ticked — the only pre-approval there is.
+        mcp_preapproval=action.mcp_preapproval,
+        quiet_when_nothing_new=action.notify_only_when_new,
     )
+    # Its own discussion gone before the admission: made again, sent once more.
+    result, target = await run_admitted(
+        stream_instruction,
+        request,
+        tick.target,
+        own_discussion=tick.own_discussion,
+        db=tick.db,
+        action=action,
+        language=user_language,
+    )
+    tick = replace(tick, target=target)
     if result.outcome is RunOutcome.BUSY and await _wait_for_account(tick):
         return _NOTHING
     if result.outcome in _STOOD_ASIDE:
@@ -653,6 +647,7 @@ async def _run_pipeline(
         notice=notice,
         silent=silent,
         run_id=run_id,
+        where=tick.target,
     )
 
 

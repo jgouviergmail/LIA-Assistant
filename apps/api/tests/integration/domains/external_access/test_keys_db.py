@@ -19,7 +19,7 @@ from src.domains.external_access.preferences import (
     set_external_access_enabled,
 )
 from src.domains.external_access.repository import ExternalAccessRepository
-from src.domains.external_access.vocabulary import AccessLevel
+from src.domains.external_access.vocabulary import AccessLevel, CredentialKind
 from src.domains.feature_switches.errors import CapabilityAdmissionError
 from src.domains.users.models import User
 
@@ -80,7 +80,9 @@ async def test_a_key_is_shown_once_and_only_its_digest_is_kept(
     ]
     grant = await async_session.get(ExternalAccessGrant, issued.key.id)
     assert grant is not None and "Kitchen" not in grant.label_encrypted
-    resolved = await ExternalAccessRepository(async_session).resolve(hash_token(issued.secret))
+    resolved = await ExternalAccessRepository(async_session).resolve(
+        hash_token(issued.secret), CredentialKind.PERSONAL_KEY
+    )
     assert resolved is not None and resolved[1].id == owner.id
     assert [view.id for view in await keys.list_keys(async_session, owner.id)] == [issued.key.id]
 
@@ -94,8 +96,8 @@ async def test_a_rotation_stops_the_previous_secret_and_keeps_the_key(
     second = await keys.rotate_key(async_session, owner.id, first.key.id)
 
     repo = ExternalAccessRepository(async_session)
-    assert await repo.resolve(hash_token(first.secret)) is None
-    assert await repo.resolve(hash_token(second.secret)) is not None
+    assert await repo.resolve(hash_token(first.secret), CredentialKind.PERSONAL_KEY) is None
+    assert await repo.resolve(hash_token(second.secret), CredentialKind.PERSONAL_KEY) is not None
     assert second.key.id == first.key.id and second.secret != first.secret
     assert (second.key.level, second.key.concise_answers) == (AccessLevel.READ, True)
     assert [view.prefix for view in await keys.list_keys(async_session, owner.id)] == [
@@ -114,7 +116,9 @@ async def test_a_level_or_an_option_changes_and_the_secret_stays(
 
     assert changed.level is AccessLevel.READ and concise.concise_answers is True
     assert concise.level is AccessLevel.READ
-    assert await ExternalAccessRepository(async_session).resolve(hash_token(issued.secret))
+    assert await ExternalAccessRepository(async_session).resolve(
+        hash_token(issued.secret), CredentialKind.PERSONAL_KEY
+    )
 
 
 async def test_a_complete_key_is_made_and_a_key_raised_to_it(
@@ -146,7 +150,12 @@ async def test_a_revoked_key_opens_nothing_and_frees_its_place(
 
     await keys.revoke_key(async_session, owner.id, first.key.id)
 
-    assert await ExternalAccessRepository(async_session).resolve(hash_token(first.secret)) is None
+    assert (
+        await ExternalAccessRepository(async_session).resolve(
+            hash_token(first.secret), CredentialKind.PERSONAL_KEY
+        )
+        is None
+    )
     third = await _issue(async_session, owner, label="Third")
     assert {view.label for view in await keys.list_keys(async_session, owner.id)} == {
         "Phone",
@@ -174,7 +183,9 @@ async def test_another_accounts_key_answers_like_one_that_never_was(
         with pytest.raises(BaseAPIException) as refused:
             await act
         assert (_code(refused), refused.value.status_code) == (errors.KEY_UNKNOWN, 404)
-    assert await ExternalAccessRepository(async_session).resolve(hash_token(issued.secret))
+    assert await ExternalAccessRepository(async_session).resolve(
+        hash_token(issued.secret), CredentialKind.PERSONAL_KEY
+    )
 
 
 async def test_a_secret_of_an_account_gone_or_inactive_opens_nothing(
@@ -186,7 +197,7 @@ async def test_a_secret_of_an_account_gone_or_inactive_opens_nothing(
 
     owner.is_active = False
     await async_session.flush()
-    assert await repo.resolve(hash_token(issued.secret)) is None
+    assert await repo.resolve(hash_token(issued.secret), CredentialKind.PERSONAL_KEY) is None
 
 
 async def test_the_operator_switch_refuses_what_adds_a_door_and_never_a_revocation(

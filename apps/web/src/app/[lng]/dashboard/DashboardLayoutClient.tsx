@@ -21,6 +21,8 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { PersonalitySelector } from '@/components/PersonalitySelector';
 import { ConnectorHealthAlert } from '@/components/connectors/ConnectorHealthAlert';
+import { FeedReturnControl } from '@/components/feed/FeedReturnControl';
+import { FeedVisitProvider } from '@/components/feed/FeedVisit';
 import { OnboardingTutorial } from '@/components/onboarding';
 import { AvatarProvider } from '@/components/avatars/AvatarProvider';
 import { AvatarPreferenceSaveProvider } from '@/components/avatars/AvatarPreferenceSaveProvider';
@@ -362,7 +364,12 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
                   {/* The radio's bar, under the recorder's when both show (ADR-324):
               a station that cannot be seen cannot be stopped. */}
                   <RadioBannerSlot lng={lng} />
-                  <LanguageDraftProvider key={user?.id ?? ''}>{children}</LanguageDraftProvider>
+                  {/* The feed's visit: a card opened from the feed leads back to it, at the
+              card, from the page it opened (ADR-422 amendment 2026-12-17). */}
+                  <FeedVisitProvider lng={lng}>
+                    <FeedReturnControl />
+                    <LanguageDraftProvider key={user?.id ?? ''}>{children}</LanguageDraftProvider>
+                  </FeedVisitProvider>
                 </main>
 
                 {/* Onboarding Tutorial */}

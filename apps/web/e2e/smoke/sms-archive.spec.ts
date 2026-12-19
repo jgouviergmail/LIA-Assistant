@@ -3,6 +3,7 @@ import { test, expect, idleNotificationStream, openListFilters, type MockRoute }
 import { appConfig } from '../fixtures/dashboard-shell';
 import { scanPage } from '../a11y/scan';
 import { smsSendingOff } from '../fixtures/sms-sending';
+import { suiteIso } from '../fixtures/clock';
 const id = 'df63b582-413f-4fd4-9f63-df30d1d3a4a2';
 const sms = {
   id,
@@ -258,7 +259,7 @@ test('a notification link opens the SMS page on its message', async ({
           },
         },
         after: { deleted_sms_messages: 1 },
-        expires_at: new Date(Date.now() + 3600000).toISOString(),
+        expires_at: suiteIso(3_600_000),
       },
     },
     {
@@ -489,7 +490,7 @@ test('a token requires explicit browser approval and is cleared without persiste
         content_digest: 'a'.repeat(64),
         before: { ingestion_token_to_create: null },
         after: { ingestion_token_to_create: { label: 'iPhone', source_id: null } },
-        expires_at: new Date(Date.now() + 3600000).toISOString(),
+        expires_at: suiteIso(3_600_000),
       },
     },
     {

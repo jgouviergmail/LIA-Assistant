@@ -306,6 +306,8 @@ Tous les endpoints sont sous `/api/v1/mcp/servers` :
 | `PATCH` | `/{server_id}/toggle` | Active/desactive un serveur |
 | `POST` | `/{server_id}/test` | Teste la connexion + decouvre les outils |
 | `PUT` | `/{server_id}/tool-states` | Active ou désactive un outil du serveur (ADR-413) |
+| `PUT` | `/{server_id}/tool-states/batch` | Active ou désactive plusieurs outils en une transaction, tout ou rien |
+| `PUT` | `/{server_id}/tool-confirmations/batch` | Choisit « toujours / jamais / défaut » pour plusieurs outils en une transaction, tout ou rien |
 | `POST` | `/{server_id}/icon` | Recherche l'icône du produit (une fois par adresse, ADR-413) |
 | `POST` | `/{server_id}/generate-description` | Force la (re)generation de la description |
 | `POST` | `/{server_id}/oauth/authorize` | Demarre le flow OAuth 2.1 |

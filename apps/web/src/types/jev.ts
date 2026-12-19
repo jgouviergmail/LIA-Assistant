@@ -16,13 +16,11 @@ export type JevUsage =
   | 'event_classification'
   | 'execution_mode'
   | 'news_categories'
-  | 'memory_pin';
+  | 'memory_pin'
+  | 'story_repeat'
+  | 'psyche_appraisal';
 export type JevReadiness =
-  | 'ready'
-  | 'missing_key'
-  | 'unavailable_model'
-  | 'missing_price'
-  | 'unavailable';
+  'ready' | 'missing_key' | 'unavailable_model' | 'missing_price' | 'unavailable';
 /**
  * What a gate's score is (ADR-374): a confidence, a bounded concentration, a Noul margin,
  * or a Noul probability the condition holds from (ADR-415: both sides of it decide).
@@ -47,7 +45,9 @@ export interface JevUsageStatus {
   enabled: boolean;
   effective: boolean;
   readiness: JevReadiness;
-  /** None for an observer, which decides nothing. */
+  /** The usage only observes: its answers are compared, never applied. */
+  observes: boolean;
+  /** None for an extraction observer, compared with its extractor's own proposal. */
   gates: JevGateStatus[];
   /** Every threshold still equals the value its record qualified. */
   qualified: boolean;
@@ -66,6 +66,16 @@ export interface JevThresholdUpdate {
   values: Record<string, number>;
 }
 
+/**
+ * Answers one gate did not apply, beside what the existing processing then decided, per
+ * bucket 0..100 — the judgements' own buckets.
+ */
+export interface JevGateAgreement {
+  /** Unapplied answers the existing processing confirmed. */
+  agreed: number[];
+  /** Unapplied answers the existing processing decided otherwise. */
+  disagreed: number[];
+}
 /** One gate's judgements over the window, per bucket 0..100 (ADR-374). */
 export interface JevGateStatistics {
   key: string;
@@ -74,6 +84,8 @@ export interface JevGateStatistics {
   threshold: number;
   /** A confidence or a probability concludes from bucket threshold × 100 up, a margin up to it. */
   buckets: number[];
+  /** Null for a gate nothing decides in place of: there is nothing to compare. */
+  agreement: JevGateAgreement | null;
 }
 /** An observer's verdicts beside what its extractor proposed, for one bucket. */
 export interface JevAgreementRow {
@@ -91,14 +103,22 @@ export interface JevUsageStatistics {
   latency_p50_ms: number | null;
   /** Operations per outcome code. */
   outcomes: Record<string, number>;
+  /** Operations over the window, whatever their outcome. */
+  operations: number;
+  /** Operations whose JEV answer was applied (an observer's: kept); the rest is a doubt or a failure. */
+  concluded: number;
   gates: JevGateStatistics[];
-  /** An observer's agreement; null for a usage that decides. */
+  /** An extraction observer's verdicts beside its extractor; null for any other usage. */
   agreement: JevAgreementRow[] | null;
 }
 export interface JevStatisticsResponse {
   /** Whole UTC days, today included. */
   days: number;
   since: string;
+  /** Billed calls, cost and operations of every usage over the window. */
+  calls: number;
+  cost_eur: number;
+  operations: number;
   usages: JevUsageStatistics[];
 }
 

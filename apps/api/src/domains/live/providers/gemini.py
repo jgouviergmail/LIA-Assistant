@@ -25,8 +25,10 @@ from __future__ import annotations
 
 import asyncio
 import warnings
+from collections.abc import Mapping
 from dataclasses import asdict, replace
 from datetime import datetime
+from types import MappingProxyType
 from typing import Any, Final
 
 from src.core.config import settings
@@ -34,10 +36,12 @@ from src.core.constants import GEMINI_LIVE_DEFAULT_MODEL, GEMINI_TTS_SAMPLE_RATE
 from src.core.reasoning_profiles import resolve_reasoning_profile
 from src.core.training import VoiceGender
 from src.domains.connectors.models import ConnectorType
+from src.domains.live.model_vision import model_sees
 from src.domains.live.preferences import LivePreferences
 from src.domains.live.providers.protocol import (
     ORDINARY_VOICE,
     AudioTransport,
+    CredentialHolder,
     LanguageVoice,
     LiveBilling,
     LiveConnection,
@@ -110,9 +114,11 @@ _VOICE_NAMES: Final[frozenset[str]] = frozenset(name for name, _ in GEMINI_VOICE
 #: the tool response »), ``scheduling`` is refused and ``interactionStatus``
 #: reported on Extended Thinking. ``thinking`` is NOT written here: it is the
 #: ADR-245 ladder, one authority. Longest prefix wins; an unknown live model
-#: gets the conservative row. ``video_input``: every one of these reads images
-#: sent as ``realtimeInput.video``, one a second at most (live-guide « Sending
-#: video » and the model comparison, read 2026-12-04).
+#: gets the conservative row. ``video_input`` is not written here either: the
+#: socket carries images sent as ``realtimeInput.video`` for any model, one a
+#: second at most (live-guide « Sending video », read 2026-12-04), and whether a
+#: model takes them is its catalogue row's ``supports_vision`` (ADR-299
+#: amendment 2026-12-18, :mod:`src.domains.live.model_vision`).
 #:
 #: Gemini 4 Live (model page, « Thinking in the Live API » and the model
 #: comparison, read 2026-12-04) is ONE endpoint with two lifecycles, chosen by
@@ -125,7 +131,30 @@ _VOICE_NAMES: Final[frozenset[str]] = frozenset(name for name, _ in GEMINI_VOICE
 #: state. So no level is offered (its ladder stays empty in
 #: ``core/reasoning_profiles``) and no ``thinkingConfig`` is ever sent. Its
 #: translation sibling never reaches this table: the listing drops it by name.
+#:
+#: Gemini Live 1 (model page, « Thinking in the Live API », the tools and
+#: session-management guides, read 2026-12-17) keeps those two lifecycles and
+#: Gemini 4 Live's row, run the same way in its fast default mode, with two
+#: differences of its own: a declaration that names no ``behavior`` is
+#: ``NON_BLOCKING`` there — a direct lookup is then answered while the voice
+#: says it is checking, as the direct mandate asks — and ``toolCallCancellation``
+#: is emitted only for a function declared ``BLOCKING``, which LIA never
+#: declares, so an interruption cancels nothing. Its full-duplex sibling
+#: ``gemini-live-duplex-1`` is served by the Live Interactions API alone, never
+#: by the ``BidiGenerateContent`` wire this provider speaks: no rule here.
 _CAPABILITY_RULES: Final[tuple[tuple[str, LiveModelCapabilities], ...]] = (
+    (
+        "gemini-live-1",
+        LiveModelCapabilities(
+            async_delegation=True,
+            delivery_scheduling=True,
+            reports_idle=False,
+            cancels_on_interruption=False,
+            configurable_vad=True,
+            resumes=True,
+            thinking=False,
+        ),
+    ),
     (
         "gemini-4-live",
         LiveModelCapabilities(
@@ -136,7 +165,6 @@ _CAPABILITY_RULES: Final[tuple[tuple[str, LiveModelCapabilities], ...]] = (
             configurable_vad=True,
             resumes=True,
             thinking=False,
-            video_input=True,
         ),
     ),
     (
@@ -149,7 +177,6 @@ _CAPABILITY_RULES: Final[tuple[tuple[str, LiveModelCapabilities], ...]] = (
             configurable_vad=True,
             resumes=True,
             thinking=True,
-            video_input=True,
         ),
     ),
     (
@@ -162,7 +189,6 @@ _CAPABILITY_RULES: Final[tuple[tuple[str, LiveModelCapabilities], ...]] = (
             configurable_vad=True,
             resumes=True,
             thinking=False,
-            video_input=True,
         ),
     ),
     (
@@ -175,7 +201,6 @@ _CAPABILITY_RULES: Final[tuple[tuple[str, LiveModelCapabilities], ...]] = (
             configurable_vad=True,
             resumes=True,
             thinking=False,
-            video_input=True,
         ),
     ),
 )
@@ -236,6 +261,7 @@ class GeminiLiveProvider:
     #: The models are what the tariff table names.
     billing: LiveBilling = "tariff"
     audio_transports: tuple[AudioTransport, ...] = ("websocket",)
+    wires: Mapping[AudioTransport, str] = MappingProxyType({"websocket": "gemini-live"})
     #: No voice has a language of its own: the vendor documents one list of
     #: voices for every language its live models speak, and guides the accent by
     #: the system instruction (read 2026-11-25). Nothing is named per language;
@@ -328,7 +354,11 @@ class GeminiLiveProvider:
         return tuple(resolve_reasoning_profile(_REASONING_PROVIDER, model).levels)
 
     def capabilities_of(self, model: str) -> LiveModelCapabilities:
-        """The documented row of the model's family; ``thinking`` is the ladder's word."""
+        """The documented row of the model's family; ``thinking`` is the ladder's word.
+
+        The socket carries still images for any model (``realtimeInput.video``): whether
+        the model takes them is its catalogue row's (ADR-299 amendment 2026-12-18).
+        """
         row = _UNKNOWN_CAPABILITIES
         for prefix, candidate in _RULES_LONGEST_FIRST:
             if model.startswith(prefix):
@@ -336,7 +366,12 @@ class GeminiLiveProvider:
                 break
         # Every Gemini live model reads function declarations: the direct
         # session (ADR-300 wave 4) runs on any of them.
-        return replace(row, thinking=bool(self.thinking_levels_of(model)), direct_tools=True)
+        return replace(
+            row,
+            thinking=bool(self.thinking_levels_of(model)),
+            direct_tools=True,
+            video_input=model_sees(model),
+        )
 
     async def expression_dialect(self, api_key: str, model: str) -> CueDialect:
         """Native audio: the delivery is said in words, no cue is offered (ADR-373)."""
@@ -389,6 +424,7 @@ class GeminiLiveProvider:
         *,
         expires_at: datetime,
         connect_deadline_at: datetime,
+        holder: CredentialHolder = "page",
     ) -> LiveCredential:
         """An ephemeral token for ONE connection, constrained to the model and the setup.
 

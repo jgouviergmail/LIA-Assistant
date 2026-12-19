@@ -1,0 +1,6 @@
+## T9 only (plan 2026-12-15, « Mesures préalables sur l'appareil »): the LiveKit SDK the voice will
+## use, measured on the device before any durable code. In T10 the dependency moves to voice_link
+## and this component goes.
+dependencies:
+  idf: ">=5.5,<5.6"
+  livekit/livekit: "0.3.12"

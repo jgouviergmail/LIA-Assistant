@@ -33,6 +33,7 @@ from src.domains.agents.drafts.service import DraftService
 from src.domains.agents.tools.decorators import read_tool, write_tool
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.runtime_helpers import validate_runtime_config
+from src.domains.scheduled_actions.errors import DISCUSSION_AMBIGUOUS, RoutineDiscussionRefused
 from src.domains.scheduled_actions.service import ScheduledActionService
 from src.infrastructure.database.session import get_db_context
 
@@ -162,6 +163,8 @@ async def update_lia_routine_tool(
                 user_language=runtime.context.language,
             )
             await save_command(db, content, next(iter(output.registry_updates)))
+    except RoutineDiscussionRefused as exc:
+        return discussion_refusal(exc)
     except AuthorizationError as exc:
         return UnifiedToolOutput.failure(
             message="Routine access refused.", error_code=application_access_error_code(exc)
@@ -266,6 +269,8 @@ async def create_lia_routine_tool(
                 user_language=runtime.context.language,
             )
             await save_command(db, content, next(iter(output.registry_updates)))
+    except RoutineDiscussionRefused as exc:
+        return discussion_refusal(exc)
     except AuthorizationError as exc:
         return UnifiedToolOutput.failure(
             message="Routine access refused.", error_code=application_access_error_code(exc)
@@ -279,6 +284,29 @@ async def create_lia_routine_tool(
             message="Invalid routine schedule or configuration.", error_code="INVALID_INPUT"
         )
     return output
+
+
+def discussion_refusal(exc: RoutineDiscussionRefused) -> UnifiedToolOutput:
+    """What the assistant is told when the discussion a routine names cannot be run in.
+
+    By the refusal's code, never its words (ADR-303): several side discussions
+    bear the name — ask which; or the id names none the account can run in.
+
+    Args:
+        exc: The refusal of ``discussion_target.choose_discussion``.
+
+    Returns:
+        A declared failure the turn reads.
+    """
+    if exc.code == DISCUSSION_AMBIGUOUS:
+        return UnifiedToolOutput.failure(
+            message="Several side discussions bear this name: ask the person which one they mean.",
+            error_code="DISAMBIGUATION_REQUIRED",
+        )
+    return UnifiedToolOutput.failure(
+        message="That discussion is not one of the account's live side discussions.",
+        error_code="NOT_FOUND",
+    )
 
 
 @read_tool(name="get_lia_routines", agent_name="setting_agent")

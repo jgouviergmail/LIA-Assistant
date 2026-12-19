@@ -17,7 +17,7 @@ from redis.exceptions import RedisError
 from src.core.config import settings
 from src.core.constants import REDIS_KEY_EXTERNAL_ACCESS_PREFIX
 from src.domains.external_access import errors
-from src.domains.external_access.principal import ExternalPrincipal
+from src.domains.external_access.principal import AudioDirectPrincipal, ExternalPrincipal
 from src.domains.usage_limits.enforcement import raise_for_blocked_verdict
 from src.domains.usage_limits.service import UsageLimitService
 from src.infrastructure.rate_limiting.redis_limiter import get_rate_limiter
@@ -32,8 +32,13 @@ _UNAVAILABLE_RETRY_SECONDS: Final = 60
 _LAYER: Final = "external_access"
 
 
-def _buckets(principal: ExternalPrincipal) -> tuple[tuple[str, int, int], ...]:
-    """The windows a request counts in: key per minute, key per day, account per minute."""
+def _buckets(
+    principal: ExternalPrincipal | AudioDirectPrincipal,
+) -> tuple[tuple[str, int, int], ...]:
+    """The windows a request counts in: key per minute, key per day, account per minute.
+
+    The account's window is shared by every key of the account, of either kind.
+    """
     prefix = f"{REDIS_KEY_EXTERNAL_ACCESS_PREFIX}:rate"
     return (
         (
@@ -54,11 +59,14 @@ def _buckets(principal: ExternalPrincipal) -> tuple[tuple[str, int, int], ...]:
     )
 
 
-async def require_external_admission(principal: ExternalPrincipal, *, spends: bool = True) -> None:
+async def require_external_admission(
+    principal: ExternalPrincipal | AudioDirectPrincipal, *, spends: bool = True
+) -> None:
     """Admit one request, or refuse it before anything runs.
 
     Args:
-        principal: Who calls, as the key said.
+        principal: Who calls, as the key said: an API key, or an Audio Direct key opening a
+            Live session (spec 2026-12-15 § 5.5).
         spends: Whether the request may start a turn; observing or stopping one spends
             nothing, so the spend ceilings never keep a device from reading its answer.
 

@@ -36,6 +36,7 @@ from src.domains.interests.services.content_sources.story_finder import (
     told_memory_start,
 )
 from src.domains.interests.stories import InterestStory
+from src.domains.interests.story_repeat import observe_story_repeats
 from src.domains.interests.writer import WritingBrief, WritingSpend, write_telling
 from src.domains.shared.conversation_opening import ConversationReading, no_conversation
 from src.infrastructure.database import get_db_context
@@ -248,6 +249,8 @@ async def prepare_telling(
     if not written.worth_telling:
         await _bill_abstention(reader, interest.id, written.spend)
         return Preparation(TellingOutcome.NOT_WORTH)
+    # Observed beside the telling, never applied to it: what is sent is the writer's.
+    await observe_story_repeats(reader.user_id, written.stories, now=now)
     return Preparation(
         TellingOutcome.TOLD,
         InterestTelling(

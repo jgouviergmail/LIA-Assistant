@@ -15,9 +15,10 @@
  * page's sentence waits for a wider screen, and the first screen is the programmes'.
  */
 
-import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useFeedReturn } from '@/components/feed/FeedVisit';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -31,6 +32,7 @@ import { CinemaPanel } from './CinemaPanel';
 import { MediaWatchlistProvider } from './MediaWatchlistProvider';
 import { MediaRecords } from './MediaRecords';
 import { MediaUsageToday } from './MediaUsageToday';
+import { askFor, MediaOpenerContext, type MediaOpener } from './media-opener';
 import type { MediaOpenRequest } from './open-request';
 import { TvPanel } from './TvPanel';
 import { StreamPanel } from './StreamPanel';
@@ -97,12 +99,22 @@ type OpenAsk =
 
 export function MediaPage({ available, aiAvailable = false }: MediaPageProps) {
   const { t } = useTranslation();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [arrival] = useState(() => readMediaLink(new URLSearchParams(searchParams.toString())));
   const [links, setLinks] = useState<MediaLinks>(() => linksFrom(arrival));
   // A tab is mounted the first time it is opened, then kept (hidden) with its state.
   const [opened, setOpened] = useState<ReadonlySet<MediaTab>>(() => new Set([links.tab]));
   const [request, setRequest] = useState<MediaOpenRequest | null>(() => addressRequest(arrival));
+  // The dialog an address opened, until the person closes it: opened by a card of the feed, it
+  // is the feed's way back (ADR-422 amendment 2026-12-17), the frame's lying under it.
+  const [arrivalDialog, setArrivalDialog] = useState(() => addressRequest(arrival) !== null);
+  const feedReturn = useFeedReturn(arrivalDialog);
+  const dialogClosed = () => {
+    if (!arrivalDialog) return;
+    setArrivalDialog(false);
+    if (feedReturn) router.push(feedReturn.href, { scroll: false });
+  };
   // Tonight's picks are the page's: asked from either tab's AI corner, shown above both.
   const picks = useTonightPicks();
   const assist = aiAvailable ? <TonightAsk picks={picks} /> : null;
@@ -120,16 +132,25 @@ export function MediaPage({ available, aiAvailable = false }: MediaPageProps) {
     }
     writeAddress(activeLink(links));
   }, [arrival, links]);
-  const chooseTab = (value: string) => {
+  const chooseTab = useCallback((value: string) => {
     const tab: MediaTab = value === 'stream' || value === 'cinema' ? value : 'tv';
     setOpened(current => new Set([...current, tab]));
     setLinks(current => ({ ...current, tab }));
-  };
-  // A pick of tonight's card: its tab comes forward and opens it.
-  const openPick = (ask: OpenAsk) => {
-    chooseTab(ask.kind === 'film' ? 'cinema' : ask.kind === 'work' ? 'stream' : 'tv');
-    setRequest(current => ({ ...ask, id: (current?.id ?? 0) + 1 }));
-  };
+  }, []);
+  // A pick of tonight's card, or a work a filmography names: its tab comes forward and opens it.
+  const openPick = useCallback(
+    (ask: OpenAsk) => {
+      chooseTab(ask.kind === 'film' ? 'cinema' : ask.kind === 'work' ? 'stream' : 'tv');
+      setRequest(current => ({ ...ask, id: (current?.id ?? 0) + 1 }));
+    },
+    [chooseTab]
+  );
+  // A work a filmography names opens in the sheet of its kind (`media-opener.ts`).
+  const tab = links.tab;
+  const opener = useMemo<MediaOpener>(
+    () => ({ openWork: work => openPick(askFor(work, tab)) }),
+    [openPick, tab]
+  );
 
   return (
     <Tabs value={links.tab} onValueChange={chooseTab} className="space-y-3 pb-10 sm:space-y-4">
@@ -167,7 +188,7 @@ export function MediaPage({ available, aiAvailable = false }: MediaPageProps) {
       {available === null ? (
         <Skeleton className="h-96 w-full rounded-surface" />
       ) : available ? (
-        <>
+        <MediaOpenerContext.Provider value={opener}>
           <TonightCard
             picks={picks}
             enabled={aiAvailable}
@@ -194,6 +215,7 @@ export function MediaPage({ available, aiAvailable = false }: MediaPageProps) {
                 ai={aiAvailable}
                 assist={assist}
                 request={request}
+                onDialogClosed={dialogClosed}
               />
             </TabsContent>
           ) : null}
@@ -207,6 +229,7 @@ export function MediaPage({ available, aiAvailable = false }: MediaPageProps) {
                   ai={aiAvailable}
                   assist={assist}
                   request={request}
+                  onDialogClosed={dialogClosed}
                 />
               </MediaWatchlistProvider>
             </TabsContent>
@@ -221,6 +244,7 @@ export function MediaPage({ available, aiAvailable = false }: MediaPageProps) {
                   initialView={links.stream.view}
                   initialCountry={links.stream.country}
                   request={request}
+                  onDialogClosed={dialogClosed}
                   onLinkChange={(view, country) =>
                     setLinks(current => ({ ...current, stream: { view, country } }))
                   }
@@ -229,7 +253,7 @@ export function MediaPage({ available, aiAvailable = false }: MediaPageProps) {
             </TabsContent>
           ) : null}
           <MediaUsageToday />
-        </>
+        </MediaOpenerContext.Provider>
       ) : (
         <>
           <EmptyState

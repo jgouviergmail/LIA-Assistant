@@ -49,9 +49,9 @@
     },
     "f.external_access": {
       "name": "Accesso esterno (API)",
-      "role": "I tuoi dispositivi parlano con LIA in testo semplice con una chiave personale: Siri e Comandi Rapidi su iPhone, un'app Android, un ESP32, un server. Un messaggio inviato così è un turno di conversazione come un altro, e una conferma si dà sempre in LIA. Si conserva solo l'impronta di una chiave; una chiave si revoca con un gesto e l'interruttore dell'operatore chiude la porta senza cancellare nulla.",
+      "role": "I tuoi dispositivi parlano con LIA in testo semplice con una chiave personale: Siri e Comandi Rapidi su iPhone, un'app Android, un ESP32, un server. Un messaggio inviato così è un turno di conversazione come un altro, e una conferma si dà sempre in LIA. Si conserva solo l'impronta di una chiave; una chiave si revoca con un gesto e l'interruttore dell'operatore chiude la porta senza cancellare nulla. Con Audio Direct, un dispositivo come il compagno di LIA tiene anche la tua sessione Live diretta a voce, con una chiave sua.",
       "goal": "Raggiungere LIA da qualsiasi dispositivo, senza installare app.",
-      "src": "834552de733c"
+      "src": "2b359271085f"
     },
     "f.routing": {
       "name": "Comprensione della richiesta",
@@ -287,6 +287,12 @@
       "goal": "Sapere a che punto sei con un colpo d'occhio.",
       "src": "28bd35aaac51"
     },
+    "f.feed": {
+      "name": "Il feed",
+      "role": "Ciò che c'è di nuovo per te in LIA, in un'unica lista di schede: e-mail importanti, appuntamenti, attività, SMS, promemoria, meteo, TV, film, news, riunioni, ticket, salute, notifiche, routine e ciò che ti inviano i tuoi contatti, la scheda aggiunta più di recente per prima. Nessun modello viene chiamato; una scheda tolta si ritrova nelle impostazioni.",
+      "goal": "Vedere a colpo d'occhio cosa è cambiato dalla tua ultima visita.",
+      "src": "6eb2aad19ffb"
+    },
     "f.routines": {
       "name": "Routine",
       "role": "Azioni pianificate ricorrenti o condizionali — tra cui il monitoraggio di un'e-mail attesa —, con la cronologia della settimana. Una condizione può anche attendere ciò che LIA conserva da sé (News, SMS, salute, ticket) o il compleanno di un contatto.",
@@ -328,6 +334,12 @@
       "role": "Voce in tempo reale sulla tua chiave: il modo diretto legge i dati senza agire; quello delegato affida ogni richiesta al motore del chat e alle sue conferme. La sospensione chiude la connessione al fornitore. Un modello che vede può anche guardare attraverso la tua fotocamera quando la accendi.",
       "goal": "Parlare in modo naturale, senza perdere la validazione né la tracciabilità.",
       "src": "94c48c7ea456"
+    },
+    "f.companion": {
+      "name": "Compagno ESP32-S3",
+      "role": "Un piccolo schermo AMOLED sulla scrivania: due occhi vivi che sbattono le palpebre, si guardano intorno, reagiscono al tocco e ai movimenti, e un pulsante che apre la tua sessione Live diretta ad alta voce, con una propria chiave Audio Direct. La voce legge e non agisce mai; alla fine lo scambio diventa il tuo turno in LIA, dove tutto ciò che agisce chiede conferma. Il firmware è aperto; il dispositivo conserva solo le sue impostazioni.",
+      "goal": "Parlare con LIA e vederla vivere sulla tua scrivania, senza aprire alcuno schermo.",
+      "src": "06821d8968cb"
     },
     "f.telephony": {
       "name": "Telefono",
@@ -415,9 +427,9 @@
     },
     "f.nativeavatar": {
       "name": "Compagni nativi animati",
-      "role": "Scegli uno stile e le varianti disponibili nel catalogo nativo. Emozioni, sguardo e accessori seguono l'attività e il contesto disponibile. Il volume è un rilievo approssimato del disegno frontale; il disegno fisso subentra quando presentazione o risorse non consentono l'animazione.",
+      "role": "Scegli uno stile e le varianti disponibili nel catalogo nativo. Emozioni, sguardo e accessori seguono l'attività e il contesto disponibile. Bip 3D è un vero modello 3D; il volume degli altri è un rilievo approssimato del loro disegno. Un'immagine fissa subentra quando presentazione o risorse non consentono l'animazione.",
       "goal": "Una presenza originale che esprime lo stato di LIA e rispetta la tua scelta di visualizzazione.",
-      "src": "798cc7462f28"
+      "src": "0cb57fb27b76"
     },
     "f.sms": {
       "name": "I miei SMS",

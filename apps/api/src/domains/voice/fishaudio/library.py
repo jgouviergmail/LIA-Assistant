@@ -39,6 +39,7 @@ from src.core.constants import (
 )
 from src.domains.voice.fishaudio.voices import FishVoicesError, fish_request
 from src.domains.voice.fishaudio.wire import auth_headers
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 #: The vendor's model states (``created`` → ``trained``, or ``failed``).
 STATE_TRAINED: Final[str] = "trained"
@@ -124,6 +125,7 @@ def _client(
     api_key: str, base_url: str, transport: httpx.AsyncBaseTransport | None
 ) -> httpx.AsyncClient:
     return httpx.AsyncClient(
+        verify=shared_http1_tls_context(),
         base_url=base_url,
         timeout=FISHAUDIO_LIBRARY_WRITE_TIMEOUT_SECONDS,
         transport=transport,

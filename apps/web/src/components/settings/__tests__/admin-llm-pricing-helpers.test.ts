@@ -21,6 +21,8 @@ import {
   buildAudioPricesPayload,
   buildCachedPriceUpdate,
   buildVideoPricePayload,
+  videoRateApplies,
+  videoRateRequired,
   validateAudioPair,
   buildToolCapacityCreate,
   buildToolCapacityUpdate,
@@ -476,10 +478,50 @@ describe('buildVideoPricePayload', () => {
     expect(buildVideoPricePayload(baseFormData, 'update')).toEqual({ clear_video_price: true });
   });
 
-  it('never sends a rate on a unit that counts no token', () => {
-    const minute = { ...seeing, pricing_unit: 'per_audio_minute' as const };
-    expect(buildVideoPricePayload(minute, 'create')).toEqual({});
-    expect(buildVideoPricePayload(minute, 'update')).toEqual({ clear_video_price: true });
+  it('sends a live model rate typed on a time unit: the minute of shared video (2026-12-18)', () => {
+    const minute = {
+      ...baseFormData,
+      kind: 'realtime' as const,
+      pricing_unit: 'per_audio_minute' as const,
+      video_input_unit_price: '0.02',
+    };
+    expect(buildVideoPricePayload(minute, 'create')).toEqual({ video_input_unit_price: '0.02' });
+    // An update restates it in the form's unit: never inherited across a change of unit.
+    expect(buildVideoPricePayload(minute, 'update')).toEqual({ video_input_unit_price: '0.02' });
+    // Emptied on a model that sees, the rate is taken back: its session offers no camera
+    // rather than a free one (the form requires it there).
+    const emptied = { ...minute, supports_vision: true, video_input_unit_price: '' };
+    expect(videoRateRequired(emptied)).toBe(true);
+    expect(buildVideoPricePayload(emptied, 'update')).toEqual({ clear_video_price: true });
+  });
+
+  it('prices at 0 the camera of a live model that takes none, left empty (owner, 2026-12-18)', () => {
+    const blind = {
+      ...baseFormData,
+      kind: 'realtime' as const,
+      pricing_unit: 'per_audio_minute' as const,
+      supports_vision: false,
+      video_input_unit_price: '',
+    };
+    expect(videoRateRequired(blind)).toBe(false);
+    expect(buildVideoPricePayload(blind, 'create')).toEqual({ video_input_unit_price: '0' });
+    expect(buildVideoPricePayload(blind, 'update')).toEqual({ video_input_unit_price: '0' });
+    // A chat model that sees bills its images at its input rate unless one is typed.
+    expect(videoRateRequired({ ...baseFormData, supports_vision: true })).toBe(false);
+  });
+
+  it('never stores a rate on a speech model billed by time: it takes no camera', () => {
+    const transcription = {
+      ...baseFormData,
+      kind: 'audio' as const,
+      pricing_unit: 'per_audio_minute' as const,
+      video_input_unit_price: '0.02',
+    };
+    expect(videoRateApplies(transcription)).toBe(false);
+    expect(buildVideoPricePayload(transcription, 'create')).toEqual({});
+    expect(buildVideoPricePayload(transcription, 'update')).toEqual({ clear_video_price: true });
+    // A token-billed tariff keeps the image rate it has always been offered.
+    expect(videoRateApplies(baseFormData)).toBe(true);
   });
 });
 
@@ -504,9 +546,9 @@ describe('tool capacity (ADR-404)', () => {
   it('sends deferred loading only for a tool-calling model of a provider with a mechanism', () => {
     const asked = { ...baseFormData, supports_deferred_tools: true };
 
-    expect(buildToolCapacityCreate({ ...asked, provider: 'anthropic' }).supports_deferred_tools).toBe(
-      true
-    );
+    expect(
+      buildToolCapacityCreate({ ...asked, provider: 'anthropic' }).supports_deferred_tools
+    ).toBe(true);
     expect(buildToolCapacityCreate({ ...asked, provider: 'gemini' }).supports_deferred_tools).toBe(
       false
     );

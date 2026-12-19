@@ -183,11 +183,7 @@ export interface RadioPreferences {
 
 /** How looking for a site's feed ended (POST /radio/sources/preview). */
 export type RadioDiscoveryOutcome =
-  | 'found'
-  | 'not_public'
-  | 'unreachable'
-  | 'forbidden'
-  | 'no_feed';
+  'found' | 'not_public' | 'unreachable' | 'forbidden' | 'no_feed';
 
 /** What looking for a site's feed found — shown before the site is added. */
 export interface RadioDiscovery {

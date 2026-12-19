@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time_utils import now_utc
 from src.domains.llm_config.jev_statistics_models import (
+    JevFallbackAgreementDaily,
     JevJudgementDaily,
     JevObserverAgreementDaily,
     JevOutcomeDaily,
@@ -30,10 +31,13 @@ JudgementKey = tuple[date, str, str, int]
 OutcomeKey = tuple[date, str, str]
 #: (day, usage, verdict, bucket, proposed)
 AgreementKey = tuple[date, str, str, int, bool]
+#: (day, usage, gate key, bucket, agreed)
+FallbackKey = tuple[date, str, str, int, bool]
 
 _JUDGEMENT_COLUMNS = ("day", "usage", "gate_key", "bucket")
 _OUTCOME_COLUMNS = ("day", "usage", "outcome")
 _AGREEMENT_COLUMNS = ("day", "usage", "verdict", "bucket", "proposed")
+_FALLBACK_COLUMNS = ("day", "usage", "gate_key", "bucket", "agreed")
 #: Rows per statement: 9 bound values per row at most, far under asyncpg's 32 767.
 _ROWS_PER_STATEMENT = 1_000
 
@@ -45,23 +49,25 @@ class JevStatisticsBatch:
     judgements: Counter[JudgementKey] = field(default_factory=Counter)
     outcomes: Counter[OutcomeKey] = field(default_factory=Counter)
     agreement: Counter[AgreementKey] = field(default_factory=Counter)
+    fallback: Counter[FallbackKey] = field(default_factory=Counter)
 
     @property
     def rows(self) -> int:
         """How many rows the batch writes (one per key)."""
-        return len(self.judgements) + len(self.outcomes) + len(self.agreement)
+        return len(self.judgements) + len(self.outcomes) + len(self.agreement) + len(self.fallback)
 
     def merge(self, other: JevStatisticsBatch) -> None:
         """Add ``other``'s counts to this batch; counts are additive, so nothing is lost."""
         self.judgements.update(other.judgements)
         self.outcomes.update(other.outcomes)
         self.agreement.update(other.agreement)
+        self.fallback.update(other.fallback)
 
 
 class JevStatisticsRepository:
-    """Reads and writes the three daily counters; the caller owns the transaction.
+    """Reads and writes the four daily counters; the caller owns the transaction.
 
-    Three tables, so not a ``BaseRepository[T]`` (one model's CRUD): the same shape as
+    Four tables, so not a ``BaseRepository[T]`` (one model's CRUD): the same shape as
     ``DecisionRepository``.
     """
 
@@ -87,6 +93,7 @@ class JevStatisticsRepository:
         written += await self._upsert(
             JevObserverAgreementDaily, _AGREEMENT_COLUMNS, batch.agreement
         )
+        written += await self._upsert(JevFallbackAgreementDaily, _FALLBACK_COLUMNS, batch.fallback)
         return written
 
     async def _upsert[K: tuple[date | str | int | bool, ...]](

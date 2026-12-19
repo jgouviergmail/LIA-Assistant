@@ -13,10 +13,15 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.domains.llm.models import LLMModel, LLMModelPricing
+from src.domains.llm.models import (
+    LLMModel,
+    LLMModelKindEnum,
+    LLMModelPricing,
+    PricingUnitEnum,
+)
 from src.domains.llm.pricing_change_plan import ChangePlan, build_change_plan
 from src.domains.llm.pricing_import_service import ImportOutcome, PricingImportService
 from src.domains.llm.pricing_sheet import FINGERPRINT_COLUMN
@@ -343,6 +348,57 @@ class TestWrites:
         after = await _export(async_session)
         row = next(r for r in after.models if r["model_name"] == "imp-video")
         assert row["video_input_unit_price"] is None
+
+    async def test_a_live_models_vision_and_camera_by_the_minute_travel_the_sheet(
+        self, async_session: AsyncSession
+    ) -> None:
+        """ADR-299 amendment 2026-12-18: a live model's vision -- what offers the camera --
+        and its camera rate per minute shared are exported, edited and imported."""
+        await create_llm_pricing_async(
+            async_session,
+            model_name="imp-live-camera",
+            input_price=Decimal("0.05"),
+            output_price=Decimal("0"),
+            video_input_price=Decimal("0.02"),
+        )
+        model_id = (
+            select(LLMModel.id).where(LLMModel.model_name == "imp-live-camera").scalar_subquery()
+        )
+        await async_session.execute(
+            update(LLMModel)
+            .where(LLMModel.model_name == "imp-live-camera")
+            .values(kind=LLMModelKindEnum.realtime, supports_vision=True)
+        )
+        await async_session.execute(
+            update(LLMModelPricing)
+            .where(LLMModelPricing.model_id == model_id)
+            .values(pricing_unit=PricingUnitEnum.per_audio_minute)
+        )
+        await async_session.flush()
+        payload = await _export(async_session)
+        row = next(r for r in payload.models if r["model_name"] == "imp-live-camera")
+        assert row["supports_vision"] is True
+        assert row["video_input_unit_price"] == Decimal("0.02")
+
+        await _apply(
+            async_session,
+            payload,
+            [
+                _row_for(
+                    payload,
+                    "imp-live-camera",
+                    supports_vision=False,
+                    video_input_unit_price=Decimal("0"),
+                )
+            ],
+        )
+        await async_session.flush()
+
+        after = await _export(async_session)
+        row = next(r for r in after.models if r["model_name"] == "imp-live-camera")
+        assert row["supports_vision"] is False
+        assert row["video_input_unit_price"] == Decimal("0")
+        assert row["pricing_unit"] == "per_audio_minute"
 
     async def test_an_audio_rate_edit_supersedes_the_tariff(
         self, async_session: AsyncSession

@@ -208,11 +208,16 @@ COUNTED_NODES: tuple[_CountedNode, ...] = (
         load_filters=lambda: {"is_active": True},
     ),
     # The personal keys of the person's own devices (spec 2026-11-29), counted while they hold.
+    # The API keys alone: the node is the « External access (API) » section's card, and an
+    # Audio Direct key (ADR-424) is listed in a section of its own.
     _CountedNode(
         "external_access",
         lambda: _import("external_access.models", "ExternalAccessGrant"),
         capability=PlatformCapability.EXTERNAL_ACCESS,
-        load_filters=lambda: {"revoked_at": None},
+        load_filters=lambda: {
+            "revoked_at": None,
+            "kind": _import("external_access.vocabulary", "CredentialKind").PERSONAL_KEY.value,
+        },
     ),
     _CountedNode(
         "skills",
@@ -351,6 +356,11 @@ CAPABILITIES_OFF_THE_MAP: dict[PlatformCapability, str] = {
     PlatformCapability.MEDIA_AI: (
         "An option of the Media section, whose node counts the watch list: it keeps no "
         "per-account state of its own to count or set up."
+    ),
+    PlatformCapability.FEED: (
+        "A window over other nodes' records, like the activity timeline (ADR-422): it owns "
+        "no tally of its own — its entries only say when a card was added or removed — and "
+        "a node would re-count what those nodes already count (ADR-185)."
     ),
     PlatformCapability.FOCUS: "A person's explicit timer workspace, not an assistant tool.",
     PlatformCapability.WRITING: "Private document authoring and review in the writing workspace.",

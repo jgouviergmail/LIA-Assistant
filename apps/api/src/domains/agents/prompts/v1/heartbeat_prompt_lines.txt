@@ -16,6 +16,21 @@ calendar_in_pause|BEGINNING WHILE NOTIFICATIONS ARE PAUSED ({closes} → {opens}
 # withhold_beyond_departure; infrastructure/proactive/admission.py).
 writing_now|WRITING TO YOU NOW: the user sent a message in the last few minutes. This check runs only for the DEPARTURE ADVICE: notify only to tell it, with DEPARTURE_ADVICE among the sources; any other notification is withheld.
 
+# Tonight's picks of the Media section (heartbeat/media_context.py). The head spells the
+# label a decision cites (TONIGHT_ON_SCREENS); the lines below it quote third-party titles
+# and are rendered inside an external-content block.
+tonight_head|TONIGHT ON SCREENS (the Media section's picks for this evening, times in user's local timezone):
+tonight_tv|On TV: "{title}" on {channel} at {start}
+tonight_cinema|Best-rated film now showing at the cinema: "{title}"
+tonight_stream|Streaming suggestion: the {what} "{title}"
+tonight_stream_kept|Streaming suggestion: the {what} "{title}", which the user keeps to watch
+
+# What is unread and newly published in the user's News (heartbeat/news_context.py). The
+# head spells the label a decision cites (NEWS_FEED) and states the window's exact count;
+# the lines below it quote third-party titles inside an external-content block.
+news_head|NEWS FEED ({unread} unread article(s) published in the last {hours} hours by the sources the user follows; newest first, times in user's local timezone):
+news_item|"{title}" ({source}, {published})
+
 # Heads the conversation a notification that is not urgent opens from, in the message
 # prompt (heartbeat/opening.py); its rule 7 names it, and the exchanges themselves are
 # rendered by the shared door (recent_exchanges_lines.txt).

@@ -234,14 +234,7 @@ export interface WorkbenchTasksCleared {
 
 /** A system place of a mailbox (`schemas/mail.MailRole`), in the pane's order. */
 export type MailRole =
-  | 'inbox'
-  | 'starred'
-  | 'sent'
-  | 'drafts'
-  | 'archive'
-  | 'all'
-  | 'spam'
-  | 'trash';
+  'inbox' | 'starred' | 'sent' | 'drafts' | 'archive' | 'all' | 'spam' | 'trash';
 
 /** One place of the mailbox: a system one (its role names it) or the person's own. */
 export interface MailFolder {
@@ -350,11 +343,7 @@ export interface MailUnsubscribe {
 
 /** Why one item of a selection (a message, a Drive file) was not done. */
 export type WorkbenchActStatus =
-  | 'not_found'
-  | 'failed'
-  | 'unavailable'
-  | 'name_taken'
-  | 'task_left_behind';
+  'not_found' | 'failed' | 'unavailable' | 'name_taken' | 'task_left_behind';
 
 /** What an act on a selection did — never all-or-nothing. */
 /** What a move did, and what each message is called from now on. */

@@ -9,6 +9,7 @@ import { appConfig } from '../fixtures/dashboard-shell';
 import { WORLD } from '../../src/features/world/definition';
 import { compilePoseSlots } from '../../src/features/world/pose-slots';
 import fr from '../../locales/fr/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 for (const feature of ['focus', 'theatre'] as const) {
   for (const host of ['dashboard', 'world'] as const) {
@@ -33,7 +34,7 @@ for (const feature of ['focus', 'theatre'] as const) {
           const rehearsal = theatreAttempt({ phase: state === 'paused' ? 'paused' : 'practising' });
           let current = active;
           if (active) {
-            focus.current = activeFocusInterval(Date.now());
+            focus.current = activeFocusInterval(suiteNow());
             if (state === 'paused') {
               focus.current.phase = 'paused';
               focus.current.paused_at = focus.server_now;
@@ -161,7 +162,7 @@ test('a finite rehearsal deadline reopens a blank form before the next poll', as
   await minimizeCompanion(page);
   if (!baseURL) throw new Error('A local HTTP server is required');
   const stream = apiNetworkGuard.openIdleNotifications(baseURL);
-  const started = new Date();
+  const started = new Date(suiteNow());
   const rehearsal = theatreAttempt({
     expires_at: new Date(started.getTime() + 60_000).toISOString(),
   });

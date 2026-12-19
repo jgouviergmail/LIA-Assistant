@@ -36,7 +36,6 @@ from src.domains.llm.schemas import (
     ModelPriceCreate,
     ModelPriceUpdate,
     validate_audio_pair,
-    validate_video_rate,
 )
 from src.infrastructure.llm.catalogue.sync_diff import CORRECTABLE_FIELDS
 from src.infrastructure.llm.tool_deferral import deferral_admissible
@@ -78,11 +77,13 @@ class AudioRatesMergeError(ValueError):
 
 
 class VideoRateMergeError(ValueError):
-    """Raised when the merged pricing state puts an image rate beside a unit that counts no token.
+    """Raised when the merged pricing state would carry an image rate into another unit.
 
-    Same doctrine as :class:`AudioRatesMergeError`: a unit switched away from
-    ``per_1m_tokens`` while the image rate would be inherited is only
-    detectable on the merged state (ADR-299 amendment 2026-12-04).
+    The rate means what its unit says: per million image tokens on a token-billed
+    tariff, per minute (or hour) the person shares their camera on a time-billed
+    one (ADR-299 amendments 2026-12-04 and 2026-12-18). A unit switched while the
+    rate would be inherited changes the price without anyone stating it, which only
+    the merged state shows: same doctrine as :class:`AudioRatesMergeError`.
     """
 
 
@@ -330,18 +331,10 @@ class LLMModelService:
                 raise AudioRatesMergeError(
                     f"{exc}. Pass clear_audio_prices=true to drop the pair in the same update."
                 ) from exc
-            # The image rate: cleared, carried, or inherited — then judged merged.
-            video_rate = (
-                None
-                if data.clear_video_price
-                else price_changes.get("video_input_unit_price", current.video_input_unit_price)
+            # The image and video rate: cleared, carried, or inherited — then judged merged.
+            video_rate = self._merged_video_rate(
+                data, price_changes, current, new_pricing_unit_value
             )
-            try:
-                validate_video_rate(video_rate, new_pricing_unit_value)
-            except ValueError as exc:
-                raise VideoRateMergeError(
-                    f"{exc}. Pass clear_video_price=true to drop it in the same update."
-                ) from exc
 
             current.is_active = False
             await self.db.flush()
@@ -427,6 +420,46 @@ class LLMModelService:
             price_changes.get("audio_input_unit_price", current.audio_input_unit_price),
             price_changes.get("audio_output_unit_price", current.audio_output_unit_price),
         )
+
+    @staticmethod
+    def _merged_video_rate(
+        data: ModelPriceUpdate,
+        price_changes: dict[str, Any],
+        current: LLMModelPricing,
+        new_unit: str,
+    ) -> Decimal | None:
+        """The image and video rate the new tariff version will carry.
+
+        A rate carried by the payload is stated in the payload's unit; an
+        inherited one was stated in the CURRENT row's, so it is kept only while
+        the unit stays (ADR-299 amendment 2026-12-18).
+
+        Args:
+            data: The update payload (its clearing flag).
+            price_changes: The payload's pricing change-set (nulls dropped).
+            current: The active tariff row being superseded.
+            new_unit: The merged tariff's unit.
+
+        Returns:
+            None when cleared, else the carried rate, else the inherited one.
+
+        Raises:
+            VideoRateMergeError: The unit changes while the rate would be inherited.
+        """
+        if data.clear_video_price:
+            return None
+        carried: Decimal | None = price_changes.get("video_input_unit_price")
+        if carried is not None:
+            return carried
+        inherited = current.video_input_unit_price
+        if inherited is not None and new_unit != current.pricing_unit.value:
+            raise VideoRateMergeError(
+                f"the image and video rate was stated per {current.pricing_unit.value!r}: under "
+                f"{new_unit!r} the same number would be another price. Pass "
+                "video_input_unit_price in the new unit, or clear_video_price=true, in the "
+                "same update."
+            )
+        return inherited
 
     async def deactivate(self, model_name: str) -> None:
         """Soft-delete the model AND its active pricing row, atomically.

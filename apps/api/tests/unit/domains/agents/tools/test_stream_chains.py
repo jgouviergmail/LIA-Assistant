@@ -21,6 +21,7 @@ from src.domains.agents.registry import AgentRegistry
 from src.domains.agents.services.analysis.query_analysis_schemas import ContextReferenceOutput
 from src.domains.agents.services.descriptive_reference import resolve_descriptive_reference
 from src.domains.agents.services.turn_catalogue import build_turn_catalogue
+from src.domains.agents.telephony import live_tools
 from src.domains.agents.tools import series_tools, stream_tools
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.react_tool_wrapper import compose_tool_message
@@ -30,7 +31,6 @@ from src.domains.media.stream_detail_models import WorkDetail
 from src.domains.media.stream_models import StreamWork
 from src.domains.media.stream_reads import StreamItem, StreamPage, StreamRead
 from src.domains.media.works import WorkRef
-from src.domains.shared.phone_domains import is_phone_domain
 from src.infrastructure.llm.message_view import MODEL_VIEW_KEY
 from tests.helpers.runtime_context import make_tool_runtime
 
@@ -153,7 +153,9 @@ def test_both_model_paths_keep_partial_source_failure_and_external_trust() -> No
     assert "series_42" in view and '"tv"' in view
 
 
-async def test_media_off_withholds_every_stream_tool_without_erasing_registry() -> None:
+async def test_media_off_withholds_every_stream_tool_without_erasing_registry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     registry = AgentRegistry()
     for manifest in MEDIA_AGENT_MANIFESTS:
         registry.register_agent_manifest(manifest)
@@ -170,9 +172,25 @@ async def test_media_off_withholds_every_stream_tool_without_erasing_registry() 
         ),
     ):
         offered = await build_turn_catalogue(registry, uuid4(), frozenset())
+        # The voice follows: its lookups of the section leave with the switch.
+        monkeypatch.setattr(live_tools, "get_global_registry", lambda: registry)
+        monkeypatch.setattr(
+            live_tools,
+            "_SPECS",
+            live_tools.derive_live_tool_specs(
+                registry.list_tool_manifests(),
+                domain_of=lambda manifest: live_tools.domain_of(manifest, registry),
+            ),
+        )
+        spoken = await live_tools.available_live_tools(feature_enabled=True)
     assert offered == []
     assert all(registry.get_tool_manifest(item.name) == item for item in MEDIA_TOOL_MANIFESTS)
-    assert not is_phone_domain("series")
+    assert {spec.domain for spec in live_tools.live_tool_specs()} == {
+        "broadcast",
+        "film",
+        "series",
+    }
+    assert spoken == ()
 
 
 @pytest.mark.parametrize(

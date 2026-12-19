@@ -85,6 +85,8 @@ EXPECTED_ALLOWED = {
     # The visitor's own timeline of what LIA did proactively — read-only,
     # the same class as the register above.
     "/api/v1/activity/*",
+    # ADR-422: the visitor's own feed — their records read again, no model, no spend.
+    "/api/v1/feed*",
     "/api/v1/interests*",
     # A family is listed as `/x*`, never `/x/*`: the second shape does not
     # match the bare `/x`, and the Relations overview, the learned-habits

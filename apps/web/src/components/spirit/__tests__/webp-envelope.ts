@@ -41,7 +41,7 @@ export function webpEnvelope(bytes: Buffer) {
   let canvas = { width: 0, height: 0, alpha: false, animation: false };
   let frames = 0;
   let durationMs = 0;
-  for (let offset = 12; offset + 8 <= bytes.length; ) {
+  for (let offset = 12; offset + 8 <= bytes.length;) {
     const chunk = bytes.toString('ascii', offset, offset + 4);
     const length = bytes.readUInt32LE(offset + 4);
     const start = offset + 8;

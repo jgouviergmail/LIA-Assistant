@@ -110,7 +110,7 @@ it.each(['station', 'cafe', 'teahouse'] as const)(
   }
 );
 it('does not mount gated workspaces until the instance confirms the same native feature', () => {
-  for (const id of ['meetings', 'workboard', 'sms', 'theatre', 'language'] as const) {
+  for (const id of ['meetings', 'workboard', 'sms', 'theatre', 'language', 'spaces'] as const) {
     expect(workspaceAvailable(id, null)).toBe(false);
     expect(workspaceAvailable(id, config())).toBe(false);
   }
@@ -120,6 +120,7 @@ it('does not mount gated workspaces until the instance confirms the same native 
     sms_enabled: true,
     theatre_enabled: true,
     language_quarter_enabled: true,
+    rag_spaces_enabled: true,
   });
   for (const id of [
     'meetings',
@@ -127,11 +128,26 @@ it('does not mount gated workspaces until the instance confirms the same native 
     'sms',
     'theatre',
     'language',
+    'spaces',
     'relations',
     'alerts',
     'registers',
   ] as const)
     expect(workspaceAvailable(id, enabled)).toBe(true);
+});
+
+it('opens the knowledge spaces as the library’s workspace, titled by their page', () => {
+  // They left the settings (owner request 2026-12-18): the library opens their
+  // screen, as the desk opens the workboard, never a settings section.
+  const t = (key: string) => key;
+  expect(ACTIVITY_CATALOGUE.knowledge).toEqual({ kind: 'workspace', id: 'spaces' });
+  expect(activityEntry(ACTIVITY_CATALOGUE.knowledge, t)).toEqual({ selection: 'world-spaces' });
+  expect(activityTitle(ACTIVITY_CATALOGUE.knowledge, t)).toBe('spaces.title');
+  const off = config(
+    { rag_spaces_enabled: true },
+    { rag_spaces: { enabled: false, family: 'work' } }
+  );
+  expect(activityAvailable(ACTIVITY_CATALOGUE.knowledge, { ...POLICY, config: off })).toBe(false);
 });
 
 it('closes a workspace the operator switched off, whatever the deployment ceiling says', () => {

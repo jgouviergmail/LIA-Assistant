@@ -11,7 +11,7 @@ from typing import Annotated, Self
 from pydantic import AwareDatetime, Field, StrictBool, StrictInt, model_validator
 
 from src.core.constants import DISCUSSION_TOPIC_MAX_CHARS
-from src.domains.shared.discussion_sources import DiscussionValue, SensitiveTopic, SourceKey
+from src.domains.shared.discussion_sources import DiscussionValue, PublicSourceKey, SensitiveTopic
 
 
 # MODEL-FACING (settings tool): a sparse change to the person's discussion policy.
@@ -20,7 +20,7 @@ class DiscussionPolicyPatch(DiscussionValue):
     start_hour: Annotated[StrictInt | None, Field(ge=0, le=23)] = None
     end_hour: Annotated[StrictInt | None, Field(ge=0, le=23)] = None
     daily_max: Annotated[StrictInt | None, Field(ge=1)] = None
-    sources: tuple[SourceKey, ...] | None = None
+    sources: tuple[PublicSourceKey, ...] | None = None
     sensitive_topics: tuple[SensitiveTopic, ...] | None = None
     forbidden_topics: Annotated[
         tuple[Annotated[str, Field(min_length=1, max_length=DISCUSSION_TOPIC_MAX_CHARS)], ...]

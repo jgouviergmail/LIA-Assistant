@@ -4,6 +4,7 @@ import { ArrowRight, Cpu, RefreshCw } from '@/lib/icons';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import type { useJevDebug } from '@/hooks/useJevDebug';
 import { useTranslation } from '@/i18n/client';
 import { formatEuro } from '@/lib/format';
@@ -15,8 +16,9 @@ import { JevObservedResult } from './JevObservedResult';
 import { cachedClassifications, JevCachedResults } from './JevCachedResults';
 import { useObservationDate } from '../../hooks/useObservationDate';
 import type { ObservationEvent } from '../../contract';
-import { formatCount, formatDuration, formatShare } from '../../format';
+import { formatCost, formatCount, formatDuration, formatShare } from '../../format';
 import { emptyLiveJev, visibleJevCalls, type LiveJevCalls } from '../../jev-live';
+import { jevTurns, type JevTurn } from '../../jev-turns';
 import { observationRefused } from '../../access';
 
 const prefix = 'chat.debug_panel.jev.';
@@ -284,17 +286,28 @@ function JevResults({
   events: readonly ObservationEvent[];
 }) {
   const { t } = useTranslation(lng);
+  const date = useObservationDate();
+  const [selected, setSelected] = useState<string | null>(null);
   const { data, error } = query;
   const calls = useMemo(() => visibleJevCalls(data?.calls ?? [], live), [data, live]);
   const cached = useMemo(() => cachedClassifications(events), [events]);
+  const turns = useMemo(() => jevTurns(calls, cached, events), [calls, cached, events]);
+  // The newest turn until one is chosen, as in the execution view.
+  const turn = turns.find(entry => entry.runId === selected) ?? turns[0];
+  // Most telling first: a narrow list cuts the end of its line.
+  const turnLabel = (entry: JevTurn) =>
+    [
+      date(entry.startedAt, true),
+      t(prefix + 'turnCalls', {
+        count: entry.calls.length,
+        formatted: formatCount(entry.calls.length, lng),
+      }),
+      entry.costEur === null ? null : formatCost(entry.costEur, lng),
+    ]
+      .filter(part => part !== null)
+      .join(' · ');
   return (
     <>
-      {(data || calls.length > 0 || cached.length > 0) && (
-        <div className="grid grid-cols-1 gap-1 rounded-lg border bg-primary/5 px-3 py-2 text-xs font-medium tabular-nums">
-          <p>{t(prefix + 'nativeCalls', { count: calls.length })}</p>
-          <p>{t(prefix + 'cachedSummary', { count: cached.length })}</p>
-        </div>
-      )}
       {live.dropped > 0 && (
         <p role="status" className="text-xs text-warning">
           {t('chat.debug_panel.observation.losses', {
@@ -311,13 +324,33 @@ function JevResults({
           })}
         </p>
       )}
-      {!error && data && calls.length === 0 && (
+      {!error && data && !turn && (
         <p className="text-xs text-muted-foreground">{t(prefix + 'empty')}</p>
       )}
-      {calls.map(call => (
-        <JevCall key={call.id} call={call} lng={lng} />
-      ))}
-      <JevCachedResults cached={cached} lng={lng} />
+      {turn && (
+        <>
+          <NativeSelect
+            aria-label={t(prefix + 'turn')}
+            value={turn.runId}
+            onChange={event => setSelected(event.target.value)}
+            className="min-w-0"
+          >
+            {turns.map(entry => (
+              <option key={entry.runId} value={entry.runId}>
+                {turnLabel(entry)}
+              </option>
+            ))}
+          </NativeSelect>
+          <div className="grid grid-cols-1 gap-1 rounded-lg border bg-primary/5 px-3 py-2 text-xs font-medium tabular-nums">
+            <p>{t(prefix + 'nativeCalls', { count: turn.calls.length })}</p>
+            <p>{t(prefix + 'cachedSummary', { count: turn.cached.length })}</p>
+          </div>
+          {turn.calls.map(call => (
+            <JevCall key={call.id} call={call} lng={lng} />
+          ))}
+          <JevCachedResults cached={turn.cached} lng={lng} />
+        </>
+      )}
     </>
   );
 }

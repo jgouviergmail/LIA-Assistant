@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { EyesFace } from '../EyesFace';
 import { ExpressiveEyes } from '../ExpressiveEyes';
-import { EYE_STYLE_IDS, isRigEyeStyle } from '../eye-styles';
+import { DRAWN_EYE_STYLE_IDS, isRigEyeStyle } from '../eye-styles';
 import { volumeProfile, type CollarProfile } from '../volume/volume-geometry';
 import { clothMesh } from '../volume/cloth-geometry';
 import { avatarLayoutProfile } from '../layout-profiles';
@@ -35,7 +35,7 @@ function expectScarfMaterialCoordinates(style: CSSStyleDeclaration, collar: Coll
 }
 
 describe('avatar landmarks follow the selected model and gender without new motion', () => {
-  it.each(EYE_STYLE_IDS)('publishes both %s layouts on the actual native host', styleId => {
+  it.each(DRAWN_EYE_STYLE_IDS)('publishes both %s layouts on the actual native host', styleId => {
     const view = render(
       <EyesFace
         styleId={styleId}

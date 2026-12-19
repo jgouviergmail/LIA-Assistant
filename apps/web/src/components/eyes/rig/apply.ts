@@ -1,24 +1,13 @@
 /**
- * The only place in the rig that touches the DOM.
+ * The writer of every face drawn by the page: the only place that touches the DOM for the
+ * native skins and the drawn companions (a 3D model has its own, `model/writer.ts`).
  *
- * Each frame it pushes the channel values onto the root element as `--rig-*`
- * custom properties. Two filters keep the cost near zero on a widget that is
- * on screen permanently:
- *
- *  1. a value whose change is smaller than its own display precision is not
- *     even formatted (a breathing sine moves by ~2e-5 per frame — formatting
- *     forty-odd of those every frame would be pure garbage);
- *  2. a formatted value identical to the one already on the element is not
- *     written, so a settled channel costs one float comparison per frame.
+ * Each frame it pushes the channel values onto the root element as `--rig-*` custom
+ * properties (`channel-publisher.ts`), projects the mouth and the brows, and hands the body
+ * to its relief.
  */
 
-import {
-  CHANNELS,
-  CHANNEL_KEYS,
-  formatChannel,
-  type ChannelValues,
-  type EyeSide,
-} from '@/components/eyes/rig/channels';
+import { CHANNEL_KEYS, type ChannelValues, type EyeSide } from '@/components/eyes/rig/channels';
 import {
   browPath,
   mouthPath,
@@ -27,23 +16,17 @@ import {
   SVG_CHANNELS,
 } from './face-geometry';
 import { strokeContours } from './stroke-geometry';
-import type { BodyBox, BodyViewport } from '../body-motion-geometry';
 import { BODY_STAGE_CHANNELS, createBodyStageWriter } from './body-stage-writer';
 import { createAmbientPropWriter } from './ambient-prop-writer';
+import { createChannelPublisher } from './channel-publisher';
 import { createVolumeSurfaceWriter } from '../volume/volume-writer';
+import { setBodyVolumeReducedMotion, setBodyVolumeVisibility } from '../volume/volume-binding';
+import type { RigWriter } from './writer';
 
-export interface RigWriter {
-  /** Push the frame onto the element. */
-  write(values: Readonly<ChannelValues>): void;
-  setBodyFrame(box: BodyBox, viewport: BodyViewport): void;
-  /** Forget what was written — the next `write` re-emits everything. */
-  reset(): void;
-  /** Release the native renderer's references; disposed writers cannot paint. */
-  dispose(): void;
-}
-
-/** Half a display step: below this, the channel cannot change its own text. */
-const thresholds = CHANNEL_KEYS.map(key => 0.5 * 10 ** -CHANNELS[key].precision);
+/** The stage writes its own channels, projected on the ground and held in the window. */
+const PUBLISHED = CHANNEL_KEYS.filter(
+  key => !(BODY_STAGE_CHANNELS as readonly string[]).includes(key)
+);
 
 function browShape(path: SVGPathElement | null): string {
   return path?.dataset.rigBrowShape ?? '';
@@ -165,10 +148,8 @@ export function createRigWriter(element: HTMLElement): RigWriter {
   let style = element.dataset.style;
   const writeVolume = createVolumeSurfaceWriter(element);
   const ambient = createAmbientPropWriter(element);
+  const published = createChannelPublisher(element, PUBLISHED);
   let active = true;
-  // NaN never compares equal, so the first frame always writes everything.
-  const lastRaw = CHANNEL_KEYS.map(() => Number.NaN);
-  const lastText = CHANNEL_KEYS.map(() => '');
   const body = createBodyStageWriter(element);
 
   return {
@@ -176,7 +157,7 @@ export function createRigWriter(element: HTMLElement): RigWriter {
       body.setFrame(box, viewport);
     },
     write(values) {
-      if (!active) return;
+      if (!active) return false;
       if (style !== element.dataset.style) {
         style = element.dataset.style;
         writeFace = createFaceWriter(element);
@@ -185,27 +166,22 @@ export function createRigWriter(element: HTMLElement): RigWriter {
       writeVolume.write(values);
       ambient.write(values);
       body.write(values);
-      for (let index = 0; index < CHANNEL_KEYS.length; index += 1) {
-        const key = CHANNEL_KEYS[index];
-        if ((BODY_STAGE_CHANNELS as readonly string[]).includes(key)) continue;
-        const value = values[key];
-        if (Math.abs(value - lastRaw[index]) < thresholds[index]) continue;
-        lastRaw[index] = value;
-        const text = formatChannel(key, value);
-        if (text === lastText[index]) continue;
-        lastText[index] = text;
-        element.style.setProperty(CHANNELS[key].cssVar, text);
-      }
+      published.write(values);
+      // Every particle of the sheet reads a slow phase: the idle sampling serves it.
+      return false;
+    },
+    setVisible(visible) {
+      setBodyVolumeVisibility(element, visible);
+    },
+    setReducedMotion(reduced) {
+      setBodyVolumeReducedMotion(element, reduced);
     },
     reset() {
       body.reset();
       writeFace.reset();
       writeVolume.reset();
       ambient.reset();
-      for (let index = 0; index < CHANNEL_KEYS.length; index += 1) {
-        lastRaw[index] = Number.NaN;
-        lastText[index] = '';
-      }
+      published.reset();
     },
     dispose() {
       active = false;

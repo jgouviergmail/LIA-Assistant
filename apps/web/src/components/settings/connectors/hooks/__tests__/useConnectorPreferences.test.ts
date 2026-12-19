@@ -343,9 +343,7 @@ describe('useConnectorPreferences — application scope', () => {
     await waitFor(() => expect(result.current.savedPrefs.c1?.default_calendar_name).toBe('Before'));
     get.mockRejectedValue(new Error('offline'));
     act(() => publishApplicationResources('account-a', new Set(['connector_preferences'])));
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('common.refresh_failed')
-    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('common.refresh_failed'));
     expect(result.current.savedPrefs.c1?.default_calendar_name).toBe('Before');
   });
 });

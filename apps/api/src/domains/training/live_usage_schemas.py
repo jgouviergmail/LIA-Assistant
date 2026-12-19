@@ -39,11 +39,28 @@ class LiveUsageObservation(BaseModel):
     thoughts: int = Field(
         ge=0, le=TRAINING_LIVE_TOKEN_MAX, strict=True, description="Cumulative thinking tokens"
     )
+    cached_text_in: int = Field(
+        default=0,
+        ge=0,
+        le=TRAINING_LIVE_TOKEN_MAX,
+        strict=True,
+        description="The share of text_in the provider read from its cache (0 from an older page)",
+    )
+    cached_audio_in: int = Field(
+        default=0,
+        ge=0,
+        le=TRAINING_LIVE_TOKEN_MAX,
+        strict=True,
+        description="The share of audio_in the provider read from its cache (0 from an older page)",
+    )
     seconds: float = Field(ge=0, description="Provider duration, or elapsed connected duration")
 
     @property
     def token_total(self) -> int:
-        """The total persisted in one PostgreSQL BIGINT, including every modality."""
+        """The total persisted in one PostgreSQL BIGINT, including every modality.
+
+        A cached token is one of its modality's tokens: it is counted there once.
+        """
         return self.text_in + self.audio_in + self.text_out + self.audio_out + self.thoughts
 
     @model_validator(mode="after")
@@ -51,6 +68,13 @@ class LiveUsageObservation(BaseModel):
         """Refuse a sum whose individually representable counters overflow storage."""
         if self.token_total > TRAINING_LIVE_TOKEN_MAX:
             raise ValueError(f"Combined token counters must not exceed {TRAINING_LIVE_TOKEN_MAX}")
+        return self
+
+    @model_validator(mode="after")
+    def cached_within_their_modality(self) -> LiveUsageObservation:
+        """Refuse a cached share larger than the tokens it is a share of."""
+        if self.cached_text_in > self.text_in or self.cached_audio_in > self.audio_in:
+            raise ValueError("A cached token count cannot exceed its modality's input count")
         return self
 
 

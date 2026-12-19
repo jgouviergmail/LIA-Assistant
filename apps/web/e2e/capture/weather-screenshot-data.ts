@@ -86,6 +86,7 @@ export const WEATHER_PAGE: WeatherPageResponse = {
   status: 'ok',
   error_code: null,
   generated_at: GENERATED_AT,
+  cost: null,
   data: {
     place: { name: 'Lyon', source: 'last_known' },
     today_iso: '2026-10-12',

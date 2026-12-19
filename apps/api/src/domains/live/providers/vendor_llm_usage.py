@@ -62,16 +62,29 @@ def _amount(value: object) -> Decimal | None:
     return amount if amount.is_finite() and amount >= 0 else None
 
 
+def _states_no_call(entry: Mapping[str, Any]) -> bool:
+    """An entry stating that no LLM ran: zero calls and no token row.
+
+    A realtime agent's messages carry one (read 2026-12-17 on a real record:
+    ``billing_mode: included``, ``call_count: 0``, ``tokens: []``) — the vendor
+    says its realtime model makes no language model calls. It is no usage.
+    """
+    count = entry.get("call_count")
+    return count == 0 and not isinstance(count, bool) and entry.get("tokens") == []
+
+
 def _fishaudio_entries(record: Mapping[str, Any]) -> Iterator[Mapping[str, Any]]:
     """Every usage entry of a session record: one per message, then those no message carries."""
     items = record.get("items")
     for item in items if isinstance(items, list) else []:
         usage = _mapping(_mapping(item).get("llm_usage"))
-        if usage:
+        if usage and not _states_no_call(usage):
             yield usage
     apart = record.get("unattributed_llm_usage")
     for entry in apart if isinstance(apart, list) else []:
-        yield _mapping(entry)
+        usage = _mapping(entry)
+        if not _states_no_call(usage):
+            yield usage
 
 
 def fishaudio_llm_usage(record: Mapping[str, Any]) -> LlmUsage | None:
@@ -87,8 +100,8 @@ def fishaudio_llm_usage(record: Mapping[str, Any]) -> LlmUsage | None:
 
     Returns:
         The tokens and their billed cost; None when the record states no
-        usage, says one entry is incomplete, or writes a figure that is not
-        one.
+        usage (a realtime agent's messages state zero calls), says one entry
+        is incomplete, or writes a figure that is not one.
     """
     tokens = 0
     cost = Decimal(0)

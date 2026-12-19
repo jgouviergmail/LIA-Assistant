@@ -159,15 +159,29 @@ def resolve_thresholds(usage: JevUsage, stored: str | None) -> dict[str, Decimal
 
 
 async def read_configuration(
-    db: AsyncSession, usage: JevUsage
+    db: AsyncSession, usage: JevUsage, *, model: str | None = None
 ) -> tuple[Readiness, DecisionConfiguration | None]:
-    """Resolve the saved slot, catalogue, tariff and encrypted key."""
+    """Resolve the saved slot, catalogue, tariff and encrypted key.
+
+    Args:
+        db: The session to read through.
+        usage: The usage whose slot is resolved.
+        model: A decision model to resolve INSTEAD of the slot's, for a qualification
+            alone: a threshold holds for the version it was read on, so a version is
+            read before any slot runs it. It goes through the same catalogue and tariff
+            checks, and nothing stored changes.
+
+    Returns:
+        The readiness, and the configuration when it is ``ready``.
+    """
     slot = JEV_USAGES[usage].llm_type
     override = await db.scalar(select(LLMConfigOverride).where(LLMConfigOverride.llm_type == slot))
     config = merge_config(
         LLM_DEFAULTS[slot],
         {key: getattr(override, key) for key in OVERRIDE_FIELDS} if override else {},
     )
+    if model is not None:
+        config = config.model_copy(update={"model": model})
     if config.provider != "typesafe":
         return "unavailable_model", None
     key = await db.scalar(select(ProviderApiKey).where(ProviderApiKey.provider == config.provider))

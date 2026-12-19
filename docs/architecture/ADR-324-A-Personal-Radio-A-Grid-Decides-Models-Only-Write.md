@@ -1384,6 +1384,21 @@ aired`), and only those are remembered — an analysis that aired counts as its 
     `RadioDashboardCard.test.tsx` (the start and stop presses, the focus kept across the change,
     the refusals while signing off), `e2e/smoke/dashboard-home-layout.spec.ts` (one button in
     the card, a touch target, before the station's name).
+48. **Tonight's screens and the listener's own News** (2026-12-15,
+    [ADR-423](ADR-423-Every-Agent-Domain-Is-Decided-On-Every-Surface.md): every domain is decided
+    on every surface). Two personal sources, read from the briefing's own sections like the
+    others: `media`, in the day — what the listener keeps and that airs tonight first, then one
+    of each screen (TV, cinema, streaming), then the rest; titles, channels and hours on the
+    guide's clock, the clock said, never a synopsis — and `news_feed`, among the things to note —
+    ONE count of unread articles, never an article: the material isolation (decision 3) holds
+    for the listener's own News as for the newsroom's. Two fact kinds (`screen`, `reading`),
+    admitted in the personal material alone. A source the deployment does not mount is not
+    offered on the settings screen (`SOURCE_FEATURE_FLAGS`); a choice already stored stays
+    accepted. And one defect closed on the way: a briefing section that is not configured was
+    filed « opened and failed » at every reading, where the briefing files nothing — one
+    function now says it for both (`briefing/consultations.read_outcome`). Provider calls: the
+    home card's, nothing more. Evidence: `test_personal.py`, `test_day_source.py`,
+    `test_options.py`.
 
 ## Consequences
 

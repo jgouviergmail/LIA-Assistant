@@ -393,7 +393,10 @@ class TelephonyIdentityResponse(BaseModel):
     )
     available_domains: list[str] = Field(
         default_factory=list,
-        description="Every domain the phone may read, in the register's vocabulary.",
+        description=(
+            "The domains this instance serves a voice lookup of, in the register's "
+            "vocabulary: the ones the person may switch."
+        ),
     )
     rich_context_enabled: bool = Field(
         ..., description="Whether an owner call carries the chat's context beyond free/busy."

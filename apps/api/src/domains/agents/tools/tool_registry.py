@@ -438,6 +438,8 @@ _FLAG_GATED_TOOL_MODULES: tuple[tuple[str, str, str], ...] = (
     ("media_enabled", "src.domains.agents.tools.media_watchlist_tools", "media_watchlist_tools"),
     ("media_enabled", "src.domains.agents.tools.stream_tools", "stream_tools"),
     ("media_enabled", "src.domains.agents.tools.series_tools", "series_tools"),
+    # « Films of the director » (ADR-401 amendment 2026-12-17): the makers' works.
+    ("media_enabled", "src.domains.agents.tools.media_makers_tools", "media_makers_tools"),
     # The inbox analysis read for the assistant (L10b), under its router's flag.
     (
         "mail_analysis_enabled",

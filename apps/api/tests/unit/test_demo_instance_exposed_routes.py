@@ -321,6 +321,11 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         # ADR-413 lot A: a tool switched off on the visitor's OWN server (ownership-
         # checked) — reviewed, same exposure as the tool confirmations above.
         "PUT /api/v1/mcp/servers/{server_id}/tool-states",
+        # 2026-12-18: every tool of the visitor's OWN server at once, in one request
+        # (ownership-checked, names bounded by the server's tool cap) — reviewed, the
+        # same exposure as the two single-tool routes above.
+        "PUT /api/v1/mcp/servers/{server_id}/tool-confirmations/batch",
+        "PUT /api/v1/mcp/servers/{server_id}/tool-states/batch",
         "DELETE /api/v1/memories",
         "GET /api/v1/memories",
         "POST /api/v1/memories",
@@ -564,6 +569,17 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         # the same class as the effects register exposed above: read-only,
         # paged with exact totals, nothing but the visitor's account.
         "GET /api/v1/activity/timeline",
+        # The feed (ADR-422): the same class of window — the visitor's own records and
+        # the instance's guides in one list, read without a model; its writes are the
+        # visitor's own choices (removed cards, interval, depth, last visit).
+        "GET /api/v1/feed",
+        "POST /api/v1/feed/refresh",
+        "GET /api/v1/feed/dismissed",
+        "POST /api/v1/feed/entries/dismiss",
+        "POST /api/v1/feed/entries/restore",
+        "POST /api/v1/feed/seen",
+        "GET /api/v1/feed/preferences",
+        "PUT /api/v1/feed/preferences",
         # The gallery of what LIA produced (ADR-279): the same class as the
         # attachments beside it — a visitor's own images, documents and
         # screenshots, listed, deleted, never anyone else's. Hidden by

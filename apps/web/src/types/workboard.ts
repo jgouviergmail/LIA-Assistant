@@ -67,12 +67,7 @@ export type ActorKind = 'user' | 'lia' | 'peer';
 
 /** How a run ended, as the ticket records it. */
 export type RunOutcome =
-  | 'success'
-  | 'waiting'
-  | 'confirming'
-  | 'failed'
-  | 'skipped_quota'
-  | 'skipped_busy';
+  'success' | 'waiting' | 'confirming' | 'failed' | 'skipped_quota' | 'skipped_busy';
 
 /**
  * What a check of a ticket's contract decided, in the rule's own order

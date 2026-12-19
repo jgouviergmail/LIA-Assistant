@@ -29,9 +29,12 @@ vi.mock('@/hooks/useKnownMCPServers', () => ({ useKnownMCPServers: known.read })
 type BehaviorQuery = ReturnType<typeof import('@/hooks/useMCPServerBehavior').useMCPServerBehavior>;
 const { useMCPServerBehavior, useMCPBehaviorPreview, useMCPToolChoice, useMCPToolState } =
   vi.hoisted(() => ({
-    useMCPServerBehavior: vi.fn(
-      (): BehaviorQuery => ({ behavior: undefined, loading: false, error: null, refetch: vi.fn() })
-    ),
+    useMCPServerBehavior: vi.fn((): BehaviorQuery => ({
+      behavior: undefined,
+      loading: false,
+      error: null,
+      refetch: vi.fn(),
+    })),
     useMCPBehaviorPreview: vi.fn(() => ({
       previewServer: vi.fn(async () => ({ behavior: undefined, questions_lost: [] })),
       previewStrategy: vi.fn(async () => ({ questions_lost: [] })),

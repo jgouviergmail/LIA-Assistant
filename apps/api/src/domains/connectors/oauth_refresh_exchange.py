@@ -34,6 +34,7 @@ from tenacity.wait import wait_base
 from src.core.config import settings
 from src.core.constants import HUE_REMOTE_TOKEN_ENDPOINT, MICROSOFT_OAUTH_TOKEN_ENDPOINT
 from src.core.read_budget import source_http_hooks
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -239,6 +240,7 @@ async def _post_once(
     """One attempt; a rate limit or an outage raises so that it is retried."""
     auth = httpx.BasicAuth(endpoint.client_id, endpoint.client_secret)
     async with httpx.AsyncClient(
+        verify=shared_http1_tls_context(),
         auth=auth if endpoint.basic_auth else None,
         event_hooks=source_http_hooks(owner_id),
         timeout=settings.http_timeout_oauth,

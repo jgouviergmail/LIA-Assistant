@@ -108,9 +108,10 @@ describe('buildConnectSrc', () => {
     'https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com';
   // Provider signaling hosts, including ElevenLabs' WebRTC LiveKit signaling
   // and Fish Audio's LiveKit Cloud project (its socket, and the origin the
-  // LiveKit client reads the project's region settings from).
+  // LiveKit client reads the project's region settings from), then Fish
+  // Audio's Realtime API socket (the connector's model with no agent).
   const LIVE_HOSTS =
-    'wss://generativelanguage.googleapis.com wss://api.elevenlabs.io wss://livekit.rtc.elevenlabs.io wss://fish-agent-dn1z7qaf.livekit.cloud https://fish-agent-dn1z7qaf.livekit.cloud wss://api.simli.ai';
+    'wss://generativelanguage.googleapis.com wss://api.elevenlabs.io wss://livekit.rtc.elevenlabs.io wss://fish-agent-dn1z7qaf.livekit.cloud https://fish-agent-dn1z7qaf.livekit.cloud wss://api.fish.audio wss://api.simli.ai';
   const MAPS_HOSTS = 'https://maps.googleapis.com https://maps.gstatic.com';
 
   it('includes the API origin and its websocket variant in prod', () => {
@@ -183,6 +184,8 @@ describe('buildConnectSrc', () => {
       'wss://fish-agent-dn1z7qaf.livekit.cloud',
       'https://fish-agent-dn1z7qaf.livekit.cloud',
     ]);
+    // Fish Audio's Realtime API: its one socket host, never the vendor's domain.
+    expect(sources.filter(s => s.includes('fish.audio'))).toEqual(['wss://api.fish.audio']);
     expect(sources.some(s => s.includes('*'))).toBe(false);
   });
 });

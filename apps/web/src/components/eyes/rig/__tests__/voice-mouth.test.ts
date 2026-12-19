@@ -18,7 +18,10 @@ function run(rig: EyeRig, ms: number, each: () => void = () => undefined): void 
   }
 }
 
-function speaking(voice: { level: number | null }, expression: 'speaking' | 'neutral' = 'speaking') {
+function speaking(
+  voice: { level: number | null },
+  expression: 'speaking' | 'neutral' = 'speaking'
+) {
   return createEyeRig({
     initial: { expression, styleId: 'billes', family: 'calm' },
     random: createLifeRandom(7),

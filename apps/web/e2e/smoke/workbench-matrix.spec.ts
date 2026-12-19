@@ -18,13 +18,14 @@ import { test, expect, waitForHydration } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
+import { E2E_NOW, e2eIso } from '../fixtures/clock';
 
 const TODAY = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Paris',
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
-}).format(new Date());
+}).format(E2E_NOW);
 
 const READY: Record<string, { provider: string; features: string[] }> = {
   mail: { provider: 'google_gmail', features: ['mark_read', 'drafts', 'labels'] },
@@ -121,7 +122,7 @@ const ANSWERS: Array<[RegExp, unknown]> = [
           sender: { name: 'Camille Martin', address: 'camille@example.org' },
           subject: 'Committee agenda for Thursday',
           snippet: 'Hello everyone, here is the proposed agenda…',
-          received_at: new Date().toISOString(),
+          received_at: e2eIso(),
           is_read: false,
           is_starred: false,
           label_ids: [],
@@ -242,7 +243,7 @@ const ANSWERS: Array<[RegExp, unknown]> = [
           name: 'Projects 2026',
           kind: 'folder',
           mime_type: 'application/vnd.google-apps.folder',
-          modified_at: new Date().toISOString(),
+          modified_at: e2eIso(),
           size: null,
           web_url: null,
           target_id: null,

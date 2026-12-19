@@ -91,3 +91,14 @@ turn's accounting) and, when its profile was prefetched, one rebuild. The profil
 what is known of those people. Pinned by `test_memory_subjects_profile.py`,
 `test_memory_usage_counted_once.py`, `test_response_context.py`,
 `test_react_memory_parity.py` and `test_response_node.py`.
+
+## Amendment 2026-12-15 — the voice is offered the domain, the native lookup stands for the search
+
+Decision 4 no longer holds as written
+([ADR-423](ADR-423-Every-Agent-Domain-Is-Decided-On-Every-Surface.md)). The `memory` domain is
+offered to the voice, for the search of what was SAID in past exchanges
+(`search_conversations_tool`, ADR-417). What LIA remembers keeps its one spoken door: the native
+`recall_memories` declares that it stands for `search_memories_tool`
+(`LiveToolSpec.stands_for`), so the voice rule never derives the catalogue's search beside it.
+The person's switch for this domain reads « Past exchanges » on « Mon téléphone », next to the
+switch of the native lookup.

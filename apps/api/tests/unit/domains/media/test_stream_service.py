@@ -201,3 +201,69 @@ async def test_failed_origin_read_publishes_the_generation_needed_for_an_explici
     )
     assert result.page is None and result.status == "deferred"
     assert result.origin_generation == base.generation
+
+
+class TestCatalogueDoors:
+    """What a reader outside the Stream page asks of a region's catalogue (the feed's update)."""
+
+    async def test_an_absent_catalogue_is_scheduled_and_said_preparing(
+        self, authority: Mock
+    ) -> None:
+        assert await stream_service.prepare_catalogue(country="FR", language="fr") == "preparing"
+        assert authority.enqueue.await_count == 1
+        assert authority.enqueue.call_args.kwargs["refresh_completed"] is False
+
+    async def test_a_fresh_catalogue_is_left_as_it_is(
+        self, authority: Mock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(stream_service, "read_snapshot", AsyncMock(return_value=snapshot()))
+        assert await stream_service.prepare_catalogue(country="FR", language="fr") == "ready"
+        authority.enqueue.assert_not_awaited()
+
+    async def test_a_stale_catalogue_is_read_again(
+        self, authority: Mock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stale = snapshot(stale=True)
+        monkeypatch.setattr(stream_service, "read_snapshot", AsyncMock(return_value=stale))
+        assert await stream_service.prepare_catalogue(country="FR", language="fr") == "preparing"
+        assert authority.enqueue.call_args.kwargs["refresh_completed"] is True
+
+    async def test_an_admission_lost_or_a_refusal_is_deferred(self, authority: Mock) -> None:
+        authority.enqueue.side_effect = AdmissionLost()
+        assert await stream_service.prepare_catalogue(country="FR", language="fr") == "deferred"
+        authority.enqueue.side_effect = None
+        authority.enqueue.return_value = BuildState(
+            status="deferred", attempt="one", epoch="epoch", updated=0
+        )
+        assert await stream_service.prepare_catalogue(country="FR", language="fr") == "deferred"
+
+    async def test_stream_not_served_is_unavailable_and_schedules_nothing(
+        self, authority: Mock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            stream_service,
+            "ensure_stream_available",
+            AsyncMock(side_effect=stream_service.CinemaUnavailable("not_configured")),
+        )
+        assert await stream_service.prepare_catalogue(country="FR", language="fr") == "unavailable"
+        authority.enqueue.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("status", "preparing"),
+        [("queued", True), ("running", True), ("succeeded", False), ("failed", False)],
+    )
+    async def test_being_prepared_is_a_build_queued_or_running(
+        self, authority: Mock, status: str, preparing: bool
+    ) -> None:
+        authority.state.return_value = BuildState.model_validate(
+            {"status": status, "attempt": "one", "epoch": "epoch", "updated": 0}
+        )
+        assert await stream_service.catalogue_preparing(country="FR", language="fr") is preparing
+        authority.enqueue.assert_not_awaited()
+
+    async def test_no_build_or_a_lost_authority_is_not_being_prepared(
+        self, authority: Mock
+    ) -> None:
+        assert await stream_service.catalogue_preparing(country="FR", language="fr") is False
+        authority.state.side_effect = AdmissionLost()
+        assert await stream_service.catalogue_preparing(country="FR", language="fr") is False

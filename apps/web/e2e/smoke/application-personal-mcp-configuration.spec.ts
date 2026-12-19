@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, chatRoutes, expectSessionCookie, waitForHydration } from '../fixtures';
+import { suiteIso } from '../fixtures/clock';
 
 const command = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const server = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -16,7 +17,7 @@ for (const { width, lost } of [{ width: 1280, lost: false }, { width: 320, lost:
     await mockApi(chatRoutes([]));
     let confirmed = false;
     let attempts = 0;
-    const expires = new Date(Date.now() + 300_000).toISOString();
+    const expires = suiteIso(300_000);
     function observed() {
       const interaction = attempts ? null : { interaction_id: command, kind: 'device', expires_at: expires };
       const phase = attempts ? 'committed' : 'waiting';
@@ -32,7 +33,7 @@ for (const { width, lost } of [{ width: 1280, lost: false }, { width: 320, lost:
         url: 'https://mcp.notion.com/mcp', auth_type: 'oauth2', domain_description: 'Notion workspace.' }] } },
       { url: '**/api/v1/agents/hitl/pending', handler: async route => {
         await route.fulfill({ json: confirmed ? null : {
-          message_id: 'mcp-configuration-hitl', interrupt_ts: new Date().toISOString(),
+          message_id: 'mcp-configuration-hitl', interrupt_ts: suiteIso(),
           generated_question: 'Confirm opening a private configuration form for a personal MCP server?',
           action_requests: [{ type: 'draft_critique', draft_type: 'application_action', draft_id: 'mcp-private-e2e',
             available_actions: [{ action: 'confirm', label: 'confirm', style: 'primary' }, { action: 'cancel', label: 'cancel', style: 'destructive' }], registry_ids: [] }],
@@ -47,7 +48,7 @@ for (const { width, lost } of [{ width: 1280, lost: false }, { width: 320, lost:
       } },
       { url: '**/api/v1/conversations/me/messages*', handler: async route => {
         await route.fulfill({ json: { messages: confirmed ? [{ id: '00000000-0000-4000-8000-000000001001',
-          role: 'assistant', content: 'Complete the private MCP form in this browser.', created_at: new Date().toISOString(),
+          role: 'assistant', content: 'Complete the private MCP form in this browser.', created_at: suiteIso(),
           message_metadata: { application_interactions: refs } }] : [], conversation_id: conversation,
           total_count: confirmed ? 1 : 0, has_more: false, next_cursor: null } });
       } },

@@ -20,6 +20,8 @@ from dataclasses import dataclass
 import httpx
 import structlog
 
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
+
 logger = structlog.get_logger(__name__)
 
 _WAKE_PATH = "/api/v1/push-relay/wake"
@@ -70,7 +72,7 @@ class PushRelayClient:
         """
         try:
             async with httpx.AsyncClient(
-                transport=self._transport, timeout=self._timeout
+                verify=shared_http1_tls_context(), transport=self._transport, timeout=self._timeout
             ) as client:
                 response = await client.post(self._url, json={"handle": handle})
         except httpx.HTTPError as exc:

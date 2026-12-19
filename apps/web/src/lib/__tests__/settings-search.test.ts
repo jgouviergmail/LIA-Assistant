@@ -54,11 +54,13 @@ const ALL_AVAILABLE: SettingsSearchAvailability = {
   peersEnabled: true,
   sandboxEgressEnabled: true,
   externalAccessEnabled: true,
+  externalAudioAccessEnabled: true,
   browserEnabled: true,
   liveEnabled: true,
   avatarEnabled: true,
   radioEnabled: true,
   mediaEnabled: true,
+  feedEnabled: true,
   newsEnabled: true,
   channelsEnabled: true,
   psycheEnabled: true,
@@ -173,7 +175,11 @@ describe('SETTINGS_SEARCH_META — describes the page it claims to describe', ()
     // the channels: the person's keys for their own devices, listed and revocable.
     // 81 (2026-12-11, ADR-419): « Vault » joined Preferences / Security, beside the
     // permissions: the site logins the person keeps for LIA to sign in with, sealed.
-    expect(TOKENS).toHaveLength(81);
+    // 82 (2026-12-14, ADR-422): « Feed » joined Preferences / Notifications, after the
+    // external access: its interval, its depth, the kinds it shows and the cards removed.
+    // 82 again (owner, 2026-12-18): the knowledge spaces' section left the settings —
+    // their page is a destination of the header and was already the same screen.
+    expect(TOKENS).toHaveLength(82);
   });
 
   it.each(Object.keys(LOCALES) as LocaleCode[])(
@@ -368,7 +374,6 @@ describe('a section whose routes the operator can close is behind its capability
     ['journals', 'journalsEnabled'],
     ['skills', 'skillsEnabled'],
     ['mcp-servers', 'mcpEnabled'],
-    ['rag-spaces', 'ragSpacesEnabled'],
     ['image-generation', 'imageGenerationEnabled'],
     ['telephony-identity', 'telephonyEnabled'],
     ['telephony-calls', 'telephonyEnabled'],

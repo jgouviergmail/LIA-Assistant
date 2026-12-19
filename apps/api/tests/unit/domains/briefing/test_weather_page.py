@@ -19,7 +19,11 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from src.core.session_dependencies import get_current_session_for_stream, get_session_store
+from src.core.session_dependencies import (
+    get_current_active_session,
+    get_current_session_for_stream,
+    get_session_store,
+)
 from src.domains.briefing.exceptions import (
     ConnectorAccessError,
     LocationNotConfiguredError,
@@ -27,11 +31,18 @@ from src.domains.briefing.exceptions import (
 from src.domains.briefing.router import router
 from src.domains.briefing.schemas import CardStatus, OfficialAlertsData
 from src.domains.briefing.weather_page import build_weather_page
-from src.domains.briefing.weather_page_schemas import OfficialAlertsPageResponse, WeatherPageData
+from src.domains.briefing.weather_page_schemas import (
+    LivePosition,
+    OfficialAlertsPageResponse,
+    WeatherPageData,
+    WeatherPageResponse,
+)
 from src.domains.briefing.weather_page_service import WEATHER_PAGE_ROUTE, read_weather_page
 from src.domains.connectors.official_alerts import OfficialAlertsState
+from src.domains.shared.run_cost import RunCost
 from src.domains.users.models import User
 from src.infrastructure.cache.session_store import SessionStore
+from tests.unit.domains.briefing.act_tracker import enter_act
 
 pytestmark = pytest.mark.unit
 
@@ -200,8 +211,7 @@ class TestTheAct:
             patch(f"{_SERVICE}.record_surface_consultations") as record,
             patch(f"{_SERVICE}.file_briefing_act", AsyncMock()) as file_act,
         ):
-            spend.return_value.__aenter__ = AsyncMock()
-            spend.return_value.__aexit__ = AsyncMock(return_value=False)
+            enter_act(spend)
             answer = await read_weather_page(_user())
 
         assert answer.status is CardStatus.OK and answer.data == page
@@ -222,13 +232,15 @@ class TestTheAct:
             patch(f"{_SERVICE}.record_surface_consultations") as record,
             patch(f"{_SERVICE}.file_briefing_act", AsyncMock()),
         ):
-            spend.return_value.__aenter__ = AsyncMock()
-            spend.return_value.__aexit__ = AsyncMock(return_value=False)
+            enter_act(spend)
             answer = await read_weather_page(_user())
 
         assert answer.status is CardStatus.ERROR and answer.error_code == "rate_limited"
         assert answer.data is None
         assert record.call_args.kwargs["failed"] == ["weather"]
+        assert answer.cost == RunCost(
+            tokens_in=0, tokens_out=0, tokens_cache=0, google_requests=0, cost_eur=0.0
+        )
 
     async def test_no_place_is_not_configured_and_files_nothing(self) -> None:
         with (
@@ -240,12 +252,12 @@ class TestTheAct:
             patch(f"{_SERVICE}.record_surface_consultations") as record,
             patch(f"{_SERVICE}.file_briefing_act", AsyncMock()) as file_act,
         ):
-            spend.return_value.__aenter__ = AsyncMock()
-            spend.return_value.__aexit__ = AsyncMock(return_value=False)
+            enter_act(spend)
             answer = await read_weather_page(_user())
 
         assert answer.status is CardStatus.NOT_CONFIGURED
         assert answer.error_code == LocationNotConfiguredError.error_code
+        assert answer.cost is None  # nothing was read: no act, no price
         record.assert_not_called()
         file_act.assert_not_awaited()
 
@@ -323,3 +335,55 @@ class TestTheFetch:
         order.sun.assert_awaited_once_with(user.id, client.get_daily_summaries.return_value)
         order.weather.assert_awaited_once_with(user.id, CURRENT)
         assert [call[0] for call in order.mock_calls] == ["sun", "weather"]
+
+
+class TestWhereTheBrowserIs:
+    """The page reads where the browser says the person is, for that read alone (2026-12-14)."""
+
+    @staticmethod
+    async def _get(path: str) -> tuple[Any, AsyncMock]:
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[get_session_store] = lambda: AsyncMock(spec_set=SessionStore)
+        account = User(id=uuid4(), is_active=True)
+        app.dependency_overrides[get_current_active_session] = lambda: account
+        reading = WeatherPageResponse(status=CardStatus.NOT_CONFIGURED, generated_at=NOW)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            with patch("src.domains.briefing.router.read_weather_page", autospec=True) as read:
+                read.return_value = reading
+                response = await client.get(path)
+        return response, read
+
+    async def test_a_browser_position_is_read_for_this_read(self) -> None:
+        response, read = await self._get("/briefing/weather?lat=48.85&lon=2.35")
+
+        assert response.status_code == 200
+        assert read.await_args.args[1] == LivePosition(lat=48.85, lon=2.35)
+
+    async def test_no_position_reads_the_stored_places(self) -> None:
+        response, read = await self._get("/briefing/weather")
+
+        assert response.status_code == 200
+        assert read.await_args.args[1] is None
+
+    @pytest.mark.parametrize("query", ["lat=48.85", "lon=2.35", "lat=91&lon=0", "lat=0&lon=181"])
+    async def test_half_a_position_or_one_off_the_globe_is_refused_unread(self, query: str) -> None:
+        response, read = await self._get(f"/briefing/weather?{query}")
+
+        assert response.status_code in (400, 422)
+        # A refusal reflects nothing of what was sent: no coordinate comes back.
+        assert "48.85" not in response.text and "2.35" not in response.text
+        read.assert_not_awaited()
+
+    async def test_the_reading_is_made_at_the_browsers_position(self) -> None:
+        live = LivePosition(lat=45.9, lon=6.13)
+        with (
+            patch(f"{_SERVICE}.fetch_weather_page", AsyncMock(return_value=_page())) as fetch,
+            patch(f"{_SERVICE}.out_of_turn_spend") as spend,
+            patch(f"{_SERVICE}.record_surface_consultations"),
+            patch(f"{_SERVICE}.file_briefing_act", AsyncMock()),
+        ):
+            enter_act(spend)
+            await read_weather_page(_user(), live)
+
+        assert fetch.await_args.kwargs["live"] == live

@@ -17,7 +17,12 @@
  *    words meanwhile are an interruption;
  *  - mute/unmute are told the provider's way; `close()` asks `session.close`
  *    and waits for `session.closed`, bounded; a `session.closed` or a failed
- *    connection reports closed; an `error` event is reported, never thrown.
+ *    connection reports closed; an `error` event is reported, never thrown;
+ *  - the camera (ADR-299 amendment 2026-12-18): a send-only video transceiver
+ *    is negotiated before the channel and the offer where the session may show
+ *    one, none otherwise; the camera goes on and off its sender with no new
+ *    offer, each change told silently; a camera the answer did not take is
+ *    refused, and nothing is asked of a connection that is gone.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,6 +35,8 @@ import {
   OpenAiLiveTransport,
   splitForAppend,
 } from '../transports/openai-webrtc';
+import { logger } from '@/lib/logger';
+
 import type { LiveConnectOptions, LiveModelCapabilities, LiveTransportEvents } from '../types';
 
 const CAPABILITIES: LiveModelCapabilities = {
@@ -69,8 +76,46 @@ class FakeChannel {
   }
 }
 
+class FakeSender {
+  replaced: Array<MediaStreamTrack | null> = [];
+  /** Each bound set on the sender: its first encoding, as set. */
+  bounded: RTCRtpEncodingParameters[] = [];
+  /** The sender's calls in order: a bound before the track it bounds. */
+  steps: string[] = [];
+  /** A browser that refuses a bound (`setParameters` rejects). */
+  refusesBounds = false;
+  private encodings: RTCRtpEncodingParameters[] = [{ active: true }];
+  getParameters(): { encodings: RTCRtpEncodingParameters[] } {
+    return { encodings: this.encodings.map(encoding => ({ ...encoding })) };
+  }
+  async setParameters(parameters: { encodings: RTCRtpEncodingParameters[] }) {
+    if (this.refusesBounds) throw new DOMException('refused', 'InvalidModificationError');
+    this.encodings = parameters.encodings;
+    this.bounded.push({ ...parameters.encodings[0] });
+    this.steps.push('setParameters');
+  }
+  async replaceTrack(track: MediaStreamTrack | null) {
+    this.replaced.push(track);
+    this.steps.push(track ? 'replaceTrack' : 'replaceTrack:null');
+  }
+}
+
+class FakeTransceiver {
+  readonly sender = new FakeSender();
+  currentDirection: string | null = null;
+  constructor(
+    readonly kind: string,
+    readonly init: { direction?: string }
+  ) {}
+}
+
 class FakePeer {
   static instances: FakePeer[] = [];
+  /** Whether the provider's answer takes the camera (`sendonly` kept) or not (`inactive`). */
+  static acceptsVideo = true;
+  /** The page's calls, in order: what was negotiated before the offer. */
+  calls: string[] = [];
+  transceivers: FakeTransceiver[] = [];
   channels: FakeChannel[] = [];
   tracks: Array<{ track: MediaStreamTrack; stream: MediaStream }> = [];
   localDescription: { type: string; sdp: string } | null = null;
@@ -84,14 +129,23 @@ class FakePeer {
     FakePeer.instances.push(this);
   }
   createDataChannel(label: string) {
+    this.calls.push('createDataChannel');
     const channel = new FakeChannel(label);
     this.channels.push(channel);
     return channel;
   }
   addTrack(track: MediaStreamTrack, stream: MediaStream) {
+    this.calls.push('addTrack');
     this.tracks.push({ track, stream });
   }
+  addTransceiver(kind: string, init: { direction?: string }) {
+    this.calls.push(`addTransceiver:${kind}`);
+    const transceiver = new FakeTransceiver(kind, init);
+    this.transceivers.push(transceiver);
+    return transceiver;
+  }
   async createOffer() {
+    this.calls.push('createOffer');
     return { type: 'offer', sdp: 'v=0 offer' };
   }
   async setLocalDescription(description: { type: string; sdp: string }) {
@@ -99,13 +153,16 @@ class FakePeer {
   }
   async setRemoteDescription(description: { type: string; sdp: string }) {
     this.remoteDescription = description;
+    for (const transceiver of this.transceivers) {
+      transceiver.currentDirection = FakePeer.acceptsVideo ? 'sendonly' : 'inactive';
+    }
     // The answer set, the channel opens as it would once the peers connect,
     // and the provider says the session started (measured 2026-09-19).
     this.channels[0]?.open();
     this.channels[0]?.emit({ type: 'session.started', session: { id: 'live_1' } });
   }
-  addEventListener() {}
-  removeEventListener() {}
+  addEventListener(_name: string, _listener: () => void) {}
+  removeEventListener(_name: string, _listener: () => void) {}
   close() {
     this.closed = true;
   }
@@ -175,6 +232,7 @@ describe('OpenAiLiveTransport', () => {
 
   beforeEach(() => {
     FakePeer.instances = [];
+    FakePeer.acceptsVideo = true;
     vi.stubGlobal('RTCPeerConnection', FakePeer);
     vi.useFakeTimers();
   });
@@ -193,6 +251,47 @@ describe('OpenAiLiveTransport', () => {
     expect(peer.remoteDescription).toEqual({ type: 'answer', sdp: 'v=0 answer' });
     expect(onReady).toHaveBeenCalledTimes(1);
     expect(transport.isOpen).toBe(true);
+  });
+
+  it('sends its offer with the first candidate, not at the end of the gathering', async () => {
+    // Measured 2026-12-17: the first candidate in 1-5 ms, the gathering over at ~150 ms.
+    class GatheringPeer extends FakePeer {
+      iceGatheringState: 'new' | 'gathering' | 'complete' = 'gathering';
+      static last: GatheringPeer | null = null;
+      private listeners = new Map<string, Set<() => void>>();
+      constructor() {
+        super();
+        GatheringPeer.last = this;
+      }
+      addEventListener(name: string, listener: () => void) {
+        if (!this.listeners.has(name)) this.listeners.set(name, new Set());
+        this.listeners.get(name)?.add(listener);
+      }
+      removeEventListener(name: string, listener: () => void) {
+        this.listeners.get(name)?.delete(listener);
+      }
+      gather() {
+        if (this.localDescription)
+          this.localDescription.sdp += '\r\na=candidate:1 1 udp 1 x.local 9 typ host';
+        for (const listener of this.listeners.get('icecandidate') ?? []) listener();
+      }
+    }
+    vi.stubGlobal('RTCPeerConnection', GatheringPeer);
+    const opts = options();
+    const connecting = new OpenAiLiveTransport().connect(opts, {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opts.exchangeOffer).not.toHaveBeenCalled();
+
+    const peer = GatheringPeer.last;
+    if (!peer) throw new Error('no peer was built');
+    peer.gather();
+    await connecting;
+
+    expect(peer.iceGatheringState).toBe('gathering');
+    expect(opts.exchangeOffer).toHaveBeenCalledWith(
+      'nonce-1',
+      expect.stringContaining('a=candidate')
+    );
   });
 
   it('is not ready on an open channel alone: the provider must say the session started', async () => {
@@ -419,6 +518,135 @@ describe('OpenAiLiveTransport', () => {
     channel.onmessage?.({ data: '{not json' });
     expect(onError).toHaveBeenCalledTimes(2);
     expect(String(onError.mock.calls[0][0])).toContain('invalid_request_error: nope');
+  });
+});
+
+describe('OpenAiLiveTransport — the camera as a track (ADR-299 amendment 2026-12-18)', () => {
+  /** The published policy's pace and edge, as the API sends them. */
+  const POLICY = { frame_interval_ms: 1000, max_edge_px: 768 };
+  /** A camera opened at 1280×720, as a desktop webcam may be. */
+  const CAMERA = {
+    kind: 'video',
+    id: 'camera',
+    getSettings: () => ({ width: 1280, height: 720 }),
+  } as MediaStreamTrack;
+
+  beforeEach(() => {
+    FakePeer.instances = [];
+    FakePeer.acceptsVideo = true;
+    vi.stubGlobal('RTCPeerConnection', FakePeer);
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function thinking(channel: FakeChannel): unknown[] {
+    return channel.sent
+      .filter(event => event.type === 'session.thinking.append')
+      .map(event => [event.delegation_id, event.content]);
+  }
+
+  it('negotiates no video where the session may show no camera', async () => {
+    const { transport, peer } = await connected();
+    expect(peer.transceivers).toHaveLength(0);
+    expect(transport.videoTrackReady).toBe(false);
+    await expect(transport.setVideoTrack(CAMERA, 'shared')).rejects.toThrow(
+      'live_video_unavailable'
+    );
+  });
+
+  it('negotiates a send-only video transceiver before the events channel and the offer', async () => {
+    const { transport, peer } = await connected({}, { video: POLICY });
+    expect(peer.calls).toEqual([
+      'addTrack',
+      'addTransceiver:video',
+      'createDataChannel',
+      'createOffer',
+    ]);
+    expect(peer.transceivers[0].init).toEqual({ direction: 'sendonly' });
+    // The camera is not opened by the negotiation: nothing is on the sender yet.
+    expect(peer.transceivers[0].sender.replaced).toEqual([]);
+    expect(transport.videoTrackReady).toBe(true);
+  });
+
+  it('puts the camera on and off its sender with no new offer, the model told silently', async () => {
+    const { transport, peer, channel } = await connected({}, { video: POLICY });
+    const sender = peer.transceivers[0].sender;
+
+    await transport.setVideoTrack(CAMERA, 'shared');
+    await transport.setVideoTrack(CAMERA, 'shared');
+    await transport.setVideoTrack(null, 'stopped');
+
+    expect(sender.replaced).toEqual([CAMERA, CAMERA, null]);
+    // One word per change of state, never repeated, on no delegation.
+    expect(thinking(channel)).toEqual([
+      [null, 'shared'],
+      [null, 'stopped'],
+    ]);
+    expect(peer.calls.filter(call => call === 'createOffer')).toHaveLength(1);
+  });
+
+  it('holds the track to the published pace and edge before it travels', async () => {
+    const { transport, peer } = await connected({}, { video: POLICY });
+    const sender = peer.transceivers[0].sender;
+
+    await transport.setVideoTrack(CAMERA, 'shared');
+
+    // 1280×720 brought to a 768-pixel edge, one image a second, set before the track goes out.
+    expect(sender.bounded).toEqual([
+      { active: true, maxFramerate: 1, scaleResolutionDownBy: 1280 / 768 },
+    ]);
+    expect(sender.steps).toEqual(['setParameters', 'replaceTrack']);
+    // Taking the camera back bounds nothing.
+    await transport.setVideoTrack(null, 'stopped');
+    expect(sender.bounded).toHaveLength(1);
+  });
+
+  it('still carries the camera where the browser refuses a bound, and says so', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const { transport, peer } = await connected({}, { video: POLICY });
+    const sender = peer.transceivers[0].sender;
+    sender.refusesBounds = true;
+
+    await transport.setVideoTrack(CAMERA, 'shared');
+
+    expect(sender.replaced).toEqual([CAMERA]);
+    expect(warn).toHaveBeenCalledWith('live_video_track_bounds_refused', {
+      component: 'openai-webrtc',
+      reason: 'InvalidModificationError',
+    });
+    warn.mockRestore();
+  });
+
+  it('says nothing to the model where no notice was published', async () => {
+    const { transport, channel } = await connected({}, { video: POLICY });
+    await transport.setVideoTrack(CAMERA, null);
+    expect(thinking(channel)).toEqual([]);
+  });
+
+  it('refuses a camera the provider answer did not take', async () => {
+    FakePeer.acceptsVideo = false;
+    const { transport, peer } = await connected({}, { video: POLICY });
+    expect(transport.videoTrackReady).toBe(false);
+    await expect(transport.setVideoTrack(CAMERA, 'shared')).rejects.toThrow(
+      'live_video_unavailable'
+    );
+    // Taking back a camera that never travelled asks nothing of the sender.
+    await transport.setVideoTrack(null, 'stopped');
+    expect(peer.transceivers[0].sender.replaced).toEqual([]);
+  });
+
+  it('asks nothing of a connection that is gone', async () => {
+    const { transport, peer, channel } = await connected({}, { video: POLICY });
+    await transport.setVideoTrack(CAMERA, 'shared');
+    channel.emit({ type: 'session.closed', reason: 'ended' });
+
+    await transport.setVideoTrack(null, 'stopped');
+
+    expect(peer.transceivers[0].sender.replaced).toEqual([CAMERA]);
+    expect(transport.videoTrackReady).toBe(false);
   });
 });
 

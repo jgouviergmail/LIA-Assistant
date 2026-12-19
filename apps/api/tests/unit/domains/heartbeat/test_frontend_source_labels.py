@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any, get_args
 
 import pytest
 
+from src.domains.heartbeat.schemas import HeartbeatSourceLabel
 from src.domains.heartbeat.source_policy import HEARTBEAT_SOURCE_ORDER
 
 pytestmark = pytest.mark.unit
@@ -26,9 +28,10 @@ LOCALES = ("en", "fr", "de", "es", "it", "zh")
 WEB_LOCALES = Path(__file__).resolve().parents[5] / "web" / "locales"
 
 
-def _heartbeat_block(language: str) -> dict[str, str]:
+def _heartbeat_block(language: str) -> dict[str, Any]:
     path = WEB_LOCALES / language / "translation.json"
-    return json.loads(path.read_text(encoding="utf-8"))["heartbeat"]
+    block: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))["heartbeat"]
+    return block
 
 
 class TestTheFrontendCanNameEverySource:
@@ -63,3 +66,44 @@ class TestTheFrontendCanNameEverySource:
         )
 
         assert not orphans, f"labels for sources the API never publishes: {orphans}"
+
+
+#: A label no decision is offered any more, whose name the history keeps: the
+#: notifications written before ADR-375 retired the section still carry it.
+RETIRED_LABELS = frozenset({"HABITS"})
+
+
+class TestTheHistoryCanNameEverySourceADecisionCites:
+    """The same oversight one screen further: what a notification was drawn from.
+
+    The history names each cited source by ``heartbeat.history.source_<LABEL>`` when the
+    locale holds it, and shows the raw label otherwise — so a label added to the decision's
+    vocabulary alone read ``FOCUS_SESSIONS`` on screen in six languages (2026-12-15: three
+    labels of seventeen had no name).
+    """
+
+    @pytest.mark.parametrize("language", LOCALES)
+    def test_every_label_a_decision_may_cite_has_a_name(self, language: str) -> None:
+        names = _heartbeat_block(language)["history"]
+        missing = sorted(
+            label
+            for label in get_args(HeartbeatSourceLabel)
+            if not str(names.get(f"source_{label}", "")).strip()
+        )
+
+        assert not missing, f"{language}: the history would show these labels raw: {missing}"
+
+    def test_no_name_survives_a_label_that_left(self) -> None:
+        known = {f"source_{label}" for label in get_args(HeartbeatSourceLabel)}
+        kept = {f"source_{label}" for label in RETIRED_LABELS}
+        orphans = sorted(
+            key
+            for key in _heartbeat_block("en")["history"]
+            if key.startswith("source_") and key not in known | kept
+        )
+
+        assert not orphans, f"names for labels no decision ever cites: {orphans}"
+
+    def test_a_retired_label_is_no_longer_offered(self) -> None:
+        """Retired means out of the vocabulary: otherwise it is simply a label."""
+        assert not RETIRED_LABELS & set(get_args(HeartbeatSourceLabel))

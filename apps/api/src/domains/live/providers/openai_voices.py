@@ -4,16 +4,18 @@ The vendor publishes no listing endpoint, so the table is VENDORED with its date
 and source. Read on 2026-11-25 (the documentation's « Voice options » table) and
 probed the same day on the real API: each of the 28 names starts a session on
 the live model, an unknown one is refused (``forbidden``) before any start, and a
-session started and closed with no input audio reports no usage.
+session started and closed with no input audio reports no usage. Read again on
+2026-12-18, with GPT-Live-1.2: 38 rows, the 28 still there and ten added (Egyptian
+Arabic, Indian English, the Spanish of Spain, a second Korean voice, Mandarin
+Chinese, Turkish) — not probed, the activation probe judging a model and its voice.
 
 « Regional influence describes a voice's speaking style » (the vendor's words):
 a voice has a language of its own, and speaks another with that accent — the
 defect heard on 2026-11-25 on another vendor whose voices are bound the same
 way. So a session in a practised language speaks with a voice the vendor
 declares for it (:func:`voice_for_variant`), the person's own wherever it is
-one. The vendor has no voice of Spain, of Québec, of Italy nor of China: the
-first two take a voice of their language, the last two keep the ordinary voice,
-said as not native.
+one. The vendor has no voice of Québec nor of Italy: the first takes a voice of
+its language, the second keeps the ordinary voice, said as not native.
 
 The same table says each voice « feminine » or « masculine »: a session plays a
 character, and speaks with a voice of its gender (heard the same day: a woman
@@ -30,7 +32,7 @@ from src.core.language_learning import language_of_variant, region_of_variant
 from src.core.training import VoiceGender
 from src.domains.live.providers.protocol import LanguageVoice
 
-OPENAI_LIVE_VOICES_PUBLISHED_AT: Final = "2026-11-25"
+OPENAI_LIVE_VOICES_PUBLISHED_AT: Final = "2026-12-18"
 OPENAI_LIVE_VOICES_SOURCE: Final = (
     "https://developers.openai.com/api/docs/guides/live-conversations"
 )
@@ -78,11 +80,14 @@ def _voice(
 
 #: The table, in the vendor's own order: the first voice of a language is its first row.
 OPENAI_VOICE_TABLE: Final[tuple[OpenAiVoice, ...]] = (
+    _voice("yomna", "ar", "Arabic", "Egyptian", True),
+    _voice("nader", "ar", "Arabic", "Egyptian", False),
     _voice("pearl", "en", "English", "Australian", True),
     _voice("quartz", "en", "English", "Australian", True),
     _voice("ripple", "en", "English", "Australian", False),
     _voice("halo", "en", "English", "British", True),
     _voice("vesper", "en", "English", "British", False),
+    _voice("aabha", "en", "English", "Indian", True),
     _voice("willow", "en", "English", "Irish", True),
     _voice("stone", "en", "English", "Irish", False),
     _voice("gleam", "en", "English", "North American", True),
@@ -97,6 +102,8 @@ OPENAI_VOICE_TABLE: Final[tuple[OpenAiVoice, ...]] = (
     _voice("hornero", "es", "Spanish", "Argentine", False),
     _voice("luciernaga", "es", "Spanish", "Mexican", True),
     _voice("destello", "es", "Spanish", "Mexican", False),
+    _voice("senda", "es", "Spanish", "Spain", True),
+    _voice("lino", "es", "Spanish", "Spain", False),
     _voice("nuri", "de", "German", "", True),
     _voice("juni", "de", "German", "", True),
     _voice("flitz", "de", "German", "", False),
@@ -106,15 +113,20 @@ OPENAI_VOICE_TABLE: Final[tuple[OpenAiVoice, ...]] = (
     _voice("harema", "ja", "Japanese", "", True),
     _voice("shida", "ja", "Japanese", "", False),
     _voice("noeul", "ko", "Korean", "", True),
+    _voice("sandeul", "ko", "Korean", "", False),
+    _voice("bailin", "zh", "Mandarin Chinese", "", True),
+    _voice("tanyang", "zh", "Mandarin Chinese", "", False),
+    _voice("yaz", "tr", "Turkish", "", True),
+    _voice("orkun", "tr", "Turkish", "", False),
 )
 #: The regional influences that speak a practised region, in the vendor's
 #: words, for each language LIA practises. A region absent here asks for its
-#: language alone: the vendor declares no region for it (French, German), or
-#: none that is its own (Spain, Québec).
+#: language alone: the vendor declares no region for it (French, German, Mandarin
+#: Chinese), or none that is its own (Québec).
 _REGIONAL_INFLUENCES: Final[dict[Language, dict[str, tuple[str, ...]]]] = {
     "fr": {},
     "en": {"GB": ("British",), "US": ("North American", "Southern U.S.")},
-    "es": {"MX": ("Mexican",)},
+    "es": {"MX": ("Mexican",), "ES": ("Spain",)},
     "de": {},
     "it": {},
     "zh-CN": {},

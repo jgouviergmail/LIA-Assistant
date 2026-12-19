@@ -44,6 +44,11 @@ const STAR = 'a favourite’s star is gold, as everywhere it is drawn';
 
 /** File → its reason and how many distinct raw classes it holds (shrink-only). */
 const DECLARED: Readonly<Record<string, { reason: string; max: number }>> = {
+  'lib/feed/grounds.ts': {
+    reason:
+      'the feed card grounds the person chooses for each kind (owner, 2026-12-14): six fixed light tints, the same in every theme',
+    max: 18,
+  },
   'components/chat/ChatMessage.tsx': { reason: METER, max: 5 },
   'components/chat/ContextUsagePill.tsx': { reason: `${GAUGE}; ${METER}`, max: 12 },
   'components/live/LiveMeter.tsx': { reason: METER, max: 2 },

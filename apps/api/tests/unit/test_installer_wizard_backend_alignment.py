@@ -203,6 +203,9 @@ def test_emitted_installer_defaults_load_the_composed_settings(
         world=avatar_enabled,
         web_search=avatar_enabled,
         news=avatar_enabled,
+        live_mode=avatar_enabled,
+        external_access=avatar_enabled,
+        external_audio_direct=avatar_enabled,
     )
     environment = derive_environment(public, generate_secrets())
     values = {
@@ -218,8 +221,11 @@ def test_emitted_installer_defaults_load_the_composed_settings(
     )
     assert settings.default_language == language
     assert settings.radio_enabled is False
-    assert settings.live_enabled is False
+    assert settings.live_enabled is avatar_enabled
     assert settings.diagnostics_enabled is False
+    # Audio Direct (ADR-424): the answer reaches the flag beside its two doors.
+    assert settings.external_access_enabled is avatar_enabled
+    assert settings.external_access_audio_direct_enabled is avatar_enabled
     assert settings.avatar_enabled is avatar_enabled
     assert settings.world_enabled is avatar_enabled
     # News (ADR-402): the wizard's answer reaches both ceilings, collection and its AI help.

@@ -8,7 +8,7 @@ schedule for a time routine, the system's checks for a condition routine
 address and secret ``webhook_address`` draws and erases.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -26,6 +26,11 @@ from src.core.exceptions import (
 )
 from src.core.recurrence import RecurrenceError, RecurrenceSpec
 from src.core.time_utils import now_utc
+from src.domains.scheduled_actions.discussion_target import (
+    choose_discussion,
+    discussion_of,
+    live_annex_titles,
+)
 from src.domains.scheduled_actions.errors import RoutineLimitError, refuse_mcp_preapproval
 from src.domains.scheduled_actions.models import (
     ScheduledAction,
@@ -37,6 +42,7 @@ from src.domains.scheduled_actions.repository import ScheduledActionRepository
 from src.domains.scheduled_actions.run_repository import ScheduledActionRunRepository
 from src.domains.scheduled_actions.schemas import (
     ScheduledActionCreate,
+    ScheduledActionResponse,
     ScheduledActionUpdate,
     delivery_refusal,
     trigger_mode_refusal,
@@ -196,6 +202,28 @@ def _revives(action: ScheduledAction, next_trigger_at: datetime | None) -> bool:
     return next_trigger_at is not None and action.status == ScheduledActionStatus.COMPLETED.value
 
 
+#: The discussion a routine runs in, written as ONE pair (ADR-378 amendment 2026-12-18).
+_TARGET_FIELDS: tuple[str, str] = ("target_conversation_id", "target_conversation_title")
+
+
+def _without_target(values: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Split an update into the rest of the routine and the discussion PAIR it sent.
+
+    Sending either half of the pair replaces both — the half not sent reads as
+    null — so an identity is never left beside the name of another discussion.
+
+    Args:
+        values: ``data.model_dump(exclude_unset=True)``.
+
+    Returns:
+        The update without the pair, and the pair (None when neither half was sent).
+    """
+    rest = {key: value for key, value in values.items() if key not in _TARGET_FIELDS}
+    if len(rest) == len(values):
+        return rest, None
+    return rest, {key: values.get(key) for key in _TARGET_FIELDS}
+
+
 def _serialised(data: ScheduledActionUpdate, values: dict[str, Any]) -> dict[str, Any]:
     """The update's values in the columns' own types, as NEW objects (JSONB rule)."""
     values = dict(values)
@@ -246,17 +274,57 @@ class ScheduledActionService:
     def preview_configuration(
         action: ScheduledAction, data: ScheduledActionUpdate
     ) -> ScheduledActionCreate:
-        """Validate the resulting clock using the exact update rule, without a write."""
-        edit = _trigger_edit(action, data, data.model_dump(exclude_unset=True))
+        """Validate the resulting clock using the exact update rule, without a write.
+
+        The discussion pair is shown as SENT; which discussion a name designates
+        is read where the change is written (``choose_discussion``).
+        """
+        rest, sent_target = _without_target(data.model_dump(exclude_unset=True))
+        edit = _trigger_edit(action, data, rest)
         values = {name: getattr(action, name) for name in ScheduledActionCreate.model_fields}
         values.update({name: value for name, value in edit.values.items() if name in values})
+        values.update(sent_target or {})
         return ScheduledActionCreate.model_validate(values)
 
     @staticmethod
     def preview_enabled(action: ScheduledAction, data: ScheduledActionUpdate) -> bool:
         """Expose the same completed-routine revival that the source writer applies."""
-        edit = _trigger_edit(action, data, data.model_dump(exclude_unset=True))
+        rest, _ = _without_target(data.model_dump(exclude_unset=True))
+        edit = _trigger_edit(action, data, rest)
         return action.is_enabled or (edit.rearm and _revives(action, edit.plan.first(now_utc())))
+
+    async def describe(
+        self, owner_id: UUID, actions: Sequence[ScheduledAction]
+    ) -> list[ScheduledActionResponse]:
+        """Every routine as a reader is shown it, its discussion as it is NOW.
+
+        The one door of every reader (the studio, the hub, the assistant): a
+        renamed discussion reads under its current name, a deleted one as
+        recreated at the next run. ONE read of the discussions for the whole
+        listing, never one per routine.
+
+        Args:
+            owner_id: The account the routines belong to.
+            actions: Its routines.
+
+        Returns:
+            Their responses, in the order given.
+        """
+        live = await live_annex_titles(
+            self.db,
+            owner_id,
+            {action.target_conversation_id for action in actions if action.target_conversation_id},
+        )
+        return [
+            ScheduledActionResponse.model_validate(action).model_copy(
+                update={
+                    "target_discussion": discussion_of(
+                        action.target_conversation_id, action.target_conversation_title, live
+                    )
+                }
+            )
+            for action in actions
+        ]
 
     async def get_with_ownership_check(
         self,
@@ -326,6 +394,12 @@ class ScheduledActionService:
 
         condition_config = data.condition_config.stored() if data.condition_config else None
         validate_routine_creation(data, user_timezone)
+        target_id, target_title = await choose_discussion(
+            self.db,
+            user_id,
+            conversation_id=data.target_conversation_id,
+            title=data.target_conversation_title,
+        )
         address = (
             await address_on_entry(self.db) if data.trigger_kind is TriggerKind.WEBHOOK else {}
         )
@@ -356,6 +430,8 @@ class ScheduledActionService:
                 "requires_approval": data.requires_approval,
                 "notify_only_when_new": data.notify_only_when_new,
                 "execution_mode": data.execution_mode,
+                "target_conversation_id": target_id,
+                "target_conversation_title": target_title,
                 "next_trigger_at": next_trigger_at,
                 "is_enabled": True,
                 "status": ScheduledActionStatus.ACTIVE.value,
@@ -392,18 +468,19 @@ class ScheduledActionService:
         """
         action = await self.get_with_ownership_check(action_id, user_id)
 
-        update_data = data.model_dump(exclude_unset=True)
-        if not update_data:
+        update_data, sent_target = _without_target(data.model_dump(exclude_unset=True))
+        if not update_data and sent_target is None:
             return action
 
         edit = _trigger_edit(action, data, update_data)
+        target = await self._chosen_target(user_id, sent_target)
         address = await address_change(
             self.db,
             action_id=action.id,
             stored_kind=action.trigger_kind,
             resulting_kind=edit.plan.trigger_kind,
         )
-        action = await self.repository.update(action, {**edit.values, **address})
+        action = await self.repository.update(action, {**edit.values, **address, **target})
 
         if edit.rearm:
             next_trigger_at = edit.plan.first(now_utc())
@@ -434,10 +511,45 @@ class ScheduledActionService:
             "scheduled_action_updated",
             action_id=str(action_id),
             user_id=str(user_id),
-            updated_fields=list(edit.values.keys()),
+            updated_fields=[*edit.values.keys(), *target.keys()],
         )
 
         return action
+
+    async def resolve_target_change(
+        self, owner_id: UUID, data: ScheduledActionUpdate
+    ) -> dict[str, Any]:
+        """The discussion pair an update will write, resolved as its write resolves it.
+
+        Read where a person sees the change (the assistant's card), so the card,
+        the configuration it freezes and the write name ONE discussion.
+
+        Args:
+            owner_id: The routine's owner.
+            data: The update.
+
+        Returns:
+            Both halves of the pair, or nothing when the update sends neither.
+
+        Raises:
+            RoutineDiscussionRefused: The pair names no discussion the routine can run in.
+        """
+        _, sent = _without_target(data.model_dump(exclude_unset=True))
+        return await self._chosen_target(owner_id, sent)
+
+    async def _chosen_target(
+        self, owner_id: UUID, sent: Mapping[str, Any] | None
+    ) -> dict[str, Any]:
+        """The discussion pair to write for the pair an update sent, or nothing to write."""
+        if sent is None:
+            return {}
+        target_id, target_title = await choose_discussion(
+            self.db,
+            owner_id,
+            conversation_id=sent["target_conversation_id"],
+            title=sent["target_conversation_title"],
+        )
+        return {"target_conversation_id": target_id, "target_conversation_title": target_title}
 
     async def new_webhook_secret(
         self, action_id: UUID, user_id: UUID

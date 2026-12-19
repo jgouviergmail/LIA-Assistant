@@ -44,7 +44,8 @@ it('owns the real lazy subtree through close, background, scope change and unmou
   expect(writes).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button'));
   await waitFor(() => expect(transport.start).toHaveBeenCalledTimes(2));
-  expect(transport.start).toHaveBeenCalledWith({ kind: 'jev' }, expect.any(Function));
+  // Both views follow the discussion shown: its events, and the JEV calls its work makes.
+  expect(transport.start).toHaveBeenCalledWith({ kind: 'jev', ...scope }, expect.any(Function));
   await user.click(screen.getByRole('tab', { name: 'chat.debug_panel.jev.title' }));
   expect(transport.stop).not.toHaveBeenCalled();
   expect(transport.start).toHaveBeenCalledTimes(2);
@@ -63,6 +64,10 @@ it('owns the real lazy subtree through close, background, scope change and unmou
   expect(transport.stop).toHaveBeenCalledTimes(4);
   expect(transport.start).toHaveBeenCalledWith(
     { ...scope, conversation_revision: 2 },
+    expect.any(Function)
+  );
+  expect(transport.start).toHaveBeenCalledWith(
+    { kind: 'jev', ...scope, conversation_revision: 2 },
     expect.any(Function)
   );
   view.unmount();

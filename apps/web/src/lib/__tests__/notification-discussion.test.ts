@@ -67,9 +67,9 @@ describe('notificationElsewhere', () => {
   });
 
   it('names the annex while Main has no record yet', () => {
-    expect(notificationElsewhere({ conversation_id: 'annex-1' }, { id: null, isMain: true })).toEqual(
-      annex('annex-1')
-    );
+    expect(
+      notificationElsewhere({ conversation_id: 'annex-1' }, { id: null, isMain: true })
+    ).toEqual(annex('annex-1'));
   });
 });
 

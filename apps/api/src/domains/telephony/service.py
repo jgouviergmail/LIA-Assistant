@@ -40,6 +40,10 @@ from src.domains.feature_switches.admission import require_capabilities_fresh_ow
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.personalities.service import PersonalityService
 from src.domains.shared.consultation_surfaces import record_surface_consultations
+from src.domains.shared.voice_exclusivity import (
+    close_sleeping_live_session,
+    live_session_awake,
+)
 from src.domains.telephony.agent_prompt import build_agent_config
 from src.domains.telephony.availability import AvailabilityRead, build_availability
 from src.domains.telephony.connector import TelephonyConnectorService
@@ -99,6 +103,8 @@ logger = structlog.get_logger(__name__)
 _InitiateStatus = Literal[
     "placed",
     "already_active",
+    # An awake Live session holds the account's one voice session (owner rule 2026-12-16).
+    "live_in_progress",
     "not_configured",
     "failed",
     "rejected",
@@ -175,11 +181,35 @@ class TelephonyService:
         self.db = db
         self._vendor_of = vendor_of or telephony_vendor
 
+    async def call_in_flight(self, user_id: UUID) -> bool:
+        """Whether a call of the account is really under way, a zombie closed on the way.
+
+        The one-active-call guard's own reading, offered to the other voice
+        doors (one voice session at a time, owner rule 2026-12-16): a row a lost
+        webhook left dialing or in progress is probed and closed exactly as the
+        dial's guard does, so a Live start is never refused for a call that is
+        over. With no connector to probe through, the stale threshold alone decides.
+
+        Args:
+            user_id: The account.
+
+        Returns:
+            True while one of the account's calls is genuinely in flight.
+        """
+        repo = TelephonyRepository(self.db)
+        existing = await repo.get_active_for_user(user_id)
+        active = await self._active_connector(user_id) if existing is not None else None
+        # The reads end before the vendor is probed (ADR-304).
+        await self.db.commit()
+        if existing is None:
+            return False
+        return not await self._resolve_zombie_call(existing, repo, active)
+
     async def _resolve_zombie_call(
         self,
         existing: PhoneCall,
         repo: TelephonyRepository,
-        active: _ActiveConnector,
+        active: _ActiveConnector | None,
     ) -> bool:
         """Try to close an active-looking row that is actually over (two tiers).
 
@@ -196,7 +226,12 @@ class TelephonyService:
         RECEIVED rows — their return is in flight).
         """
         conversation_id = existing.vendor_conversation_id
-        if conversation_id and await self._closed_by_probe(existing, repo, active, conversation_id):
+        # No connector (another voice door asking): nothing to probe through.
+        if (
+            conversation_id
+            and active is not None
+            and await self._closed_by_probe(existing, repo, active, conversation_id)
+        ):
             return True
 
         initiated_at = existing.initiated_at
@@ -579,9 +614,9 @@ class TelephonyService:
         if kind is not CallKind.SELF or (call_mode == "delegated" and delegation_tool_id is None):
             call_mode = "direct"
         mandate = mandate_for(kind, mode=call_mode)
-        active = await self._active_connector(user_id)
-        if active is None:
-            return InitiateCallResult(status="not_configured")
+        active = await self._dialable_connector(user_id)
+        if isinstance(active, InitiateCallResult):
+            return active
 
         # One-active-call guard with SELF-HEALING: a row stuck DIALING because
         # its webhook never arrived used to block the next call until the stale
@@ -717,6 +752,27 @@ class TelephonyService:
             ),
         )
 
+    async def _dialable_connector(self, user_id: UUID) -> _ActiveConnector | InitiateCallResult:
+        """The connector a call dials through, or why no call may be dialled now.
+
+        Returns:
+            The account's connector; ``not_configured`` when it has none;
+            ``live_in_progress`` when an awake Live session holds the account's
+            one voice session — no call, to the person or on their behalf,
+            beside it (owner rule 2026-12-16).
+        """
+        active = await self._active_connector(user_id)
+        if active is None:
+            return InitiateCallResult(status="not_configured")
+        if await live_session_awake(user_id):
+            return InitiateCallResult(status="live_in_progress")
+        # A SLEEPING session holds no connection: the call closes it, as a new
+        # Live start does — its closing reads the vendor's bill, so this read
+        # ends first (ADR-304).
+        await self.db.commit()
+        await close_sleeping_live_session(user_id)
+        return active
+
     async def _active_connector(self, user_id: UUID) -> _ActiveConnector | None:
         """The user's active telephony connector with everything a dial needs.
 
@@ -752,21 +808,30 @@ class TelephonyService:
             (no connection nor uncommitted F12 row locked across external I/O).
         The F12 partial unique index keeps "one active call per user" atomic.
 
+        The row is the call's claim on the account's one voice session (owner
+        rule 2026-12-16): once committed, an awake Live session is looked for
+        again — one opened since the dial's first check is seen here, before any
+        vendor dials, since whichever door claims second sees the first.
+
         Returns:
-            The committed call id, or the ``already_active`` result when the
-            index refused a concurrent second call.
+            The committed call id, the ``already_active`` result when the index
+            refused a concurrent second call, or ``live_in_progress`` — the row
+            closed — when a Live session is awake.
         """
         try:
             call = await repo.create(data)
             call_id = call.id  # capture before commit (may expire the ORM object)
             await self.db.commit()
-            return call_id
         except IntegrityError:
             await self.db.rollback()
             racing = await repo.get_active_for_user(data["user_id"])
             return InitiateCallResult(
                 status="already_active", call_id=racing.id if racing else None
             )
+        if await live_session_awake(data["user_id"]):
+            await repo.mark_dial_failed(call_id, error="live_in_progress")
+            return InitiateCallResult(status="live_in_progress", call_id=call_id)
+        return call_id
 
     async def _dial_and_interpret(
         self,

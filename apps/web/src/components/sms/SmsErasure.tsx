@@ -7,9 +7,7 @@ import { civilDateInstant } from '@/lib/civil-date-instant';
 import { cn } from '@/lib/utils';
 
 export type SmsEraseScope =
-  | { message_ids: [string] }
-  | { sender_id: string }
-  | { from_ts: string; to_ts: string };
+  { message_ids: [string] } | { sender_id: string } | { from_ts: string; to_ts: string };
 interface SmsErasureActions {
   busy: boolean;
   /** One message is erased at once, and settles when it was; a group is reviewed first. */

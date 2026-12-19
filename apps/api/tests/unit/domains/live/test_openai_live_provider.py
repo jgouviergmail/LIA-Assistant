@@ -88,17 +88,24 @@ def test_capabilities_say_what_the_family_cannot_do() -> None:
 
 
 async def test_voices_are_the_documented_ones_with_their_provenance() -> None:
-    """The vendor's table, read and probed on 2026-11-25: 28 voices, each with a language."""
+    """The vendor's table, read on 2026-12-18: 38 voices, each with a language (28 probed 11-25)."""
     provider = OpenAiLiveProvider()
     listing = await provider.list_voices("")
     assert listing.provider == "openai"
     assert listing.provenance == "published"
     assert [v.name for v in listing.voices] == [name for name, _ in OPENAI_LIVE_VOICES]
-    assert len(listing.voices) == 28
+    assert len(listing.voices) == 38
     described = {voice.name: voice.characteristic for voice in listing.voices}
     assert described["quartz"] == "Australian English, feminine"
     assert described["luciernaga"] == "Mexican Spanish, feminine"
     assert described["nuri"] == "German, feminine"
+    # The ten of 2026-12-18, each with the language and region the vendor declares.
+    assert described["yomna"] == "Egyptian Arabic, feminine"
+    assert described["aabha"] == "Indian English, feminine"
+    assert described["lino"] == "Spain Spanish, masculine"
+    assert described["sandeul"] == "Korean, masculine"
+    assert described["tanyang"] == "Mandarin Chinese, masculine"
+    assert described["yaz"] == "Turkish, feminine"
     assert provider.knows_voice("quartz") and not provider.knows_voice("marin")
     assert provider.sample_rate == OPENAI_LIVE_SAMPLE_RATE
 
@@ -118,21 +125,23 @@ def test_the_provider_declares_that_its_voices_carry_a_language() -> None:
         ("bossa", "fr-FR", "brise", True),
         ("bossa", "en-GB", "halo", True),
         ("bossa", "en-US", "gleam", True),
-        # The vendor has no voice of Spain: any Spanish voice, its first.
-        ("bossa", "es-ES", "calandria", True),
+        # A voice of Spain since 2026-12-18: the vendor's first one of the region.
+        ("bossa", "es-ES", "senda", True),
+        ("bossa", "zh-CN", "bailin", True),
         # A voice of the right language but another region gives way too.
         ("compas", "es-MX", "luciernaga", True),
         ("gleam", "en-GB", "halo", True),
         # The person's own voice stays wherever the vendor declares it for the variant.
         ("destello", "es-MX", None, True),
-        ("compas", "es-ES", None, True),
+        ("compas", "es-ES", "senda", True),
+        ("senda", "es-ES", None, True),
+        ("tanyang", "zh-CN", None, True),
         ("sillage", "fr-CA", None, True),
         ("gleam", "en-US", None, True),
         ("delta", "en-US", None, True),
         ("juni", "de-DE", None, True),
         # No voice of the language at this vendor: the ordinary one, said as not native.
         ("bossa", "it-IT", None, False),
-        ("bossa", "zh-CN", None, False),
     ],
 )
 async def test_a_practised_language_is_spoken_in_a_voice_the_vendor_declares_for_it(
@@ -163,9 +172,10 @@ async def test_a_practised_language_is_spoken_in_a_voice_the_vendor_declares_for
         ("sillage", "fr-FR", "male", None),
         ("juni", "de-DE", "female", None),
         ("destello", "es-MX", "male", None),
-        # No voice of Spain: a Spanish voice of the gender, whatever its region.
-        ("bossa", "es-ES", "female", "calandria"),
-        ("bossa", "es-ES", "male", "compas"),
+        # The voices of Spain, by the character's gender (2026-12-18).
+        ("bossa", "es-ES", "female", "senda"),
+        ("bossa", "es-ES", "male", "lino"),
+        ("bossa", "zh-CN", "male", "tanyang"),
     ],
 )
 async def test_a_character_is_heard_in_a_voice_of_its_own_gender(

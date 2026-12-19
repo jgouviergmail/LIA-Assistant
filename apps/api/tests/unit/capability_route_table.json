@@ -115,6 +115,22 @@
   "/external-access": {
    "GET": []
   },
+  "/external-access/audio": {
+   "GET": []
+  },
+  "/external-access/audio/keys": {
+   "POST": [
+    "external_access"
+   ]
+  },
+  "/external-access/audio/keys/{key_id}": {
+   "DELETE": []
+  },
+  "/external-access/audio/keys/{key_id}/rotate": {
+   "POST": [
+    "external_access"
+   ]
+  },
   "/external-access/keys": {
    "POST": [
     "external_access"
@@ -136,6 +152,44 @@
   },
   "/external-access/preferences": {
    "PATCH": []
+  },
+  "/feed": {
+   "GET": [
+    "feed"
+   ]
+  },
+  "/feed/dismissed": {
+   "GET": [
+    "feed"
+   ]
+  },
+  "/feed/entries/dismiss": {
+   "POST": [
+    "feed"
+   ]
+  },
+  "/feed/entries/restore": {
+   "POST": [
+    "feed"
+   ]
+  },
+  "/feed/preferences": {
+   "GET": [
+    "feed"
+   ],
+   "PUT": [
+    "feed"
+   ]
+  },
+  "/feed/refresh": {
+   "POST": [
+    "feed"
+   ]
+  },
+  "/feed/seen": {
+   "POST": [
+    "feed"
+   ]
   },
   "/habits": {
    "DELETE": [],
@@ -288,6 +342,11 @@
    ]
   },
   "/live/sessions": {
+   "POST": [
+    "live"
+   ]
+  },
+  "/live/sessions/current/end": {
    "POST": [
     "live"
    ]
@@ -549,7 +608,17 @@
     "mcp"
    ]
   },
+  "/mcp/servers/{server_id}/tool-confirmations/batch": {
+   "PUT": [
+    "mcp"
+   ]
+  },
   "/mcp/servers/{server_id}/tool-states": {
+   "PUT": [
+    "mcp"
+   ]
+  },
+  "/mcp/servers/{server_id}/tool-states/batch": {
    "PUT": [
     "mcp"
    ]
@@ -700,6 +769,11 @@
     "media"
    ],
    "PUT": [
+    "media"
+   ]
+  },
+  "/media/works/{kind}/{tmdb_id}/makers": {
+   "GET": [
     "media"
    ]
   },

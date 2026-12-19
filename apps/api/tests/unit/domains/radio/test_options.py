@@ -6,6 +6,7 @@ from itertools import cycle
 
 import pytest
 
+from src.core.config import Settings
 from src.domains.radio.cast import VOICES_APART
 from src.domains.radio.constants import (
     JOURNAL_EVENING_FROM_HOUR,
@@ -15,7 +16,7 @@ from src.domains.radio.constants import (
 from src.domains.radio.formats import FORMAT_SPECS, SPEAKER_ROLES, STAFF_ROLES, RadioRole
 from src.domains.radio.newsroom.catalogue import CATALOGUE
 from src.domains.radio.options import build_options
-from src.domains.radio.personal import PersonalSource
+from src.domains.radio.personal import SOURCE_FEATURE_FLAGS, PersonalSource
 from src.domains.radio.preferences import RadioPreferences
 from src.domains.radio.schemas import RadioOptionsResponse
 from src.domains.radio.setup import VerificationMode
@@ -52,6 +53,31 @@ def test_every_option_published_is_a_setting_the_radio_accepts() -> None:
     assert options.verification_checked[VerificationMode.OFF] == []  # off bills no check
     assert options.verification_default in options.verification_modes
     assert PersonalSource.SENT_MAILS in options.sources
+
+
+def test_a_source_whose_feature_the_instance_does_not_mount_is_offered_no_switch() -> None:
+    """Media and News sit behind flags off by default: a switch for a source the instance
+    can never read would control nothing. What the listener chose about it stays a setting
+    the radio accepts — the record outlives the feature."""
+    options = build_options(
+        voices=[],
+        timer_default_minutes=30,
+        timer_max_minutes=120,
+        verification_default=VerificationMode.NEWS,
+        custom_sources_max=20,
+        unmounted=frozenset({PersonalSource.MEDIA}),
+    )
+    assert PersonalSource.MEDIA not in options.sources
+    assert options.sources == [s for s in PersonalSource if s is not PersonalSource.MEDIA]
+    kept = RadioPreferences.model_validate({"disabled_sources": [PersonalSource.MEDIA]})
+    assert kept.disabled_sources == [PersonalSource.MEDIA]
+
+
+def test_every_source_s_feature_flag_is_a_switch_the_deployment_really_has() -> None:
+    """A flag nobody declares would read as « not mounted » for ever, and hide its source."""
+    for source, flag in SOURCE_FEATURE_FLAGS.items():
+        field = Settings.model_fields.get(flag)
+        assert field is not None and field.annotation is bool, (source, flag)
 
 
 def test_the_settings_give_a_voice_to_every_role_the_team_first() -> None:

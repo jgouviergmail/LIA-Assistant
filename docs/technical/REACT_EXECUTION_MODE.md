@@ -61,7 +61,7 @@ The person chooses in the chat header's menu — Pipeline, ReAct or Automatic �
 
 1. the loop switched off on the instance → the pipeline (`loop_disabled`);
 2. a shape the router's analysis reads that one plan cannot finish → the loop: an act (`act`), something to do for each item (`item_wise`), a skill (`skill`), a reference to what an earlier turn showed (`reference`), a calculation over another domain (`calculation`);
-3. otherwise the request's shape is judged by the native JEV usage `execution_mode` — a figure to work out (`computed`), results to cross-check (`cross_check`), open-ended work (`open_ended`), someone or something only an item's written text names (`named_in_text`: a plan's `$steps` reference passes a field, never a name read in a description) — and the pipeline plans the turn only when all four are JUDGED ABSENT (`direct`); a property present or no judgement at all (`no_decision`) → the loop.
+3. otherwise the request's shape is judged by the native JEV usage `execution_mode` — a figure to work out (`computed`), results to cross-check (`cross_check`), open-ended work (`open_ended`), someone or something only an item's written text names (`named_in_text`: a plan's `$steps` reference passes a field, never a name read in a description) — and the pipeline plans the turn only when all four are JUDGED ABSENT (`direct`); a property present or no judgement at all (`no_decision`) → the loop. A number that only limits what a lookup returns is no figure to work out, and all the details or a summary of ONE named item, like what LIA knows of one named person, is a lookup, not open-ended work (amendment 2026-12-15).
 
 The judgement starts beside the analysis and is cancelled when the analysis already decided; it never raises. What « auto » does on an instance is published (`auto_resolution`: `decided`, `always_react` without a decision provider, `always_pipeline` without the loop), the turn's choice is recorded (`agent_decisions.requested_mode`, `resolution_reason`) and counted (`execution_mode_resolutions_total`), and an automatic answer names its engine under the bubble (`execution_engine`). Completion reads the retained turn record explicitly after its recording scope closes, keeping the live badge equal to the archived one. A confirmed resumption reads the original choice and reason from that turn's register row on a short session, checked against its account and discussion; the checkpoint still owns the engine. Missing evidence leaves the original choice unknown rather than borrowing the person's current preference. A purely conversational answer names no engine. The graph's recursion bound is the loop's whenever « auto » may run it (`recursion_limit_for`). Qualification and its open gap: [ADR-390](../architecture/ADR-390-The-Automatic-Mode-Chooses-The-Engine-Per-Request.md).
 
@@ -679,8 +679,9 @@ without the turn's data; ADR-298 amendment 2026-12-04) or `unknown`.
   on with its plan — a dispatched draft would have answered from the run's result and dropped
   every later step (measured 2026-09-18). A question costs none of the turn's runs. The answer
   becomes a grant (`sandbox_egress_grants`); past `PYTHON_SANDBOX_MAX_GRANTS_PER_USER` it holds
-  for its run alone. The person reviews and revokes grants from *Settings › Skill permissions*,
-  and allows a host there by hand (ADR-327 lot 3). The question is settled for ANY sandbox
+  for its run alone. The person reviews and revokes grants from *Settings › Skill permissions*
+  — one by one, or all at once after a confirmation (`DELETE /sandbox/egress-grants/all`, one
+  statement, the exact count said back) — and allows a host there by hand (ADR-327 lot 3). The question is settled for ANY sandbox
   tool that declares hosts — `run_python_tool` and a skill's `run_skill_command` alike, the
   card's purpose then being the skill and its command — and ONLY here: outside the loop (the skill runner in the response
   node, a pipeline step) and inside a loop nobody watches (a routine — the predicate of the

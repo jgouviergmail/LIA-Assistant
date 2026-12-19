@@ -137,7 +137,9 @@ it('does not expose SMS after the feature is withdrawn or the account is deactiv
 });
 
 it('opens a freshly imported meeting locally and can return to the retained list', async () => {
-  render(<WorldWorkspacePanel {...props} workspace="meetings" initialMeetingId="imported-meeting" />);
+  render(
+    <WorldWorkspacePanel {...props} workspace="meetings" initialMeetingId="imported-meeting" />
+  );
   expect(await screen.findByRole('heading', { name: 'imported-meeting' })).toBeVisible();
   expect(screen.getByText('List paused')).not.toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Back to meetings' }));

@@ -69,3 +69,31 @@ Asking where a request stands costs nothing.
 • each key has its own request limits, and your usage limits apply as in the app
 • never put a key in a web page or in a program that relays other people's text
 • the messages a device sends are yours: they appear in the discussion they name, like typed ones
+
+## Can a device talk with LIA out loud?
+
+Yes, with **Settings › External access (Audio Direct)**, if your instance offers it. A device of
+yours, such as the LIA companion, then holds a real spoken conversation with LIA, like the app's
+direct live session: it uses your Live connector, looks up your calendar, mail or notes while it
+talks to you, and never acts on its own; when the conversation ends, what you said becomes your own
+message in the discussion. The section only makes the device's key (shown once, after confirming
+your identity), gives it a new secret or revokes it: it has no level and no option. Anyone who
+speaks to the device while it listens speaks as you, so revoke the key if the device is lost or
+given away. This key works for the voice only; an API key cannot open a voice session, nor an
+Audio Direct key send a text message.
+
+## What is the LIA companion, and how do I get one?
+
+A small desk device that is LIA's face and voice: a **Waveshare ESP32-S3-Touch-AMOLED-1.8** board,
+with two living white eyes on black and a button that opens a spoken conversation.
+
+• **What it does**: the BOOT button, or a double tap on the screen, opens your Live direct session on
+  the provider and model chosen in LIA; a finger on the eyes cuts the voice short, a slide sets the
+  volume, and the session's duration and cost show beside the green dot
+• **Its eyes** have a mood that kindness warms and roughness sours; they fall asleep at night and
+  wake when the device is shaken or picked up
+• **Building it**: its free firmware is in LIA's repository, in `devices/companion`; you write your
+  Wi-Fi, your server's address and the key made in **Settings › External access (Audio Direct)**
+  into it, then build and flash it by following the companion guide
+• it runs on mains power (USB) today and keeps nothing but its settings and the id of a session in
+  progress

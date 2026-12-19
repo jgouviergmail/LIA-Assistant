@@ -4,7 +4,8 @@
  * it the same way, before anything of it was seen.
  *
  * Each request is numbered: a panel shows the dialog of the request it has not closed yet,
- * derived from it during render, so nothing is copied from a prop into a state.
+ * derived from it during render, so nothing is copied from a prop into a state. A newer request
+ * makes whatever a panel had open give way, in every panel (`use-requested-dialog.ts`).
  */
 import type { BroadcastRef, TvBroadcast } from '@/types/media';
 import type { FilmPreview } from './CinemaFilmDialog';

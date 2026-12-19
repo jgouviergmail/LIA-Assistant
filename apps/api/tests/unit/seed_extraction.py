@@ -9,6 +9,10 @@ named here (extraction of 2026-11-06, held honest by ``test_pricing_seed_extract
 Four of them -- ``llama3.2``, ``mistral``, ``qwen2.5`` and ``sonar-reasoning`` -- left on
 2026-11-11, when the owner had the bundle applied to production as written: it retires a model it
 prices only in the past and that no slot names.
+
+Twenty-three more were retired by the operator through the admin screen (journal
+``llm_model_deactivated``): twenty-two OpenAI models on 2026-12-11 and ``gemini-4-argon`` on
+2026-12-13, carried into the bundle on 2026-12-17 at the owner's request.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ RETIRED_BY_THE_OPERATOR: frozenset[str] = frozenset(
         "claude-haiku-4-5",
         "claude-opus-4-5",
         "claude-sonnet-4-5",
+        "gemini-4-argon",
         "gemini-2.5-flash-native-audio-preview-12-2025",
         "gemini-2.5-flash-preview-tts",
         "gemini-2.5-pro-preview-tts",
@@ -29,10 +34,28 @@ RETIRED_BY_THE_OPERATOR: frozenset[str] = frozenset(
         "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
         "gemini-3.7-flash",
+        "gpt-4.1",
+        "gpt-4.1-mini",
         "gpt-4.1-nano",
+        "gpt-4o",
         "gpt-4o-2024-05-13",
+        "gpt-4o-audio-preview",
+        "gpt-4o-mini",
+        "gpt-4o-mini-audio-preview",
+        "gpt-4o-mini-realtime-preview",
+        "gpt-4o-mini-search-preview",
+        "gpt-4o-mini-transcribe",
+        "gpt-4o-realtime-preview",
+        "gpt-4o-search-preview",
+        "gpt-4o-transcribe-diarize",
+        "gpt-5",
         "gpt-5-chat-latest",
         "gpt-5-codex",
+        "gpt-5-mini",
+        "gpt-5-nano",
+        "gpt-5-pro",
+        "gpt-5-search-api",
+        "gpt-5.1",
         "gpt-5.1-chat-latest",
         "gpt-5.1-codex",
         "gpt-5.1-codex-max",
@@ -40,6 +63,10 @@ RETIRED_BY_THE_OPERATOR: frozenset[str] = frozenset(
         "gpt-5.2-chat-latest",
         "gpt-5.2-codex",
         "gpt-5.3-chat-latest",
+        "gpt-audio",
+        "gpt-audio-mini",
+        "gpt-realtime",
+        "gpt-realtime-mini",
         "llama3.2",
         "mistral",
         "o1",

@@ -13,6 +13,8 @@ from pathlib import Path
 import httpx
 import structlog
 
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
+
 logger = structlog.get_logger(__name__)
 
 TOKEN_FILENAME = "management.token"
@@ -67,7 +69,9 @@ class ProxyManagement:
         return token
 
     def _client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(timeout=self._timeout, transport=self._transport)
+        return httpx.AsyncClient(
+            verify=shared_http1_tls_context(), timeout=self._timeout, transport=self._transport
+        )
 
     async def reload(self) -> None:
         """Ask the proxy to re-read its ruleset and swap it in atomically.

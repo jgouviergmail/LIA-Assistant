@@ -56,14 +56,25 @@ graph TB
 
 | Provider | Models | Pricing Source |
 |----------|--------|----------------|
-| OpenAI | gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-terra, gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-terra, gpt-5.6-sol, gpt-5.6-luna, gpt-4.1-mini, gpt-4.1-nano, o1, o1-mini | Seeded in DB (the 2026-09-23 additions — gpt-6-*, gemini-3.8-flash and four Qwen models — also by migration `f6c2a8e4b0d7`, gpt-6.1-sol by `fc0147eeb095`, and gpt-6.2-astra and gpt-6.2-sol at their list prices by `c4e19a7b2d60`, since production never replays the seed) |
+| OpenAI | gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-terra, gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-terra, gpt-5.6-sol, gpt-5.6-luna, gpt-4.1-mini, gpt-4.1-nano, o1, o1-mini; transcription: gpt-transcribe; live, billed by session time: gpt-live-1.2, gpt-live-1.1, gpt-live-1 | Seeded in DB (gpt-live-1.2 by migration `def90e92e5b5`, read 2026-12-18: 0.05 USD per active minute, `per_audio_minute`, and its camera 0.02 USD per minute shared in `video_input_unit_price` — « $0.07 per minute while sharing video », ADR-299 amendment 2026-12-18; gpt-transcribe, OpenAI's current transcription model, 0.0045 USD per minute, by migration `5c1d8e3a7b29`, read 2026-12-17: the replacement OpenAI names for the four models it shuts down on 2027-02-26, and the meetings' OpenAI fallback since; it labels no speaker;the 2026-09-23 additions — gpt-6-*, gemini-3.8-flash and four Qwen models — also by migration `f6c2a8e4b0d7`, gpt-6.1-sol by `fc0147eeb095`, and gpt-6.2-astra and gpt-6.2-sol at their list prices by `c4e19a7b2d60`, since production never replays the seed) |
 | Anthropic | claude-fable-5-2, claude-fable-5-1, claude-fable-5, claude-opus-5-5, claude-opus-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-5-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, claude-opus-4-5, claude-sonnet-4-5, claude-haiku-4-5 | Seeded in DB (the ADR-306 additions also by migration `c3e7a1f5d9b2`, claude-sonnet-5-5 by `fc0147eeb095`, claude-haiku-5-5 and Sonnet 5.5's 0.10 cache read of 2026-10-07 by `36ecac9a51ea`, claude-fable-5-2 at its list price by `5cccb7a8d77f`; claude-haiku-5-5 carries its tier « up to 100,000 tokens », the longer prompts it bills 5x are not expressed) |
 | DeepSeek | deepseek-flash, deepseek-v4-pro, deepseek-v4-flash (retired alias), deepseek-chat, deepseek-reasoner | Seeded in DB (deepseek-flash also by migration `e9b5d7f3a2c4`) |
 | Perplexity | sonar-pro, sonar-reasoning | Seeded in DB |
-| Gemini | gemini-4-neon, gemini-4-hydrogen, gemini-4-carbon, gemini-4-argon, gemini-3.8-flash, gemini-3.7-flash, gemini-3.6-flash, gemini-3.5-flash, gemini-3.1-flash-lite, gemini-3.1-pro-preview; speech: gemini-3.8-flash-tts, gemini-3.8-flash-lite-tts, gemini-3.1-flash-tts-preview, gemini-2.5-flash-preview-tts, gemini-2.5-pro-preview-tts; image, the TOKEN part of its bill (its images are priced per image in `image_generation_pricing`): gemini-nano-banana-2.1; live (speech-to-speech, text rates plus the audio pair and the image rate): gemini-4-live | Seeded in DB (gemini-4-live also by migration `d4f7a2c9e1b3`, read 2026-12-04: 3.8 Live's token prices, which it replaces; gemini-nano-banana-2.1 also by migration `f2b8d4e6a1c9`; the 2026-09-26 additions — gemini-3.1-flash-lite and three speech models — also by migration `7b3e9d1f5c2a`; gemini-4-argon by `8e4c20f65b91`, gemini-4-carbon and gemini-4-hydrogen by `c4e19a7b2d60`, gemini-4-neon by `3cb8a9b75bd0` (paid tier only, no introductory rate), Argon and Carbon at their regular rate rather than the introductory one that ends on 2026-11-30; gemini-3.8-flash and the two 3.8 speech models carry the price valid through 2026-12-31; they double on 2027-01-01 and must be edited then) |
+| Gemini | gemini-4-neon, gemini-4-hydrogen, gemini-4-carbon, gemini-4-argon, gemini-3.8-flash, gemini-3.7-flash, gemini-3.6-flash, gemini-3.5-flash, gemini-3.1-flash-lite, gemini-3.1-pro-preview; speech: gemini-3.8-flash-tts, gemini-3.8-flash-lite-tts, gemini-3.1-flash-tts-preview, gemini-2.5-flash-preview-tts, gemini-2.5-pro-preview-tts; image, the TOKEN part of its bill (its images are priced per image in `image_generation_pricing`): gemini-nano-banana-2.1; live (speech-to-speech, text rates plus the audio pair and the image rate): gemini-live-1, gemini-4-live; live, billed by session time: gemini-live-duplex-1 | Seeded in DB (gemini-4-live also by migration `d4f7a2c9e1b3`, read 2026-12-04: 3.8 Live's token prices, which it replaces; gemini-live-1 and gemini-live-duplex-1 by `7f3e2b9c5d14`, read 2026-12-17: Gemini Live 1 at Gemini 4 Live's list prices plus a text cache read at 0.0375 (95 % off; its audio and image cache reads, 0.15 and 0.05, have no column), Live Duplex 1 at 0.09 USD per session minute with audio alone — its camera minute (+0.015) and thinking tokens (1.50 / 7.50 per 1M) are not expressed, and no LIA session opens it (Live Interactions API only); gemini-nano-banana-2.1 also by migration `f2b8d4e6a1c9`; the 2026-09-26 additions — gemini-3.1-flash-lite and three speech models — also by migration `7b3e9d1f5c2a`; gemini-4-argon by `8e4c20f65b91`, gemini-4-carbon and gemini-4-hydrogen by `c4e19a7b2d60`, gemini-4-neon by `3cb8a9b75bd0` (paid tier only, no introductory rate), Argon and Carbon at their regular rate rather than the introductory one that ends on 2026-11-30; gemini-3.8-flash and the two 3.8 speech models carry the price valid through 2026-12-31; they double on 2027-01-01 and must be edited then) |
 | Qwen | qwen4-max, qwen4-35b-a3b, qwen3.8-max, qwen3.8-flash, qwen3.7-max, qwen3.7-plus, qwen3.7-flash, qwen3.6-plus, qwen3.6-flash, qwen3.5-plus, qwen3.5-flash, qwen3-max | Seeded in DB (Germany (Frankfurt) grid, Global deployment scope, for the models added 2026-09-23 and the two Qwen4 models added 2026-12-04 — these also by migration `d4f7a2c9e1b3`, at their original prices; their cached price is the implicit cache hit, which qwen4-max's pages leave to the Model Studio console, read there on 2026-12-04 — see [LLM_PROVIDERS.md](./LLM_PROVIDERS.md)) |
-| Fish Audio | speech: s3-pro, s2.1-pro, s2.1-pro-free, s2-pro, s1, drama-3; transcription: transcribe-1, transcribe-1-pro | Seeded in DB and by migration `a9326a120b55` (ADR-345, with the ElevenLabs v4 pair an upgraded instance never received); `s3-pro` by `c7b3ae4fe3ed` (read 2026-12-02, the day it was released: the S2 models' price, and no free S3 model exists — a name the API does not know is served and billed as `s2.1-pro`). Speech is billed per UTF-8 BYTE of the text — stored as `per_1m_tokens` with bytes as tokens, which the `fishaudio` voice family counts; transcription per audio hour on the duration rounded up to the second. `drama-3`'s price is the owner's (the vendor publishes none); `s1` carries the retirement its vendor announced |
+| Fish Audio | speech: s3-pro, s3-pro-free, s2.1-pro, s2-pro, s1, drama-3; transcription: transcribe-1, transcribe-1-pro; live (speech-to-speech): realtime-1-mini | Seeded in DB and by migration `a9326a120b55`; `s3-pro-free` is the row `s2.1-pro-free` became (Fish Audio's « S3 Pro Free », 0 USD, « replaces s2.1-pro-free », changelog 2026-12-02), renamed by hand in production on 2026-12-15 and by migration `5c1d8e3a7b29` on an upgraded instance, the slots naming it with it; `realtime-1-mini` by `7f3e2b9c5d14` (read 2026-12-17: 1.20 USD per session hour on the Realtime API, `per_audio_hour`; an AGENT in realtime mode is billed at the agents' conversation rate, which the vendor's record states — LIA prices no agent session; the same connector's model opened with NO agent is priced by this row, at its session seconds, ADR-300 amendment 2026-12-17) (ADR-345, with the ElevenLabs v4 pair an upgraded instance never received); `s3-pro` by `c7b3ae4fe3ed` (read 2026-12-02, the day it was released: the S2 models' price, and no free S3 model exists — a name the API does not know is served and billed as `s2.1-pro`). Speech is billed per UTF-8 BYTE of the text — stored as `per_1m_tokens` with bytes as tokens, which the `fishaudio` voice family counts; transcription per audio hour on the duration rounded up to the second. `drama-3`'s price is the owner's (the vendor publishes none); `s1` carries the retirement its vendor announced |
+| TypeSafe | native decisions (no chat): jev-1.16.0, jev-1.14.0, jev-1.13.0 | Seeded in DB and by migrations `b138c047a5d2`, `8e4c20f65b91` and `511082d5b06a`: input tokens only, output free, the same standard rate for the three. jev-1.16.0 was read on 2026-12-18; its launch rate (half, through 2026-12-31 UTC) is deliberately not applied, so until that date the vendor bills half of what the instance records. A model's version and the decision thresholds are one qualified pair ([JEV_INTEGRATION.md](./JEV_INTEGRATION.md#changer-de-version-du-modèle)) |
 | Ollama | * (local models) | Free (0.00) |
+
+The lists above name what the bundles price, not what is offered: a model the operator
+retired in production through the admin screen is carried into the bundles as an inactive
+catalogue row whose tariffs stay as inactive history (`tests/unit/seed_extraction.py`,
+`RETIRED_BY_THE_OPERATOR`), so applying a bundle never re-activates it. On 2026-12-17 that
+took in the retirements of 2026-12-11 and 2026-12-13: twenty-two OpenAI models (gpt-4.1,
+gpt-4.1-mini, gpt-4o, gpt-4o-mini and their audio, realtime and search previews, the two
+transcription models, gpt-5, gpt-5.1, gpt-5-mini, gpt-5-nano, gpt-5-pro, gpt-5-search-api,
+gpt-audio, gpt-audio-mini, gpt-realtime, gpt-realtime-mini), gemini-4-argon, and every image
+price of gpt-image-1, gpt-image-1-mini, gpt-image-1.5 and gpt-image-2.
 
 ---
 
@@ -369,6 +380,21 @@ endroit prêtait 2,50 / 10 $ à `gpt-4.1-mini`, qui coûte 0,40 / 1,60 $). La r�
 le bundle `infrastructure/database/seeds/llm_pricing_seed.sql` ; une instance existante
 le reçoit par migration, puisque la production ne rejoue jamais le seed, et chaque
 migration de tarifs a une garde qui tient les deux sources égales.
+
+**Un modèle ajouté déclare ce qu'il voit, et un modèle live le prix de sa caméra**
+(ADR-299, amendement 2026-12-18 ; demande du propriétaire : « cela doit devenir une
+vérification obligatoire quand je te demande d'ajouter un nouveau modèle »). Chaque ajout
+lit sur la page de l'éditeur si le modèle prend des images (`supports_vision`, la capacité
+« vision » de l'écran et du classeur) et, pour un modèle live (`kind` `realtime`), le prix de
+la caméra dans l'unité de son tarif : par million de jetons d'image, ou par minute de vidéo
+partagée ; 0 pour un modèle live qui ne voit pas. La caméra d'une session live suit cette
+capacité (`domains/live/model_vision.py`), jamais une liste dans le code. La garde
+`test_live_video_pricing_migration_guard.py` tient les deux faits ensemble dans le bundle
+(un prix positif sur une ligne qui voit, 0 sur une ligne qui ne voit pas), et
+`test_live_model_vision_migration_guard.py` tient une installation neuve et une instance
+migrée aux mêmes lignes qui voient. Dans l'écran, un modèle live qui ne voit pas prend 0
+quand la case reste vide, et la case est obligatoire pour un modèle live qui voit ; le
+classeur porte les deux colonnes, un 0 relu comme un 0.
 
 **Audit des prix du 2026-09-23** (migration `d5f8b2a6c9e3`, garde
 `test_published_price_corrections_guard.py`). Chaque tarif actif des trois tables
@@ -784,8 +810,12 @@ ligne dit sa date d'effet. Les règles qui NE sont PAS des prix vivent dans le c
 supplément d'écriture de cache (`CachedModelPrice.cache_write_multiplier`, ADR-306, et
 `cache_write_extended_multiplier` pour l'écriture d'une heure, ADR-362), les
 fenêtres horaires (ADR-223), les prix audio des modèles live (ADR-300) et le prix image
-d'un modèle live qui voit (`video_input_unit_price`, amendement 2026-12-04 de l'ADR-299 :
-sans lui, une session live ne propose jamais la caméra).
+d'un modèle live qui voit (`video_input_unit_price`, amendements 2026-12-04 et 2026-12-18
+de l'ADR-299 : dans l'unité de sa ligne, par million de jetons d'image ou par minute de
+vidéo partagée, jamais hérité à travers un changement d'unité ; chaque tarif live le déclare,
+0 quand le modèle ne prend pas de caméra, migration `d2e10cbe3dd4` ; vide, une session live
+ne propose jamais la caméra ; elle n'est proposée qu'au modèle dont la capacité « vision » est
+cochée, migration `d8f3d6a7cb97`).
 
 ### Model Selection Strategy
 

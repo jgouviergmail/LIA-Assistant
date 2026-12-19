@@ -59,7 +59,7 @@ async def main(cases_path: Path, output: Path):
                     ),
                     patch.object(module, "choose_many_with_jev", choose),
                 ):
-                    keep = await module.try_filter_items(
+                    keep, _ = await module.try_filter_items(
                         case["items"], case["criterion"], "synthetic"
                     )
                 row.update(

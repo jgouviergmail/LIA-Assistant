@@ -3,13 +3,7 @@ import type { NewsCategory } from '@/lib/news/categories';
 
 export type NewsSourceKind = 'rss' | 'atom' | 'json_feed' | 'html_listing';
 export type NewsSourceState =
-  | 'unread'
-  | 'healthy'
-  | 'empty'
-  | 'degraded'
-  | 'blocked'
-  | 'unsupported'
-  | 'expired';
+  'unread' | 'healthy' | 'empty' | 'degraded' | 'blocked' | 'unsupported' | 'expired';
 
 export interface NewsPreferences {
   version: number;
@@ -123,13 +117,7 @@ export type NewsContentRef =
 export type NewsContentKind = 'full' | 'excerpt' | 'unavailable';
 export type NewsTranslationPart = 'metadata' | 'body';
 export type NewsJobState =
-  | 'queued'
-  | 'running'
-  | 'succeeded'
-  | 'failed'
-  | 'cancelled'
-  | 'uncertain'
-  | 'alias';
+  'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'uncertain' | 'alias';
 export interface NewsQuery {
   surface?: 'feed' | 'saved';
   topics_only?: boolean;
@@ -299,12 +287,7 @@ export type NewsFactDomain = 'news' | 'statistics' | 'law' | 'science' | 'transp
 /** What a passage of a reference source may establish, as the registry declares it. */
 export type NewsFactNature = 'primary' | 'agency' | 'secondary' | 'comparison' | 'lead' | 'index';
 export type NewsFactVerdictValue =
-  | 'confirmed'
-  | 'mostly_confirmed'
-  | 'disputed'
-  | 'mostly_false'
-  | 'false'
-  | 'unverifiable';
+  'confirmed' | 'mostly_confirmed' | 'disputed' | 'mostly_false' | 'false' | 'unverifiable';
 export type NewsFactConfidence = 'high' | 'medium' | 'low';
 export interface NewsFactClaim {
   id: number;

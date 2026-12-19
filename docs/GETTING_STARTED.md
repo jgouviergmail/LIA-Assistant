@@ -6,7 +6,7 @@
 
 **Version**: 4.0
 **Last Updated**: 2026-11-01
-**Compatibility**: LIA v7.0.0
+**Compatibility**: LIA v7.1.0
 
 ## Table of Contents
 
@@ -63,7 +63,7 @@ default. See [World activation, architecture and qualification limits](technical
 
 **Writing, the personal growth spaces, Media and News are optional.** The installer asks about each and leaves them off until the operator opts in: `writing` sets `WRITING_ENABLED` and `WRITING_DOCX_ENABLED` (Word editing self-hosts SuperDoc's DOCX engine, a separately licensed proprietary component fetched at build time), `personal_growth` sets `FOCUS_ENABLED`, `FOCUS_COACHING_ENABLED`, `THEATRE_ENABLED` and `LANGUAGE_QUARTER_ENABLED`, `media` sets `MEDIA_ENABLED` and `MEDIA_AI_ENABLED`, and `news` sets `NEWS_ENABLED` and `NEWS_AI_ENABLED`. Media then asks for the instance's TMDB key, hidden and optional: skipped, the TV guide works and the cinema says it is not configured. None of them adds a Compose service or a boot step; the ordinary migrations create their tables and their model slots come from the native registry. See [Writing](technical/WRITING_WORKSPACE.md), [Focus](technical/FOCUS.md), [Theatre](technical/THEATRE.md), [Language Quarter](technical/LANGUAGE_QUARTER.md), [Media](technical/MEDIA.md) and [News](technical/NEWS.md).
 
-**Composio and external access are optional.** The installer asks about each and leaves them off until the operator opts in: `composio` sets `COMPOSIO_ENABLED` (each person then connects the apps of their own Composio project with their own Composio key; no instance key) and `external_access` sets `EXTERNAL_ACCESS_ENABLED` (each person's own devices then talk to LIA in plain text over REST, each with a revocable key; the API must be reachable from those devices). Neither adds a Compose service or a boot step. See [MCP integration](technical/MCP_INTEGRATION.md) and [external access](technical/EXTERNAL_ACCESS.md).
+**Composio and external access are optional.** The installer asks about each and leaves them off until the operator opts in: `composio` sets `COMPOSIO_ENABLED` (each person then connects the apps of their own Composio project with their own Composio key; no instance key) and `external_access` sets `EXTERNAL_ACCESS_ENABLED` (each person's own devices then talk to LIA in plain text over REST, each with a revocable key; the API must be reachable from those devices). When external access and Live are both offered, `external_audio_direct` sets `EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED`: a device of the person's own, such as the LIA companion (an ESP32-S3 board, firmware in `devices/companion`), then holds their Live direct session with a key of its own. None adds a Compose service or a boot step. See [MCP integration](technical/MCP_INTEGRATION.md) and [external access](technical/EXTERNAL_ACCESS.md).
 
 **Interactive place maps are optional.** At initial setup, the installer can collect a browser Maps API key and a production Cloud map ID together. Leave both empty to skip; the Position card still lists the places. These inputs stay in the private `.env`, outside public installer state and LLM bootstrap data. Restrict the browser key by HTTP referrer and API; enable the required Google Maps services in your own project. Do not use `DEMO_MAP_ID` in production. Later changes are made in that private environment file; the installer preserves existing operator values. Loading the interactive map requires a click after its cost is shown. No additional service or migration is needed. See [HTML cards](technical/HTML_CARDS.md).
 
@@ -85,19 +85,19 @@ For ElevenLabs and Fish Audio speech, `ELEVENLABS_TTS_MAX_CONCURRENCY` and `FISH
 | Voice providers | ElevenLabs (STT/TTS), Fish Audio (STT/TTS), Edge TTS (free), OpenAI (STT/TTS), Gemini TTS + local Whisper STT |
 | Configurable model and decision slots | [Model registry](../apps/api/src/domains/llm_config/constants.py) and [native JEV usages](../apps/api/src/domains/llm_config/jev_registry.py), administered per slot |
 | UI languages | 6 — fr, en, es, de, it, zh |
-| Prometheus metrics | 710 |
+| Prometheus metrics | 715 |
 | Grafana dashboards | 35 |
-| Built-in FAQ knowledge base | 680 questions in six languages; the English help corpus is indexed at startup |
+| Built-in FAQ knowledge base | 694 questions in six languages; the English help corpus is indexed at startup |
 
 ### Technical Architecture
 
 | Layer | Technologies | Versions |
 |-------|--------------|----------|
 | **Backend** | FastAPI + LangGraph + SQLAlchemy | FastAPI 0.163.2, LangGraph 1.2.14, LangChain 1.3.15, SQLAlchemy 2.0.59, Python 3.14 |
-| **Frontend** | Next.js + React + TailwindCSS | Next.js 16.4.5, React 19.3.1 |
+| **Frontend** | Next.js + React + TailwindCSS | Next.js 16.5.2, React 19.3.1 |
 | **Database** | PostgreSQL + pgvector | PostgreSQL 16 (`pgvector/pgvector`, pinned by version and digest) |
 | **Cache/Sessions** | Redis | Redis 7.4 |
-| **Observability** | Prometheus + Grafana + Loki + Tempo (+ Langfuse in dev) | Prometheus 3.16.0, Grafana 12.4.11, Loki 3.7.8, Tempo 2.10.8 |
+| **Observability** | Prometheus + Grafana + Loki + Tempo (+ Langfuse in dev) | Prometheus 3.17.0, Grafana 12.4.11, Loki 3.7.8, Tempo 2.10.8 |
 | **Backups** | pg_dump sidecar with 3-tier rotation | `postgres-backup-local` (its `16-alpine` build, pinned) |
 
 ### Capabilities & Integrations
@@ -1433,7 +1433,7 @@ The tables below show the **reference configuration a fresh install starts from*
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
 | `voice_transcription` | ElevenLabs | `scribe_v2` | — | — | — |
-| `voice_tts` | Fish Audio | `s2.1-pro-free` | — | — | — |
+| `voice_tts` | Fish Audio | `s3-pro-free` | — | — | — |
 | `voice_comment` | Anthropic | `claude-haiku-5-5` | 1.0 | 5 000 | none |
 | `telephony_synthesis` | Anthropic | `claude-sonnet-5-5` | 0.4 | 100 000 | medium |
 
@@ -1445,7 +1445,7 @@ The tables below show the **reference configuration a fresh install starts from*
 | `radio_analyst` | Anthropic | `claude-sonnet-5-5` | 0.3 | 50 000 | medium |
 | `radio_verifier` | Anthropic | `claude-sonnet-5-5` | 0.0 | 50 000 | medium |
 | `radio_translator` | Anthropic | `claude-haiku-5-5` | 0.2 | 50 000 | medium |
-| `radio_voice` | Fish Audio | `s2.1-pro-free` | — | — | — |
+| `radio_voice` | Fish Audio | `s3-pro-free` | — | — | — |
 
 #### LIA World
 

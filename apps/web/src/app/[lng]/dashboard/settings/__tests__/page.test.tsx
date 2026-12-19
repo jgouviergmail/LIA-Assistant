@@ -62,10 +62,24 @@ vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: authState.user }),
 }));
 
-const navState = vi.hoisted(() => ({ params: new URLSearchParams() }));
+const navState = vi.hoisted(() => ({ params: new URLSearchParams(), push: vi.fn() }));
+// The feed's way back while the settings are a card's destination (`FeedVisit.tsx`), and the
+// width the rail and the pane stand side by side from.
+const feed = vi.hoisted(() => ({
+  back: null as { href: string; label: string } | null,
+  claims: [] as boolean[],
+  wide: false,
+}));
+vi.mock('@/components/feed/FeedVisit', () => ({
+  useFeedReturn: (claim: boolean) => {
+    feed.claims.push(claim);
+    return feed.back;
+  },
+}));
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => feed.wide }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
-    push: vi.fn(),
+    push: navState.push,
     replace: vi.fn(),
     back: vi.fn(),
     forward: vi.fn(),
@@ -115,6 +129,10 @@ describe('Settings page — master-detail shell', () => {
     });
     window.history.replaceState({}, '', '/en/dashboard/settings');
     navState.params = new URLSearchParams();
+    navState.push.mockReset();
+    feed.back = null;
+    feed.claims = [];
+    feed.wide = false;
     authState.user = { id: 'u1', email: 'u@example.test', is_superuser: false };
     configState.features = { ...MOUNTED };
     portrait.asked = [];
@@ -191,6 +209,31 @@ describe('Settings page — master-detail shell', () => {
       LIA_VOICES_ENDPOINT,
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
+  });
+
+  it('goes back to the feed from the section a card opened, holding the way back on a phone', async () => {
+    navState.params = new URLSearchParams('section=voice-mode');
+    feed.back = { href: '/en/dashboard/feed', label: 'feed.return.label' };
+    const { user } = renderPage();
+    await waitFor(() => {
+      expect(document.querySelector('#settings-section-voice-mode')).not.toBeNull();
+    });
+
+    expect(feed.claims.at(-1)).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'feed.return.label' }));
+    expect(navState.push).toHaveBeenCalledWith('/en/dashboard/feed', { scroll: false });
+  });
+
+  it('leaves the frame’s way back on a wide screen, where the pane has none of its own', async () => {
+    navState.params = new URLSearchParams('section=voice-mode');
+    feed.back = { href: '/en/dashboard/feed', label: 'feed.return.label' };
+    feed.wide = true;
+    renderPage();
+    await waitFor(() => {
+      expect(document.querySelector('#settings-section-voice-mode')).not.toBeNull();
+    });
+
+    expect(feed.claims.every(claim => !claim)).toBe(true);
   });
 
   it('ignores an unknown ?section= token and lands on the overview', async () => {

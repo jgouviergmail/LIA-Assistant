@@ -37,6 +37,10 @@ the current body version.
 | Boulon     | `boulon`    | Rounded mechanical companion            |
 | Oscar      | `oscar`     | Miniature butler                        |
 
+**Bip 3D** (`bip3d`) is not in this table: it is a real 3D model, the same for both genders, with no
+artwork of its own to relight. It plays Bip's performances through the same rig and is described in
+[COMPANION_3D.md](COMPANION_3D.md).
+
 Each character has distinct reviewed masculine and feminine bodies; the feminine
 art places its pink tied ribbon on the crown. The same native eye textures and
 facial channels preserve expressions in both variants. The
@@ -93,13 +97,15 @@ the current facial pose and retains the original limb pose. Preview cards use
 the local `motionEnabled` gate, then wake
 only on hover or keyboard focus; `life=false` alone would still permit breathing.
 New device preferences select `bip` at the largest preset; existing saved
-styles and sizes are preserved. The public landing explicitly presents the
-masculine BIP at that size without changing the application's preferences.
+styles and sizes are preserved. The public landing explicitly presents Bip 3D
+at that size without changing the application's preferences.
 The demo web service sets `lia_gender=male` on a first document visit when the
 cookie is absent (`DEMO_MODE_ENABLED=true`). A saved variant takes precedence;
 ordinary installations keep their existing default.
-An operator can separately opt one deployment into a BIP introduction campaign
-using the server-only runtime `AVATAR_STYLE_ROLLOUT_ID` option, empty by default.
+An operator can separately opt one deployment into an avatar introduction campaign
+using the server-only runtime `AVATAR_STYLE_ROLLOUT_ID` option, empty by default,
+and `AVATAR_STYLE_ROLLOUT_STYLE`, the style it selects (BIP when empty; ADR-342
+amendment of 2026-12-19). A new style needs a new identifier.
 The authenticated host reads `/api/runtime-ui`, rehydrates browser preferences,
 and changes only the style and persisted campaign marker once for that identifier.
 Later manual choices, visibility, size and both positions remain intact.

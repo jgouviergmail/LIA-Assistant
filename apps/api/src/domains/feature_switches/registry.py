@@ -138,6 +138,9 @@ class PlatformCapability(str, Enum):
     MEDIA_AI = "media_ai"
     # News collection/translation is separate from optional editorial enrichment.
     NEWS = "news"
+    # ADR-422 — the feed: one list of cards over the person's sources, dated by when each
+    # was added; a window over other capabilities, reading through their own doors.
+    FEED = "feed"
     NEWS_AI = "news_ai"
 
 
@@ -208,6 +211,16 @@ CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
         setting_key=SystemSettingKey.CAPABILITY_NEWS_AI_ENABLED,
         route_enforced=True,
         service_enforced=True,
+    ),
+    # ADR-422: the routes ARE the ability. Off, the page and its header door disappear and
+    # no source is read for it; what each source records stays where it is, and the
+    # feed's own entries (when each card was added, which were removed) are kept (ADR-280).
+    PlatformCapability.FEED: CapabilitySpec(
+        capability=PlatformCapability.FEED,
+        family="media",
+        env_flag="feed_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_FEED_ENABLED,
+        route_enforced=True,
     ),
     PlatformCapability.LANGUAGE_QUARTER: CapabilitySpec(
         capability=PlatformCapability.LANGUAGE_QUARTER,

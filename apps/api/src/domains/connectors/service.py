@@ -82,6 +82,7 @@ from src.infrastructure.cache.redis import SessionService, get_redis_session
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.email import get_email_service
 from src.infrastructure.resilience import get_circuit_breaker
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -1030,7 +1031,9 @@ class ConnectorService:
         await self._activation_preflight(user_id, [ConnectorType.PHILIPS_HUE])
 
         # 2. Create whitelist entry via remote API
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT_HUE_API) as client:
+        async with httpx.AsyncClient(
+            verify=shared_http1_tls_context(), timeout=HTTP_TIMEOUT_HUE_API
+        ) as client:
             # Enable link button remotely
             await client.put(
                 f"{HUE_REMOTE_API_BASE_URL}/bridge/0/config",

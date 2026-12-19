@@ -10,13 +10,7 @@
  */
 
 export type RadioStatus =
-  | 'idle'
-  | 'starting'
-  | 'waiting'
-  | 'playing'
-  | 'paused'
-  | 'ending'
-  | 'ended';
+  'idle' | 'starting' | 'waiting' | 'playing' | 'paused' | 'ending' | 'ended';
 
 export type RadioEvent =
   | 'start'

@@ -139,7 +139,11 @@ describe('useWaitingMessage', () => {
     await act(async () => {
       response = await result.current.sendNow();
     });
-    expect(mockApi.post).toHaveBeenCalledWith(`/agents/chat/waiting/send${QUERY}`, undefined, undefined);
+    expect(mockApi.post).toHaveBeenCalledWith(
+      `/agents/chat/waiting/send${QUERY}`,
+      undefined,
+      undefined
+    );
     expect(response?.stopping).toBe(true);
     await waitFor(() => expect(result.current.message?.send_requested).toBe(true));
   });

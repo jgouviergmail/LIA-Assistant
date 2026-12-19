@@ -3,13 +3,15 @@
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from pydantic import JsonValue, SecretStr
 
+from src.core.debug_observation import jev_observation_scope
 from src.infrastructure.llm.typesafe_client import (
     MAX_QUESTIONS,
     ChoiceQuestion,
@@ -221,6 +223,8 @@ async def test_http_scope_and_item_decisions_keep_one_charge_and_inspectable_hit
         started_at=datetime.now(UTC),
         requested_model=config.model,
         context=context_preview("synthetic list"),
+        # As captured in the JEV view of the discussion whose turn filters the list.
+        scope=jev_observation_scope(UUID(int=2), 1),
     )
     real_client = httpx.AsyncClient
     requests: list[httpx.Request] = []
@@ -229,8 +233,8 @@ async def test_http_scope_and_item_decisions_keep_one_charge_and_inspectable_hit
         requests.append(request)
         return httpx.Response(200, json=body)
 
-    def mock_http() -> httpx.AsyncClient:
-        return real_client(transport=httpx.MockTransport(serve))
+    def mock_http(**kwargs: Any) -> httpx.AsyncClient:
+        return real_client(**{**kwargs, "transport": httpx.MockTransport(serve)})
 
     with (
         patch.object(
@@ -242,7 +246,7 @@ async def test_http_scope_and_item_decisions_keep_one_charge_and_inspectable_hit
         patch.object(jev_runtime, "get_cached_usd_eur_rate", return_value=0.9),
         patch.object(jev_runtime, "begin_trace", AsyncMock(return_value=trace)),
         patch.object(jev_http.httpx, "AsyncClient", side_effect=mock_http),
-        observing() as probe,
+        observing(owner_id=owner) as probe,
     ):
         async with tracker:
             attempt = await jev_runtime.choose_many_with_jev(

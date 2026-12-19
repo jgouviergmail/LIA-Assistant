@@ -6,8 +6,9 @@
  * added on the API side (habits, then the workboard) appears here with no
  * frontend release. Three claims only a browser proves:
  *
- * - every one of the thirteen published sources is a named switch, in the
- *   published order, and « Habits » is among them with its own glyph;
+ * - every published source is a named switch, in the published order, and a
+ *   source added on the API side (Media and News, ADR-423) answers the keyboard
+ *   like the first one;
  * - availability is a fact ABOUT a source, never its state: a source the
  *   account cannot produce still renders ON with a « Not connected » note
  *   attached through `aria-describedby`, while an available one carries no
@@ -16,12 +17,15 @@
  * - refusing one source is ONE write carrying the FULL sorted refusal set,
  *   and the moment kinds (ADR-281) sit in their own block beside the sources.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import type { Page } from '@playwright/test';
 
 import { test, expect, type MockRoute } from '../fixtures';
 import { awaitStyledPage, expectNoOverflow, prepareTheme } from './overflow-report';
 
-/** The server's own display order (heartbeat/source_policy.py). */
+/** The server's own display order (heartbeat/source_policy.py, `HEARTBEAT_SOURCE_ORDER`). */
 const ALL_SOURCES = [
   'calendar',
   'emails',
@@ -31,29 +35,23 @@ const ALL_SOURCES = [
   'memories',
   'journals',
   'health_signals',
+  'sms',
   'birthdays',
   'open_loops',
   'departure',
   'habits',
   'workboard',
+  'focus',
+  'theatre',
+  'media',
+  'news',
 ];
 
-/** The labels the six-language vocabulary gives them in English. */
-const LABELS: Record<string, string> = {
-  calendar: 'Calendar',
-  emails: 'Emails',
-  tasks: 'Tasks',
-  weather: 'Weather',
-  interests: 'Interests',
-  memories: 'Memories',
-  journals: 'Journals',
-  health_signals: 'Health',
-  birthdays: 'Birthdays',
-  open_loops: 'Commitments',
-  departure: 'Leave-by advice',
-  habits: 'Habits',
-  workboard: 'Workboard',
-};
+/** The names the page renders, read from the English catalogue itself. */
+const english = JSON.parse(
+  readFileSync(path.join(__dirname, '../../locales/en/translation.json'), 'utf8')
+) as { heartbeat: Record<string, unknown> };
+const labelOf = (source: string): string => String(english.heartbeat[`source_${source}`]);
 
 /** Mirrors `HeartbeatSettings` (src/hooks/useHeartbeatSettings.ts). */
 const SETTINGS = {
@@ -83,7 +81,7 @@ async function openTopics(page: Page): Promise<void> {
 }
 
 test.describe('heartbeat settings panel', () => {
-  test('the thirteen published sources are named switches in the published order', async ({
+  test('the published sources are named switches in the published order', async ({
     page,
     authenticate,
     mockApi,
@@ -99,7 +97,7 @@ test.describe('heartbeat settings panel', () => {
       .evaluateAll(nodes => nodes.map(node => node.id.replace('heartbeat-source-', '')));
     expect(names).toEqual(ALL_SOURCES);
     for (const source of ALL_SOURCES) {
-      await expect(page.getByRole('switch', { name: LABELS[source] })).toBeVisible();
+      await expect(page.getByRole('switch', { name: labelOf(source), exact: true })).toBeVisible();
     }
 
     // The one refusal in the payload is the one switch that is off.
@@ -203,6 +201,15 @@ test.describe('heartbeat settings panel', () => {
     );
     // The fold's badge counts what is refused now.
     await expect(page.locator('summary', { hasText: 'Notification topics' })).toContainText('2');
+
+    // The newest sources answer the keyboard: the focus stays on the switch just pressed.
+    const news = page.getByRole('switch', { name: labelOf('news'), exact: true });
+    await news.focus();
+    await page.keyboard.press('Space');
+    await expect.poll(() => writes.length, { timeout: 10_000 }).toBe(2);
+    expect(writes[1]).toEqual({ heartbeat_disabled_sources: ['emails', 'habits', 'news'] });
+    await expect(news).toHaveAttribute('aria-checked', 'false');
+    await expect(news).toBeFocused();
   });
 });
 

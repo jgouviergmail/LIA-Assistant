@@ -461,6 +461,67 @@ the words in six locales), `IntegrationsSection.test.tsx`, `ComparisonExplorer.t
 `comparison-data.test.ts`, `pitch-sections.test.tsx`; the section looked at on a computer in the
 light theme and on a phone in the dark one.
 
+## Amendment 2026-12-19 — a beat is told to what beats, never to the document
+
+The page had just been given a 3D companion
+([ADR-425](ADR-425-A-Companion-Can-Be-A-Real-3D-Model-Read-From-The-Same-Rig.md)), and the owner
+wrote: « animation de BIP 3D qui saute en rythme sur la musique n'est pas fluide du tout ». It was
+not the model. Measured the same night at 1920 × 1080 with the music on: **ten pictures a second**,
+with the drawn companion as with the 3D one, for the titles and the scroll as well.
+
+The driver wrote its values on the document (amendment 2026-10-01, point 4). A custom property is
+inherited, so each write restyled every element of the page: 9,379 of them, some 70 ms, at a moment
+that lasts 16. Muted, the same page showed its sixty pictures.
+
+1. **The driver writes on each element that beats**, and only the values its rule reads. They are
+   declared in `BEATING` (`lib/landing/beat-sync.ts`); a test reads `globals.css` and requires every
+   rule a beat moves to be there. The document keeps `data-beat` alone, which changes when the music
+   starts and when it stops.
+2. The page is read again four times a second for what beats on it, so a navigation or a step that moved
+   on is followed. What stops beating is left as it was found.
+3. **What draws reads a number** (`lib/landing/beat-level.ts`): the canvas behind the page no longer
+   looks for a style.
+
+Same page, same music, afterwards: **sixty pictures a second**, the longest gap 17 ms, at 1920 as at
+5120 pixels wide. The height of the companion at each picture is within a millisecond of its arc nine
+times in ten. The choreography is unchanged, rule for rule.
+
+Not retained: registering the properties as not inherited (the elements that beat would no longer see a
+value written on the root), and one browser animation per beat (a second description of nine effects,
+for a gain the measure does not show).
+
+## Amendment 2026-12-19 (b) — a chapter may wear a film of its own
+
+Owner request: « sur la landing, un nouveau chapitre pour l'ESP32-S3 avec un titre qui va bien et comme
+illustration une vidéo de l'ensemble des expressions et scène du compagnon ». The rule of the amendment
+of 2026-10-01 was one `<video>` element for the whole visit, and a chapter wore an infographic.
+
+1. **The visit keeps one video with sound, the operator's.** A chapter may be shown by a film instead of
+   its infographic (`film` in `chapters-data.ts`): MUTED, looped, a file of the repository, never handed
+   to `LandingVideoHost`, never docked, never beating. It plays only while a quarter of it is in view and
+   the reader has not asked for less motion (its poster then stands still); its own button pauses it or
+   plays it, whatever that preference (`CompanionFilm`).
+2. **Filmed, never captured**: `devices/companion/tools/sim/render-video.mjs` runs the device's eye
+   engine (the simulator's WebAssembly, `build.sh` writes it) frame by frame at a fixed step, reads the
+   panel's memory, dims it by the panel's own brightness and pipes it to ffmpeg: every conversation
+   state, gesture, mood and scene the engine plays, its notices in each language of the site. One film
+   per language, WebM (VP9) and MP4 (H.264) and a poster: 3 min 51 s, about 0.73 MB in WebM (the screen
+   is black around two eyes), 9.7 MB for the six languages in the repository. `render-video.ps1` builds
+   the engine and films them; the same seed gives the same film.
+3. **Each address carries its file's revision** (`?v=`, the first characters of its SHA-256, recorded
+   in `companion-eyes.json`, read by `lib/landing/companion-film.ts`); `preload="none"`, so a reader who
+   never reaches the chapter downloads nothing but the poster.
+
+Evidence: `companion-film.guard.test.ts` (every language of the site on disk, each revision the hash of
+its file, no stray file), `CompanionFilm.test.tsx` (in view, out of view, less motion, the reader's
+pause), `EditorialChapters.test.tsx`; the frames read at 1, 6, 20, 35, 70, 130 and 200 s and the notice
+in French, German and Chinese.
+
+Not retained: a live engine in the page (it is runtime work, the thing this ADR removed, and the
+companion's sixty pictures a second would beat on a landing that measured its own); an animated image
+(nothing a reader can pause, and several times the weight of the same frames in VP9); the operator's
+playlist (it plays in the presentation's place, with its sound, not in the chapter).
+
 ## Alternatives rejected
 
 - **Committing the renditions.** 150–220 MB per 1080p file, past GitHub's

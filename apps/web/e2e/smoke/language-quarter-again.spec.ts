@@ -11,6 +11,7 @@ import { look, receipt, unmockedCalls, workspaceRoute } from '../fixtures/langua
 import en from '../../locales/en/translation.json';
 import type { ImmersionProfile, LanguageLearner } from '../../src/types/language';
 import type { TrainingAttempt, TrainingCreate, TrainingEdit } from '../../src/types/training';
+import { suiteIso } from '../fixtures/clock';
 
 const LQ = en.languageQuarter;
 const SCENE = 'My landlord wrote to me about the flat, and I paste his letter here. '.repeat(48);
@@ -88,7 +89,7 @@ test('a prepared session goes back to its preparation, and the history prepares 
       json: {
         resource_id: 'copy',
         grant: 'fixture',
-        expires_at: new Date(Date.now() + 60000).toISOString(),
+        expires_at: suiteIso(60000),
       },
     },
     {

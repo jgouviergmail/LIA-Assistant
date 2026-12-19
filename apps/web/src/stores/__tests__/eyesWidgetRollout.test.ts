@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EYES_WIDGET_PREFS_KEY } from '@/lib/constants';
 import { useEyesWidgetStore } from '../eyesWidgetStore';
 
+const BIP_V3 = { id: 'production-bip-v3', style: 'bip' } as const;
+const BIP3D = { id: 'production-bip3d-20261219', style: 'bip3d' } as const;
+
 beforeEach(() => {
   localStorage.clear();
   useEyesWidgetStore.setState({ appliedAvatarStyleRolloutId: null });
@@ -16,9 +19,7 @@ describe('avatar preference campaigns', () => {
       throw new DOMException('Storage is full', 'QuotaExceededError');
     });
     try {
-      expect(() =>
-        useEyesWidgetStore.getState().applyAvatarStyleRollout('production-bip-v3')
-      ).not.toThrow();
+      expect(() => useEyesWidgetStore.getState().applyAvatarStyleRollout(BIP_V3)).not.toThrow();
       expect(useEyesWidgetStore.getState()).toMatchObject({
         style: 'cozmo',
         appliedAvatarStyleRolloutId: null,
@@ -36,7 +37,7 @@ describe('avatar preference campaigns', () => {
     store.setSize('auto');
     store.setPosition({ xPct: 20, yPct: 30 });
     store.setLandingPosition({ xPct: 40, yPct: 50 });
-    store.applyAvatarStyleRollout('production-bip-v3');
+    store.applyAvatarStyleRollout(BIP_V3);
     expect(useEyesWidgetStore.getState()).toMatchObject({
       style: 'bip',
       appliedAvatarStyleRolloutId: 'production-bip-v3',
@@ -47,10 +48,28 @@ describe('avatar preference campaigns', () => {
     });
     store.setStyle('billes');
     const chosen = useEyesWidgetStore.getState();
-    store.applyAvatarStyleRollout('production-bip-v3');
+    store.applyAvatarStyleRollout(BIP_V3);
     expect(useEyesWidgetStore.getState()).toBe(chosen);
-    store.applyAvatarStyleRollout('production-bip-v4');
+    store.applyAvatarStyleRollout({ id: 'production-bip-v4', style: 'bip' });
     expect(useEyesWidgetStore.getState().style).toBe('bip');
+  });
+
+  it('selects the style a later campaign names, then leaves the next choice alone', () => {
+    const store = useEyesWidgetStore.getState();
+    store.applyAvatarStyleRollout(BIP_V3);
+    store.setSize('sm');
+    store.applyAvatarStyleRollout(BIP3D);
+    expect(useEyesWidgetStore.getState()).toMatchObject({
+      style: 'bip3d',
+      appliedAvatarStyleRolloutId: 'production-bip3d-20261219',
+      size: 'sm',
+    });
+    expect(JSON.parse(localStorage.getItem(EYES_WIDGET_PREFS_KEY) ?? '{}')).toMatchObject({
+      state: { style: 'bip3d', appliedAvatarStyleRolloutId: 'production-bip3d-20261219' },
+    });
+    store.setStyle('moss');
+    store.applyAvatarStyleRollout(BIP3D);
+    expect(useEyesWidgetStore.getState().style).toBe('moss');
   });
 
   it.each(['', ' ', 'https://invalid.example', 'x'.repeat(81)])(
@@ -58,17 +77,17 @@ describe('avatar preference campaigns', () => {
     id => {
       useEyesWidgetStore.getState().setStyle('cozmo');
       const before = localStorage.getItem(EYES_WIDGET_PREFS_KEY);
-      useEyesWidgetStore.getState().applyAvatarStyleRollout(id);
+      useEyesWidgetStore.getState().applyAvatarStyleRollout({ id, style: 'bip3d' });
       expect(localStorage.getItem(EYES_WIDGET_PREFS_KEY)).toBe(before);
       expect(useEyesWidgetStore.getState().style).toBe('cozmo');
     }
   );
 
   it('a manual display reset does not forget the applied campaign', () => {
-    useEyesWidgetStore.getState().applyAvatarStyleRollout('production-bip-v3');
+    useEyesWidgetStore.getState().applyAvatarStyleRollout(BIP_V3);
     useEyesWidgetStore.getState().reset();
     useEyesWidgetStore.getState().setStyle('cozmo');
-    useEyesWidgetStore.getState().applyAvatarStyleRollout('production-bip-v3');
+    useEyesWidgetStore.getState().applyAvatarStyleRollout(BIP_V3);
     expect(useEyesWidgetStore.getState().style).toBe('cozmo');
   });
 

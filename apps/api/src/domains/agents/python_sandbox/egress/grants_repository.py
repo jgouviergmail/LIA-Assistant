@@ -139,5 +139,20 @@ class EgressGrantRepository(BaseRepository[SandboxEgressGrant]):
         # whose rowcount the generic Result type does not declare.
         return bool(getattr(result, "rowcount", 0))
 
+    async def delete_all_for_user(self, user_id: UUID) -> int:
+        """Revoke every grant of the account in ONE statement (owner request 2026-12-18).
+
+        Args:
+            user_id: The account; no other account's grant is touched.
+
+        Returns:
+            The exact number of grants revoked, zero when none was held.
+        """
+        result = await self.db.execute(
+            delete(SandboxEgressGrant).where(SandboxEgressGrant.user_id == user_id)
+        )
+        await self.db.flush()
+        return int(getattr(result, "rowcount", 0) or 0)
+
 
 __all__ = ["EgressGrantRepository"]

@@ -12,6 +12,12 @@ import { acceptEvent, emptyObservation, OBSERVATION_MAX_BYTES } from '../state';
 import { billingTotals } from '../measurements';
 import { acceptLiveJev, emptyLiveJev, JevLiveCall, type LiveJevCalls } from '../jev-live';
 
+/** The discussion the panel shows: its JEV view is the only one read. */
+const SCOPE = {
+  conversation_id: '00000000-0000-4000-8000-000000000002',
+  conversation_revision: 1,
+};
+
 function JevFeed({
   lng,
   events,
@@ -21,7 +27,7 @@ function JevFeed({
   events?: ObservationEvent[];
   live?: LiveJevCalls;
 }) {
-  const query = useJevDebug();
+  const query = useJevDebug(SCOPE);
   return <Feed lng={lng} query={query} events={events} live={live} />;
 }
 
@@ -65,7 +71,8 @@ function cachedEvent(index: number, overrides: Partial<ObservationEvent> = {}): 
     sequence: index + 1,
     conversation_id: '00000000-0000-4000-8000-0000000000cd',
     conversation_revision: 0,
-    run_id: 'run',
+    // Read during the turn whose call ``trace`` records: both show under that turn.
+    run_id: trace.run_id,
     stream_id: 'stream',
     observed_at: '2026-12-04T10:15:00Z',
     kind: 'snapshot',
@@ -102,6 +109,47 @@ describe('JEV debug feed independent of chat turns', () => {
     expect(screen.getByText('chat.debug_panel.observation.losses')).toBeVisible();
     expect(screen.getByText('chat.debug_panel.observation.evicted')).toBeVisible();
   });
+  it('groups the calls by chat turn, the newest first, as the execution view does', async () => {
+    const older: JevCallTrace = {
+      ...trace,
+      id: 'older-call',
+      run_id: 'older-turn',
+      started_at: '2026-09-28T14:00:00Z',
+      response: null,
+      responses: { selection: trace.response },
+      decision_labels: { selection: 'Older turn decision' },
+    };
+    const newer: JevCallTrace = {
+      ...trace,
+      id: 'newer-call',
+      run_id: 'newer-turn',
+      started_at: '2026-09-28T16:00:00Z',
+      response: null,
+      responses: { selection: trace.response },
+      decision_labels: { selection: 'Newer turn decision' },
+    };
+    const read = cachedEvent(1, { run_id: 'older-turn', observed_at: '2026-09-28T14:00:01Z' });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ ...page, calls: [older, newer] });
+    const { user } = renderWithProviders(<JevFeed lng="en" events={[read]} />);
+    const turns = await screen.findByRole('combobox', { name: key('turn') });
+    // One option per turn, the newest first and shown.
+    expect(
+      within(turns)
+        .getAllByRole('option')
+        .map(option => option.getAttribute('value'))
+    ).toEqual(['newer-turn', 'older-turn']);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByText('Newer turn decision')).toBeVisible();
+    expect(screen.queryByText('Older turn decision')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cached appointment 1')).not.toBeInTheDocument();
+    // Another turn chosen: its calls and the cache reads it made, nothing of the other.
+    await user.selectOptions(turns, 'older-turn');
+    expect(screen.getByText('Older turn decision')).toBeVisible();
+    expect(screen.queryByText('Newer turn decision')).not.toBeInTheDocument();
+    expect(screen.getByText('Cached appointment 1')).toBeVisible();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+  });
+
   it('keeps five separate calls with the same usage instead of merging their titles', async () => {
     const calls: JevCallTrace[] = Array.from({ length: 5 }, (_, index) => ({
       ...trace,

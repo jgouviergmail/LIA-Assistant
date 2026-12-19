@@ -29,7 +29,6 @@ const GROUP_PLACES: Record<SettingsGroupKey, FunctionPlace> = {
 const PLACEMENTS: Partial<Record<SettingsSectionToken, FunctionPlace>> = {
   'generated-assets': 'multimedia',
   memories: 'memory',
-  'rag-spaces': 'library',
   skills: 'engineering',
   'mcp-servers': 'engineering',
   plugins: 'engineering',
@@ -116,7 +115,6 @@ const ACTIVITIES: ReadonlySet<SettingsSectionToken> = new Set([
   'reminders',
   'journals',
   'health-metrics',
-  'rag-spaces',
   'meetings',
   'sms',
   'user-consumption-export',

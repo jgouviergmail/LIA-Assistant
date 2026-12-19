@@ -26,7 +26,7 @@ import re
 import uuid
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from redis.asyncio import Redis
 
@@ -45,6 +45,9 @@ from src.domains.live.training_binding import (
     stored_destination,
     validate_training_binding,
 )
+
+if TYPE_CHECKING:
+    from src.domains.live.providers.protocol import CredentialHolder
 
 _RECORD_SUFFIX: Final = ":record"
 #: The turns of a DIRECT session, kept until its end (ADR-301): a Redis LIST
@@ -123,6 +126,9 @@ class LiveSessionRecord:
     purpose: Literal["ordinary", "training"] = "ordinary"
     training: TrainingLiveTarget | None = None
     training_setup_digest: str | None = None
+    #: The Audio Direct key that opened the session (spec 2026-12-15 § 5.3): such a session is
+    #: driven by that key alone. None for a browser's session and on a record written before.
+    external_grant_id: uuid.UUID | None = None
 
     def __post_init__(self) -> None:
         """A partial or malformed durable binding never silently becomes Main."""
@@ -173,7 +179,7 @@ class LiveSessionRecord:
             encode_training_target(self.training) if self.training is not None else None
         )
         payload["user_id"] = str(self.user_id)
-        for name in ("lia_conversation_id", "lia_activity_id"):
+        for name in ("lia_conversation_id", "lia_activity_id", "external_grant_id"):
             value = getattr(self, name)
             payload[name] = str(value) if value is not None else None
         for name in ("started_at", "expires_at", "nonce_until", "standby_since", "awake_since"):
@@ -186,6 +192,15 @@ class LiveSessionRecord:
         """A private practice session can never reach ordinary transcript or relay storage."""
         if self.purpose != "ordinary":
             raise ExecutionRevoked()
+
+    @property
+    def credential_holder(self) -> CredentialHolder:
+        """Who holds this session's credentials: the device whose key opened it, else a page.
+
+        The one reading of the fact (design 2026-12-17 § 3.5): every mint of the session (its
+        start, a reconnection, a wake) asks it, never a copy kept beside it.
+        """
+        return "device" if self.external_grant_id is not None else "page"
 
     # -- the standby (ADR-329) ---------------------------------------------------
 
@@ -294,22 +309,22 @@ class LiveSessionRecord:
             provider_conversation_ids=tuple(
                 str(item) for item in payload.get("provider_conversation_ids") or ()
             ),
-            lia_conversation_id=(
-                uuid.UUID(payload["lia_conversation_id"])
-                if payload.get("lia_conversation_id") is not None
-                else None
-            ),
+            lia_conversation_id=_stored_uuid(payload, "lia_conversation_id"),
             lia_conversation_revision=payload.get("lia_conversation_revision"),
-            lia_activity_id=(
-                uuid.UUID(payload["lia_activity_id"])
-                if payload.get("lia_activity_id") is not None
-                else None
-            ),
+            lia_activity_id=_stored_uuid(payload, "lia_activity_id"),
             record_revision=payload.get("record_revision", 0),
             purpose=purpose,
             training=training,
             training_setup_digest=payload.get("training_setup_digest"),
+            # A record written before the Live door's keys was opened by a browser.
+            external_grant_id=_stored_uuid(payload, "external_grant_id"),
         )
+
+
+def _stored_uuid(payload: dict[str, Any], name: str) -> uuid.UUID | None:
+    """An identifier the record stored as text, or None where it stored none."""
+    value = payload.get(name)
+    return uuid.UUID(str(value)) if value is not None else None
 
 
 class LiveSessionStore:

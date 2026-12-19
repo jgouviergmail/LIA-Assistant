@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, BrowserContextOptions } from '@playwright/test';
+import { joinSuiteClock } from './clock';
 
 export interface WorldDevice {
   context: BrowserContext;
@@ -18,6 +19,11 @@ export async function createWorldDevice(
     browser.browserType().name() === 'webkit' ? await browser.browserType().launch() : null;
   try {
     const context = await (owned ?? browser).newContext(options);
+    // Another person of the same journey lives at its present, as the journey's page does.
+    await joinSuiteClock(context).catch(async (error: unknown) => {
+      await context.close();
+      throw error;
+    });
     return {
       context,
       async close() {

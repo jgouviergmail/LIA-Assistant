@@ -24,9 +24,21 @@
  *  - `session.usage.updated` (the session's seconds, the context window's
  *    ratio) feeds the banner's indicative meter and nothing else: the
  *    seconds are the person's own, counted in the browser, recorded nowhere
- *    (owner rule amended 2026-09-19: a live display is not an accounting).
+ *    (owner rule amended 2026-09-19: a live display is not an accounting);
+ *  - a model that sees (GPT-Live-1.2) takes the camera as a TRACK of this
+ *    connection (ADR-299 amendment 2026-12-18): where the session may offer
+ *    it, a send-only video transceiver is negotiated in the offer « without
+ *    opening the camera », and the camera goes on and off it by
+ *    `replaceTrack`, never by a new offer; `currentDirection` after the
+ *    answer says whether the provider took it. Each change is told to the
+ *    model in a silent `session.thinking.append`: earlier images stay in its
+ *    conversation, the last view may be gone (the vendor's own guide). The
+ *    sender holds the track to the published pace and edge before it travels
+ *    (`trackSendBounds`): the model samples about one image a second.
  */
+import { logger } from '@/lib/logger';
 import type { LiveTransport } from '../transport';
+import { trackSendBounds } from '../camera-capture';
 import { openaiUsageReport } from '../meter';
 import { RequestComposer } from '../request-composer';
 import { charTokenCost, estimateTokens } from '../delegation';
@@ -53,7 +65,7 @@ const APPEND_SAFETY = 0.8;
 export const OPENAI_COMPOSE_GRACE_MS = 400;
 /** The assistant's transcript quiet for this long = its utterance ended. */
 export const OPENAI_SPEAKING_QUIET_MS = 1500;
-/** How long the offer waits for ICE gathering to complete (the reference's own bound). */
+/** How long the offer waits for its first candidate, at most (the reference's own bound). */
 export const OPENAI_ICE_GATHERING_TIMEOUT_MS = 10_000;
 /** How long `close()` waits for `session.closed` before tearing the connection down. */
 export const OPENAI_CLOSE_WAIT_MS = 3000;
@@ -98,20 +110,36 @@ export function splitForAppend(
   return parts;
 }
 
-/** Wait for the peer connection's ICE gathering, bounded (the reference's own pattern). */
-function waitForIceGathering(pc: RTCPeerConnection, timeoutMs: number): Promise<void> {
-  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+function offersACandidate(pc: RTCPeerConnection): boolean {
+  return pc.localDescription?.sdp.includes('a=candidate') ?? false;
+}
+
+/**
+ * Wait until the offer carries a candidate, or the gathering ends, bounded.
+ *
+ * The offer used to wait for the WHOLE gathering: measured 2026-12-17 in Chrome on
+ * this transport's own peer (no ICE server, one audio transceiver, a data
+ * channel), the first host candidate is there in 1-5 ms and the gathering
+ * completes at 141-156 ms — a wait every GPT-Live opening paid. The vendor's own
+ * browser example sends its offer with no candidate at all: the service learns
+ * the browser's address from its connectivity checks. Sent with the first one,
+ * the offer still names where the browser is.
+ */
+function waitForCandidate(pc: RTCPeerConnection, timeoutMs: number): Promise<void> {
+  if (pc.iceGatheringState === 'complete' || offersACandidate(pc)) return Promise.resolve();
   return new Promise(resolve => {
     const timer = setTimeout(done, timeoutMs);
     function done() {
       clearTimeout(timer);
       pc.removeEventListener('icegatheringstatechange', check);
+      pc.removeEventListener('icecandidate', check);
       resolve();
     }
     function check() {
-      if (pc.iceGatheringState === 'complete') done();
+      if (pc.iceGatheringState === 'complete' || offersACandidate(pc)) done();
     }
     pc.addEventListener('icegatheringstatechange', check);
+    pc.addEventListener('icecandidate', check);
   });
 }
 
@@ -130,9 +158,20 @@ export class OpenAiLiveTransport implements LiveTransport {
   private closedResolvers: Array<() => void> = [];
   private startedResolver: (() => void) | null = null;
   private eventSeq = 0;
+  /** The send-only video transceiver negotiated in the offer, where the session may show a camera. */
+  private video: RTCRtpTransceiver | null = null;
+  /** The published pace and edge the camera track is held to on the sender. */
+  private videoPolicy: LiveConnectOptions['video'] = null;
+  /** A camera track is on the sender: what the model was last told. */
+  private videoShared = false;
 
   get isOpen(): boolean {
     return this.channel?.readyState === 'open';
+  }
+
+  /** The provider's answer accepted the camera: the negotiated direction is still send-only. */
+  get videoTrackReady(): boolean {
+    return this.video?.currentDirection === 'sendonly';
   }
 
   async connect(options: LiveConnectOptions, events: LiveTransportEvents): Promise<void> {
@@ -157,6 +196,10 @@ export class OpenAiLiveTransport implements LiveTransport {
     for (const track of options.microphone?.getAudioTracks() ?? []) {
       pc.addTrack(track, options.microphone as MediaStream);
     }
+    // Negotiated now, the camera opened only when the person shares it: the vendor's
+    // own order (the transceiver, then the events channel, then the offer).
+    this.videoPolicy = options.video ?? null;
+    this.video = this.videoPolicy ? pc.addTransceiver('video', { direction: 'sendonly' }) : null;
     const started = new Promise<void>(resolve => {
       this.startedResolver = resolve;
     });
@@ -164,7 +207,7 @@ export class OpenAiLiveTransport implements LiveTransport {
     try {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      await waitForIceGathering(pc, OPENAI_ICE_GATHERING_TIMEOUT_MS);
+      await waitForCandidate(pc, OPENAI_ICE_GATHERING_TIMEOUT_MS);
       const sdp = pc.localDescription?.sdp ?? offer.sdp ?? '';
       const answer = await exchange(options.credential, sdp);
       await pc.setRemoteDescription({ type: 'answer', sdp: answer });
@@ -389,6 +432,52 @@ export class OpenAiLiveTransport implements LiveTransport {
     this.send({ type: on ? 'session.input_audio.unmute' : 'session.input_audio.mute' });
   }
 
+  /**
+   * The camera's track onto the negotiated sender, or off it, with no new offer. A
+   * change of state is told to the model silently: it keeps the earlier images, so
+   * without the word it may describe a view that is gone.
+   */
+  async setVideoTrack(track: MediaStreamTrack | null, notice: string | null): Promise<void> {
+    const sender = this.video?.sender;
+    if (track === null && (!sender || !this.videoTrackReady)) {
+      // Nothing to take back: the connection is gone, or no camera ever travelled on it.
+      this.videoShared = false;
+      return;
+    }
+    if (!sender || !this.videoTrackReady) throw new Error('live_video_unavailable');
+    // Bounded before it travels: not one image goes out at the camera's own pace.
+    if (track) await this.boundSender(sender, track);
+    await sender.replaceTrack(track);
+    const shared = track !== null;
+    if (shared === this.videoShared) return;
+    this.videoShared = shared;
+    if (notice) this.append('session.thinking.append', notice, null);
+  }
+
+  /**
+   * The track's bounds on the sender (`trackSendBounds`). Best effort: a browser that
+   * refuses a bound still carries the camera, at its own pace, and the refusal is logged.
+   */
+  private async boundSender(sender: RTCRtpSender, track: MediaStreamTrack): Promise<void> {
+    const policy = this.videoPolicy;
+    if (!policy) return;
+    // `getParameters` then `setParameters` with no wait between (the specification's
+    // transaction); Safari and Firefox may still list no encoding.
+    const parameters = sender.getParameters();
+    const encodings = parameters.encodings?.length ? parameters.encodings : [{}];
+    Object.assign(encodings[0], trackSendBounds(track.getSettings(), policy));
+    parameters.encodings = encodings;
+    try {
+      await sender.setParameters(parameters);
+    } catch (error) {
+      logger.warn('live_video_track_bounds_refused', {
+        component: 'openai-webrtc',
+        // A browser rejects with a DOMException (InvalidModificationError…), or a RangeError.
+        reason: error instanceof Error || error instanceof DOMException ? error.name : 'unknown',
+      });
+    }
+  }
+
   async close(): Promise<void> {
     if (this.isOpen) {
       const closed = new Promise<void>(resolve => this.closedResolvers.push(resolve));
@@ -404,6 +493,9 @@ export class OpenAiLiveTransport implements LiveTransport {
   private teardown(): void {
     this.releaseRemote?.();
     this.releaseRemote = null;
+    this.video = null;
+    this.videoPolicy = null;
+    this.videoShared = false;
     if (this.speakingTimer) clearTimeout(this.speakingTimer);
     this.speakingTimer = null;
     this.speaking = false;

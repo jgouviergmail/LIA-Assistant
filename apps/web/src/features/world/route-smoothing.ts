@@ -46,7 +46,7 @@ export function simplifyRoute(
   radius: number
 ): Point[] {
   const result: Point[] = [];
-  for (let first = 0; first < route.length; ) {
+  for (let first = 0; first < route.length;) {
     let next = route.length - 1;
     while (next > first && !clearSegment(nav, from, route[next], radius)) next--;
     const point = route[next];

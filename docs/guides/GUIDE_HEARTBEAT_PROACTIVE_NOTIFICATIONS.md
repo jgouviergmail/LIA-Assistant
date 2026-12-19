@@ -386,6 +386,12 @@ journal_result = await self._fetch_journals(user_id, user, query=journal_query)
 | Recent interest notifs | `InterestNotification` JOIN | Toujours disponible | `[]` |
 | Time | Calcul depuis timezone | Toujours disponible | Toujours OK |
 
+La liste complete et tenue a jour des sources est dans
+[HEARTBEAT_AUTONOME.md](../technical/HEARTBEAT_AUTONOME.md) § « Context Sources » :
+elle compte aussi, entre autres, la selection du soir de la section Media et les
+articles non lus des Actualites, deux sources d'ARRIERE-PLAN qui ne sont jamais seules
+un motif d'interruption (ADR-423).
+
 ### HeartbeatContext
 
 Le dataclass `HeartbeatContext` agregue toutes les sources avec un helper `has_meaningful_context()` qui verifie qu'au moins une source a retourne des donnees utiles :

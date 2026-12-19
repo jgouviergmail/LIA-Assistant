@@ -11,7 +11,6 @@ import { CosmosDarkFirst } from '@/components/landing/cosmic/CosmosDarkFirst';
 import { CosmosThemeDefault } from '@/components/landing/cosmic/CosmosThemeDefault';
 import { getSiteOrigin, localizedUrl } from '@/lib/site-origin';
 
-
 function buildLangUrl(path: string, lng: Language): string {
   return localizedUrl(getSiteOrigin(), path, lng);
 }
@@ -50,7 +49,9 @@ export async function generateMetadata({ params }: StoryPageProps): Promise<Meta
       locale: LOCALE_MAP[lng],
       alternateLocale: languages.filter(l => l !== lng).map(l => LOCALE_MAP[l]),
       type: 'website',
-      images: socialImage ? [{ url: socialImage, width: 2125, height: 1193, alt: title }] : undefined,
+      images: socialImage
+        ? [{ url: socialImage, width: 2125, height: 1193, alt: title }]
+        : undefined,
     },
     twitter: {
       card: 'summary_large_image',

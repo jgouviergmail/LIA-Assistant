@@ -1,6 +1,8 @@
 """Paid synthetic qualification of the shipped consultation gate.
 
-Run from apps/api with PYTHONPATH=. Native mode prompts for an ephemeral key. The
+Run from apps/api with PYTHONPATH=. Native mode prompts for an ephemeral key, and
+``--model`` names the version qualified: a threshold holds for the version it was read
+on (the same states concluded 69 % on one version and 39 % on the next, 2026-12-15). The
 initiative utility gate this script also measured was retired on 2026-11-08 (ADR-374).
 """
 
@@ -20,10 +22,10 @@ from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.services.planner import jev_consultation
 from src.domains.agents.services.smart_catalogue_service import FilteredCatalogue
 from src.infrastructure.llm.decision_types import DecisionAttempt
-from src.infrastructure.llm.typesafe_client import NoulQuestion, TypeSafeClient, TypeSafeError
+from src.infrastructure.llm.typesafe_client import TypeSafeClient, TypeSafeError
 
 
-async def native(output, cases, repetitions, key):
+async def native(output, cases, repetitions, key, model):
     rows = []
     owner = UUID(int=1)
     async with httpx.AsyncClient() as http:
@@ -38,27 +40,26 @@ async def native(output, cases, repetitions, key):
                 }
 
                 async def choose(*, record=row, **kwargs):
+                    # The product asks both keys in one request (the listing chosen and
+                    # whether the request steers it): the replay sends that same request.
                     try:
-                        question = kwargs["question"]
-                        if isinstance(question, NoulQuestion):
-                            batch = await client.choose_many(
-                                model="jev-1.13.0",
-                                state=kwargs["state"],
-                                questions={"selection": question},
-                                timeout_seconds=5,
-                            )
-                            record["answer"] = batch.nouls["selection"].model_dump()
-                            record["tokens"] = batch.usage.model_dump()
-                            return DecisionAttempt(outcome="success", nouls=batch.nouls)
-                        result = await client.choose(
-                            model="jev-1.13.0",
+                        batch = await client.choose_many(
+                            model=model,
                             state=kwargs["state"],
-                            question=question,
+                            questions=kwargs["questions"],
                             timeout_seconds=5,
                         )
-                        record["answer"] = result.answer.model_dump()
-                        record["tokens"] = result.usage.model_dump()
-                        return DecisionAttempt(outcome="success", answer=result.answer)
+                        record["answers"] = {
+                            name: answer.model_dump()
+                            for name, answer in {**batch.answers, **batch.nouls}.items()
+                        }
+                        record["tokens"] = batch.usage.model_dump()
+                        return DecisionAttempt(
+                            outcome="success",
+                            answer=batch.answers.get("selection"),
+                            answers=batch.answers,
+                            nouls=batch.nouls,
+                        )
                     except TypeSafeError as exc:
                         record["error"] = exc.code
                         if exc.usage is not None:
@@ -112,9 +113,9 @@ async def native(output, cases, repetitions, key):
                         ),
                     ),
                     patch.object(jev_consultation, "available_paths", return_value=paths),
-                    patch.object(jev_consultation, "choose_with_jev", choose),
+                    patch.object(jev_consultation, "choose_many_with_jev", choose),
                 ):
-                    result = await jev_consultation.try_consultation_plan(
+                    result, _ = await jev_consultation.try_consultation_plan(
                         qi, {}, catalogue, journal_context=""
                     )
                 selected = result.plan.metadata["jev_path"] if result and result.plan else "other"
@@ -140,6 +141,11 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--repetitions", type=int, choices=(1, 2), default=2)
     parser.add_argument(
+        "--model",
+        required=True,
+        help="the decision model to qualify; a threshold holds for the version it was read on",
+    )
+    parser.add_argument(
         "--corpus",
         type=Path,
         default=Path(__file__).parents[1] / "tests/fixtures/jev_gate_cases.json",
@@ -147,5 +153,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     cases = json.loads(args.corpus.read_text(encoding="utf-8"))
     asyncio.run(
-        native(args.output, cases, args.repetitions, getpass.getpass("TypeSafe key (not stored): "))
+        native(
+            args.output,
+            cases,
+            args.repetitions,
+            getpass.getpass("TypeSafe key (not stored): "),
+            args.model,
+        )
     )

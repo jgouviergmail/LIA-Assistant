@@ -35,16 +35,20 @@ export function MCPServerBehaviorEditor({ serverId, ownerId, onToolStateChanged,
     },
     t
   );
+  const names = (behavior?.tools ?? []).map(tool => tool.tool_name);
   return (
     <>
       <MCPServerBehaviorPanel
         behavior={behavior}
         loading={loading}
-        updating={flow.busy || states.busyTool !== null}
+        updating={flow.busy || states.busyTool !== null || states.busyAll}
         notice={error && !behavior ? t('settings.mcp.behavior.load_failed') : null}
         onToolChoice={(tool, choice) => void flow.choose(tool.tool_name, choice)}
         onToolEnabled={(tool, enabled) => void states.toggle(tool.tool_name, enabled)}
         busyTool={states.busyTool}
+        onAllEnabled={enabled => states.setAll(names, enabled)}
+        onAllChoice={choice => flow.chooseAll(names, choice)}
+        busyAll={states.busyAll || flow.busy}
         t={t}
       />
       <MCPConfirmationLooseningDialog

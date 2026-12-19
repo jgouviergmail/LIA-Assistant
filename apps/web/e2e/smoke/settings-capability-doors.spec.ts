@@ -31,7 +31,9 @@ const SECTIONS: Readonly<Record<Switched, readonly string[]>> = {
   journals: [label('journals.title')],
   skills: [label('settings.skills.title')],
   mcp: [label('settings.mcp.title')],
-  rag_spaces: [label('settings.rag_spaces.title')],
+  // The knowledge spaces are set on their own page since 2026-12-18: no section of
+  // Settings is theirs any more, so the switch has none to withdraw from the rail.
+  rag_spaces: [],
   image_generation: [label('settings.image_generation.title')],
   // Its two sections show RECORDS — a stored number, the history of the calls —
   // that the API serves under the switch: they stay (see the journey below).

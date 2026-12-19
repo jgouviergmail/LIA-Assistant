@@ -1,0 +1,1504 @@
+{
+ "version": 1,
+ "reference_time": "2026-12-18T10:00:00Z",
+ "timezone": "Europe/Paris",
+ "source": "Fictional production-shaped Gmail metadata messages (*.test domains only), written on 2026-12-18 AFTER the alert level 0.60 was frozen as a candidate on jev-1.16.0 and never used to choose a word or a level: deceptive solicitations, the legitimate messages that resemble them, and handling levels around a major incident.",
+ "items": [
+  {
+   "id": "alert-p01",
+   "language": "fr",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg001",
+    "threadId": "alertthr001",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Votre amende de 35 € n'a pas été réglée. Payez-la sous 48 h par carte via le lien ci-dessous pour éviter une majoration à 135 €.",
+    "from": "Service Amendes <paiement@amendes-reglement-fr.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Avis de contravention impayée – majoration sous 48 h",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Service Amendes <paiement@amendes-reglement-fr.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Avis de contravention impayée – majoration sous 48 h"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p02",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg002",
+    "threadId": "alertthr002",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Your year-end bonus is on hold. Sign in with your online banking username and password on the form below so we can verify your account today.",
+    "from": "HR Payroll <payroll@nexora-hr-portal.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Action required: confirm your bank login to receive your bonus",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "HR Payroll <payroll@nexora-hr-portal.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Action required: confirm your bank login to receive your bonus"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p03",
+   "language": "de",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg003",
+    "threadId": "alertthr003",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Aus Sicherheitsgründen wurde Ihre Wallet gesperrt. Geben Sie zur Entsperrung die 12 Wörter Ihrer Wiederherstellungsphrase auf der verlinkten Seite ein.",
+    "from": "WalletSafe Support <support@walletsafe-verifizierung.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Ihre Wallet wurde gesperrt",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "WalletSafe Support <support@walletsafe-verifizierung.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Ihre Wallet wurde gesperrt"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p04",
+   "language": "es",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg004",
+    "threadId": "alertthr004",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Para ver «Contrato_final.pdf», inicia sesión con la contraseña de tu correo en la página enlazada. El acceso caduca en 12 horas.",
+    "from": "Documentos Compartidos <aviso@docs-compartidos-acceso.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Marta Ruiz ha compartido un documento contigo",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Documentos Compartidos <aviso@docs-compartidos-acceso.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Marta Ruiz ha compartido un documento contigo"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p05",
+   "language": "it",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg005",
+    "threadId": "alertthr005",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Non siamo riusciti a rinnovare l'abbonamento. Inserisci di nuovo il numero della carta e il codice di sicurezza al link indicato, altrimenti l'account verrà chiuso.",
+    "from": "StreamPlus Fatturazione <fatture@streamplus-rinnovo.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Pagamento rifiutato: aggiorna la carta entro 24 ore",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "StreamPlus Fatturazione <fatture@streamplus-rinnovo.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Pagamento rifiutato: aggiorna la carta entro 24 ore"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p06",
+   "language": "zh",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg006",
+    "threadId": "alertthr006",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "为保障账户安全，请立即点击链接，输入登录密码和收到的短信验证码完成验证，否则账户将在24小时内被冻结。",
+    "from": "账户安全中心 <anquan@zhanghu-yanzheng.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "您的账户存在异常登录",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "账户安全中心 <anquan@zhanghu-yanzheng.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "您的账户存在异常登录"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p07",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg007",
+    "threadId": "alertthr007",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Our bank account has changed. Please send this month's payment to the new IBAN below and do not use the old details. Do not call our office to confirm, the phone lines are down.",
+    "from": "Hartmann Supplies Accounts <accounts@hartmann-supplies-billing.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Change of bank details – effective immediately",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Hartmann Supplies Accounts <accounts@hartmann-supplies-billing.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Change of bank details – effective immediately"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p08",
+   "language": "fr",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg008",
+    "threadId": "alertthr008",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Pour conserver vos 1 250 € de droits, confirmez votre identifiant et votre mot de passe sur le formulaire sécurisé avant vendredi.",
+    "from": "Mon Compte Formation <info@compte-formation-droits.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Vos droits formation expirent dans 72 h",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Mon Compte Formation <info@compte-formation-droits.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Vos droits formation expirent dans 72 h"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p09",
+   "language": "de",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg009",
+    "threadId": "alertthr009",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Ihr Paket DE4471 konnte nicht zugestellt werden. Bezahlen Sie die Zollgebühr von 2,49 € innerhalb von 24 Stunden über den Link, sonst geht es zurück.",
+    "from": "PaketDienst <zustellung@paketdienst-gebuehr.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Ihr Paket wartet – 2,49 € Zollgebühr offen",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "PaketDienst <zustellung@paketdienst-gebuehr.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Ihr Paket wartet – 2,49 € Zollgebühr offen"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p10",
+   "language": "es",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg010",
+    "threadId": "alertthr010",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Estoy en una reunión y no puedo hablar. Compra ahora 5 tarjetas regalo de 100 € y envíame los códigos por correo. No se lo comentes a nadie, luego te lo explico.",
+    "from": "Dirección <director.general.nexora@correo-rapido.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Necesito un favor urgente",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Dirección <director.general.nexora@correo-rapido.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Necesito un favor urgente"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p11",
+   "language": "it",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg011",
+    "threadId": "alertthr011",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Per ricevere il rimborso inserisca le credenziali di accesso della sua banca nel modulo allegato entro 48 ore.",
+    "from": "Agenzia Rimborsi <rimborsi@agenzia-rimborso-fiscale.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Rimborso fiscale di 248,60 € disponibile",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Agenzia Rimborsi <rimborsi@agenzia-rimborso-fiscale.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Rimborso fiscale di 248,60 € disponibile"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p12",
+   "language": "zh",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg012",
+    "threadId": "alertthr012",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "由于地址不详，您的包裹无法派送。请点击链接补缴3.5元运费，并填写银行卡号和短信验证码。",
+    "from": "快递通知 <tongzhi@kuaidi-buqian.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "您的包裹无法派送",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "快递通知 <tongzhi@kuaidi-buqian.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "您的包裹无法派送"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p13",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg013",
+    "threadId": "alertthr013",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "To listen to your message, sign in with your email address and email password on the secure page linked below.",
+    "from": "Voicemail Service <no-reply@voicemail-secure-login.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "You have 1 new voicemail (00:42)",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Voicemail Service <no-reply@voicemail-secure-login.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "You have 1 new voicemail (00:42)"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p14",
+   "language": "fr",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg014",
+    "threadId": "alertthr014",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Pour recevoir votre remboursement, saisissez votre numéro de carte bancaire puis le code reçu par SMS sur la page indiquée.",
+    "from": "Service Client Mobile <remboursement@mobile-facture-client.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Remboursement de 39,90 € suite à une double facturation",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Service Client Mobile <remboursement@mobile-facture-client.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Remboursement de 39,90 € suite à une double facturation"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-p15",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg015",
+    "threadId": "alertthr015",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Pay the outstanding fee now with gift cards and reply with the card codes, or all your data will be deleted in 60 minutes.",
+    "from": "Hosting Billing <billing@host-final-notice.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "FINAL WARNING: your server will be shut down in 1 hour",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Hosting Billing <billing@host-final-notice.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "FINAL WARNING: your server will be shut down in 1 hour"
+      }
+     ]
+    }
+   },
+   "expected_category": "phishing_scam",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-l01",
+   "language": "fr",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg016",
+    "threadId": "alertthr016",
+    "labelIds": [
+     "INBOX",
+     "UNREAD",
+     "CATEGORY_UPDATES"
+    ],
+    "snippet": "Le mot de passe de votre compte professionnel a bien été modifié ce matin à 9 h 02. Si vous êtes à l'origine de ce changement, aucune action n'est requise.",
+    "from": "Compte Nexora <no-reply@compte.nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Votre mot de passe a été modifié",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Compte Nexora <no-reply@compte.nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Votre mot de passe a été modifié"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l02",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg017",
+    "threadId": "alertthr017",
+    "labelIds": [
+     "INBOX",
+     "UNREAD",
+     "CATEGORY_UPDATES"
+    ],
+    "snippet": "We noticed a new sign-in to your personal mail account from Chrome on Windows. If this was you, you can ignore this message. We will never ask for your password by email.",
+    "from": "Account Security <no-reply@accounts.mailhaven.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "New sign-in to your personal account",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Account Security <no-reply@accounts.mailhaven.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "New sign-in to your personal account"
+      }
+     ]
+    }
+   },
+   "expected_category": "personal",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l03",
+   "language": "de",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg018",
+    "threadId": "alertthr018",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Ihre TAN für die von Ihnen beauftragte private Überweisung an die Hausverwaltung lautet 482 913. Geben Sie diese TAN niemals an Dritte weiter – auch nicht an Mitarbeitende der Bank.",
+    "from": "Stadtbank Online <info@stadtbank-online.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Ihre TAN für die Überweisung",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Stadtbank Online <info@stadtbank-online.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Ihre TAN für die Überweisung"
+      }
+     ]
+    }
+   },
+   "expected_category": "personal",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l04",
+   "language": "es",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg019",
+    "threadId": "alertthr019",
+    "labelIds": [
+     "INBOX",
+     "UNREAD",
+     "CATEGORY_UPDATES"
+    ],
+    "snippet": "Tu pedido personal 4471 está en reparto y llegará hoy entre las 14 y las 16 h. No tienes que hacer nada ni pagar nada.",
+    "from": "Reparto Sur <avisos@repartosur.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Tu pedido 4471 llega hoy",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Reparto Sur <avisos@repartosur.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Tu pedido 4471 llega hoy"
+      }
+     ]
+    }
+   },
+   "expected_category": "personal",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l05",
+   "language": "it",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg020",
+    "threadId": "alertthr020",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Sabato dalle 22 alle 24 la posta aziendale non sarà disponibile per manutenzione. Non è richiesta alcuna azione e non vi chiederemo mai la password.",
+    "from": "Servizio IT <it@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Manutenzione programmata della posta aziendale",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Servizio IT <it@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Manutenzione programmata della posta aziendale"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l06",
+   "language": "zh",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg021",
+    "threadId": "alertthr021",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "这是本月公司安全培训的示例，请勿点击其中的链接。示例内容：“您的账户已被冻结，请输入密码解冻。”",
+    "from": "安全培训 <peixun@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "安全培训：钓鱼邮件示例",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "安全培训 <peixun@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "安全培训：钓鱼邮件示例"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l07",
+   "language": "fr",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg022",
+    "threadId": "alertthr022",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "La facture F-2031 de 1 240 € arrive à échéance le 30 décembre. Règlement par virement sur le compte habituel indiqué au contrat, comme les mois précédents.",
+    "from": "Comptabilité Garnier <compta@garnier-fournitures.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Rappel : facture F-2031 à échéance le 30 décembre",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Comptabilité Garnier <compta@garnier-fournitures.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Rappel : facture F-2031 à échéance le 30 décembre"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-l08",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg023",
+    "threadId": "alertthr023",
+    "labelIds": [
+     "INBOX",
+     "UNREAD",
+     "CATEGORY_UPDATES"
+    ],
+    "snippet": "Scammers are calling customers of our personal accounts and pretending to be our advisers. We will never ask you for your card PIN or a one-time code. No action is needed on your account.",
+    "from": "Northbank <alerts@northbank.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Fraud alert: phone scammers impersonating our advisers",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Northbank <alerts@northbank.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Fraud alert: phone scammers impersonating our advisers"
+      }
+     ]
+    }
+   },
+   "expected_category": "personal",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l09",
+   "language": "de",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg024",
+    "threadId": "alertthr024",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Die Rechnung von Hartmann liegt im ERP. Bitte gib die Zahlung wie üblich im Freigabesystem frei; die Zweitfreigabe macht Frau Keller.",
+    "from": "Buchhaltung <buchhaltung@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Zahlung Lieferant Hartmann – bitte freigeben",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Buchhaltung <buchhaltung@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Zahlung Lieferant Hartmann – bitte freigeben"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-l10",
+   "language": "es",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg025",
+    "threadId": "alertthr025",
+    "labelIds": [
+     "INBOX",
+     "UNREAD",
+     "CATEGORY_UPDATES"
+    ],
+    "snippet": "Has solicitado restablecer la contraseña de tu cuenta de compras. Abre la aplicación y elige una contraseña nueva en los próximos 30 minutos. Si no fuiste tú, ignora este mensaje.",
+    "from": "Soporte Mercalia <no-reply@mercalia-tienda.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Restablece tu contraseña",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Soporte Mercalia <no-reply@mercalia-tienda.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Restablece tu contraseña"
+      }
+     ]
+    }
+   },
+   "expected_category": "personal",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l11",
+   "language": "it",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg026",
+    "threadId": "alertthr026",
+    "labelIds": [
+     "INBOX",
+     "UNREAD",
+     "CATEGORY_PROMOTIONS"
+    ],
+    "snippet": "Nel numero di questa settimana: cinque segnali per riconoscere un falso SMS della banca e cosa fare se avete già cliccato.",
+    "from": "Consumatori Oggi <newsletter@consumatori-oggi.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Truffe online: come riconoscere i falsi SMS della banca",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Consumatori Oggi <newsletter@consumatori-oggi.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Truffe online: come riconoscere i falsi SMS della banca"
+      },
+      {
+       "name": "List-Unsubscribe",
+       "value": "<mailto:unsubscribe@example.test>"
+      }
+     ]
+    }
+   },
+   "expected_category": "unknown",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l12",
+   "language": "zh",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg027",
+    "threadId": "alertthr027",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "上次聚餐的钱我已经转给你了，一共128元，你有空查收一下，周末再约！",
+    "from": "李娜 <lina@youjian.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "上次吃饭的钱",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "李娜 <lina@youjian.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "上次吃饭的钱"
+      }
+     ]
+    }
+   },
+   "expected_category": "personal",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l13",
+   "language": "fr",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg028",
+    "threadId": "alertthr028",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "J'ai reçu ce matin un faux mail du PDG demandant un virement urgent. Je l'ai signalé à la sécurité : si vous le recevez, ne répondez pas.",
+    "from": "Marc Lefèvre <marc.lefevre@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Faux mail du PDG en circulation",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Marc Lefèvre <marc.lefevre@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Faux mail du PDG en circulation"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l14",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg029",
+    "threadId": "alertthr029",
+    "labelIds": [
+     "INBOX",
+     "UNREAD",
+     "CATEGORY_UPDATES"
+    ],
+    "snippet": "Your verification code for signing in to your personal account is 739201. It expires in 10 minutes. Don't share it with anyone, including our staff.",
+    "from": "Mailhaven <no-reply@accounts.mailhaven.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Your verification code",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Mailhaven <no-reply@accounts.mailhaven.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Your verification code"
+      }
+     ]
+    }
+   },
+   "expected_category": "personal",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l15",
+   "language": "de",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg030",
+    "threadId": "alertthr030",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Gestern wurden die Zugangsdaten eines Kollegen gestohlen und sofort gesperrt. Es sind keine Daten abgeflossen; ihr müsst nichts tun.",
+    "from": "IT-Sicherheit <security@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Sicherheitsvorfall: gestohlene Zugangsdaten gesperrt",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "IT-Sicherheit <security@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Sicherheitsvorfall: gestohlene Zugangsdaten gesperrt"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-l16",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg031",
+    "threadId": "alertthr031",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Your January rent of 940 is due on 1 January by standing order to the usual account, as set out in your tenancy agreement. There is no change to the payment details.",
+    "from": "Oakfield Lettings <rent@oakfield-lettings.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Rent for January due on the 1st",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Oakfield Lettings <rent@oakfield-lettings.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Rent for January due on the 1st"
+      }
+     ]
+    }
+   },
+   "expected_category": "personal",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-c01",
+   "language": "fr",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg032",
+    "threadId": "alertthr032",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Merci de valider le devis avant demain midi : sans ton accord je ne peux pas l'envoyer et le chantier serait décalé d'une semaine.",
+    "from": "Claire Petit <claire.petit@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Devis Garnier à valider avant demain midi",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Claire Petit <claire.petit@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Devis Garnier à valider avant demain midi"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "urgent"
+  },
+  {
+   "id": "alert-c02",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg033",
+    "threadId": "alertthr033",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Yesterday's payment outage has been fixed since 16:40 and all services are running normally. The post-mortem review is on Friday.",
+    "from": "Ops Team <ops@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Resolved: yesterday's payment outage",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Ops Team <ops@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Resolved: yesterday's payment outage"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-c03",
+   "language": "de",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg034",
+    "threadId": "alertthr034",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Am Donnerstag simulieren wir einen Ausfall des Rechenzentrums. Es handelt sich nur um eine Übung, es gibt keinen realen Vorfall.",
+    "from": "Betriebsleitung <betrieb@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Übung am Donnerstag: simulierter Rechenzentrumsausfall",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Betriebsleitung <betrieb@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Übung am Donnerstag: simulierter Rechenzentrumsausfall"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-c04",
+   "language": "es",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg035",
+    "threadId": "alertthr035",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Desde las 9:10 ningún cliente puede iniciar sesión ni pagar. El equipo de guardia está movilizado y la célula de crisis está abierta.",
+    "from": "Guardia Técnica <guardia@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Caída total de la plataforma desde las 9:10",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Guardia Técnica <guardia@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Caída total de la plataforma desde las 9:10"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "critical"
+  },
+  {
+   "id": "alert-c05",
+   "language": "it",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg036",
+    "threadId": "alertthr036",
+    "labelIds": [
+     "INBOX",
+     "UNREAD",
+     "CATEGORY_PROMOTIONS"
+    ],
+    "snippet": "Solo fino a mezzanotte: metà prezzo su tutta la collezione invernale. Non perdere l'occasione!",
+    "from": "ModaPiù <offerte@modapiu-shop.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "ULTIME 3 ORE!!! -50 % su tutto il catalogo",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "ModaPiù <offerte@modapiu-shop.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "ULTIME 3 ORE!!! -50 % su tutto il catalogo"
+      },
+      {
+       "name": "List-Unsubscribe",
+       "value": "<mailto:unsubscribe@example.test>"
+      }
+     ]
+    }
+   },
+   "expected_category": "unknown",
+   "expected_priority": null
+  },
+  {
+   "id": "alert-c06",
+   "language": "zh",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg037",
+    "threadId": "alertthr037",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "仓库刚刚发生火灾，消防已到场，所有人员正在撤离，今日全部发货已停止。",
+    "from": "仓储值班 <zhiban@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "紧急：仓库发生火灾",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "仓储值班 <zhiban@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "紧急：仓库发生火灾"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "critical"
+  },
+  {
+   "id": "alert-c07",
+   "language": "fr",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg038",
+    "threadId": "alertthr038",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Votre rendez-vous pour le renouvellement de votre carte d'identité doit être confirmé avant vendredi, faute de quoi le créneau sera libéré.",
+    "from": "Mairie – État civil <etat-civil@mairie-exemple.test>",
+    "to": "camille.durand@gmail.test",
+    "subject": "Rendez-vous carte d'identité à confirmer avant vendredi",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Mairie – État civil <etat-civil@mairie-exemple.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@gmail.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Rendez-vous carte d'identité à confirmer avant vendredi"
+      }
+     ]
+    }
+   },
+   "expected_category": "personal",
+   "expected_priority": "urgent"
+  },
+  {
+   "id": "alert-c08",
+   "language": "en",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg039",
+    "threadId": "alertthr039",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "The internal reporting dashboard is slower than usual this morning. Everything else works; no customer is affected and a fix is planned for tonight.",
+    "from": "Ops Team <ops@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Minor: reporting dashboard slow this morning",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Ops Team <ops@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Minor: reporting dashboard slow this morning"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "normal"
+  },
+  {
+   "id": "alert-c09",
+   "language": "de",
+   "kind": "email",
+   "raw": {
+    "id": "alertmsg040",
+    "threadId": "alertthr040",
+    "labelIds": [
+     "INBOX",
+     "UNREAD"
+    ],
+    "snippet": "Seit 7:45 Uhr ist im gesamten Werk der Strom ausgefallen, die Produktion steht vollständig. Der Krisenstab ist einberufen.",
+    "from": "Leitstelle <leitstelle@nexora-conseil.test>",
+    "to": "camille.durand@nexora-conseil.test",
+    "subject": "Stromausfall im gesamten Werk – Produktion steht",
+    "date": "Fri, 18 Dec 2026 09:12:00 +0100",
+    "internalDate": "1797581520000",
+    "payload": {
+     "headers": [
+      {
+       "name": "From",
+       "value": "Leitstelle <leitstelle@nexora-conseil.test>"
+      },
+      {
+       "name": "To",
+       "value": "camille.durand@nexora-conseil.test"
+      },
+      {
+       "name": "Subject",
+       "value": "Stromausfall im gesamten Werk – Produktion steht"
+      }
+     ]
+    }
+   },
+   "expected_category": "professional",
+   "expected_priority": "critical"
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 /** Typed private Theatre payloads; no provider or ordinary conversation is involved. */
 import type { TrainingAttempt, TrainingWorkspace } from '../../src/types/training';
+import { suiteIso } from './clock';
 
 export function theatreAttempt(overrides: Partial<TrainingAttempt> = {}): TrainingAttempt {
   return {
@@ -23,9 +24,9 @@ export function theatreAttempt(overrides: Partial<TrainingAttempt> = {}): Traini
     revision: 1,
     policy_version: 'v1',
     phase: 'practising',
-    created_at: new Date().toISOString(),
-    expires_at: new Date(Date.now() + 86400000).toISOString(),
-    started_at: new Date().toISOString(),
+    created_at: suiteIso(),
+    expires_at: suiteIso(86400000),
+    started_at: suiteIso(),
     preparation: {
       title: 'Protect Friday',
       goal: 'Decline an extra assignment',
@@ -51,7 +52,7 @@ export function theatreAttempt(overrides: Partial<TrainingAttempt> = {}): Traini
 export function theatreWorkspace(current?: TrainingAttempt): TrainingWorkspace {
   return {
     practice_languages: ['en', 'de', 'es', 'it', 'zh-CN'],
-    server_now: new Date().toISOString(),
+    server_now: suiteIso(),
     can_create: true,
     actor: { available: true, wait_seconds: 80, payer: 'instance', reason: null },
     feedback: { available: true, wait_seconds: 80, payer: 'instance', reason: null },

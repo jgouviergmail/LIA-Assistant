@@ -59,9 +59,7 @@ export function DriveSourceCard({
       lastSyncedLabel={time => t('spaces.drive.last_synced', { time })}
       errorMessage={source.error_message}
       pausedNote={
-        paused
-          ? t('spaces.drive.paused', { drive: driveName(source.provider) })
-          : undefined
+        paused ? t('spaces.drive.paused', { drive: driveName(source.provider) }) : undefined
       }
       onSync={() => onSync(source.id)}
       onUnlink={() => onUnlink(source.id)}

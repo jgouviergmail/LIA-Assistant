@@ -18,7 +18,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | Documents techniques | 142 |
 | Guides pratiques | 30 |
 | Runbooks | 78 (dont 65 fiches d'alerte) |
-| ADRs | 418 ADR files (ADR-421 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
+| ADRs | 422 ADR files (ADR-425 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
 | Fiches knowledge (RAG système) | [Fichiers de la FAQ système](knowledge/) |
 
 ---
@@ -27,6 +27,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 
 - [News : fonctionnement](./technical/NEWS.md), [guide utilisateur](./guides/GUIDE_NEWS.md), [reprise après incident](./runbooks/NEWS_RECOVERY.md) et [ADR-402](./architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md) — preuves locales et limites de qualification dans le journal ci-dessous.
 
+- [Le fil : analyse](./superpowers/plans/2026-12-14-le-fil-analyse.md) et [plan](./superpowers/plans/2026-12-14-le-fil-plan.md) — une page entre Accueil et Chat : le contexte de la personne en cartes, mélangées par catégorie, datées de leur ajout au fil ; intervalle et profondeur réglables, retraits retrouvables ([ADR-422](./architecture/ADR-422-The-Feed-An-Update-Registers-A-Display-Reads-Again.md), [FEED.md](./technical/FEED.md)).
 - [News : analyse](./superpowers/plans/2026-11-30-news-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-news-implementation-plan.md), [validation](./superpowers/plans/2026-11-30-news-validation.md), [arbitrages éprouvés](./superpowers/plans/2026-12-01-news-decisions-and-proofs.md) et [journal d’implémentation](./superpowers/plans/2026-12-01-news-implementation-evidence.md) — sources web/RSS, traduction obligatoire, aides IA contrôlées, lecteur responsive et carte du dashboard ; implémentation en cours, non livrée.
 - [Panneau de diagnostic : analyse](./superpowers/plans/2026-11-30-debug-panel-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-debug-panel-plan.md), [preuves de conception](./superpowers/plans/2026-11-30-debug-panel-evidence.md), [simulations](./superpowers/plans/2026-11-30-debug-panel-simulations.md) et [journal d'implémentation](./superpowers/plans/2026-12-03-debug-panel-implementation-evidence.md) — observation liée à la visibilité, chronologie réelle, qualification et limites mesurées lot par lot.
 - [Accès externe : analyse](./superpowers/plans/2026-11-29-external-access-analysis.md), [spécification](./superpowers/specs/2026-11-29-external-access-design.md) et [plan](./superpowers/plans/2026-11-29-external-access-plan.md) — clé personnelle et API REST en texte brut pour Siri et Raccourcis, Android, ESP32 et serveurs, accès complet sans confirmation sur le registre des actes, guides d'intégration dans les réglages (v4 du 11/12 : REST d'abord, mesures de production) ; serveur MCP 2026-07-28 avec OAuth 2.1 en phase 2 ; phase 1 implémentée le 11/12 ([ADR-420](./architecture/ADR-420-External-Access-Speaks-As-The-Person-In-Plain-Text.md), [EXTERNAL_ACCESS.md](./technical/EXTERNAL_ACCESS.md)).
@@ -79,7 +80,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [PROVENANCE_AND_CAPABILITIES.md](./technical/PROVENANCE_AND_CAPABILITIES.md) | Provenance bornée des conclusions et carte des capacités (ADR-201, ADR-204) |
 | [DEMO_INSTANCE.md](./technical/DEMO_INSTANCE.md) | Démonstrateur libre : image standard isolée, plafond, capacités, purge nocturne, surface vérifiée (ADR-216→218) |
 | [DEBUG_PANEL.md](./technical/DEBUG_PANEL.md) | Diagnostic facultatif : visibilité, chronologie, faits enregistrés, coûts, droits et rétention (ADR-209) |
-| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (418 ADR files) |
+| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (422 ADR files) |
 
 ### Pour les Product Managers
 
@@ -95,6 +96,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [JEV_SEMANTIC_QUALIFICATION.md](./technical/JEV_SEMANTIC_QUALIFICATION.md) | Qualification mesurée de JEV pour le typage sémantique, et réalignement des questions livrées |
 | [APPLICATION_COMMANDS.md](./technical/APPLICATION_COMMANDS.md) | Account-scoped application commands, current authority, confirmations and secure browser continuations |
 | [NATIVE_AVATAR_VOLUME.md](./technical/NATIVE_AVATAR_VOLUME.md) | Reviewed native artwork, bounded body relief, facial projection and graphics lifecycle |
+| [COMPANION_3D.md](./technical/COMPANION_3D.md) | The companions that are real 3D models (ADR-425): how they read the same rig, the code and the published files, the two rules of the face, weather and garments, resources, measured costs, how to add another one |
 | [MOTION_DESIGN.md](./technical/MOTION_DESIGN.md) | Editable film construction, faithful native views, review, delivery and update procedure |
 | [GOOGLE_API_TRACKING.md](./technical/GOOGLE_API_TRACKING.md) | Suivi consommation Google Maps Platform |
 | [METRICS_REFERENCE.md](./technical/METRICS_REFERENCE.md) | Métriques business |
@@ -169,6 +171,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [Chat and dashboard latency plan](./superpowers/plans/2026-10-21-chat-dashboard-latency.md) | Ordered TDD lots (baseline, journey metrics, dashboard quick wins, weather clients, pre-graph re-order, MCP snapshot, preparation, verification, notices, progressive dashboard, safe retries, network diagnosis) with ratchet constraints | Proposed |
 | [BACKGROUND_RUNS.md](./technical/BACKGROUND_RUNS.md) | Exécution détachée du chat (ADR-117) — producteur + Redis Streams, archive-first, drain shutdown, flag `BACKGROUND_RUNS_ENABLED` | ✅ |
 | [BRIEFING_DOMAIN.md](./technical/BRIEFING_DOMAIN.md) | Today Briefing — bounded context autonome sans LangGraph (ADR-077) : fetchers `asyncio.gather`, cache Redis par section, endpoints split cards/synthesis | ✅ |
+| [FEED.md](./technical/FEED.md) | Le fil (ADR-422) : le contexte de la personne en UNE liste de cartes, de la plus récemment ajoutée à la plus ancienne, vingt types mêlés ; une mise à jour inscrit (fournisseurs lus en parallèle, réponses gardées, clés d'occurrence datées de leur ajout), un affichage relit (aucun contenu copié, aucun appel fournisseur) ; retraits, repère de dernière visite, coût par déclencheur | ✅ |
 | [AI_ACT_TRACEABILITY.md](./technical/AI_ACT_TRACEABILITY.md) | Traçabilité (ADR-263, lots 5 à 9) : ce que LIA enregistre, ce que le scellement par compte prouve — et, dit noir sur blanc, ce qu'il ne prouve pas ; la carte de l'article 12 lot par lot, la fenêtre publiée, l'exploitation du notaire ; les registres lus par le modèle avec des totaux exacts (`get_my_activity_tool`, ADR-318) | ✅ |
 | [DIAGNOSTICS_DOMAIN.md](./technical/DIAGNOSTICS_DOMAIN.md) | Auto-diagnostic (ADR-247, ADR-266, ADR-361) : lecture Prometheus/Loki/Alertmanager qui ne lève jamais, catalogue de requêtes borné, auto-contrôle leader, sonde de sortie qui nomme l'étape fautive et confirme une coupure sur des essais espacés, mémoire d'incidents, diagnostic LLM budgété sur un dossier de preuves collecté au moment du diagnostic (recettes par clé de corrélation, échec ouvert source par source), advisor de dégradations sur le chemin de réponse | ✅ |
 | [DEBUG_PANEL_ARCHITECTURE.md](./technical/DEBUG_PANEL_ARCHITECTURE.md) | Observation passive : baux, transport indépendant, propriétaires, bornage et arrêt distribué | ✅ |
@@ -203,6 +206,8 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [NTFY.md](./technical/NTFY.md) | Notifications par ntfy (ADR-391) : une porte de publication pour chaque chemin d'une notification, serveur de l'instance ou serveur public vérifié, contenu minimal par défaut, routes des réglages, limites mesurées | ✅ |
 | [CHANNELS_INTEGRATION.md](./technical/CHANNELS_INTEGRATION.md) | Canaux de messagerie externes (Telegram) — evolution F3 ; commandes, messages en attente, fichiers et albums, position, réponse vocale (ADR-389) | ✅ |
 | [EXTERNAL_ACCESS.md](./technical/EXTERNAL_ACCESS.md) | Accès externe : les appareils de la personne (Raccourci iPhone lancé par Siri, Android, ESP32, serveur d'un site) parlent à LIA en texte brut — clé personnelle à trois niveaux, statut dans les en-têtes et corps lisible seul, demande la plus récente pour un appareil sans en-têtes, vocabulaire d'échec fermé, réponses concises, niveau Complet qui dispense sans carte les actes déclarés (ADR-420) | ✅ |
+| [COMPANION_QUALITY.md](./technical/COMPANION_QUALITY.md) | Le compagnon matériel ESP32-S3 (ADR-424) : ce que l’appareil a prouvé, ce qu’il n’a pas encore prouvé (reconnexion Gemini, prolongation, plafond, fragmentation de la RAM interne, gyroscope), le plan de mesures prêt (T13 : 24 h au repos, cycles de session, sessions longues, cadence du visage) et la conduite à tenir en cas d’incident | ✅ |
+| [COMPANION_FIRMWARE.md](./technical/COMPANION_FIRMWARE.md) | Le firmware du compagnon ESP32-S3 : composants (portables et testés sur PC, ports ESP-IDF), tâches et cœurs, la porte de LIA (contrat, fils, file de requêtes, session reprise après un plantage), la voix (fils LiveKit et WebSocket, reprise, conversion par blocs, lecture par plages), l’écoute, le compteur, le visage et sa protection de cadence, la résilience, les preuves | ✅ |
 | [ATTACHMENTS_INTEGRATION.md](./technical/ATTACHMENTS_INTEGRATION.md) | Pièces jointes (images, PDF) avec analyse vision LLM — evolution F4 ; la galerie des fichiers produits (ADR-279), retrouvée depuis la conversation et montrée en cartes (`find_generated_files_tool`, ADR-318) ; conserver un fichier au-delà de son échéance, sous deux plafonds par compte, et des cartes du chat restituées depuis la ligne du fichier (ADR-319) ; l'envoi d'un fichier généré ou d'une réponse par e-mail (ADR-321) ; un document joint dont les pages sont des images lu par OCR à son dépôt (ADR-400) | ✅ |
 | [SECONDARY_CONVERSATIONS.md](./technical/SECONDARY_CONVERSATIONS.md) | Principale, annexes, contexte isolé, comptabilité, retours différés dans la discussion de départ et reprise du nettoyage (ADR-378) | ✅ |
 | [IMAGE_GENERATION.md](./technical/IMAGE_GENERATION.md) | AI Image Generation — multi-provider (OpenAI GPT Image, Qwen Image 3.0, Gemini Nano Banana 2.1) : une famille déclare l'offre d'un modèle, un client par fournisseur la sert, la préférence résolue comme intention, l'image de référence tarifée (ADR-305) ; amélioration facultative du prompt par un créneau dédié, jamais une barrière (ADR-315) ; partage d'une image avec une connexion, en copie dans sa galerie et son chat (ADR-316) ; un appel facturé partagé avec les illustrations des documents (ADR-388) ; cost tracking, attachment storage | ✅ |
@@ -389,6 +394,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [GUIDE_MOBILE_ANDROID.md](./guides/GUIDE_MOBILE_ANDROID.md) | App Android (coque WebView) : créer, configurer, publier, exploiter — mesures, pièges, et le push depuis VOTRE projet Firebase | 🚧 |
 | [GUIDE_MOBILE_PUBLICATION.md](./guides/GUIDE_MOBILE_PUBLICATION.md) | Publier sur Google Play et l'App Store, pas à pas et sans prérequis : comptes, signature, clé APNs, formulaires, risque 4.2, mises à jour | 🚧 |
 | [GUIDE_MOBILE_IOS.md](./guides/GUIDE_MOBILE_IOS.md) | App iOS (WKWebView) : créer, configurer, publier, exploiter — mesures, pièges, et le relais de réveil sans lequel iOS n'a pas de notifications | 🚧 |
+| [GUIDE_COMPANION_DEVICE.md](./guides/GUIDE_COMPANION_DEVICE.md) | Le compagnon ESP32-S3 (yeux et voix Live direct, ADR-424) : la carte, les prérequis Windows, le réglage de LIA (interrupteurs, clé Audio Direct, choix Live), la configuration de l’appareil, compilation et flash, la notice d’utilisation (boutons, gestes, messages, carte d’état), le dépannage et la restauration du firmware d’usine | ✅ |
 
 ### Langfuse
 
@@ -712,7 +718,7 @@ section ne référence.
 
 | Technologie | Version | Usage |
 |-------------|---------|-------|
-| Next.js | 16.4.5 | Framework React |
+| Next.js | 16.5.2 | Framework React |
 | React | 19.3.1 | UI Library |
 | TypeScript | 6.0.3 | Typage |
 | Tailwind CSS | 4.3.3 | Styling |

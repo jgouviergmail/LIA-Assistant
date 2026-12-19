@@ -324,6 +324,7 @@ class UserBase(BaseModel, TimezoneValidatorMixin, ThemeValidatorMixin, FontFamil
         ),
     )
     frequent_exchanges_available: bool = Field(
+        # Read at call time: the module's own function, never a copy taken when the class is built.
         default_factory=lambda: frequent_exchanges_supported(),
         description=(
             "Whether frequent exchanges can be chosen (ADR-404): the ReAct model defers "

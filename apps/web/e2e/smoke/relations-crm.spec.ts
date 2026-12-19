@@ -11,6 +11,7 @@
 import { test, expect, openListFilters, type MockRoute } from '../fixtures';
 import { keepShot } from '../fixtures/evidence';
 import { gradientPng } from '../fixtures/gradient-png';
+import { suiteIso } from '../fixtures/clock';
 
 const NAME = 'Gérard Dupont';
 
@@ -316,7 +317,7 @@ test.describe('relations CRM (N-09)', () => {
           {
             ...OVERVIEW.relations[0],
             display_name: 'Zoé',
-            last_interaction_at: new Date().toISOString(),
+            last_interaction_at: suiteIso(),
           },
           {
             ...OVERVIEW.relations[1],

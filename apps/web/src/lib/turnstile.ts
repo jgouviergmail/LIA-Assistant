@@ -132,6 +132,8 @@ export function turnstileErrorKey(error: unknown, widgetFailed = false): string 
  * @param token - The widget's token, or null when there is none.
  * @returns The config with the header, or undefined.
  */
-export function turnstileHeaders(token: string | null): { headers: Record<string, string> } | undefined {
+export function turnstileHeaders(
+  token: string | null
+): { headers: Record<string, string> } | undefined {
   return token ? { headers: { [TURNSTILE_TOKEN_HEADER]: token } } : undefined;
 }

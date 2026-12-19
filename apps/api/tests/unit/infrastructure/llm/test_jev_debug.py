@@ -6,15 +6,21 @@ from datetime import UTC, datetime
 from fnmatch import fnmatch
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import ValidationError
 
+from src.core.debug_observation import jev_observation_scope
 from src.infrastructure.llm.typesafe_client import ChoiceAnswer, ChoiceQuestion, NoulQuestion
 from tests.helpers.debug_observation import observing
 
 pytestmark = pytest.mark.unit
+
+#: The discussion ``observing`` simulates (its owner, its id, its revision): a call made
+#: for it is captured in its JEV view, and nowhere else.
+OWNER = UUID(int=1)
+VIEW = jev_observation_scope(UUID(int=2), 1)
 
 
 async def test_a_batch_keeps_its_exact_question_count_before_any_preview_cut() -> None:
@@ -24,9 +30,9 @@ async def test_a_batch_keeps_its_exact_question_count_before_any_preview_cut() -
 
     count = TRACE_BATCH_LIMIT + 5
     question = ChoiceQuestion(instructions="Select", criteria={"a": "A", "b": "B"})
-    with observing() as probe:
+    with observing(owner_id=OWNER) as probe:
         await begin_trace(
-            user_id=uuid4(),
+            user_id=OWNER,
             usage=JevUsage.EVENT_CLASSIFICATION,
             run_id="run",
             model="synthetic",
@@ -35,6 +41,30 @@ async def test_a_batch_keeps_its_exact_question_count_before_any_preview_cut() -
         )
     restored = JevCallTrace.model_validate_json(probe.bodies[-1])
     assert restored.question_count == count
+
+
+@pytest.mark.parametrize("batched", [False, True])
+async def test_a_score_question_is_traced_with_its_levels(batched: bool) -> None:
+    """A Score's levels are a list: the trace describes them instead of losing the call."""
+    from src.domains.llm_config.jev_registry import JevUsage
+    from src.infrastructure.llm.jev_debug_models import JevCallTrace
+    from src.infrastructure.llm.jev_debug_store import begin_trace
+    from src.infrastructure.llm.typesafe_client import ScoreQuestion
+
+    question = ScoreQuestion(instructions="How warm is it?", criteria=["Cold.", "Mild.", "Hot."])
+    with observing(owner_id=OWNER) as probe:
+        trace = await begin_trace(
+            user_id=OWNER,
+            usage=JevUsage.PSYCHE_APPRAISAL,
+            run_id="run",
+            model="synthetic",
+            state={},
+            question={"warmth": question} if batched else question,
+        )
+    assert trace is not None
+    restored = JevCallTrace.model_validate_json(probe.bodies[-1])
+    assert restored.question_count == 1
+    assert all(level in probe.bodies[-1] for level in ("Cold.", "Mild.", "Hot."))
 
 
 async def test_batch_preview_survives_its_storage_contract_and_states_its_cut() -> None:
@@ -51,10 +81,11 @@ async def test_batch_preview_survives_its_storage_contract_and_states_its_cut() 
         started_at=datetime.now(UTC),
         requested_model="synthetic",
         context=context_preview("synthetic"),
+        scope=VIEW,
     )
-    with observing() as probe:
+    with observing(owner_id=OWNER) as probe:
         await finish_trace(
-            uuid4(),
+            OWNER,
             trace,
             answer={str(i): answer for i in range(30)},
             question={str(i): question for i in range(30)},
@@ -80,7 +111,7 @@ def test_account_diagnostics_survive_a_targeted_discussion_reset() -> None:
     from src.infrastructure.llm.jev_debug_store import trace_keys
 
     owner = uuid4()
-    for key in trace_keys(owner):
+    for key in trace_keys(owner, jev_observation_scope(uuid4(), 3)):
         assert is_user_scoped(key)
         assert not is_reset_purgeable(key)
         assert any(fnmatch(key, pattern) for pattern in scan_patterns_for(str(owner)))
@@ -180,7 +211,7 @@ async def test_a_trace_an_earlier_version_wrote_is_skipped_not_a_failed_page(
     client = _Redis()
     client.aclose = AsyncMock()
     monkeypatch.setattr(store, "new_store", lambda: SimpleNamespace(client=client))
-    page = await store.read_traces(uuid4())
+    page = await store.read_traces(uuid4(), VIEW)
     assert [call.id for call in page.calls] == [current.id]
 
 
@@ -221,6 +252,7 @@ async def test_batch_debug_keeps_every_answer_under_its_own_question() -> None:
         started_at=datetime.now(UTC),
         requested_model="jev-1.13.0",
         context=context_preview("synthetic"),
+        scope=VIEW,
     )
     question = ChoiceQuestion(
         instructions="Classify.", criteria={"match": "Match", "unknown": "Missing evidence"}
@@ -239,9 +271,9 @@ async def test_batch_debug_keeps_every_answer_under_its_own_question() -> None:
             probabilities={"match": 0.001, "unknown": 0.999},
         ),
     }
-    with observing():
+    with observing(owner_id=OWNER):
         result = await finish_trace(
-            uuid4(),
+            OWNER,
             trace,
             answer=answers,
             question={"q0": question, "q1": question},
@@ -280,6 +312,37 @@ def test_a_noul_is_drawn_as_its_two_outcomes() -> None:
         ("true", "A claim exceeds its facts."),
     ]
     assert preview.probabilities[1].probability == pytest.approx(0.1)
+
+
+def test_a_score_is_drawn_as_its_levels_the_likeliest_first() -> None:
+    from src.infrastructure.llm.typesafe_client import ScoreAnswer, ScoreQuestion
+
+    module = importlib.import_module("src.infrastructure.llm.jev_debug_models")
+    question = ScoreQuestion(
+        instructions="How does the person feel?",
+        criteria=["Negative.", {"what": "Neutral."}, "Positive."],
+    )
+    answer = ScoreAnswer(
+        type="score", score=1.2, confidence=0.7, probabilities={"0": 0.0, "1": 0.8, "2": 0.2}
+    )
+    preview = module.decision_preview(answer, question)
+    assert preview is not None
+    assert (preview.choice, preview.choice_label, preview.confidence) == ("1", "Neutral.", 0.7)
+    assert [(p.key, p.label) for p in preview.probabilities] == [
+        ("1", "Neutral."),
+        ("2", "Positive."),
+        ("0", "Negative."),
+    ]
+    # A mismatched pair draws nothing, as for the other primitives.
+    assert (
+        module.decision_preview(
+            answer,
+            NoulQuestion.model_validate(
+                {"instructions": "x", "criteria": {"true": "y", "false": "n"}}
+            ),
+        )
+        is None
+    )
 
 
 def test_a_structured_choice_criterion_is_labelled_by_its_what() -> None:

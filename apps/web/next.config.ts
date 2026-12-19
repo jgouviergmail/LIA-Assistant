@@ -123,6 +123,11 @@ const nextConfig: NextConfig = {
     // /more, so a public page never went idle. Each link fetches its own tree
     // instead, as the links prefetched before that learning already did.
     optimisticRouting: false,
+    // Next 16.5 writes an « upgrade reminders » block into AGENTS.md that tells coding
+    // agents to follow the CLI's upgrade prompts. Versions move here through the
+    // dependency watch and its cooldowns (ADR-331), never through a reminder, and
+    // AGENTS.md is generated from CLAUDE.md (`task docs:sync-agents`): off.
+    agentUpgrade: false,
     // qemu-emulated cross-arch Docker builds (the arm64 image built on the
     // amd64 CI runner) flakily kill Next's parallel build workers with SIGILL
     // ("qemu: uncaught target signal 4"). Dockerfile.prod sets

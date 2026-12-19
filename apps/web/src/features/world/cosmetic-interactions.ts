@@ -36,8 +36,7 @@ export const COSMETIC_ACTIONS = [
  */
 export const UNBOUND_RESPONSES = ['bird', 'saucer'] as const;
 export type CosmeticActionId =
-  | (typeof COSMETIC_ACTIONS)[number]
-  | (typeof UNBOUND_RESPONSES)[number];
+  (typeof COSMETIC_ACTIONS)[number] | (typeof UNBOUND_RESPONSES)[number];
 /** Who set a response off: the person, or LIA on its own rounds. */
 export type CosmeticAuthor = 'player' | 'lia';
 export interface CosmeticTarget {

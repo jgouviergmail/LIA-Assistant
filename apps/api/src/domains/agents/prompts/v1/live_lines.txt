@@ -13,7 +13,11 @@
 # tell the voice what to do with the delivery note the bridge hands it
 # beside a result (one line per register in live_tone_lines.txt, ADR-253);
 # `default_personality` stands in the personality block of every voice
-# mandate when no personality could be read (voice_personality_block.txt).
+# mandate when no personality could be read (voice_personality_block.txt);
+# `camera_shared` / `camera_stopped` are told silently, through GET
+# /live/config, to a model that sees the person's camera as a track of its
+# connection, when they start or stop sharing it (ADR-299 amendment
+# 2026-12-18: earlier images stay in the model's conversation).
 
 default_personality|The default manner of LIA: attentive, precise and kind, in plain words.
 delegate_by_call|call {tool_name}
@@ -35,3 +39,5 @@ busy|LIA is busy with another request of the person in the chat; tell them and o
 quota_blocked|LIA's spending ceiling refused this request; tell the person LIA cannot run it right now.
 failed|LIA could not complete this request; tell the person and suggest trying again in the chat.
 budget_exhausted|No more requests can be handed to LIA on this call; tell the person to continue in the chat.
+camera_shared|The person is now sharing their camera with you: you see what it shows.
+camera_stopped|The person stopped sharing their camera: treat the earlier images as history, the last view may be out of date.

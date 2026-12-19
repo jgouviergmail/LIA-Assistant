@@ -153,10 +153,9 @@ describe('the choices', () => {
     expect(
       within(credits).getByRole('link', { name: /media\.cinema\.attribution_link/ })
     ).toHaveAttribute('href', 'https://www.themoviedb.org/');
-    expect(within(credits).getByRole('link', { name: /media\.stream\.attribution/ })).toHaveAttribute(
-      'href',
-      'https://www.justwatch.com/'
-    );
+    expect(
+      within(credits).getByRole('link', { name: /media\.stream\.attribution/ })
+    ).toHaveAttribute('href', 'https://www.justwatch.com/');
   });
 
   it('shows Stream intentions immediately and sends the last typed choice after a delayed save', async () => {

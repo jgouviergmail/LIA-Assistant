@@ -1,9 +1,12 @@
 """Every JEV threshold is declared once, with its default, bounds and what it judges (ADR-374)."""
 
+import re
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
+from src.domains.llm_config.constants import JEV_DECISION_MODEL, LLM_DEFAULTS
 from src.domains.llm_config.jev_gates import (
     JEV_GATES,
     OBSERVER_USAGES,
@@ -13,36 +16,44 @@ from src.domains.llm_config.jev_gates import (
     confidence_bucket,
     gate,
     gate_defaults,
+    judged_absent,
     judged_scores,
     judgement_bucket,
     passes,
     threshold_refusal,
 )
-from src.domains.llm_config.jev_registry import JevUsage
+from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
 from src.infrastructure.llm.typesafe_client import ChoiceAnswer, NoulAnswer, choice_confidence
 
 pytestmark = pytest.mark.unit
 
-# The values shipped before thresholds became settings (requalified on jev-1.14.0,
-# 2026-10-26), the reply margin qualified with its question (lot F, 2026-11-08), and the
-# execution-mode margins qualified on the held-out corpus of 2026-11-15 (ADR-390). A
-# default changes only with a paid requalification.
+_MIGRATIONS = Path(__file__).resolve().parents[4] / "alembic" / "versions"
+
+# A default changes only with a paid requalification, and it holds for the model version
+# it was read on. These are the values read on jev-1.16.0 on 2026-12-18, every gate on its
+# own corpora (``scripts/jev_practices/requalify.py``): seven moved from the ones read on
+# jev-1.14.0 — the consultation's path (0.92), the radio margin (0.16), the e-mail
+# category, alert and reply margin (0.80, 0.80, 0.30), the appointment category (0.80)
+# and the memory pin (0.35) — and the others were kept.
+#: The version SHIPPED was read on: the one the decision slots run by default (ADR-325
+#: amendment 2026-12-18). Moving one without the other fails here.
+QUALIFIED_ON = "jev-1.16.0"
 SHIPPED = {
     JevUsage.MEETING_TEMPLATE: {"template": "0.85"},
-    JevUsage.RADIO_VERIFICATION: {"line_margin": "0.16"},
-    JevUsage.CONSULTATION_PATH: {"path": "0.98"},
-    JevUsage.CONSULTATION_BOUNDED: {"path": "0.98"},
+    JevUsage.RADIO_VERIFICATION: {"line_margin": "0.08"},
+    JevUsage.CONSULTATION_PATH: {"path": "0.99", "steering": "0.30"},
+    JevUsage.CONSULTATION_BOUNDED: {"path": "0.99", "steering": "0.30"},
     JevUsage.HITL_EXCLUSION: {"item": "0.90", "reference_scope": "0.80"},
     JevUsage.HITL_REJECTION: {"rejection": "0.80"},
     JevUsage.MEMORY_REFERENCE_PRESENCE: {"absence": "0.99"},
     JevUsage.PARAMETER_KIND: {"kind": "0.30"},
     JevUsage.EMAIL_CLASSIFICATION: {
-        "category": "0.80",
+        "category": "0.95",
         "priority": "0.80",
-        "alert": "0.80",
-        "reply_expected": "0.30",
+        "alert": "0.60",
+        "reply_expected": "0.08",
     },
-    JevUsage.EVENT_CLASSIFICATION: {"category": "0.80"},
+    JevUsage.EVENT_CLASSIFICATION: {"category": "0.93"},
     JevUsage.EXECUTION_MODE: {
         "computed": "0.20",
         "cross_check": "0.50",
@@ -50,8 +61,14 @@ SHIPPED = {
         "named_in_text": "0.48",
     },
     JevUsage.NEWS_CATEGORIES: {"category": "0.30", "commercial": "0.50"},
-    # Qualified on its calibration and held-out corpora (ADR-415, 2026-12-10).
-    JevUsage.MEMORY_PIN: {"lasting": "0.35"},
+    JevUsage.MEMORY_PIN: {"lasting": "0.10"},
+    JevUsage.STORY_REPEAT: {"repeat": "0.30"},
+    JevUsage.PSYCHE_APPRAISAL: {
+        "valence": "0.80",
+        "energy": "0.80",
+        "initiative": "0.80",
+        "quality": "0.80",
+    },
 }
 
 
@@ -73,6 +90,33 @@ def test_defaults_equal_shipped_values() -> None:
     }
 
 
+def test_every_decision_slot_runs_by_default_the_version_the_gates_were_read_on() -> None:
+    """A threshold holds for the version it was read on: the pair moves together.
+
+    The version is ONE declaration every decision slot names: moving it without reading
+    the gates again (``SHIPPED``, ``QUALIFIED_ON``) fails here, and so does a slot that
+    names a version of its own.
+    """
+    assert JEV_DECISION_MODEL == QUALIFIED_ON
+    slots = {spec.llm_type for spec in JEV_USAGES.values()}
+    assert {LLM_DEFAULTS[slot].model for slot in slots} == {JEV_DECISION_MODEL}
+    assert {LLM_DEFAULTS[slot].provider for slot in slots} == {"typesafe"}
+
+
+def test_the_version_the_slots_run_by_default_reaches_upgraded_instances() -> None:
+    """An upgraded instance never replays the seed bundle: a default only the bundle
+    knew would read every decision slot as unavailable there, and hand each native
+    decision back. Some migration has to carry the model's row."""
+    named = re.compile(rf"[\"']{re.escape(QUALIFIED_ON)}[\"']")
+    carriers = [
+        path.name
+        for path in sorted(_MIGRATIONS.glob("*.py"))
+        if "INSERT INTO llm_models" in (text := path.read_text(encoding="utf-8"))
+        and named.search(text)
+    ]
+    assert carriers, f"no migration inserts {QUALIFIED_ON} into the catalogue"
+
+
 def test_bounds_hold_the_default_and_are_published() -> None:
     for usage, gates in JEV_GATES.items():
         for declared in gates:
@@ -90,7 +134,7 @@ def test_bounds_hold_the_default_and_are_published() -> None:
         Decimal("0.40"),
     )
     assert by_key[(JevUsage.HITL_EXCLUSION, "item")].scope is GateScope.ALL
-    # A reply is expected from p >= 0.70 and not expected up to p <= 0.30: a margin.
+    # A reply is expected from p >= 1 - margin and not expected up to p <= margin.
     reply = by_key[(JevUsage.EMAIL_CLASSIFICATION, "reply_expected")]
     assert (reply.kind, reply.scope, reply.minimum, reply.maximum) == (
         GateKind.MARGIN,
@@ -99,6 +143,37 @@ def test_bounds_hold_the_default_and_are_published() -> None:
         Decimal("0.50"),
     )
     assert reply.judges("i3_reply", None) and not reply.judges("i3_priority", None)
+
+
+@pytest.mark.parametrize("usage", [JevUsage.CONSULTATION_PATH, JevUsage.CONSULTATION_BOUNDED])
+def test_a_consultation_concludes_through_two_keys(usage: JevUsage) -> None:
+    path, steering = gate(usage, "path"), gate(usage, "steering")
+    assert path.kind is GateKind.CHOICE_CONFIDENCE and path.excluded == frozenset({"other"})
+    assert (steering.kind, steering.scope, steering.minimum, steering.maximum) == (
+        GateKind.MARGIN,
+        GateScope.EACH,
+        Decimal("0.05"),
+        Decimal("0.50"),
+    )
+    # Each key reads its own answer: the listing chosen never lands under the margin, and
+    # the steering Noul never under the confidence.
+    assert steering.judges("steering", None) and not steering.judges("selection", "email_recent")
+    assert path.judges("selection", "email_recent") and not path.judges("steering", None)
+
+
+def test_a_condition_is_absent_only_when_decided_and_leaning_no() -> None:
+    usage, key = JevUsage.CONSULTATION_PATH, "steering"
+    assert judged_absent({}, usage, key, 0.05)
+    # The margin itself concludes (compared exactly); one hundredth past it is undecided.
+    assert judged_absent({}, usage, key, 0.30)
+    assert not judged_absent({}, usage, key, 0.31)
+    # Decided, but PRESENT: a margin also concludes near 1.
+    assert not judged_absent({}, usage, key, 0.97)
+    # The operation's own margin decides, not the default.
+    assert judged_absent({key: Decimal("0.45")}, usage, key, 0.40)
+    assert not judged_absent({key: Decimal("0.10")}, usage, key, 0.20)
+    # At the widest margin a coin flip is « decided » and still never leans no.
+    assert not judged_absent({key: Decimal("0.50")}, usage, key, 0.50)
 
 
 def test_a_margin_compares_exactly() -> None:
@@ -225,6 +300,35 @@ def test_each_answer_is_filed_under_the_gate_that_judges_it() -> None:
     ]
     assert sorted(scores) == sorted(expected)
     assert expected[0][1] < 0.9  # bounded: n=5, p=0.9 gives a 0.875 concentration
+
+
+def test_a_score_is_judged_by_its_confidence_and_only_by_a_confidence_gate() -> None:
+    from src.domains.llm_config.jev_gates import JevGate, gate_score
+    from src.infrastructure.llm.typesafe_client import ScoreAnswer
+
+    answer = ScoreAnswer(
+        type="score", score=0.1, confidence=0.83, probabilities={"0": 0.9, "1": 0.1}
+    )
+    confidence = JevGate(
+        "level",
+        GateKind.CHOICE_CONFIDENCE,
+        Decimal("0.8"),
+        Decimal("0.5"),
+        Decimal("1"),
+        GateScope.EACH,
+        r"level",
+    )
+    margin = JevGate(
+        "level",
+        GateKind.MARGIN,
+        Decimal("0.2"),
+        Decimal("0.02"),
+        Decimal("0.5"),
+        GateScope.EACH,
+        r"level",
+    )
+    assert gate_score(confidence, answer) == 0.83
+    assert gate_score(margin, answer) is None
 
 
 def test_an_answer_that_cannot_conclude_is_not_a_judgement() -> None:

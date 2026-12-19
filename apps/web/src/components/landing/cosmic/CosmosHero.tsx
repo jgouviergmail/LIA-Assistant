@@ -125,12 +125,19 @@ export async function CosmosHero({ lng }: CosmosHeroProps) {
             </h1>
 
             {/* The tagline alone under the title (owner, 2026-11-15): what LIA
-                connects and what it costs are said by the sections below. */}
+                connects and what it costs are said by the sections below. Under it,
+                where LIA runs (owner, 2026-12-19). */}
             <p
               {...rise(RISE_DELAYS.lede)}
               className="cosmos-rise text-base mobile:text-lg font-semibold text-foreground/90 leading-relaxed"
             >
               {t('landing.hero.subtitle_top')}
+            </p>
+            <p
+              {...rise(RISE_DELAYS.lede)}
+              className="cosmos-rise mt-1 text-sm mobile:text-base font-medium text-muted-foreground leading-relaxed"
+            >
+              {t('landing.hero.platforms')}
             </p>
           </div>
 

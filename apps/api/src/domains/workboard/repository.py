@@ -75,6 +75,7 @@ from src.domains.workboard.link_queries import no_open_predecessor, read_handoff
 from src.domains.workboard.models import WorkboardComment, WorkboardTicket, WorkboardTicketEvent
 from src.domains.workboard.mutation_fence import lock_mutation_ticket
 from src.domains.workboard.run_repository import WorkboardRunRepository
+from src.infrastructure.database.day_tally import DayTally, DayWindow, read_day_tally
 
 logger = structlog.get_logger(__name__)
 
@@ -469,6 +470,21 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
         """
         stmt = select(func.count()).select_from(needs_me_stmt(user_id, now).subquery())
         return int((await self.db.execute(stmt)).scalar() or 0)
+
+    async def tally_needs_me(self, user_id: UUID, now: datetime, day: DayWindow) -> DayTally:
+        """The tickets waiting on this account, and how many fall due on its ``day``.
+
+        Args:
+            user_id: The reader.
+            now: The instant lateness is judged against.
+            day: The person's local day, as instants.
+
+        Returns:
+            Both figures, from one statement over the « needs me » set itself.
+        """
+        return await read_day_tally(
+            self.db, needs_me_stmt(user_id, now), WorkboardTicket.due_at, day
+        )
 
     async def list_held_between(self, owner_id: UUID, assignee_id: UUID) -> list[WorkboardTicket]:
         """Tickets one account owns and another holds.

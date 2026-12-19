@@ -177,7 +177,23 @@ def with_candidates(inputs: BehaviorInputs, request: BehaviorPreviewRequest) -> 
             else inputs.react_expand_iterative
         ),
         tool_choices=_candidate_choices(inputs, request.tool_choices),
+        disabled_tools=_candidate_disabled(inputs.disabled_tools, request.tool_states),
     )
+
+
+def _candidate_disabled(stored: frozenset[str], states: Mapping[str, bool]) -> frozenset[str]:
+    """The tools switched off once the form's candidate states apply.
+
+    Args:
+        stored: The tools switched off, as stored.
+        states: The candidate states by tool name; a tool absent keeps its stored state.
+
+    Returns:
+        The candidate set of switched-off tools.
+    """
+    switched_on = {name for name, enabled in states.items() if enabled}
+    switched_off = {name for name, enabled in states.items() if not enabled}
+    return (stored | switched_off) - switched_on
 
 
 def _mode(mode: ExecutionMode, *, dedicated: bool, task_asks: bool) -> ModeBehavior:

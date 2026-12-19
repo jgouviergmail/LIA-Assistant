@@ -85,7 +85,7 @@ export const dashboardShellMocks: MockRoute[] = [
     },
   },
   // Runtime presentation config is local app data, and stays mocked like the API shell.
-  { url: '**/api/runtime-ui', json: { avatarStyleRolloutId: null } },
+  { url: '**/api/runtime-ui', json: { avatarStyleRolloutId: null, avatarStyleRollout: null } },
   {
     url: '**/api/v1/journals/portrait',
     json: { full: null, brief: null, compiled_at: null, sources: null },

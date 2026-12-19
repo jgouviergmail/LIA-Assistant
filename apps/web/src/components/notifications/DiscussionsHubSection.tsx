@@ -16,6 +16,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePagedSection } from '@/hooks/usePagedSection';
 import { alertParams, DEFAULT_ALERT_CRITERIA, type AlertDisplayQuery } from '@/lib/alert-query';
 import { capabilityEnabled } from '@/lib/capability-state';
+import { todayBeside } from '@/lib/hub-day';
 import { readAnswer } from '@/lib/server-answer';
 import {
   discussionOpeningPageSchema,
@@ -27,6 +28,8 @@ const OPENINGS = '/proactive-discussions/openings';
 interface Props {
   /** The hub's own count, known before the section is ever opened. */
   total: number | undefined;
+  /** The hub's openings published on the person's day, read with `total`. */
+  today?: number;
   /** BCP-47 locale for dates. */
   locale: string;
   criteria?: AlertDisplayQuery;
@@ -67,6 +70,7 @@ function useHubOpenings(open: boolean, total: number | undefined, criteria: Aler
 
 function OpeningsSection({
   total,
+  today,
   locale,
   criteria = DEFAULT_ALERT_CRITERIA,
   selected = true,
@@ -93,6 +97,7 @@ function OpeningsSection({
         )}
         errorLabel={t('notifications_hub.sections.discussions.error')}
         total={openings.count}
+        today={todayBeside(openings.count, { total, today }, Boolean(criteria.q.trim()))}
         page={openings.page}
         totalPages={openings.totalPages}
         onPageChange={openings.setPage}

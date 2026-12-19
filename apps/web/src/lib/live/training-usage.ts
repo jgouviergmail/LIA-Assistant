@@ -29,6 +29,10 @@ export function usageObservation(value: TrainingConnectionUsage) {
     reports: meter.reports,
     text_in: meter.textIn,
     audio_in: meter.audioIn,
+    // The share of each the provider read from its cache: the server's mirror
+    // bills it at the cache's rate, as this page does.
+    cached_text_in: meter.cachedTextIn,
+    cached_audio_in: meter.cachedAudioIn,
     text_out: meter.textOut,
     audio_out: meter.audioOut,
     thoughts: meter.thoughts,

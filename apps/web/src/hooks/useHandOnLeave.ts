@@ -54,7 +54,7 @@ function stepsUp(node: Element): Step[] {
   let branch = node;
   for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
     const before: Element[] = [];
-    for (let sibling = branch.previousElementSibling; sibling; ) {
+    for (let sibling = branch.previousElementSibling; sibling;) {
       before.push(sibling);
       sibling = sibling.previousElementSibling;
     }

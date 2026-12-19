@@ -85,6 +85,14 @@ if report["refused"] is None and (registry is None or get_global_registry() is n
 mounted = registry.list_tool_manifests() if registry is not None else []
 report["mounted"] = sorted(str(manifest.name) for manifest in mounted)
 
+# What the boot derived for a voice, read where the settings and the calls read it.
+from src.domains.agents.telephony import live_tools
+from src.domains.shared.phone_domains import PHONE_DOMAINS, served_phone_domains
+
+report["voice_tools"] = sorted(spec.name for spec in (live_tools._SPECS or ()))
+report["voice_unserved"] = sorted(set(PHONE_DOMAINS) - set(served_phone_domains()))
+report["voice_lines"] = sorted(live_tools.tool_descriptions())
+
 for module in json.loads(os.environ["BOOT_STEP_MANIFEST_MODULES"]):
     importlib.import_module(module)
 # Every live instance, wherever a module keeps it: no shape of container to assume.
@@ -172,6 +180,9 @@ class BootReport:
     refused: str | None
     mounted: frozenset[str] = field(repr=False)
     declared: frozenset[str] = field(repr=False)
+    voice_tools: frozenset[str] = field(repr=False)
+    voice_lines: frozenset[str] = field(repr=False)
+    voice_unserved: tuple[str, ...] = ()
 
     def mounted_catalogue(self) -> frozenset[str]:
         """The catalogue the guards read; the test fails with the boot's own words if none."""
@@ -212,6 +223,9 @@ def boot() -> BootReport:
         refused=report["refused"],
         mounted=frozenset(report["mounted"]),
         declared=frozenset(report["declared"]),
+        voice_tools=frozenset(report["voice_tools"]),
+        voice_lines=frozenset(report["voice_lines"]),
+        voice_unserved=tuple(report["voice_unserved"]),
     )
 
 
@@ -266,6 +280,52 @@ class TestTheBootStepWithEveryGateOpen:
             "is registered), or nothing mounts them: declare them in NOT_MOUNTED with "
             "the reason."
         )
+
+    def test_every_domain_the_voice_offers_is_served_by_a_lookup(self, boot: BootReport) -> None:
+        """A domain the table offers and no tool a voice can call reads is a switch that
+        controls nothing — visible only here, where every family is mounted."""
+        boot.mounted_catalogue()
+        assert boot.voice_unserved == (), f"offered to the voice, served by no lookup: {boot}"
+
+    def test_the_voice_reads_the_domains_no_default_deployment_mounts(
+        self, boot: BootReport
+    ) -> None:
+        """Media and News sit behind flags off by default: no other test derives their
+        lookups. What a voice cannot name (a handle) or a spoken adapter answers is not offered."""
+        boot.mounted_catalogue()
+        offered = {
+            "get_tv_guide_tool",
+            "list_cinema_films_tool",
+            "list_stream_films_tool",
+            "search_films_tool",
+            "get_watchlist_tool",
+            "list_stream_series_tool",
+            "search_series_tool",
+            "get_series_watchlist_tool",
+            "search_news_tool",
+            "search_conversations_tool",
+        }
+        assert offered <= boot.voice_tools, sorted(offered - boot.voice_tools)
+        withheld = {
+            "get_tv_broadcast_tool",
+            "get_film_details_tool",
+            "get_series_details_tool",
+            # A film's or a series' TMDB id is a handle a voice cannot name (ADR-401).
+            "get_film_directors_works_tool",
+            "get_series_creators_works_tool",
+            "get_news_article_tool",
+            "search_memories_tool",
+            "search_sms_tool",
+            "get_sms_tool",
+        }
+        assert not withheld & boot.voice_tools, sorted(withheld & boot.voice_tools)
+
+    def test_every_voice_line_describes_a_lookup_the_voice_holds(self, boot: BootReport) -> None:
+        """A line whose tool was renamed describes nothing: the voice then reads the
+        catalogue's words, written for a planner, and nothing fails."""
+        boot.mounted_catalogue()
+        stale = sorted(boot.voice_lines - boot.voice_tools)
+        assert not stale, f"telephony_live_tools.txt describes no lookup of the voice: {stale}"
 
     def test_an_exemption_names_a_manifest_that_exists_and_is_not_mounted(
         self, boot: BootReport

@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 import structlog
 
 from src.core.context import current_tracker
-from src.core.debug_observation import observer_present
+from src.core.debug_observation import visible_jev_scope
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.utils.json_parser import extract_json_from_llm_response
 from src.domains.llm_config.jev_registry import JevUsage
@@ -52,7 +52,8 @@ class ExtractionObservation:
 
     def set_output(self, output: str) -> None:
         self.output = output
-        if self.owner is None or not observer_present(self.owner, "jev"):
+        # Projected only for a discussion whose JEV view a panel shows.
+        if self.owner is None or visible_jev_scope(self.owner) is None:
             return
         # Preserve the actual output, including malformed JSON. Parsing it again
         # would duplicate the extractor's parser and allocate an unbounded tree.
@@ -106,7 +107,7 @@ async def _record(
     owner: UUID, usage: JevUsage, attempt: DecisionAttempt, observed: ExtractionObservation
 ) -> None:
     try:
-        if observer_present(owner, "jev"):
+        if visible_jev_scope(owner) is not None:
             await record_action(
                 owner,
                 attempt.diagnostic,

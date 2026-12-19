@@ -23,17 +23,22 @@ vi.mock('@/lib/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { enrolNativePush } from '../push';
+import { enrolNativePush, nativeNotificationPermission } from '../push';
 
 const CONFIG = {
   android: { app_id: 'a', api_key: 'k', project_id: 'p', sender_id: 's' },
   ios: { relay_url: 'https://relay.example.com' },
 };
 
-function installShell(registerPush: unknown): void {
+/** Put a shell plugin offering `methods` where the bridge would. */
+function installPlugin(methods: Record<string, unknown>): void {
   (window as unknown as { Capacitor?: unknown }).Capacitor = {
-    Plugins: { LiaShell: registerPush ? { registerPush } : {} },
+    Plugins: { LiaShell: methods },
   };
+}
+
+function installShell(registerPush: unknown): void {
+  installPlugin(registerPush ? { registerPush } : {});
 }
 
 beforeEach(() => {
@@ -106,5 +111,77 @@ describe('when there is nothing to enrol with', () => {
     // Swallowed here, this would read as "your phone does not support
     // notifications" — a diagnosis nobody could act on.
     await expect(enrolNativePush('fr')).rejects.toThrow('503');
+  });
+});
+
+describe('nativeNotificationPermission', () => {
+  /** A shell whose `get()` answers `answer` — or rejects with it, when it is an Error. */
+  function installShellAnswering(answer: unknown): ReturnType<typeof vi.fn> {
+    const shellGet =
+      answer instanceof Error
+        ? vi.fn().mockRejectedValue(answer)
+        : vi.fn().mockResolvedValue(answer);
+    installPlugin({ get: shellGet });
+    return shellGet;
+  }
+
+  it.each(['granted', 'denied', 'default'] as const)(
+    'reads the permission the shell states: %s',
+    async permission => {
+      installShellAnswering({
+        url: 'https://lia.example',
+        permissions: { notifications: permission },
+      });
+
+      expect(await nativeNotificationPermission()).toBe(permission);
+    }
+  );
+
+  it('asks the shell, never the server', async () => {
+    const shellGet = installShellAnswering({ permissions: { notifications: 'granted' } });
+
+    await nativeNotificationPermission();
+
+    expect(shellGet).toHaveBeenCalledTimes(1);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('answers null for an older shell that states no permission', async () => {
+    // What every shell built before 2026-12-19 answers: its origin and its
+    // capabilities, nothing about notifications. Null lets the caller fall
+    // back on what it knows rather than read a refusal into silence.
+    installShellAnswering({ url: 'https://lia.example', capabilities: { shareImage: 1 } });
+
+    expect(await nativeNotificationPermission()).toBeNull();
+  });
+
+  it.each([
+    ['an unknown word', { permissions: { notifications: 'provisional' } }],
+    ['a non-object permissions field', { permissions: 'granted' }],
+    ['no answer at all', null],
+  ])('answers null for %s', async (_label, answer) => {
+    installShellAnswering(answer);
+
+    expect(await nativeNotificationPermission()).toBeNull();
+  });
+
+  it('answers null when the bridge call fails', async () => {
+    installShellAnswering(new Error('bridge gone'));
+
+    expect(await nativeNotificationPermission()).toBeNull();
+  });
+
+  it('answers null in a browser, without looking for a shell', async () => {
+    isNativeShell.mockReturnValue(false);
+    const shellGet = installShellAnswering({ permissions: { notifications: 'granted' } });
+
+    expect(await nativeNotificationPermission()).toBeNull();
+    expect(shellGet).not.toHaveBeenCalled();
+  });
+
+  it('answers null when the shell has no get method', async () => {
+    installShell(null);
+
+    expect(await nativeNotificationPermission()).toBeNull();
   });
 });

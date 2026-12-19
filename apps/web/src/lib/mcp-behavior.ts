@@ -120,6 +120,8 @@ export interface MCPBehaviorCandidates {
   react_expand_iterative?: boolean | null;
   /** By tool name; null returns a tool to the levels below. */
   tool_choices?: Record<string, MCPToolChoice | null>;
+  /** By tool name: false switches a tool off, true back on (spec: saved with the form). */
+  tool_states?: Record<string, boolean>;
 }
 
 /** One tool's choice, as written (an explicit null returns it to the levels below). */
@@ -128,10 +130,60 @@ export interface MCPToolConfirmationRequest {
   choice: MCPToolChoice | null;
 }
 
+/** What every tool shares, read before a press that would apply one value to all. */
+export interface MCPToolsCommon {
+  /** Every tool is used (`all`), none is (`none`), or they differ. */
+  enabled: 'all' | 'none' | 'some';
+  /** The choice every tool holds (null: « by default »), or `mixed` when they differ. */
+  choice: MCPToolChoice | null | 'mixed';
+}
+
+/**
+ * What every tool shares, with what the form changed and did not save yet applied first. A
+ * suspended « never » holds no choice that applies: « never » for all re-arms it.
+ *
+ * @param tools - The tools as the synthesis lists them.
+ * @param pending - The form's unsaved states and choices, by tool name.
+ * @returns Whether every tool is used, and the choice they all hold.
+ */
+export function toolsCommon(
+  tools: readonly MCPToolBehavior[],
+  pending: {
+    states?: Readonly<Record<string, boolean>>;
+    choices?: Readonly<Record<string, MCPToolChoice | null>>;
+  } = {}
+): MCPToolsCommon {
+  const enabled = tools.map(tool => pending.states?.[tool.tool_name] ?? tool.enabled);
+  const choices = tools.map(tool =>
+    pending.choices && Object.hasOwn(pending.choices, tool.tool_name)
+      ? pending.choices[tool.tool_name]
+      : tool.suspended
+        ? 'suspended'
+        : tool.choice
+  );
+  const first = choices[0];
+  const shared =
+    first !== undefined && first !== 'suspended' && choices.every(choice => choice === first);
+  return {
+    enabled: enabled.every(Boolean) ? 'all' : enabled.some(Boolean) ? 'some' : 'none',
+    choice: shared ? first : 'mixed',
+  };
+}
+
+/** Several tools' choices, written whole or not at all (owner request 2026-12-18). */
+export interface MCPToolConfirmationsRequest {
+  choices: Record<string, MCPToolChoice | null>;
+}
+
 /** One tool switched off (only a tool the last catalogue lists) or back on (any name). */
 export interface MCPToolStateRequest {
   tool_name: string;
   enabled: boolean;
+}
+
+/** Several tools switched off or back on, written whole or not at all (2026-12-18). */
+export interface MCPToolStatesRequest {
+  states: Record<string, boolean>;
 }
 
 /** A confirmation as the page offers it: the server's or the account's choice. */

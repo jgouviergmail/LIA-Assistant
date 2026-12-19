@@ -17,8 +17,9 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-chip';
+import { Label, TitleIcon } from '@/components/ui/label';
 import { focusKeyProps } from '@/hooks/useFocusKeeper';
-import { SlidersHorizontal, X } from '@/lib/icons';
+import { SlidersHorizontal, X, type LucideIcon } from '@/lib/icons';
 
 /** Where the keyboard goes when the last applied filter is taken away. */
 export const FILTERS_BUTTON_FOCUS = '[data-focus-key="filters:button"]';
@@ -84,11 +85,26 @@ export function FiltersPanel({
   );
 }
 
-/** One named group of choices; the chips wrap onto as many lines as they need. */
-export function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+/** A filter title's words: small and quiet, its icon in the theme colour before them. */
+const FILTER_TITLE = 'mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground';
+
+/**
+ * One named group of choices; the chips wrap onto as many lines as they need. Its title
+ * leads with its icon, as every filter's title does (owner request 2026-12-18).
+ */
+export function FilterGroup({
+  icon,
+  label,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  children: ReactNode;
+}) {
   return (
     <div role="group" aria-label={label}>
-      <p className="mb-1.5 text-xs font-medium text-muted-foreground" aria-hidden="true">
+      <p className={FILTER_TITLE} aria-hidden="true">
+        <TitleIcon icon={icon} />
         {label}
       </p>
       <div className="flex flex-wrap gap-1.5">{children}</div>
@@ -97,24 +113,26 @@ export function FilterGroup({ label, children }: { label: string; children: Reac
 }
 
 /**
- * One field of the filters' panel, its label written as the groups' are. The field keeps
- * the width of what it holds: a list of four words is never stretched across a desktop
- * (owner, 2026-12-01).
+ * One field of the filters' panel, its label written as the groups' are, icon first. The
+ * field keeps the width of what it holds: a list of four words is never stretched across a
+ * desktop (owner, 2026-12-01).
  */
 export function FilterField({
+  icon,
   label,
   htmlFor,
   children,
 }: {
+  icon: LucideIcon;
   label: string;
   htmlFor: string;
   children: ReactNode;
 }) {
   return (
     <div className="min-w-0">
-      <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-medium text-muted-foreground">
+      <Label htmlFor={htmlFor} icon={icon} className={FILTER_TITLE}>
         {label}
-      </label>
+      </Label>
       {children}
     </div>
   );

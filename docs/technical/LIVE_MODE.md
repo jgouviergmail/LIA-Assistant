@@ -72,6 +72,7 @@ WebSocket provider's host exactly (`LIVE_PROVIDER_CONNECT_SRC`,
 | Delegation | `toolCall send_to_lia(request)` — the model writes the request | `session.delegation.created` — id and `offset_ms`, no text: `lib/live/request-composer.ts` composes it from `session.input_transcript.delta` | `client_tool_call send_to_lia(request)` — a CLIENT tool attached to the person's agent (`AgentSyncing`), blocking: the agent waits |
 | Result | `toolResponse` (+ `scheduling`, omitted where refused) | `session.commentary.append` (spoken) / `session.thinking.append` (silent), split under 500 tokens per append | `client_tool_result` — a string; the delivery note rides beside the result in one JSON string (`{result, tone}`) |
 | Speech signals | `turnComplete`, `interrupted`, `interactionStatus` (Extended Thinking) | derived: the assistant's transcript IS its speech (quiet = end of utterance + turn complete), the person's words meanwhile = interruption | `agent_response` (the agent's WHOLE reply: the turn's text and its end), `interruption` (every audio event up to its id dropped) |
+| Camera (ADR-299 amendments 2026-12-04, 2026-12-18) | still JPEG images, `realtimeInput.video`, one a second at most; priced per 1M image tokens | a TRACK of the connection: a send-only video transceiver negotiated in the offer, the camera put on and off its sender by `replaceTrack` (no new offer), each change told by a silent `session.thinking.append`; priced per minute shared (`gpt-live-1.2`) | none |
 | Microphone | `audioStreamEnd`; `activityStart/End` under manual VAD | `session.input_audio.mute` / `unmute` (acknowledged); the track is disabled too | `user_audio_chunk` at 16 kHz (the probe requires `pcm_16000` input); nothing to tell on mute |
 | VAD, interruptions | `realtimeInputConfig` from the person's reflexes | none — the provider decides (`configurable_vad: false`: the reflexes are not offered) | the agent's own, on the portal (`configurable_vad: false`, `portal_voice: true`) |
 | Resumption | handle + `goAway`, a fresh token per reconnection | none (a fork is a new session): a drop ends the session `provider_closed` | none: a drop ends the session `provider_closed` |
@@ -244,7 +245,80 @@ per vendor. The [Theatre](THEATRE.md) rehearses on this provider like on every
 other: a rehearsal never runs on the person's agent, so the provider builds and
 publishes an empty one of LIA's (`IsolatedAgents`,
 `providers/fishaudio_isolated.py`) carrying the person's voice, hearing,
-turn-taking and platform model alone, proven empty before each session.
+turn-taking, platform model and mode alone, proven empty before each session.
+
+**An agent in realtime mode** (`config.mode = "realtime"`, a preview, read on
+docs.fish.audio on 2026-12-17): ONE speech-to-speech model, `realtime-1-mini`,
+hears, thinks and speaks; the agent's LLM, recognition and speech engine are
+« kept, not used » (a call realtime cannot take falls back to them from its
+start, said in the record's `engine_fallbacks`). The mode is the person's choice
+on the portal and LIA keeps it: a publication merges only the tools and the
+opening, the settings name the model that runs (`voice_model_of`, `llm_of`), and
+the empty rehearsal agent runs on the same mode, always STATED
+(`fishaudio_isolated._mode_of`: a mode left unsaid would survive the person's
+return to the pipeline in the merged draft). Such a session is billed at the
+agents' conversation rate, not at the model's own 1.20 USD per session hour of
+the Realtime API (`realtime-1-mini` in the tariff table, read by nothing on this
+path). Each message of its record carries a usage entry stating ZERO calls
+(`billing_mode: included`, `call_count: 0`, no token row): that is no usage
+(`vendor_llm_usage._states_no_call`), so the bill names the duration alone, never
+« 0 tokens of an unknown model ». The mode caps the system prompt at 32 000
+tokens, far above LIA's mandate (its context block is
+`TELEPHONY_SELF_CONTEXT_MAX_TOKENS`); the vendor evaluated the model on English
+calls only.
+
+Played on 2026-12-17 in a real Chromium on the dev stack (a throwaway realtime
+agent copied from the person's, a proof account, a French question as the
+microphone): the realtime engine took every call (`engine_fallbacks` empty), the
+client tools ARE delivered in this mode — `send_to_lia` in a delegated session,
+`get_current_weather_tool` through `POST /live/sessions/{id}/tools` in a direct
+one (735 ms) — and both answers were spoken. One defect it taught: the realtime
+model FILLS THE WAIT itself, four lines in ten seconds while LIA's turn ran, and
+those lines joined the thread after the delegated turn's bubble — the bridge
+read « the last assistant row » and handed the voice its own last filler as
+LIA's answer. The answer it reads is now the last row LIA wrote, never a row of
+the voice's exchange (`useLiveChatBindings.readLastAnswer`, `isVoiceTurn`).
+Those filler lines are still archived as voice turns (the person sees them in
+the thread). Not played: a Theatre rehearsal on a realtime agent.
+
+**The same model with no agent** (owner decision 2026-12-17, ADR-300 amendment
+of that day): the Fish Audio connector also offers `realtime-1-mini` itself, on
+the vendor's Realtime API — the OpenAI Realtime GA protocol over a WebSocket,
+opened by the browser like Gemini Live. A connector may declare a model on
+another provider's wire (`providers/__init__.MODEL_PROVIDERS`), read through ONE
+door, `live_provider_of(connector_type, model)` (`test_live_provider_door_guard.py`):
+`providers/fishaudio_realtime.py` is a `token` connection, a `tool` delegation and
+a `tariff` billing (1.20 USD per session hour, the meter counts the seconds), its
+transport `lib/live/transports/fishaudio-realtime-ws.ts`, chosen because the API
+served `websocket` (an agent is served `webrtc`; both keep the id `fishaudio`).
+
+- **The key**: a Scoped key carrying `tokens:mint` and `realtime:write` (a Classic
+  key cannot mint, `classic_key_cannot_mint`, measured), and for the agents
+  `agents:read`, `agents:write`, `agents:session`, `models:read`; the vendor states a
+  key's scopes at `GET /apikey/self`. A key that cannot open the model does not
+  list it; the probe names the scopes it lacks before any session.
+- **The token**: single-use `ek-fish-`, minted on `POST /v1/auth/tokens` for the
+  connection window, bound to LIA's origins (`cors_origins`) when a page holds it —
+  a device's names none, its socket carrying no origin (ADR-424 amendment
+  2026-12-17, `LiveSessionRecord.credential_holder`) — and giving the
+  session the vendor's longest: « one conversation per connection », so LIA's
+  clock ends it and an extension never reconnects a model that cannot resume.
+  The browser hands it as the socket's `bearer` subprotocol (CSP:
+  `wss://api.fish.audio`).
+- **The session**: `session.update` once `session.created` came (the mandate, the
+  voice — a library id, the person's own voices then the vendor's own in LIA's
+  languages, `LiveVoice.label` its title —, 24 kHz PCM both ways, the semantic
+  turn detection, the function tools, the session's language in `fish.language`
+  and the transcription: left to the vendor's `auto`, the lines said while a call
+  was pending came in English under a French mandate).
+- **The calls**: one response says a line and calls the function; the model goes
+  on by itself once the `function_call_output` is sent; it fills a long wait with
+  short lines of its own, archived as voice turns like the agent's.
+
+Played on 2026-12-17 through LIA's own screens on the dev stack (a proof account,
+the owner's Scoped key): a delegated session (`send_to_lia`, the chat's turn, the
+answer spoken) and a direct one (`get_current_weather_tool` through the tool door,
+the answer spoken), the meter at about 0.012 € a minute.
 
 Not covered by a hermetic browser journey, like the other SDK-on-LiveKit
 transport: `lib/live/__tests__/fishaudio-webrtc.test.ts` plays the vendor SDK.
@@ -263,11 +337,17 @@ microphone file must start with the silence the connection takes.
 The header's voice menu offers a THIRD entry — « Direct live session
 (<brand>) » — where the chosen model's wire carries a tool schema
 (`LiveModelCapabilities.direct_tools`: Gemini's function declarations,
-ElevenLabs' client tools; not GPT-Live's native wire). In a direct session
+ElevenLabs' and Fish Audio's client tools; not GPT-Live's native wire; measured
+2026-12-16 with the full set of 74: accepted on all three, Fish Audio once no
+description passed its 500 characters — held by a test — and Gemini's first
+turn billing 19 581 prompt tokens, 15 123 before Media and News). In a direct session
 the voice model **holds LIA's read-only tools itself and never delegates**:
 the phone's derived set (ADR-290 lot 8 — search or explicit `read` policy, a
-voice domain, speakable parameters, plus the native `recall_memories`,
-minus the person's own switches `users.phone_disabled_domains`), voice-projected
+voice domain, parameters a voice can fill, plus the native lookups, minus the
+person's own switches `users.phone_disabled_domains`; the voice domains are
+derived from the table every agent domain has a row in, and the set's guard
+runs at every boot whether telephony is switched on or not — ADR-423, so a
+Live-only instance is checked too), voice-projected
 results, the phone's context block under a token budget, and the rule « never
 act: say it in the chat or in a live session ».
 
@@ -368,6 +448,49 @@ re-bills the whole context every turn, so a direct session costs about nine
 times the text prompt per turn for the latency it saves. Read-only, by
 construction: HITL, mutations and the registers come free with delegation
 (spec B1).
+
+### A direct session a device opens with its own key (ADR-424)
+
+The person's device — the LIA companion — holds the same direct session
+through the Live door of external access (`/assistant/live`, routes and codes
+in [EXTERNAL_ACCESS.md](EXTERNAL_ACCESS.md) § Audio Direct), authenticated by
+an Audio Direct key instead of the cookie. The door calls this service as the
+router does, with these additions and nothing else:
+
+- `LiveService.start(device_wires=…)` (ADR-424 amendment 2026-12-17): the
+  wires the device declares, in its order of preference. The session opens on
+  the account's choice, on the first of them the chosen model's provider
+  declares (`LiveProvider.wires`, read by `session_start._device_audio_transport`),
+  and answers `device_wire_unsupported` before any vendor is asked when it
+  declares none of them.
+- `LiveService.start(provider_id=…)`: the session opens on THAT provider's
+  connector (`LiveConnectorService.active_connector_of`), whatever the
+  account's browser sessions prefer, and answers `connector_missing` without
+  it; absent, the account's choice, as before. Named without `device_wires`
+  (a firmware of before), the provider is joined on its own wire alone.
+- `LiveSessionRecord.external_grant_id`: the key that opened the session, in
+  the record's round trip (absent on a browser's session and on a record
+  written before). `LiveService.require_key_session` holds a key to the session
+  it opened: another key, a browser's session or another session reads
+  `session_not_found`. The same fact names who holds the session's credentials
+  (`credential_holder`), read at every mint.
+
+The mode is always direct, and the tools, the mandate, the lookup budget, the
+closing card and the relay are this section's. One voice session at a time (ADR-301
+amendment 2026-12-16): a browser opening is refused while the device's session is awake,
+and the reverse; the person ends the other one on their word (`POST
+/live/sessions/current/end`). A reconnection asks its own credential
+(`/credential`, the browser's renewal, `LiveService.renew_credential`); standby, wake
+and the offer exchange are not offered on that door: a device ends a session it cannot
+continue, and opens a new one. The start answers the model's `rates` and the connector's
+`session_budget_eur`, the end the vendor's own bill: the device keeps the person's meter
+as the page does, and nothing records it.
+
+On either door, a reservation revoked while the provider is prepared (the
+discussion reset, another opening retiring it) answers `session_not_found`,
+as every revoked request of a session does (`session_start.start_session`);
+the opening's work is already closed, and a Redis claim taken before it is
+retired by the next opening (`prepare_live_retirement`).
 
 ## The personality governs the voice (ADR-373)
 
@@ -545,9 +668,27 @@ camera in the web app and in the shells — while it talks with them.
   `max_edge_px`, `jpeg_quality`, `resolution`) only where `LIVE_VIDEO_ENABLED` is on, the model
   declares `LiveModelCapabilities.video_input`, and the session's `LiveRates` carry
   `video_input_unit_price`. A missing fact = no field = no camera control.
-- **The image rate is a tariff column** (`llm_model_pricing.video_input_unit_price`, migration
+- **A model sees by its catalogue row** (amendment 2026-12-18): a provider declares what its
+  WIRE carries (Gemini's socket still images, GPT-Live's connection a track, Fish Audio's and
+  ElevenLabs' nothing), and `video_input` is the row's `supports_vision`
+  (`domains/live/model_vision.model_sees`, read from `ModelCapabilitiesCache`): the capability
+  the administrator sees under « Capabilities », edits, exports and imports with the workbook.
+  A model the catalogue lacks, or holds inactive, sees nothing. Migration `d8f3d6a7cb97` wrote
+  « yes » on the six rows that take images and said « no » (Gemini 3.8 Live and its Extended
+  Thinking, the three 2.5 Flash native audio rows, `gpt-realtime-1.5`).
+- **The camera rate is a tariff column** (`llm_model_pricing.video_input_unit_price`, migration
   `c63f9e1ad2b8`): the admin form and its table, the workbook (a cell emptied clears it), the
-  pricing cache, `LiveRates`. Token-billed units only, like the audio pair.
+  pricing cache, `LiveRates`. It is stated in its row's unit (amendment 2026-12-18, migration
+  `def90e92e5b5`): per 1M image tokens on a token-billed row, per minute (hour) the camera is
+  shared on a time-billed one, labelled so in the admin form. A rate is never inherited across
+  a change of unit (`VideoRateMergeError`): an update switching the unit restates or clears it.
+  Every live tariff states it (owner request 2026-12-18, migration `d2e10cbe3dd4`): 0 where the
+  model takes no camera, its vendor's price elsewhere; an empty rate means « not stated » and
+  offers no camera, a 0 on a model that sees would offer it free
+  (`test_live_video_pricing_migration_guard.py` holds the bundle to both, against the rows'
+  `supports_vision`). In the admin form a live model that takes no camera states 0 when its
+  cell is left empty, and the cell is required where the vision capability says it sees
+  (`videoRateRequired`, `buildVideoPricePayload`).
 - **One owner** (`lib/live/session-camera.ts`, `LiveCamera`, held by the controller): off at
   every start; `toggleCamera()` turns it on only while the session is `live`; `switchCamera()`
   reopens on the other side where `countCameras()` saw two AND the open track reports its
@@ -561,8 +702,12 @@ camera in the web app and in the shells — while it talks with them.
   mind is released at once (a generation counter). A refusal is published once, by its kind
   (`denied` for `NotAllowedError` / `SecurityError`, `unavailable` otherwise, `interrupted` for a
   lost connection), for one toast.
-- **Still images** (`lib/live/camera-capture.ts`): `getUserMedia({audio: false, video:
-  {facingMode: {ideal}}})` into an off-screen video, drawn on a canvas bounded to `max_edge_px`,
+- **Still images, or a track** (`lib/live/camera-capture.ts`): `getUserMedia({audio: false, video:
+  {facingMode: {ideal}}})`. On a wire that carries the camera as a track (`LiveTransport.
+  setVideoTrack`, GPT-Live over WebRTC) the capture is the stream alone, no `onFrame`: its track
+  is handed to the connection (`LiveCamera.carry`) and taken back at every release, one change at
+  a time (`attachVideoTrack`). On an image wire: into an off-screen video, drawn on a canvas
+  bounded to `max_edge_px`,
   encoded as JPEG at `jpeg_quality`; the first image at once, then one per `frame_interval_ms`;
   one encode at a time (a slow device skips a frame, never queues one). The side reported is the
   track's own `facingMode` when the browser gives one, else the side asked: the preview mirrors
@@ -575,12 +720,33 @@ camera in the web app and in the shells — while it talks with them.
   (1007 « Invalid value at 'realtime_input.media_resolution' »); `{level}` is accepted and
   applied — 266 image tokens at `low` and `medium` alike, 540 at `high`, the same at 640×480 and
   768×576. A transport whose provider reads no image has no `sendVideoFrame`.
+- **The track wire** (`lib/live/transports/openai-webrtc.ts`, amendment 2026-12-18): where the
+  start published a policy, `connect` adds `addTransceiver('video', {direction: 'sendonly'})`
+  before the events channel and the offer (the vendor's order: video negotiated « without
+  opening the camera »); `videoTrackReady` reads the transceiver's `currentDirection` after the
+  answer, and a connection the provider answered without video offers no camera
+  (`videoPolicyFor`). `setVideoTrack(track | null, notice)` replaces the sender's track and,
+  on a change of state, sends `session.thinking.append` (`delegation_id: null`) with
+  `camera_shared` / `camera_stopped` from `GET /live/config` (`camera_lines`, `live_lines.txt`):
+  the earlier images stay in the model's conversation. Before a track travels, the sender is
+  held to the published policy (`trackSendBounds`): `maxFramerate` = 1000 / `frame_interval_ms`,
+  `scaleResolutionDownBy` bringing the track's longest edge to `max_edge_px`, never enlarging;
+  the capture marks the track `contentHint = "detail"`. A refused bound still carries the camera,
+  at its own pace, logged as `live_video_track_bounds_refused`. The vendor states no resolution
+  or frame rate (its model « samples and resizes incoming video frames »); measured in Chromium
+  (2026-12-19, fake camera, loopback, H.264): 640×480 at the browser's 20 images a second sent
+  184 kbit/s, at one a second 25 kbit/s.
 - **A provider close is said**: the controller keeps the provider's last close word
   (`close 1007: …`) and sends it as the end's `detail` when nothing else explains the end — a
   failed resumption reads `reconnect failed after close …` in the API's log.
 - **The meter**: `promptTokensDetails` entries of modality `VIDEO` or `IMAGE` count as
   `videoIn`, priced at `video_input_unit_price`; image tokens with no image rate make the cost
-  read unavailable.
+  read unavailable. On a time-billed tariff the provider reports nothing of the camera: the
+  store counts the stretch from the change the wire carried to the change that took it back
+  (`videoSharedMs`, `videoSharedSince`, banked at a standby and at the end), and
+  `meterCost(meter, rates, seconds, videoSeconds)` adds it at the rate per the unit — the
+  band and the spend ceiling read the same figure; shared seconds with no rate read
+  unavailable.
 - **What the person sees**: the band's camera button (`live.camera.toggle`, one constant name,
   `aria-pressed`, hidden asleep or where nothing is offered), the preview (mirrored for the
   front camera) with its witness `live.camera.on_notice`, the « other camera » button where
@@ -596,19 +762,21 @@ camera in the web app and in the shells — while it talks with them.
 | `router.py` | `/live/*` under `capability_dependencies(LIVE)`: config (every enforced bound, published — the per-model duration bounds and the « no limit » value included — and the delivery notes, one per tone register), models discover / published voices / voice sample (before the connector exists, `provider` in the payload), connector activate, `GET /connectors` (every active one and the account's choice), `PUT /connectors/{provider}`, preferences, sessions (start, credential renewal, **offer exchange**, extend, turns, end). No execution route: a delegated request goes through `POST /chat/stream` with the person's own cookie. |
 | `connector_service.py` | `LiveConnectorService`: everything that exists BEFORE a session — the activation door (key verified by the listing, voice checked against the vendored list, thinking level against the model's ladder, model probed by the provider), the account's provider choice (`chosen_connector`, `users.live_preferences.provider`), the union of the models the active keys discover, the voices of one provider, the voice sample on the person's key, the three reflexes. Composed by `LiveService`, never re-implemented. |
 | `model_settings.py` | **A connector remembers EVERY model it was set up on** (owner decision 2026-09-19): `connector_metadata = {model, models: {name: {voice, thinking_level, idle_timeout_seconds, session_max_minutes}}}`, read through `read_models` (the previous top-level shape still read, never written), written through `write_models` as a NEW dict. A model switched to comes back with its own voice and durations; the two durations are per model, `0` = no limit, within bounds shared with the instance settings (`LIVE_SESSION_MAX_MINUTES_MIN/MAX`, `LIVE_IDLE_TIMEOUT_SECONDS_MIN/MAX`, ADR-184: the schema refuses the gap between « no limit » and the minimum, 422). **The spend ceiling is the CONNECTOR's** (wave 3, owner decision: provider granularity): `session_budget_eur`, optional, beside the models (`read_session_budget` / `write_session_budget`), bounded by `LIVE_SESSION_BUDGET_EUR_MAX` (published as `session_budget_eur_max`), published by the start and enforced by the browser's meter (outcome `budget_reached`). |
-| `pricing.py` | **A live model of a `tariff`-billed provider is offered and started only when the tariff table declares it** (wave 3, owner rule 2026-09-19; a `vendor`-billed provider's models — ElevenLabs agents — are outside this rule, offered whatever the table holds, started with `rates` null): `rates_for(model)` reads the pricing cache (`get_cached_model_price`, exact name then normalised, the ADR-228 rule) into `LiveRates` — text rates, the audio pair, the USD→EUR rate — published by `POST /live/sessions`; `split_priced` partitions a key's discovered models into `models` (offered) and `unpriced` (named in the listing, never offered; the connector form says so instead of « invalid key »); `_check_choice` and the start refuse an undeclared model with `model_unpriced` (409). **« Declared » means the tariff can price a LIVE session**: a per-minute/hour unit, or a token-billed tariff WITH its audio pair — the text rates alone would leave every turn's cost unavailable and a spend ceiling unenforceable, so such a row does not declare a live model (the sentence names the rule). The tariff table gained `audio_input_unit_price` / `audio_output_unit_price` (migration `f1a3c5e7b9d2`, the seed's live rows, the admin form and the workbook — schema v3): a speech-to-speech model bills its audio beside its text, both or neither, `per_1m_tokens` only; a minute-billed model (`gpt-live-1`, `per_audio_minute`) declares none. The vendors' published rates, read 2026-09-19: Gemini 3.8 Live / Extended Thinking / 3.1 Flash Live text 0.75 / 4.50, audio 3.00 / 12.00 USD per 1M; Gemini 2.5 Flash native audio text 0.50 / 2.00, audio 3.00 / 12.00; GPT-Live 0.05 USD per minute, transcripts included. GPT-Live-1.1 (read 2026-12-02, carried to upgraded instances by migration `3cb8a9b75bd0`): the same 0.05 USD per ACTIVE minute, billed per second; its 0.02 standby rate (a WebRTC session whose inference is paused) is not expressed, since LIA's standby holds no provider connection (ADR-329). |
-| `service.py` | `LiveService`: the session lifecycle — the session claim (Redis owner token, instance cap, mint rate limit; a new start by the same account SUPERSEDES the session it holds), the mint with the rendered mandate (a nonce kept on the record for an `offer` connection; LIA's inner state read through the psyche engine's own block), credential renewal for the SAME record, the offer exchange (nonce consumed BEFORE the provider is asked), the extension (re-mint on `token` only), turn archiving, the closing card with EXACT figures, the decision row, the learning pass. **The cap is the MODEL's** (`session_max_minutes`), and `0` means the cap ROLLS: the credential and the record still carry one (a slice of `LIVE_EXTENSION_MINUTES` — a provider token cannot outlive its expiry, and a key with no TTL is never written) that the client renews in silence; the record says so (`unlimited_cap`), a renewal is never counted as the person's extension (the card would say « extended 5 times » about a session nobody prolonged) and the metric names the kind (`live_session_extensions_total{kind=explicit|rolling}`). The start hands the client the model's `idle_timeout_seconds` (`0`: no silence clock at all). |
+| `pricing.py` | **A live model of a `tariff`-billed provider is offered and started only when the tariff table declares it** (wave 3, owner rule 2026-09-19; a `vendor`-billed provider's models — ElevenLabs agents — are outside this rule, offered whatever the table holds, started with `rates` null): `rates_for(model)` reads the pricing cache (`get_cached_model_price`, exact name then normalised, the ADR-228 rule) into `LiveRates` — text rates, the audio pair, the USD→EUR rate — published by `POST /live/sessions`; `split_priced` partitions a key's discovered models into `models` (offered) and `unpriced` (named in the listing, never offered; the connector form says so instead of « invalid key »); `_check_choice` and the start refuse an undeclared model with `model_unpriced` (409). **« Declared » means the tariff can price a LIVE session**: a per-minute/hour unit, or a token-billed tariff WITH its audio pair — the text rates alone would leave every turn's cost unavailable and a spend ceiling unenforceable, so such a row does not declare a live model (the sentence names the rule). The tariff table gained `audio_input_unit_price` / `audio_output_unit_price` (migration `f1a3c5e7b9d2`, the seed's live rows, the admin form and the workbook — schema v3): a speech-to-speech model bills its audio beside its text, both or neither, `per_1m_tokens` only; a minute-billed model (`gpt-live-1`, `per_audio_minute`) declares none. The vendors' published rates, read 2026-09-19: Gemini 3.8 Live / Extended Thinking / 3.1 Flash Live text 0.75 / 4.50, audio 3.00 / 12.00 USD per 1M; Gemini 2.5 Flash native audio text 0.50 / 2.00, audio 3.00 / 12.00; GPT-Live 0.05 USD per minute, transcripts included. GPT-Live-1.1 (read 2026-12-02, carried to upgraded instances by migration `3cb8a9b75bd0`): the same 0.05 USD per ACTIVE minute, billed per second; its 0.02 standby rate (a WebRTC session whose inference is paused) is not expressed, since LIA's standby holds no provider connection (ADR-329). Gemini Live 1 (read 2026-12-17, migration `7f3e2b9c5d14`): Gemini 4 Live's list prices, audio pair and image rate, plus a cache read at a 95 % discount (0.0375 on text). The vendor states ONE discount for every modality (its 0.15 audio and 0.05 image cache prices are the same 5 %), so the text pair carries it: `cache_ratio` (`cached_input_unit_price / input_unit_price`, 1 when no cache price is declared) is published with the rates, and the meter (`lib/live/meter.ts`, `cacheRatio`) bills the share of each modality `cacheTokensDetails` reports as cached at that ratio — a share it does not attribute stays at the full rate. The Theatre's server mirror (`training/live_usage.estimate`) receives the same shares (`cached_text_in`, `cached_audio_in`) and bills them alike. A vendor whose cache discount differed by modality would need a price per modality: none LIA offers here does (Gemini 2.5 native audio, 3.8 Live and 4 Live publish no cache price). GPT-Live-1.2 (read 2026-12-18, migration `def90e92e5b5`): the same 0.05 USD per active minute, and the camera priced by the minute shared, 0.02 USD on top (« $0.07 per minute while sharing video »), in `video_input_unit_price` on its `per_audio_minute` row (ADR-299 amendment 2026-12-18). Gemini Live Duplex 1 (same migration as Gemini Live 1) is priced by its session time, 0.09 USD per minute with audio alone, the camera's minute and the thinking tokens not expressed; no session can open it (see `providers/gemini.py`). |
+| `service.py` | `LiveService`: the session lifecycle — the session claim (Redis owner token, instance cap, mint rate limit; one voice session at a time — a start is refused beside an awake session or a phone call in flight, a sleeping one is superseded, `end_current` ends what the account holds on the person's word, ADR-301 amendment 2026-12-16), the mint with the rendered mandate (a nonce kept on the record for an `offer` connection; LIA's inner state read through the psyche engine's own block), credential renewal for the SAME record, the offer exchange (nonce consumed BEFORE the provider is asked), the extension (re-mint on `token` only), turn archiving, the closing card with EXACT figures, the decision row, the learning pass. **The cap is the MODEL's** (`session_max_minutes`), and `0` means the cap ROLLS: the credential and the record still carry one (a slice of `LIVE_EXTENSION_MINUTES` — a provider token cannot outlive its expiry, and a key with no TTL is never written) that the client renews in silence; the record says so (`unlimited_cap`), a renewal is never counted as the person's extension (the card would say « extended 5 times » about a session nobody prolonged) and the metric names the kind (`live_session_extensions_total{kind=explicit|rolling}`). The start hands the client the model's `idle_timeout_seconds` (`0`: no silence clock at all). |
 | `mandate.py` | The live system prompt (`prompts/v1/live_system_prompt.txt`) rendered with the person's name, language, local time, the voice sessions' **personality block** (ADR-373), the **cue block** of a `cues` session, **LIA's inner state** (`{psyche_block}`: the psyche engine's own `<InnerVoice>` block, the one the reminders and the proactive messages carry — placed verbatim when the engine hands one, nothing said otherwise) and ONE delegation verb per wire (`delegate_by_call` / `delegate_native`, `live_lines.txt`); the delegation block per wire and capability; the **delivery-note rule** (`tone_note_call` / `tone_note_native`, emitted only under `EXPRESSIVITY_ENABLED`); the `send_to_lia` declaration (`NON_BLOCKING`); the bridge lines; the **tone lines** (`live_tone_lines.txt`, one per register of `TONE_REGISTERS`, a guard holds the file complete and closed); the sample's greeting. |
 | `providers/protocol.py` | `LiveProvider` (`connection`, `delegation_wire`, `billing` — `tariff` or `vendor` —, `default_model`, models, voices, `knows_voice`, `thinking_levels_of`, `capabilities_of`, `build_setup`, `mint`, `sample_voice`, `probe`), `OfferExchanging` (`exchange_offer`) for `offer` connections, `VendorBilling` (`conversation_bill`) for a `vendor`-billed provider, `AgentSyncing` (`sync_agent`) for a provider whose sessions run on the person's agent, and the setup-inputs pair (`setup_inputs_to_dict` / `setup_inputs_from_dict`, pinned by a round-trip equality test — a DIRECT session keeps `direct_tools` and no `tool_declaration`). `LiveModelCapabilities` gained `direct_tools` and `portal_voice` (wave 4), then `vendor_billed` (2026-09-20). |
-| `providers/gemini.py` | Gemini: the ephemeral token (`uses=1`, constrained), the documented capability rows per family, the vendored voices, the TTS sample. Gemini 4 Live (read 2026-12-04, priced by migration `d4f7a2c9e1b3`) runs its fast default mode alone: a `thinkingLevel` would switch it to Extended Thinking's lifecycle (`NON_BLOCKING` only, no scheduling, `interactionStatus`), which a per-model row cannot state, so no level is offered and none is sent. The listing lives in `infrastructure/llm/providers/gemini_live_listing.py`, shared with the API-key verifier so `connectors` never imports `live`. **No `enableAffectiveDialog`, on purpose** (measured 2026-09-19, see below; a negative test pins it). |
-| `providers/openai_live.py`, `providers/openai_live_socket.py` | GPT-Live: the `session` object with `delegation: {type: client}`, the nonce as credential, the offer exchange (`POST /v1/live/sessions`), the twelve vendored voices, the probe and the sample over a server-side WebSocket (input silence at real-time pace, the sentence through an instruction append, the continuous output trimmed by `infrastructure/media/pcm.py`). The listing lives in `infrastructure/llm/providers/openai_live_listing.py` (a transcription model under the live prefix is dropped). |
+| `providers/gemini.py` | Gemini: the ephemeral token (`uses=1`, constrained), the documented capability rows per family, the vendored voices, the TTS sample. Gemini 4 Live (read 2026-12-04, priced by migration `d4f7a2c9e1b3`) runs its fast default mode alone: a `thinkingLevel` would switch it to Extended Thinking's lifecycle (`NON_BLOCKING` only, no scheduling, `interactionStatus`), which a per-model row cannot state, so no level is offered and none is sent. Gemini Live 1 (read 2026-12-17, priced by migration `7f3e2b9c5d14`) keeps that row and that rule, with two differences of its own: a declaration naming no `behavior` is `NON_BLOCKING` there (a direct lookup is answered while the voice says it is checking), and `toolCallCancellation` comes only for a function declared `BLOCKING`, which LIA never declares (`cancels_on_interruption` false). The key's listing states NO action for it (measured 2026-12-17: `supported_actions` empty, while LIA's setup was accepted on the Constrained socket with a single-use token the same day), so the listing's missing method is supplied by a declaration, exact name by exact name (`LIVE_BIDI_MODELS_LISTED_WITHOUT_ACTION`), never inferred. Gemini Live Duplex 1 is served by the Live Interactions API alone (`/v1beta/interactions`), never by `BidiGenerateContent`: the listing does not offer it and no rule describes it — opening it is a wire of its own (interaction created server-side, an interaction-scoped token, other events), not a row. The listing lives in `infrastructure/llm/providers/gemini_live_listing.py`, shared with the API-key verifier so `connectors` never imports `live`. **No `enableAffectiveDialog`, on purpose** (measured 2026-09-19, see below; a negative test pins it). |
+| `providers/openai_live.py`, `providers/openai_live_socket.py` | GPT-Live: the `session` object with `delegation: {type: client}`, the nonce as credential, the offer exchange (`POST /v1/live/sessions`), the vendored voice table (`providers/openai_voices.py`: 38 voices read 2026-12-18, a language, a region and a presentation each — Spain and Mandarin Chinese have voices of their own since), the probe and the sample over a server-side WebSocket (input silence at real-time pace, the sentence through an instruction append, the continuous output trimmed by `infrastructure/media/pcm.py`). Its WebRTC connection carries a camera track for a model whose catalogue row sees (`supports_vision`: `gpt-live-1.2`, whose page lists video in; ADR-299 amendment 2026-12-18); the setup carries nothing of the camera. The listing lives in `infrastructure/llm/providers/openai_live_listing.py` (a transcription model under the live prefix is dropped). |
 | `providers/elevenlabs_live.py` | ElevenLabs Agents (wave 4): the agents as models (`label` = the agent's name; the listing in `infrastructure/llm/providers/elevenlabs_live_listing.py`, shared with the key verifier so `connectors` imports neither `live` nor `telephony`), the initiation frame with the prompt and an empty greeting, the signed URL as credential, `expression_dialect` (the agent's speaking engine), `sync_agent` (the frame's permission merged, the default persona off and the palette where they drifted, client tools by fingerprint of their bodies, a recorded set held against the workspace and repaired before the attach, `tool_ids` = EXACTLY this session's set, what LIA left released without force), the probe over aiohttp after granting the frame's permission, no sample (`portal_voice`). The agent doors it needs (`get_agent`, `signed_url`, `patch_agent`, `create_tool`, `update_tool`, `set_agent_tool_ids`, `list_tools`, `release_tool`) are the phone's `telephony/client.py`, and the verification of a set the phone's `telephony/workspace_tools.py`. |
 | `direct_mandate.py`, `tool_door.py` | The DIRECT session (wave 4, above): the mandate, the declarations, the context block; the tool door. |
 | `session_store.py` | `LiveSessionRecord` (claim + record, `live:session`, USER_RUNTIME; TTL = cap + `LIVE_SESSION_RECORD_GRACE_SECONDS` awake, the standby bound + the same grace asleep — `life_seconds`; `nonce` / `nonce_until` for an offer connection; `mode`; the standby fields `standby_since`, `awake_since`, `awake_seconds`, `standbys`, `provider_conversation_ids`, pinned by the round-trip test; `rewrite` under the claim), the active set (`live:active`, GLOBAL), the standby set (`live:standby`, GLOBAL, the gauge's source), the lookup budget of a direct session (`live_tools:<session>`, USER_RUNTIME), a direct session's kept turns (drained atomically at a standby) and the fates of its standby relays (a list of its own). |
 | `video.py` | `video_input_for`: the camera's policy of a session, published only where the deployment allows it, the model sees and the tariff prices an image (amendment 2026-12-04, above). |
+| `model_vision.py` | `model_sees`: whether a live model takes images — its catalogue row's `supports_vision`, the one source the providers' `video_input` reads (amendment 2026-12-18). |
 | `standby.py`, `session_end.py`, `setup_render.py` | The standby and the wake (ADR-329, above); the end, measured on the time awake with the sleeps named; the setup rendered at an instant, ONE function for the start and every wake. Extracted from `service.py`, which only routes to them. |
+| `opening_clock.py` | **What an opening costs before the person can speak** (latency lot 0, 2026-12-16): `OpeningClock` times every phase of a start, a wake, a reconnection and an offer exchange (`admit`, `retire`, `reserve`, `credential`, `render`, `agent_sync` — the engine read and the agent's preparation, on an agent-bound provider only —, `claim`, `mint`, `finish`, `offer_exchange`, and `total`) and reports them ONCE: the log line `live_opening_timed` (milliseconds per phase, never a word of the setup) always, `live_opening_phase_seconds` only for an opening that returned its credential — a refusal's truncated phases would drag every quantile down. The browser's stages from the start click (`minted`, `media`, `connected`, first time only: `lib/live/opening-timings.ts`) travel with the end request's `opening` and land in `live_client_opening_seconds`; a figure off `[0, LIVE_OPENING_STAGE_MAX_MS]` is dropped, never refused, so a diagnostic never costs the closing of the books. The direct context logs each section's milliseconds (`owner_context_read`, shared with the phone), and every request of the two agents APIs its route, status and milliseconds (`voice_vendor_request_timed`, `voice_sessions/vendor_timing.py`). Measured in dev the same day (median, click → able to speak): Fish Audio direct 4.6 s (agent 2.2 s, session 0.8 s, mandate 0.67 s), ElevenLabs direct 2.9 s (agent 1.6 s), Gemini direct 2.2 s (mandate 0.62 s, socket 0.9 s), GPT-Live 2.1 s (offer 0.66 s, WebRTC 1.1 s); the direct context is its agenda (0.54 of 0.59 s). So `agent_overlap.py` prepares a DIRECT session's agent while its mandate renders, on the opening's tools derived once (`direct_inputs`, an empty mandate): a refused preparation cancels the render, a failed render never cuts the preparation, both settle before the claim. The vendor timings then showed a Fish Audio direct start reading its 74 recorded tools one `GET` each, every one building an `httpx` client and its TLS context (7 ms median, up to 243 ms, about 1.15 s of the worker's event loop per start): the voice clients take the process's shared HTTP/1.1 context (`infrastructure/utils/tls_context.py`), and `fishaudio_workspace.read_opening` reads the version, the agent and the recorded tools side by side, awaited in their former order so the refusal said is unchanged. A second series (2026-12-17) showed about one vendor read in fifty waiting 2 to 2.6 s at both vendors, the connection never the cause (640 DNS, TCP and TLS setups from the container, none over 60 ms): `vendor_timing.send_to_vendor` sends a read still unanswered after `VOICE_VENDOR_READ_HEDGE_AFTER_SECONDS` a second time, the first answer winning (`voice_vendor_read_hedged`); a write is sent once. The same series found every ElevenLabs palette write refused, 23 tags for a limit of 20 (ADR-373 amendment 2026-12-17). A direct mandate's context block is read from the opening's first instant (`agent_overlap.context_read_ahead`), beside the key, the engine's expression and the personality it never needed. After these, measured in dev (median, server): Fish Audio direct 1.91 s (3.96 s before), ElevenLabs direct 0.99 s (2.37 s). Every `httpx` client of the API takes the shared TLS context, held by `test_tls_context.py` (a client that verifies otherwise says so with its own `verify=`; an HTTP/2 one builds its own). The page starts the player's warmup and the configuration read together, and a closed tab ends its session on a `keepalive` request at `pagehide` (`LiveSessionController.leavePage`): no unmount runs there, and an awake session would refuse the next start. A Fish Audio tool listed with the `updated_at` recorded when it was last read in full and held LIA's body is not read again (`fishaudio_workspace.read_recorded`, `kept_stamps`, connector metadata `fishaudio_live_tool_stamps`): measured on a throwaway tool, any rewrite moves the stamp, an identical one and the portal's save included; a tool the listing does not show is read by id, so a listing never declares a tool lost, and a tool LIA rewrites is read in full at the next opening; the stamps are trusted for a day after the last full read (`FISHAUDIO_LIVE_TOOL_STAMPS_TRUST_SECONDS`, `fishaudio_live_tools_full_read_at`), so a change the vendor made without moving one is still seen within a day. A Fish Audio Live agent opens as its portal says (ADR-373 amendment 2026-12-17 (b)). On a slow evening sound reads took up to 1.2 s and the 0.6 s hedge doubled a fifth of them for nothing: it waits 1 s. GPT-Live sends its offer with the first ICE candidate (1-5 ms) instead of the whole gathering (141-156 ms, measured in Chrome on the transport's own peer); the vendor's example sends none. |
 | `summary.py`, `learning.py`, `preferences.py`, `errors.py` | As in ADR-299: the exact figures of the card, the learning pass, the four reflexes plus the provider choice, the coded refusals (`credential_invalid` for a used or stale nonce). |
-| `infrastructure/observability/metrics_live.py` + dashboard 30 | Sessions by outcome, mints by outcome (`mode_unsupported` among them), active sessions, duration, extensions by kind (`explicit` / `rolling`), voice samples, **offer exchanges**, archived exchanges, **direct-session lookups** by provider and outcome. |
+| `infrastructure/observability/metrics_live.py` + dashboard 30 | The row « Opening latency »: the server's phases of a start (p95), the server's openings by door and the browser's stages from the click (p50 / p95). Sessions by outcome, mints by outcome (`mode_unsupported` among them), active sessions, duration, extensions by kind (`explicit` / `rolling`), voice samples, **offer exchanges**, archived exchanges, **direct-session lookups** by provider and outcome. |
 
 **Measured** (each a rule in the code, its date in the comment):
 
@@ -683,7 +851,8 @@ SLEEPS. `LIVE_STANDBY_MAX_SECONDS` (default `LIVE_STANDBY_MAX_SECONDS_DEFAULT`, 
 `high`) — the camera's policy, published in the start's `video` rather than here, because it is the session's,
 `LIVE_VOICE_SAMPLE_MODEL` (a model the Gemini TTS client speaks — never a preview Google dates for shutdown: the deprecated-model guard reads its default), `LIVE_SESSION_BUDGET_EUR_MAX` (100, the most a connector's optional
 per-session ceiling may be). Every refusal is coded (`connector_missing`, `session_in_progress`,
-`instance_busy`, `mint_rate_limited`, `provider_refused`, `voice_unknown`,
+`phone_call_in_progress`, `opening_unsettled` (a reservation retained after a credential lost in
+transit, with no session to end), `instance_busy`, `mint_rate_limited`, `provider_refused`, `voice_unknown`,
 `thinking_level_unknown`, `model_unpriced`, `mode_unsupported`, `session_not_found`,
 `session_expired`, `session_awake`, `session_standby`, `credential_invalid`; the browser adds
 `unsupported_browser` and `key_ip_restricted` on its own).

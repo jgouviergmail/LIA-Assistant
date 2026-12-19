@@ -85,7 +85,10 @@ describe('HitlActionCard — stop asking', () => {
   });
 
   it.each([
-    ['Back', async () => userEvent.click(screen.getByRole('button', { name: 'chat.hitl.standing.back' }))],
+    [
+      'Back',
+      async () => userEvent.click(screen.getByRole('button', { name: 'chat.hitl.standing.back' })),
+    ],
     ['Escape', async () => userEvent.keyboard('{Escape}')],
   ])('%s returns to the buttons, the keyboard on the one that opened it', async (_how, leave) => {
     const onAction = vi.fn();

@@ -290,6 +290,21 @@ def test_composio_and_external_access_are_opt_ins_without_an_instance_credential
     )
     assert external["EXTERNAL_ACCESS_ENABLED"] == "true"
     assert external["COMPOSIO_ENABLED"] == "false"
+    assert external["EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED"] == "false"
+
+
+def test_audio_direct_opens_only_beside_external_access_and_live() -> None:
+    """Its own answer, and nothing without the two doors its predicate reads (ADR-424)."""
+    lan = _public(Exposure.LAN)
+    every = replace(lan, external_access=True, live_mode=True, external_audio_direct=True)
+    assert derive_environment(every, generate_secrets())["EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED"] == "true"
+    for partial in (
+        replace(every, external_audio_direct=False),
+        replace(every, external_access=False),
+        replace(every, live_mode=False),
+    ):
+        environment = derive_environment(partial, generate_secrets())
+        assert environment["EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED"] == "false"
 
 
 def test_speaking_avatar_is_an_opt_in_without_an_instance_credential() -> None:
@@ -338,6 +353,7 @@ def _answer_variants() -> list[PublicAnswers]:
         replace(lan, news=True),
         replace(lan, composio=True),
         replace(lan, external_access=True),
+        replace(lan, external_access=True, live_mode=True, external_audio_direct=True),
         replace(lan, web_search=True),
         replace(lan, ntfy_server=True),
         replace(lan, ntfy_server=True, ntfy_ios_relay=True),

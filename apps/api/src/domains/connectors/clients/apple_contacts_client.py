@@ -64,6 +64,7 @@ from src.domains.connectors.clients.normalizers.contacts_normalizer import (
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.schemas import AppleCredentials
 from src.infrastructure.cache.redis import get_redis_session
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -95,6 +96,7 @@ class AppleContactsClient(AppleContactGroupsMixin, BaseAppleClient):
         """Get or create httpx client with Basic Auth."""
         if self._http_client is None:
             self._http_client = httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 event_hooks=source_http_hooks(self.user_id),
                 auth=(self.credentials.apple_id, self.credentials.app_password),
                 timeout=settings.apple_connection_timeout,

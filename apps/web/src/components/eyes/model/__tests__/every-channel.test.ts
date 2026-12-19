@@ -1,0 +1,108 @@
+/**
+ * Every movement the rig knows reaches a 3D companion (owner decision, 2026-12-19: « all the
+ * base movements are kept »). Each channel is moved alone and something of what is shown must
+ * change: a bone, the face, what surrounds it, what the page does to the body. A channel that
+ * only shapes a drawing is named below, with its reason.
+ */
+import { describe, expect, it } from 'vitest';
+import { createBodyStageWriter } from '../../rig/body-stage-writer';
+import {
+  CHANNEL_KEYS,
+  restChannelValues,
+  type ChannelKey,
+  type ChannelValues,
+  type EyeChannelBase,
+} from '../../rig/channels';
+import { MODELS } from '../catalogue';
+import { createComposer } from '../composer';
+import { BODY_FRAMING } from '../framing';
+import { MODEL_CSS_CHANNELS } from '../writer';
+import { publishedBody } from './published';
+
+const PER_EYE: Partial<Record<EyeChannelBase, string>> = {
+  strokeArc: 'the contour of the two stroke skins',
+  strokeRound: 'the contour of the two stroke skins',
+  strokeHorizontal: 'the contour of the two stroke skins',
+  strokeWeight: 'the contour of the two stroke skins',
+  baseRot: "a drawn skin's own lean; BIP's round eyes have none",
+  lidR: 'the rounding of a clipped lid; the lids of the glass are curves already',
+  rTop: 'the corner of a drawn eye',
+  rBot: 'the corner of a drawn eye',
+  rvTop: 'the corner of a drawn eye',
+  rvBot: 'the corner of a drawn eye',
+};
+const UNREAD = new Map<string, string>([
+  ...Object.entries(PER_EYE).flatMap(([base, reason]): [string, string][] => [
+    [`${base}L`, reason],
+    [`${base}R`, reason],
+  ]),
+  ['mouthArc', 'the size of mouthCurve, which is read with its sign'],
+  ['ambientPulse', 'a swell the sheet reads for a still drop; the bead here runs on ambientFall'],
+]);
+
+/** Weathers under which the phases and the trail have something to move. */
+const WEATHERS: readonly Partial<ChannelValues>[] = [
+  {},
+  { weatherRain: 0.7, weatherCold: 0.65, weatherHot: 0.85 },
+  { weatherFreezing: 1, weatherHeat: 1, weatherSnow: 1, weatherSun: 1, weatherCloud: 1 },
+];
+
+/** Everything a frame shows, as text. */
+function shown(values: ChannelValues): string {
+  const root = document.createElement('span');
+  const stage = createBodyStageWriter(root, MODELS.bip3d.soles);
+  stage.write(values);
+  const composer = createComposer(publishedBody().header);
+  composer.compose({ values, stage: stage.drawn(), mark: null, accessory: null }, true);
+  const { bones, face, daylight, props } = composer.picture(435, 435, BODY_FRAMING);
+  const round = (part: ArrayLike<number>) => Array.from(part, v => v.toFixed(4)).join(' ');
+  return [
+    round(bones),
+    ...Object.values(face).map(round),
+    round(daylight),
+    ...props.draws
+      .slice(0, props.count)
+      .map(d => `${d.part} ${round(d.place)} ${round(d.tint)} ${round(d.beat)}`),
+    root.style.cssText,
+    MODEL_CSS_CHANNELS.map(key => values[key].toFixed(4)).join(' '),
+  ].join('\n');
+}
+
+/** A value each channel takes in real performances, far enough from rest to be seen. */
+function nudged(key: ChannelKey, rest: number): number {
+  if (key === 'weatherCloud') return 1 - rest;
+  if (/^((sx|sy|browS|pupil)[LR]|mass|glow|bodyS[xy]|bodyShadow(Scale|Opacity))$/.test(key))
+    return rest * 0.93;
+  if (/^(oy|lid)/.test(key)) return rest + 20;
+  if (/(arm|wrist|leg|foot|rot|Rot|tilt|Roll|stretchA)/.test(key)) return rest + 6;
+  if (key === 'bodySupport') return 0;
+  return rest + (rest > 0.5 ? -0.21 : 0.21);
+}
+
+describe('a 3D companion plays the whole rig', () => {
+  it.each(CHANNEL_KEYS.filter(key => !UNREAD.has(key)))('shows %s', key => {
+    const visible = WEATHERS.some(weather => {
+      // A foot pressed on the ground, a squashed eye or a fast look give the quiet ones a hold.
+      const values: ChannelValues = {
+        ...restChannelValues(),
+        bodySx: 1.1,
+        bodySy: 0.92,
+        bodyRoll: 5,
+        syL: 0.8,
+        syR: 0.8,
+        mouthOpen: 0.3,
+        stretchK: 0.05,
+        ...weather,
+      };
+      return shown({ ...values, [key]: nudged(key, values[key]) }) !== shown(values);
+    });
+    expect(visible, `${key} moves nothing on a 3D companion`).toBe(true);
+  });
+
+  it('leaves unread only what shapes a drawing, and still knows every name it lists', () => {
+    for (const [key, reason] of UNREAD) {
+      expect(CHANNEL_KEYS).toContain(key);
+      expect(reason.length).toBeGreaterThan(10);
+    }
+  });
+});

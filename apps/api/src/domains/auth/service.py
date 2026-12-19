@@ -69,6 +69,7 @@ from src.domains.users.models import User
 from src.infrastructure.cache.redis import SessionService, get_redis_session
 from src.infrastructure.cache.session_store import SessionStore
 from src.infrastructure.observability.log_facts import log_unreadable_text
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -640,7 +641,9 @@ class AuthService:
         import time as _time
 
         _start = _time.perf_counter()
-        async with httpx.AsyncClient(follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            verify=shared_http1_tls_context(), follow_redirects=False
+        ) as client:
             userinfo_response = await client.get(
                 "https://www.googleapis.com/oauth2/v2/userinfo",
                 headers={"Authorization": f"Bearer {access_token}"},

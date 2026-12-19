@@ -52,7 +52,7 @@ flowchart TD
 | `client.py` | Thin async ElevenLabs Agents client (`xi-api-key`); `call_recording_enabled=false`; injectable transport for tests. Fish Audio's is `infrastructure/llm/providers/fishaudio_agents.py`, shared with the live provider. |
 | `agent_prompt.py` | Fixed guardrail system prompt + per-call dynamic vars — including the localized `current_datetime` anchor: the voice agent has no clock of its own, so a callee's "tomorrow" was unresolvable without it (observed: agreed "tomorrow"=Saturday spoken back as Sunday) — + the `data_collection` schema (contract with the webhook extractor) + the config fingerprint powering the lazy agent re-sync (`initiate_call` PATCHes the vendor agent on drift — prompt/settings changes need no reactivation). |
 | `availability.py` | Free/busy projection — **busy ranges only**, never titles/attendees/locations. |
-| `service.py` | `initiate_call`: guard → **self-healing** one-active pre-check (vendor conversation-status probe closes rows whose webhook never arrived, then the stale threshold inline — the guard no longer depends on the reaper's tick) → lazy agent config re-sync → ONE read of the agent, its tools put in the call's exact state (refused when they cannot be) and its palette → availability → **commit dialing row → dial → persist conversation id**. |
+| `service.py` | `initiate_call`: guard → no call beside an awake Live session (`live_in_progress`, read through `domains/shared/voice_exclusivity`, and again once the dialing row is committed — ADR-301 amendment 2026-12-16) → **self-healing** one-active pre-check (vendor conversation-status probe closes rows whose webhook never arrived, then the stale threshold inline — the guard no longer depends on the reaper's tick) → lazy agent config re-sync → ONE read of the agent, its tools put in the call's exact state (refused when they cannot be) and its palette → availability → **commit dialing row → dial → persist conversation id**. |
 | `webhook_handler.py` | The vendor's binding turns the event into the call record (or drops an event that closes nothing) → foreign-filter → resolve → agent match → per-user HMAC verify (Stripe-style `t=,v0=` at ElevenLabs, `t=,v1=` at Fish Audio) with the secret the connector row STORES, whatever its status (`connectors/api_key_credentials.py`): a call placed before its vendor was switched off still reports its end (ADR-280). |
 | `return_synthesis.py` | Tool-less synthesis (structured output **through the central `get_structured_output_with_retry` chokepoint** — a direct `with_structured_output` bypasses the provider constraints it carries, e.g. DeepSeek V4 thinking rejects the forced `tool_choice` with a 400 (prod incident 2026-07-29: every return degraded to the raw English vendor summary); enforced repo-wide by the AST guard `test_no_direct_structured_output_guard`. Token usage is read via the shared `TokenCaptureHandler`, and the `telephony_synthesis` budget is calibrated for the debrief-era output *plus* reasoning tokens on thinking models) + `process_completed_call` (exactly-once, minimized persistence, token tracking, **arms + delivers the durable return outbox**). |
 | `repository.py` | `PhoneCall` data access: F12 active-guard, `mark_completed` (atomic conditional UPDATE **+ PENDING outbox arm + SYNTHESIZED inbox close + transcript purge**), `mark_notification_delivered` / `fetch_recoverable_notifications` / `record_notification_failure`, **`persist_return_inbox` / `fetch_recoverable_returns` / `expire_stale_returns` (T1-A inbox)**, reaper queries. |
@@ -445,24 +445,42 @@ flowchart TD
   `agents/telephony/live_tools.py`): every tool that only reads (`search`
   category or an explicit `read` policy — never the `readonly` inference
   fallback), is not a `system` tool (those answer inside a turn), runs
-  outside the pipeline's executor, belongs to a domain the phone offers
+  outside the pipeline's executor, belongs to a domain the voice is offered
   (`domains/shared/phone_domains.PHONE_DOMAINS`, the register's own
-  vocabulary), and whose required parameters a voice can speak (an
-  identifier — by `semantic_type` or by name — hides its parameter; a tool
-  whose required parameter is an id is left out). Measured on the real
-  catalogue: 56 tools over 24 domains, plus the native `recall_memories`
-  lookup (the chat has no memory tool; it reads through the chat's own
-  profile builder). Since ADR-313 the chat has one (`search_memories_tool`, domain
-  `memory`, which the phone keeps off its list for its native lookup), and
-  ADR-318 adds `calculation`, `journal` and `activity` to `PHONE_DOMAINS` —
-  answers a voice can say; `generated_file` stays out, since it SHOWS cards
-  no voice surface draws. The vendor description is the voice line of
+  vocabulary), and whose required parameters a voice can fill
+  (`agents/telephony/voice_parameters.py`): an identifier — by its name or
+  by the ontology's `RESOURCE_ID` category — hides its parameter, and a
+  tool that requires one is left out; a tool whose only required parameter
+  is a request OBJECT is offered by that object's speakable fields and
+  called back re-nested; every bound the tool enforces is published.
+  `PHONE_DOMAINS` is no list any more: it is derived from the decision
+  table every agent domain has a row in
+  (`domains/shared/domain_surfaces.py`, ADR-423), which the boot holds
+  complete — `generated_file` is withheld there because it SHOWS cards no
+  voice surface draws, `setting` because it configures the application.
+  A native lookup declares the catalogue tools it stands for
+  (`LiveToolSpec.stands_for`) and exists only while one of them is mounted:
+  `recall_memories` stands for `search_memories_tool`, the SMS adapter for
+  the catalogue's SMS reads — which is what lets `memory` be offered for
+  what was SAID in past exchanges. What the PERSON withdraws is the chat
+  turn's own door (`turn_catalogue.without_person_withdrawals`: a connector
+  they have not connected, the SMS conditions, an inbox analysis switched
+  off). Measured on the real catalogue with every gate open (2026-12-15):
+  72 derived tools and the 2 native lookups, over 31 domains, all of them
+  served. The domains THIS deployment serves are published at boot
+  (`publish_served_phone_domains`): Media and News, off by default, give
+  no switch on an instance that does not mount them. The vendor description
+  is the voice line of
   `telephony_live_tools.txt` when one exists, else the manifest's own first
   paragraph. Provisioned per connector by fingerprint
   (`connector_metadata.live_tool_ids` / `live_tools_hash`), concurrently
   under `TELEPHONY_LIVE_TOOL_PROVISIONING_CONCURRENCY` (sixty sequential
-  creations would hold a dial for a minute; the vendor accepted sixty on one
-  agent — measured), deleted at deactivation after the agent; attached to
+  creations would hold a dial for a minute; measured 2026-12-16 with the full
+  set of 74 on throwaway agents: ElevenLabs and Fish Audio each held 74 on one
+  agent, Fish Audio once a parameter description of 529 characters was cut —
+  it refuses one over 500, and the whole set with it, so every description
+  the voice sends is held to 500 by a test), deleted at deactivation after the
+  agent; attached to
   the AGENT before an owner call (`set_agent_tool_ids`,
   `connector_metadata.live_tools_attached`) — the subset the PERSON left on
   (`users.phone_disabled_domains`, the DISABLED set so a new domain is on by

@@ -80,9 +80,11 @@ export type SettingsInstanceFlag =
   | 'avatarEnabled'
   | 'radioEnabled'
   | 'mediaEnabled'
+  | 'feedEnabled'
   | 'newsEnabled'
   | 'channelsEnabled'
   | 'externalAccessEnabled'
+  | 'externalAudioAccessEnabled'
   | 'psycheEnabled'
   | 'journalsEnabled'
   | 'skillsEnabled'
@@ -270,6 +272,22 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     keywordsKey: `${KEYWORDS_PREFIX}.external-access`,
     group: 'notifications_communication',
     gate: { kind: 'instanceFlag', flag: 'externalAccessEnabled' },
+  },
+  // Its keys stay listed and revocable under the operator's switch: the deployment decides.
+  'external-audio-access': {
+    titleKey: 'settings.external_audio_access.title',
+    descriptionKey: 'settings.external_audio_access.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.external-audio-access`,
+    group: 'notifications_communication',
+    gate: { kind: 'instanceFlag', flag: 'externalAudioAccessEnabled' },
+  },
+  // The feed's routes refuse under the operator's switch: its EFFECTIVE state decides.
+  feed: {
+    titleKey: 'feed.settings.title',
+    descriptionKey: 'feed.settings.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.feed`,
+    group: 'notifications_communication',
+    gate: { kind: 'instanceFlag', flag: 'feedEnabled' },
   },
 
   // ---- Preferences / Security
@@ -466,6 +484,13 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     group: 'identity_memory',
     gate: { kind: 'instanceFlag', flag: 'psycheEnabled' },
   },
+  journals: {
+    titleKey: 'journals.title',
+    descriptionKey: 'journals.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.journals`,
+    group: 'identity_memory',
+    gate: { kind: 'instanceFlag', flag: 'journalsEnabled' },
+  },
   memories: {
     titleKey: 'memories.settings.title',
     descriptionKey: 'memories.settings.description',
@@ -543,13 +568,6 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     group: 'automation_tracking',
     gate: { kind: 'always' },
   },
-  journals: {
-    titleKey: 'journals.title',
-    descriptionKey: 'journals.description',
-    keywordsKey: `${KEYWORDS_PREFIX}.journals`,
-    group: 'automation_tracking',
-    gate: { kind: 'instanceFlag', flag: 'journalsEnabled' },
-  },
   'health-metrics': {
     titleKey: 'healthMetrics.title',
     descriptionKey: 'healthMetrics.settings_description',
@@ -591,13 +609,6 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     // The personal servers' router refuses under the switch; the instance
     // servers' one (`admin-mcp-servers`, above) carries no such guard.
     gate: { kind: 'instanceFlag', flag: 'mcpEnabled' },
-  },
-  'rag-spaces': {
-    titleKey: 'settings.rag_spaces.title',
-    descriptionKey: 'settings.rag_spaces.description',
-    keywordsKey: `${KEYWORDS_PREFIX}.rag-spaces`,
-    group: 'extensions_data',
-    gate: { kind: 'instanceFlag', flag: 'ragSpacesEnabled' },
   },
   meetings: {
     titleKey: 'settings.meetings.title',
@@ -816,12 +827,16 @@ export interface SettingsSearchAvailability {
   radioEnabled: boolean;
   /** `/config` → the Media section's deployment flag: the choices are a record (ADR-280). */
   mediaEnabled: boolean;
+  /** `/config` → the feed's EFFECTIVE state: its routes refuse under the switch (ADR-422). */
+  feedEnabled: boolean;
   /** News records stay mounted under both deployment and operator switches. */
   newsEnabled: boolean;
   /** `/config` → the channels' EFFECTIVE state: their router refuses under the switch. */
   channelsEnabled: boolean;
   /** `/config` → external access's deployment flag: its keys are a record (ADR-280). */
   externalAccessEnabled: boolean;
+  /** `/config` → Audio Direct's deployment predicate: its keys are a record (ADR-280). */
+  externalAudioAccessEnabled: boolean;
   /** `/config` → the psyche's EFFECTIVE state, from the capability map alone. */
   psycheEnabled: boolean;
   /** `/config` → the journals' EFFECTIVE state. */

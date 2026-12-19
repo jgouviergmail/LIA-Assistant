@@ -81,6 +81,10 @@ def test_config_publishes_the_settings_and_the_bridge_lines(client: TestClient) 
     # A direct session's browser-held line (ADR-300 wave 4).
     assert set(body["direct_lines"]) == {"lookup_failed"}
     assert body["direct_lines"]["lookup_failed"].strip()
+    # What a track wire tells the model when the camera is shared or stopped
+    # (ADR-299 amendment 2026-12-18): both said, neither empty.
+    assert set(body["camera_lines"]) == {"camera_shared", "camera_stopped"}
+    assert all(line.strip() for line in body["camera_lines"].values())
 
 
 def test_missing_connectors_read_as_an_empty_list_not_as_a_failure(client: TestClient) -> None:

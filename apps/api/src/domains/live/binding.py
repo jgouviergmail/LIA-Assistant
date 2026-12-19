@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, NoReturn
 from uuid import UUID
 
 from src.core.config import settings
@@ -24,6 +24,7 @@ from src.domains.conversations.live_authority import hold_live_admission, requir
 from src.domains.conversations.reservation_repository import ConversationReservationRepository
 from src.domains.live.errors import (
     raise_live_instance_busy,
+    raise_live_opening_unsettled,
     raise_live_session_in_progress,
     raise_live_session_not_found,
 )
@@ -100,7 +101,7 @@ async def opening_work(
     try:
         await require_free_live(service.db, user.id)
     except LiveOccupied:
-        raise_live_session_in_progress(language)
+        await refuse_occupied(service, user, language=language)
     target = await ConversationCatalogueService(service.db).resolve_target(
         user.id, selection, create_primary=True
     )
@@ -128,6 +129,21 @@ async def opening_work(
         except BaseException:
             await close_failed_opening(service.db, work)
             raise
+
+
+async def refuse_occupied(service: LiveService, user: User, *, language: str) -> NoReturn:
+    """Refuse a start the account's Live reservation holds, saying WHAT holds it.
+
+    A session of the account (another tab, a device) is « in progress », and the
+    person may end it. A reservation with no session behind it was retained after a
+    credential whose answer was lost: there is nothing to end, and the refusal says so.
+
+    Raises:
+        LiveRefusedError: ``session_in_progress`` or ``opening_unsettled``.
+    """
+    if await (await service._store()).get(user.id) is None:
+        raise_live_opening_unsettled(language)
+    raise_live_session_in_progress(language)
 
 
 async def quarantine_uncertain(error: BaseException) -> None:
@@ -162,7 +178,7 @@ async def training_opening_work(
         )
         await repo.claim_capacity(work, maximum=settings.live_max_concurrent_sessions)
     except LiveOccupied:
-        raise_live_session_in_progress(language)
+        await refuse_occupied(service, user, language=language)
     except LiveCapacityFull:
         raise_live_instance_busy(language)
     await commit_work(service.db, work)

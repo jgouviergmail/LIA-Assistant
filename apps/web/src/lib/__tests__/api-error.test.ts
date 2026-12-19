@@ -224,7 +224,9 @@ describe('getApiCommandErrorCode', () => {
     expect(getApiCommandErrorCode(refusal)).toBe('training_revision_conflict');
     // The two envelopes are two families: neither reader answers for the other.
     expect(getApiErrorCode(refusal)).toBeUndefined();
-    expect(getApiCommandErrorCode(apiErrorWithDetail({ code: 'provider_refused' }))).toBeUndefined();
+    expect(
+      getApiCommandErrorCode(apiErrorWithDetail({ code: 'provider_refused' }))
+    ).toBeUndefined();
   });
 
   it.each([

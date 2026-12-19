@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type MockRoute } from '../fixtures';
 import { writingConfig } from '../fixtures/app-config';
-import { writingEmptyAssists } from '../fixtures/writing';
+import { changeWalk, writingEmptyAssists } from '../fixtures/writing';
 import { writingNativeFixture } from '../fixtures/writing-native';
 import type { ApiNetworkGuard } from '../fixtures/api-network-guard';
 import { installDevHmr } from '../fixtures/dev-hmr';
@@ -22,6 +22,8 @@ interface ProbeParagraph {
   bold: string;
   heading: string;
   alignment: string;
+  /** The Word list instance the paragraph belongs to: empty or « 0 » when in none. */
+  list: string;
 }
 
 const hmrOwners = new WeakMap<Page, () => void>();
@@ -68,7 +70,7 @@ function probe(raw: Uint8Array) {
   if (counts.length !== 7 || !counts.every(Number.isSafeInteger))
     throw new Error('Invalid Office inventory');
   const paragraphs: ProbeParagraph[] = lines.map(line => {
-    const [nodeId, text, bold = '', heading = '', alignment = ''] = line.split('\t');
+    const [nodeId, text, bold = '', heading = '', alignment = '', list = ''] = line.split('\t');
     if (!/^[\da-f]{8}$/i.test(nodeId)) throw new Error('Missing native paragraph identity');
     return {
       nodeId,
@@ -76,6 +78,7 @@ function probe(raw: Uint8Array) {
       bold: Buffer.from(bold, 'base64').toString('utf8'),
       heading,
       alignment,
+      list,
     };
   });
   return {
@@ -363,9 +366,23 @@ test('formats only the selected text and paragraph in a native document', async 
     .toBe('Heading2');
   expect(writes.at(-1)?.paragraphs[0].alignment).toBe('center');
   expect(writes.at(-1)?.paragraphs[1].heading).not.toBe('Heading2');
+
+  // A bulleted list on the paragraph, then out of it: a real Word list, saved, then gone.
+  const inList = (paragraph?: ProbeParagraph) => !['', '0'].includes(paragraph?.list ?? '');
+  const bullets = page.getByRole('button', { name: 'Liste à puces', exact: true });
+  await bullets.click();
+  await expect(bullets).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Enregistrer maintenant', exact: true }).click();
+  await expect.poll(() => inList(writes.at(-1)?.paragraphs[0]), { timeout: 20000 }).toBe(true);
+  expect(inList(writes.at(-1)?.paragraphs[1])).toBe(false);
+  await bullets.click();
+  await expect(bullets).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Enregistrer maintenant', exact: true }).click();
+  await expect.poll(() => inList(writes.at(-1)?.paragraphs[0]), { timeout: 20000 }).toBe(false);
 });
 
-test('shows a version whose heading the engine cannot mark on its formatted page, outlined', async ({
+test('shows a version whose link the engine cannot mark on its formatted page, outlined', async ({
   page,
   authenticate,
   mockApi,
@@ -373,11 +390,12 @@ test('shows a version whose heading the engine cannot mark on its formatted page
   baseURL,
 }) => {
   // Owner request 2026-12-04: the history shows the formatted page with its changes, even when
-  // only the formatting changed, and never the words beside it. A heading is a change the
-  // engine cannot write as a revision (measured): its paragraph is outlined on the saved page.
+  // only the formatting changed, and never the words beside it. A link is a change the engine
+  // cannot write as a revision (measured on 2.40, like a table or a picture; a heading and an
+  // alignment are revisions there): its paragraph is outlined on the saved page.
   test.setTimeout(180_000);
   await authenticate({ language: 'fr' });
-  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  const { routes, writes, packages, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
   await ownNativeHmr(page, baseURL, origin);
   await mockApi(routes);
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -386,21 +404,24 @@ test('shows a version whose heading the engine cannot mark on its formatted page
   await expect(body).toBeVisible({ timeout: 60000 });
   await body.click({ position: { x: 110, y: 110 } });
   await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Control+Shift+ArrowRight');
   await page
     .locator('summary')
     .filter({ hasText: /^Mise en forme$/ })
     .click();
-  await page.getByRole('combobox', { name: 'Titre de section', exact: true }).selectOption('2');
+  await page.getByRole('button', { name: 'Lien', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ajouter un lien' });
+  await dialog.getByRole('textbox', { name: 'Adresse' }).fill('example.org/plan');
+  await dialog.getByRole('button', { name: 'Ajouter le lien', exact: true }).click();
   await page.getByRole('button', { name: 'Enregistrer maintenant', exact: true }).click();
-  await expect
-    .poll(() => writes.at(-1)?.paragraphs[0].heading, { timeout: 20000 })
-    .toBe('Heading2');
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(1);
+  expect(hyperlinks(packages[0]).map(entry => entry.target)).toEqual(['https://example.org/plan']);
 
   await page.getByRole('tab', { name: 'Historique', exact: true }).click();
   const second = page.getByRole('button', { name: /^Version 2 ·/ });
   await second.click();
   const changes = page.getByRole('region', { name: 'Modifications de cette version', exact: true });
-  const walk = changes.getByRole('status');
+  const walk = changeWalk(changes);
   await expect(walk).toHaveText('Modification 1 sur 1', { timeout: 60000 });
   await expect(
     changes.getByText(

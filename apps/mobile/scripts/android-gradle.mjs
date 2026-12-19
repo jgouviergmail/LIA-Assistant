@@ -26,7 +26,7 @@ import { dirname, join } from 'node:path';
  * depend on the day it ran, which is the class of thing this repository's
  * release contract forbids outright.
  */
-const FIREBASE_BOM = 'com.google.firebase:firebase-bom:34.4.0';
+const FIREBASE_BOM = 'com.google.firebase:firebase-bom:35.3.0';
 
 const DEPENDENCIES = [
   `implementation platform('${FIREBASE_BOM}')`,
@@ -70,8 +70,6 @@ export function declareGradleDependencies(gradlePath) {
   return { added: DEPENDENCIES, skipped: [] };
 }
 
-const FLAT_DIR_MARKER = '// lia-shell: unused flatDir repositories removed';
-
 /** Reject local inputs whose resolution might need a flat directory repository. */
 function assertNoLocalArtifacts(directory) {
   let stat;
@@ -100,7 +98,7 @@ function readOptionalNativeFile(path) {
   }
 }
 
-/** Capacitor 8 also discovers Cordova via plugin.xml, without JSON metadata. */
+/** Capacitor also discovers a Cordova plugin by its plugin.xml, without JSON metadata. */
 function assertNoCordovaPlugins(packageRoot) {
   const manifest = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
   const packages = new Set(Object.keys({ ...manifest.dependencies, ...manifest.devDependencies, ...manifest.optionalDependencies }));
@@ -124,39 +122,42 @@ function assertNoCordovaPlugins(packageRoot) {
 }
 
 /**
- * Remove only Capacitor's two known, unused flatDir scaffolds.
- * Validate all files and local inputs first; cap sync recreates the Cordova one.
- * Maven, direct fileTree dependencies and the Cordova module stay intact.
+ * Hold the generated project to having no local repository, and change nothing.
+ *
+ * Capacitor 8 wired two `flatDir` repositories nothing here used (the app
+ * module's and the Cordova plugins module's), and preparation removed them.
+ * Capacitor 9 wires neither while no Cordova plugin exists: `cap add` still
+ * extracts a `capacitor-cordova-android-plugins` directory, flatDir included,
+ * but no settings file includes it, so Gradle never evaluates it (measured on
+ * 9.2.0). What is held here is therefore what the build READS: the Cordova
+ * module stays out of the settings, and no Gradle file the build evaluates
+ * declares a `flatDir` — one coming back is a template change to review, never
+ * a block to delete in silence. Local JAR/AAR artifacts stay refused: the app
+ * module's `fileTree(include: ['*.jar'], dir: 'libs')` compiles any jar
+ * dropped there.
  *
  * @param {string} androidRoot Generated Android directory.
- * @returns {{removed: string[]}} Files changed by this run.
+ * @returns {{checked: string[]}} The Gradle files read.
  */
-export function removeUnusedFlatDirRepositories(androidRoot) {
+export function refuseLocalRepositories(androidRoot) {
   assertNoCordovaPlugins(dirname(androidRoot));
-  const specs = [
-    { file: join(androidRoot, 'app', 'build.gradle'), dirs: ["../capacitor-cordova-android-plugins/src/main/libs", 'libs'] },
-    { file: join(androidRoot, 'capacitor-cordova-android-plugins', 'build.gradle'), dirs: ['src/main/libs', 'libs'] },
-  ];
-  for (const directory of [join(androidRoot, 'app', 'libs'), join(androidRoot, 'capacitor-cordova-android-plugins', 'src', 'main', 'libs'), join(androidRoot, 'capacitor-cordova-android-plugins', 'libs')]) {
-    assertNoLocalArtifacts(directory);
-  }
-  const changes = specs.map(({ file, dirs }) => {
-    const original = readFileSync(file, 'utf8');
-    const text = original.replaceAll('\r\n', '\n');
-    const blocks = [...text.matchAll(/^[ \t]*flatDir\s*\{([\s\S]*?)^[ \t]*\}/gm)];
-    const declarations = [...text.matchAll(/\bflatDir\s*\{/g)];
-    if (text.includes(FLAT_DIR_MARKER) && declarations.length === 0) return { file, original, content: original };
-    const expected = `dirs '${dirs[0]}', '${dirs[1]}'`;
-    if (text.includes(FLAT_DIR_MARKER) || blocks.length !== 1 || declarations.length !== 1 || blocks[0][1].trim().replace(/\s+/g, ' ') !== expected) {
-      throw new Error(`unexpected flatDir structure at ${file}; review the generated template`);
+  assertNoLocalArtifacts(join(androidRoot, 'app', 'libs'));
+  for (const settings of [join(androidRoot, 'settings.gradle'), join(androidRoot, 'capacitor.settings.gradle')]) {
+    const text = readOptionalNativeFile(settings);
+    if (text !== undefined && text.includes('capacitor-cordova-android-plugins')) {
+      throw new Error(`the Cordova plugins module is wired into the build by ${settings}; review the generated template`);
     }
-    return { file, original, content: text.replace(blocks[0][0], `    ${FLAT_DIR_MARKER}`) };
-  });
-  const removed = [];
-  for (const { file, original, content } of changes) {
-    if (content === original) continue;
-    writeFileSync(file, content, 'utf8');
-    removed.push(file);
   }
-  return { removed };
+  const checked = [
+    join(androidRoot, 'build.gradle'),
+    join(androidRoot, 'app', 'build.gradle'),
+    join(androidRoot, 'app', 'capacitor.build.gradle'),
+  ];
+  for (const file of checked) {
+    const text = readOptionalNativeFile(file);
+    if (text !== undefined && /\bflatDir\s*\{/.test(text)) {
+      throw new Error(`unexpected flatDir repository in ${file}; review the generated template`);
+    }
+  }
+  return { checked };
 }

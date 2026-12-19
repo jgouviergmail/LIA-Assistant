@@ -8,13 +8,14 @@
 
 ## Key Features
 
-- **42 specialized AI agents**: emails, calendar, contacts, files, tasks, weather, web search, Wikipedia, places, routes, reminders, health metrics, browser automation, smart home (Philips Hue), and more — 356 native tools
+- **42 specialized AI agents**: emails, calendar, contacts, files, tasks, weather, web search, Wikipedia, places, routes, reminders, health metrics, browser automation, smart home (Philips Hue), and more — 379 native tools
 - **Several discussions**: a permanent Main discussion plus the side discussions you create for a subject, each with its own history, draft and cost, searched together and exported as Markdown; a message written while LIA answers waits its turn, or joins the answer in progress
 - **7 LLM providers**: OpenAI, Anthropic, Google Gemini, DeepSeek, Qwen, Perplexity, Ollama (local models) — per-node model selection, cost comparison, no vendor lock-in
 - **Two execution modes**: a deterministic Pipeline (plan → validate → approve → parallel execution, 4–8× fewer tokens) and an autonomous ReAct loop — user-switchable per conversation
 - **Human-in-the-Loop (HITL)**: approval flows ensuring no sensitive action happens without user consent; pending approvals survive restarts
 - **Weather alerts**: thresholds you choose and the authorities' warnings for your places, checked without any model and sent within the hours you accept
 - **Today briefing**: personalized home dashboard — synthesis, weather, agenda, birthdays, reminders, health, unread emails
+- **The feed**: one page of what is new for you across LIA, as cards from twenty kinds (important mail, events, tasks, SMS, reminders, weather, TV, cinema, streaming, news, meetings, tickets, routines, what peers send…), newest first — nothing copied, no model, searchable, opening at once
 - **Psyche Engine**: dynamic emotional state — 14 moods, 22 emotions, Big Five personality traits, a relationship that deepens over time ("show, don't tell")
 - **Personal journals**: stratified introspection (observations → directives → patterns → portrait) with deferred self-evaluation and a compiled user-model portrait
 - **Connected services**: Google, Apple iCloud, and Microsoft 365 (email, calendar, contacts, tasks, files on Google Drive or OneDrive) — one active provider per category, interchangeable; a listed e-mail says whether you already answered it, and drafts follow your own writing style, learned from sent e-mails only when you request it, without retaining their facts
@@ -35,22 +36,23 @@
 - **Automatic mode**: request-by-request selection between Pipeline and ReAct for planned work, alongside explicit modes; the executed engine is shown where an engine ran
 - **Proactive intelligence**: heartbeat notifications (weather changes, meetings, tasks), personal discussions LIA may open when you allow it (your hours, sources and topics), interest tracking, reminders, and routines started by a schedule, by a condition (a mail, a weather change, a public web page that changes) or by another system's signed call
 - **Daily companions**: a workboard of tickets LIA can hold, meeting recording with structured minutes, a personal radio in your language, phone calls placed by LIA on your own telephony account
-- **Multi-channel**: web app (installable PWA), Telegram (files, voice, waiting messages and inline confirmations), push and optional ntfy notifications
+- **Wherever you are**: browsers (installable PWA), native iOS and Android apps for your own server, and an ESP32-S3 companion device whose living eyes open your Live direct session with a key of its own (open firmware)
+- **Multi-channel**: Telegram (files, voice, waiting messages and inline confirmations), push and optional ntfy notifications, your own devices in plain text over REST
 - **Health metrics and SMS**: heart rate and steps from any source, the SMS your iPhone relays into a private encrypted archive, and the ones LIA sends through it once you confirm (iPhone Shortcuts documented), period charts, opt-in assistant access for each
 - **Usage quotas**: per-user token/message/cost limits with 5-layer enforcement and real-time gauges
-- **14 personalities**: from Professor to Cynic — each user gets their own assistant persona and emotional relationship
+- **15 personalities**: from Professor to Rebel — each user gets their own assistant persona and emotional relationship
 - **6 UI languages**: French, English, German, Spanish, Italian, Chinese — parity enforced in CI
 - **Cost transparency**: every message shows its token count and cost in euros; per-user CSV exports
 
 ## Architecture
 
-- **Backend**: Python 3.14 / FastAPI with Domain-Driven Design (63 bounded contexts)
+- **Backend**: Python 3.14 / FastAPI with Domain-Driven Design (76 backend domain packages)
 - **Frontend**: Next.js 16 / React 19 / TypeScript strict / TailwindCSS
 - **Orchestration**: LangGraph 1.x state machine — conditional routing, parallel execution waves, PostgreSQL checkpointing
 - **Database**: PostgreSQL 16 + pgvector (state, vectors) + Redis (cache, rate limiting, sessions)
-- **Observability**: 710 Prometheus metrics, 35 Grafana dashboards, Loki logs, Tempo traces, Langfuse LLM tracing
+- **Observability**: 715 Prometheus metrics, 35 Grafana dashboards, Loki logs, Tempo traces, Langfuse LLM tracing
 - **Security**: OAuth 2.1 with PKCE, BFF pattern (HTTP-only cookies), Fernet encryption, PII filtering, GDPR compliant
-- **Engineering**: 104,900+ automated tests, 418 Architecture Decision Records, 303 releases, 360° technical audit (7.9/10 across 24 areas, security assessed separately)
+- **Engineering**: 118,400+ automated tests, 422 Architecture Decision Records, 304 releases, 360° technical audit (7.9/10 across 24 areas, security assessed separately)
 - **Self-hosting**: multi-arch Docker images (amd64/arm64) — runs in production on a Raspberry Pi 5
 
 ## How It Works

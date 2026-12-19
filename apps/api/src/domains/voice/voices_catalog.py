@@ -43,6 +43,7 @@ from src.domains.voice.vendor_refusal import (
     refusal_from_body,
 )
 from src.infrastructure.cache.redis import get_redis_cache
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -257,7 +258,7 @@ async def get_elevenlabs_voices(
 
     url = f"{base_url.rstrip('/')}/voices"
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(verify=shared_http1_tls_context(), timeout=timeout) as client:
             response = await client.get(url, headers={"xi-api-key": api_key})
     except httpx.TimeoutException as exc:
         raise ElevenLabsVoicesError(
@@ -417,7 +418,9 @@ async def get_ollama_voices(root: str, model: str, *, timeout_seconds: float) ->
             (never pulled: 404), or describes a model that cannot speak.
     """
     try:
-        async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+        async with httpx.AsyncClient(
+            verify=shared_http1_tls_context(), timeout=timeout_seconds
+        ) as client:
             response = await client.post(f"{root}/api/show", json={"model": model})
     except (httpx.HTTPError, httpx.InvalidURL) as exc:
         # ``InvalidURL`` is no ``HTTPError``: a mistyped address is a server that

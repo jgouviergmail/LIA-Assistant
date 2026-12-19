@@ -204,10 +204,7 @@ describe('the passive News card', () => {
     const notes = within(screen.getByRole('status'))
       .getAllByRole('listitem')
       .map(note => note.textContent);
-    expect(notes).toEqual([
-      `${KEY}.unprepared:{"count":5}`,
-      `${KEY}.untranslatable:{"count":98}`,
-    ]);
+    expect(notes).toEqual([`${KEY}.unprepared:{"count":5}`, `${KEY}.untranslatable:{"count":98}`]);
   });
 
   it('ends on the three ways into News', () => {

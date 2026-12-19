@@ -80,13 +80,35 @@ def sources_block_urls(content: str) -> list[str]:
     Returns:
         The linked addresses, in the order they were linked; none without a block.
     """
+    return [url for _label, url in sources_block_links(content)]
+
+
+def sources_block_links(content: str) -> list[tuple[str, str]]:
+    """The links a delivered notification's sources block holds: what each reads, and where.
+
+    What a surface showing the message without Markdown draws as links (the feed, ADR-422),
+    named as the chat names them: the site.
+
+    Args:
+        content: A notification as it was delivered and stored.
+
+    Returns:
+        ``(label, url)`` in the order they were linked, http(s) addresses only; none without a
+        block.
+    """
     _head, block = _split_block(content)
-    urls: list[str] = []
+    links: list[tuple[str, str]] = []
     for link in block.split(_LINK_SEPARATOR) if block else ():
-        _label, opened, rest = link.rpartition("](")
-        if opened and rest.endswith(")"):
-            urls.append(rest[:-1])
-    return urls
+        left, opened, rest = link.rpartition("](")
+        # The block's first link follows its label (« Sources: [site](url) »).
+        _before, bracket, label = left.rpartition("[")
+        if not (opened and bracket and rest.endswith(")")):
+            continue
+        url = rest[:-1]
+        parsed = urlparse(url)
+        if parsed.scheme in ("http", "https") and parsed.netloc:
+            links.append((label, url))
+    return links
 
 
 def _split_block(content: str) -> tuple[str, str]:

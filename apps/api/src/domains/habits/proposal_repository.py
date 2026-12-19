@@ -18,16 +18,25 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, tuple_, update
+from sqlalchemy import Select, delete, func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.repository import BaseRepository
 from src.domains.habits.models import HabitProposal, ProposalStatus
 from src.domains.users.models import User
+from src.infrastructure.database.day_tally import DayTally, DayWindow, read_day_tally
 
 #: Statuses a nightly sync may reopen once their date has passed.
 _REOPENABLE = (ProposalStatus.DISMISSED.value, ProposalStatus.ACCEPTED.value)
+
+
+def _open_rows(user_id: UUID) -> Select[tuple[UUID]]:
+    """The proposals waiting for a decision: what the badge and its « today » count."""
+    return select(HabitProposal.id).where(
+        HabitProposal.user_id == user_id,
+        HabitProposal.status == ProposalStatus.OPEN.value,
+    )
 
 
 class HabitProposalRepository(BaseRepository[HabitProposal]):
@@ -367,14 +376,21 @@ class HabitProposalRepository(BaseRepository[HabitProposal]):
             The exact count.
         """
         result = await self.db.execute(
-            select(func.count())
-            .select_from(HabitProposal)
-            .where(
-                HabitProposal.user_id == user_id,
-                HabitProposal.status == ProposalStatus.OPEN.value,
-            )
+            select(func.count()).select_from(_open_rows(user_id).subquery())
         )
         return int(result.scalar_one())
+
+    async def tally_open(self, user_id: UUID, day: DayWindow) -> DayTally:
+        """The proposals waiting for a decision, and how many opened on the person's ``day``.
+
+        Args:
+            user_id: Owner.
+            day: The person's local day, as instants.
+
+        Returns:
+            Both figures, from one statement over the open set itself.
+        """
+        return await read_day_tally(self.db, _open_rows(user_id), HabitProposal.created_at, day)
 
     async def refusal_counts(self, user_id: UUID) -> dict[str, int]:
         """Refused proposals by kind — the learning from decisions.

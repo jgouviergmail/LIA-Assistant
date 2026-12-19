@@ -16,9 +16,7 @@ import { isCommentLine, readSources } from '@/__tests__/source-scan';
 /** A locale formatter called with nothing between its parentheses. */
 const BROWSER_LOCALE = /\.toLocale(?:Date|Time)?String\(\s*\)/;
 
-const SOURCES = readSources(
-  file => !file.isTest && /\.(ts|tsx)$/.test(file.relative)
-);
+const SOURCES = readSources(file => !file.isTest && /\.(ts|tsx)$/.test(file.relative));
 
 /** Every line, outside prose, that formats in the browser's language. */
 function browserLocaleLines(files: readonly { relative: string; text: string }[]): string[] {
@@ -34,7 +32,10 @@ function browserLocaleLines(files: readonly { relative: string; text: string }[]
 describe('a value shown to the reader is formatted in the app language', () => {
   it('finds a formatter that reads the browser language (the guard sees what it guards)', () => {
     const fixture = [
-      { relative: 'x.tsx', text: 'const a = n.toLocaleString();\nconst b = d.toLocaleDateString( );' },
+      {
+        relative: 'x.tsx',
+        text: 'const a = n.toLocaleString();\nconst b = d.toLocaleDateString( );',
+      },
       { relative: 'y.tsx', text: "const c = n.toLocaleString('fr-FR');\n// a.toLocaleString()" },
     ];
     expect(browserLocaleLines(fixture)).toEqual([

@@ -2,7 +2,9 @@
 
 The router stays unmounted until an operator opens ``EXTERNAL_ACCESS_ENABLED``; each person then
 turns the feature on in their settings. Every bound a device meets is here: how long it waits,
-how often it may call, how big its message may be.
+how often it may call, how big its message may be. ``EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED``
+(spec 2026-12-15 § 5.1) adds the Live door's key, read through
+``external_access.audio_availability.audio_direct_deployed``.
 """
 
 from pydantic import Field, model_validator
@@ -10,6 +12,7 @@ from pydantic_settings import BaseSettings
 
 from src.core.constants import (
     EXTERNAL_ACCESS_ADMISSION_WAIT_SECONDS_DEFAULT,
+    EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED_DEFAULT,
     EXTERNAL_ACCESS_DEFAULT_WAIT_SECONDS_DEFAULT,
     EXTERNAL_ACCESS_ENABLED_DEFAULT,
     EXTERNAL_ACCESS_HANDLE_TTL_SECONDS_DEFAULT,
@@ -35,6 +38,14 @@ class ExternalAccessSettings(BaseSettings):
         description=(
             "Deployment ceiling of external access: a personal key lets the person's own "
             "devices talk to LIA in plain text. Each person still turns it on in their settings."
+        ),
+    )
+    external_access_audio_direct_enabled: bool = Field(
+        default=EXTERNAL_ACCESS_AUDIO_DIRECT_ENABLED_DEFAULT,
+        description=(
+            "Deployment ceiling of Audio Direct: a key of its own lets the person's device hold "
+            "a Live direct session of the account. Offered only with LIVE_ENABLED and "
+            "EXTERNAL_ACCESS_ENABLED; independent of each person's plain-text switch."
         ),
     )
     external_access_default_wait_seconds: int = Field(

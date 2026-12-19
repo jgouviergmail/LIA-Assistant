@@ -295,10 +295,24 @@ async def _read_news_page(
 
 
 async def read_news_page(
-    db: AsyncSession, owner: UUID, query: NewsQuery, *, language: str, now: datetime | None = None
+    db: AsyncSession,
+    owner: UUID,
+    query: NewsQuery,
+    *,
+    language: str,
+    now: datetime | None = None,
+    since: datetime | None = None,
 ) -> NewsPage:
-    """One common filtered statement supplies page, counts and facets; callers use news_snapshot."""
-    return await _read_news_page(db, owner, query, language=language, now=now, ready_preview=False)
+    """One common filtered statement supplies page, counts and facets; callers use news_snapshot.
+
+    `since` narrows the whole selection, its counts included, to what was published (or first
+    observed, for an undated article) from that instant on — a window that leaves no source out
+    for lacking a date, unlike the query's own publication filter (a reader of a window: the
+    feed, ADR-422).
+    """
+    return await _read_news_page(
+        db, owner, query, language=language, now=now, ready_preview=False, since=since
+    )
 
 
 async def read_news_preview(

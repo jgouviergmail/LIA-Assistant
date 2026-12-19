@@ -21,6 +21,58 @@ const props: HubSectionProps = {
   children: <button>Action conservée</button>,
 };
 
+it('says, folded, how many of its entries are dated today (owner request 2026-12-18)', () => {
+  renderWithProviders(<HubSection {...props} today={3} />);
+
+  // In the summary itself: chosen from while folded, like the total.
+  const summary = screen.getByText('Rappels').closest('summary');
+  expect(summary).toHaveTextContent('notifications_hub.today_count');
+});
+
+it('shows the day as a number alone, in the solid accent, just before the total', () => {
+  renderWithProviders(<HubSection {...props} today={3} />);
+
+  // Heard as the whole phrase, seen as the number: the pill holds both.
+  const pill = screen.getByText('notifications_hub.today_count').parentElement;
+  expect(screen.getByText('notifications_hub.today_count')).toHaveClass('sr-only');
+  expect(pill).toContainElement(screen.getByText('3'));
+  expect(screen.getByText('3')).toHaveAttribute('aria-hidden', 'true');
+  // The theme's accent, FILLED beside the tinted total: green is a state's (owner
+  // choice 2026-12-18), and density, not a new hue, tells the two figures apart.
+  expect(pill).toHaveClass('bg-primary', 'text-primary-foreground');
+  expect(pill?.className).not.toMatch(/success/);
+  const total = screen.getByText('12');
+  expect(pill?.compareDocumentPosition(total)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+it('says its total in words, so two figures side by side are never confused', () => {
+  const { rerender } = renderWithProviders(<HubSection {...props} today={3} />);
+
+  const total = screen.getByText('12');
+  expect(total).toHaveAttribute('aria-hidden', 'true');
+  expect(total.parentElement).toContainElement(screen.getByText('notifications_hub.total_count'));
+
+  // Not known yet: no phrase claims a count nobody read.
+  rerender(<HubSection {...props} total={undefined} />);
+  expect(screen.getByText('—')).toBeInTheDocument();
+  expect(screen.queryByText('notifications_hub.total_count')).toBeNull();
+});
+
+it('marks only a day with something, and says nothing while the day is unknown', () => {
+  // Owner request 2026-12-18: the badge is there only when something is dated today,
+  // so its presence alone tells the sections apart at a glance.
+  const { rerender } = renderWithProviders(<HubSection {...props} today={0} />);
+  expect(screen.queryByText('notifications_hub.today_count')).toBeNull();
+  // The total is still said: only the day's badge steps aside.
+  expect(screen.getByText('notifications_hub.total_count')).toBeInTheDocument();
+
+  rerender(<HubSection {...props} today={undefined} />);
+  expect(screen.queryByText('notifications_hub.today_count')).toBeNull();
+
+  rerender(<HubSection {...props} today={1} />);
+  expect(screen.getByText('notifications_hub.today_count')).toBeInTheDocument();
+});
+
 it('keeps the page controls after its entries', async () => {
   const { user } = renderWithProviders(<HubSection {...props} />);
   await user.click(screen.getByText('Rappels'));

@@ -18,6 +18,7 @@ from src.core.config import settings
 from src.core.constants import STREET_VIEW_METADATA_URL
 from src.domains.connectors.clients.google_api_tracker import track_google_api_call
 from src.domains.connectors.media_attribution import with_attribution
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -33,7 +34,9 @@ async def _fetch_metadata(lat: float, lon: float) -> dict[str, Any]:
         "location": f"{lat},{lon}",
         "key": settings.google_api_key,
     }
-    async with httpx.AsyncClient(timeout=settings.http_timeout_connector_standard) as client:
+    async with httpx.AsyncClient(
+        verify=shared_http1_tls_context(), timeout=settings.http_timeout_connector_standard
+    ) as client:
         response = await client.get(STREET_VIEW_METADATA_URL, params=params)
         response.raise_for_status()
         return dict(response.json())

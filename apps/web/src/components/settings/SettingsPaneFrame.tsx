@@ -57,6 +57,8 @@ export interface SettingsPaneProps {
   availability: SettingsSearchAvailability;
   /** Back to the overview (and to the rail, on phones). */
   onBack: () => void;
+  /** What the way back says when it leads elsewhere (the feed a card opened the section from). */
+  backLabel?: string;
   /** A host with its own back action can avoid duplicate navigation. */
   showBack?: boolean;
   /**
@@ -72,6 +74,7 @@ export function SettingsPaneFrame({
   token,
   availability,
   onBack,
+  backLabel,
   focusRequest = 0,
   showBack = true,
   icon: Icon,
@@ -140,7 +143,7 @@ export function SettingsPaneFrame({
       {showBack && (
         <Button variant="ghost" size="sm" className="-ml-2 lg:hidden" onClick={onBack}>
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          {t('settings.shell.back')}
+          {backLabel ?? t('settings.shell.back')}
         </Button>
       )}
 

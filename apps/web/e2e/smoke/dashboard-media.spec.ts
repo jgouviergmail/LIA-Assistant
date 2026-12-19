@@ -1895,3 +1895,142 @@ test.describe('the section s AI (lot H)', () => {
     await expect(film.getByRole('button', { name: /^Translate into/ })).toHaveCount(0);
   });
 });
+
+// --- Films by the director (ADR-401 amendment 2026-12-17) ---------------------------------------
+
+/** The director's works, the latest first: the film shown, another film, a series, older films. */
+function makersAnswer(current: number) {
+  const works = [
+    { kind: 'movie', tmdb_id: 8, title: 'Nuit Blanche', release_date: '2027-03-10' },
+    { kind: 'movie', tmdb_id: current, title: 'Le Grand Film', release_date: '2026-11-25' },
+    {
+      kind: 'tv',
+      tmdb_id: 90,
+      title: 'Une Série Longue Au Titre Qui Ne Tient Pas Sur Une Ligne',
+      release_date: '2019-04-02',
+    },
+    ...Array.from({ length: 14 }, (_, index) => ({
+      kind: 'movie',
+      tmdb_id: 200 + index,
+      title: `Film ancien ${index + 1}`,
+      release_date: `${2010 - index}-06-01`,
+    })),
+  ].map((work, index) => ({
+    ...work,
+    genres: work.kind === 'tv' ? ['Crime'] : ['Drame', 'Thriller'],
+    poster_url: `${picture(index % PALETTE.length)}?poster=1`,
+    role: work.kind === 'tv' ? 'creator' : 'director',
+    current: work.kind === 'movie' && work.tmdb_id === current,
+  }));
+  return {
+    makers: [
+      {
+        tmdb_id: 501,
+        name: 'Jane Doe',
+        role: 'director',
+        photo_url: null,
+        status: 'used',
+        works,
+        total: works.length,
+        truncated: false,
+      },
+    ],
+  };
+}
+
+/** The makers' reads the page asked for, counted: a fold reopened reads nothing again. */
+function makersRoutes(reads: { count: number }): MockRoute[] {
+  return [
+    {
+      url: /\/api\/v1\/media\/works\/movie\/\d+\/makers(\?.*)?$/,
+      handler: route => {
+        reads.count += 1;
+        const current = Number(/\/works\/movie\/(\d+)\//.exec(route.request().url())?.[1]);
+        return route.fulfill(json(makersAnswer(current)));
+      },
+    },
+    // Each film its own sheet: the one a poster opens replaces the one shown.
+    {
+      url: /\/api\/v1\/media\/cinema\/films\/\d+$/,
+      handler: route => {
+        const id = Number(/\/films\/(\d+)$/.exec(route.request().url())?.[1]);
+        return route.fulfill(json(detailOf(id)));
+      },
+    },
+  ];
+}
+
+test.describe('Films by the director', () => {
+  for (const width of [320, 390, 1280]) {
+    test(`lists the director's works in the film's sheet, and opens another in its place @ ${width}px`, async ({
+      page,
+      authenticate,
+      mockApi,
+    }) => {
+      await authenticate();
+      const reads = { count: 0 };
+      await mockApi([...mediaRoutes([], freshState()), ...makersRoutes(reads)]);
+      await openMedia(page, width, 844);
+      await page.getByRole('tab', { name: 'Cinema' }).click();
+      await page.getByRole('button', { name: 'Le Grand Film', exact: true }).click();
+      const sheet = page.getByRole('dialog');
+
+      // A fold, closed on arrival: nothing is read before it opens.
+      const shelf = sheet
+        .locator('details')
+        .filter({ has: page.locator('summary').getByText('Films by the director') });
+      const toggle = shelf.locator('summary');
+      await expect(shelf.getByRole('heading', { name: 'Jane Doe' })).toHaveCount(0);
+      expect(reads.count).toBe(0);
+      await toggle.click();
+
+      await expect(shelf.getByRole('heading', { name: 'Jane Doe' })).toBeVisible();
+      expect(reads.count).toBe(1);
+      await expect(shelf.getByText('17 works')).toBeVisible();
+      // The film shown is marked and opens nothing; the latest twelve, then the others.
+      await expect(shelf.getByText('This film')).toBeVisible();
+      await expect(shelf.getByRole('button', { name: 'Le Grand Film' })).toHaveCount(0);
+      await expect(shelf.getByRole('article')).toHaveCount(12);
+      await expect(shelf.getByText('2027 · Drame and Thriller')).toBeVisible();
+      await expectNoPageOverflow(page);
+      const scan = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
+      expect(scan.violations).toEqual([]);
+      await keepShot(sheet, `media-makers-${width}.png`);
+      await keepShot(shelf.getByRole('article').first(), `media-makers-poster-${width}.png`);
+      await keepShot(shelf.getByRole('article').nth(1), `media-makers-current-${width}.png`);
+      await keepShot(shelf.getByRole('article').nth(2), `media-makers-series-${width}.png`);
+      if (width === 390) {
+        // The shelf reads in each theme a person can choose (evidence, not an oracle).
+        for (const theme of ['dark', 'oled'] as const) {
+          await page.evaluate(value => {
+            document.documentElement.classList.add('dark');
+            document.documentElement.toggleAttribute('data-oled', value === 'oled');
+          }, theme);
+          await keepShot(sheet, `media-makers-${width}-${theme}.png`);
+          await keepShot(shelf.getByRole('article').nth(1), `media-makers-current-${theme}.png`);
+        }
+        await page.evaluate(() => {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.removeAttribute('data-oled');
+        });
+      }
+
+      await shelf.getByRole('button', { name: 'Show the 5 others' }).click();
+      await expect(shelf.getByRole('article')).toHaveCount(17);
+
+      // It folds, and reopens on what was read, the others still drawn (owner request).
+      await toggle.click();
+      await expect(shelf.getByRole('heading', { name: 'Jane Doe' })).toBeHidden();
+      await toggle.click();
+      await expect(shelf.getByRole('article')).toHaveCount(17);
+      await expect(shelf.getByRole('heading', { name: 'Jane Doe' })).toBeVisible();
+      expect(reads.count).toBe(1);
+
+      await shelf.getByRole('button', { name: 'Nuit Blanche' }).click();
+      // The film opened takes the sheet's place: its title, from the sheet's top.
+      await expect(sheet.getByRole('heading', { level: 2, name: 'Nuit Blanche' })).toBeFocused();
+      expect(await sheet.evaluate(node => node.scrollTop)).toBe(0);
+      await keepShot(sheet, `media-makers-opened-${width}.png`);
+    });
+  }
+});

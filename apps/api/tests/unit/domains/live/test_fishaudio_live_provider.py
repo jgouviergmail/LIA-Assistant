@@ -23,6 +23,8 @@ from src.core.constants import (
     FISHAUDIO_AGENT_TOOL_WAIT_MARGIN_SECONDS,
     FISHAUDIO_AGENTS_LIVEKIT_HOST,
     FISHAUDIO_LIVE_TOOL_KINDS_METADATA_KEY,
+    FISHAUDIO_LIVE_TOOL_STAMPS_METADATA_KEY,
+    FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY,
     FISHAUDIO_LIVE_TOOLS_METADATA_KEY,
     LIVE_PORTAL_VOICE,
 )
@@ -124,6 +126,19 @@ def _provider(vendor: FishAudioVendor) -> FishAudioLiveProvider:
     return provider
 
 
+def _unstamped(metadata: dict[str, Any]) -> dict[str, Any]:
+    """The metadata but the tool stamps a full read records (2026-12-17)."""
+    return {
+        key: value
+        for key, value in metadata.items()
+        if key
+        not in (
+            FISHAUDIO_LIVE_TOOL_STAMPS_METADATA_KEY,
+            FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY,
+        )
+    }
+
+
 def _writes(vendor: FishAudioVendor) -> list[tuple[str, str]]:
     return [(method, path) for method, path, _body in vendor.calls if method != "GET"]
 
@@ -195,6 +210,24 @@ async def test_the_models_are_the_published_agents_named_after_themselves(
         ("b" * 32, "Support", "s2.1-pro", "my-own-model"),
     ]
     assert all(m.provider == "fishaudio" and m.capabilities.portal_voice for m in models)
+
+
+async def test_a_realtime_agent_is_named_after_the_one_model_it_runs(
+    vendor: FishAudioVendor,
+) -> None:
+    """``mode: realtime`` runs ``realtime-1-mini`` alone, the agent's engine and LLM
+    « kept, not used » (docs.fish.audio, read 2026-12-17): naming them would tell the
+    person of models their sessions never hear."""
+    realtime = default_config()
+    realtime["mode"] = "realtime"
+    vendor.add_agent("d" * 32, name="Realtime", config=realtime)
+
+    models = await _provider(vendor).list_models(KEY)
+
+    named = {m.name: (m.voice_model, m.llm) for m in models}
+    assert named["d" * 32] == ("realtime-1-mini", "realtime-1-mini")
+    # The default agent states no mode: its pipeline, its engine and its LLM, as before.
+    assert named[AGENT] == ("live3", "openai/gpt-6.1-terra-fast")
 
 
 async def test_the_voice_is_the_portals_no_list_no_sample(vendor: FishAudioVendor) -> None:
@@ -389,12 +422,14 @@ async def test_a_media_host_lia_does_not_know_is_refused_in_words_never_left_to_
 # -- the agent, prepared -------------------------------------------------------------
 
 
-async def test_the_first_start_grants_attaches_and_silences_in_one_publication(
+async def test_the_first_start_grants_and_attaches_in_one_publication_keeping_the_opening(
     vendor: FishAudioVendor,
 ) -> None:
     theirs = vendor.add_tool({"name": "book_a_table", "tool_type": "webhook"})
     vendor.agents[AGENT]["overrides_allowed"] = ["language"]
     vendor.agents[AGENT]["draft"]["tools"]["tool_ids"] = [theirs]
+    # The person opens with a generated greeting, set on the portal.
+    vendor.agents[AGENT]["draft"]["prompt"]["first_message_mode"] = "prompt"
     vendor._publish(vendor.agents[AGENT], title="theirs")
     stored: dict[str, Any] = {"model": AGENT}
 
@@ -405,7 +440,8 @@ async def test_the_first_start_grants_attaches_and_silences_in_one_publication(
     live = vendor.live_config(AGENT)
     assert vendor.agents[AGENT]["overrides_allowed"] == ["language", "system_prompt"]
     assert live["tools"]["tool_ids"] == tool_ids
-    assert live["prompt"]["first_message_mode"] == "off"
+    # The opening is the portal's (owner decision 2026-12-17): never set to silence.
+    assert live["prompt"]["first_message_mode"] == "prompt"
     assert vendor.tools[tool_ids[0]]["name"] == "send_to_lia"
     assert metadata[FISHAUDIO_LIVE_TOOL_KINDS_METADATA_KEY] == {"delegation": fingerprint}
     # The person's own tool is detached, never deleted; the stored dict is untouched.
@@ -421,8 +457,129 @@ async def test_a_second_start_of_the_same_kind_writes_nothing(vendor: FishAudioV
 
     again = await provider.sync_agent(KEY, metadata, _inputs())
 
-    assert again == metadata
+    assert _unstamped(again) == _unstamped(metadata)
+    # The tools it read in full are stamped: the next opening reads none of them.
+    (ids,) = again[FISHAUDIO_LIVE_TOOLS_METADATA_KEY].values()
+    assert set(again[FISHAUDIO_LIVE_TOOL_STAMPS_METADATA_KEY]) == set(ids)
     assert _writes(vendor) == []
+
+
+async def test_a_second_start_reads_the_agent_and_each_tool_once(vendor: FishAudioVendor) -> None:
+    # Latency lot (2026-12-16): the recorded tools are read ahead, beside the
+    # version and the agent — and that read is the one the holding verifies.
+    provider = _provider(vendor)
+    metadata = await provider.sync_agent(KEY, {}, _direct())
+    vendor.calls.clear()
+
+    await provider.sync_agent(KEY, metadata, _direct())
+
+    reads = vendor.paths("GET")
+    tool_reads = [path for path in reads if "/tools/" in path]
+    assert len(tool_reads) == len(set(tool_reads)) > 0
+    assert sum(path.endswith(f"/agents/{AGENT}") for path in reads) == 1
+
+
+async def _stamped_start(vendor: FishAudioVendor) -> tuple[FishAudioLiveProvider, dict[str, Any]]:
+    """Two starts: the first creates the set, the second reads it in full and stamps it."""
+    provider = _provider(vendor)
+    metadata = await provider.sync_agent(KEY, {}, _direct())
+    metadata = await provider.sync_agent(KEY, metadata, _direct())
+    vendor.calls.clear()
+    return provider, metadata
+
+
+def _tool_reads(vendor: FishAudioVendor) -> list[str]:
+    return [path for path in vendor.paths("GET") if "/tools/" in path]
+
+
+async def test_a_stamped_set_is_vouched_for_by_one_listing(vendor: FishAudioVendor) -> None:
+    # Latency lot (2026-12-17): 74 reads per opening became one listing.
+    provider, metadata = await _stamped_start(vendor)
+
+    again = await provider.sync_agent(KEY, metadata, _direct())
+
+    assert _tool_reads(vendor) == []
+    assert vendor.paths("GET").count("/v1/agent/tools") == 1
+    assert _writes(vendor) == []
+    assert again == metadata
+
+
+async def test_a_day_after_the_last_full_read_every_tool_is_read_again(
+    vendor: FishAudioVendor,
+) -> None:
+    # A change the vendor made without moving a stamp is still seen within a day.
+    provider, metadata = await _stamped_start(vendor)
+    ((fingerprint, ids),) = metadata[FISHAUDIO_LIVE_TOOLS_METADATA_KEY].items()
+    a_day_ago = datetime.now(UTC) - timedelta(hours=25)
+    stale = {
+        **metadata,
+        FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY: {fingerprint: a_day_ago.isoformat()},
+    }
+
+    again = await provider.sync_agent(KEY, stale, _direct())
+
+    assert sorted(_tool_reads(vendor)) == sorted(f"/v1/agent/tools/{tool_id}" for tool_id in ids)
+    read_at = datetime.fromisoformat(
+        again[FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY][fingerprint]
+    )
+    assert read_at > a_day_ago + timedelta(hours=24)
+
+
+async def test_a_full_read_of_one_set_vouches_nothing_for_the_other(
+    vendor: FishAudioVendor,
+) -> None:
+    # Cold review 2026-12-17: the date was the connector's, so a direct session's
+    # full read let the delegated set be trusted for days without one.
+    provider = _provider(vendor)
+    metadata = await provider.sync_agent(KEY, {}, _inputs())
+    metadata = await provider.sync_agent(KEY, metadata, _inputs())  # delegated set, read in full
+    metadata = await provider.sync_agent(KEY, metadata, _direct())
+    metadata = await provider.sync_agent(KEY, metadata, _direct())  # direct set, read in full
+    kinds = metadata[FISHAUDIO_LIVE_TOOL_KINDS_METADATA_KEY]
+    a_day_ago = (datetime.now(UTC) - timedelta(hours=25)).isoformat()
+    dates = dict(metadata[FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY])
+    dates[kinds["delegation"]] = a_day_ago  # the delegated set's last full read: a day ago
+    vendor.calls.clear()
+
+    await provider.sync_agent(
+        KEY, {**metadata, FISHAUDIO_LIVE_TOOLS_FULL_READ_AT_METADATA_KEY: dates}, _inputs()
+    )
+
+    delegated = metadata[FISHAUDIO_LIVE_TOOLS_METADATA_KEY][kinds["delegation"]]
+    assert sorted(_tool_reads(vendor)) == sorted(f"/v1/agent/tools/{t}" for t in delegated)
+
+
+async def test_a_tool_edited_on_the_portal_is_read_and_rewritten(vendor: FishAudioVendor) -> None:
+    provider, metadata = await _stamped_start(vendor)
+    (ids,) = metadata[FISHAUDIO_LIVE_TOOLS_METADATA_KEY].values()
+    sent = dict(vendor.tools[ids[0]])
+    # The portal's save moves the stamp, as every write does (measured 2026-12-17).
+    vendor.tools[ids[0]]["description"] = "Edited by hand."
+    vendor.touch_tool(ids[0])
+
+    again = await provider.sync_agent(KEY, metadata, _direct())
+
+    assert _tool_reads(vendor) == [f"/v1/agent/tools/{ids[0]}"]
+    assert vendor.tools[ids[0]]["description"] == sent["description"]
+    # Rewritten, its stamp moved again: the next opening reads it in full.
+    assert ids[0] not in again[FISHAUDIO_LIVE_TOOL_STAMPS_METADATA_KEY]
+    vendor.calls.clear()
+    await provider.sync_agent(KEY, again, _direct())
+    assert _tool_reads(vendor) == [f"/v1/agent/tools/{ids[0]}"]
+
+
+async def test_a_tool_deleted_on_the_portal_is_created_again(vendor: FishAudioVendor) -> None:
+    provider, metadata = await _stamped_start(vendor)
+    (ids,) = metadata[FISHAUDIO_LIVE_TOOLS_METADATA_KEY].values()
+    del vendor.tools[ids[0]]
+
+    again = await provider.sync_agent(KEY, metadata, _direct())
+
+    # Not listed, it is read by id — a listing never declares a tool lost — and re-created.
+    assert f"/v1/agent/tools/{ids[0]}" in _tool_reads(vendor)
+    (repaired,) = again[FISHAUDIO_LIVE_TOOLS_METADATA_KEY].values()
+    assert repaired[0] != ids[0] and repaired[0] in vendor.tools
+    assert repaired[1:] == ids[1:]
 
 
 async def test_the_other_mode_gets_its_own_set_and_the_first_one_is_kept(
@@ -661,7 +818,7 @@ async def test_a_second_connector_on_the_same_agent_adopts_the_set_it_carries(
 
     # Going back to the first connector costs nothing either.
     vendor.calls.clear()
-    assert await provider.sync_agent(KEY, first, _direct()) == first
+    assert _unstamped(await provider.sync_agent(KEY, first, _direct())) == _unstamped(first)
     assert _writes(vendor) == []
 
 

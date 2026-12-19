@@ -48,8 +48,10 @@ export interface DelegationDeps {
   /** Stop the chat's running turn (the chat's own Stop). */
   stop: () => Promise<void>;
   /**
-   * The last assistant answer, the pending question and the register the
-   * answer was said in (ADR-253), read AFTER the stream ended.
+   * The last answer LIA wrote — never a line of the voice's own exchange,
+   * which a voice filling the wait appends after the delegated turn — the
+   * pending question and the register the answer was said in (ADR-253), read
+   * AFTER the stream ended.
    */
   readAnswer: () => Promise<ReadAnswer> | ReadAnswer;
   lines: DelegationLines;

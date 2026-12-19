@@ -43,6 +43,22 @@ export interface DisclosureProps {
    */
   badgeClassName?: string;
   /**
+   * What the badge says in words, already translated, when a figure alone would not
+   * (two figures side by side). The pill then SHOWS the figure and SAYS the phrase: a
+   * screen reader hears it, a pointer reads it in the tooltip, the figure is silent.
+   */
+  badgeLabel?: string;
+  /**
+   * A second figure, in a pill of its own just BEFORE the badge — a part of the
+   * total it stands beside (the day's entries before a section's count). Side by
+   * side, never nested: each pill draws its own background.
+   */
+  leadingBadge?: ReactNode;
+  /** Palette of the leading pill, as theme-token classes; the neutral pill otherwise. */
+  leadingBadgeClassName?: string;
+  /** The leading pill's phrase, as `badgeLabel` is the badge's. */
+  leadingBadgeLabel?: string;
+  /**
    * One line under the title, visible WHILE FOLDED.
    *
    * A folded block is an index entry: what it holds has to be readable before
@@ -87,11 +103,53 @@ export interface DisclosureProps {
   children: ReactNode;
 }
 
+const PILL = 'shrink-0 rounded-full text-xs font-medium tabular-nums';
+const PILL_INSET = 'px-2 py-0.5';
+
+/**
+ * One figure of the summary, in the house pill.
+ *
+ * Labelled, the figure is drawn and the phrase is said: the drawn part carries the
+ * inset, so it fills the pill and its tooltip answers anywhere on it, while the
+ * phrase stays off screen. Unlabelled, it is the one span every caller had.
+ */
+function SummaryPill({
+  className,
+  label,
+  children,
+}: {
+  className?: string;
+  label?: string;
+  children: ReactNode;
+}) {
+  const palette = className ?? 'bg-muted text-muted-foreground';
+  if (label === undefined) {
+    return <span className={cn(PILL, PILL_INSET, palette)}>{children}</span>;
+  }
+  return (
+    <span className={cn(PILL, palette)}>
+      <span aria-hidden="true" title={label} className={cn('block', PILL_INSET)}>
+        {children}
+      </span>
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/** Whether a slot was given — never its truthiness: a count of zero is shown. */
+function shown(node: ReactNode): boolean {
+  return node !== undefined && node !== null;
+}
+
 export function Disclosure({
   icon: Icon,
   title,
   badge,
   badgeClassName,
+  badgeLabel,
+  leadingBadge,
+  leadingBadgeClassName,
+  leadingBadgeLabel,
   description,
   meta,
   iconClassName,
@@ -161,19 +219,17 @@ export function Disclosure({
           {description && (
             <span className="block text-xs font-normal text-muted-foreground">{description}</span>
           )}
-          {meta !== undefined && meta !== null && (
-            <span className="mt-1.5 block font-normal">{meta}</span>
-          )}
+          {shown(meta) && <span className="mt-1.5 block font-normal">{meta}</span>}
         </span>
-        {badge !== undefined && badge !== null && (
-          <span
-            className={cn(
-              'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums',
-              badgeClassName ?? 'bg-muted text-muted-foreground'
-            )}
-          >
+        {shown(leadingBadge) && (
+          <SummaryPill className={leadingBadgeClassName} label={leadingBadgeLabel}>
+            {leadingBadge}
+          </SummaryPill>
+        )}
+        {shown(badge) && (
+          <SummaryPill className={badgeClassName} label={badgeLabel}>
             {badge}
-          </span>
+          </SummaryPill>
         )}
         <ChevronDown
           className={cn(

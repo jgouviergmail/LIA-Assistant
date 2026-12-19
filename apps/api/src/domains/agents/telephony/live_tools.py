@@ -11,14 +11,19 @@ cannot without importing ``agents``:
   never the ``readonly`` inference fallback where the sandbox sits
   (ADR-263) — that is not a ``system`` tool (those answer inside a turn, and
   a call has none), runs outside the pipeline's executor, belongs to a domain
-  the phone offers (``shared/phone_domains``), and whose required parameters a
-  voice can speak (an identifier nobody can say hides its parameter, and a
-  tool with no speakable required parameter is left out);
-- the **native lookups** the catalogue has no tool for: the person's
-  memories, read through the chat's own profile builder;
-- the **boot guard**: every derived entry files under a section the
-  ``phone_call`` surface declares and can be described to the vendor; every
-  native lookup has its own voice line;
+  the voice offers (``shared/domain_surfaces``), and whose required parameters a
+  voice can speak (``voice_parameters``: an identifier nobody can say hides its
+  parameter, a request object is offered as its speakable fields, and a tool
+  with no speakable required parameter is left out);
+- the **native lookups**: the person's memories, read through the chat's own
+  profile builder, and the spoken adapters that stand for catalogue tools
+  (``LiveToolSpec.stands_for``), which the rule never derives beside them;
+- what the PERSON's own conditions withhold, asked of the turn catalogue's one
+  door (:func:`available_live_tools`): a voice never offers a person what
+  their turn would withhold from them;
+- the **boot guard**: every derived entry files under a section BOTH voice
+  surfaces declare and can be described to the vendor; every native lookup
+  has its own voice line;
 - the **vendor bodies** of the set (:func:`vendor_bodies`), which
   ``live_provisioning.py`` makes the workspace hold exactly — created once per
   connector (concurrently, under a bound), replaced when anything drifts, and
@@ -47,9 +52,8 @@ manifest's own words.
 from __future__ import annotations
 
 import asyncio
-import re
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
@@ -64,6 +68,7 @@ from src.core.constants import (
     TELEPHONY_LIVE_TOOL_INNER_MARGIN_SECONDS,
     TELEPHONY_LIVE_TOOL_PROVISIONING_CONCURRENCY,
 )
+from src.core.field_names import FIELD_RUN_ID
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.core.tool_context_scope import VoiceContextSurface, voice_context_id
 from src.core.tool_outcome import explicit_success
@@ -86,8 +91,14 @@ from src.domains.agents.telephony.live_specs import (
     NATIVE_PARAMETERS as _NATIVE_PARAMETERS,
 )
 from src.domains.agents.telephony.sms_output import read_sms_voice
+from src.domains.agents.telephony.voice_parameters import (
+    exposed_parameter_names,
+    nested_parameters,
+    projected_parameter,
+    voice_shape,
+)
 from src.domains.agents.telephony.voice_projection import compact_items
-from src.domains.agents.tools.connector_requirements import unconnected_tools_of
+from src.domains.agents.tools.connector_requirements import active_connector_types_of
 from src.domains.agents.tools.react_tool_wrapper import extract_data_block
 from src.domains.agents.tools.tool_registry import get_tool
 from src.domains.chat.service import TrackingContext
@@ -95,7 +106,7 @@ from src.domains.shared.consultation_surfaces import (
     CONSULTATION_SURFACES,
     record_surface_consultations,
 )
-from src.domains.shared.phone_domains import is_phone_domain
+from src.domains.shared.phone_domains import is_phone_domain, publish_served_phone_domains
 from src.domains.telephony.live_tools import live_tool_url
 from src.domains.telephony.spend import phone_call_run_id
 from src.domains.telephony.tool_wire import ARRAY_ITEM_DESCRIPTION, LiveToolParameter
@@ -131,16 +142,6 @@ LIVE_TOOL_DESCRIPTION_MAX_CHARS: Final = TELEPHONY_LIVE_TOOL_DESCRIPTION_MAX_CHA
 LIVE_TOOL_PROVISIONING_CONCURRENCY: Final = TELEPHONY_LIVE_TOOL_PROVISIONING_CONCURRENCY
 #: The category of the context tools: they answer inside a turn only.
 _SYSTEM_CATEGORY: Final = "system"
-#: JSON schema types a voice can fill.
-_SPOKEN_TYPES: Final = frozenset({"string", "integer", "number", "boolean", "array"})
-#: A parameter that names an identifier — a voice agent holds none, the person
-#: speaks in names and dates. The manifest's ``semantic_type`` says it first
-#: (``event_id``, ``contact_id``…); the name is the fallback.
-_IDENTIFIER_NAME: Final = re.compile(r"(^|_)(id|ids|token)$|^resource_names?$")
-#: Parameters that drive the tool's mechanics rather than the question.
-_MECHANICS: Final = frozenset(
-    {"page_token", "use_cache", "force_refresh", "output_as_registry", "include_content"}
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,6 +221,22 @@ async def tools_hidden_by_capabilities(registry: AgentRegistry) -> set[str]:
     return await _hidden(registry)
 
 
+async def without_person_withdrawals(
+    manifests: Sequence[ToolManifest], user_id: UUID
+) -> list[ToolManifest]:
+    """The manifests the person's own conditions leave: the turn catalogue's one door.
+
+    A connector the account lacks, an SMS consent not given, an inbox analysis switched
+    off: whatever a turn withholds from this person, their voice withholds too. The voice
+    surfaces have no turn context, so the account's active connectors are read here.
+    """
+    from src.domains.agents.services.turn_catalogue import (
+        without_person_withdrawals as _without,
+    )
+
+    return await _without(manifests, user_id, await active_connector_types_of(user_id))
+
+
 async def build_psychological_profile(user_id: str, query: str) -> Any:
     """The chat's own memory briefing RANKED on the question (the native lookup's reader).
 
@@ -266,27 +283,6 @@ def _is_system(manifest: ToolManifest) -> bool:
         return False
 
 
-def _is_identifier(parameter: Any) -> bool:
-    semantic = str(getattr(parameter, "semantic_type", "") or "")
-    return semantic.endswith("_id") or bool(_IDENTIFIER_NAME.search(str(parameter.name)))
-
-
-def exposed_parameter_names(manifest: ToolManifest) -> tuple[str, ...]:
-    """The manifest parameters a voice can fill, in the manifest's order.
-
-    Args:
-        manifest: The tool's catalogue manifest.
-
-    Returns:
-        Scalar and scalar-array parameters, minus identifiers and mechanics.
-    """
-    return tuple(
-        p.name
-        for p in getattr(manifest, "parameters", [])
-        if p.type in _SPOKEN_TYPES and p.name not in _MECHANICS and not _is_identifier(p)
-    )
-
-
 def domain_of(manifest: ToolManifest, registry: AgentRegistry | None = None) -> str:
     """The domain a tool reads as, in the register's vocabulary.
 
@@ -313,25 +309,54 @@ def derive_live_tool_specs(
             default; tests pass their own).
 
     Returns:
-        The derived specs, by name, then the native lookups.
+        The derived specs, by name, then the native lookups a mounted tool calls for.
     """
     resolve = domain_of or globals()["domain_of"]
+    manifests = list(manifests)
+    natives = _mounted_natives({str(manifest.name) for manifest in manifests})
+    # A catalogue tool a native lookup answers in its place is that lookup's own.
+    stood_for = {name for native in natives for name in native.stands_for}
     derived: list[LiveToolSpec] = []
     for manifest in manifests:
-        if not _reads_only(manifest) or _is_system(manifest):
-            continue
-        if not manifest_allows_mode(manifest, EXECUTION_MODE_REACT):
+        if str(manifest.name) in stood_for or not _read_outside_a_turn(manifest):
             continue
         domain = resolve(manifest)
-        if not is_phone_domain(domain):
+        shape = voice_shape(manifest) if is_phone_domain(domain) else None
+        if shape is None:
             continue
-        names = exposed_parameter_names(manifest)
-        required = [p.name for p in getattr(manifest, "parameters", []) if p.required]
-        if any(name not in names for name in required):
-            continue
-        derived.append(LiveToolSpec(str(manifest.name), domain, domain, names))
+        derived.append(
+            LiveToolSpec(
+                str(manifest.name), domain, domain, shape.names, nested_under=shape.nested_under
+            )
+        )
     derived.sort(key=lambda spec: spec.name)
-    return (*derived, *NATIVE_LOOKUPS)
+    return (*derived, *natives)
+
+
+def _mounted_natives(mounted: set[str]) -> tuple[LiveToolSpec, ...]:
+    """The native lookups a mounted catalogue tool calls for.
+
+    A lookup that stands for catalogue tools exists while one of them is mounted: a
+    family the deployment does not mount leaves its adapter nothing to stand for.
+    """
+    return tuple(
+        native
+        for native in NATIVE_LOOKUPS
+        if not native.stands_for or any(name in mounted for name in native.stands_for)
+    )
+
+
+def _read_outside_a_turn(manifest: ToolManifest) -> bool:
+    """Whether a tool only reads, and can run where a voice looks things up.
+
+    A ``system`` tool answers inside a turn, and a call has none; a tool the pipeline's
+    executor alone can run (it injects the data) runs in no lookup.
+    """
+    return (
+        _reads_only(manifest)
+        and not _is_system(manifest)
+        and manifest_allows_mode(manifest, EXECUTION_MODE_REACT)
+    )
 
 
 def live_tool_specs() -> tuple[LiveToolSpec, ...]:
@@ -392,7 +417,11 @@ def assert_live_tools_completeness(
     global _SPECS  # noqa: PLW0603 — the boot fills what the readers memoise
     manifests = list(manifests)
     by_name = {str(getattr(m, "name", "")): m for m in manifests}
-    sections = CONSULTATION_SURFACES[SURFACE].domains
+    # A lookup files under the surface of its HOST: both must declare its section.
+    surfaces = {
+        surface: CONSULTATION_SURFACES[surface].domains
+        for surface in (SURFACE, LIVE_SESSION_SURFACE)
+    }
     specs = derive_live_tool_specs(manifests, domain_of=lambda m: domain_of(m, registry))
     # Whether every phone domain is SERVED is not checked here: a domain's
     # only read tool may register behind a feature flag (telephony's own
@@ -410,13 +439,16 @@ def assert_live_tools_completeness(
             problems.append(f"{spec.name}: not in the catalogue")
         elif not live_tool_description(spec, manifest):
             problems.append(f"{spec.name}: nothing describes it to the vendor")
-        if spec.section not in sections:
-            problems.append(
-                f"{spec.name}: section {spec.section!r} is not on the {SURFACE} surface"
-            )
+        problems.extend(
+            f"{spec.name}: section {spec.section!r} is not on the {surface} surface"
+            for surface, sections in surfaces.items()
+            if spec.section not in sections
+        )
     if problems:
         raise RuntimeError("Live tools list incomplete: " + "; ".join(problems))
     _SPECS = specs
+    # What the person's settings may offer a switch for: the domains a lookup reads here.
+    publish_served_phone_domains(spec.domain for spec in specs)
 
 
 def live_tool_parameters(
@@ -438,43 +470,9 @@ def live_tool_parameters(
     if spec.native:
         return _NATIVE_PARAMETERS.get(spec.name, ())
     by_name = {p.name: p for p in getattr(manifest, "parameters", [])}
-    return tuple(_projected_parameter(by_name[name]) for name in spec.parameters)
-
-
-def _bounded_description(parameter: Any) -> tuple[str, tuple[str, ...] | None]:
-    """The description carrying the enforced bounds, and the enum if any."""
-    minimum = maximum = None
-    enum: tuple[str, ...] | None = None
-    for constraint in parameter.constraints:
-        if constraint.kind == "minimum":
-            minimum = constraint.value
-        elif constraint.kind == "maximum":
-            maximum = constraint.value
-        elif constraint.kind == "enum" and isinstance(constraint.value, list):
-            enum = tuple(str(v) for v in constraint.value)
-    description = str(parameter.description)
-    if minimum is not None and maximum is not None:
-        description = f"{description} ({minimum} to {maximum})"
-    elif maximum is not None:
-        description = f"{description} (at most {maximum})"
-    return description, enum
-
-
-def _projected_parameter(parameter: Any) -> LiveToolParameter:
-    """One manifest parameter as the vendor schema carries it."""
-    description, enum = _bounded_description(parameter)
-    items_type = None
-    if parameter.type == "array":
-        items = (getattr(parameter, "schema", None) or {}).get("items") or {}
-        items_type = str(items.get("type") or "string")
-    return LiveToolParameter(
-        name=parameter.name,
-        type=parameter.type,
-        description=description,
-        required=parameter.required,
-        enum=enum,
-        items_type=items_type,
-    )
+    if spec.nested_under is not None:
+        return nested_parameters(by_name[spec.nested_under], spec.parameters)
+    return tuple(projected_parameter(by_name[name]) for name in spec.parameters)
 
 
 def _manifest_of(name: str) -> ToolManifest:
@@ -577,9 +575,11 @@ async def available_live_tools(
         feature_enabled: The gate of the CALLER's feature — the telephony
             live-tools flag by default; a direct live session (ADR-300 wave 4)
             is gated by the live capability and passes True.
-        user_id: The account whose voice it is: a tool of a provider it has
-            not connected is not offered (RC2.1). None for the provisioning,
-            where the vendor holds the whole set and each call attaches its own.
+        user_id: The account whose voice it is: what a turn would withhold from
+            it — a tool of a provider it has not connected (RC2.1), a consent
+            not given, an analysis left off — is not offered. None for the
+            provisioning, where the vendor holds the whole set and each call
+            attaches its own.
 
     Returns:
         The specs a voice may hold right now; empty when the feature is off.
@@ -587,15 +587,47 @@ async def available_live_tools(
     gate = settings.telephony_live_tools_enabled if feature_enabled is None else feature_enabled
     if not gate:
         return ()
-    hidden = await tools_hidden_by_capabilities(get_global_registry())
-    if user_id is not None:
-        hidden = hidden | await unconnected_tools_of(user_id)
-    return tuple(
+    registry = get_global_registry()
+    hidden = await tools_hidden_by_capabilities(registry)
+    specs = tuple(
         spec
         for spec in live_tool_specs()
-        if spec.name not in hidden
-        and spec.domain not in disabled_domains
-        and (spec.domain != "sms" or settings.sms_enabled)
+        if spec.name not in hidden and spec.domain not in disabled_domains
+    )
+    if user_id is None:
+        return specs
+    return await _left_to_the_person(specs, user_id, registry)
+
+
+def _answers_for(spec: LiveToolSpec) -> tuple[str, ...]:
+    """The catalogue tools a spec answers for: itself, or those a native lookup stands for."""
+    return spec.stands_for if spec.native else (spec.name,)
+
+
+async def _left_to_the_person(
+    specs: tuple[LiveToolSpec, ...], user_id: UUID, registry: AgentRegistry
+) -> tuple[LiveToolSpec, ...]:
+    """The specs this person's own conditions leave, asked of the turn's one door.
+
+    A spec stays while a catalogue tool it answers for is left to the person. A native
+    lookup that stands for none (the memories) is not the turn's to withhold: the
+    person's own switch decides it.
+
+    Args:
+        specs: What the instance and the person's switches offer.
+        user_id: The account whose voice it is.
+        registry: The registry the specs were derived from.
+
+    Returns:
+        The specs the person may hold, in the same order.
+    """
+    wanted = {name for spec in specs for name in _answers_for(spec)}
+    manifests = [m for m in registry.list_tool_manifests() if m.name in wanted]
+    left = {str(m.name) for m in await without_person_withdrawals(manifests, user_id)}
+    return tuple(
+        spec
+        for spec in specs
+        if not (names := _answers_for(spec)) or any(name in left for name in names)
     )
 
 
@@ -625,7 +657,11 @@ async def _synthetic_runtime(
     never under a conversation. The config carries the call's tracking
     callback (lot 8): a tool's own model calls travel on the runtime's
     config, and a structured door handed no config builds a fresh one the
-    tracker never sees (measured 2026-09-15 on the e-mail digests).
+    tracker never sees (measured 2026-09-15 on the e-mail digests). It carries
+    the host's run id where a turn's config carries its own (ADR-231): a tool
+    that asks its run who it is — a title search keys its read on it — was
+    refused by every voice lookup until 2026-12-15 (measured: ``run_id_of`` read
+    nothing on this runtime).
     """
     from langchain.tools import ToolRuntime
     from langchain_core.runnables import RunnableConfig
@@ -647,10 +683,11 @@ async def _synthetic_runtime(
         owner_identity=await load_owner_identity(user_id),
     )
     config: RunnableConfig = enrich_config_with_node_metadata(
-        {
-            "configurable": {"thread_id": thread_id, "user_id": str(user_id)},
-            "callbacks": callbacks,
-        },
+        RunnableConfig(
+            configurable={"thread_id": thread_id, "user_id": str(user_id)},
+            callbacks=callbacks,
+            metadata={FIELD_RUN_ID: host.spend_run_id},
+        ),
         node_name=host.spend_node,
     )
     return ToolRuntime(
@@ -663,16 +700,21 @@ async def _synthetic_runtime(
     )
 
 
-def _validated_args(tool: Any, args: dict[str, Any]) -> dict[str, Any] | None:
+def _validated_args(tool: Any, args: dict[str, Any], spec: LiveToolSpec) -> dict[str, Any] | None:
     """Coerce the vendor's arguments through the tool's OWN call schema.
 
     The call schema is the tool's input schema minus its injected arguments
     (LangChain builds it that way), so unknown keys are dropped and scalars
-    coerced exactly as a model's tool call would be.
+    coerced exactly as a model's tool call would be. A tool offered as the
+    fields of its request object gets them nested back under it first — only
+    the fields the voice was offered, so nothing hidden is filled from outside.
+    Each value is handed over as the schema validated it (LangChain's own
+    reading): a request object reaches its tool as the model it declares.
 
     Args:
         tool: The registered ``StructuredTool``.
         args: What the vendor posted, minus the call id.
+        spec: The derived entry the vendor called.
 
     Returns:
         The validated arguments, or None when they cannot be read.
@@ -680,10 +722,13 @@ def _validated_args(tool: Any, args: dict[str, Any]) -> dict[str, Any] | None:
     schema = tool.tool_call_schema
     if not (isinstance(schema, type) and issubclass(schema, BaseModel)):
         return None
+    if spec.nested_under is not None:
+        args = {spec.nested_under: {name: args[name] for name in spec.parameters if name in args}}
     try:
-        return schema.model_validate(args).model_dump(exclude_unset=True)
+        validated = schema.model_validate(args)
     except ValidationError:
         return None
+    return {name: getattr(validated, name) for name in validated.model_fields_set}
 
 
 def _native_args(spec: LiveToolSpec, args: dict[str, Any]) -> dict[str, str] | None:
@@ -809,7 +854,7 @@ async def run_live_tool(
         ).inc()
         logger.error("telephony_live_tool_unregistered", tool=spec.name)
         return lines["failed"].format(tool=spec.name)
-    validated = _native_args(spec, args) if spec.native else _validated_args(tool, args)
+    validated = _native_args(spec, args) if spec.native else _validated_args(tool, args, spec)
     if validated is None:
         telephony_live_tool_calls_total.labels(
             tool=spec.name, outcome="failed", surface=host.surface

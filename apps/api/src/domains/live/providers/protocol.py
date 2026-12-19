@@ -10,6 +10,7 @@ browser transport of each provider.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any, Final, Literal, Protocol, runtime_checkable
@@ -122,6 +123,9 @@ class LiveSetupInputs:
         cue_dialect: The NAME of the dialect the session's engine performs
             (ADR-373): decided at the start, frozen for the session's life —
             a wake re-renders the mandate with it, never with a fresh read.
+        language: The backend language the session speaks (its mandate's), or
+            None where none was rendered (a record written before the field):
+            a provider that reads it (Fish Audio's Realtime API) then guesses.
     """
 
     model: str
@@ -136,6 +140,7 @@ class LiveSetupInputs:
     audio_transport: AudioTransport = "websocket"
     cue_dialect: str = NO_CUES.name
     resumable: bool = True
+    language: str | None = None
 
 
 def setup_inputs_to_dict(inputs: LiveSetupInputs) -> dict[str, Any]:
@@ -167,6 +172,7 @@ def setup_inputs_from_dict(record_inputs: dict[str, Any]) -> LiveSetupInputs:
         # A record written before the wire existed is words alone.
         cue_dialect=str(record_inputs.get("cue_dialect") or NO_CUES.name),
         resumable=record_inputs.get("resumable", True),
+        language=record_inputs.get("language"),
     )
 
 
@@ -174,6 +180,10 @@ def setup_inputs_from_dict(record_inputs: dict[str, Any]) -> LiveSetupInputs:
 #: (``token`` — Gemini's ephemeral token), or by handing LIA an SDP offer that
 #: the API exchanges on the person's key (``offer`` — GPT-Live over WebRTC).
 LiveConnection = Literal["token", "offer"]
+#: Who holds a credential once minted (design 2026-12-17 § 3.5): a LIA ``page``, whose origin
+#: a vendor may bind it to, or a person's ``device`` (an Audio Direct key's session), whose
+#: socket carries no page origin. Read from the session's record (``credential_holder``).
+CredentialHolder = Literal["page", "device"]
 #: How a provider's voices relate to a language. ``free``: any voice speaks any
 #: language as its own, the accent follows the words (a native-audio model whose
 #: vendor names no language per voice). ``bound``: a voice carries the accent of
@@ -214,6 +224,11 @@ class LiveProvider(Protocol):
     #: first: the browser asks for one (``served_audio_transport``), and is
     #: served it only where the provider speaks it.
     audio_transports: tuple[AudioTransport, ...]
+    #: The stable name of the wire each transport above is (design 2026-12-17): what a
+    #: device declares its firmware speaks, and what the device door answers it opened.
+    #: Declared, never inferred from (provider, transport): a connector opens its models on
+    #: several wires (``MODEL_PROVIDERS``), and a name is a contract with firmware in the field.
+    wires: Mapping[AudioTransport, str]
     #: Whether a voice carries a language of its own (:data:`VoiceLanguageBinding`).
     #: DECLARED by every provider, never inferred: a session in a practised
     #: language otherwise inherits the person's everyday voice, and its accent.
@@ -259,8 +274,9 @@ class LiveProvider(Protocol):
         *,
         expires_at: datetime,
         connect_deadline_at: datetime,
+        holder: CredentialHolder = "page",
     ) -> LiveCredential:
-        """A single-use credential for one connection, locked to the model."""
+        """A single-use credential for one connection, locked to the model, for ``holder``."""
         ...
 
     async def sample_voice(self, api_key: str, voice: str, text: str) -> bytes:

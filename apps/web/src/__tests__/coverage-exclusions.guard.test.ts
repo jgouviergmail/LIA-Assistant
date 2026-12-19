@@ -41,7 +41,8 @@ describe('decisionPoints', () => {
   });
 
   it('finds nothing in a plain re-export with class merging', () => {
-    const source = "export const Part = (props: object) => <Root className={cn('a', 'b')} {...props} />;";
+    const source =
+      "export const Part = (props: object) => <Root className={cn('a', 'b')} {...props} />;";
     expect(decisionPoints(source, 'part.tsx')).toEqual({ decisions: [], hooks: [] });
   });
 });

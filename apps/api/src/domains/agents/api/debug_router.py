@@ -16,7 +16,11 @@ from src.core.config import settings
 from src.core.constants import DEBUG_OBSERVATION_EVENT_BYTES, DEBUG_OBSERVATION_TOKEN_HEADER
 from src.core.conversation_selection import ConversationSelection
 from src.core.conversation_target import ConversationRef
-from src.core.debug_observation import chat_observation_scope
+from src.core.debug_observation import (
+    chat_observation_scope,
+    is_jev_scope,
+    jev_observation_scope,
+)
 from src.core.exceptions import (
     ExternalServiceError,
     raise_invalid_state_transition,
@@ -65,19 +69,23 @@ async def _require_access(user: User) -> None:
         raise_permission_denied(action="read", resource_type="debug", user_id=user.id)
 
 
-async def _require_current_scope(user: User, lease: Lease) -> ConversationRef | None:
+async def _require_current_scope(user: User, lease: Lease) -> ConversationRef:
+    """The discussion generation a lease watches, still the account's and still current.
+
+    Both views carry it: the discussion's events and the JEV calls its work makes.
+    """
     if lease.admin != bool(user.is_superuser):
         raise_not_found_or_unauthorized("debug")
-    if lease.scope == "jev":
-        return None
-    _, discussion, revision = lease.scope.split(":")
-    target = await read_target(
-        user.id,
-        ConversationSelection(
-            conversation_id=UUID(discussion),
-            conversation_revision=int(revision),
-        ),
-    )
+    try:
+        _, discussion, revision = lease.scope.split(":")
+        selection = ConversationSelection(
+            conversation_id=UUID(discussion), conversation_revision=int(revision)
+        )
+    except ValueError:
+        # A lease naming no discussion: the account-wide JEV view of a page opened before
+        # both views followed one. It is refused, and the page opens a current one.
+        raise_not_found_or_unauthorized("debug")
+    target = await read_target(user.id, selection)
     if target is None:
         raise_not_found_or_unauthorized("debug")
     return target
@@ -102,16 +110,20 @@ async def create_observation(
     response: Response,
     user: User = Depends(get_current_active_session_for_stream),
 ) -> ObservationReservation:
-    """The account's own permission and discussion are resolved before reservation."""
+    """The account's own permission and discussion are resolved before reservation.
+
+    Both views follow one discussion: its events, or the JEV calls its work makes.
+    """
     response.headers["Cache-Control"] = "no-store"
     await _require_access(user)
-    target = None
-    scope = "jev"
-    if request.kind == "chat":
-        target = await read_target(user.id, request)
-        if target is None:
-            raise_not_found_or_unauthorized("debug")
-        scope = chat_observation_scope(target)
+    target = await read_target(user.id, request)
+    if target is None:
+        raise_not_found_or_unauthorized("debug")
+    scope = (
+        jev_observation_scope(target.id, target.revision)
+        if request.kind == "jev"
+        else chat_observation_scope(target)
+    )
     candidate = Lease(str(uuid4()), str(user.id), token_urlsafe(32), scope, bool(user.is_superuser))
     async with _store() as store:
         lease = await store.reserve(candidate, str(request.operation_id))
@@ -120,8 +132,8 @@ async def create_observation(
     return ObservationReservation(
         id=UUID(lease.id),
         token=lease.token,
-        conversation_id=target.id if target else None,
-        conversation_revision=target.revision if target else None,
+        conversation_id=target.id,
+        conversation_revision=target.revision,
         lease_ms=settings.debug_observation_lease_ms,
         renew_ms=settings.debug_observation_renew_ms,
         event_bytes=DEBUG_OBSERVATION_EVENT_BYTES,
@@ -202,7 +214,8 @@ async def observation_run(
     async with _store() as store:
         lease = await _authorized(store, user, viewer, token)
         target = await _require_current_scope(user, lease)
-        if target is None or await store.read(lease.member) is None:
+        # A run's history belongs to the discussion's events view, never to its JEV view.
+        if is_jev_scope(lease.scope) or await store.read(lease.member) is None:
             raise_not_found_or_unauthorized("debug")
         async with get_db_context() as db:
             result = await DebugHistoryRepository(db).read_run(target, run_id)

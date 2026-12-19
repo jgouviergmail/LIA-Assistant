@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -13,13 +14,17 @@ import pytest
 from pydantic import SecretStr
 
 from src.core.context import current_tracker
+from src.core.time_utils import now_utc
 from src.domains.agents.services.analysis import jev_memory_presence as module
 from src.domains.agents.services.analysis.memory_resolver import MemoryResolver, _ReferenceList
 from src.domains.agents.services.memory_reference_resolution_service import ResolvedReferences
 from src.domains.chat.service import TrackingContext
 from src.domains.llm.pricing_service import ModelPrice
+from src.domains.llm_config import jev_statistics_sink as sink_module
+from src.domains.llm_config.jev_fallback_agreement import UnappliedAnswer
 from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
 from src.domains.llm_config.jev_settings import DecisionConfiguration, JevSnapshot, read_flags
+from src.domains.llm_config.jev_statistics_sink import JevStatisticsSink
 from src.domains.system_settings.models import SystemSettingKey
 from src.domains.system_settings.registry import SETTING_SPECS
 from src.infrastructure.llm import jev_http, jev_runtime
@@ -28,6 +33,15 @@ from src.infrastructure.llm.typesafe_client import ChoiceAnswer
 from tests.helpers.memory_resolution import resolve_all
 
 pytestmark = pytest.mark.unit
+
+PRESENCE = JevUsage.MEMORY_REFERENCE_PRESENCE
+
+
+@pytest.fixture
+def sink() -> Iterator[JevStatisticsSink]:
+    fresh = JevStatisticsSink()
+    with patch.object(sink_module, "_SINK", fresh):
+        yield fresh
 
 
 def answer(choice: str, confidence: float) -> ChoiceAnswer:
@@ -46,7 +60,7 @@ async def test_unbound_caller_never_calls_native_or_skips_extractor() -> None:
     token = current_tracker.set(None)
     try:
         with patch.object(module, "choose_with_jev", AsyncMock()) as native:
-            assert not await module.choose_no_memory_references("My emails")
+            assert await module.choose_no_memory_references("My emails") == (False, None)
         native.assert_not_awaited()
     finally:
         current_tracker.reset(token)
@@ -88,7 +102,14 @@ async def test_only_confident_successful_absence_skips(
             ) as native,
             patch.object(module, "record_action", AsyncMock()) as debug,
         ):
-            assert await module.choose_no_memory_references(query) is expected
+            absent, unapplied = await module.choose_no_memory_references(query)
+        assert absent is expected
+        # Only an « absent » the gate refused is left for the extractor to confirm or not:
+        # a confident « preserve » asked for extraction, a failure answered nothing.
+        refused_absence = outcome == "success" and choice == "absent" and not expected
+        assert unapplied == (
+            UnappliedAnswer(PRESENCE, "absence", confidence, True) if refused_absence else None
+        )
         assert native.await_args.kwargs["state"] == {
             "query": query,
             "account_owner_identity_known": True,
@@ -119,7 +140,7 @@ async def test_error_falls_back_but_cancellation_propagates() -> None:
     token = current_tracker.set(tracker)
     try:
         with patch.object(module, "choose_with_jev", AsyncMock(side_effect=OSError())):
-            assert not await module.choose_no_memory_references("My calendar")
+            assert await module.choose_no_memory_references("My calendar") == (False, None)
         with patch.object(
             module, "choose_with_jev", AsyncMock(side_effect=asyncio.CancelledError())
         ):
@@ -135,7 +156,9 @@ async def test_gate_preserves_broad_facts_and_fallback_identity_path(skip: bool)
 
     resolver = MemoryResolver()
     with (
-        patch.object(resolver_module, "choose_no_memory_references", AsyncMock(return_value=skip)),
+        patch.object(
+            resolver_module, "choose_no_memory_references", AsyncMock(return_value=(skip, None))
+        ),
         patch.object(resolver_module, "get_llm") as factory,
         patch.object(
             resolver_module,
@@ -164,6 +187,47 @@ async def test_gate_preserves_broad_facts_and_fallback_identity_path(skip: bool)
         extraction.assert_awaited_once()
         search.assert_awaited_once()
         resolve.assert_awaited_once()
+
+
+@pytest.mark.parametrize("found,agreed", [([], True), (["my sister"], False)])
+async def test_a_refused_absence_is_compared_with_what_the_extractor_found(
+    sink: JevStatisticsSink, found: list[str], agreed: bool
+) -> None:
+    """The figure an administrator reads before moving the absence threshold."""
+    from src.domains.agents.services.analysis import memory_resolver as resolver_module
+
+    refused = UnappliedAnswer(PRESENCE, "absence", 0.93, True)
+    with (
+        patch.object(
+            resolver_module, "choose_no_memory_references", AsyncMock(return_value=(False, refused))
+        ),
+        patch.object(resolver_module, "get_llm"),
+        patch.object(
+            resolver_module,
+            "get_structured_output",
+            AsyncMock(return_value=_ReferenceList(references=found)),
+        ),
+    ):
+        assert await MemoryResolver()._extract_references("Call my sister", {}) == found
+    assert sink.take().fallback == {(now_utc().date(), PRESENCE.value, "absence", 93, agreed): 1}
+
+
+@pytest.mark.parametrize("failure", [TimeoutError(), RuntimeError("provider down")])
+async def test_an_extractor_that_did_not_answer_is_no_disagreement(
+    sink: JevStatisticsSink, failure: Exception
+) -> None:
+    from src.domains.agents.services.analysis import memory_resolver as resolver_module
+
+    refused = UnappliedAnswer(PRESENCE, "absence", 0.93, True)
+    with (
+        patch.object(
+            resolver_module, "choose_no_memory_references", AsyncMock(return_value=(False, refused))
+        ),
+        patch.object(resolver_module, "get_llm"),
+        patch.object(resolver_module, "get_structured_output", AsyncMock(side_effect=failure)),
+    ):
+        assert await MemoryResolver()._extract_references("Call my sister", {}) == []
+    assert sink.take().fallback == {}
 
 
 async def test_new_usage_is_default_off_with_global_and_existing_usage_on() -> None:
@@ -318,11 +382,14 @@ async def test_real_native_transport_charges_once_then_preserves_paid_failure_fa
             patch.object(
                 jev_http.httpx,
                 "AsyncClient",
-                side_effect=lambda: real_client(transport=httpx.MockTransport(transport)),
+                side_effect=lambda **kwargs: real_client(
+                    **{**kwargs, "transport": httpx.MockTransport(transport)}
+                ),
             ),
             patch.object(module, "record_action", AsyncMock()) as debug,
         ):
-            assert await module.choose_no_memory_references("My calendar") is not invalid
+            absent, _ = await module.choose_no_memory_references("My calendar")
+        assert absent is not invalid
         assert len(calls) == 1
         assert len(tracker._node_records) == 1
         bill = tracker._node_records[0]

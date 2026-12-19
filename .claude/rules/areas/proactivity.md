@@ -1,0 +1,25 @@
+---
+paths:
+  - "apps/api/src/domains/{habits,interests,heartbeat,proactive_discussions,moments,notifications,push_channels}/**"
+  - "apps/api/src/infrastructure/proactive/**"
+  - "apps/api/src/infrastructure/scheduler/{heartbeat,interest,moment,proactive}_*.py"
+  - "apps/api/src/domains/shared/{conversation_opening,notification_events}.py"
+  - "apps/web/src/lib/notifications/**"
+---
+
+# Proactivity and notifications
+
+`ADR-NNN` means `docs/architecture/ADR-NNN-*.md`. Each line says what to know before changing this area; read the named document before designing there. Claude Code loads this file when a session reads, writes or edits a file its paths cover.
+
+- **Learned habits** (ADR-214 amendment c, runbook `docs/runbooks/alerts/RecurrenceLedgerSilent.md`): every consumer goes through `habits/consumption.py::load_consumable_profile`, the window key has one producer (`window_keys.window_habit_key`), the nightly job owns the lifecycle (`recurrence_sync.sync_recurring_habits`), the learning gate closes every door (`learning_gate.read_learning_gate`, fail-closed), the consultation register is fed around the whole run (`_serve_user`).
+- **Usage proposals** (ADR-375): the hour describes a need, never conditions it; six kinds open nightly (`proposal_rules.evaluate_proposals`, pure), `habits` reaches `agents`/`heartbeat` only through `usage_ports` and `proposal_actions` (boot-asserted); a decision locks the person, claims, acts, commits once; the chat card is claimed under `SKIP LOCKED`. Calibrate with `task habits:proposals:measure`, never by moving a default.
+- **Interest notifications** (ADR-407, `docs/technical/INTERESTS.md`): a draw tempered by subject size (`interests/selection.py`), a bounded score a thumbs-up keeps alive (`feedback_policy.py`), dated stories never told (`stories.py`, `story_keys`) and ONE writer that may abstain, opening from the conversation like the heartbeat (`writer.py`, `shared/conversation_opening`). An abstention is a skip, a failed search or writing a failure, search results are never sent; an unreadable key is a blind source, never « no key » (`helpers.read_connector_api_key`).
+- **Anticipated moments** (ADR-281): a `proactive_moments` row is one instant for one account, unique on `(user_id, kind, source_ref)`, claimed with an owner token, REVALIDATED before it is served, under the full eligibility checker: an instant does not defer. The question is ASKED, never the evaluation. Each kind switches off alone.
+- **The heartbeat has no daily quota** (ADR-328): `EligibilityChecker`'s per-day bounds are both or neither, and the heartbeat's checker has none: ticks, push wakes and moments are bounded by the window and the cooldowns alone.
+- **Heartbeat sources and window** (ADR-197 amendment 2026-12-15): a background source (`BACKGROUND_SOURCE_LABELS`) is never alone a reason to interrupt — it buys no decision call, and the floor `withhold_background_alone` holds it; the decision's floors are ONE chain (`held_to_the_floors`); the anti-redundancy window decides every `NotificationEvent` (`heartbeat/other_surfaces.py`): a new event refuses the boot until read or left out with its reason.
+- **Proactive discussions** (ADR-358, ADR-359, ADR-360, `docs/technical/PROACTIVE_DISCUSSIONS.md`): the prompt ceiling is the slot's; a rebuild covers every admitted fact pass after pass; a run reserves the smaller of its ceiling and the day's room; every bound is a `DISCUSSION_*` setting; a run records why it ended, one that never starts names why (`discussion_run_not_started`); an unanswered opening holds the next one back for a bounded time.
+- **Silent-loops programme** (ADR-260, ADR-261, ADR-262), off by default where it adds a subsystem: a Redis key family declares its scope; a processed push queues a wake served under the FULL eligibility; a space follows a Gmail LABEL, never the mailbox.
+- **No transaction across a network call** (ADR-304): see Concurrency & async. Also: the Drive push drain is bounded and resumable, wakes are served one at a time (`PushWakeSweepStalled`), WebSockets run on uvicorn's sans-I/O implementation.
+- **Each event's channels and the unread banner** (ADR-406): ONE registry (`shared/notification_events.py`) and ONE door (`channel_policy.channels_for`) for every delivery chain; push, toast and banner switched per event; the banner is a bounded queue of cascading pointers, its total exact, said after commit (`notices_changed`); what sticks under the header reads `--dashboard-bars-h`.
+- **Broadcasts** (ADR-312): `admin_broadcasts.audience` + `admin_broadcast_recipients`, the audience RESOLVED before the row is written, a selection addressing no active account refused.
+- **ntfy** (ADR-391, `docs/technical/NTFY.md`): every road a push takes reaches ONE door (`notifications/ntfy_delivery.deliver`); the instance's server is trusted, a person's validated before every publication (ADR-326); a topic is a password; the instance's own server ships off (profile `ntfy`), LIA's account there holding its token alone.

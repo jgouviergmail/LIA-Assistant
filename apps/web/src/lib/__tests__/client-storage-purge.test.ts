@@ -13,11 +13,14 @@ import {
   GEOLOCATION_ENABLED_KEY,
 } from '@/lib/constants';
 import {
+  purgeOwnedClientStorage,
   purgeSensitiveClientStorage,
   purgeSensitiveClientStorageOnAccountChange,
   SENSITIVE_LOCAL_STORAGE_KEYS,
   SENSITIVE_SESSION_STORAGE_KEYS,
 } from '@/lib/client-storage-purge';
+import { keepFeed, readKeptFeed } from '@/lib/feed/kept';
+import type { FeedResponse } from '@/lib/feed/schemas';
 
 describe('purgeSensitiveClientStorage', () => {
   beforeEach(() => {
@@ -196,5 +199,78 @@ describe('purgeSensitiveClientStorageOnAccountChange', () => {
     purgeSensitiveClientStorageOnAccountChange('');
 
     expect(sessionStorage.getItem(DEBUG_METRICS_HISTORY_KEY)).toBe(HISTORY);
+  });
+});
+
+describe('what the browser keeps for an account — while its session lives', () => {
+  // The feed the page last showed (ADR-422 amendment 2026-12-19): named after its account, it
+  // outlives a tab and a restart of the browser — that is its point — and nothing else.
+  const NOW = Date.parse('2026-12-19T09:00:00Z');
+  const FEED: FeedResponse = {
+    cards: [],
+    totals: [],
+    built_at: '2026-12-19T08:30:00Z',
+    next_refresh_at: null,
+    seen_at: null,
+    refresh_minutes: 60,
+    depth_days: 7,
+    cut: false,
+    grounds: {},
+  };
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('stays for its account in a new tab, where the session marker is not yet written', () => {
+    keepFeed('user-a', FEED, NOW);
+
+    purgeSensitiveClientStorageOnAccountChange('user-a');
+
+    expect(readKeptFeed('user-a', NOW)).toEqual(FEED);
+  });
+
+  it('leaves as soon as another account signs in on this browser, whichever tab', () => {
+    keepFeed('user-a', FEED, NOW);
+
+    purgeSensitiveClientStorageOnAccountChange('user-b');
+
+    expect(readKeptFeed('user-a', NOW)).toBeNull();
+  });
+
+  it('keeps the signed-in account’s entry while another’s leaves', () => {
+    keepFeed('user-a', FEED, NOW);
+    keepFeed('user-b', FEED, NOW);
+
+    purgeOwnedClientStorage('user-b');
+
+    expect(readKeptFeed('user-a', NOW)).toBeNull();
+    expect(readKeptFeed('user-b', NOW)).toEqual(FEED);
+  });
+
+  it('all leave when the session ends, and nothing else does', () => {
+    keepFeed('user-a', FEED, NOW);
+    keepFeed('user-b', FEED, NOW);
+    localStorage.setItem('lia.locale', 'fr');
+
+    purgeOwnedClientStorage(null);
+
+    expect(readKeptFeed('user-a', NOW)).toBeNull();
+    expect(readKeptFeed('user-b', NOW)).toBeNull();
+    expect(localStorage.getItem('lia.locale')).toBe('fr');
+  });
+
+  it('does not throw when storage access is denied', () => {
+    keepFeed('user-a', FEED, NOW);
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+
+    expect(() => purgeOwnedClientStorage(null)).not.toThrow();
   });
 });

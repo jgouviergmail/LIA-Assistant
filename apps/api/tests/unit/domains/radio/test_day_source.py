@@ -256,6 +256,30 @@ async def test_a_blind_reader_is_silent_recorded_as_failed_and_the_others_speak(
     assert {fact.kind for fact in facts.day} == {FactKind.EVENT, FactKind.WEATHER}
 
 
+async def test_a_section_nobody_configured_is_neither_opened_nor_failed() -> None:
+    """The briefing's own rule (ADR-263): no connector, or a capability the operator switched
+    off, opened NOTHING — neither a read nor a failure. Measured on the development register,
+    2026-12-15: the health section of a listener with no health source was filed as a
+    consultation that failed, at every gathering."""
+    recorder = Recorder()
+
+    async def cards(
+        sections: frozenset[str], *, on_read: SectionReadObserver | None = None
+    ) -> CardsBundle:
+        assert on_read is not None
+        on_read("agenda", CardStatus.OK)
+        on_read("tasks", CardStatus.EMPTY)
+        on_read("health", CardStatus.NOT_CONFIGURED)
+        on_read("mails", CardStatus.ERROR)
+        return _cards()
+
+    await _day(Reader([]), Reader([]), recorder, cards=cards).day()
+
+    assert recorder.rows == [
+        (frozenset({"agenda", "tasks", "mails", "tickets", "meetings"}), frozenset({"mails"}))
+    ]
+
+
 class SwitchedOffReader(Reader):
     """A reader that finds its own gate closed: the operator switched its capability off."""
 

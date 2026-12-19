@@ -12,6 +12,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { ROW_WIDTH, SLIDE_START, fingerAt, slideFinger, tapFinger } from '@/__tests__/finger-slide';
 
+import { EyeOff } from '@/lib/icons';
+
 import { SwipeRow, armDistance } from '../swipe-row';
 
 function mount(onSwipe: (() => unknown) | null, onPress = vi.fn()) {
@@ -44,6 +46,48 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('what the slide reveals', () => {
+  it('is a delete by default: the destructive ground', async () => {
+    const { onSwipe } = pending();
+    const { surface } = mount(onSwipe);
+
+    slideFinger(surface, SLIDE_START.x - 120);
+
+    await act(async () => undefined);
+    const mark = document.querySelector('[data-swipe-act]');
+    expect(mark).toHaveAttribute('data-swipe-act', 'delete');
+    expect(mark?.className).toMatch(/bg-destructive/);
+  });
+
+  it('is any other act on a neutral ground, with the mark it is given (the feed, 2026-12-14)', async () => {
+    const { onSwipe } = pending();
+    render(
+      <ul>
+        <SwipeRow
+          onSwipe={onSwipe}
+          surfaceClassName="bg-card"
+          look="neutral"
+          markIcon={EyeOff}
+          data-testid="row"
+        >
+          <span>Card</span>
+        </SwipeRow>
+      </ul>
+    );
+    const surface = screen.getByTestId('row').querySelector<HTMLElement>('[data-swipe-surface]');
+    if (!surface) throw new Error('the row has no sliding surface');
+
+    slideFinger(surface, SLIDE_START.x + 120);
+
+    await act(async () => undefined);
+    expect(onSwipe).toHaveBeenCalledTimes(1);
+    const mark = document.querySelector('[data-swipe-act]');
+    expect(mark).toHaveAttribute('data-swipe-act', 'neutral');
+    expect(mark?.className).not.toMatch(/destructive/);
+    expect(mark?.querySelector('svg')?.getAttribute('class')).toMatch(/eye-off/);
+  });
 });
 
 describe('a slide of a row', () => {

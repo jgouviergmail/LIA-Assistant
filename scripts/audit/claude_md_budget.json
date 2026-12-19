@@ -1,12 +1,13 @@
 {
-  "_doc": "Budget of CLAUDE.md, read by scripts/audit/claude_md_budget.py (task lint:docs). --update only tightens; --raise and --allow lift a limit and keep the written reason here.",
+  "_doc": "Budget of CLAUDE.md and of the area rules (.claude/rules/areas/), read by scripts/audit/claude_md_budget.py (task lint:docs). --update only tightens; --raise and --allow lift a limit and keep the written reason here. oversized records, at their measured size and shrink-only, the files loaded on demand that were already past area_max_chars.",
+  "area_max_chars": 40000,
   "block_max_chars": 600,
   "default_window": {
     "bytes": 32768,
     "heading": "### Concurrency & async"
   },
   "headroom_bytes": 4096,
-  "max_bytes": 156277,
+  "max_bytes": 115488,
   "raises": [
     {
       "date": "2026-11-12",
@@ -37,7 +38,20 @@
       "from": 151778,
       "to": 156277,
       "reason": "ADR-416 had no line: the exchange history is a copy written by the one door that archives a message, and no reset or delete may ever be made to reach it."
+    },
+    {
+      "date": "2026-12-14",
+      "from": 156277,
+      "to": 160730,
+      "reason": "ADR-422 adds the feed, a domain reading twenty others: whoever touches it or a source domain must know that an update registers occurrence keys and a display reads again, nothing copied"
     }
   ],
-  "long_blocks": []
+  "long_blocks": [],
+  "oversized": [
+    {
+      "file": "apps/web/CLAUDE.md",
+      "chars": 43022,
+      "reason": "The frontend conventions passed the size a 200K-window session receives whole before files loaded on demand had a budget; split them by area of the web app to clear this entry."
+    }
+  ]
 }

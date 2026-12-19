@@ -20,6 +20,7 @@ const MOUNTED = {
   peers_enabled: true,
   python_sandbox_egress_enabled: true,
   external_access_enabled: true,
+  external_access_audio_direct_enabled: true,
   live_enabled: true,
   avatar_enabled: true,
   radio_enabled: true,
@@ -165,6 +166,20 @@ describe('useSettingsAvailability', () => {
       telephonyEnabled: true,
       // The keys stay listed and revocable while the operator's switch is off.
       externalAccessEnabled: true,
+      externalAudioAccessEnabled: true,
+    });
+  });
+
+  it('offers the Audio Direct keys only where the deployment publishes their predicate', () => {
+    // External access and Live mounted, but no Audio Direct: an older API, or one that keeps it
+    // off — the section's routes are not mounted, so it must not be listed.
+    const { external_access_audio_direct_enabled: _absent, ...withoutAudio } = MOUNTED;
+    h.features = withoutAudio;
+
+    expect(availability()).toMatchObject({
+      externalAccessEnabled: true,
+      liveEnabled: true,
+      externalAudioAccessEnabled: false,
     });
   });
 });

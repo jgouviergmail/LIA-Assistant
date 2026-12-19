@@ -29,6 +29,7 @@ from src.domains.radio.formats import RadioRole
 from src.domains.radio.newsroom.catalogue import CATALOGUE
 from src.domains.radio.newsroom.discovery import FeedDescription
 from src.domains.radio.newsroom.sources import Discovery, DiscoveryOutcome
+from src.domains.radio.personal import PersonalSource
 from src.domains.radio.preferences import RadioPreferences
 from src.domains.radio.repository import RadioSource, RadioSourceLimitReached, SourceStory
 from src.domains.radio.schemas import RadioSourceUpdateRequest
@@ -128,6 +129,22 @@ class TestTheOfferedVoices:
         assert options.timer_default_minutes == settings.radio_timer_minutes
         assert options.verification_default == VerificationMode(settings.radio_verification_default)
         assert options.custom_sources_max == settings.radio_custom_sources_max
+
+    @pytest.mark.parametrize("mounted", [True, False])
+    async def test_the_options_offer_a_source_only_where_its_feature_is_mounted(
+        self, monkeypatch: pytest.MonkeyPatch, mounted: bool
+    ) -> None:
+        """The deployment's own flags decide, read when the page asks."""
+        offering(monkeypatch, engine_with(ENGLISH))
+        monkeypatch.setattr(settings, "media_enabled", mounted)
+        monkeypatch.setattr(settings, "news_enabled", mounted)
+
+        options = await listener_settings.radio_options("en")
+
+        assert (PersonalSource.MEDIA in options.sources) is mounted
+        assert (PersonalSource.NEWS_FEED in options.sources) is mounted
+        # A source no flag mounts belongs to every instance.
+        assert PersonalSource.AGENDA in options.sources
 
 
 class TestSavingThePreferences:

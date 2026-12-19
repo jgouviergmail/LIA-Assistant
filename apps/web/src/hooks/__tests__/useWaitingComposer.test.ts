@@ -55,7 +55,10 @@ function args(overrides: Partial<UseWaitingComposerArgs> = {}): UseWaitingCompos
   };
 }
 
-async function mounted(initial: WaitingMessage | null, overrides: Partial<UseWaitingComposerArgs> = {}) {
+async function mounted(
+  initial: WaitingMessage | null,
+  overrides: Partial<UseWaitingComposerArgs> = {}
+) {
   mockApi.get.mockResolvedValue(initial);
   const props = args(overrides);
   const hook = renderHook((p: UseWaitingComposerArgs) => useWaitingComposer(p), {
@@ -125,7 +128,9 @@ describe('useWaitingComposer', () => {
   it('says why the server refused the words, and gives them back', async () => {
     const { result, props } = await mounted(null, { busy: true });
     mockApi.post.mockRejectedValueOnce(
-      new ApiError('conflict', 409, { detail: { error: 'waiting_message_departing', message: 'Wait a moment.' } })
+      new ApiError('conflict', 409, {
+        detail: { error: 'waiting_message_departing', message: 'Wait a moment.' },
+      })
     );
     act(() => {
       result.current.takes('Too soon', {});

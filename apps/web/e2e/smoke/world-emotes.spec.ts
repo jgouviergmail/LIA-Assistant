@@ -15,6 +15,7 @@ import { enterWorld } from '../fixtures/world-admission';
 import { scanPage } from '../a11y/scan';
 import { EMOTES, EMOTE_SECONDS, type EmoteKind } from '../../src/features/world/emote-catalogue';
 import en from '../../locales/en/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 type Verdict = Extract<WorldReceipt, { kind: 'emote' }>['result'];
 
@@ -33,7 +34,7 @@ function gestureDesk() {
       return {
         receipt: { seq, kind: 'emote', result },
         you: {
-          emote: { emote: kind, serial: ++serial, expires_at: Date.now() / 1000 + EMOTE_SECONDS },
+          emote: { emote: kind, serial: ++serial, expires_at: suiteNow() / 1000 + EMOTE_SECONDS },
         },
       };
     },
@@ -74,7 +75,7 @@ for (const [device, viewport] of [
     await page.setViewportSize(viewport);
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.clock.install();
+    await page.clock.install({ time: suiteNow() });
     const user = await authenticate();
     const desk = gestureDesk();
     const world = await installInertWorldAdmission(page, user.id, { commands: desk.authority });

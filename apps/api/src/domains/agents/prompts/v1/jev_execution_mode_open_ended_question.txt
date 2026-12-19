@@ -9,7 +9,7 @@
     ]
   },
   "criteria": {
-    "true": "A briefing, a plan, an organisation, a review, an investigation, a research, « everything about X », « what should I prepare »: the assistant must decide what to look at and when it has enough.",
-    "false": "The request names what it wants: specific items, a count, a date, a fact, one action."
+    "true": "A briefing, a plan, an organisation, a review of a period or of several matters, an investigation, a research to carry out, « what should I prepare »: the assistant must decide what to look at and when it has enough.",
+    "false": "The request names what it wants: specific items, a count, a date, a fact, one action. All the details of, or a summary of, ONE item it names (a message, an appointment, a contact, a profile, a page) is a lookup of that item; so is asking what the assistant knows, remembers or has on record about one named person, place or thing."
   }
 }

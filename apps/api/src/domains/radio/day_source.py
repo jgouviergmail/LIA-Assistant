@@ -33,7 +33,7 @@ from uuid import UUID
 
 import structlog
 
-from src.domains.briefing.consultations import SelectedCardsReader
+from src.domains.briefing.consultations import SelectedCardsReader, read_outcome
 from src.domains.briefing.schemas import CardStatus
 from src.domains.radio.formats import FORMAT_SPECS, Frequency, RadioFormat, journal_edition
 from src.domains.radio.packs import EDITION_PARTS
@@ -201,9 +201,14 @@ class ListenerDay:
         source_by_section = {BRIEFING_SECTIONS[source]: source for source in sources}
 
         def on_read(section: str, status: CardStatus) -> None:
+            answered = read_outcome(status)
+            if answered is None:
+                # Nothing was opened (no connector, a capability switched off): the
+                # briefing's own rule, neither a read nor a failure.
+                return
             source = source_by_section[section]
             opened.add(source.value)
-            if status not in (CardStatus.OK, CardStatus.EMPTY):
+            if not answered:
                 failed.add(source.value)
 
         try:

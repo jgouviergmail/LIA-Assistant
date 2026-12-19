@@ -8,6 +8,7 @@ import type { PublicActor } from '../../src/features/world/protocol';
 import type { WorldMailbox } from '../../src/features/world/message-protocol';
 import { cssPixels } from '../native/layout';
 import en from '../../locales/en/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 const PEER = '5010c2c2-4bd0-4d21-9c08-b4502db25001';
 const viewports = [
@@ -19,7 +20,7 @@ const viewports = [
 ];
 
 function mailbox(ownerId: string): WorldMailbox {
-  const now = Date.now() / 1000;
+  const now = suiteNow() / 1000;
   const shared = {
     sender_id: PEER,
     sender_alias: 'Camille',

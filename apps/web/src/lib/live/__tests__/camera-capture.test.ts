@@ -10,7 +10,9 @@
  *   an encode in flight leaves afterwards;
  * - a setup that fails halfway releases the camera too;
  * - a camera that goes away on its own is said, once;
- * - the side reported is the side that opened, when the browser says it.
+ * - the side reported is the side that opened, when the browser says it;
+ * - a camera that travels as a TRACK (no `onFrame`, amendment 2026-12-18) is
+ *   the stream alone: no video element, no canvas, no encode, released at stop.
  *
  * jsdom has no camera, decodes no video and draws on no canvas: the page's own
  * objects answer here for what the capture asks of them, and record it.
@@ -18,7 +20,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { frameSize, startCameraCapture, type CameraFramePolicy } from '../camera-capture';
+import {
+  frameSize,
+  startCameraCapture,
+  trackSendBounds,
+  type CameraFramePolicy,
+} from '../camera-capture';
 
 const POLICY: CameraFramePolicy = { frame_interval_ms: 1000, max_edge_px: 640, jpeg_quality: 0.7 };
 
@@ -41,6 +48,8 @@ const page = {
 };
 
 const track = {
+  /** What the capture told an encoder of the content (a track wire's camera says « detail »). */
+  contentHint: '',
   stop: () => {
     page.trackStopped = true;
   },
@@ -84,6 +93,7 @@ function createdVideo(): HTMLVideoElement {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  track.contentHint = '';
   Object.assign(page, {
     constraints: [],
     trackStopped: false,
@@ -154,6 +164,29 @@ describe('frameSize', () => {
   it('never enlarges a small picture, and sends nothing of one not decoded yet', () => {
     expect(frameSize(320, 240, 640)).toEqual({ width: 320, height: 240 });
     expect(frameSize(0, 0, 640)).toEqual({ width: 0, height: 0 });
+  });
+});
+
+describe('trackSendBounds', () => {
+  const BOUND = { frame_interval_ms: 1000, max_edge_px: 768 };
+
+  it('holds a track to the published pace and brings its longest edge down to the bound', () => {
+    expect(trackSendBounds({ width: 1280, height: 720 }, BOUND)).toEqual({
+      maxFramerate: 1,
+      scaleResolutionDownBy: 1280 / 768,
+    });
+    // A phone held upright: its longest edge is its height.
+    expect(trackSendBounds({ width: 720, height: 1280 }, BOUND).scaleResolutionDownBy).toBe(
+      1280 / 768
+    );
+    expect(
+      trackSendBounds({ width: 1280, height: 720 }, { ...BOUND, frame_interval_ms: 2000 })
+    ).toEqual({ maxFramerate: 0.5, scaleResolutionDownBy: 1280 / 768 });
+  });
+
+  it('never enlarges a small track, nor one whose size the browser does not say', () => {
+    expect(trackSendBounds({ width: 640, height: 480 }, BOUND).scaleResolutionDownBy).toBe(1);
+    expect(trackSendBounds({}, BOUND)).toEqual({ maxFramerate: 1, scaleResolutionDownBy: 1 });
   });
 });
 
@@ -307,5 +340,45 @@ describe('startCameraCapture', () => {
     expect(page.trackStopped).toBe(true);
     await vi.advanceTimersByTimeAsync(3000);
     expect(page.encodes).toHaveLength(0);
+  });
+
+  describe('as a track the connection carries (amendment 2026-12-18)', () => {
+    it('is the stream alone: nothing decoded, drawn or encoded, released at stop', async () => {
+      page.facingMode = 'environment';
+      const capture = await startCameraCapture({
+        facing: 'environment',
+        policy: POLICY,
+        onEnded: vi.fn(),
+      });
+      await vi.advanceTimersByTimeAsync(3000);
+
+      expect(capture.stream.getVideoTracks()).toEqual([track]);
+      // The model reads detail about once a second: an encoder drops images before blurring.
+      expect(track.contentHint).toBe('detail');
+      expect({ facing: capture.facing, facingReported: capture.facingReported }).toEqual({
+        facing: 'environment',
+        facingReported: true,
+      });
+      expect(page.videos).toHaveLength(0);
+      expect(page.drawn).toHaveLength(0);
+      expect(page.encodes).toHaveLength(0);
+
+      capture.stop();
+      capture.stop();
+      expect(page.trackStopped).toBe(true);
+      expect(page.ended).toBeNull();
+    });
+
+    it('says once that the camera went away on its own, and releases it', async () => {
+      const onEnded = vi.fn();
+      await startCameraCapture({ facing: 'user', policy: POLICY, onEnded });
+
+      const ended = page.ended;
+      ended?.();
+      ended?.();
+
+      expect(onEnded).toHaveBeenCalledTimes(1);
+      expect(page.trackStopped).toBe(true);
+    });
   });
 });

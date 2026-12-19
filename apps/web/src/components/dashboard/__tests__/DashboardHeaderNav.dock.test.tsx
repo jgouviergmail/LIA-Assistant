@@ -313,21 +313,21 @@ describe('DashboardHeaderNav, under the pointer', () => {
   });
 
   it('follows the row when the instance swaps one destination for another', () => {
-    // Same number of icons, another one in the third slot: the wave must draw
-    // the icon the row shows NOW, never the one it replaced.
+    // Same number of icons, another one in the fourth slot (Home, the feed, the chat
+    // before it): the wave must draw the icon the row shows NOW, never the one it replaced.
     const before = without('sms');
     const after = without('tools');
     const { rerender } = renderWithProviders(header(before));
-    point(centre(2));
+    point(centre(3));
     frames(900);
     expect(title()).toHaveTextContent('navigation.tools');
 
     rerender(header(after));
-    point(centre(2));
+    point(centre(3));
     frames(900);
 
-    expect(screen.getByRole('link', { name: 'navigation.sms' })).toBe(icons()[2]);
-    expect(glyphScale(2)).toBeCloseTo(PEAK, 2);
+    expect(screen.getByRole('link', { name: 'navigation.sms' })).toBe(icons()[3]);
+    expect(glyphScale(3)).toBeCloseTo(PEAK, 2);
     expect(title()).toHaveTextContent('navigation.sms');
   });
 

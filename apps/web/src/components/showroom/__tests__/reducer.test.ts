@@ -81,13 +81,11 @@ describe.each(SHOWROOM_MISSIONS.map(m => [m.id, m] as const))(
       (_label, combo) => {
         const state = run([
           ...toFirstDecision(def),
-          ...combo.map(
-            (decision, index): ShowroomEvent => ({
-              type: 'DECIDE',
-              index,
-              decision,
-            })
-          ),
+          ...combo.map((decision, index): ShowroomEvent => ({
+            type: 'DECIDE',
+            index,
+            decision,
+          })),
         ]);
         expect(state.phase).toBe('receipt');
         expect(state.decisions).toEqual(combo);
@@ -129,13 +127,11 @@ describe.each(SHOWROOM_MISSIONS.map(m => [m.id, m] as const))(
         toFirstDecision(def),
         [
           ...toFirstDecision(def),
-          ...def.decisions.map(
-            (spec, index): ShowroomEvent => ({
-              type: 'DECIDE',
-              index,
-              decision: spec.allowed[0],
-            })
-          ),
+          ...def.decisions.map((spec, index): ShowroomEvent => ({
+            type: 'DECIDE',
+            index,
+            decision: spec.allowed[0],
+          })),
         ],
       ];
       for (const journey of journeys) {
@@ -152,13 +148,11 @@ describe.each(SHOWROOM_MISSIONS.map(m => [m.id, m] as const))(
     it('stores only bounded enum markers, never free text', () => {
       const state = run([
         ...toFirstDecision(def),
-        ...def.decisions.map(
-          (spec, index): ShowroomEvent => ({
-            type: 'DECIDE',
-            index,
-            decision: spec.allowed[spec.allowed.length - 1],
-          })
-        ),
+        ...def.decisions.map((spec, index): ShowroomEvent => ({
+          type: 'DECIDE',
+          index,
+          decision: spec.allowed[spec.allowed.length - 1],
+        })),
       ]);
       expect(JSON.stringify(state).length).toBeLessThan(300);
     });

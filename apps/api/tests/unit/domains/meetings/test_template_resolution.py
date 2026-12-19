@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from src.core.config import settings
 from src.core.constants import MEETINGS_DEFAULT_BUILTIN_TEMPLATE_KEY
 from src.core.exceptions import BaseAPIException
+from src.core.time_utils import now_utc
+from src.domains.llm_config import jev_statistics_sink as sink_module
+from src.domains.llm_config.jev_fallback_agreement import UnappliedAnswer
+from src.domains.llm_config.jev_registry import JevUsage
+from src.domains.llm_config.jev_statistics_sink import JevStatisticsSink
 from src.domains.meetings import template_resolution as module
 from src.domains.meetings.jev_selection import NativeTemplateSelection
 from src.domains.meetings.schemas import (
@@ -65,6 +71,57 @@ async def test_native_selection_or_full_existing_fallback_preserves_separate_spe
     assert decision.ref == (MINE.ref if native_wins else MEDICAL.ref)
     assert decision.charge == charge
     assert fake_llm.await_count == (0 if native_wins else 1)
+
+
+@pytest.fixture
+def sink() -> Iterator[JevStatisticsSink]:
+    fresh = JevStatisticsSink()
+    with patch.object(sink_module, "_SINK", fresh):
+        yield fresh
+
+
+@pytest.mark.parametrize("same", [True, False])
+async def test_a_refused_candidate_is_compared_with_the_template_the_selector_chose(
+    native_selector: AsyncMock,
+    fake_service: MagicMock,
+    fake_llm: AsyncMock,
+    sink: JevStatisticsSink,
+    same: bool,
+) -> None:
+    """The existing selector chooses MEDICAL; the gate had refused MEDICAL, or MINE."""
+    refused = MEDICAL if same else MINE
+    native_selector.return_value = NativeTemplateSelection(
+        unapplied=UnappliedAnswer(JevUsage.MEETING_TEMPLATE, "template", 0.71, str(refused.ref))
+    )
+    decision = await _decide(_meeting())
+    assert decision.ref == MEDICAL.ref
+    usage = JevUsage.MEETING_TEMPLATE.value
+    assert sink.take().fallback == {(now_utc().date(), usage, "template", 71, same): 1}
+
+
+@pytest.mark.parametrize("hesitation", ["low_confidence", "unknown_choice", "unavailable"])
+async def test_a_selector_that_fell_back_to_the_default_is_no_disagreement(
+    native_selector: AsyncMock,
+    fake_service: MagicMock,
+    fake_llm: AsyncMock,
+    sink: JevStatisticsSink,
+    hesitation: str,
+) -> None:
+    """The default template then applies: a safeguard, never the selector's choice."""
+    native_selector.return_value = NativeTemplateSelection(
+        unapplied=UnappliedAnswer(JevUsage.MEETING_TEMPLATE, "template", 0.71, str(DEFAULT.ref))
+    )
+    if hesitation == "unavailable":
+        fake_llm.side_effect = StructuredOutputError("no answer", "openai", "TemplateChoice")
+    else:
+        fake_llm.return_value = TemplateChoice(
+            template_ref="builtin:invented" if hesitation == "unknown_choice" else str(MEDICAL.ref),
+            confidence=0.99 if hesitation == "unknown_choice" else 0.3,
+            reason="r",
+        )
+    decision = await _decide(_meeting())
+    assert decision.ref == DEFAULT.ref
+    assert sink.take().fallback == {}
 
 
 async def test_explicit_choice_skips_native_too(

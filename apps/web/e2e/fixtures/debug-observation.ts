@@ -113,6 +113,18 @@ export function debugObservationFixture(
           request !== null &&
           'kind' in request &&
           request.kind === 'jev';
+        // Both views follow the discussion shown, as the server requires: a JEV view that
+        // names no discussion is refused like one the account does not own.
+        if (
+          jev &&
+          (typeof request !== 'object' ||
+            request === null ||
+            !('conversation_id' in request) ||
+            request.conversation_id !== MAIN_DISCUSSION_ID)
+        ) {
+          await route.fulfill({ status: 404, json: { detail: 'Not found' } });
+          return;
+        }
         const id = `00000000-0000-4000-8000-${String(++created + 1000).padStart(12, '0')}`;
         const url = new URL(`/api/v1/debug/observations/${id}/events`, route.request().url()).href;
         const stream = guard.openObservationStream(
@@ -127,8 +139,8 @@ export function debugObservationFixture(
           json: {
             id,
             token: 'synthetic-private-nonce',
-            conversation_id: jev ? null : MAIN_DISCUSSION_ID,
-            conversation_revision: jev ? null : 2,
+            conversation_id: MAIN_DISCUSSION_ID,
+            conversation_revision: 2,
             lease_ms: 15000,
             renew_ms: 5000,
             // The server's bound on one fact (DEBUG_OBSERVATION_EVENT_BYTES).
@@ -191,7 +203,8 @@ export function debugObservationFixture(
       },
     },
     {
-      url: '**/api/v1/debug/jev',
+      // The history of the discussion shown, named in the query.
+      url: '**/api/v1/debug/jev?*',
       handler: async route => {
         nativeReads++;
         await route.fulfill({ json: { calls: [], limit: 30, retention_seconds: 3600 } });

@@ -1,0 +1,11 @@
+## The LiveKit SDK the voice speaks through (Fish Audio's agents join LiveKit rooms); its own
+## dependencies bring the capture (esp_capture), the renderer (av_render), Opus and ESP-SR's front
+## end.
+## The WebSocket wires (design 2026-12-17) use two of them directly: the socket, and the rate
+## converter for a microphone at another rate than the front end's. Pinned at the versions the
+## lock already holds through LiveKit.
+dependencies:
+  idf: ">=5.5,<5.6"
+  livekit/livekit: "0.3.12"
+  espressif/esp_websocket_client: "1.8.0"
+  espressif/esp_audio_effects: "1.1.0"

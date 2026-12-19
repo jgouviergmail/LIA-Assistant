@@ -33,6 +33,7 @@ from src.domains.llm_config.jev_statistics_sink import (
     JevStatisticsSink,
     count_jev_outcome,
     flush_jev_statistics,
+    record_fallback_agreement,
     record_judgements,
     record_observer_agreement,
 )
@@ -49,6 +50,7 @@ pytestmark = pytest.mark.unit
 EMAIL = JevUsage.EMAIL_CLASSIFICATION
 RADIO = JevUsage.RADIO_VERIFICATION
 OBSERVER = JevUsage.OBSERVE_MEMORY
+PRESENCE = JevUsage.MEMORY_REFERENCE_PRESENCE
 
 
 @pytest.fixture(autouse=True)
@@ -113,6 +115,46 @@ class TestDoors:
         record_observer_agreement(OBSERVER, "empty", 0.29, proposed=False)
         record_observer_agreement(OBSERVER, "x" * 17, 0.9, proposed=True)
         assert sink.take().agreement == {(_today(), OBSERVER.value, "empty", 29, False): 1}
+
+    def test_an_unapplied_answer_is_filed_in_its_gate_bucket_beside_the_existing_decision(
+        self, sink: JevStatisticsSink
+    ) -> None:
+        """The bucket is the judgement's own, so the screen reads both on one scale."""
+        record_fallback_agreement(PRESENCE, "absence", 0.874, agreed=True)
+        record_fallback_agreement(PRESENCE, "absence", 0.874, agreed=True)
+        # A margin's answer lands at its distance to a certain one: 0.93 is 0.07 away.
+        record_fallback_agreement(RADIO, "line_margin", 0.93, agreed=False)
+        record_fallback_agreement(PRESENCE, "absence", float("nan"), agreed=True)
+        assert sink.take().fallback == {
+            (_today(), PRESENCE.value, "absence", 87, True): 2,
+            (_today(), RADIO.value, "line_margin", 7, False): 1,
+        }
+
+    def test_a_gate_with_no_existing_decision_to_compare_files_nothing(
+        self, sink: JevStatisticsSink
+    ) -> None:
+        """An uncertain label shows no badge: nothing decides in its place."""
+        record_fallback_agreement(EMAIL, "priority", 0.9, agreed=True)
+        assert sink.pending_rows == 0
+
+
+def test_a_batch_handed_back_comes_back_whole_with_what_came_meanwhile(
+    sink: JevStatisticsSink,
+) -> None:
+    """A flush whose statements failed loses no counter, the fourth included."""
+    count_jev_outcome(EMAIL, "classified")
+    record_judgements(EMAIL, [("priority", 0.5)])
+    record_observer_agreement(OBSERVER, "empty", 0.3, proposed=False)
+    record_fallback_agreement(PRESENCE, "absence", 0.87, agreed=True)
+    taken = sink.take()
+    assert taken.rows == 4 and sink.pending_rows == 0
+
+    record_fallback_agreement(PRESENCE, "absence", 0.87, agreed=True)
+    sink.give_back(taken)
+
+    again = sink.take()
+    assert again.rows == 4
+    assert again.fallback == {(_today(), PRESENCE.value, "absence", 87, True): 2}
 
 
 def _recording_session() -> MagicMock:

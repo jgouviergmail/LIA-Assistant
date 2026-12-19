@@ -13,6 +13,7 @@ import {
   CalendarHeart,
   Cake,
   CheckCheck,
+  Clapperboard,
   CloudSun,
   Drama,
   HeartPulse,
@@ -22,6 +23,7 @@ import {
   MessageCircle,
   MessageSquareText,
   MessagesSquare,
+  Newspaper,
   Radio,
   Ticket,
   Timer,
@@ -60,6 +62,9 @@ const SOURCE_ICONS: Record<string, LucideIcon> = {
   // The marks the two workspaces wear in the navigation.
   focus: Timer,
   theatre: Drama,
+  // And the two sections': Media and News.
+  media: Clapperboard,
+  news_feed: Newspaper,
 };
 
 export function RadioSourceFields({ lng, options, preferences, onChange }: RadioFieldsProps) {

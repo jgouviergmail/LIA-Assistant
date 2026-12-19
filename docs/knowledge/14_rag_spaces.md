@@ -12,7 +12,7 @@ Knowledge Spaces (RAG — Retrieval-Augmented Generation) allow you to upload yo
 - Source citations in responses
 - From Tools, **Keep in a space** drops a file or an attachment there
 
-In the spaces list, search by space name or filename, including files still processing or in error. Sort by name (default), newest, most files, or active spaces first; active and inactive groups are each alphabetical. The same controls are available in Settings. Mark a space as a favourite to keep it in its own group: it changes the list, never what LIA searches. The spaces sit right after Meetings in the menu.
+In the spaces list, search by space name or filename, including files still processing or in error. Sort by name (default), newest, most files, or active spaces first; active and inactive groups are each alphabetical. Mark a space as a favourite to keep it in its own group: it changes the list, never what LIA searches. The spaces sit right after Meetings in the menu.
 
 ## What file formats are supported?
 Knowledge Spaces accept **20+ formats**:

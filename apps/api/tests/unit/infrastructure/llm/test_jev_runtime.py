@@ -421,6 +421,51 @@ async def test_real_transport_stream_cleanup_accounts_received_usage_once(
             assert calls[0]["failure_kind"] == ("cancelled" if cancelled else "transport_error")
 
 
+async def test_scores_reach_the_attempt_beside_the_other_answers() -> None:
+    from src.infrastructure.llm.typesafe_client import ScoreAnswer, ScoreQuestion
+
+    owner = uuid4()
+    tracker = TrackingContext("score", owner, "chat", None, auto_commit=False)
+    config = DecisionConfiguration("jev-1.13.0", 2, SecretStr("test-secret"), PRICE)
+    valence = ScoreAnswer(
+        type="score", score=1.9, confidence=0.88, probabilities={"0": 0.0, "1": 0.1, "2": 0.9}
+    )
+    with (
+        patch.object(
+            module, "load_jev_snapshot", AsyncMock(return_value=JevSnapshot(True, "ready", config))
+        ),
+        patch.object(module, "enforce_usage_limit", AsyncMock()),
+        patch.object(module, "get_cached_usd_eur_rate", return_value=0.9),
+        patch(
+            "src.infrastructure.llm.typesafe_client.TypeSafeClient.choose_many",
+            AsyncMock(
+                return_value=ChoiceBatchResult(
+                    config.model,
+                    {},
+                    DecisionUsage(input_tokens=500, output_tokens=4),
+                    {},
+                    {"valence": valence},
+                )
+            ),
+        ),
+    ):
+        async with tracker:
+            result = await module.choose_many_with_jev(
+                usage=JevUsage.MEMORY_REFERENCE_PRESENCE,
+                user_id=owner,
+                run_id="score",
+                state="x",
+                questions={
+                    "valence": ScoreQuestion(
+                        instructions="How?", criteria=["Low.", "Mid.", "High."]
+                    )
+                },
+            )
+    assert result.outcome == "success"
+    assert result.scores == {"valence": valence} and result.answers == {} and result.nouls == {}
+    assert len(pending_calls(tracker)) == 1
+
+
 async def test_a_single_noul_goes_through_the_batch_door_and_reaches_nouls() -> None:
     from src.infrastructure.llm.typesafe_client import NoulAnswer, NoulCriteria, NoulQuestion
 

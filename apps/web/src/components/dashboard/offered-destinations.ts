@@ -23,6 +23,7 @@ import {
   type DestinationFeatures,
 } from '@/lib/dashboard-nav';
 import { isSectionAvailable, SETTINGS_SEARCH_META } from '@/lib/settings-search';
+import { feedAvailable } from '@/lib/feed/availability';
 import { mediaAvailable } from '@/lib/media/availability';
 import { newsRecordsAvailable } from '@/lib/news/availability';
 import { meetingsAvailable } from '@/lib/meetings/availability';
@@ -49,6 +50,7 @@ export function offeredDestinations(
   // `Required`: a flag added to the table with no door here fails the type
   // check, rather than hiding its destination or reading a ceiling.
   const offered: Required<DestinationFeatures> = {
+    feed_enabled: feedAvailable(config),
     language_quarter_enabled: languageQuarterAvailable(config),
     theatre_enabled: theatreAvailable(config),
     world_enabled: worldAvailable(config),

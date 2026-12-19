@@ -37,6 +37,7 @@ from src.infrastructure.cache.pricing_cache import CachedModelPrice, PricingCach
 from src.infrastructure.llm.providers.gemini_live_listing import is_conversational_live_model
 from src.infrastructure.llm.providers.qwen_chat import uses_explicit_cache
 from src.infrastructure.llm.reasoning.translate import translate
+from tests.fixtures.model_catalogue import declare_rows_vision
 from tests.unit.infrastructure.llm.reasoning.test_family_coverage import _catalogue_rows
 
 pytestmark = pytest.mark.unit
@@ -294,9 +295,13 @@ class TestGemini4LiveRunsItsFastDefaultMode:
         assert provider.thinking_levels_of(LIVE) == ()
         assert resolve_reasoning_profile("gemini_live", LIVE).levels == ()
 
-    def test_its_capabilities_are_the_fast_default_modes(self) -> None:
+    def test_its_capabilities_are_the_fast_default_modes(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Both call behaviours and result scheduling, ``turnComplete`` closing the
-        turn, images read one a second at most -- 3.8 Live's lifecycle."""
+        turn, images read one a second at most -- 3.8 Live's lifecycle. The camera is
+        the inserted row's; 3.8 Live's row sees since migration d8f3d6a7cb97."""
+        declare_rows_vision(monkeypatch, _load().CATALOGUE_ROWS, seeing=[LIVE_38])
         provider = GeminiLiveProvider()
         caps = provider.capabilities_of(LIVE)
         assert caps.async_delegation is True

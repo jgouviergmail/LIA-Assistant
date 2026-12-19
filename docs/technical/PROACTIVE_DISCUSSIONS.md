@@ -134,6 +134,21 @@ by `DISCUSSION_RUN_READ_CALLS_MAX`. A page that could not be read says why, and 
 reason reaches the model as data: `consent` only when the person refused,
 `feature` when the operator did, `provider` otherwise.
 
+The sources are one vocabulary (`SourceKey`, with what each offers in
+`shared/discussion_catalogue.SOURCE_REGISTRY`, held complete against the installed
+readers at boot). Two of them are what the person KEEPS (ADR-358 amendment 2026-12-15,
+ADR-423): `watchlist`, the films and series of their Media lists, read from the list's
+own table (a title found by either of its names, the day it was kept) and told as an
+intention, never a viewing; and `news`, the articles they SAVED, read through News' own
+doors in their language — never their feed, where every new article would be a fact to
+interpret at every pass. A title no longer kept, or an article no longer saved, is a
+fact gone stale. News' refusals are read by what they declare: a 404 is an article gone, the
+code News gives a selection that moved under a cursor (`NEWS_STALE_CURSOR`) a stale
+continuation; any other refusal is said as it is (News answers 409 for several things).
+Each declares the deployment setting without which the instance holds nothing of it
+(`SourceDefinition.feature_flag`): there the settings offer it no switch, and a consent
+already stored stays in the policy.
+
 ### Admission
 
 What a page read is admitted through the person's controls before any model sees it:

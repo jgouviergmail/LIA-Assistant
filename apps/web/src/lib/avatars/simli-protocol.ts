@@ -1,12 +1,5 @@
 export type SimliControl =
-  | 'START'
-  | 'ACK'
-  | 'SPEAK'
-  | 'SILENT'
-  | 'STOP'
-  | 'RATE'
-  | 'ERROR'
-  | 'CLOSING';
+  'START' | 'ACK' | 'SPEAK' | 'SILENT' | 'STOP' | 'RATE' | 'ERROR' | 'CLOSING';
 export type SimliSignal =
   | { kind: 'control'; control: SimliControl }
   | { kind: 'answer'; sdp: string }

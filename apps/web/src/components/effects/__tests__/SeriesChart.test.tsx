@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 
 import { SeriesChart } from '@/components/effects/SeriesChart';
 import type { StatisticsSeries } from '@/hooks/useRegisterStatistics';
@@ -126,6 +126,35 @@ describe('SeriesChart', () => {
 
     expect(screen.queryByText(/Total/)).not.toBeInTheDocument();
     expect(screen.getByText('Nothing here.')).toBeInTheDocument();
+  });
+
+  it('graduates a whole count in whole steps, and leaves any other measure its decimals', async () => {
+    // One operation is never 0.25 operation; an amount in euros may well be 0.25.
+    const one = series({ slices: [{ label: 'a', count: 1, secondary: 0 }], total: 1 });
+    // Recharts draws the labels of an axis in a layer of their own, after the bars.
+    const ticks = () =>
+      [
+        ...document.querySelectorAll(
+          '.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value'
+        ),
+      ].map(tick => Number(tick.textContent));
+    const { unmount } = render(
+      <SeriesChart
+        title="A chart"
+        series={one}
+        emptyLabel="Nothing here."
+        countLabel="Calls"
+        wholeCounts
+      />
+    );
+    await waitFor(() => expect(ticks().length).toBeGreaterThan(1));
+    expect(ticks().every(Number.isInteger)).toBe(true);
+    unmount();
+
+    render(
+      <SeriesChart title="A chart" series={one} emptyLabel="Nothing here." countLabel="Euros" />
+    );
+    await waitFor(() => expect(ticks().some(value => !Number.isInteger(value))).toBe(true));
   });
 
   it('renders raw labels through the caller’s renderer', () => {

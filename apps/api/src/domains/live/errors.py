@@ -25,6 +25,8 @@ __all__ = [
     "raise_live_provider_refused",
     "raise_live_session_awake",
     "raise_live_session_expired",
+    "raise_live_opening_unsettled",
+    "raise_live_phone_call_in_progress",
     "raise_live_session_in_progress",
     "raise_live_session_not_found",
     "raise_live_session_standby",
@@ -66,6 +68,24 @@ def raise_live_session_in_progress(language: str) -> NoReturn:
         status_code=status.HTTP_409_CONFLICT,
         code="session_in_progress",
         message=get_live_phrases(language)["session_in_progress"],
+    )
+
+
+def raise_live_opening_unsettled(language: str) -> NoReturn:
+    """Raise 409: an earlier opening whose credential got no answer still holds the account."""
+    raise LiveRefusedError(
+        status_code=status.HTTP_409_CONFLICT,
+        code="opening_unsettled",
+        message=get_live_phrases(language)["opening_unsettled"],
+    )
+
+
+def raise_live_phone_call_in_progress(language: str) -> NoReturn:
+    """Raise 409: a phone call of the account is under way (one voice session at a time)."""
+    raise LiveRefusedError(
+        status_code=status.HTTP_409_CONFLICT,
+        code="phone_call_in_progress",
+        message=get_live_phrases(language)["phone_call_in_progress"],
     )
 
 
@@ -197,6 +217,21 @@ def raise_live_mode_unsupported(language: str) -> NoReturn:
         status_code=status.HTTP_409_CONFLICT,
         code="mode_unsupported",
         message=get_live_phrases(language)["mode_unsupported"],
+    )
+
+
+def raise_live_device_wire_unsupported(language: str) -> NoReturn:
+    """Raise 409: a device opens its provider's OWN wire, and this model runs on another.
+
+    A connector may open a model on another provider's wire (Fish Audio's Realtime API,
+    ADR-300 amendment 2026-12-17); a device's firmware speaks each provider's own wire
+    alone (the Fish Audio agents' LiveKit), so such a model is refused at its opening,
+    before any vendor is asked, rather than handed a credential it cannot use.
+    """
+    raise LiveRefusedError(
+        status_code=status.HTTP_409_CONFLICT,
+        code="device_wire_unsupported",
+        message=get_live_phrases(language)["device_wire_unsupported"],
     )
 
 

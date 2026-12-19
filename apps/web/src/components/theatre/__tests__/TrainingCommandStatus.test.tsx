@@ -34,7 +34,9 @@ describe('a refused training command', () => {
       />
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('theatre.errors.training_revision_conflict');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'theatre.errors.training_revision_conflict'
+    );
   });
 
   it('keeps the general sentence for a refusal with no words of its own', () => {

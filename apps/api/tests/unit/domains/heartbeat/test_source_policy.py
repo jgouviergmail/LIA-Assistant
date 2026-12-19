@@ -73,6 +73,10 @@ class TestRegistry:
                 # workspace can be kept out of the notifications alone.
                 "focus",
                 "theatre",
+                # 2026-12-15: tonight's picks of the Media section and what is unread and
+                # new in the person's News — serendipity, never alone a reason to decide.
+                "media",
+                "news",
             }
         )
 
@@ -229,4 +233,6 @@ class TestASwitchedOffSubsystemOpensNothing:
             "sms",
             "focus",
             "theatre",
+            "media",
+            "news",
         }

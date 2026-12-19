@@ -25,6 +25,17 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { ExecutionModeField } from '@/components/workboard/ExecutionModeField';
 import { RoutineDeliveryFields } from '@/components/settings/RoutineDeliveryFields';
+import { RoutineDiscussionField } from '@/components/settings/RoutineDiscussionField';
+import { RoutineDiscussionLine } from '@/components/settings/RoutineDiscussionLine';
+import { useDiscussionChoices } from '@/hooks/useDiscussionChoices';
+import {
+  MAIN_DISCUSSION,
+  discussionChoiceOf,
+  discussionChoiceProblem,
+  discussionCreateFields,
+  discussionUpdateFields,
+  type DiscussionChoice,
+} from '@/lib/routine-discussion';
 import { RoutineMcpPreapprovalField } from '@/components/settings/RoutineMcpPreapprovalField';
 import { RoutineTemplatePicker } from '@/components/settings/RoutineTemplatePicker';
 import { RoutineWebhookFields } from '@/components/settings/RoutineWebhookFields';
@@ -70,7 +81,7 @@ import { useTranslation } from '@/i18n/client';
 import { type Language, getIntlLocale } from '@/i18n/settings';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { Disclosure } from '@/components/ui/disclosure';
-import { FormSection } from '@/components/ui/form-section';
+import { FormSection, FormSectionBands } from '@/components/ui/form-section';
 import { RoutineNumberChip } from '@/components/settings/RoutineNumberChip';
 import { ScheduledActionsTimeline } from '@/components/settings/ScheduledActionsTimeline';
 import {
@@ -207,6 +218,8 @@ interface FormState {
   execution_mode: ExecutionMode;
   /** The MCP servers its runs confirm for themselves (spec D9). */
   mcp_preapproved_servers: string[];
+  /** Where it runs (ADR-378 amendment 2026-12-18): Main unless the person chose. */
+  discussion: DiscussionChoice;
 }
 
 const EMPTY_FORM: FormState = {
@@ -214,6 +227,7 @@ const EMPTY_FORM: FormState = {
   ...blankRoutineFields(todayIso()),
   execution_mode: 'react',
   mcp_preapproved_servers: [],
+  discussion: MAIN_DISCUSSION,
 };
 
 /** The parameters the chosen condition reads, as the form holds them. */
@@ -312,6 +326,7 @@ function formStateFromAction(action: ScheduledAction): FormState {
     notify_only_when_new: action.notify_only_when_new ?? false,
     execution_mode: (action.execution_mode ?? 'react') as ExecutionMode,
     mcp_preapproved_servers: action.mcp_preapproved_servers ?? [],
+    discussion: discussionChoiceOf(action.target_discussion),
   };
 }
 
@@ -326,11 +341,17 @@ function preapprovalUpdate(form: FormState, editing: ScheduledAction): Scheduled
   return { mcp_preapproved_servers: after.length ? form.mcp_preapproved_servers : null };
 }
 
-/** What a failed save says: a refused pre-approval names itself, anything else stays generic. */
+/** The refusals a save names itself, by the code the server sends. */
+const SAVE_REFUSALS: ReadonlyMap<string, string> = new Map([
+  ['routine_mcp_server_not_callable', 'scheduled_actions.mcp_preapproval.error_not_callable'],
+  ['routine_discussion_unavailable', 'scheduled_actions.discussion.error_unavailable'],
+  ['routine_discussion_ambiguous', 'scheduled_actions.discussion.error_ambiguous'],
+]);
+
+/** What a failed save says: a refusal with a code names itself, anything else stays generic. */
 function saveErrorMessage(error: unknown, editing: boolean, t: TFunction): string {
-  if (getApiErrorCode(error) === 'routine_mcp_server_not_callable') {
-    return t('scheduled_actions.mcp_preapproval.error_not_callable');
-  }
+  const refusal = SAVE_REFUSALS.get(getApiErrorCode(error) ?? '');
+  if (refusal) return t(refusal);
   return editing ? t('scheduled_actions.error_update') : t('scheduled_actions.error_create');
 }
 
@@ -369,6 +390,7 @@ function buildUpdatePayload(
   const update: ScheduledActionUpdate = {
     ...clockUpdate(form, editing, conditionConfig),
     ...preapprovalUpdate(form, editing),
+    ...discussionUpdateFields(form.discussion, editing.target_discussion),
   };
   if (form.title !== editing.title) update.title = form.title;
   if (form.action_prompt !== editing.action_prompt) update.action_prompt = form.action_prompt;
@@ -397,6 +419,8 @@ function buildCreatePayload(
     ...(form.mcp_preapproved_servers.length
       ? { mcp_preapproved_servers: form.mcp_preapproved_servers }
       : {}),
+    // Nothing for Main: a routine naming no discussion keeps its historical payload.
+    ...discussionCreateFields(form.discussion),
   };
   // A routine started by calls carries no clock: the server draws its address.
   if (form.trigger_kind === 'webhook') return base;
@@ -1051,6 +1075,9 @@ function RoutineCard({
         {action.schedule_display}
       </p>
 
+      {/* Where it runs, when it is not Main (ADR-378 amendment 2026-12-18). */}
+      <RoutineDiscussionLine discussion={action.target_discussion} />
+
       <ActionScheduleBlock
         action={action}
         intlLocale={intlLocale}
@@ -1124,6 +1151,19 @@ export function ScheduledActionsSettings({ lng }: ScheduledActionsSettingsProps)
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   // A template starts a NEW routine: offered by « create », never by « duplicate ».
   const [offerTemplates, setOfferTemplates] = useState(false);
+  // Where it runs (ADR-378 amendment 2026-12-18): the side discussions, read
+  // when a form opens; a save the server would refuse is refused here first.
+  const conversationRules = appConfig?.conversations;
+  const discussionChoices = useDiscussionChoices(
+    conversationRules,
+    showCreateDialog || editingAction !== null
+  );
+  const discussionProblem = discussionChoiceProblem(
+    form.discussion,
+    conversationRules,
+    discussionChoices.discussions
+  );
+  const saveable = formIsComplete(form, birthdayConditionMaxDays) && discussionProblem === null;
 
   // Chronological order and rank (ADR-265): computed at the display, from
   // whatever order the API returned — the hub, the briefing and the
@@ -1198,7 +1238,7 @@ export function ScheduledActionsSettings({ lng }: ScheduledActionsSettingsProps)
 
   // Save (create or update)
   const handleSave = async () => {
-    if (!formIsComplete(form, birthdayConditionMaxDays)) return;
+    if (!saveable) return;
     const conditionConfig = buildConditionConfig(form, editingAction?.condition_config ?? null);
 
     try {
@@ -1308,95 +1348,114 @@ export function ScheduledActionsSettings({ lng }: ScheduledActionsSettingsProps)
 
         {/* Named groups rather than one column of inputs: what to do, which
             clock it runs on (ADR-322: asked FIRST, since everything below
-            follows the answer), that clock's fields, and how it runs. */}
-        <div className="space-y-6 py-4">
-          <FormSection icon={PencilLine} title={t('scheduled_actions.section_what')}>
-            <RoutineTemplatePicker
-              offered={templatesOffered}
+            follows the answer), that clock's fields, and how it runs. Each
+            title on its band, the generic schedule editor's included (owner
+            request 2026-12-18): the groups of a long form must read apart. */}
+        <FormSectionBands>
+          <div className="space-y-6 py-4">
+            <FormSection icon={PencilLine} title={t('scheduled_actions.section_what')}>
+              <RoutineTemplatePicker
+                offered={templatesOffered}
+                form={form}
+                setForm={setForm}
+                today={todayIso()}
+                t={t}
+              />
+              <div className="space-y-3">
+                <Label htmlFor="sa-title">{t('scheduled_actions.field_title')}</Label>
+                <Input
+                  id="sa-title"
+                  value={form.title}
+                  onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+                  maxLength={200}
+                  placeholder={t('scheduled_actions.field_title_placeholder')}
+                />
+              </div>
+
+              <div className="space-y-3">
+                <Label htmlFor="sa-prompt">{t('scheduled_actions.field_prompt')}</Label>
+                <Textarea
+                  id="sa-prompt"
+                  value={form.action_prompt}
+                  onChange={e => setForm(f => ({ ...f, action_prompt: e.target.value }))}
+                  maxLength={2000}
+                  rows={3}
+                  placeholder={t('scheduled_actions.prompt_placeholder')}
+                />
+              </div>
+            </FormSection>
+
+            <TriggerModeFields
               form={form}
               setForm={setForm}
-              today={todayIso()}
+              webhookOffered={webhookOffered}
               t={t}
             />
-            <div className="space-y-3">
-              <Label htmlFor="sa-title">{t('scheduled_actions.field_title')}</Label>
-              <Input
-                id="sa-title"
-                value={form.title}
-                onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-                maxLength={200}
-                placeholder={t('scheduled_actions.field_title_placeholder')}
-              />
-            </div>
 
-            <div className="space-y-3">
-              <Label htmlFor="sa-prompt">{t('scheduled_actions.field_prompt')}</Label>
-              <Textarea
-                id="sa-prompt"
-                value={form.action_prompt}
-                onChange={e => setForm(f => ({ ...f, action_prompt: e.target.value }))}
-                maxLength={2000}
-                rows={3}
-                placeholder={t('scheduled_actions.prompt_placeholder')}
-              />
-            </div>
-          </FormSection>
+            <RoutineClockFields
+              form={form}
+              setForm={setForm}
+              editing={editingAction}
+              published={{
+                checkMinutes: conditionCheckMinutes,
+                healthMetrics: healthConditionMetrics,
+                birthdayMaxDays: birthdayConditionMaxDays,
+              }}
+              maxFiresPerDay={conditionMaxFiresPerDay}
+              weatherRule={weatherConditionRule}
+              limits={recurrenceLimits}
+              intlLocale={intlLocale}
+              onDrawSecret={() => void handleDrawSecret()}
+              drawingSecret={drawingSecret}
+              t={t}
+            />
 
-          <TriggerModeFields form={form} setForm={setForm} webhookOffered={webhookOffered} t={t} />
-
-          <RoutineClockFields
-            form={form}
-            setForm={setForm}
-            editing={editingAction}
-            published={{
-              checkMinutes: conditionCheckMinutes,
-              healthMetrics: healthConditionMetrics,
-              birthdayMaxDays: birthdayConditionMaxDays,
-            }}
-            maxFiresPerDay={conditionMaxFiresPerDay}
-            weatherRule={weatherConditionRule}
-            limits={recurrenceLimits}
-            intlLocale={intlLocale}
-            onDrawSecret={() => void handleDrawSecret()}
-            drawingSecret={drawingSecret}
-            t={t}
-          />
-
-          <FormSection icon={Play} title={t('scheduled_actions.section_execution')}>
-            {/* How the routine reaches its owner: it asks first (N-07), or it
-                runs and only notifies of something new — never both. */}
-            <RoutineDeliveryFields
+            {/* Where it runs: asked after the whole « when » — its question
+                and that clock's own fields — never between the two. */}
+            <RoutineDiscussionField
               idPrefix="sa"
-              approvalUnavailable={form.trigger_kind === 'webhook'}
-              requiresApproval={form.requires_approval}
-              notifyOnlyWhenNew={form.notify_only_when_new}
-              onChange={delivery => setForm(f => ({ ...f, ...delivery }))}
+              value={form.discussion}
+              onChange={discussion => setForm(f => ({ ...f, discussion }))}
+              discussions={discussionChoices.discussions}
+              loading={discussionChoices.loading}
+              unavailable={discussionChoices.unavailable}
+              truncated={discussionChoices.truncated}
+              rules={conversationRules}
+              problem={discussionProblem}
             />
-            {/* Same choice as a ticket's, same words: nobody is there to steer
+
+            <FormSection icon={Play} title={t('scheduled_actions.section_execution')}>
+              {/* How the routine reaches its owner: it asks first (N-07), or it
+                runs and only notifies of something new — never both. */}
+              <RoutineDeliveryFields
+                idPrefix="sa"
+                approvalUnavailable={form.trigger_kind === 'webhook'}
+                requiresApproval={form.requires_approval}
+                notifyOnlyWhenNew={form.notify_only_when_new}
+                onChange={delivery => setForm(f => ({ ...f, ...delivery }))}
+              />
+              {/* Same choice as a ticket's, same words: nobody is there to steer
                 a plan when a routine fires, so the loop is the default. */}
-            <ExecutionModeField
-              id="sa-mode"
-              value={form.execution_mode}
-              onChange={mode => setForm(f => ({ ...f, execution_mode: mode }))}
-            />
-            <RoutineMcpPreapprovalField
-              id="sa-mcp"
-              value={form.mcp_preapproved_servers}
-              servers={preapprovable}
-              onChange={next => setForm(f => ({ ...f, mcp_preapproved_servers: next }))}
-            />
-          </FormSection>
-        </div>
+              <ExecutionModeField
+                id="sa-mode"
+                value={form.execution_mode}
+                onChange={mode => setForm(f => ({ ...f, execution_mode: mode }))}
+              />
+              <RoutineMcpPreapprovalField
+                id="sa-mcp"
+                value={form.mcp_preapproved_servers}
+                servers={preapprovable}
+                onChange={next => setForm(f => ({ ...f, mcp_preapproved_servers: next }))}
+              />
+            </FormSection>
+          </div>
+        </FormSectionBands>
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button
-            onClick={handleSave}
-            isLoading={creating || updating}
-            disabled={!formIsComplete(form, birthdayConditionMaxDays)}
-          >
+          <Button onClick={handleSave} isLoading={creating || updating} disabled={!saveable}>
             {t('common.save')}
           </Button>
         </DialogFooter>

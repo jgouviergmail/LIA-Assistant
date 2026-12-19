@@ -44,6 +44,12 @@ class EgressGrantListResponse(BaseModel):
     )
 
 
+class EgressGrantsRevokedResponse(BaseModel):
+    """What « revoke all » removed: the exact count, said back to the person (ADR-185)."""
+
+    revoked: int = Field(ge=0, description="How many grants were revoked; zero when none was held.")
+
+
 class EgressGrantCreate(BaseModel):
     """A host the person allows from the settings (ADR-327 lot 3)."""
 

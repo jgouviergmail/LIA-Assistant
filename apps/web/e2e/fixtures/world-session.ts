@@ -10,6 +10,7 @@ import { expect, type Page } from '@playwright/test';
 import { idleNotificationStream, registerRoutes } from './api-mock';
 import { isPracticeLanguage, quarterFromCast } from './language';
 import { appConfig } from './dashboard-shell';
+import { suiteNow } from './clock';
 
 /** One command receipt, exactly as the strict wire contract carries it. */
 export type WorldReceipt = WorldView['receipts'][number];
@@ -218,7 +219,7 @@ export async function installInertWorldAdmission(
     {
       url: '**/api/v1/world/messages/read',
       method: 'POST',
-      json: { server_time: Date.now() / 1000, ttl_seconds: 1800, truncated: false, messages: [] },
+      json: { server_time: suiteNow() / 1000, ttl_seconds: 1800, truncated: false, messages: [] },
     },
     {
       url: '**/api/v1/world/ticket',
@@ -231,7 +232,8 @@ export async function installInertWorldAdmission(
     let x = scene.spawn?.x ?? WORLD.spawn.x,
       y = scene.spawn?.y ?? WORLD.spawn.y,
       ack = 0,
-      movedAt = Date.now();
+      // Elapsed time for the kinematic echo: the worker's monotonic clock, never the wall.
+      movedAt = performance.now();
     let project: (() => void) | undefined;
     let open = true;
     const authority = scene.commands;
@@ -276,7 +278,7 @@ export async function installInertWorldAdmission(
       ) {
         // Kinematic input echo only. Native SQL/Redis journeys verify real
         // admission, speed limits, collisions and cross-account authority.
-        const now = Date.now();
+        const now = performance.now();
         const dt = Math.min(0.1, Math.max(0, (now - movedAt) / 1000));
         const speed = 'running' in frame && frame.running === true ? MOVEMENT.run : MOVEMENT.walk;
         x += frame.dx * speed * dt;
@@ -300,13 +302,13 @@ export async function installInertWorldAdmission(
       );
       project = () => {
         // A slow authority may settle after the page closed its socket.
-        if (!open || Date.now() < silentUntil) return;
+        if (!open || performance.now() < silentUntil) return;
         snapshots++;
         socket.send(
           JSON.stringify({
             type: 'snapshot',
             version: 2,
-            server_time: Date.now() / 1000,
+            server_time: suiteNow() / 1000,
             receipts,
             epoch: '4010c2c2-4bd0-4d21-9c08-b4502db25d72',
             revision: ++revision,
@@ -323,7 +325,7 @@ export async function installInertWorldAdmission(
             ack,
             position: null,
             offer_until: null,
-            idle_until: Date.now() / 1000 + 60,
+            idle_until: suiteNow() / 1000 + 60,
             controlling: true,
             ...world,
           })
@@ -348,7 +350,7 @@ export async function installInertWorldAdmission(
       await expect.poll(() => snapshots).toBeGreaterThanOrEqual(target);
     },
     async silence(ms) {
-      silentUntil = Date.now() + ms;
+      silentUntil = performance.now() + ms;
       await new Promise(resolve => setTimeout(resolve, ms));
       const target = snapshots + 1;
       await expect.poll(() => snapshots).toBeGreaterThanOrEqual(target);

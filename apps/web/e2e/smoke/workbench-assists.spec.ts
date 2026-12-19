@@ -18,6 +18,7 @@ import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
 import { expectInside, expectOnOneLine } from './phone-lines';
+import { suiteIso } from '../fixtures/clock';
 
 const LIMITS = {
   page_size: 25,
@@ -63,7 +64,7 @@ function row(id: string, subject: string, name: string) {
     sender: { name, address: `${id}@example.org` },
     subject,
     snippet: 'A line of it…',
-    received_at: new Date().toISOString(),
+    received_at: suiteIso(),
     is_read: true,
     is_starred: false,
     has_attachments: false,

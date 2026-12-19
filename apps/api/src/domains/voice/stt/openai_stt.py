@@ -12,6 +12,10 @@ Provider constraints the caller must respect: **25 MB per request** (the
 meetings normalizer keeps the whole recording under it), and diarization only
 on the ``-diarize`` model. Pricing is audio-billed per minute and administered
 in ``llm_model_pricing``; this service only returns the duration.
+
+Read 2026-12-17: OpenAI shuts the four models above down on 2027-02-26 and names
+``gpt-transcribe`` their replacement -- the default here since; it labels no
+speaker, so a request for speakers is sent as plain JSON to it.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ from typing import Any
 import httpx
 import structlog
 
-from src.core.constants import OPENAI_STT_DIARIZE_MODEL_DEFAULT
+from src.core.constants import OPENAI_STT_MODEL_DEFAULT
 from src.core.i18n_types import iso_639_1_hint
 from src.domains.voice.stt.audio_file import open_audio_file
 from src.domains.voice.stt.exceptions import STTProviderError
@@ -35,10 +39,20 @@ from src.domains.voice.vendor_refusal import (
 from src.infrastructure.file_transfer import LocalFileRead
 from src.infrastructure.media.wav import wav_bytes
 from src.infrastructure.multipart_upload import FormFile, multipart_upload
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+
+
+def labels_speakers(model: str) -> bool:
+    """Whether an OpenAI transcription model returns speaker labels: its ``-diarize`` model alone.
+
+    ONE predicate for the request this client sends (``diarized_json`` or plain
+    JSON) and for what a meeting announces before it records (``meetings/engine``).
+    """
+    return model.endswith("-diarize")
 
 
 class OpenAISttService:
@@ -47,7 +61,7 @@ class OpenAISttService:
     def __init__(
         self,
         api_key: str,
-        model: str = OPENAI_STT_DIARIZE_MODEL_DEFAULT,
+        model: str = OPENAI_STT_MODEL_DEFAULT,
         base_url: str = DEFAULT_OPENAI_BASE_URL,
         timeout_seconds: float = 60.0,
     ) -> None:
@@ -62,8 +76,8 @@ class OpenAISttService:
 
     @property
     def supports_diarization(self) -> bool:
-        """Only the ``-diarize`` model returns speaker labels."""
-        return self._model.endswith("-diarize")
+        """Only the ``-diarize`` model returns speaker labels (:func:`labels_speakers`)."""
+        return labels_speakers(self._model)
 
     async def transcribe_pcm_int16_async(
         self,
@@ -168,7 +182,9 @@ class OpenAISttService:
         headers = {"Authorization": f"Bearer {self._api_key}"}
         upload = multipart_upload(data, FormFile("file", filename, mime_type), audio)
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            async with httpx.AsyncClient(
+                verify=shared_http1_tls_context(), timeout=timeout_seconds
+            ) as client:
                 return await client.post(
                     url, headers={**headers, **upload.headers}, content=upload.content
                 )

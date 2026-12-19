@@ -7,6 +7,7 @@ import { baseRoutes, sseDone } from '../fixtures/chat-approval';
 import { WORLD } from '../../src/features/world/definition';
 import { compileNavigation, isWalkable } from '../../src/features/world/navigation';
 import en from '../../locales/en/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 async function enter(page: Page) {
   await page.goto('/en/dashboard/world');
@@ -50,7 +51,7 @@ test('world: a visible person opens their own private conversation and retains r
   await mockApi([
     {
       url: '**/api/v1/world/messages/read',
-      json: { server_time: Date.now() / 1000, ttl_seconds: 1800, messages: [], truncated: false },
+      json: { server_time: suiteNow() / 1000, ttl_seconds: 1800, messages: [], truncated: false },
     },
   ]);
   await enter(page);

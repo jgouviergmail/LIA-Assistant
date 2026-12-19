@@ -262,6 +262,42 @@ describe('TelephonyIdentitySection', () => {
     expect(actions.setDisabledDomains).toHaveBeenLastCalledWith([]);
   });
 
+  it('keeps a choice made about a domain this instance does not serve today', async () => {
+    // The server lists the domains a voice lookup reads HERE: a family the
+    // deployment unmounted (Media, News) is no row. What the person chose about
+    // it is their record: another toggle must not erase it, or the domain would
+    // come back switched on the day the family is mounted again.
+    const actions = mockHook(direct({ disabled_domains: ['film', 'email'] }));
+    renderWithProviders(<TelephonyIdentitySection lng="fr" />);
+
+    expect(
+      screen.queryByRole('switch', { name: 'treatments.domains.film' })
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('switch', { name: 'treatments.domains.event' }));
+    expect(actions.setDisabledDomains).toHaveBeenLastCalledWith(['film', 'email', 'event']);
+    await userEvent.click(screen.getByRole('switch', { name: 'treatments.domains.email' }));
+    expect(actions.setDisabledDomains).toHaveBeenLastCalledWith(['film']);
+  });
+
+  it('names the search of what was said apart from what LIA remembers', () => {
+    // Two domains a person would both call « memory »: `context` holds what LIA
+    // remembers, `memory` the search of past exchanges. The register's label for
+    // the second (« long-term memory ») would name the first one's matter.
+    mockHook(direct({ available_domains: ['context', 'memory'] }));
+    renderWithProviders(<TelephonyIdentitySection lng="fr" />);
+
+    expect(
+      screen.getByRole('switch', { name: 'settings.telephony.identity.domain_memory' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('switch', { name: 'settings.telephony.identity.domain_exchanges' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('switch', { name: 'treatments.domains.memory' })
+    ).not.toBeInTheDocument();
+  });
+
   it('removing the number asks nothing else of the hook', async () => {
     const actions = mockHook(identity());
     renderWithProviders(<TelephonyIdentitySection lng="fr" />);

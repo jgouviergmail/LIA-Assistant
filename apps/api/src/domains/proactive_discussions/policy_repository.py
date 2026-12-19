@@ -86,6 +86,22 @@ class DiscussionPolicyRepository:
             raise ResourceNotFoundError("discussion")
         return row
 
+    async def is_enabled(self, owner_id: UUID) -> bool:
+        """Whether the person let LIA start discussions — a read that creates nothing.
+
+        An account with no row never chose: the column's own default, off.
+
+        Args:
+            owner_id: The account.
+
+        Returns:
+            The person's switch.
+        """
+        enabled = await self.db.scalar(
+            select(DiscussionPreference.enabled).where(DiscussionPreference.user_id == owner_id)
+        )
+        return bool(enabled)
+
     async def get_policy(self, owner_id: UUID) -> DiscussionPolicy:
         """Return the account's policy, creating its default row on first read.
 

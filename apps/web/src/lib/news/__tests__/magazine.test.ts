@@ -27,13 +27,10 @@ function page(count: number, pictured: (index: number) => boolean | null = () =>
 }
 
 function stories(modules: readonly MagazineModule[]): MagazineStory[] {
-  return modules.flatMap(part =>
-    part.rows.flatMap(row => row.cells.flatMap(cell => cell.stories))
-  );
+  return modules.flatMap(part => part.rows.flatMap(row => row.cells.flatMap(cell => cell.stories)));
 }
 
-const counts = (modules: readonly MagazineModule[]) =>
-  modules.map(part => stories([part]).length);
+const counts = (modules: readonly MagazineModule[]) => modules.map(part => stories([part]).length);
 
 describe('a magazine composed from a page of the feed', () => {
   it('keeps every article once, in the feed’s order', () => {
@@ -123,7 +120,11 @@ describe('a magazine composed from a page of the feed', () => {
     // 1 + 3 side stories + 2: a row of two pictures would leave the third column empty.
     const [front] = composeMagazine(page(6), 3);
     expect(front.rows.map(row => row.tracks)).toEqual([3, 2]);
-    expect(stories([front]).slice(4).map(story => [story.role, story.visual])).toEqual([
+    expect(
+      stories([front])
+        .slice(4)
+        .map(story => [story.role, story.visual])
+    ).toEqual([
       ['brief', null],
       ['brief', null],
     ]);

@@ -199,26 +199,24 @@ describe('StarterChecklistCard', () => {
    * meant landing at the top of ~30 collapsed accordions with nothing saying
    * where to look. Every item must now carry its own `?section=` token.
    */
-  it('sends every undone item to its own settings section', () => {
+  it('sends every undone item to its own settings section, or to its own page', () => {
     render(<StarterChecklistCard />);
 
     const expected: Record<string, string> = {
-      home: 'location',
-      connector: 'connectors',
-      personality: 'personality',
-      voice: 'voice-mode',
-      telegram: 'channels',
-      heartbeat: 'heartbeat',
-      space: 'rag-spaces',
-      automation: 'scheduled-actions',
+      home: '/fr/dashboard/settings?section=location',
+      connector: '/fr/dashboard/settings?section=connectors',
+      personality: '/fr/dashboard/settings?section=personality',
+      voice: '/fr/dashboard/settings?section=voice-mode',
+      telegram: '/fr/dashboard/settings?section=channels',
+      heartbeat: '/fr/dashboard/settings?section=heartbeat',
+      // The knowledge spaces left the settings (owner request 2026-12-18): their page.
+      space: '/fr/dashboard/spaces',
+      automation: '/fr/dashboard/settings?section=scheduled-actions',
     };
 
-    for (const [item, token] of Object.entries(expected)) {
+    for (const [item, href] of Object.entries(expected)) {
       const link = screen.getByRole('link', { name: `dashboard.checklist.items.${item}` });
-      expect(link, `${item} must deep-link to its section`).toHaveAttribute(
-        'href',
-        `/fr/dashboard/settings?section=${token}`
-      );
+      expect(link, `${item} must link to where it is done`).toHaveAttribute('href', href);
     }
   });
 

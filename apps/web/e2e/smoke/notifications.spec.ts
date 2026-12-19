@@ -22,13 +22,7 @@ import { expectNoOverflow, prepareTheme } from './overflow-report';
 import { scanPage } from '../a11y/scan';
 
 type Family =
-  | 'offers'
-  | 'peer_messages'
-  | 'proactive'
-  | 'interests'
-  | 'reminders'
-  | 'scheduled'
-  | 'workboard';
+  'offers' | 'peer_messages' | 'proactive' | 'interests' | 'reminders' | 'scheduled' | 'workboard';
 type Theme = 'light' | 'dark' | 'oled';
 
 /** Select shipped translations rather than duplicating product copy in the harness. */
@@ -55,6 +49,31 @@ function family(page: Page, key: Family): Locator {
 
 function familySummary(page: Page, key: Family): Locator {
   return family(page, key).locator(':scope > summary');
+}
+
+/** A shipped French phrase with its count, in the plural form i18next picks. */
+function counted(key: string, count: number): string {
+  const form = `${key}_${new Intl.PluralRules('fr').select(count)}`;
+  let template: string;
+  try {
+    template = copy(form);
+  } catch {
+    template = copy(key);
+  }
+  return template.replace('{{count}}', String(count));
+}
+
+/** A figure pill of a section's summary, found by the phrase it says (its figure is drawn). */
+function familyPill(page: Page, key: Family, said: string): Locator {
+  return familySummary(page, key).getByText(said, { exact: true }).locator('xpath=..');
+}
+
+function familyTotal(page: Page, key: Family): Locator {
+  return familyPill(page, key, counted('notifications_hub.total_count', NOTIFICATION_COUNTS[key]));
+}
+
+function familyToday(page: Page, key: Family, count: number): Locator {
+  return familyPill(page, key, counted('notifications_hub.today_count', count));
 }
 
 async function openFamily(page: Page, key: Family): Promise<Locator> {
@@ -348,9 +367,33 @@ test.describe('Notifications — targeted presentation', () => {
 
       for (const key of Object.keys(NOTIFICATION_COUNTS) as Family[]) {
         await expect(family(page, key)).not.toHaveAttribute('open', '');
-        await expect(
-          familySummary(page, key).getByText(String(NOTIFICATION_COUNTS[key]), { exact: true })
-        ).toBeVisible();
+        // Drawn as the figure, said as the phrase that found it.
+        await expect(familyTotal(page, key)).toBeVisible();
+        await expect(familyTotal(page, key).locator('[aria-hidden="true"]')).toHaveText(
+          String(NOTIFICATION_COUNTS[key])
+        );
+      }
+      // Each section says, folded, how many of its entries are dated today (2026-12-18):
+      // the number alone, just before the total — the phrase is spoken. A day with
+      // nothing has no badge, so the ones shown stand out.
+      await expect(
+        familySummary(page, 'peer_messages').getByText(
+          counted('notifications_hub.today_count', 0),
+          { exact: true }
+        )
+      ).toHaveCount(0);
+      for (const [key, count] of [
+        ['proactive', 2],
+        ['reminders', 1],
+      ] as const) {
+        const today = familyToday(page, key, count);
+        await expect(today).toBeVisible();
+        await expect(today.locator('[aria-hidden="true"]')).toHaveText(String(count));
+        const [day, total] = await Promise.all([box(today), box(familyTotal(page, key))]);
+        const gap = total.x - (day.x + day.width);
+        expect(gap, 'the day stands just before the total').toBeGreaterThanOrEqual(0);
+        expect(gap, 'nothing between the day and the total').toBeLessThan(16);
+        expect(Math.abs(day.y + day.height / 2 - (total.y + total.height / 2))).toBeLessThan(2);
       }
       const upcoming = page.getByRole('region', {
         name: copy('notifications_hub.groups.upcoming'),

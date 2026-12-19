@@ -1,88 +1,79 @@
-"""The domains the phone channel may READ for the person (lot 8, ADR-290).
+"""The domains the voice may READ for the person (lot 8, ADR-290).
 
-During a call with the account holder the voice agent may look things up in
-LIA through webhook tools. Which tools? Every read-only tool of the catalogue
-whose domain is listed HERE — the rule is derived in
-``domains/agents/telephony/live_tools.py`` — and the person may switch any of
-these domains off for their own calls (``users.phone_disabled_domains``).
+During a call with the account holder — and in a direct live session, the phone's own
+line in the browser — the voice agent may look things up in LIA through its lookup
+tools. Which tools? Every read-only tool of the catalogue whose domain is offered HERE —
+the rule is derived in ``domains/agents/telephony/live_tools.py`` — and the person may
+switch any of these domains off for their own voice (``users.phone_disabled_domains``).
 
-This module lives in ``shared`` because two halves read the same vocabulary
-and neither may import the other: the identity service (``telephony``)
-validates the person's switches against it, the live-tools rule (``agents``)
-derives the tool set from it. The rule names no domain outside this list by
-construction, and the unit test over the full catalogue checks that every
-domain listed here is served by at least one tool — a switch nobody can flip
-is a switch nobody watches (the boot guard cannot hold that line: a domain's
-only read tool may register behind a feature flag).
+Which domains are offered is no list of this module's: it is the ``voice`` column of
+``domain_surfaces.DOMAIN_SURFACES``, where every registered domain is offered or
+withheld with its reason, and where a domain created without a decision refuses the
+boot. A domain the registry does not hold (``skill``, ``python_sandbox``) is offered
+nowhere.
 
-Domains deliberately absent, with the reason:
+This module lives in ``shared`` because two halves read the same vocabulary and neither
+may import the other: the identity service (``telephony``) validates the person's
+switches against it, the live-tools rule (``agents``) derives the tool set from it.
 
-- ``context`` tools of the catalogue answer only inside a turn (``system``
-  category) — the phone's own ``recall_memories`` lookup files under
-  ``context`` instead, the domain the briefing's memories already read as;
-- ``devops`` administers the platform; ``skill`` and ``python_sandbox`` run
-  code; ``sub_agent`` runs a whole agent; ``browser`` drives a browser;
-  ``query`` is executor-injected (pipeline only); ``mcp`` speaks a third
-  party's vocabulary; ``document_generation`` and ``image_generation`` act;
-  ``interest`` has no read tool; ``memory`` has one (``search_memories_tool``,
-  ADR-313) but the voice reaches the same memories through its own native
-  ``recall_memories`` lookup, ranked through the same lookup door — listing the
-  domain would offer the voice two tools for one question;
-  ``generated_file`` (ADR-318) SHOWS what it finds as chat cards, which no voice
-  surface draws — and a file cannot be heard.
-
-The ADR-318 lookups that answer in words join it: ``calculation`` (a voice
-model computes no better than a chat model), ``journal`` (whose tool reads the
-person's preference from their row, since a voice runtime carries none) and
-``activity``.
+What the voice MAY read is not what an instance SERVES: a family the deployment does not
+mount (a feature flag) registers no tool, and its domain reads nothing here. The rule's
+half publishes the domains its lookups read once the boot has derived them
+(:func:`publish_served_phone_domains`), and the settings offer the person a switch for
+those alone (:func:`served_phone_domains`) — a switch that controls nothing is a promise
+the instance cannot keep. The boot test with every family mounted checks that each domain
+offered here is served by at least one lookup.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Final
 
-#: The domains the phone may read, in the register's own vocabulary
+from src.domains.shared.domain_surfaces import voice_domains
+
+#: The domains the voice may read, in the register's own vocabulary
 #: (``DOMAIN_REGISTRY`` / ``TREATMENT_DOMAIN_LABELS`` keys).
-PHONE_DOMAINS: Final[tuple[str, ...]] = (
-    "activity",
-    "automation",
-    "brave",
-    "calculation",
-    "contact",
-    "context",
-    "document",
-    "email",
-    "event",
-    "file",
-    "health",
-    "hue",
-    "journal",
-    "peer",
-    "perplexity",
-    "place",
-    "reminder",
-    "route",
-    "sms",
-    "task",
-    "telephony",
-    "ticket",
-    "weather",
-    "web_fetch",
-    "web_search",
-    "wikipedia",
-)
+PHONE_DOMAINS: Final[tuple[str, ...]] = voice_domains()
 
 _PHONE_DOMAIN_SET: Final = frozenset(PHONE_DOMAINS)
 
+#: The domains this instance's lookups read, published by the boot; None before it.
+_served: frozenset[str] | None = None
+
+
+def publish_served_phone_domains(domains: Iterable[str]) -> None:
+    """Record which domains this instance's voice lookups read.
+
+    Called by the half that derives the lookups, once per boot.
+
+    Args:
+        domains: The domain of each derived lookup.
+    """
+    global _served  # noqa: PLW0603 — one fact, published once, by its owner
+    _served = frozenset(domains)
+
+
+def served_phone_domains() -> tuple[str, ...]:
+    """The voice domains this instance serves with at least one lookup.
+
+    Returns:
+        The served domains, in the allowlist's order. Before the boot has derived the
+        lookups (a script, a narrow test) nothing is claimed missing: the allowlist.
+    """
+    if _served is None:
+        return PHONE_DOMAINS
+    return tuple(domain for domain in PHONE_DOMAINS if domain in _served)
+
 
 def is_phone_domain(domain: str) -> bool:
-    """Whether a domain key is one the phone channel offers.
+    """Whether a domain key is one the voice offers.
 
     Args:
         domain: A domain key.
 
     Returns:
-        True when the phone may read it.
+        True when the voice may read it.
     """
     return domain in _PHONE_DOMAIN_SET
 
@@ -101,4 +92,10 @@ def unknown_phone_domains(domains: object) -> list[str]:
     return [str(d) for d in domains if not isinstance(d, str) or not is_phone_domain(d)]
 
 
-__all__ = ["PHONE_DOMAINS", "is_phone_domain", "unknown_phone_domains"]
+__all__ = [
+    "PHONE_DOMAINS",
+    "is_phone_domain",
+    "publish_served_phone_domains",
+    "served_phone_domains",
+    "unknown_phone_domains",
+]

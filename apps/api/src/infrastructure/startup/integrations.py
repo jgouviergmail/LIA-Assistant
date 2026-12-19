@@ -182,6 +182,7 @@ async def init_user_mcp_pool() -> None:
 
             configure_composio_port(ComposioAssistantPort())
         try:
+            from src.domains.user_mcp.use_stamp import stamp_mcp_server_use
             from src.infrastructure.mcp.catalogue_revalidation import (
                 schedule_catalogue_revalidation,
             )
@@ -190,6 +191,8 @@ async def init_user_mcp_pool() -> None:
             pool = await initialize_user_mcp_pool()
             # A catalogue proved stale at use is refreshed in the background (§5.5).
             pool.on_stale_catalogue = schedule_catalogue_revalidation
+            # A tool that answered stamps its server's « last used » (owner request 2026-12-18).
+            pool.on_tool_answered = stamp_mcp_server_use
             logger.info("user_mcp_pool_initialized")
         except Exception as exc:
             logger.error("user_mcp_pool_initialization_failed", error=str(exc), exc_info=True)

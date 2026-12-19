@@ -27,6 +27,7 @@ from src.infrastructure.resilience.circuit_breaker import (
     CircuitBreakerError,
     get_circuit_breaker,
 )
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -82,6 +83,7 @@ class TelemetryHTTPBase:
         try:
             async with breaker:
                 async with httpx.AsyncClient(
+                    verify=shared_http1_tls_context(),
                     timeout=self._timeout_seconds,
                     transport=self._transport,
                 ) as client:

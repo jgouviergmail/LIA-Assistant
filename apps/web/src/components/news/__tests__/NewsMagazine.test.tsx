@@ -68,7 +68,9 @@ describe('the News magazine', () => {
   it('says what an article is filed under over its title, and nothing for one not judged', () => {
     draw(sheet([article(0, { categories: ['economy', 'science'] }), article(1)]));
     const filed = screen.getByRole('article', { name: 'Titre 0' });
-    expect(within(filed).getByText('news.categories.economy · news.categories.science')).toBeVisible();
+    expect(
+      within(filed).getByText('news.categories.economy · news.categories.science')
+    ).toBeVisible();
     const unjudged = screen.getByRole('article', { name: 'Titre 1' });
     expect(unjudged.querySelector('[data-news-kicker]')).toBeNull();
   });

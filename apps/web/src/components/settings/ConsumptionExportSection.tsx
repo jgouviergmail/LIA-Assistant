@@ -31,11 +31,7 @@ import {
 } from '@/components/settings/AdminUserAutocomplete';
 
 type ExportType =
-  | 'token-usage'
-  | 'google-api-usage'
-  | 'stt-usage'
-  | 'tts-usage'
-  | 'consumption-summary';
+  'token-usage' | 'google-api-usage' | 'stt-usage' | 'tts-usage' | 'consumption-summary';
 interface ConsumptionExportSectionProps extends BaseSettingsProps {
   mode: 'admin' | 'user';
 }

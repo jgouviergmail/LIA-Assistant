@@ -50,6 +50,7 @@ from src.domains.voice.fishaudio.voices import (
     voice_option,
 )
 from src.domains.voice.fishaudio.wire import auth_headers
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 #: What the speech model's own voices speak (``clara``, ``nora``…): they are
 #: named, not library ids, and « exist only there » — an engine the vendor
@@ -226,6 +227,7 @@ async def language_voice(
         return LanguageVoice(voice=None, native=False)
     code = iso_639_1_code(language)
     async with httpx.AsyncClient(
+        verify=shared_http1_tls_context(),
         base_url=base_url,
         timeout=timeout_seconds,
         transport=transport,

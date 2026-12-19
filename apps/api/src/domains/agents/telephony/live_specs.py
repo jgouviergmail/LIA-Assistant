@@ -20,6 +20,11 @@ class LiveToolSpec:
             order; empty for a native lookup, whose flat voice parameters are
             declared in :data:`NATIVE_PARAMETERS`.
         native: True for a lookup served by a spoken adapter, not the catalogue.
+        nested_under: The request object the exposed parameters are fields of, when
+            the tool takes one (``voice_parameters.voice_shape``); a lookup nests
+            them back under it before the tool's own schema reads them.
+        stands_for: The catalogue tools a native lookup answers in their place: the
+            rule never derives them beside it.
     """
 
     name: str
@@ -27,13 +32,23 @@ class LiveToolSpec:
     section: str
     parameters: tuple[str, ...]
     native: bool = False
+    nested_under: str | None = None
+    stands_for: tuple[str, ...] = ()
 
 
-# A native adapter retains the catalogue name so capability filtering and vendor
-# fingerprints use the same authority. SMS's object request has a flat voice form.
+# A native lookup answers in the place of catalogue tools, and exists while one of them is
+# mounted. The memories keep the chat's own briefing, ranked on the question, as their
+# spoken door: the catalogue's memory search is never offered beside it. The SMS adapter
+# retains the catalogue name, so capability filtering and vendor fingerprints use the same
+# authority, and keeps its consent guard and its voice budget: the two catalogue reads the
+# rule could flatten by itself are its own.
 NATIVE_LOOKUPS: Final[tuple[LiveToolSpec, ...]] = (
-    LiveToolSpec("recall_memories", "context", "memories", (), True),
-    LiveToolSpec("list_sms_tool", "sms", "sms", (), True),
+    LiveToolSpec(
+        "recall_memories", "context", "memories", (), True, stands_for=("search_memories_tool",)
+    ),
+    LiveToolSpec(
+        "list_sms_tool", "sms", "sms", (), True, stands_for=("list_sms_tool", "search_sms_tool")
+    ),
 )
 NATIVE_PARAMETERS: Final[dict[str, tuple[LiveToolParameter, ...]]] = {
     "recall_memories": (

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import type { LucideIcon } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 import { FieldFrame, useFieldA11y } from './field';
 import { silencedWhileHeld, useHeldDisabled } from './held-disabled';
@@ -27,6 +28,8 @@ function readOnlyHolds(type: string | undefined): boolean {
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
+  /** A title icon before the label's words (`FieldFrame`). */
+  labelIcon?: LucideIcon;
   /** What acts on the field, at the end of the label's line. */
   labelEnd?: React.ReactNode;
   error?: string;
@@ -38,6 +41,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       className,
       type,
       label,
+      labelIcon,
       labelEnd,
       error,
       id,
@@ -62,6 +66,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <FieldFrame
         label={label}
+        labelIcon={labelIcon}
         labelEnd={labelEnd}
         fieldId={fieldId}
         error={error}

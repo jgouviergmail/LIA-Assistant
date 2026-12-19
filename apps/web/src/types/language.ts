@@ -53,13 +53,7 @@ export type VenueId =
   | 'agency'
   | 'coworking';
 export type VenueCulture =
-  | 'civic'
-  | 'italian'
-  | 'german'
-  | 'english'
-  | 'spanish'
-  | 'french'
-  | 'chinese';
+  'civic' | 'italian' | 'german' | 'english' | 'spanish' | 'french' | 'chinese';
 export type SituationTheme =
   | 'transport'
   | 'food'

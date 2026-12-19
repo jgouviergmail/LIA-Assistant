@@ -660,6 +660,13 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
 }
 
 
+#: The decision model every JEV slot runs by default: the version every gate of
+#: ``jev_gates.py`` was last read on (2026-12-18). A slot's model and its thresholds are
+#: one qualified pair, moved in ONE change (ADR-325 amendment 2026-12-18), and a
+#: migration carries the version's catalogue row to upgraded instances
+#: (``test_jev_gates.py`` holds the three together).
+JEV_DECISION_MODEL = "jev-1.16.0"
+
 # --- Defaults: production's configuration ---
 # The configuration production ran on 2026-12-05 (owner's decision; read with a
 # read-only session), every field of every slot except the voices of the speech
@@ -1323,7 +1330,10 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "voice_tts": LLMAgentConfig(
         provider="fishaudio",
-        model="s2.1-pro-free",
+        # Fish Audio's free model, which « replaces s2.1-pro-free » (changelog
+        # 2026-12-02); `latency: "low"` « is not available » on it (pricing page,
+        # read 2026-12-17), so the default stays "balanced".
+        model="s3-pro-free",
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1401,7 +1411,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "radio_voice": LLMAgentConfig(
         provider="fishaudio",
-        model="s2.1-pro-free",
+        model="s3-pro-free",
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1490,9 +1500,10 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
     # --- Native decisions (JEV) ---
+    # Every slot names ``JEV_DECISION_MODEL``: the version the gates were read on.
     "jev_execution_mode": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1502,7 +1513,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_parameter_kind": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1512,7 +1523,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_hitl_exclusion": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1522,7 +1533,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_hitl_rejection": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1532,7 +1543,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_memory_reference_presence": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1542,7 +1553,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_observe_memory": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1552,7 +1563,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_observe_interests": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1562,7 +1573,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_observe_journal": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1572,7 +1583,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_observe_open_loops": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1582,7 +1593,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_consultation_path": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1592,7 +1603,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_consultation_bounded": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1602,7 +1613,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_email_classification": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1612,7 +1623,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_event_classification": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1622,7 +1633,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_radio_verification": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1632,7 +1643,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_news_categories": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1642,7 +1653,27 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "jev_memory_pin": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_psyche_appraisal": LLMAgentConfig(
+        provider="typesafe",
+        model=JEV_DECISION_MODEL,
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_story_repeat": LLMAgentConfig(
+        provider="typesafe",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1652,7 +1683,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
     ),
     "meeting_template_selection": LLMAgentConfig(
         provider="typesafe",
-        model="jev-1.14.0",
+        model=JEV_DECISION_MODEL,
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
@@ -1690,6 +1721,8 @@ for _slot, _name in (
     ("jev_execution_mode", "Automatic execution engine (Jev)"),
     ("jev_news_categories", "News categories and advertising (Jev)"),
     ("jev_memory_pin", "Lasting or passing memory (Jev)"),
+    ("jev_story_repeat", "Story already told, observation (Jev)"),
+    ("jev_psyche_appraisal", "Exchange appraisal beside the self-report, observation (Jev)"),
 ):
     LLM_TYPES_REGISTRY[_slot] = LLMTypeMetadata(
         llm_type=_slot,
@@ -1838,6 +1871,8 @@ LLM_CATEGORY_LAYOUT: dict[str, tuple[str, ...]] = {
         "jev_observe_interests",
         "jev_observe_journal",
         "jev_observe_open_loops",
+        "jev_story_repeat",
+        "jev_psyche_appraisal",
         "jev_consultation_path",
         "jev_consultation_bounded",
         "jev_email_classification",

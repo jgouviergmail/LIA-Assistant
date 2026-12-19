@@ -21,6 +21,11 @@ from src.core.exceptions import BaseAPIException, ValidationError
 #: A pre-approval names a server the account cannot call (another account's,
 #: one switched off, or one that does not exist).
 MCP_SERVER_NOT_CALLABLE: Final = "routine_mcp_server_not_callable"
+#: The discussion named by identity is not one of the account's live side
+#: discussions (another account's, deleted, or Main, which is named by nothing).
+DISCUSSION_UNAVAILABLE: Final = "routine_discussion_unavailable"
+#: A name several live side discussions of the account bear: a name is no identity.
+DISCUSSION_AMBIGUOUS: Final = "routine_discussion_ambiguous"
 
 
 class RoutineLimitError(ValidationError):
@@ -43,3 +48,34 @@ def refuse_mcp_preapproval(servers: list[str]) -> NoReturn:
         log_event="routine_mcp_preapproval_refused",
         refused_count=len(servers),
     )
+
+
+class RoutineDiscussionRefused(BaseAPIException):
+    """The discussion a routine names cannot be run in; ``code`` says why, never its name.
+
+    A 400 with ``detail = {"code": code}`` for the web, which translates it; the
+    assistant's tools read ``code`` to say what to ask the person.
+    """
+
+    def __init__(self, code: str) -> None:
+        """Refuse with one of ``DISCUSSION_UNAVAILABLE`` or ``DISCUSSION_AMBIGUOUS``."""
+        super().__init__(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": code},
+            log_level="info",
+            log_event="routine_discussion_refused",
+            refusal=code,
+        )
+        self.code = code
+
+
+def refuse_discussion(code: str) -> NoReturn:
+    """Refuse the discussion a routine names; the code alone, never the name typed.
+
+    Args:
+        code: ``DISCUSSION_UNAVAILABLE`` or ``DISCUSSION_AMBIGUOUS``.
+
+    Raises:
+        RoutineDiscussionRefused: Always.
+    """
+    raise RoutineDiscussionRefused(code)

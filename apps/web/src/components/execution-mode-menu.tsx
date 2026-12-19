@@ -30,11 +30,7 @@ import { useExecutionModePreference } from '@/hooks/useExecutionModePreference';
 import { useHydrated } from '@/hooks/useHydrated';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
-import {
-  EXECUTION_MODES,
-  type AutoModeResolution,
-  type ExecutionMode,
-} from '@/lib/execution-mode';
+import { EXECUTION_MODES, type AutoModeResolution, type ExecutionMode } from '@/lib/execution-mode';
 import { modeIcon } from '@/lib/execution-mode-icon';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';

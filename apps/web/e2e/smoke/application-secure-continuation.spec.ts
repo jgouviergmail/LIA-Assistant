@@ -1,12 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, chatRoutes, waitForHydration } from '../fixtures';
+import { suiteIso } from '../fixtures/clock';
 
 const command = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const conversation = '00000000-0000-4000-8000-00000000c001';
 const refs = [{ command_id: command }];
 
 function observation(complete: boolean, exporting = false) {
-  const expires = new Date(Date.now() + 300_000).toISOString();
+  const expires = suiteIso(300_000);
   const interaction = { interaction_id: command, kind: 'secure' as const, expires_at: expires };
   return {
     schema_version: 1, command_id: command, operation_id: exporting ? 'account_export.request' : 'device_sessions.revoke_others',
@@ -41,7 +42,7 @@ for (const { width, lostResponse, exporting } of [
     await mockApi([
       { url: '**/api/v1/agents/hitl/pending', handler: async route => {
         await route.fulfill({ json: confirmed ? null : {
-          message_id: 'hitl-secure-e2e', interrupt_ts: new Date().toISOString(),
+          message_id: 'hitl-secure-e2e', interrupt_ts: suiteIso(),
           generated_question: exporting ? 'Confirmer la demande d’export complet du compte ? L’archive contiendra vos données personnelles.' : 'Confirmer la déconnexion des deux autres sessions ? La session actuelle sera conservée.',
           action_requests: [{ type: 'draft_critique', draft_type: 'application_action', draft_id: 'secure-e2e',
             available_actions: [{ action: 'confirm', label: 'confirm', style: 'primary' }, { action: 'cancel', label: 'cancel', style: 'destructive' }], registry_ids: [] }],
@@ -59,7 +60,7 @@ for (const { width, lostResponse, exporting } of [
       { url: '**/api/v1/conversations/me/messages*', handler: async route => {
         await route.fulfill({ json: { messages: confirmed ? [{
           id: '00000000-0000-4000-8000-000000001001', role: 'assistant',
-          content: 'L’action attend votre réauthentification sécurisée.', created_at: new Date().toISOString(),
+          content: 'L’action attend votre réauthentification sécurisée.', created_at: suiteIso(),
           message_metadata: { application_interactions: refs },
         }] : [], conversation_id: conversation, total_count: confirmed ? 1 : 0, has_more: false, next_cursor: null } });
       } },

@@ -26,7 +26,7 @@
  */
 
 import { Globe, KeyRound, Plus, ShieldCheck, Trash2 } from '@/lib/icons';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 
 import { SettingsSection } from '@/components/settings/SettingsSection';
@@ -37,7 +37,9 @@ import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { RetryButton } from '@/components/ui/retry-button';
 import { RowActions } from '@/components/ui/row-actions';
 import { Switch } from '@/components/ui/switch';
+import { useConfirm } from '@/components/ui/use-confirm';
 import { useAppConfig } from '@/hooks/useAppConfig';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { capabilityMounted } from '@/lib/capability-availability';
 import { useSandboxEgress, type AddGrantResult } from '@/hooks/useSandboxEgress';
 import { CONNECTOR_LABELS, isValidConnectorType } from '@/constants/connectors';
@@ -126,6 +128,7 @@ export function SandboxEgressSettings({ lng }: BaseSettingsProps) {
                   lng={lng}
                   setScope={egress.setScope}
                   revoke={egress.revoke}
+                  revokeAll={egress.revokeAll}
                 />
                 {egress.askEnabled === true && <AddHostForm lng={lng} add={egress.add} />}
               </div>
@@ -180,6 +183,7 @@ function GrantList({
   lng,
   setScope,
   revoke,
+  revokeAll,
 }: {
   grants: EgressGrant[];
   total: number;
@@ -187,6 +191,7 @@ function GrantList({
   lng: Language;
   setScope: (id: string, shareTurnData: boolean) => Promise<boolean>;
   revoke: (id: string) => Promise<boolean>;
+  revokeAll: () => Promise<number | null>;
 }) {
   const { t } = useTranslation(lng);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -213,6 +218,7 @@ function GrantList({
   // The fold's body: its title and description belong to the `Disclosure`.
   return (
     <div>
+      {total > 0 && <RevokeAllButton lng={lng} total={total} revokeAll={revokeAll} />}
       {grants.length === 0 ? (
         <p className="text-sm italic text-muted-foreground">
           {t('settings.sandbox_egress.grants_empty')}
@@ -244,6 +250,68 @@ function GrantList({
           text={t('settings.sandbox_egress.capacity', { held: total, max: maxPerUser })}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * « Revoke all » (owner request 2026-12-18): bulk destruction, solid red (ADR-207), asked
+ * first with how many hosts the next runs will ask about again. Shown once the server did
+ * it, with its exact count; the button leaves with the grants and hands the keyboard on.
+ */
+function RevokeAllButton({
+  lng,
+  total,
+  revokeAll,
+}: {
+  lng: Language;
+  total: number;
+  revokeAll: () => Promise<number | null>;
+}) {
+  const { t } = useTranslation(lng);
+  const { confirm, confirmDialog } = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const own = useRef<HTMLButtonElement>(null);
+  useHandOnLeave(own);
+
+  const handleRevokeAll = async () => {
+    if (busy) return;
+    const confirmed = await confirm({
+      title: t('settings.sandbox_egress.revoke_all_title'),
+      description: t('settings.sandbox_egress.revoke_all_description', { count: total }),
+      confirmLabel: t('settings.sandbox_egress.revoke_all_confirm'),
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setBusy(true);
+    let revoked: number | null;
+    try {
+      revoked = await revokeAll();
+    } finally {
+      setBusy(false);
+    }
+    if (revoked === null) {
+      toast.error(t('common.error'));
+      return;
+    }
+    haptic('confirm');
+    toast.success(t('settings.sandbox_egress.revoked_all', { count: revoked }));
+  };
+
+  return (
+    <div className="mb-2 flex justify-end">
+      <Button
+        ref={own}
+        variant="destructive"
+        size="sm"
+        isLoading={busy}
+        aria-disabled={busy || undefined}
+        onClick={() => void handleRevokeAll()}
+      >
+        <Trash2 aria-hidden="true" />
+        {t('settings.sandbox_egress.revoke_all')}
+      </Button>
+      {confirmDialog}
     </div>
   );
 }

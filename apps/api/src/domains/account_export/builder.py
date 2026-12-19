@@ -3,10 +3,14 @@
 Metadata-driven by design: the table set comes from ``user_data_map``
 (ExportPolicy.FULL only — EXCLUDED tables can never leak by construction),
 rows are serialized generically per table, secret-bearing columns are
-redacted by an explicit, tested list, and encrypted location fields are
-decrypted through their owning services (portability means readable data).
-Binary files (attachments, RAG source uploads — arbitration A5) are copied
-into the archive; derived data (chunks, vectors) is excluded.
+redacted by an explicit, tested list, and sealed columns leave decrypted
+(portability means readable data): a table's through ``_DECRYPTED_COLUMNS`` /
+``_OPENED_COLUMNS``, the users row's through its owning domains' readers
+(``profile``, ADR-145 amendment 2026-12-16).
+Binary files are copied as ``file_roots`` decides for every per-account
+storage root (attachments and knowledge originals since arbitration A5, kept
+meeting recordings and the skills the person wrote since 2026-12-16); derived
+data (chunks, vectors) is excluded.
 """
 
 import json
@@ -33,6 +37,8 @@ from src.domains.account_export.archive_stream import (
     run_disk_io,
     write_streaming_archive,
 )
+from src.domains.account_export.file_roots import file_selections
+from src.domains.account_export.profile import UNREADABLE, profile_values
 from src.domains.account_export.publication import (
     ExportInvalidatedError as ExportInvalidatedError,
 )
@@ -44,7 +50,6 @@ from src.domains.focus.export import FOCUS_EXPORT_TABLES, focus_export_query
 from src.domains.shared.markdown_literal import literal_quote, markdown_data_literal
 from src.domains.training.export import TRAINING_EXPORT_TABLES, training_export_query
 from src.domains.users.models import User
-from src.domains.users.user_column_map import USER_COLUMNS, UserColumnClass
 from src.domains.users.user_data_map import TABLE_RULES, ExportPolicy, TableDataClass
 from src.domains.vault.export import exported_username
 from src.infrastructure.database.session import Base, get_db_context
@@ -101,8 +106,11 @@ _REDACTED_COLUMNS: dict[str, frozenset[str]] = {
     "sms_messages": frozenset({"sender_hash", "receipt_id"}),
     "sms_sender_blocks": frozenset({"sender_hash"}),
     "sms_outgoing": frozenset({"attempt_token", "idempotency_key"}),
-    # The code the iPhone obeys is a credential; the digest is owner-keyed material.
-    "sms_sending_settings": frozenset({"code_encrypted", "destination_digest"}),
+    # The code the iPhone obeys is a credential; the digests (of the address, of the code
+    # e-mailed to prove a new one) are owner-keyed material.
+    "sms_sending_settings": frozenset(
+        {"code_encrypted", "destination_digest", "pending_code_digest"}
+    ),
     # The inbox analysis: a sender's digest is owner-keyed material, a claim is the
     # server's own fencing.
     "mail_analysis_items": frozenset({"sender_digest", "claim_token", "claimed_at"}),
@@ -134,6 +142,9 @@ _DECRYPTED_COLUMNS: dict[str, frozenset[str]] = {
     "phone_calls": frozenset({"callee_phone"}),
     "sms_messages": frozenset({"sender_encrypted", "body_encrypted"}),
     "sms_sender_blocks": frozenset({"sender_encrypted"}),
+    # ADR-394: the address the person proved theirs for the SMS commands, and the one being
+    # proved — theirs, readable (it left as ciphertext from v6.0.0 to 2026-12-16).
+    "sms_sending_settings": frozenset({"destination_encrypted", "pending_destination_encrypted"}),
     "ingestion_sources": frozenset({"label_encrypted"}),
     # External access (spec 2026-11-29): the person's words for each device.
     "external_access_grants": frozenset({"label_encrypted"}),
@@ -275,7 +286,7 @@ def _row_to_dict(table_name: str, row: Any, user_id: UUID) -> dict[str, Any]:
         if opener is not None and isinstance(value, str) and value:
             # Best-effort opening: an unreadable historical value must not
             # sink the whole archive.
-            opened = "[undecryptable]"
+            opened = UNREADABLE
             with suppress(Exception):
                 opened = opener(value, row._mapping)
             output[key] = opened
@@ -376,16 +387,10 @@ async def _fetch_table_rows(table_name: str, user_id: UUID) -> list[dict[str, ob
 
 
 async def _fetch_user_profile(user_id: UUID) -> dict[str, Any]:
-    """Export the users row: everything except SCRUBBED (secret/PII-heavy) columns."""
+    """Export the users row as its owner may read it (``profile.profile_values``)."""
     async with get_db_context() as db:
         result = await db.execute(select(User).where(User.id == user_id))
-        user = result.scalar_one()
-        exported: dict[str, Any] = {}
-        for name, cls in USER_COLUMNS.items():
-            if cls is UserColumnClass.SCRUBBED:
-                continue
-            exported[name] = getattr(user, name)
-        return exported
+        return profile_values(result.scalar_one())
 
 
 def _render_conversations(rows: list[dict[str, Any]], language: str) -> str:
@@ -624,6 +629,7 @@ async def build_export_archive(user_id: UUID, job_id: UUID) -> tuple[Path, int]:
     """Stream a complete archive on the destination filesystem, with bounded RAM."""
     profile = await _fetch_user_profile(user_id)
     tables = exportable_tables()
+    selections = await file_selections(user_id)
     exports_dir = Path(settings.exports_storage_path) / str(user_id)
     await run_disk_io(_prepare_exports_dir, exports_dir)
     final_path = exports_dir / f"{job_id}.zip"
@@ -649,6 +655,7 @@ async def build_export_archive(user_id: UUID, job_id: UUID) -> tuple[Path, int]:
             rows_with_lifetime,
             _render_markdown,
             normalize_language(profile.get("language")),
+            selections,
         )
         async with get_db_context() as db:
             await publish_archive(

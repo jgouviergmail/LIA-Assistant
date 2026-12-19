@@ -29,6 +29,7 @@ from src.core.exceptions import ConnectorAPIError, ExternalServiceError
 from src.core.i18n import resolve_language
 from src.domains.connectors.clients.google_api_tracker import track_google_api_call
 from src.domains.connectors.models import ConnectorType
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -106,6 +107,7 @@ class GoogleEnvironmentClient:
             raise RuntimeError("GoogleEnvironmentClient used after close()")
         if self._http is None:
             self._http = httpx.AsyncClient(
+                verify=shared_http1_tls_context(),
                 timeout=settings.http_timeout_external_api,
                 limits=httpx.Limits(
                     max_keepalive_connections=HTTP_MAX_KEEPALIVE_CONNECTIONS,

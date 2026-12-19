@@ -34,6 +34,10 @@ _ERRORS_FILE = Path(errors.__file__)
 # The browser detects support before minting and receives the Gemini WebSocket
 # refusal directly; the API cannot classify either one on its own connection.
 _CLIENT_ONLY_CODES = {"unsupported_browser", "key_ip_restricted"}
+#: Refusals only the DEVICE door answers (an Audio Direct key's opening, design 2026-12-17):
+#: a browser session carries no key, so the browser is never refused with them and declares
+#: no sentence for them; the device says them in its own words.
+_DEVICE_ONLY_CODES = {"device_wire_unsupported"}
 
 
 def _declared(path: Path, constant: str) -> set[str]:
@@ -90,7 +94,9 @@ class TestTheTwoSidesShareOneVocabulary:
     def test_every_refusal_code_is_the_same_on_both_sides(self) -> None:
         backend = _backend_codes()
         frontend = _declared(_MESSAGE_FILE, "LIVE_ERROR_CODES")
-        assert backend - frontend == set(), (
+        # A device-only code is still produced, or its exemption would hide a dead entry.
+        assert _DEVICE_ONLY_CODES <= backend
+        assert backend - frontend - _DEVICE_ONLY_CODES == set(), (
             f"the API can refuse with {sorted(backend - frontend)} and the frontend "
             "would show the generic line instead of its sentence"
         )

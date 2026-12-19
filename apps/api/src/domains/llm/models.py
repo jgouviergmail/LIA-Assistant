@@ -309,6 +309,12 @@ class LLMModelPricing(Base, TimestampMixin):
             audio_input_unit_price   = 3.00  ($/1M audio input tokens)
             audio_output_unit_price  = 12.00 ($/1M audio output tokens)
             video_input_unit_price   = 1.00  ($/1M image/video input tokens)
+
+        A GPT-Live model that sees (billed by the session's time)::
+            pricing_unit             = per_audio_minute
+            input_unit_price         = 0.05  ($/minute of active session)
+            output_unit_price        = 0
+            video_input_unit_price   = 0.02  ($/minute the camera is shared)
     """
 
     __tablename__ = "llm_model_pricing"
@@ -378,14 +384,17 @@ class LLMModelPricing(Base, TimestampMixin):
     )
 
     # What a live model that SEES bills the person's camera at (ADR-299
-    # amendment 2026-12-04): images and video frames have a rate of their own
-    # on the vendors' lists. Token-billed only, flat, independent of the pair.
+    # amendments 2026-12-04 and 2026-12-18): images and video have a rate of
+    # their own on the vendors' lists, in the tariff's unit -- per million image
+    # tokens, or per minute (hour) of shared video on a time-billed tariff.
+    # Flat, independent of the audio pair.
     video_input_unit_price: Mapped[Decimal | None] = mapped_column(
         DECIMAL(10, 6),
         nullable=True,
         comment=(
             "Image and video input unit price in USD (NULL if the model bills no image "
-            "at a rate of its own; per_1m_tokens only)"
+            "at a rate of its own; semantic = pricing_unit: per 1M image tokens, or per "
+            "minute/hour of shared video)"
         ),
     )
 

@@ -1805,8 +1805,8 @@
     },
     "342": {
       "title": "Una campaña de avatar en tiempo de ejecución, activada por el operador",
-      "summary": "Una opción de servidor, vacía por defecto, presenta BIP en la siguiente visita autenticada por origen y navegador. Un identificador explícito cambia solo estilo y marcador; conserva visibilidad, tamaño, posiciones y elecciones manuales posteriores. No se añade una columna de avatar a la cuenta. Web Locks coordina pestañas cuando está disponible; sin él, releer el registro más reciente no garantiza una transacción simultánea. Desactivar la campaña detiene nuevas aplicaciones sin restaurar elecciones anteriores, y no alcanza dispositivos desconectados.",
-      "src": "3a65c19d433e"
+      "summary": "Una opción de servidor, vacía por defecto, presenta el estilo de avatar que nombra (BIP por defecto) en la siguiente visita autenticada por origen y navegador. Un identificador explícito cambia solo estilo y marcador; conserva visibilidad, tamaño, posiciones y elecciones manuales posteriores. No se añade una columna de avatar a la cuenta. Web Locks coordina pestañas cuando está disponible; sin él, releer el registro más reciente no garantiza una transacción simultánea. Desactivar la campaña detiene nuevas aplicaciones sin restaurar elecciones anteriores, y no alcanza dispositivos desconectados.",
+      "src": "906a71bbee7e"
     },
     "343": {
       "title": "El retrato lee todo el material, y su resumen es una síntesis",
@@ -1980,8 +1980,8 @@
     },
     "378": {
       "title": "Principal es permanente y cada conversación tiene su propio contexto de ejecución",
-      "summary": "Un botón abre Principal y las conversaciones con título, cada una con su historial y su indicador. Los mensajes automáticos llegan a Principal. Las preferencias y el aprendizaje se comparten en la cuenta. Restablecer o eliminar retira la generación elegida y deja un registro para seguir su limpieza. Un proceso detenido en plena tarea ya no bloquea nada: PostgreSQL atestigua que ha muerto, y lo que tenía lo libera el siguiente que lo necesita.",
-      "src": "9533597a7c92"
+      "summary": "Un botón abre Principal y las conversaciones con título, cada una con su historial y su indicador. Los mensajes automáticos llegan a Principal, salvo los de una rutina que nombra su conversación (creada en su primera ejecución y de nuevo si se elimina). Las preferencias y el aprendizaje se comparten en la cuenta. Restablecer o eliminar retira la generación elegida y deja un registro para seguir su limpieza. Un proceso detenido en plena tarea ya no bloquea nada: PostgreSQL atestigua que ha muerto, y lo que tenía lo libera el siguiente que lo necesita.",
+      "src": "2e83a81cd8a7"
     },
     "379": {
       "title": "Un correo listado dice si ya fue respondido",
@@ -2192,6 +2192,26 @@
       "title": "Las imágenes y los vídeos de una herramienta, en su sitio en la respuesta",
       "summary": "Cuando una herramienta trae fotos, vídeos o un gráfico (un servidor MCP como YouTube o AllTrails, una búsqueda web), LIA los muestra en su respuesta, junto a lo que ilustran: el modelo que redacta la respuesta elige cuáles mostrar, dónde y con qué tamaño, de la miniatura al ancho completo. La visualización se adapta a tu pantalla, también la del teléfono; una imagen sola se muestra entera y un vídeo se abre en su sitio. Mostrarlos no cuesta ninguna llamada más.",
       "src": "23aae1d80ba2"
+    },
+    "422": {
+      "title": "El feed: todo lo nuevo, en una lista de tarjetas",
+      "summary": "Una página entre Inicio y Chat reúne lo que hay de nuevo para ti en LIA —correos importantes, citas, tareas, SMS, tiempo, televisión, noticias, reuniones, salud, notificaciones y lo que te envían tus contactos—, la tarjeta añadida más recientemente primero y los tipos mezclados. Una actualización, al ritmo que eliges, lee los proveedores y anota lo nuevo; una visualización vuelve a leer todo lo demás, de modo que un elemento borrado desaparece al instante. No se llama a ningún modelo, y no se lee nada mientras el feed está cerrado.",
+      "src": "3d74970f9669"
+    },
+    "423": {
+      "title": "Medios y News allí donde LIA habla por iniciativa propia, y una guarda para el próximo dominio",
+      "summary": "Por teléfono y en Live directo, LIA ya puede consultar la programación de TV, las películas, las series, tus News y tus intercambios pasados; tu radio cuenta la noche en tus pantallas y cuántos artículos te esperan; las notificaciones y las conversaciones pueden partir de lo que guardas para ver o para leer. Una recomendación de TV o un artículo nunca te interrumpe por sí solo: tiene que coincidir con uno de tus intereses, un recuerdo o tu agenda. Y, desde ahora, todo dominio nuevo debe decir qué hace con él cada una de estas funciones; si no, LIA se niega a arrancar.",
+      "src": "23b1a38b67ca"
+    },
+    "424": {
+      "title": "Tu compañero habla con LIA en Live directo, con una clave propia",
+      "summary": "Un dispositivo tuyo, como el compañero LIA, ahora puede mantener una conversación de verdad en voz alta con LIA, como el modo Live directo de la app: consulta tu agenda, tus correos o tus notas mientras te habla, y lo que os habéis dicho se convierte después en tu propio mensaje. Sigue el proveedor y el modelo que elegiste en LIA para el modo Live, y puede mostrar lo que cuesta la conversación. Una nueva sección de los ajustes, «Acceso externo (Audio Direct)», crea su clave; revocarla lo detiene al instante. Quien hable con el dispositivo mientras escucha habla en tu nombre: la sección lo dice.",
+      "src": "e8474faca1eb"
+    },
+    "425": {
+      "title": "Un compañero en 3D real, movido por el mismo motor",
+      "summary": "Bip 3D es un compañero nuevo, junto a Bip y el mismo para ambos géneros: un modelo 3D real, cuyo cuerpo, gestos, paraguas, bufanda y corona de hielo tienen volumen. Interpreta los mismos estados de ánimo y las mismas escenas que los compañeros dibujados, porque lee el mismo motor, y su boca es siempre un solo trazo que se curva sin abrirse nunca. Cuando el dispositivo no puede dibujar en 3D, queda una imagen fija del modelo. Los demás compañeros llegarán uno a uno.",
+      "src": "f012cff1eb25"
     }
   }
 }

@@ -44,6 +44,15 @@ export function isLiveRow(metadata: Metadata): boolean {
   return typeof metadata.live_session_id === 'string' && metadata.live_session_id.length > 0;
 }
 
+/**
+ * A row of the VOICE's own exchange (what the person said to it, what it said
+ * back), never a turn LIA answered — a delegated turn's rows carry the session
+ * too (`isLiveRow`), not this type.
+ */
+export function isVoiceTurn(metadata: Metadata): boolean {
+  return metadata?.type === LIVE_TURN_MESSAGE_TYPE;
+}
+
 /** The end-of-session card. */
 export function isLiveSummary(metadata: Metadata): boolean {
   return metadata?.type === LIVE_SESSION_SUMMARY_MESSAGE_TYPE;
@@ -89,6 +98,8 @@ export function liveSummaryOf(metadata: Metadata): LiveSummaryFigures {
 export const LIVE_ERROR_CODES = [
   'connector_missing',
   'session_in_progress',
+  'phone_call_in_progress',
+  'opening_unsettled',
   'instance_busy',
   'mint_rate_limited',
   'provider_refused',

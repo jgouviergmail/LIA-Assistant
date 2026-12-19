@@ -27,18 +27,25 @@ What *is* versioned is `native/`: the handful of files that are ours.
 
 | File | Why it exists |
 |---|---|
-| `native/android/.../MainActivity.java` | Points the WebView at the stored server, and flushes cookies on pause |
+| `native/android/.../MainActivity.java` | Points the WebView at the stored server; routes deep links, notification taps and the back gesture; flushes cookies on pause |
 | `native/android/.../ServerUrlStore.java` | Where the origin lives; refuses anything but HTTPS |
-| `native/android/.../ServerUrlPlugin.java` | The setup screen's four calls: get, probe, set, restart |
-| `native/ios/.../MainViewController.swift` | Same two jobs, plus registering the plugin |
-| `native/ios/.../ServerUrlStore.swift`, `ServerUrlPlugin.swift` | The iOS halves |
-| `native/ios/.../Main.storyboard` | Points the scene at our view controller |
+| `native/android/.../LiaShellPlugin.java` | The web layer's one door into the shell: `get`, `probe`, `set`, `forget`, `restart`, `openExternal`, `registerPush`, `shareImage` |
+| `native/android/.../PushRegistrar.java` | Firebase initialised with the options the user's server publishes |
+| `native/android/.../ShellLinkRules.java` | Pure decisions (which address leaves, a file's name, the page a notification opens), held by JVM tests |
+| `native/android/.../ShellFiles.java`, `ShellChromeClient.java` | A file the server sends, and a window a link asks for |
+| `native/android/.../World*.java` | Sharing a World photo: bounded input, private cache, dedicated provider |
+| `native/android/.../AndroidManifest.xml` | Permissions, the `lia://` hosts, the notification tap's action, the providers |
+| `native/ios/.../MainViewController.swift` | Same jobs as `MainActivity`, plus registering the plugin |
+| `native/ios/.../ServerUrlStore.swift`, `LiaShellPlugin.swift`, `PushRegistrar.swift`, `WorldImageShare.swift` | The iOS halves |
+| `native/ios/.../CapacitorView.swift` | Hosts our view controller in Capacitor 9's SwiftUI app — what the 8.x template's storyboard did |
+| `native/ios/.../Info.plist` | The template's, plus the usage descriptions and the `lia://` scheme |
 | `www/index.html` | The setup screen |
+| `www/offline.html` | What a failed navigation shows |
 
 `scripts/prepare.mjs` regenerates, overlays, and — because an overlay hides
 whatever it replaces — **reports when upstream changes a file we shadow**.
 `native/upstream-baseline.json` holds those hashes; a Capacitor upgrade that
-touches `MainActivity.java` or the storyboard says so instead of being silently
+touches `MainActivity.java` or `CapacitorView.swift` says so instead of being silently
 overridden for years. Fold the new template into `native/`, then re-run with
 `--accept-drift`.
 
@@ -48,18 +55,20 @@ builds. A conflicting existing scheme stops preparation for review. The
 simulator build uses that scheme, a generic iOS Simulator destination and
 `ONLY_ACTIVE_ARCH=NO`; its signing flags remain disabled.
 
-On Android, preparation removes the two known unused `flatDir` repository
-blocks only after checking that there are no Cordova plugins or local JAR/AAR
-artifacts. Unexpected repository structures or artifacts stop preparation;
-module wiring, Maven repositories, `fileTree` inputs and Firebase dependencies
-remain in place. Edit the preparation sources, not the generated projects.
+On Android, preparation changes no repository: Capacitor 9 wires no `flatDir`
+and no Cordova module while no Cordova plugin exists (`cap add` still extracts
+an unused Cordova directory that no settings file includes). It refuses a
+Cordova plugin, a Cordova module wired into the settings, a `flatDir` in a
+Gradle file the build evaluates, and any local JAR/AAR artifact — each stops
+preparation for review. It declares the Firebase dependencies the push needs.
+Edit the preparation sources, not the generated projects.
 
 ## Why the setup screen is HTML
 
 It could have been an Android layout and a SwiftUI view. It is one bundled page
 instead, so its wording, its **six languages**, its dark mode and its
 accessibility live where the rest of the product's do — written once, not twice.
-The native layer is reduced to four methods.
+The setup screen needs four native calls: `get`, `probe`, `set`, `restart`.
 
 The i18n is inline, exactly like
 [`apps/web/public/offline.html`](../web/public/offline.html): this screen runs
@@ -70,8 +79,23 @@ before any server is known, so there is no app bundle to ask.
 The screen is served from the shell's own local origin, so calling the server
 from JavaScript is a cross-origin request — and the API's `CORS_ORIGINS` names
 the web app, never a shell. A JS check would have reported **every correctly
-configured server** as unreachable. `ServerUrlPlugin.probe` asks from the native
+configured server** as unreachable. `LiaShell.probe` asks from the native
 side, where CORS does not exist.
+
+## What the native layer adds to a tap and a back gesture
+
+A tapped notification opens the page its push names: Firebase builds the tap's
+intent from the push's `click_action` (`OPEN_CHAT`), the manifest declares that
+action, and `MainActivity` opens the push's `url` under the service worker's own
+rule — a dashboard page of the stored server, the chat otherwise. Until
+2026-12-18 no activity declared the action, and a tap opened nothing at all;
+`apps/api/tests/unit/test_mobile_notification_action_guard.py` now holds the
+server's `click_action` to the manifest.
+
+The back gesture walks the page's history before leaving the app. Capacitor
+handles no back gesture without its `App` plugin, which this shell does not
+ship, so every back used to leave the app. The offline screen is the
+exception: going back there would replay the failed navigation, so it leaves.
 
 
 ## Why push works differently on each platform

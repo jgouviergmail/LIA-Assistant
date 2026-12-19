@@ -4,8 +4,11 @@
  * slightly stronger. Pure, so the choreography is testable to the millisecond.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { beatLevel } from '../beat-level';
 import type { BeatMap } from '../beats-schema';
 import {
   BEAT_ATTACK_MS,
@@ -13,8 +16,10 @@ import {
   BEAT_DECAY_MS,
   BEAT_HUE_CYCLE_BARS,
   BEAT_HUE_DEGREES,
+  BEAT_TARGETS_REFRESH_MS,
   BEAT_TURNS,
   BEAT_WEIGHT_FLOOR,
+  BEATING,
   createBeatTrack,
   startBeatDriver,
 } from '../beat-sync';
@@ -171,6 +176,69 @@ describe('createBeatTrack', () => {
   });
 });
 
+/** A public page with one of everything that beats, as the pages write it. */
+const PAGE = `
+  <div class="cosmos">
+    <header><span class="landing-logo"></span></header>
+    <nav class="cosmos-chapter-rail"><a aria-current="true"></a><a></a></nav>
+    <main>
+      <h1 class="cosmos-hero-title"><span></span><span></span><span class="cosmos-grad-text"></span></h1>
+      <p>Prose, which never beats.</p>
+      <div class="cosmos-ghost-frame"></div>
+      <h2>A title</h2>
+      <ol><li aria-current="step"><i class="cosmos-demo-step-dot"></i></li></ol>
+      <ol><li><i class="cosmos-demo-step-dot"></i></li></ol>
+    </main>
+    <div class="lia-eyes"><span class="lia-body-motion"></span></div>
+  </div>
+  <div class="landing-video-player" data-mode="framed"><video></video></div>`;
+
+function publicPage(): HTMLElement {
+  const host = document.createElement('div');
+  host.innerHTML = PAGE;
+  return host;
+}
+
+/** An element of the page, which is there. */
+function one(host: HTMLElement, selector: string): HTMLElement {
+  const element = host.querySelector<HTMLElement>(selector);
+  if (!element) throw new Error(`no ${selector} on the page`);
+  return element;
+}
+
+describe('what beats on a page', () => {
+  it('is what the sheet moves on a beat, each with the values its rule reads', () => {
+    const sheet = readFileSync(join(process.cwd(), 'src/styles/globals.css'), 'utf-8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      ''
+    );
+    const host = publicPage();
+    const rules = [...sheet.matchAll(/(:root\[data-beat\][^{}]*)\{([^{}]*)\}/g)].flatMap(
+      ([, prelude, body]) => {
+        const reads = [...body.matchAll(/var\((--beat(?:-bar|-hue|-progress|-turn-\d)?)(?=[,)])/g)];
+        return reads.length
+          ? [{ prelude: prelude.trim(), reads: new Set(reads.map(([, name]) => name)) }]
+          : [];
+      }
+    );
+    expect(rules.length).toBeGreaterThanOrEqual(BEATING.length);
+    for (const { prelude, reads } of rules)
+      for (const whole of prelude.split(',')) {
+        const selector = whole.replace(':root[data-beat]', '').replace(/::?(before|after)/, '');
+        const moved = [...host.querySelectorAll(selector.trim())];
+        expect(moved.length, `the sample page has no « ${selector.trim()} »`).toBeGreaterThan(0);
+        for (const element of moved) {
+          const told = BEATING.filter(entry => element.matches(entry.selector)).flatMap(
+            entry => entry.reads
+          );
+          expect(told, `« ${selector.trim()} » is never told`).toEqual(
+            expect.arrayContaining([...reads])
+          );
+        }
+      }
+  });
+});
+
 describe('startBeatDriver', () => {
   const track = createBeatTrack(MAP);
   let frames: FrameRequestCallback[];
@@ -193,9 +261,11 @@ describe('startBeatDriver', () => {
     cb(now);
   }
 
-  it('reads the frame clock when the browser exposes it and writes one property on the host', () => {
+  it('reads the frame clock when the browser exposes it and tells each element what it reads', () => {
     const video = document.createElement('video');
-    const host = document.createElement('main');
+    const host = publicPage();
+    const value = (selector: string, name: string) =>
+      one(host, selector).style.getPropertyValue(name);
     const frameCallbacks: Array<(now: number, meta: { mediaTime: number }) => void> = [];
     Object.assign(video, {
       requestVideoFrameCallback: (cb: (now: number, meta: { mediaTime: number }) => void) =>
@@ -212,35 +282,76 @@ describe('startBeatDriver', () => {
     frameCallbacks.shift()?.(1000, { mediaTime: 1.464 });
     clock = 1000 + BEAT_ATTACK_MS;
     runNextFrame(clock);
-    expect(host.style.getPropertyValue('--beat')).toBe(pulse(0.6).toFixed(3));
+    expect(value('main h2', '--beat')).toBe(pulse(0.6).toFixed(3));
+    expect(beatLevel()).toBeCloseTo(pulse(0.6), 3);
     // The bar envelope and the hue ride the same tick, from the same instant.
     const at = 1.464 + BEAT_ATTACK_MS / 1000;
-    expect(host.style.getPropertyValue('--beat-bar')).toBe(track.barIntensityAt(at).toFixed(3));
-    expect(host.style.getPropertyValue('--beat-hue')).toBe(`${track.hueAt(at).toFixed(2)}deg`);
-    expect(host.style.getPropertyValue('--beat-progress')).toBe(track.progressAt(at).toFixed(3));
+    const eyes = '.lia-eyes';
+    expect(value(eyes, '--beat-bar')).toBe(track.barIntensityAt(at).toFixed(3));
+    expect(value(eyes, '--beat-progress')).toBe(track.progressAt(at).toFixed(3));
+    expect(value('.cosmos-grad-text', '--beat-hue')).toBe(`${track.hueAt(at).toFixed(2)}deg`);
     for (let turn = 0; turn < BEAT_TURNS; turn++) {
-      expect(host.style.getPropertyValue(`--beat-turn-${turn}`)).toBe(
+      expect(value('h1 > span', `--beat-turn-${turn}`)).toBe(
         track.turnIntensityAt(at, turn).toFixed(3)
       );
     }
     // The beat at 1.464 s is the map's second: line 1's turn.
-    expect(host.style.getPropertyValue('--beat-turn-1')).toBe(pulse(0.6).toFixed(3));
+    expect(value('h1 > span', '--beat-turn-1')).toBe(pulse(0.6).toFixed(3));
 
     stop();
     expect(host.hasAttribute('data-beat')).toBe(false);
-    expect(host.style.getPropertyValue('--beat')).toBe('');
-    expect(host.style.getPropertyValue('--beat-bar')).toBe('');
-    expect(host.style.getPropertyValue('--beat-hue')).toBe('');
-    expect(host.style.getPropertyValue('--beat-progress')).toBe('');
-    for (let turn = 0; turn < BEAT_TURNS; turn++) {
-      expect(host.style.getPropertyValue(`--beat-turn-${turn}`)).toBe('');
-    }
+    for (const element of host.querySelectorAll<HTMLElement>('*'))
+      expect(element.style.length, element.outerHTML).toBe(0);
+    expect(beatLevel()).toBe(0);
     expect(cancelled).toHaveLength(1);
+  });
+
+  it('never writes on the document: an inherited value restyles every element under it', () => {
+    const video = document.createElement('video');
+    const host = publicPage();
+    video.currentTime = 1.464 + BEAT_ATTACK_MS / 1000;
+    const stop = startBeatDriver(video, host, track, { paintLeadMs: 0 });
+    runNextFrame();
+    expect(host.style.length).toBe(0);
+    const told = [...host.querySelectorAll<HTMLElement>('*')].filter(({ style }) => style.length);
+    expect(told.length).toBeGreaterThan(0);
+    for (const element of told)
+      expect(
+        BEATING.some(({ selector }) => element.matches(selector)),
+        element.outerHTML
+      ).toBe(true);
+    // A title reads the beat, and nothing of what the companion or the gradient need.
+    const title = one(host, 'main h2').style;
+    expect([...title]).toEqual(['--beat']);
+    stop();
+  });
+
+  it('follows the page: what appears joins the beat in course, what stops beating is left clean', () => {
+    const video = document.createElement('video');
+    const host = publicPage();
+    video.currentTime = 1.464 + BEAT_ATTACK_MS / 1000;
+    let clock = 0;
+    const stop = startBeatDriver(video, host, track, { clock: () => clock, paintLeadMs: 0 });
+    runNextFrame();
+    const step = one(host, "[aria-current='step']");
+    const dot = one(step, '.cosmos-demo-step-dot');
+    expect(dot.style.getPropertyValue('--beat')).not.toBe('');
+
+    const arrived = document.createElement('h2');
+    one(host, 'main').append(arrived);
+    step.removeAttribute('aria-current');
+    clock = BEAT_TARGETS_REFRESH_MS;
+    runNextFrame();
+    // The value has not moved since the last frame: what arrives is told it all the same.
+    expect(arrived.style.getPropertyValue('--beat')).toBe(pulse(0.6).toFixed(3));
+    expect(dot.style.length).toBe(0);
+    stop();
+    expect(arrived.style.length).toBe(0);
   });
 
   it('anchors on the time the frame is DISPLAYED, not on the callback, when the browser says it', () => {
     const video = document.createElement('video');
-    const host = document.createElement('main');
+    const host = publicPage();
     const frameCallbacks: Array<
       (now: number, meta: { mediaTime: number; expectedDisplayTime?: number }) => void
     > = [];
@@ -259,13 +370,13 @@ describe('startBeatDriver', () => {
     frameCallbacks.shift()?.(1000, { mediaTime: 1.464, expectedDisplayTime: 1010 });
     clock = 1010 + BEAT_ATTACK_MS;
     runNextFrame(clock);
-    expect(host.style.getPropertyValue('--beat')).toBe(pulse(0.6).toFixed(3));
+    expect(one(host, 'main h2').style.getPropertyValue('--beat')).toBe(pulse(0.6).toFixed(3));
     stop();
   });
 
   it('paints one display frame ahead: what is written now shows at the next vsync', () => {
     const video = document.createElement('video');
-    const host = document.createElement('main');
+    const host = publicPage();
     const frameCallbacks: Array<(now: number, meta: { mediaTime: number }) => void> = [];
     Object.assign(video, {
       requestVideoFrameCallback: (cb: (now: number, meta: { mediaTime: number }) => void) =>
@@ -280,26 +391,27 @@ describe('startBeatDriver', () => {
     // With a 16 ms lead, the value written 16 ms BEFORE the peak is the peak.
     clock = 1000 + BEAT_ATTACK_MS - 16;
     runNextFrame(clock);
-    expect(host.style.getPropertyValue('--beat')).toBe(pulse(0.6).toFixed(3));
+    expect(one(host, 'main h2').style.getPropertyValue('--beat')).toBe(pulse(0.6).toFixed(3));
     stop();
   });
 
   it('falls back to currentTime without the frame clock, and only writes when the value moves', () => {
     const video = document.createElement('video');
-    const host = document.createElement('main');
+    const host = publicPage();
     video.currentTime = 1.464 + BEAT_ATTACK_MS / 1000;
 
     const stop = startBeatDriver(video, host, track, { paintLeadMs: 0 });
     runNextFrame();
-    expect(host.style.getPropertyValue('--beat')).toBe(pulse(0.6).toFixed(3));
+    const title = one(host, 'main h2').style;
+    expect(title.getPropertyValue('--beat')).toBe(pulse(0.6).toFixed(3));
 
-    const writes = vi.spyOn(host.style, 'setProperty');
+    const writes = vi.spyOn(title, 'setProperty');
     runNextFrame();
     expect(writes).not.toHaveBeenCalled();
 
     video.currentTime = 10;
     runNextFrame();
-    expect(host.style.getPropertyValue('--beat')).toBe('0.000');
+    expect(title.getPropertyValue('--beat')).toBe('0.000');
     stop();
   });
 });

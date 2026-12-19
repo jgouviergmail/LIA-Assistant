@@ -142,6 +142,14 @@ const CHECKS: Check[] = [
     bg: p => blend(p['primary'], p['background'], 0.15),
     min: AA,
   },
+  // A banded form's group titles (`FormSectionBands`): full ink on the same tint,
+  // inside a dialog whose material is the background.
+  {
+    label: 'foreground on primary/15 tint (form section band)',
+    fg: p => p['foreground'],
+    bg: p => blend(p['primary'], p['background'], 0.15),
+    min: AA,
+  },
   // Solid primary button + its /90 hover over the lightest underlay (card).
   {
     label: 'primary-foreground on primary',

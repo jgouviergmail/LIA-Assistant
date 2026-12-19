@@ -32,9 +32,11 @@ describe('explicit table and seat relationships', () => {
       }
     }
     expect(seatContext('meeting-boss:0')?.activity).toEqual({ kind: 'workspace', id: 'meetings' });
+    // The knowledge spaces left the settings (owner request 2026-12-18): the
+    // library opens their screen as a workspace, as the workboard's desk does.
     expect(seatContext('library-seat-2:0')?.activity).toEqual({
-      kind: 'native',
-      token: 'rag-spaces',
+      kind: 'workspace',
+      id: 'spaces',
     });
     expect(seatContext('wc-seat:0')?.tableKey).toBeNull();
   });

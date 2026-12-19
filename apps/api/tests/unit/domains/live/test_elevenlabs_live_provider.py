@@ -50,7 +50,7 @@ from src.domains.live.providers.protocol import LiveSetupInputs
 from src.domains.telephony.client import ElevenLabsAgentsClient
 from src.domains.voice.cue_prompt import palette
 from src.domains.voice.expressive_cues import ELEVENLABS_AGENT_TAGS
-from src.domains.voice_sessions.expression import PERSON_CUES
+from src.domains.voice_sessions.expression import PERSON_PALETTE_CUES
 from src.domains.voice_sessions.mandate import neutralise_vendor_syntax
 
 pytestmark = pytest.mark.unit
@@ -904,7 +904,7 @@ async def test_an_engine_that_performs_cues_gets_lias_palette() -> None:
                 "tts": {
                     "model_id": "eleven_v3_conversational",
                     "voice_id": "v",
-                    "suggested_audio_tags": palette(ELEVENLABS_AGENT_TAGS, PERSON_CUES),
+                    "suggested_audio_tags": palette(ELEVENLABS_AGENT_TAGS, PERSON_PALETTE_CUES),
                 }
             }
         },
@@ -940,7 +940,7 @@ async def test_the_persons_voice_survives_the_palette_whatever_the_vendors_merge
         "voice_id": "v",
         "expressive_mode": True,
         "stability": 0.4,
-        "suggested_audio_tags": palette(ELEVENLABS_AGENT_TAGS, PERSON_CUES),
+        "suggested_audio_tags": palette(ELEVENLABS_AGENT_TAGS, PERSON_PALETTE_CUES),
     }
 
 
@@ -970,7 +970,7 @@ async def test_a_settled_agent_is_patched_for_nothing_but_what_drifted() -> None
                 "tts": {
                     "model_id": "eleven_v3_conversational",
                     "voice_id": "v",
-                    "suggested_audio_tags": palette(ELEVENLABS_AGENT_TAGS, PERSON_CUES),
+                    "suggested_audio_tags": palette(ELEVENLABS_AGENT_TAGS, PERSON_PALETTE_CUES),
                 }
             }
         }

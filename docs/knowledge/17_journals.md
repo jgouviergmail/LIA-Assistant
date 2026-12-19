@@ -151,7 +151,7 @@ Yes. When one of LIA's notes shaped an answer, your next message — and your �
 • a directive reaches **validated** confidence only after repeated confirmation in your own replies — a 👍 on a whole answer is recorded, but cannot certify a rule on its own
 • rewrite a note's wording or level and its count starts over: the evidence was for the old version
 
-Each note shows its confirmations and contradictions, and you can correct it, in **Settings › Features › Automation & Tracking › LIA's journal**.
+Each note shows its confirmations and contradictions, and you can correct it, in **Settings › Features › Identity & Memory › LIA's journal**.
 
 Consolidation — the periodic review that merges, prunes and refreshes the portrait — runs when there is actual work: a note touched since the last pass, whatever the size of the journal.
 
@@ -159,7 +159,7 @@ Consolidation — the periodic review that merges, prunes and refreshes the port
 
 Each time you write, LIA compares your message — and, when it plans, your goal — with its notes by **meaning**. Only its working directives and the patterns drawn from them can enter: raw observations stay out, and your portrait reaches answers its own way.
 
-A note enters only when it is **close enough**, and always whole, within the space you allow in **Settings › Features › Automation & Tracking › LIA's journal**.
+A note enters only when it is **close enough**, and always whole, within the space you allow in **Settings › Features › Identity & Memory › LIA's journal**.
 
 **🎯 A bar learned for you:** what counts as close enough is learned for your account, because your vocabulary is not someone else's. It moves only within fixed limits, by small steps spaced in time, and every move is counted. Your administrator can freeze it at the default value, and if the learned value cannot be read, the default applies — never an error.
 
@@ -181,7 +181,7 @@ cites items LIA actually holds, and a sentence that merely restates one of
 them, or carries a figure, an address, a date or a name from the material, is
 left out.
 
-Under the portrait, in **Settings › Features › Automation & Tracking › LIA’s journal**, a provenance line says how many
+Under the portrait, in **Settings › Features › Identity & Memory › LIA’s journal**, a provenance line says how many
 entries were compiled and, for each source, whether it was used, empty, off or
 unavailable; if the material outgrows the compilation window, the sources read
 only in part are named on a line of their own. When a source moves — a memory

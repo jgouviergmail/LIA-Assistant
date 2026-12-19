@@ -34,6 +34,7 @@ from src.domains.image_generation.providers.openai_sdk import (
 from src.domains.image_generation.providers.result_download import download_result
 from src.domains.image_generation.sizing import ImageSize
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = get_logger(__name__)
 
@@ -57,7 +58,7 @@ class QwenImageClient(ImageGenerationClient):
                 raised before any transport is opened.
         """
         api_key = require_provider_key(_PROVIDER)
-        self._http = http_client or httpx.AsyncClient()
+        self._http = http_client or httpx.AsyncClient(verify=shared_http1_tls_context())
         self._api = openai_sdk_client(_PROVIDER, api_key, http_client=self._http)
 
     async def generate(self, *, prompt: str, model: str, quality: str, size: str) -> ImageResult:

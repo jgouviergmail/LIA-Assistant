@@ -50,6 +50,26 @@ live_session_duration_seconds = Histogram(
     buckets=(30.0, 60.0, 120.0, 300.0, 600.0, 1200.0, 1800.0, 3600.0),
 )
 
+# What an opening costs before the person can speak (latency lot 0, 2026-12-16):
+# the server's phases of a start, a wake or a reconnection — a refused opening
+# is logged, never observed — and the browser's stages from the start click,
+# reported once the session ends.
+live_opening_phase_seconds = Histogram(
+    "live_opening_phase_seconds",
+    "Server-side duration of one phase of a live opening that succeeded, by provider, mode, "
+    "path (start, wake, reconnect, offer) and phase (`total` spans the whole opening).",
+    ["provider", "mode", "path", "phase"],
+    buckets=(0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0),
+)
+
+live_client_opening_seconds = Histogram(
+    "live_client_opening_seconds",
+    "Browser-side delay from the start click to each opening stage (minted, media, "
+    "connected), as the client reported it when the session ended.",
+    ["provider", "mode", "stage"],
+    buckets=(0.25, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 20.0),
+)
+
 live_session_extensions_total = Counter(
     "live_session_extensions_total",
     "Extensions of a live session past its cap: `explicit` on the person's word, "

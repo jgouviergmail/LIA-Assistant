@@ -12,7 +12,6 @@ import { fallbackLng, languages, LOCALE_MAP } from '@/i18n/settings';
 import type { Language } from '@/i18n/settings';
 import { getSiteOrigin, localizedUrl } from '@/lib/site-origin';
 
-
 function buildLangUrl(path: string, lng: Language): string {
   return localizedUrl(getSiteOrigin(), path, lng);
 }
@@ -51,7 +50,9 @@ export async function generateMetadata({ params }: MorePageProps): Promise<Metad
       locale: LOCALE_MAP[lng],
       alternateLocale: languages.filter(l => l !== lng).map(l => LOCALE_MAP[l]),
       type: 'website',
-      images: socialImage ? [{ url: socialImage, width: 2125, height: 1193, alt: title }] : undefined,
+      images: socialImage
+        ? [{ url: socialImage, width: 2125, height: 1193, alt: title }]
+        : undefined,
     },
     twitter: {
       card: 'summary_large_image',

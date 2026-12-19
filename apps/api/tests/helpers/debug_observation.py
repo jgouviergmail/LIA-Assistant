@@ -21,6 +21,8 @@ class ObservationProbe:
         self.visible = True
         self.admin = True
         self.bodies: list[str] = []
+        #: The (owner, scope) each copy was offered under, in order.
+        self.captures: list[tuple[str, str]] = []
 
     @property
     def listening(self) -> bool:
@@ -44,6 +46,7 @@ class ObservationProbe:
         if not self.active(owner, scope, admin_only=admin_only):
             return False
         self.bodies.append(freeze()[0])
+        self.captures.append((owner, scope))
         return True
 
 

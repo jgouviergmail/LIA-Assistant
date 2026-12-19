@@ -17,7 +17,13 @@ from redis.exceptions import RedisError
 from src.core.i18n_types import Language
 from src.domains.media.stream_api import work_response
 from src.domains.media.stream_cache import read_snapshot
-from src.domains.media.stream_models import GenreRef, StreamQuery, StreamSnapshot, StreamWork
+from src.domains.media.stream_models import (
+    GenreRef,
+    StreamQuery,
+    StreamSnapshot,
+    StreamView,
+    StreamWork,
+)
 from src.domains.media.stream_platforms import admitted_platforms
 from src.domains.media.stream_preferences import StreamPreferenceValues
 from src.domains.media.stream_schemas import StreamWorkResponse
@@ -61,14 +67,30 @@ class StreamTonight(BaseModel):
         return self.model_copy(update={"state": "stale", "picks": ()})
 
 
-def _pick_kind(
+def stream_candidates(
     snapshot: StreamSnapshot,
     kind: WorkKind,
     preferences: StreamPreferenceValues,
-    kept: frozenset[WorkRef],
+    *,
+    view: StreamView,
     today: date,
-) -> StreamWork | None:
-    """Keep the shared view's order and the genres' independent namespaces."""
+) -> list[StreamWork]:
+    """One type's works of a view, in its order, on the person's genres and platforms.
+
+    The genres keep their independent namespaces; a work is kept when one of its admitted
+    regional offers is a favourite platform (any, when none is chosen). Read by tonight's pick
+    and by the feed's releases (ADR-422).
+
+    Args:
+        snapshot: One immutable regional generation.
+        kind: The type read.
+        preferences: Stored choices, detached from their session.
+        view: The selection's view.
+        today: Calendar date in the snapshot's country.
+
+    Returns:
+        The works, in the view's order.
+    """
     genres = (
         preferences.favorite_stream_movie_genres
         if kind == "movie"
@@ -78,11 +100,11 @@ def _pick_kind(
         country=snapshot.country,
         language=snapshot.language,
         kind=kind,
-        view=preferences.stream_view,
+        view=view,
         genres=tuple(GenreRef(kind=kind, tmdb_id=value) for value in genres),
     )
     platforms = frozenset(preferences.favorite_stream_platforms)
-    candidates = [
+    return [
         work
         for work in select_stream(query, snapshot, today=today).works
         if work.availability is not None
@@ -93,6 +115,19 @@ def _pick_kind(
             )
         )
     ]
+
+
+def _pick_kind(
+    snapshot: StreamSnapshot,
+    kind: WorkKind,
+    preferences: StreamPreferenceValues,
+    kept: frozenset[WorkRef],
+    today: date,
+) -> StreamWork | None:
+    """Keep the shared view's order and the genres' independent namespaces."""
+    candidates = stream_candidates(
+        snapshot, kind, preferences, view=preferences.stream_view, today=today
+    )
     saved = next((work for work in candidates if work.ref in kept), None)
     return saved or next(
         (work for work in candidates if has_credible_rating(work)),

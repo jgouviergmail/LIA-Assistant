@@ -86,6 +86,12 @@
       "stack": ["FastAPI", "PostgreSQL", "SHA-256"],
       "src": "aeb3bd366b43"
     },
+    "t.companion": {
+      "name": "Companion firmware",
+      "role": "The ESP32-S3's C firmware (ESP-IDF 5.5): the eye engine and its scenes, the AMOLED screen driven by changed rectangles, touch, the accelerometer and gyroscope, the codec's audio, and the Live direct session opened through LIA's Audio Direct door, the sound going from the device to the provider without passing through LIA. The same engine, compiled to WebAssembly, runs the simulator and films the landing page's video; host tests check it in a container.",
+      "stack": ["C (ESP-IDF 5.5)", "ESP32-S3", "FreeRTOS", "WebAssembly"],
+      "src": "178a632042a5"
+    },
     "t.edge": {
       "name": "Tunnel, CSP and rate limiting",
       "role": "Expose the service with no inbound port, set what the browser may load, bound each caller's rate, and read the caller's address in a single place.",
@@ -464,7 +470,7 @@
     },
     "t.nativeavatar": {
       "name": "Native companion rig and volume",
-      "role": "The same rig drives face, body and accessories. A bounded alpha-derived mesh adds approximate volume to frontal artwork; facial layers stay projected in DOM/SVG and the scarf is composited in front. Visibility, reduced motion and readiness govern resources and fallback. An optional runtime campaign selects BIP per browser origin, without an account avatar column.",
+      "role": "The same rig drives face, body and accessories, and two writers show it. For the drawn companions, a bounded alpha-derived mesh adds approximate volume to frontal artwork; facial layers stay projected in DOM/SVG and the scarf is composited in front. Bip 3D is a real model: body, face, accessories and weather form one WebGL picture. Visibility, reduced motion and readiness govern resources and fallback. An optional runtime campaign selects BIP per browser origin, without an account avatar column.",
       "stack": [
         "React / DOM / SVG",
         "Shared native rig",
@@ -472,7 +478,7 @@
         "Offline artwork",
         "Browser-local preferences"
       ],
-      "src": "42c09ed2a4e1"
+      "src": "60621894ff66"
     },
     "t.phone_ingestion": {
       "name": "Phone ingestion",
@@ -509,6 +515,12 @@
       "role": "A written actor and a separate coach, consented documents and research, SQL authority per rehearsal, native costs and independently retained selections. Live remains subject to qualification.",
       "stack": ["FastAPI", "PostgreSQL", "React"],
       "src": "9109d3542798"
+    },
+    "t.feed": {
+      "name": "The feed",
+      "role": "A read-only domain, with no model and no scheduled job: an update reads the providers in parallel, keeps their answers in Redis and registers the new keys in feed_entries, dated by their addition; a display reads LIA's records again and shows only the registered keys not removed. One source per kind, a registry the boot checks complete.",
+      "stack": ["FastAPI", "PostgreSQL", "Redis"],
+      "src": "561cea1c36ff"
     }
   },
   "flows": {

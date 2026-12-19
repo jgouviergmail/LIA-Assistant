@@ -1,17 +1,26 @@
 package com.lia.assistant;
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.CapConfig;
 
 /**
- * The shell's entry point: which server to show, and not losing the session.
+ * The shell's entry point: which server to show, where a link, a tapped notification or the back
+ * gesture leads, and not losing the session.
  */
 public class MainActivity extends BridgeActivity {
 
@@ -47,12 +56,74 @@ public class MainActivity extends BridgeActivity {
         "/dashboard/settings"
     );
 
+    /**
+     * The action a push names for its tap ({@code click_action}, ADR-051).
+     *
+     * <p>Firebase opens {@code new Intent(click_action)} inside this package when the person taps
+     * a notification; the manifest's filter is what makes that intent reach this activity. Without
+     * it the tap resolved to nothing at all (measured 2026-12-18).
+     */
+    private static final String NOTIFICATION_ACTION = "OPEN_CHAT";
+
+    /** Extra holding the page a push opens: Firebase copies the push's data into the tap's extras. */
+    private static final String NOTIFICATION_URL_EXTRA = "url";
+
+    /**
+     * Android 17's local network prompt, for a server stored before the shell targeted it.
+     *
+     * <p>Registered at construction, as the platform requires. Granted after the WebView already
+     * tried — and timed out — the activity is rebuilt, which retries the server.
+     */
+    private final ActivityResultLauncher<String> localNetworkRequest = registerForActivityResult(
+        new ActivityResultContracts.RequestPermission(),
+        granted -> {
+            if (granted && !isFinishing()) {
+                recreate();
+            }
+        }
+    );
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Before super: onCreate builds the bridge, and a plugin registered
         // afterwards would never be part of it.
         registerPlugin(LiaShellPlugin.class);
         super.onCreate(savedInstanceState);
+        // Capacitor 9's own MainActivity template, carried over: the window draws
+        // behind transparent system bars on every Android version, and Capacitor's
+        // SystemBars pads the web app out from under them natively (the app is
+        // not viewport-fit=cover; the bundled pages are, and pad themselves with
+        // env(safe-area-inset-*)).
+        EdgeToEdge.enable(this);
+        // Capacitor handles no back gesture without its App plugin, which this
+        // shell does not ship (its core registers no OnBackPressedCallback):
+        // every back left the app, whatever the page's history held — measured
+        // by the shell bench on the shell of 2026-12-18.
+        getOnBackPressedDispatcher().addCallback(this, new WebHistoryBack());
+    }
+
+    /**
+     * Back walks the page's own history first, then leaves the way the platform would.
+     */
+    private final class WebHistoryBack extends OnBackPressedCallback {
+
+        WebHistoryBack() {
+            super(true);
+        }
+
+        @Override
+        public void handleOnBackPressed() {
+            WebView view = bridge != null ? bridge.getWebView() : null;
+            // The offline page ends a failed navigation: going back would replay
+            // that navigation and land here again, so it leaves instead.
+            if (view != null && view.canGoBack() && !isOnOfflinePage()) {
+                view.goBack();
+                return;
+            }
+            setEnabled(false);
+            getOnBackPressedDispatcher().onBackPressed();
+            setEnabled(true);
+        }
     }
 
     /**
@@ -75,9 +146,18 @@ public class MainActivity extends BridgeActivity {
             // (iOS is immune: instanceDescriptor() starts from the PARSED
             // config and only overrides serverURL.) Guarded by
             // apps/api/tests/unit/test_mobile_shell_pages_guard.py.
+            //
+            // The Builder's own defaults are not the file's either: it logs every
+            // plugin call with its data (an OAuth address, a push configuration, a
+            // photo in base64) in release builds too, and leaves the WebView
+            // unfocused. Those two are read from the parsed file, which resolves
+            // them the way the unconfigured state does.
+            CapConfig declared = CapConfig.loadDefault(this);
             this.config = new CapConfig.Builder(this)
                 .setServerUrl(serverUrl)
                 .setErrorPath(OFFLINE_ERROR_PATH)
+                .setLoggingEnabled(declared.isLoggingEnabled())
+                .setInitialFocus(declared.isInitialFocus())
                 .create();
         }
         super.load();
@@ -98,6 +178,11 @@ public class MainActivity extends BridgeActivity {
             view.getSettings().setSupportMultipleWindows(true);
             view.setWebChromeClient(new ShellChromeClient(bridge));
         }
+        alignGeolocationGrant(serverUrl);
+
+        if (serverUrl != null && !serverUrl.isEmpty()) {
+            askForLocalNetworkIfNeeded(serverUrl);
+        }
 
         // A deep link can also be what STARTED the app: the system browser may
         // have reclaimed the shell during the OAuth dance (low memory), and the
@@ -105,8 +190,9 @@ public class MainActivity extends BridgeActivity {
         // has this covered upstream — Capacitor's SceneDelegateProxy defers the
         // cold-start URL until plugins are registered — Android does not, and
         // without this the sign-in code was silently dropped exactly when the
-        // device was under pressure.
-        handleDeepLink(getIntent());
+        // device was under pressure. A notification tap on a stopped app arrives
+        // the same way.
+        handleIntent(getIntent());
     }
 
     /**
@@ -142,6 +228,71 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
+     * Keep the WebView's own geolocation grant equal to the app's Android permission.
+     *
+     * <p>The page decides from its Permissions API whether it may read a position, and the WebView
+     * answers {@code granted} only for an origin it KEPT a grant for ({@link ShellChromeClient}
+     * keeps one from now on). A permission held without one — granted by an older shell, which
+     * kept nothing, or in Android's settings while LIA was away — would read {@code prompt}, and
+     * the page asks for nothing while it does: the server's origin is allowed here. The other way,
+     * a kept grant outlives the Android permission (measured: {@code granted} read, the position
+     * refused once the permission was revoked), so every kept grant goes when the app holds none.
+     *
+     * <p>Called after the load and on every resume, once the WebView exists. Both run on the main
+     * thread, the one the WebView answers the page on, before it can answer its first question.
+     *
+     * @param serverUrl The stored origin; may be null on the setup screen.
+     */
+    private void alignGeolocationGrant(String serverUrl) {
+        if (bridge == null || bridge.getWebView() == null) {
+            return;
+        }
+        GeolocationPermissions grants = GeolocationPermissions.getInstance();
+        boolean held =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED;
+        if (!held) {
+            grants.clearAll();
+            return;
+        }
+        if (serverUrl != null && !serverUrl.isEmpty()) {
+            grants.allow(serverUrl);
+        }
+    }
+
+    /**
+     * Ask for the local network permission when the stored server needs it and it is not held.
+     *
+     * <p>Since the shell targets Android 17, a server on the person's own network is unreachable
+     * without {@code ACCESS_LOCAL_NETWORK} — the WebView inherits the app's state, and the load
+     * simply times out. The setup screen asks when a server is first configured; this asks for one
+     * stored by an older shell, which held the permission implicitly, or after a revocation. The
+     * lookup runs off the main thread; the prompt, on it.
+     *
+     * @param serverUrl The stored origin.
+     */
+    private void askForLocalNetworkIfNeeded(String serverUrl) {
+        if (!LocalNetworkAccess.isBlocked(this)) {
+            return;
+        }
+        new Thread(
+            () -> {
+                if (!LocalNetworkAccess.isMissingFor(this, serverUrl)) {
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        localNetworkRequest.launch(LocalNetworkAccess.PERMISSION);
+                    }
+                });
+            },
+            "lia-local-network"
+        ).start();
+    }
+
+    /**
      * Whether the WebView currently shows the bundled offline page.
      *
      * <p>UI thread only: {@link WebView#getUrl()} requires it.
@@ -163,14 +314,54 @@ public class MainActivity extends BridgeActivity {
      * so all this does is put the WebView on the page that knows how.
      *
      * <p>The activity is {@code singleTask}, so a running shell receives this
-     * here rather than being started afresh.
+     * here rather than being started afresh — a notification tap included.
      *
      * @param intent The intent that resumed us.
      */
     @Override
     public void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        handleIntent(intent);
+    }
+
+    /**
+     * Route an intent that started or resumed us: a notification tap, or a deep link.
+     *
+     * @param intent The intent; may be null.
+     */
+    private void handleIntent(Intent intent) {
+        if (intent != null && NOTIFICATION_ACTION.equals(intent.getAction())) {
+            handleNotificationTap(intent);
+            return;
+        }
         handleDeepLink(intent);
+    }
+
+    /**
+     * Open the page a tapped notification names, on the configured server.
+     *
+     * <p>The page is the push's {@code url} when it is one of the dashboard's, the chat
+     * otherwise ({@link ShellLinkRules#notificationPath}) — the rule the service worker applies to
+     * the same tap in a browser. The intent is CONSUMED first, like a deep link's: {@code
+     * recreate()} replays the launch intent, and the tap would open its page again on every retry.
+     *
+     * @param intent The tap's intent.
+     */
+    private void handleNotificationTap(Intent intent) {
+        String requested = intent.getStringExtra(NOTIFICATION_URL_EXTRA);
+        intent.setAction(Intent.ACTION_MAIN);
+        intent.removeExtra(NOTIFICATION_URL_EXTRA);
+
+        String serverUrl = ServerUrlStore.read(this);
+        if (serverUrl == null || serverUrl.isEmpty()) {
+            // A push for a server this installation no longer knows: the setup
+            // screen stays, which is where the person is anyway.
+            return;
+        }
+        String page = ShellLinkRules.notificationPath(requested);
+        // The path alone, never the query: it names a conversation.
+        String path = page.split("[?#]", 2)[0];
+        navigate(serverUrl + page, "notification tap navigating, page=" + path);
     }
 
     /**
@@ -215,13 +406,23 @@ public class MainActivity extends BridgeActivity {
         intent.setData(null);
 
         String query = data.getEncodedQuery();
-        String target = serverUrl + page + (query != null ? "?" + query : "");
-        if (bridge != null && bridge.getWebView() != null) {
-            Log.d("LiaShell", "deep link navigating, page=" + page);
-            bridge.getWebView().post(() -> bridge.getWebView().loadUrl(target));
-        } else {
-            Log.d("LiaShell", "deep link dropped: no webview yet");
+        navigate(serverUrl + page + (query != null ? "?" + query : ""), "deep link navigating, page=" + page);
+    }
+
+    /**
+     * Put the WebView on an address of the configured server.
+     *
+     * @param target The full address.
+     * @param logLine What the shell's log says of it: never a query, which may carry a code or an id.
+     */
+    private void navigate(String target, String logLine) {
+        WebView view = bridge != null ? bridge.getWebView() : null;
+        if (view == null) {
+            Log.d("LiaShell", "navigation dropped: no webview yet");
+            return;
         }
+        Log.d("LiaShell", logLine);
+        view.post(() -> view.loadUrl(target));
     }
 
     /**
@@ -240,5 +441,15 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
+    }
+
+    /**
+     * A location permission granted or withdrawn in Android's settings while LIA was away shows on
+     * return: the page's next question reads it ({@link #alignGeolocationGrant}).
+     */
+    @Override
+    public void onResume() {
+        super.onResume();
+        alignGeolocationGrant(ServerUrlStore.read(this));
     }
 }

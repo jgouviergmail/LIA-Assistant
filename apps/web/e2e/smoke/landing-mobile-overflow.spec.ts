@@ -21,6 +21,7 @@ import { test, expect, waitForHydration } from '../fixtures';
 import { unfoldCatalogs, unfoldLandingDetails } from './landing-catalogs';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
 import fr from '../../locales/fr/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 /**
  * Horizontal page bounds alone miss text cut INSIDE a fixed-height card.
@@ -222,7 +223,7 @@ test.describe('landing page — no horizontal overflow on mobile (fr)', () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 812 });
-      await page.clock.install();
+      await page.clock.install({ time: suiteNow() });
       await page.goto('/demo');
       await awaitStyledPage(page, `${width}px demo scenes`);
       await expectNoOverflow(page, `${width}px demo initial render`);

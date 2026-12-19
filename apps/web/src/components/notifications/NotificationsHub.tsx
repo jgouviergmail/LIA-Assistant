@@ -54,7 +54,8 @@ import {
   type HabitProposal,
   type HabitProposalsPage,
 } from '@/hooks/useHabitProposals';
-import { useHubCounts, type HubCounts } from '@/hooks/useHubCounts';
+import { useHubCounts, type HubCounts, type HubSectionKey } from '@/hooks/useHubCounts';
+import { todayBeside, type KnownFigures } from '@/lib/hub-day';
 import { usePagedSection, type PagedSection } from '@/hooks/usePagedSection';
 import { getIntlLocale, type Language } from '@/i18n/settings';
 import { publishApplicationResources, type ApplicationResource } from '@/lib/application-resources';
@@ -253,6 +254,11 @@ function useHubSections(criteria: AlertCriteria) {
   };
 }
 
+/** The hub's figures for one section; `undefined` while not known. */
+function knownFigures(counts: HubCounts | undefined, key: HubSectionKey): KnownFigures {
+  return { total: counts?.[key] ?? undefined, today: counts?.today?.[key] ?? undefined };
+}
+
 /**
  * Everything `HubSection` needs, derived from one paged section.
  *
@@ -264,10 +270,14 @@ function sectionShell<TItem>(
   section: PagedSection<TItem>,
   t: (key: string) => string,
   onOpenChange: (open: boolean) => void,
-  /** The hub's own count, known before the section is ever opened. */
-  knownTotal: number | undefined,
+  /** The hub's own figures, known before the section is ever opened. */
+  known: KnownFigures,
   searched = false
 ) {
+  // The section's own total once it has data — it is the one that follows a
+  // deletion — and the hub's count until then. Two sources for one figure
+  // would be a contradiction; this is one figure with two moments.
+  const total = section.items === undefined ? (searched ? undefined : known.total) : section.total;
   return {
     title: t(`notifications_hub.sections.${key}.title`),
     subtitle: t(`notifications_hub.sections.${key}.subtitle`),
@@ -275,10 +285,8 @@ function sectionShell<TItem>(
       searched ? 'notifications_hub.filter.no_results' : `notifications_hub.sections.${key}.empty`
     ),
     errorLabel: t(`notifications_hub.sections.${key}.error`),
-    // The section's own total once it has data — it is the one that follows a
-    // deletion — and the hub's count until then. Two sources for one figure
-    // would be a contradiction; this is one figure with two moments.
-    total: section.items === undefined ? (searched ? undefined : knownTotal) : section.total,
+    total,
+    today: todayBeside(total, known, searched),
     page: section.page,
     totalPages: section.totalPages,
     onPageChange: section.setPage,
@@ -289,6 +297,22 @@ function sectionShell<TItem>(
     isEmpty: (section.items?.length ?? 0) === 0,
     onOpenChange,
   };
+}
+
+/**
+ * The shell maker both registers use, so the two can never derive one section's
+ * figures differently.
+ */
+function shellsFor(sections: ReturnType<typeof useHubSections>, t: (key: string) => string) {
+  return <TItem,>(key: string, section: PagedSection<TItem>, countKey: HubSectionKey) =>
+    sectionShell(
+      key,
+      section,
+      t,
+      sections.track(key),
+      knownFigures(sections.counts, countKey),
+      key !== 'offers' && Boolean(sections.criteria.q.trim())
+    );
 }
 
 /** The workboard section (ADR-276), extracted for the same reason as the
@@ -401,16 +425,8 @@ function DeliveredNotifications({
 }) {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { available, counts, track, peers, proactive, interests } = sections;
-  const shell = <TItem,>(key: string, section: PagedSection<TItem>, countKey: keyof HubCounts) =>
-    sectionShell(
-      key,
-      section,
-      t,
-      track(key),
-      counts?.[countKey] ?? undefined,
-      key !== 'offers' && Boolean(sections.criteria.q.trim())
-    );
+  const { available, track, peers, proactive, interests } = sections;
+  const shell = shellsFor(sections, t);
   return (
     <>
       {' '}
@@ -506,7 +522,6 @@ function OwnedNotificationsHub({
   const {
     config,
     counts,
-    track,
     offers,
     reminders,
     scheduled,
@@ -514,15 +529,10 @@ function OwnedNotificationsHub({
     workboardEnabled,
     habitsEnabled,
   } = sections;
-  const shell = <TItem,>(key: string, section: PagedSection<TItem>, countKey: keyof HubCounts) =>
-    sectionShell(
-      key,
-      section,
-      t,
-      track(key),
-      counts?.[countKey] ?? undefined,
-      key !== 'offers' && Boolean(sections.criteria.q.trim())
-    );
+  const shell = shellsFor(sections, t);
+  // The two sections that read their own pages take the hub's figures as props.
+  const discussions = knownFigures(counts, 'discussions');
+  const smsToday = knownFigures(counts, 'sms').today;
 
   return (
     <div className="min-w-0 space-y-6">
@@ -612,7 +622,8 @@ function OwnedNotificationsHub({
         >
           <DeliveredNotifications sections={sections} locale={locale} lng={lng} />
           <DiscussionsHubSection
-            total={counts?.discussions ?? undefined}
+            total={discussions.total}
+            today={discussions.today}
             locale={locale}
             criteria={sections.criteria}
             selected={sections.selected('discussions')}
@@ -620,6 +631,7 @@ function OwnedNotificationsHub({
           <SmsHubSection
             lng={lng}
             total={counts?.sms}
+            today={smsToday}
             criteria={sections.criteria}
             selected={sections.selected('sms')}
           />

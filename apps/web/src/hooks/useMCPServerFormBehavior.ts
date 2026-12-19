@@ -38,6 +38,8 @@ interface Choices {
   driver: MCPDriver;
   /** The tools' choices made in the form, by tool name; null returns one to the default. */
   toolChoices: Readonly<Record<string, MCPToolChoice | null>>;
+  /** The tools switched in the form, by tool name: written with the rest, on save. */
+  toolStates: Readonly<Record<string, boolean>>;
 }
 
 function choicesFrom(
@@ -56,7 +58,17 @@ function choicesFrom(
     confirmation: confirmationChoiceOf(base.hitl_required),
     driver: startDriver,
     toolChoices: {},
+    toolStates: {},
   };
+}
+
+/** The same value for every name, added over what the form already holds. */
+function forEvery<T>(
+  held: Readonly<Record<string, T>>,
+  names: readonly string[],
+  value: T
+): Record<string, T> {
+  return { ...held, ...Object.fromEntries(names.map(name => [name, value])) };
 }
 
 /**
@@ -69,7 +81,9 @@ function choicesFrom(
  * when a choice does. The ReAct shape is written only when the final driver differs
  * from where it started: an untouched shape stays NULL and keeps following the
  * instance default. A tool's choice is a candidate like the others: previewed with
- * them, alerted with them, written only when the form is saved.
+ * them, alerted with them, written only when the form is saved. So is a tool switched
+ * on or off in the form, one tool or every tool at once (owner request 2026-12-18):
+ * « Cancel » undoes what the form changed, whatever it was.
  */
 export function useMCPServerFormBehavior(
   stored: MCPStoredBehavior | null,
@@ -91,6 +105,23 @@ export function useMCPServerFormBehavior(
       setChoices(c => ({ ...c, toolChoices: { ...c.toolChoices, [toolName]: choice } })),
     []
   );
+  /** One choice for every tool named (owner request 2026-12-18): a candidate per tool. */
+  const setToolChoices = useCallback(
+    (toolNames: readonly string[], choice: MCPToolChoice | null) =>
+      setChoices(c => ({ ...c, toolChoices: forEvery(c.toolChoices, toolNames, choice) })),
+    []
+  );
+  const setToolState = useCallback(
+    (toolName: string, enabled: boolean) =>
+      setChoices(c => ({ ...c, toolStates: { ...c.toolStates, [toolName]: enabled } })),
+    []
+  );
+  /** Every tool named switched on or off (owner request 2026-12-18), on save. */
+  const setToolStates = useCallback(
+    (toolNames: readonly string[], enabled: boolean) =>
+      setChoices(c => ({ ...c, toolStates: forEvery(c.toolStates, toolNames, enabled) })),
+    []
+  );
 
   const candidates = useMemo((): MCPBehaviorCandidates => {
     const out: MCPBehaviorCandidates = {};
@@ -107,6 +138,7 @@ export function useMCPServerFormBehavior(
         out.react_expand_iterative = written.react_expand_iterative;
     }
     if (Object.keys(choices.toolChoices).length > 0) out.tool_choices = choices.toolChoices;
+    if (Object.keys(choices.toolStates).length > 0) out.tool_states = choices.toolStates;
     return out;
   }, [choices]);
 
@@ -116,6 +148,9 @@ export function useMCPServerFormBehavior(
     setConfirmation,
     setDriver,
     setToolChoice,
+    setToolChoices,
+    setToolState,
+    setToolStates,
     reset,
     candidates,
   };

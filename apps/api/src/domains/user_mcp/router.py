@@ -38,16 +38,6 @@ from src.domains.shared.capability_origins import capability_origins
 from src.domains.shared.capability_shares import capability_shares
 from src.domains.user_mcp.app_access import require_personal_app_access
 from src.domains.user_mcp.authorization import initiate_personal_mcp_authorization
-from src.domains.user_mcp.behavior_schemas import (
-    BehaviorPreview,
-    BehaviorPreviewRequest,
-    ServerBehavior,
-    StrategyPreview,
-    StrategyPreviewRequest,
-    ToolConfirmationRequest,
-    ToolStateRequest,
-)
-from src.domains.user_mcp.behavior_service import MCPBehaviorService
 from src.domains.user_mcp.defaults import published_defaults
 from src.domains.user_mcp.icon_lookup import icon_views, look_up_server_icon
 from src.domains.user_mcp.oauth_binding import persist_bound_oauth_credentials
@@ -295,103 +285,12 @@ async def create_server(
 # =============================================================================
 
 
-@router.post(
-    "/strategy/preview",
-    response_model=StrategyPreview,
-    summary="Preview a confirmation strategy",
-    description=(
-        "What LIA would stop asking about across the account's servers if its "
-        "confirmation strategy changed. Writes nothing."
-    ),
-)
-async def preview_confirmation_strategy(
-    request: StrategyPreviewRequest,
-    user: User = Depends(get_current_active_session),
-    db: AsyncSession = Depends(get_db),
-) -> StrategyPreview:
-    """The questions a strategy change would remove, server by server."""
-    return await MCPBehaviorService(db).strategy_preview(user, request.mcp_hitl_required)
+# What a server will do and each tool's choices live in behavior_router (extracted
+# 2026-12-18, file-size ratchet). Included HERE: the routes keep this router's prefix,
+# its capability guard and their place, before /{server_id}.
+from src.domains.user_mcp.behavior_router import behavior_router  # noqa: E402
 
-
-@router.get(
-    "/{server_id}/behavior",
-    response_model=ServerBehavior,
-    summary="What a server will do",
-    description="Who drives the server and when LIA asks, mode by mode and tool by tool.",
-)
-async def get_server_behavior(
-    server_id: UUID,
-    user: User = Depends(get_current_active_session),
-    db: AsyncSession = Depends(get_db),
-) -> ServerBehavior:
-    """The synthesis of the server as stored."""
-    return await MCPBehaviorService(db).behavior(server_id, user)
-
-
-@router.post(
-    "/{server_id}/behavior/preview",
-    response_model=BehaviorPreview,
-    summary="Preview a server's behavior",
-    description=(
-        "The synthesis under the form's candidate values, and what LIA would stop "
-        "asking about. Writes nothing."
-    ),
-)
-async def preview_server_behavior(
-    server_id: UUID,
-    request: BehaviorPreviewRequest,
-    user: User = Depends(get_current_active_session),
-    db: AsyncSession = Depends(get_db),
-) -> BehaviorPreview:
-    """The synthesis of the server as the form would leave it."""
-    return await MCPBehaviorService(db).server_preview(server_id, user, request)
-
-
-@router.put(
-    "/{server_id}/tool-confirmations",
-    response_model=ServerBehavior,
-    summary="Choose when LIA asks before one tool",
-    description=(
-        "Always ask, never ask, or null to follow the levels below. A choice is "
-        "bound to the tool's current declaration and refused for a tool the "
-        "server's last catalogue does not list."
-    ),
-)
-async def set_tool_confirmation(
-    server_id: UUID,
-    request: ToolConfirmationRequest,
-    user: User = Depends(get_current_active_session),
-    db: AsyncSession = Depends(get_db),
-) -> ServerBehavior:
-    """Record the person's choice for one tool; answer with the server's synthesis."""
-    behavior = await MCPBehaviorService(db).set_tool_choice(
-        server_id, user, request.tool_name, request.choice
-    )
-    await db.commit()
-    return behavior
-
-
-@router.put(
-    "/{server_id}/tool-states",
-    response_model=ServerBehavior,
-    summary="Switch one tool off or back on",
-    description=(
-        "A switched-off tool is never offered to LIA, in any mode. Off only for a tool the "
-        "server's last catalogue lists; on for any name."
-    ),
-)
-async def set_tool_state(
-    server_id: UUID,
-    request: ToolStateRequest,
-    user: User = Depends(get_current_active_session),
-    db: AsyncSession = Depends(get_db),
-) -> ServerBehavior:
-    """Record one tool's state; answer with the server's synthesis."""
-    behavior = await MCPBehaviorService(db).set_tool_enabled(
-        server_id, user, request.tool_name, request.enabled
-    )
-    await db.commit()
-    return behavior
+router.include_router(behavior_router)
 
 
 # =============================================================================

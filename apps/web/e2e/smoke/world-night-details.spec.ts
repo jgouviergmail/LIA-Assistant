@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { installArtOracle } from '../fixtures/world-art';
+import { pinSuiteClock } from '../fixtures/clock';
+
+// This journey builds its page without the shared fixture: it pins the suite's present itself.
+test.beforeEach(async ({ context }) => {
+  await pinSuiteClock(context);
+});
 
 test('night lights brighten the source and ground without changing daylight', async ({ page }) => {
   await installArtOracle(page);

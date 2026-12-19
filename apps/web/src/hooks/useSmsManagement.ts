@@ -126,11 +126,7 @@ export function useSmsManagement() {
       setError(false);
       setUncertain(false);
       try {
-        const outcome = await eraseOneSms(
-          mutate,
-          messageId,
-          { stillCurrent: isCurrent }
-        );
+        const outcome = await eraseOneSms(mutate, messageId, { stillCurrent: isCurrent });
         if (isCurrent()) {
           if (outcome === 'uncertain') setUncertain(true);
           else if (outcome === 'refused') setError(true);

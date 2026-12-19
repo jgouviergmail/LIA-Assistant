@@ -37,6 +37,7 @@ from src.infrastructure.llm.model_profiles import PROFILE_AUDIO_INPUT, ModelProf
 from src.infrastructure.llm.providers.ollama_urls import ollama_native_root, resolve_ollama_url
 from src.infrastructure.llm.reasoning.profiles import ollama_declared_ladder
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = get_logger(__name__)
 
@@ -344,7 +345,9 @@ async def discover_ollama_models() -> list[OllamaModelInfo]:
         return []
 
     try:
-        async with httpx.AsyncClient(timeout=settings.ollama_discovery_timeout_seconds) as client:
+        async with httpx.AsyncClient(
+            verify=shared_http1_tls_context(), timeout=settings.ollama_discovery_timeout_seconds
+        ) as client:
             listed = _listed_models(await _read_listing(client, base_url))
             models = await _completed(client, base_url, listed)
 

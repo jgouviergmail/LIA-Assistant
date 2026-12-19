@@ -45,7 +45,7 @@
     },
     "f.external_access": {
       "name": "Accès externe (API)",
-      "role": "Tes propres appareils parlent à LIA en texte brut avec une clé personnelle : Siri et Raccourcis sur iPhone, une application Android, un ESP32, un serveur. Un message ainsi envoyé est un tour de conversation comme un autre, et une confirmation se donne toujours dans LIA. Seul le condensé d'une clé est gardé ; une clé se révoque d'un geste, et l'interrupteur de l'opérateur ferme la porte sans rien effacer.",
+      "role": "Tes propres appareils parlent à LIA en texte brut avec une clé personnelle : Siri et Raccourcis sur iPhone, une application Android, un ESP32, un serveur. Un message ainsi envoyé est un tour de conversation comme un autre, et une confirmation se donne toujours dans LIA. Seul le condensé d'une clé est gardé ; une clé se révoque d'un geste, et l'interrupteur de l'opérateur ferme la porte sans rien effacer. Avec l'Audio Direct, un appareil comme le compagnon LIA tient aussi ta session Live directe à voix haute, avec sa propre clé.",
       "goal": "Joindre LIA depuis n'importe quel appareil, sans application à installer."
     },
     "f.routing": {
@@ -238,6 +238,11 @@
       "role": "La page d'accueil : agenda, e-mails, météo, rappels et une synthèse, lus une seule fois par chargement, chaque carte affichée dès qu'elle est prête.",
       "goal": "Savoir où tu en es en un coup d'œil."
     },
+    "f.feed": {
+      "name": "Le fil",
+      "role": "Ce qui est nouveau pour toi dans LIA, en une seule liste de cartes : e-mails importants, rendez-vous, tâches, SMS, rappels, météo, télé, films, news, réunions, tickets, santé, notifications, routines et ce que t'envoient tes pairs, la carte la plus récemment ajoutée en premier. Aucun modèle n'est appelé ; une carte retirée se retrouve dans les réglages.",
+      "goal": "Voir d'un coup d'œil ce qui a changé depuis ta dernière visite."
+    },
     "f.routines": {
       "name": "Routines",
       "role": "Des actions planifiées récurrentes ou conditionnelles — dont la veille d'un e-mail attendu —, avec l'historique de la semaine. Une condition peut aussi attendre ce que LIA garde elle-même (News, SMS, santé, tickets) ou l'anniversaire d'un contact.",
@@ -340,7 +345,7 @@
     },
     "f.nativeavatar": {
       "name": "Compagnons natifs animés",
-      "role": "Tu choisis un style et les variantes proposées dans le catalogue natif. Émotions, regard et accessoires suivent l'activité et le contexte disponible. Le volume est un relief approché du dessin frontal ; le dessin fixe prend le relais lorsque la présentation ou les ressources ne permettent pas l'animation.",
+      "role": "Tu choisis un style et les variantes proposées dans le catalogue natif. Émotions, regard et accessoires suivent l'activité et le contexte disponible. Bip 3D est un vrai modèle 3D ; le volume des autres est un relief approché de leur dessin. Une image fixe prend le relais lorsque la présentation ou les ressources ne permettent pas l'animation.",
       "goal": "Une présence originale qui exprime l'état de LIA et respecte ton choix d'affichage."
     },
     "f.sms": {
@@ -372,6 +377,11 @@
       "name": "Média",
       "role": "Le programme TV de ton pays et les films à l’affiche au cinéma, dans ta langue : ce soir, la grille, une émission entière, un film et sa bande-annonce. Te le rappeler, l’ajouter à ton agenda, le garder dans ta liste ; LIA te prévient quand un film de ta liste passe à la télé. Le troisième onglet, Stream, rassemble des films et des séries sur les plateformes de streaming pour le pays choisi. À ta demande, LIA dit pourquoi voir une œuvre d’après ce qu’en disent les sites spécialisés, chaque point citant sa page.",
       "goal": "Choisir quoi regarder à la télévision, au cinéma ou sur une plateforme, à partir de faits sourcés et datés."
+    },
+    "f.companion": {
+      "name": "Compagnon ESP32-S3",
+      "role": "Un petit écran AMOLED posé sur le bureau : deux yeux vivants qui clignent, regardent, réagissent au toucher et aux mouvements, et un bouton qui ouvre ta session Live directe à voix haute, avec une clé Audio Direct qui lui est propre. La voix lit sans jamais agir ; à la fin, l’échange devient ton tour dans LIA, où ce qui agit demande confirmation. Le firmware est ouvert ; l’appareil ne garde que ses réglages.",
+      "goal": "Parler à LIA et la voir vivre sur ton bureau, sans écran à ouvrir."
     }
   },
   "flows": {

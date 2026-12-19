@@ -236,8 +236,12 @@ class Gate:
                 connect_timeout=self._timeout,
                 keepalive_interval=_KEEPALIVE_SECONDS,
             ) as connection:
-                # Bytes, not text: the lines are split here (see ``_lines_of``).
-                process = await connection.create_process(" ".join(words), encoding=None)
+                # Bytes, not text: the lines are split here (see ``_lines_of``). asyncssh
+                # 2.25 types the process by its ``input`` alone, so the stream type the
+                # ``encoding=None`` decides is stated where the process is bound.
+                process: asyncssh.SSHClientProcess[bytes] = await connection.create_process(
+                    " ".join(words), encoding=None
+                )
                 process.stdin.write(payload.encode("utf-8"))
                 process.stdin.write_eof()
                 async for line in _lines_of(process.stdout.read):

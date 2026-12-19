@@ -1,0 +1,8 @@
+dependencies:
+  idf: ">=5.5,<5.6"
+  # One driver serves both display revisions (SH8601 and CO5300), as in Waveshare's own
+  # board support package.
+  espressif/esp_lcd_co5300: "2.2.0"
+  # The ES8311 codec's driver: the voice's microphone and speaker (and the speaker's own signal,
+  # which the echo canceller needs).
+  espressif/esp_codec_dev: "1.4.0"

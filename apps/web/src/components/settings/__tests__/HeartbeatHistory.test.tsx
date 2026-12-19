@@ -18,20 +18,36 @@ import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
 // The global stub returns the bare key, which cannot show whether the EXACT
 // total reached the label. This one interpolates (same pattern as
 // `ForYouCard.test.tsx`), so "10 of 137" is a testable claim.
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, opts?: Record<string, unknown>) =>
-      opts
-        ? `${key}|${Object.entries(opts)
-            .map(([k, v]) => `${k}=${v}`)
-            .join('|')}`
-        : key,
-    i18n: { language: 'fr' },
-  }),
-}));
+//
+// And it answers a `defaultValue` as i18next does: only for a key the REAL
+// catalogue does not hold. The screen names a cited source from the locale and
+// shows the raw label otherwise, so the stub has to know what the locale names.
+vi.mock('react-i18next', async () => {
+  const catalogue: unknown = (await import('../../../../locales/en/translation.json')).default;
+  const named = (key: string): boolean => {
+    let node: unknown = catalogue;
+    for (const part of key.split('.')) {
+      if (typeof node !== 'object' || node === null || !(part in node)) return false;
+      node = (node as Record<string, unknown>)[part];
+    }
+    return typeof node === 'string';
+  };
+  return {
+    useTranslation: () => ({
+      t: (key: string, opts?: Record<string, unknown>) => {
+        const { defaultValue, ...values } = opts ?? {};
+        if (defaultValue !== undefined && !named(key)) return String(defaultValue);
+        const shown = Object.entries(values);
+        return shown.length ? `${key}|${shown.map(([k, v]) => `${k}=${v}`).join('|')}` : key;
+      },
+      i18n: { language: 'fr' },
+    }),
+  };
+});
 
 import { HeartbeatHistory } from '../HeartbeatHistory';
 import type { HeartbeatNotification } from '@/hooks/useHeartbeatHistory';
+import enDict from '../../../../locales/en/translation.json';
 
 function notification(over: Partial<HeartbeatNotification> = {}): HeartbeatNotification {
   return {
@@ -277,27 +293,25 @@ describe('HeartbeatHistory — presentation keeps the delivered words', () => {
   );
 });
 
-/** Kept in step with HeartbeatSourceLabel in heartbeat/schemas.py, plus HABITS: no
- * longer emitted (ADR-375), still read in the history of earlier notifications. */
-const BACKEND_SOURCE_LABELS = [
-  'UPCOMING_CALENDAR_EVENTS',
-  'PENDING_TASKS',
-  'UNREAD_EMAILS',
-  'CURRENT_WEATHER',
-  'WEATHER_CHANGES',
-  'USER_INTERESTS',
-  'USER_MEMORIES',
-  'JOURNAL_ENTRIES',
-  'HEALTH_SIGNALS',
-  'UPCOMING_BIRTHDAYS',
-  'OPEN_LOOPS',
-  'DEPARTURE_ADVICE',
-  'HABITS',
-  'WORKBOARD',
-  'ANTICIPATED_MOMENT',
-];
+/**
+ * Every source the locale names — read from the catalogue, never re-listed here. The API's
+ * own guard (`test_frontend_source_labels.py`) holds the six locales to
+ * `HeartbeatSourceLabel`, plus `HABITS` (no longer emitted since ADR-375, still read in the
+ * history of earlier notifications); a list kept by hand in this file had fallen three
+ * labels behind it.
+ */
+const BACKEND_SOURCE_LABELS = Object.keys(enDict.heartbeat.history)
+  .filter(key => key.startsWith('source_'))
+  .map(key => key.slice('source_'.length));
 
 describe('HeartbeatHistory — canonical sources and timeline reading order', () => {
+  it('reads the names of the newest sources from the locale', () => {
+    // Guards the derivation itself: an empty list would make the cases below vacuous.
+    expect(BACKEND_SOURCE_LABELS).toEqual(
+      expect.arrayContaining(['TONIGHT_ON_SCREENS', 'NEWS_FEED', 'SMS', 'FOCUS_SESSIONS'])
+    );
+  });
+
   it.each(BACKEND_SOURCE_LABELS)('translates the backend source %s', source => {
     renderWithProviders(
       <HeartbeatHistory

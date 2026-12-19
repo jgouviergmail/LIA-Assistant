@@ -36,6 +36,7 @@ from src.infrastructure.observability.metrics_voice import (
     voice_tts_latency_seconds,
     voice_tts_requests_total,
 )
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -85,6 +86,7 @@ class ElevenLabsTTSClient:
         # handshake + DNS + TCP setup); critical when synthesising several
         # short sentences in a row (sentence streaming flow).
         self._http_client: httpx.AsyncClient = httpx.AsyncClient(
+            verify=shared_http1_tls_context(),
             timeout=self._timeout_seconds,
             limits=httpx.Limits(
                 max_keepalive_connections=10,

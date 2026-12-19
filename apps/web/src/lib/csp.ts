@@ -116,6 +116,8 @@ export const LIVE_PROVIDER_CONNECT_SRC = [
   // Fish Audio Agents: the vendor's LiveKit Cloud project (ADR-393).
   'wss://fish-agent-dn1z7qaf.livekit.cloud',
   'https://fish-agent-dn1z7qaf.livekit.cloud',
+  // Fish Audio's Realtime API, the same connector's model with no agent (2026-12-17).
+  'wss://api.fish.audio',
   'wss://api.simli.ai',
 ] as const;
 

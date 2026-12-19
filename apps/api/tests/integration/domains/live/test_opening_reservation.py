@@ -71,6 +71,7 @@ async def test_opening_owns_its_source_and_vendor_failures_have_distinct_settlem
         *,
         expires_at: datetime,
         connect_deadline_at: datetime,
+        holder: str = "page",
     ) -> LiveCredential:
         nonlocal calls
         calls += 1
@@ -131,6 +132,7 @@ async def test_opening_owns_its_source_and_vendor_failures_have_distinct_settlem
                         target_tokens=50,
                     ),
                     expires_at=datetime.now(UTC) + timedelta(minutes=10),
+                    holder="page",
                     language="en",
                     on_failure=undo,
                 )

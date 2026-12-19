@@ -14,6 +14,7 @@
  * - the whole section fits a 320 px phone without a horizontal scroll.
  */
 import { test, expect, type MockRoute } from '../fixtures';
+import { keepShot } from '../fixtures/evidence';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
 
 const GRANT_WITH_DATA = '00000000-0000-4000-8000-0000000000e1';
@@ -168,6 +169,62 @@ test.describe('sandbox network settings panel', () => {
     expect(writes[1].url).toContain(`/api/v1/sandbox/egress-grants/${GRANT_WITHOUT_DATA}`);
     await expect(page.getByText('weather.example.com')).toHaveCount(0);
     await expect(page.getByText('2 / 50 permissions')).toBeVisible();
+  });
+
+  test('« revoke all » asks first, writes once, and says how many it revoked', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    const writes: string[] = [];
+    let revoked = false;
+    await authenticate({ language: 'en' });
+    await mockApi([
+      ...ROUTES,
+      {
+        // After the page route (LIFO): once revoked, the re-read answers the empty set.
+        url: '**/api/v1/sandbox/egress-grants?*',
+        method: 'GET',
+        handler: route => route.fulfill({ json: revoked ? { ...GRANTS, items: [], total: 0 } : GRANTS }),
+      },
+      {
+        url: '**/api/v1/sandbox/egress-grants/all',
+        method: 'DELETE',
+        handler: async route => {
+          writes.push(route.request().url());
+          revoked = true;
+          await route.fulfill({ json: { revoked: 3 } });
+        },
+      },
+    ]);
+    await page.goto('/en/dashboard/settings?section=sandbox-egress');
+    await page.locator('summary', { hasText: 'Your permissions' }).click();
+    await expect(page.getByText('feeds.example.net')).toBeVisible({ timeout: 20_000 });
+    await keepShot(page, 'sandbox-egress-revoke-all-before.png');
+
+    const revokeAll = page.getByRole('button', { name: 'Revoke all', exact: true });
+    await revokeAll.click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('Revoke all your permissions?');
+    // The question says how many hosts the next runs will ask about again: the exact total.
+    await expect(dialog).toContainText('The 3 hosts you allowed');
+    await keepShot(page, 'sandbox-egress-revoke-all-confirm.png');
+    // Cancelling writes nothing.
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(writes).toEqual([]);
+
+    await revokeAll.click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke all' }).click();
+    await expect.poll(() => writes.length, { timeout: 10_000 }).toBe(1);
+    expect(writes[0]).toContain('/api/v1/sandbox/egress-grants/all');
+    await expect(page.getByText('3 permissions revoked — LIA will ask again next time.')).toBeVisible();
+    await expect(page.getByText('feeds.example.net')).toHaveCount(0);
+    await expect(page.getByText(/^No permission yet\./)).toBeVisible();
+    // The button left with the grants: the keyboard was handed on, never dropped on the page.
+    await expect(page.getByRole('button', { name: 'Revoke all', exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+    await keepShot(page, 'sandbox-egress-revoke-all-after.png');
   });
 
   test('the whole panel fits a 320 px phone without a horizontal scroll', async ({

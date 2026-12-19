@@ -15,10 +15,12 @@
  * paying for ROWS nobody is looking at — the page still waits for the fold.
  */
 
+import { useEffect } from 'react';
+
 import { useApplicationAccountQuery } from './useApplicationAccountQuery';
 import { useApplicationResourceSync } from './useApplicationResourceSync';
 
-export interface HubCounts {
+export interface HubTotals {
   peer_messages: number | null;
   proactive: number | null;
   interests: number | null;
@@ -39,6 +41,42 @@ export interface HubCounts {
   sms?: number | null;
   /** Recorded weather firings, independent of the Heartbeat history. */
   weather_alerts?: number | null;
+}
+
+/** The sections the hub counts, each one a key of {@link HubTotals}. */
+export type HubSectionKey = keyof HubTotals;
+
+export interface HubCounts extends HubTotals {
+  /**
+   * How many entries of each section are dated on the person's day (owner request
+   * 2026-12-18), read with the totals; null where a source was unreadable, absent
+   * from an older API. `ends_at` is the person's next midnight: past it, the figures
+   * describe yesterday.
+   */
+  today?: Partial<Record<HubSectionKey, number | null>> & { ends_at?: string | null };
+}
+
+/** A little past the person's midnight, so the server's clock has crossed it too. */
+const DAY_END_MARGIN_MS = 30_000;
+
+/** No local day lasts longer: a clock change adds one hour at most. */
+const LONGEST_DAY_MS = 25 * 60 * 60 * 1000;
+
+/**
+ * Read the figures again once the person's day is over, so a page left open past
+ * midnight never shows yesterday as « today ».
+ *
+ * A day already over by this device's clock, or longer than any day, is a clock that
+ * disagrees with the server's: never a reason to read in a loop.
+ */
+function useRereadAtDayEnd(endsAt: string | null | undefined, refetch: () => Promise<void>) {
+  useEffect(() => {
+    if (!endsAt) return;
+    const delay = Date.parse(endsAt) - Date.now();
+    if (!(delay > 0) || delay > LONGEST_DAY_MS) return;
+    const timer = setTimeout(() => void refetch(), delay + DAY_END_MARGIN_MS);
+    return () => clearTimeout(timer);
+  }, [endsAt, refetch]);
 }
 
 export interface UseHubCountsResult {
@@ -64,6 +102,7 @@ export function useHubCounts(): UseHubCountsResult {
   const { data, error, loading, refreshing, refetch, ownerId } =
     useApplicationAccountQuery<HubCounts>('/notifications/hub-counts', 'useHubCounts');
   useApplicationResourceSync(ownerId, 'sms', refetch);
+  useRereadAtDayEnd(data?.today?.ends_at, refetch);
 
   return { counts: data, error, loading: loading || refreshing, refetch, ownerId };
 }

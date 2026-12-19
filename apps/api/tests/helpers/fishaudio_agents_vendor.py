@@ -128,6 +128,9 @@ class FishAudioVendor:
         #: Raise this transport error on the next matching ``(method, path suffix)``.
         self.transport_failures: dict[tuple[str, str], type[httpx.TransportError]] = {}
         self._tool_seq = 0
+        #: Each tool's `updated_at`, moved by every write (measured 2026-12-17).
+        self.tool_stamps: dict[str, str] = {}
+        self._stamp_seq = 0
         self._session_seq = 0
         self._agent_seq = 0
         self.page_size_cap = 100
@@ -214,7 +217,13 @@ class FishAudioVendor:
         self._tool_seq += 1
         new_id = tool_id or f"tool{self._tool_seq:04d}"
         self.tools[new_id] = {**copy.deepcopy(TOOL_DEFAULTS), **copy.deepcopy(body)}
+        self.touch_tool(new_id)
         return new_id
+
+    def touch_tool(self, tool_id: str) -> None:
+        """Move a tool's stamp, as any write does on the vendor (an identical one too)."""
+        self._stamp_seq += 1
+        self.tool_stamps[tool_id] = f"2026-12-17T00:00:{self._stamp_seq:02d}.000000Z"
 
     def live_config(self, agent_id: str) -> dict[str, Any]:
         """The config of the version sessions run today."""
@@ -445,7 +454,12 @@ class FishAudioVendor:
             )
             for header in tool.get("headers") or []
         ]
-        return {"tool_id": tool_id, "used_by": self._used_by(tool_id), **tool}
+        return {
+            "tool_id": tool_id,
+            "used_by": self._used_by(tool_id),
+            "updated_at": self.tool_stamps.get(tool_id),
+            **tool,
+        }
 
     @staticmethod
     def _tool_refusal(tool: dict[str, Any]) -> httpx.Response | None:
@@ -482,6 +496,7 @@ class FishAudioVendor:
                     "name": tool.get("name"),
                     "tool_type": tool.get("tool_type"),
                     "used_by": self._used_by(tool_id),
+                    "updated_at": self.tool_stamps.get(tool_id),
                 }
                 for tool_id, tool in self.tools.items()
             ]
@@ -499,6 +514,7 @@ class FishAudioVendor:
             if refusal is not None:
                 return refusal
             self.tools[tool_id] = candidate
+            self.touch_tool(tool_id)
             return httpx.Response(200, json=self._tool_entity(tool_id))
         if request.method == "DELETE":
             used = self._used_by(tool_id)

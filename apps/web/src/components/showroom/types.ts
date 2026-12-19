@@ -126,9 +126,7 @@ export interface ShowroomToolDecision extends ShowroomDecisionBase {
 }
 
 export type ShowroomDecisionSpec =
-  | ShowroomDraftDecision
-  | ShowroomPhoneDecision
-  | ShowroomToolDecision;
+  ShowroomDraftDecision | ShowroomPhoneDecision | ShowroomToolDecision;
 
 /** A complete synthetic mission — versioned, immutable, i18n-key-driven. */
 export interface ShowroomMissionDefinition {

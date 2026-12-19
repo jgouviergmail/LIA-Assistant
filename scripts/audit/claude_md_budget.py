@@ -9,17 +9,29 @@ to keep additions short lived in prose and did not hold: about 250,000 character
 2026-09-27, 281,464 bytes on 2026-11-03, one bullet of 12,415 characters, and Codex
 reading only the first 32,768 bytes (measured on its session logs, 2026-10-31).
 
+A pointer that matters to one area alone belongs in an AREA RULE (``agent_rules``):
+a path-scoped file Claude Code loads when a session touches the code it covers. Those
+files are budgeted here too, and held to load where their lines apply.
+
 Contract
 --------
-Three checks, read from ``scripts/audit/claude_md_budget.json``:
+Read from ``scripts/audit/claude_md_budget.json``:
 
-* the file stays under ``max_bytes``;
-* no block exceeds ``block_max_chars``, unless ``long_blocks`` admits it with a written
-  reason and at no more than its recorded length. A block is a list item with its
-  continuation lines, or a paragraph; code fences, tables and headings are not blocks;
+* ``CLAUDE.md`` stays under ``max_bytes``;
+* no block, in ``CLAUDE.md`` or in an area rule, exceeds ``block_max_chars``, unless
+  ``long_blocks`` admits it with a written reason and at no more than its recorded
+  length. A block is a list item with its continuation lines, or a paragraph; code
+  fences, tables and headings are not blocks;
 * ``default_window.heading`` starts within ``default_window.bytes``: what Codex reads
   on a default configuration holds the commands, the conduct and the principles.
-  The check is on the order, so a repair moves a section rather than cuts one.
+  The check is on the order, so a repair moves a section rather than cuts one;
+* every area rule declares ``paths:``, each of its patterns matches a tracked file,
+  and each of its lines that names code names at least one file its paths cover: a
+  pointer loads with the code it is about, or the check says where it went astray;
+* an area rule, or a ``CLAUDE.md`` other than the root one, stays under
+  ``area_max_chars``: Claude Code loads those on demand and, past that size in a
+  200K window, hands a session only their start. ``oversized`` records the files
+  already past it, at their measured size, and only shrinks.
 
 The first two stop silent growth, never a justified addition. Lifting either takes one
 command and one sentence, and the sentence stays in the baseline for the reviewer:
@@ -35,8 +47,8 @@ Usage (from the repository root):
     python scripts/audit/claude_md_budget.py [REPO_ROOT]
         [--update | --raise REASON | --allow START REASON]
 
-Standard library only. Imports its sibling ``doc_audit`` by name: run from
-``scripts/audit/`` as a script, Python puts that directory first on the path.
+Standard library only. Imports its siblings ``agent_rules`` and ``doc_audit`` by name:
+run from ``scripts/audit/`` as a script, Python puts that directory first on the path.
 """
 
 from __future__ import annotations
@@ -44,6 +56,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -51,7 +64,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from doc_audit import blank_fenced_blocks
+import agent_rules
+from doc_audit import blank_fenced_blocks, tracked_paths
 
 __all__ = [
     "BASELINE_REL",
@@ -152,8 +166,10 @@ def load_budget(root: Path) -> dict[str, Any]:
         ("max_bytes", int),
         ("block_max_chars", int),
         ("headroom_bytes", int),
+        ("area_max_chars", int),
         ("raises", list),
         ("long_blocks", list),
+        ("oversized", list),
     ):
         if not isinstance(data.get(key), kind):
             raise ValueError(f"{BASELINE_REL}: '{key}' must be a {kind.__name__}")
@@ -169,13 +185,113 @@ def _write_budget(root: Path, budget: dict[str, Any]) -> None:
     )
 
 
-def _measure(root: Path) -> tuple[int, list[Block]]:
-    raw = (root / SOURCE).read_bytes()
-    return len(raw), blocks_of(raw.decode("utf-8"))
+def _measure(root: Path) -> int:
+    return len((root / SOURCE).read_bytes())
+
+
+def _instruction_blocks(root: Path, rules: list[agent_rules.AreaRule]) -> list[tuple[str, Block]]:
+    """Every block of ``CLAUDE.md`` and of the area rules, with the file it sits in."""
+    found = [(SOURCE, block) for block in blocks_of((root / SOURCE).read_text(encoding="utf-8"))]
+    for rule in rules:
+        offset = rule.body_line - 1
+        found.extend(
+            (rule.rel, Block(block.line + offset, block.text)) for block in blocks_of(rule.body)
+        )
+    return found
+
+
+def _on_demand_sizes(root: Path, rules: list[agent_rules.AreaRule]) -> dict[str, int]:
+    """Characters of every instruction file Claude Code loads on demand."""
+    sizes = {rule.rel: len(rule.text) for rule in rules}
+    for source, _ in agent_rules.PAIRS[1:]:
+        path = root / source
+        if path.is_file():
+            sizes[source] = len(path.read_text(encoding="utf-8"))
+    return sizes
+
+
+#: Directories a disk walk never enters: what no clone carries, or what installs fill.
+_NOT_WALKED = frozenset({".git", "node_modules", ".venv", "__pycache__", ".next", "dist"})
+
+
+def _code_files(root: Path) -> frozenset[str]:
+    """The files a pattern may match: the git index, or the disk outside a checkout."""
+    tracked = tracked_paths(root)
+    if tracked is not None:
+        return tracked[0]
+    found: set[str] = set()
+    for directory, subdirectories, names in os.walk(root):
+        subdirectories[:] = [name for name in subdirectories if name not in _NOT_WALKED]
+        base = Path(directory).relative_to(root).as_posix()
+        found.update(name if base == "." else f"{base}/{name}" for name in names)
+    return frozenset(found)
+
+
+def _area_problems(root: Path, rules: list[agent_rules.AreaRule]) -> list[str]:
+    """Say where an area rule would never load, or would load away from its lines."""
+    if not rules:
+        return []
+    files = _code_files(root)
+    index = agent_rules.CodeIndex(files)
+    problems: list[str] = []
+    for rule in rules:
+        if not rule.paths:
+            problems.append(
+                f"{rule.rel} declares no paths: it would load at every session start. Give "
+                f"it the paths of its area, or move its lines to {SOURCE}"
+            )
+            continue
+        for pattern in rule.paths:
+            compiled = agent_rules.compile_patterns([pattern])
+            if not any(agent_rules.covers(compiled, path) for path in files):
+                problems.append(
+                    f"{rule.rel}: «{pattern}» matches no tracked file, so the rule never "
+                    "loads through it. Correct the pattern to the code it means"
+                )
+        every = agent_rules.compile_patterns(rule.paths)
+        for block in blocks_of(rule.body):
+            if not _LIST_ITEM.match(block.text):
+                continue
+            named = index.named_by(block.text)
+            if named and not any(agent_rules.covers(every, path) for path in named):
+                problems.append(
+                    f"{rule.rel}:{block.line + rule.body_line - 1} names {len(named)} file(s), "
+                    f"none under its paths: «{block.start}…». Move the line to the area whose "
+                    "paths cover them, or add the file it is about to paths"
+                )
+    return problems
+
+
+def _oversized_problems(
+    root: Path, budget: dict[str, Any], rules: list[agent_rules.AreaRule]
+) -> list[str]:
+    """Hold every file loaded on demand under the size a 200K window receives whole."""
+    cap = budget["area_max_chars"]
+    admitted = {entry["file"]: entry for entry in budget["oversized"]}
+    over = {name: chars for name, chars in _on_demand_sizes(root, rules).items() if chars > cap}
+    problems: list[str] = []
+    for name, chars in sorted(over.items()):
+        entry = admitted.get(name)
+        if entry is None:
+            problems.append(
+                f"{name} is {chars} characters, over {cap}: loaded on demand, it reaches a "
+                "200K-window session cut to its start. Split it by area"
+            )
+        elif chars > entry["chars"]:
+            problems.append(
+                f"{name} grew to {chars} characters, past the {entry['chars']} recorded. "
+                "Split it by area, or bring it back under its recorded size"
+            )
+    for name in sorted(set(admitted) - set(over)):
+        problems.append(
+            f"oversized entry no longer applies: {name}. Lock the gain: "
+            "task docs:budget -- --update"
+        )
+    return problems
 
 
 def check(root: Path) -> Outcome:
-    """Compare ``CLAUDE.md`` with its budget.
+    """Compare ``CLAUDE.md`` and the area rules with their budget.
 
     Args:
         root: Repository root.
@@ -184,31 +300,32 @@ def check(root: Path) -> Outcome:
         The size, the ceiling, and one sentence per problem, each naming its repair.
     """
     budget = load_budget(root)
-    size, blocks = _measure(root)
+    size = _measure(root)
+    rules = agent_rules.read_area_rules(root)
     cap = budget["block_max_chars"]
     problems: list[str] = []
     if size > budget["max_bytes"]:
         problems.append(
-            f"{SOURCE} is {size} bytes, over its ceiling of {budget['max_bytes']}. Move the "
-            "detail to its ADR; if the addition earns its place: "
-            'task docs:budget -- --raise "<why>"'
+            f"{SOURCE} is {size} bytes, over its ceiling of {budget['max_bytes']}. Move a "
+            "pointer that matters to one area to that area's rule, the detail to its ADR; "
+            'if the addition earns its place: task docs:budget -- --raise "<why>"'
         )
     admitted = {entry["starts"]: entry for entry in budget["long_blocks"]}
     long_starts = set()
-    for block in blocks:
+    for name, block in _instruction_blocks(root, rules):
         if len(block.text) <= cap:
             continue
         long_starts.add(block.start)
         entry = admitted.get(block.start)
         if entry is None:
             problems.append(
-                f"{SOURCE}:{block.line} is a block of {len(block.text)} characters (cap {cap}): "
+                f"{name}:{block.line} is a block of {len(block.text)} characters (cap {cap}): "
                 f"«{block.start}…». Keep the rule, what enforces it and the ADR; if it cannot "
                 'be shorter: task docs:budget -- --allow "<start>" "<why>"'
             )
         elif len(block.text) > entry["chars"]:
             problems.append(
-                f"{SOURCE}:{block.line} grew to {len(block.text)} characters, past the "
+                f"{name}:{block.line} grew to {len(block.text)} characters, past the "
                 f"{entry['chars']} admitted: «{block.start}…». Condense it, or state why: "
                 'task docs:budget -- --allow "<start>" "<why>"'
             )
@@ -218,6 +335,8 @@ def check(root: Path) -> Outcome:
             "Lock the gain: task docs:budget -- --update"
         )
     problems.extend(_window_problems(root, budget))
+    problems.extend(_area_problems(root, rules))
+    problems.extend(_oversized_problems(root, budget, rules))
     return Outcome(size, budget["max_bytes"], tuple(problems))
 
 
@@ -251,14 +370,19 @@ def update(root: Path) -> list[str]:
         One line per change.
     """
     budget = load_budget(root)
-    size, blocks = _measure(root)
+    size = _measure(root)
+    rules = agent_rules.read_area_rules(root)
     cap = budget["block_max_chars"]
     changes: list[str] = []
     ceiling = min(budget["max_bytes"], size + budget["headroom_bytes"])
     if ceiling < budget["max_bytes"]:
         changes.append(f"ceiling {budget['max_bytes']} -> {ceiling}")
         budget["max_bytes"] = ceiling
-    lengths = {block.start: len(block.text) for block in blocks if len(block.text) > cap}
+    lengths = {
+        block.start: len(block.text)
+        for _, block in _instruction_blocks(root, rules)
+        if len(block.text) > cap
+    }
     kept = []
     for entry in budget["long_blocks"]:
         measured = lengths.get(entry["starts"])
@@ -270,6 +394,18 @@ def update(root: Path) -> list[str]:
             entry["chars"] = measured
         kept.append(entry)
     budget["long_blocks"] = kept
+    sizes = _on_demand_sizes(root, rules)
+    still_over = []
+    for entry in budget["oversized"]:
+        chars = sizes.get(entry["file"], 0)
+        if chars <= budget["area_max_chars"]:
+            changes.append(f"removed oversized {entry['file']}")
+            continue
+        if chars < entry["chars"]:
+            changes.append(f"oversized {entry['file']} {entry['chars']} -> {chars}")
+            entry["chars"] = chars
+        still_over.append(entry)
+    budget["oversized"] = still_over
     _write_budget(root, budget)
     return changes
 
@@ -294,7 +430,7 @@ def raise_ceiling(root: Path, reason: str) -> int:
     """
     _require_reason(reason)
     budget = load_budget(root)
-    size, _ = _measure(root)
+    size = _measure(root)
     ceiling: int = size + budget["headroom_bytes"]
     if ceiling <= budget["max_bytes"]:
         raise ValueError(
@@ -329,9 +465,9 @@ def allow_block(root: Path, start: str, reason: str) -> Block:
     """
     _require_reason(reason)
     budget = load_budget(root)
-    _, blocks = _measure(root)
+    blocks = _instruction_blocks(root, agent_rules.read_area_rules(root))
     cap = budget["block_max_chars"]
-    matches = [b for b in blocks if len(b.text) > cap and b.text.startswith(start)]
+    matches = [b for _, b in blocks if len(b.text) > cap and b.text.startswith(start)]
     if len(matches) != 1:
         raise ValueError(f"{len(matches)} blocks over the cap open with «{start}»; expected one")
     block = matches[0]
@@ -368,9 +504,7 @@ def main(argv: list[str]) -> int:
             return 0
         if args.allow is not None:
             block = allow_block(root, args.allow[0], args.allow[1])
-            print(
-                f"claude_md_budget: admitted {SOURCE}:{block.line} at {len(block.text)} characters"
-            )
+            print(f"claude_md_budget: admitted «{block.start}…» at {len(block.text)} characters")
             return 0
         outcome = check(root)
     except (OSError, ValueError) as error:

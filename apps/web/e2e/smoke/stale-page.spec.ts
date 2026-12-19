@@ -8,6 +8,7 @@
  * deployment replaced it under an open tab.
  */
 import { test, expect } from '../fixtures';
+import { suiteNow } from '../fixtures/clock';
 
 const NOTICE = 'A new version of LIA is available';
 
@@ -53,7 +54,7 @@ test('a stale page offers the reload on a phone and reloads on the keyboard act 
 
   // A deployment replaced the server under the open tab.
   served = `${own}-next`;
-  await page.clock.install();
+  await page.clock.install({ time: suiteNow() });
   await page.clock.fastForward(61_000);
   await comeBackToTheTab(page);
   await expect(notice).toBeVisible();

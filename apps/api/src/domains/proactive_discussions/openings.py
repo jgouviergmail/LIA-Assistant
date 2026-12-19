@@ -23,7 +23,7 @@ from src.domains.proactive_discussions.models import DiscussionOpeningRecord
 from src.domains.proactive_discussions.repository import DiscussionRepository
 from src.domains.proactive_discussions.schemas import DiscussionFeedback
 from src.domains.proactive_discussions.write_schemas import DiscussionPolicyPatch
-from src.domains.shared.discussion_sources import DiscussionValue, SourceKey
+from src.domains.shared.discussion_sources import DiscussionValue, PublicSourceKey
 from src.domains.shared.discussion_sql import native_discussion_page
 from src.domains.shared.display_queries import (
     display_fields,
@@ -31,12 +31,13 @@ from src.domains.shared.display_queries import (
     read_display_page,
 )
 from src.domains.shared.display_query import DisplayQuery
+from src.infrastructure.database.day_tally import DayTally, DayWindow, read_day_tally
 
 
 class OpeningEvidence(DiscussionValue):
     """One source an opening rested on, as recorded when it was published."""
 
-    source: SourceKey = Field(description="The source the evidence came from.")
+    source: PublicSourceKey = Field(description="The source the evidence came from.")
     observed_at: AwareDatetime = Field(description="When LIA read it.")
     occurred_at: AwareDatetime | None = Field(
         default=None, description="When the fact itself happened, when known."
@@ -206,6 +207,25 @@ async def count_openings(db: AsyncSession, owner: UUID) -> int:
     return int(await db.scalar(_visible_openings(select(func.count()), owner=owner)) or 0)
 
 
+async def tally_openings(db: AsyncSession, owner: UUID, day: DayWindow) -> DayTally:
+    """The visible openings, and how many LIA published on the person's ``day``.
+
+    Args:
+        db: The session to read with.
+        owner: The account.
+        day: The person's local day, as instants.
+
+    Returns:
+        Both figures, from one statement over the history's own filter.
+    """
+    return await read_day_tally(
+        db,
+        _visible_openings(select(DiscussionOpeningRecord.id), owner=owner),
+        DiscussionOpeningRecord.created_at,
+        day,
+    )
+
+
 async def list_openings(db: AsyncSession, owner: UUID, request: OpeningPageRequest) -> OpeningPage:
     """Return one page of the person's visible openings, newest first, with their total.
 
@@ -249,6 +269,46 @@ async def list_openings(db: AsyncSession, owner: UUID, request: OpeningPageReque
         total=page.total,
         next_cursor=items[-1].id if len(page.rows) > request.limit else None,
     )
+
+
+async def list_openings_since(
+    db: AsyncSession, owner: UUID, *, since: datetime, cap: int
+) -> tuple[list[OpeningView], int]:
+    """The person's visible openings published since an instant, newest first, and their total.
+
+    The same visibility as the history page and the hub (``_visible_openings``): a reader of a
+    window (the feed, ADR-422) reads it through the one filter, never a second spelling.
+
+    Args:
+        db: Reader-owned session.
+        owner: The account.
+        since: The oldest publication kept (UTC).
+        cap: The most openings returned.
+
+    Returns:
+        At most ``cap`` openings and the exact count of the window.
+    """
+    window = DiscussionOpeningRecord.created_at >= since
+    rows = await db.execute(
+        _visible_openings(
+            select(
+                DiscussionOpeningRecord.id,
+                DiscussionOpeningRecord.message_id,
+                DiscussionOpeningRecord.created_at,
+                DiscussionOpeningRecord.state,
+                ConversationMessage.content,
+                ConversationMessage.message_metadata["discussion_feedback"].astext.label(
+                    "feedback"
+                ),
+            ),
+            owner=owner,
+        )
+        .where(window)
+        .order_by(DiscussionOpeningRecord.created_at.desc(), DiscussionOpeningRecord.id.asc())
+        .limit(cap)
+    )
+    total = await db.scalar(_visible_openings(select(func.count()), owner=owner).where(window))
+    return [OpeningView.model_validate(dict(row)) for row in rows.mappings()], int(total or 0)
 
 
 async def list_display_openings(

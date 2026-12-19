@@ -216,7 +216,30 @@ What one run walks through, as a user would:
 7. clicking "use a different server" on the offline screen — the CLICK, not a
    plugin call — forgets the origin and lands the next launch back on setup;
    this scene doubles as the replay oracle for scene 6, since `recreate()`
-   replays a launch intent that was not consumed.
+   replays a launch intent that was not consumed;
+8. the back gesture walks the page's history (a press on the page first:
+   Chromium skips on back the entries a page added before any user
+   activation), then leaves the app at its start;
+9. a notification tap — the `OPEN_CHAT` intent Firebase builds from the push's
+   `click_action` — opens the push's dashboard page warm, falls back to the
+   chat for a foreign address, opens it once when the tap STARTS the app (a
+   retry replays nothing), and back on the offline screen leaves the app. Last
+   on purpose: a tap that starts the app replaces the launch intent scene 7
+   needs;
+10. what the page may know of the shell's permissions, on the setup screen:
+   `get()` states the notifications Android allows, then withdrawn; a position
+   granted while Android allows it reads `granted` to the page's Permissions
+   API, survives a restart, and goes once Android withdraws the permission. The
+   grant the configured origin receives up front needs a page of that origin,
+   which this serverless bench never loads: it was measured against a real
+   server ([GUIDE_MOBILE_ANDROID.md](../../docs/guides/GUIDE_MOBILE_ANDROID.md)).
+
+Scenes 8 and 9 were measured failing on the shell of 2026-12-18 (no back
+handling, no activity for `OPEN_CHAT`) and passing on the corrected one. Each
+check of scene 10 has its measured counterpart: the shell of 2026-12-18 stated no
+permission in `get()` and its page read `prompt` after a granted position (on a
+phone), and a build that kept the grant without aligning it read `granted` after
+the permission was withdrawn.
 
 ### What its first runs caught, before it ever went green
 

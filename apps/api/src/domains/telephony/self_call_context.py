@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Final
 from uuid import UUID
@@ -89,12 +89,14 @@ class ContextSection:
         lines: What it says, one fact per line.
         failed: True when the source could not be read.
         opened: False when the person has no such source — nothing to file.
+        duration_ms: What reading it cost, answered or failed.
     """
 
     key: str
     lines: list[str] = field(default_factory=list)
     failed: bool = False
     opened: bool = True
+    duration_ms: int = 0
 
 
 async def _fetch_agenda(user_id: UUID, *, timezone: str, language: str) -> list[str] | None:
@@ -266,17 +268,20 @@ async def _read_sections(fetchers: Mapping[str, SectionFetcher]) -> list[Context
         fetch = fetchers.get(key)
         if fetch is None:
             continue
+        started = time.monotonic()
         try:
             lines = await fetch()
-            if lines is None:
-                sections.append(ContextSection(key=key, opened=False))
-            else:
-                sections.append(ContextSection(key=key, lines=list(lines)))
+            section = (
+                ContextSection(key=key, opened=False)
+                if lines is None
+                else ContextSection(key=key, lines=list(lines))
+            )
         except Exception as exc:  # noqa: BLE001 — one blind section never costs the call
             logger.warning(
                 "self_call_context_section_failed", section=key, error_type=type(exc).__name__
             )
-            sections.append(ContextSection(key=key, failed=True))
+            section = ContextSection(key=key, failed=True)
+        sections.append(replace(section, duration_ms=round((time.monotonic() - started) * 1000)))
     return sections
 
 
@@ -333,12 +338,22 @@ async def build_owner_context(
     text = _render(
         sections, language=language, budget_tokens=settings.telephony_self_context_max_tokens
     )
+    duration_ms = int((time.monotonic() - started) * 1000)
+    failed = [section.key for section in sections if section.failed]
     record_surface_consultations(
         surface=surface,
         user_id=user_id,
         opened=[section.key for section in sections if section.opened],
-        failed=[section.key for section in sections if section.failed],
-        duration_ms=int((time.monotonic() - started) * 1000),
+        failed=failed,
+        duration_ms=duration_ms,
+    )
+    # What each section cost (latency lot 0): keys and milliseconds, never a line read.
+    logger.info(
+        "owner_context_read",
+        surface=surface,
+        section_ms={section.key: section.duration_ms for section in sections},
+        failed=failed,
+        total_ms=duration_ms,
     )
     return text
 

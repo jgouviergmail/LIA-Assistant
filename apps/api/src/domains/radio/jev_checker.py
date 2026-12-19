@@ -4,7 +4,8 @@ One Noul per checked line: "this line makes a claim its cited facts do not
 support". A batch is accepted only when EVERY line is decided — its probability at
 most the ``line_margin`` gate (supported) or at least ``1 - line_margin``
 (unsupported), compared exactly (``jev_gates.py``); anything in between hands the
-whole script to the existing verifier.
+whole script to the existing verifier, whose verdict on each line is then filed beside
+the side JEV leaned to (``jev_fallback_agreement``).
 """
 
 import json
@@ -18,7 +19,11 @@ from pydantic import JsonValue
 
 from src.core.constants import JEV_SHARED_STATE_BATCH_BYTES
 from src.domains.agents.prompts.prompt_loader import load_prompt
-from src.domains.llm_config.jev_gates import gate_passes, threshold_for
+from src.domains.llm_config.jev_fallback_agreement import (
+    UnappliedAnswer,
+    compare_with_fallback,
+)
+from src.domains.llm_config.jev_gates import gate_passes, leans_present, threshold_for
 from src.domains.llm_config.jev_registry import JevUsage
 from src.domains.llm_config.jev_statistics_sink import count_jev_outcome
 from src.domains.radio.checking import checked_positions
@@ -34,11 +39,8 @@ from src.infrastructure.observability.metrics_jev import (
     jev_decision_duration_seconds,
 )
 
-# Chosen on the 30 synthetic calibration scripts (no wrong acceptance), verified on
-# the 24 held-out stories (no wrong acceptance; 94 % of the scripts decided natively
-# against 77 % for the former three-way Choice), 2026-10-11.
-DECISION_MARGIN = 0.16
-# The script shape those corpora measured: at most this many checked lines.
+# The margin that decides a line is a declared gate (``jev_gates.py``, ``line_margin``).
+# The script shape its corpora measured: at most this many checked lines.
 MAX_CHECKED_LINES = 24
 
 LocalRefusal = Literal["too_many_lines", "missing_references", "request_too_large"]
@@ -92,6 +94,32 @@ def _flagged(attempt: DecisionAttempt, probability: float) -> bool:
     """A decided line at or above ``1 - margin`` makes a claim its facts do not support."""
     margin = threshold_for(attempt.thresholds, JevUsage.RADIO_VERIFICATION, "line_margin")
     return Decimal(str(probability)) >= 1 - margin
+
+
+def _compare_with_verifier(
+    attempt: DecisionAttempt, positions: Sequence[int], unsupported: frozenset[int] | None
+) -> None:
+    """File the existing verifier's verdict on each line beside the side JEV leaned to.
+
+    One undecided line hands the WHOLE script back: the lines JEV decided were not applied
+    either, and each is compared at its own distance to a certain answer. A verifier that
+    returned no usable verdict decided nothing and files nothing.
+
+    Args:
+        attempt: The native attempt whose answers were not applied.
+        positions: The places of the checked lines.
+        unsupported: The places the existing verifier did not vouch for, or ``None``.
+    """
+    if unsupported is None or attempt.outcome != "success":
+        return
+    for index in positions:
+        answer = attempt.nouls.get(f"line{index}")
+        if answer is not None:
+            # The compared term: whether the line makes a claim its facts do not support.
+            unapplied = UnappliedAnswer(
+                JevUsage.RADIO_VERIFICATION, "line_margin", answer.noul, leans_present(answer.noul)
+            )
+            compare_with_fallback(unapplied, index in unsupported)
 
 
 class JevLineChecker:
@@ -149,7 +177,9 @@ class JevLineChecker:
             usage=JevUsage.RADIO_VERIFICATION, outcome=outcome
         ).observe(perf_counter() - started)
         if not accepted:
-            return await self._fallback.unsupported(lines, pack)
+            decided = await self._fallback.unsupported(lines, pack)
+            _compare_with_verifier(attempt, positions, decided)
+            return decided
         return frozenset(
             index for index in positions if _flagged(attempt, attempt.nouls[f"line{index}"].noul)
         )

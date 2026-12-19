@@ -125,10 +125,18 @@ export interface LiveRates {
   audio_input_unit_price: number | null;
   audio_output_unit_price: number | null;
   /**
-   * USD per 1M image/video input tokens, when the tariff declares one: what the
-   * camera's frames are billed at. Absent on an older server.
+   * What the person's camera is billed at, in the tariff's unit: USD per 1M image/video
+   * input tokens, or per minute (hour) of shared video on a time-billed tariff (ADR-299
+   * amendment 2026-12-18). Absent on an older server.
    */
   video_input_unit_price?: number | null;
+  /**
+   * USD per 1M text input tokens read from the provider's cache — the input
+   * rate itself when the tariff declares no cache price. Its ratio to the input
+   * rate is the discount a cached token of ANY modality gets (`cacheRatio`).
+   * Absent on an older server: no discount.
+   */
+  cached_input_unit_price?: number | null;
   usd_eur_rate: number;
 }
 
@@ -138,7 +146,9 @@ export type LiveVideoResolution = 'low' | 'medium' | 'high';
 /**
  * How the camera's frames are sent on THIS session — published only when the
  * person's camera may be offered: the model sees, the instance allows it and
- * the tariff can price what it sends (ADR-299 amendment 2026-12-04).
+ * the tariff can price what it sends (ADR-299 amendment 2026-12-04). The fields
+ * pace a wire that reads still images; a wire that carries the camera as a track
+ * of its connection reads none of them (amendment 2026-12-18).
  */
 export interface LiveVideoInput {
   /** Milliseconds between two frames — the provider's own bound at least. */
@@ -175,6 +185,8 @@ export interface LiveVendorBill {
 export interface LiveVoice {
   name: string;
   characteristic: string;
+  /** The name it is shown under when its id is not one (a Fish Audio library voice). */
+  label?: string | null;
 }
 
 /** `POST /live/voices/sample` — one sentence in a voice, on the person's key. */
@@ -279,6 +291,12 @@ export interface LiveConfigResponse {
   direct_lines: Record<string, string>;
   /** One delivery note per register of the tone vocabulary (ADR-253), for the bridge. */
   tone_lines: Record<string, string>;
+  /**
+   * `camera_shared`, `camera_stopped` — what a wire carrying the camera as a track tells
+   * the model, silently, when the person starts or stops sharing it (ADR-299 amendment
+   * 2026-12-18). Absent on an older server: nothing is said.
+   */
+  camera_lines?: Record<string, string>;
 }
 
 /**
@@ -531,6 +549,13 @@ export interface LiveUsageReport {
     audioIn: number;
     /** Image and video input tokens — the camera's frames, billed at a rate of their own. */
     videoIn: number;
+    /**
+     * The share of `textIn`, `audioIn` and `videoIn` the provider read from its
+     * cache (`cacheTokensDetails`): counted there once, billed at the cache's rate.
+     */
+    cachedTextIn: number;
+    cachedAudioIn: number;
+    cachedVideoIn: number;
     textOut: number;
     audioOut: number;
     /** Thinking tokens, billed at the text output rate. */
@@ -591,4 +616,11 @@ export interface LiveConnectOptions {
    * provider's answer comes back.
    */
   exchangeOffer?: (credential: string, sdp: string) => Promise<string>;
+  /**
+   * The camera policy the API published, where the session may offer the person's camera:
+   * a wire that carries it as a track negotiates one in its offer, so the camera can be put
+   * on and taken off later without a new offer, and holds the track to the policy's pace
+   * and edge (ADR-299 amendment 2026-12-18).
+   */
+  video?: Pick<LiveVideoInput, 'frame_interval_ms' | 'max_edge_px'> | null;
 }

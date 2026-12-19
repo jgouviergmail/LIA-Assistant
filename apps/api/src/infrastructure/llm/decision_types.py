@@ -7,7 +7,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.infrastructure.llm.jev_debug_models import JevCallTrace
-from src.infrastructure.llm.typesafe_client import ChoiceAnswer, NoulAnswer
+from src.infrastructure.llm.typesafe_client import ChoiceAnswer, NoulAnswer, ScoreAnswer
 
 
 class DecisionCharge(BaseModel):
@@ -40,3 +40,4 @@ class DecisionAttempt:
     answers: dict[str, ChoiceAnswer] = field(default_factory=dict)
     nouls: dict[str, NoulAnswer] = field(default_factory=dict)
     thresholds: Mapping[str, Decimal] = field(default_factory=dict)
+    scores: dict[str, ScoreAnswer] = field(default_factory=dict)

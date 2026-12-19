@@ -218,16 +218,12 @@ describe('OperationsJournal', () => {
 
     await user.click(screen.getByRole('button', { name: `${KEYS}.open_only` }));
 
-    expect(runsHook).toHaveBeenLastCalledWith(
-      expect.objectContaining({ page: 1, openOnly: true })
-    );
+    expect(runsHook).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, openOnly: true }));
     expect(screen.getByText(`${KEYS}.empty_open`)).toBeVisible();
   });
 
   it('pages through the journal with its exact total', async () => {
-    runsHook.mockReturnValue(
-      queryResult({ data: page([line()], { total: 41, total_pages: 3 }) })
-    );
+    runsHook.mockReturnValue(queryResult({ data: page([line()], { total: 41, total_pages: 3 }) }));
     const user = userEvent.setup();
     show();
 
@@ -391,9 +387,7 @@ describe('OperationsJournal', () => {
 
     beforeEach(() => {
       runsHook.mockReturnValue(queryResult({ data: page([open]) }));
-      runHook.mockReturnValue(
-        queryResult({ data: detail({ ...open, report: '', commands: [] }) })
-      );
+      runHook.mockReturnValue(queryResult({ data: detail({ ...open, report: '', commands: [] }) }));
     });
 
     it('is offered on an open run only', async () => {
@@ -445,7 +439,12 @@ describe('OperationsJournal', () => {
       const restore = emulateChromeBlur();
       try {
         closeRun.mockResolvedValue({ outcome: 'abandoned' });
-        const closed = { ...open, status: 'lost', error_code: 'abandoned', ended_at: open.created_at };
+        const closed = {
+          ...open,
+          status: 'lost',
+          error_code: 'abandoned',
+          ended_at: open.created_at,
+        };
         // The run is read again once the decision is taken: it is closed now.
         const refetch = vi.fn(async () => {
           runHook.mockReturnValue(

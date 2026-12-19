@@ -34,6 +34,7 @@ from src.core.constants import (
 )
 from src.domains.users.display_preferences_columns import DisplayPreferencesColumns
 from src.domains.users.document_preferences_columns import DocumentPreferencesColumns
+from src.domains.users.feed_preferences_columns import FeedPreferencesColumns
 from src.domains.users.image_generation_columns import ImageGenerationColumns
 from src.domains.users.journal_lifecycle_columns import JournalLifecycleColumns
 from src.domains.users.live_preferences_columns import LivePreferencesColumns
@@ -62,6 +63,7 @@ class User(
     JournalLifecycleColumns,
     DisplayPreferencesColumns,
     DocumentPreferencesColumns,
+    FeedPreferencesColumns,
     ImageGenerationColumns,
     LivePreferencesColumns,
     MCPConfirmationColumns,

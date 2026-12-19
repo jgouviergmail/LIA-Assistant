@@ -87,7 +87,11 @@ The **Timeline** section puts everything dated with the person on one line,
 newest first: open commitments, calls, memories, relayed messages and text
 messages, plus the emails and the meetings the card has already read. Meetings
 still to come lead under **Upcoming**; after them every day has its own
-heading, and each row is worded exactly as in its own section.
+heading, and each row is worded exactly as in its own section. An exchange
+also states its direction there, in the same badge as in its section:
+**Received** for what the person sent you (an email, an SMS, a relayed
+message), **Sent** for what you sent them, every call LIA placed included. A
+memory, a commitment or a meeting is no exchange and states none.
 
 It is folded like every section and reads nothing until you open it. It then
 loads one page — the same size as a section's — and **Older** loads the next,

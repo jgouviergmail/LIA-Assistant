@@ -33,12 +33,23 @@ import {
   expectUnder,
 } from './phone-lines';
 
+/**
+ * The instant these journeys are played at, and the page's clock (`beforeEach`): noon in Paris,
+ * the account's zone. Read off the real clock by the spec and by the page, « today » could fall on
+ * the two sides of midnight within one run; pinned, the tasks due today are the page's today
+ * (guard `e2e-real-clock.guard.test.ts`).
+ */
+const NOW = Date.parse('2026-12-02T11:00:00Z');
 const TODAY = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Paris',
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
-}).format(new Date());
+}).format(NOW);
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: NOW });
+});
 
 function shifted(days: number): string {
   const day = new Date(`${TODAY}T12:00:00Z`);

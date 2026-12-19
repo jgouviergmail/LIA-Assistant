@@ -31,9 +31,9 @@ from src.core.constants import (
 from src.domains.shared.discussion_sources import (
     DiscussionValue,
     NonEmpty,
+    PublicSourceKey,
     ResearchRequest,
     SensitiveTopic,
-    SourceKey,
 )
 
 
@@ -55,7 +55,7 @@ class DiscussionPolicy(DiscussionValue):
     daily_max: Annotated[
         StrictInt | None, Field(ge=1, description="Most openings per local day; null: none.")
     ] = 2
-    sources: tuple[SourceKey, ...] = Field(
+    sources: tuple[PublicSourceKey, ...] = Field(
         default=(), description="The sources the person allowed, each its own consent."
     )
     sensitive_topics: tuple[SensitiveTopic, ...] = Field(

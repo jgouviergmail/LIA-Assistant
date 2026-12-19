@@ -26,6 +26,10 @@ The **Cinema** tab offers three modes: **In cinemas**, **Coming soon** and **My 
 
 **⚠️ What it does not have:** cinema showtimes (no source gives them). Streaming offers live in the **Stream** tab. A synopsis that only exists in another language says so.
 
+## Can I see the other films of a film's director?
+
+Yes: in a film's window, **Films by the director** (**Works by the creator** for a series) lists what its director made, the most recent first — each work's poster, title, year and genres, the series marked **Series** and the work you are on marked **This film**. The most recent show first, and **Show the others** gives the rest. Pressing a poster opens that work in the same window (a series in **Stream**). It is in the Cinema and Stream windows, and in a TV programme's window when the guide recognised the film. It unfolds when you press it and folds again the same way; nothing is read before you first open it, and it calls no AI: it is free. When TMDB cannot read a director's page, the window says so rather than « no work ».
+
 ## How do I keep a programme or a film in mind?
 
 **⏰ Remind me:** on a programme, **Remind me** sets one of your reminders a few minutes before it starts; a programme starting too soon offers none. It is an ordinary reminder: you find it with the others. You choose how long before it rings (it can ring as the programme starts) in **Settings › Media › Reminders**.
@@ -52,7 +56,9 @@ If a fresh Stream selection is already prepared, the card can also show one film
 
 ## Can I ask the assistant about TV and films?
 
-Yes, in the chat: « what's on TV tonight? », « what's on France 2 tomorrow evening? », « which films come out this week? », « tell me about Dune », « is my list on TV this week? ». LIA answers with cards built from the same guide and the same cinema as the page, and can add a film to your list or take it out (you can undo it at once).
+Yes, in the chat: « what's on TV tonight? », « what's on France 2 tomorrow evening? », « which films come out this week? », « tell me about Dune », « what else did the director of Dune make? », « is my list on TV this week? ». LIA answers with cards built from the same guide and the same cinema as the page, and can add a film to your list or take it out (you can undo it at once).
+
+By voice too: in Live direct, on the phone as in the browser, LIA can look into the TV guide, films and series and tell you the answer, as long as you leave those domains on in **Settings → My phone**. Your radio can tell tonight's picks, your proactive notifications can mention one that meets an interest of yours, and a proactive discussion can start from your list once you allow it — each with its own switch.
 
 ## What can LIA's AI do in Media, and what does it cost?
 

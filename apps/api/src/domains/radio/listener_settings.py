@@ -42,6 +42,7 @@ from src.domains.radio.errors import (
 from src.domains.radio.newsroom.catalogue import CATALOGUE
 from src.domains.radio.newsroom.sources import Discovery, DiscoveryOutcome, discover_feed
 from src.domains.radio.options import build_options
+from src.domains.radio.personal import SOURCE_FEATURE_FLAGS
 from src.domains.radio.preferences import RadioPreferences
 from src.domains.radio.repository import (
     RadioSource,
@@ -102,6 +103,11 @@ async def radio_options(language: str) -> RadioOptionsResponse:
         timer_max_minutes=settings.radio_timer_max_minutes,
         verification_default=VerificationMode(settings.radio_verification_default),
         custom_sources_max=settings.radio_custom_sources_max,
+        unmounted=frozenset(
+            source
+            for source, flag in SOURCE_FEATURE_FLAGS.items()
+            if not getattr(settings, flag, False)
+        ),
     )
 
 

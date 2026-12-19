@@ -15,14 +15,14 @@ from src.domains.proactive_discussions.context_store.models import (
 from src.domains.proactive_discussions.context_store.schemas import ContextKind
 from src.domains.proactive_discussions.policy import effective_sources
 from src.domains.proactive_discussions.schemas import DiscussionPolicy
-from src.domains.shared.discussion_sources import DiscussionValue, SourceKey
+from src.domains.shared.discussion_sources import SOURCE_MEANING, DiscussionValue, SourceKey
 
 
 # MODEL-FACING (discussion_context.read tool) and the context page's query parameters:
 # a docstring or field description would become schema text the planner reads.
 class ContextFilters(DiscussionValue):
     query: Annotated[str | None, Field(max_length=160)] = None
-    source: SourceKey | None = None
+    source: Annotated[SourceKey | None, Field(json_schema_extra=SOURCE_MEANING)] = None
     kind: ContextKind | None = None
     usable: bool | None = None
     created_from: AwareDatetime | None = None

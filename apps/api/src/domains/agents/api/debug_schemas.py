@@ -14,7 +14,7 @@ class ObservationRequest(ConversationSelection):
     model_config = ConfigDict(extra="forbid")
     operation_id: UUID = Field(description="Client operation id for lost-response idempotence.")
     kind: Literal["chat", "jev"] = Field(
-        default="chat", description="Discussion or account-wide JEV view."
+        default="chat", description="The discussion's events, or the JEV calls its work makes."
     )
 
 
@@ -25,10 +25,8 @@ class ObservationReservation(BaseModel):
     token: str = Field(
         description="Private capability nonce in an authenticated request header only."
     )
-    conversation_id: UUID | None = Field(
-        description="Resolved discussion; null for account-wide JEV."
-    )
-    conversation_revision: int | None = Field(description="Resolved generation; null for JEV.")
+    conversation_id: UUID = Field(description="Resolved discussion, whichever the view.")
+    conversation_revision: int = Field(description="Resolved generation, whichever the view.")
     lease_ms: int = Field(description="Maximum server visibility lease without renewal.")
     renew_ms: int = Field(description="Renewal interval while effectively visible.")
     event_bytes: int = Field(description="Maximum encoded observation event bytes.")

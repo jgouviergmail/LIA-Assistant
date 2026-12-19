@@ -13,6 +13,7 @@
 
 import { test, expect } from '../fixtures';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
+import { suiteNow } from '../fixtures/clock';
 
 async function revealSections(page: import('@playwright/test').Page): Promise<string[]> {
   const ids = await page.evaluate(() =>
@@ -30,7 +31,7 @@ test.describe('/more — no horizontal overflow on mobile (fr), animations runni
   });
 
   test('stays within 375px through the scene cycles of every section', async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: suiteNow() });
     await page.goto('/more');
     await awaitStyledPage(page, '/more animation pass');
 

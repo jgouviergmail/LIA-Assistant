@@ -5,12 +5,19 @@ import { meetingDetail } from '@/__tests__/fixtures/meeting-detail';
 import type { UseMeetingReturn } from '@/hooks/useMeetings';
 import type { MeetingReport } from '@/types/meetings';
 
-const { auth, query } = vi.hoisted(() => ({ auth: { owner: 'one' }, query: vi.fn() }));
+const { auth, query, push, feed } = vi.hoisted(() => ({
+  auth: { owner: 'one' },
+  query: vi.fn(),
+  push: vi.fn(),
+  // The feed's way back while the meeting a card of the feed opened is shown (`FeedVisit.tsx`).
+  feed: { back: null as { href: string; label: string } | null },
+}));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: auth.owner } }) }));
 vi.mock('@/hooks/useMeetings', () => ({ useMeeting: query }));
 vi.mock('@/hooks/useBackOrigin', () => ({ useBackOrigin: () => null }));
 vi.mock('@/hooks/useLanguageParam', () => ({ useLanguageParam: () => 'en' }));
-vi.mock('@/hooks/useLocalizedRouter', () => ({ useLocalizedRouter: () => ({ push: vi.fn() }) }));
+vi.mock('@/hooks/useLocalizedRouter', () => ({ useLocalizedRouter: () => ({ push }) }));
+vi.mock('@/components/feed/FeedVisit', () => ({ useFeedArrivalReturn: () => feed.back }));
 vi.mock('@/components/meetings/ReformatDialog', () => ({ ReformatDialog: () => null }));
 vi.mock('@/components/meetings/MeetingDetailLinks', () => ({ MeetingLineage: () => null }));
 vi.mock('@/components/meetings/MeetingDetailPanels', () => ({
@@ -58,7 +65,40 @@ function state(title: string): UseMeetingReturn {
 beforeEach(() => {
   vi.clearAllMocks();
   auth.owner = 'one';
+  feed.back = null;
   query.mockReturnValue(state('Account A minutes'));
+});
+
+describe('meeting page way back', () => {
+  async function open() {
+    const params = Promise.resolve({ lng: 'en', id: 'm1' });
+    const rendered: { view?: ReturnType<typeof renderWithProviders> } = {};
+    await act(async () => {
+      rendered.view = renderWithProviders(
+        <Suspense fallback={<p>Loading</p>}>
+          <MeetingPage params={params} />
+        </Suspense>
+      );
+    });
+    if (!rendered.view) throw new Error('Meeting page did not mount');
+    await screen.findByText('Account A minutes');
+    return rendered.view;
+  }
+
+  it('goes back to the feed, at the card, from a meeting a card of the feed opened', async () => {
+    feed.back = { href: '/en/dashboard/feed', label: 'feed.return.label' };
+    const { user } = await open();
+
+    await user.click(screen.getByRole('button', { name: 'feed.return.label' }));
+    expect(push).toHaveBeenCalledWith('/en/dashboard/feed');
+  });
+
+  it('goes back to the meetings otherwise', async () => {
+    const { user } = await open();
+
+    await user.click(screen.getByRole('button', { name: 'meetings.detail.back' }));
+    expect(push).toHaveBeenCalledWith('/dashboard/meetings');
+  });
 });
 
 describe('meeting page private draft lifetime', () => {

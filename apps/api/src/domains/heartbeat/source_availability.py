@@ -33,6 +33,7 @@ from src.domains.connectors.repository import ConnectorRepository
 from src.domains.feature_switches.guard import require_capability_fresh
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
 from src.domains.heartbeat.source_policy import HEARTBEAT_SOURCE_KEYS, HEARTBEAT_SOURCE_ORDER
+from src.domains.news.window import follows_a_source
 from src.domains.sms.preferences import SmsPreferences
 
 if TYPE_CHECKING:
@@ -153,6 +154,18 @@ async def _theatre(user: User, db: AsyncSession, repo: ConnectorRepository) -> b
     return await is_capability_enabled(PlatformCapability.THEATRE)
 
 
+async def _media(user: User, db: AsyncSession, repo: ConnectorRepository) -> bool:
+    # The deployment and the operator's switch: the section has picks for every evening.
+    return await is_capability_enabled(PlatformCapability.MEDIA)
+
+
+async def _news(user: User, db: AsyncSession, repo: ConnectorRepository) -> bool:
+    # News offered to a person who follows no source is a switch with nothing behind it.
+    if not await is_capability_enabled(PlatformCapability.NEWS):
+        return False
+    return await follows_a_source(db, user.id)
+
+
 #: Every source the policy publishes, and how to tell whether it can open.
 SOURCE_AVAILABILITY_PROBES: dict[str, Probe] = {
     "calendar": _calendar,
@@ -171,6 +184,8 @@ SOURCE_AVAILABILITY_PROBES: dict[str, Probe] = {
     "workboard": _workboard,
     "focus": _focus,
     "theatre": _theatre,
+    "media": _media,
+    "news": _news,
 }
 
 

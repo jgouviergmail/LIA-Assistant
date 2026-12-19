@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next';
 
 import { FilterChip } from '@/components/ui/filter-chip';
 import { ListChoice, ListControls, ListFilters, ListSearch } from '@/components/ui/list-toolbar';
-import { Check, CircleOff, type LucideIcon } from '@/lib/icons';
+import { ArrowUpDown, Check, CircleOff, type LucideIcon } from '@/lib/icons';
 import {
   MCP_SERVER_LIST_SORTS,
   type MCPServerListCriteria,
@@ -80,6 +80,7 @@ export function MCPServerListFilters({
     >
       <ListControls>
         <ListChoice<MCPServerListSort>
+          icon={ArrowUpDown}
           label={t(`${PREFIX}.sort`)}
           value={value.sort}
           options={MCP_SERVER_LIST_SORTS.map(key => ({

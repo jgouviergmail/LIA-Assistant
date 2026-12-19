@@ -76,6 +76,8 @@ def _load() -> ModuleType:
 
 
 _mirror = _load()
+# Loaded by the mirror from its own directory: the one declaration of the layout.
+_rules = importlib.import_module("agent_rules")
 
 
 def _sections(text: str) -> list[str]:
@@ -204,6 +206,98 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+_AREA_RULE = '---\npaths:\n  - "src/**"\n---\n\n# Voice\n\n- **A rule** about `src/voice.py`.\n'
+
+
+def _area(root: Path, name: str = "voice.md", text: str = _AREA_RULE) -> str:
+    """Write an area rule and return its path from the root."""
+    rel = f"{_rules.AREA_DIR}/{name}"
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    _write(root, rel, text)
+    return rel
+
+
+class TestAreaRules:
+    """The root mirror carries every area rule whole: other agents read it alone."""
+
+    def test_a_rule_is_appended_whole_with_its_paths(self, tmp_path: Path) -> None:
+        _write(tmp_path, _mirror.SOURCE, _SOURCE_TEXT)
+        _area(tmp_path)
+
+        rendered = _mirror.render_mirror(tmp_path)
+
+        assert rendered.index("## Rules") < rendered.index("## Area rules")
+        assert "### Voice" in rendered and "`src/**`" in rendered
+        assert "- **A rule** about `src/voice.py`." in rendered
+        assert "paths:" not in rendered, "the front matter is Claude Code's, not the reader's"
+
+    def test_rules_follow_in_path_order(self, tmp_path: Path) -> None:
+        _write(tmp_path, _mirror.SOURCE, _SOURCE_TEXT)
+        _area(tmp_path, "b.md", _AREA_RULE.replace("# Voice", "# Second"))
+        _area(tmp_path, "a.md", _AREA_RULE.replace("# Voice", "# First"))
+
+        rendered = _mirror.render_mirror(tmp_path)
+
+        assert rendered.index("### First") < rendered.index("### Second")
+
+    def test_a_rule_without_a_heading_is_titled_by_its_file(self, tmp_path: Path) -> None:
+        _write(tmp_path, _mirror.SOURCE, _SOURCE_TEXT)
+        _area(tmp_path, "radio.md", '---\npaths:\n  - "src/**"\n---\n\n- a rule\n')
+
+        assert "### radio" in _mirror.render_mirror(tmp_path)
+
+    def test_the_standing_instructions_beside_them_are_never_mirrored(self, tmp_path: Path) -> None:
+        """The owner's local rules live in .claude/rules/ too; only areas/ is shared."""
+        _write(tmp_path, _mirror.SOURCE, _SOURCE_TEXT)
+        (tmp_path / ".claude" / "rules").mkdir(parents=True)
+        _write(tmp_path, ".claude/rules/automations.md", "- a local standing instruction\n")
+
+        assert "local standing instruction" not in _mirror.render_mirror(tmp_path)
+
+    def test_a_relative_link_fails_loudly(self, tmp_path: Path) -> None:
+        """Copied to the root, a link relative to .claude/rules/areas/ would break."""
+        _write(tmp_path, _mirror.SOURCE, _SOURCE_TEXT)
+        _area(tmp_path, text=_AREA_RULE + "\nSee [the guide](../../../docs/x.md).\n")
+
+        with pytest.raises(_mirror.MirrorError, match="relative"):
+            _mirror.render_mirror(tmp_path)
+
+    def test_an_absolute_link_is_kept(self, tmp_path: Path) -> None:
+        _write(tmp_path, _mirror.SOURCE, _SOURCE_TEXT)
+        _area(tmp_path, text=_AREA_RULE + "\nSee [the vendor](https://example.test/x).\n")
+
+        assert "(https://example.test/x)" in _mirror.render_mirror(tmp_path)
+
+
+class TestNestedPairs:
+    """A CLAUDE.md below the root is mirrored beside itself, or refused."""
+
+    def test_a_declared_pair_is_rendered_from_its_own_source(self, tmp_path: Path) -> None:
+        source, mirror = _rules.PAIRS[1]
+        _write(tmp_path, _mirror.SOURCE, _SOURCE_TEXT)
+        (tmp_path / source).parent.mkdir(parents=True, exist_ok=True)
+        _write(tmp_path, source, "# Web\n\n## Conventions\n\na web rule\n")
+
+        _mirror.write_mirror(tmp_path)
+
+        nested = (tmp_path / mirror).read_text(encoding="utf-8")
+        assert "GENERATED FILE" in nested and "a web rule" in nested
+        assert "a web rule" not in (tmp_path / _mirror.MIRROR).read_text(encoding="utf-8")
+        assert _mirror.mirror_is_current(tmp_path)
+
+    def test_a_drifted_nested_mirror_is_caught(self, tmp_path: Path) -> None:
+        """Measured 2026-12-17: apps/web/AGENTS.md had fallen six rules behind."""
+        source, _ = _rules.PAIRS[1]
+        _write(tmp_path, _mirror.SOURCE, _SOURCE_TEXT)
+        (tmp_path / source).parent.mkdir(parents=True, exist_ok=True)
+        _write(tmp_path, source, "# Web\n\n## Conventions\n\na web rule\n")
+        _mirror.write_mirror(tmp_path)
+
+        _write(tmp_path, source, "# Web\n\n## Conventions\n\na web rule\nand a new one\n")
+
+        assert not _mirror.mirror_is_current(tmp_path)
+
+
 class TestStagedPair:
     """The pair a commit carries is judged, never the working copy."""
 
@@ -282,6 +376,27 @@ class TestStagedPair:
 
         assert _mirror.main(["mirror", str(repo), "--staged"]) == 2
 
+    def test_an_area_rule_staged_without_its_mirror_fails(self, repo: Path) -> None:
+        run_git(repo, "add", _area(repo))
+
+        assert not _mirror.staged_mirror_is_current(repo)
+
+    def test_an_area_rule_staged_with_its_mirror_passes(self, repo: Path) -> None:
+        rel = _area(repo)
+        _mirror.write_mirror(repo)
+        run_git(repo, "add", rel, _mirror.MIRROR)
+
+        assert _mirror.staged_mirror_is_current(repo)
+
+    def test_an_undeclared_claude_md_is_refused(self, repo: Path) -> None:
+        """It would reach Claude and never another agent: declared, never inferred."""
+        (repo / "pkg").mkdir()
+        _write(repo, "pkg/CLAUDE.md", "# Pkg\n\n## Rules\n\na rule\n")
+        run_git(repo, "add", "pkg/CLAUDE.md")
+
+        with pytest.raises(_mirror.MirrorError, match="no pair declares"):
+            _mirror.staged_mirror_is_current(repo)
+
 
 class TestThePreCommitHook:
     """The real hook, end to end: a commit with no Python file used to skip the check."""
@@ -295,6 +410,7 @@ class TestThePreCommitHook:
         audit = repo / "scripts" / "audit"
         audit.mkdir(parents=True)
         shutil.copy(MIRROR_PATH, audit / "agents_mirror.py")
+        shutil.copy(MIRROR_PATH.parent / "agent_rules.py", audit / "agent_rules.py")
         _write(repo, "notes.md", "a note\n")
         run_git(repo, "add", ".")
         self._commit(repo, "--no-verify", "-m", "baseline")
@@ -359,6 +475,15 @@ class TestThePreCommitHook:
         result = self._commit(hooked, "-a", "-m", "rule")
 
         assert result.returncode == 0, result.stdout + result.stderr
+
+    def test_an_area_rule_committed_alone_is_refused(self, hooked: Path) -> None:
+        """A commit carrying only an area rule used to skip the check."""
+        run_git(hooked, "add", _area(hooked))
+
+        result = self._commit(hooked, "-m", "area rule")
+
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "task docs:sync-agents" in result.stdout + result.stderr
 
     def test_a_commit_touching_neither_file_skips_the_check(self, hooked: Path) -> None:
         _write(hooked, "notes.md", "another note\n")

@@ -50,7 +50,9 @@ from src.domains.briefing.weather_page import (
     build_weather_page,
 )
 from src.domains.briefing.weather_page_schemas import (
+    LivePosition,
     OfficialAlertsPageData,
+    PlaceSource,
     WeatherDaysData,
     WeatherPageData,
 )
@@ -67,6 +69,7 @@ from src.domains.connectors.official_alerts import (
 from src.domains.connectors.service import ConnectorService
 from src.domains.connectors.weather_provider import open_weather_client
 from src.domains.users.user_location_service import (
+    EffectiveLocation,
     NoLocationAvailableError,
     UserLocationService,
 )
@@ -157,7 +160,16 @@ async def fetch_weather(
     )
 
 
-async def _open_weather(user: User, *, with_environment: bool) -> tuple[Any, Any, bool]:
+def _place_source(location: EffectiveLocation) -> PlaceSource:
+    """Where a read place comes from, as the page says it."""
+    if location.source == "live":
+        return "live"
+    return "home" if location.source == "home" else "last_known"
+
+
+async def _open_weather(
+    user: User, *, with_environment: bool, live: LivePosition | None = None
+) -> tuple[Any, Any, bool]:
     """The weather client, the person's place, and whether AQ/pollen runs.
 
     Read in ONE session, closed before any provider is called (ADR-304). The
@@ -170,6 +182,8 @@ async def _open_weather(user: User, *, with_environment: bool) -> tuple[Any, Any
     Args:
         user: Whose weather.
         with_environment: Whether to read the air-quality/pollen switch at all.
+        live: Where the browser says the person is, for this read alone (the weather page,
+            owner 2026-12-14): it wins over the stored places and is never stored.
 
     Returns:
         ``(client, location, environment_active)`` — the caller closes the client.
@@ -185,7 +199,11 @@ async def _open_weather(user: User, *, with_environment: bool) -> tuple[Any, Any
             raise ConnectorNotConfiguredError(_WEATHER_SOURCE)
         try:
             try:
-                location = await UserLocationService(db).get_effective_location(user)
+                location = (
+                    EffectiveLocation(lat=live.lat, lon=live.lon, source="live")
+                    if live is not None
+                    else await UserLocationService(db).get_effective_location(user)
+                )
             except NoLocationAvailableError:
                 raise LocationNotConfiguredError() from None
             # AQ/pollen enrichment (2026-08): whether it runs is READ here; the
@@ -253,7 +271,9 @@ async def fetch_forecast_alert(
     )
 
 
-async def fetch_weather_page(*, user: User, user_tz: ZoneInfo, language: str) -> WeatherPageData:
+async def fetch_weather_page(
+    *, user: User, user_tz: ZoneInfo, language: str, live: LivePosition | None = None
+) -> WeatherPageData:
     """The whole reading of the person's place, for the weather page.
 
     The conditions now, the next 24 hours (one page), the provider's days (one
@@ -275,7 +295,7 @@ async def fetch_weather_page(*, user: User, user_tz: ZoneInfo, language: str) ->
         ConnectorAccessError: On HTTP/network failure of the conditions, the
             hours or the days (the alerts and the name fail quietly).
     """
-    client, location, _ = await _open_weather(user, with_environment=False)
+    client, location, _ = await _open_weather(user, with_environment=False, live=live)
     try:
         current, hourly, days, alerts, city = settled_or_raise(
             await asyncio.gather(
@@ -312,7 +332,7 @@ async def fetch_weather_page(*, user: User, user_tz: ZoneInfo, language: str) ->
         )
         or OfficialAlertsData(state=OfficialAlertsState.UNAVAILABLE),
         city=city if isinstance(city, str) else None,
-        source="home" if location.source == "home" else "last_known",
+        source=_place_source(location),
         user_tz=user_tz,
         now=now,
     )
@@ -354,7 +374,7 @@ async def fetch_weather_days(*, user: User, user_tz: ZoneInfo, language: str) ->
     return build_weather_days(
         days=days,
         city=await cached_city_name(location.lat, location.lon),
-        source="home" if location.source == "home" else "last_known",
+        source=_place_source(location),
         user_tz=user_tz,
     )
 
@@ -378,7 +398,7 @@ async def fetch_weather_page_alerts(
     now = now_utc()
     return OfficialAlertsPageData(
         today_iso=now.astimezone(user_tz).date().isoformat(),
-        source="home" if location.source == "home" else "last_known",
+        source=_place_source(location),
         official_alerts=official_alerts_data(reading, now, user_tz, WEATHER_PAGE_ALERTS_HORIZON)
         or OfficialAlertsData(state=OfficialAlertsState.UNAVAILABLE),
     )

@@ -4,13 +4,15 @@ import { GhostWord } from '../cosmic/GhostWord';
 import { CHAPTERS, WORLD_CHAPTER_ANCHOR } from './chapters-data';
 import { ChapterIllustration } from './ChapterIllustration';
 import { ChapterSection } from './ChapterSection';
+import { CompanionFilm } from './CompanionFilm';
 import { SecurityDetail } from './SecurityDetail';
 import { WorldPlaces } from './WorldPlaces';
 
 /**
  * Each chapter takes its infographic, drawn in the reader's language (owner request 2026-12-05:
  * the owner's pictures replaced the application captures and the product scenes the chapters
- * showed; `lib/landing/chapter-illustrations.ts`).
+ * showed; `lib/landing/chapter-illustrations.ts`), the companion's its film, filmed from the
+ * device's own engine (owner request 2026-12-19; `lib/landing/companion-film.ts`).
  *
  * `ghosts` (used by the cosmos landing, default off):
  * each chapter receives its translated GhostWord with alternating drift.
@@ -33,14 +35,26 @@ export async function EditorialChapters({
           t={t}
           chapter={chapter}
           visual={
-            <ChapterIllustration
-              id={chapter.id}
-              lng={lng}
-              alt={t('landing.chapters.illustration_alt', {
-                title: t(`landing.chapters.${chapter.key}.title`),
-              })}
-              sizes={CHAPTER_ILLUSTRATION_SIZES}
-            />
+            chapter.film ? (
+              <CompanionFilm
+                lng={lng}
+                labels={{
+                  description: t(`landing.chapters.${chapter.key}.film_description`),
+                  play: t('landing.chapters.film_play'),
+                  pause: t('landing.chapters.film_pause'),
+                  caption: t(`landing.chapters.${chapter.key}.film_caption`),
+                }}
+              />
+            ) : (
+              <ChapterIllustration
+                id={chapter.id}
+                lng={lng}
+                alt={t('landing.chapters.illustration_alt', {
+                  title: t(`landing.chapters.${chapter.key}.title`),
+                })}
+                sizes={CHAPTER_ILLUSTRATION_SIZES}
+              />
+            )
           }
           catalogExtra={
             chapter.id === 'control' ? (

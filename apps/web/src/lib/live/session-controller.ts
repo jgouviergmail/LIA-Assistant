@@ -39,7 +39,7 @@ import { getApiErrorCode } from '@/lib/api-error';
 import { trainingRefusalCode } from '@/lib/training-refusal';
 import { LIVE_GO_AWAY_MARGIN_MS, LIVE_IDLE_COUNTDOWN_MS } from '@/lib/constants';
 import type { Message } from '@/types/chat';
-import { meterCost, providerSeconds } from '@/lib/live/meter';
+import { meterCost, providerSeconds, sharedVideoSeconds } from '@/lib/live/meter';
 import { useLiveStore } from '@/stores/liveStore';
 
 import { ActivityClock } from './activity-clock';
@@ -53,6 +53,7 @@ import { heardText } from './cue-strip';
 import { observeTrainingUsage } from './training-usage';
 import { DelegationBridge, type ReadAnswer } from './delegation';
 import type { MicCapture, MicCaptureOptions } from './mic-capture';
+import { OpeningTimings } from './opening-timings';
 import type { PcmPlayerDiagnostics } from './pcm-player';
 import {
   LIVE_END_DETAIL_MAX_CHARS,
@@ -83,6 +84,7 @@ import type {
   LiveToolCallResponse,
   LiveTranscriptRole,
   LiveTurnResponse,
+  LiveVideoInput,
 } from './types';
 import type { ConversationSelection } from '@/types/conversation';
 
@@ -127,7 +129,7 @@ export interface LivePlayer {
 
 export interface LiveApi {
   get<T>(url: string): Promise<T>;
-  post<T>(url: string, body?: unknown): Promise<T>;
+  post<T>(url: string, body?: unknown, options?: { keepalive?: boolean }): Promise<T>;
 }
 
 export interface LiveControllerDeps {
@@ -157,6 +159,8 @@ export interface LiveControllerDeps {
    * reply is spoken by the local player while the face still connects.
    */
   awaitAvatar?: () => Promise<void>;
+  /** The clock an opening's stages are measured on (latency lot 0); `Date.now` when not handed. */
+  now?: () => number;
 }
 
 interface TurnBuffer {
@@ -227,6 +231,8 @@ export class LiveSessionController {
   private openingTask: Promise<void> | null = null;
   private endingTask: Promise<void> | null = null;
   private opening: LiveOpening | null = null;
+  /** How long the current session's first opening took, stage by stage (latency lot 0). */
+  private openingTimings: OpeningTimings | null = null;
   private config: LiveConfigResponse | null = null;
   private handle: string | null = null;
   /** The provider's own conversation id, when its wire named one (ElevenLabs). */
@@ -251,6 +257,8 @@ export class LiveSessionController {
   private readonly sleeper: LiveStandby;
   /** The person's camera: its one owner, its state published for the screen. */
   private readonly camera: LiveCamera;
+  /** The camera's changes on a track wire, applied one at a time (`attachVideoTrack`). */
+  private videoChanges: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: LiveControllerDeps) {
     this.chat = deps.chat;
@@ -259,6 +267,8 @@ export class LiveSessionController {
       start: deps.startCamera ?? startCameraCapture,
       countCameras: deps.countCameras ?? countCameras,
       send: jpeg => this.sendVideoFrame(jpeg),
+      carriesTrack: () => typeof this.transport?.setVideoTrack === 'function',
+      attach: track => this.attachVideoTrack(track),
       publish: view => this.store.getState().setCamera(view),
     });
     this.sleeper = new LiveStandby(
@@ -339,6 +349,7 @@ export class LiveSessionController {
     this.player = player;
     const opening: LiveOpening = { submitted: false, closing: null };
     this.opening = opening;
+    this.beginOpeningTimings(training);
     let session: LiveDestinationStart;
     try {
       chat?.onStart?.();
@@ -387,9 +398,12 @@ export class LiveSessionController {
     chat: LiveChatBindings | null,
     player: LivePlayer
   ): Promise<LiveDestinationStart | null> {
-    await player.warmup();
-    if (opening.closing) return null;
-    const config = await this.deps.api.get<LiveConfigResponse>('/live/config');
+    // Side by side (latency lot 2026-12-17): the player's warmup starts inside the
+    // click's gesture either way, and the configuration does not wait for it.
+    const [, config] = await Promise.all([
+      player.warmup(),
+      this.deps.api.get<LiveConfigResponse>('/live/config'),
+    ]);
     if (opening.closing) return null;
     this.config = config;
     this.store.getState().setExtensionMinutes(config.extension_minutes);
@@ -402,11 +416,18 @@ export class LiveSessionController {
     });
   }
 
+  /** A rehearsal closes through its own door: only an ordinary session reports its opening. */
+  private beginOpeningTimings(training: TrainingLiveDestination | null): void {
+    this.openingTimings = training ? null : new OpeningTimings(this.deps.now);
+  }
+
   private activate(
     session: LiveDestinationStart,
     chat: LiveChatBindings | null,
     player: LivePlayer
   ): void {
+    // The API answered the start with the session's credential.
+    this.openingTimings?.mark('minted');
     this.store.getState().begin(
       session.session_id,
       session.mode,
@@ -448,6 +469,7 @@ export class LiveSessionController {
       return;
     }
     await avatar;
+    this.openingTimings?.mark('media');
     if (this.ownsSession(session)) await this.openInitialSocket(session, transport);
   }
 
@@ -626,6 +648,18 @@ export class LiveSessionController {
     return audioDiagnostics;
   }
 
+  /**
+   * The API says a session's books closed — the person ended it from another tab or
+   * device (one voice session at a time, owner rule 2026-12-16). When it is THIS page's
+   * session, its provider connection is cut at once: a vendor billing by the minute
+   * would otherwise run until this page's next request to the API.
+   */
+  endedElsewhere(sessionId: string): void {
+    const session = this.session;
+    if (!session || session.session_id !== sessionId || this.ending) return;
+    void this.end('superseded');
+  }
+
   /** Stop the delegated turn through the session's own discussion, then close. */
   async stopAll(): Promise<void> {
     await Promise.all([this.chat?.stop(), this.end('ended')]);
@@ -647,15 +681,54 @@ export class LiveSessionController {
       this.camera.stop();
       return;
     }
-    const policy = this.session?.video ?? null;
-    if (!policy || this.store.getState().status !== 'live') return;
+    // The policy the OPEN connection honours: a track wire that negotiated no video has none.
+    const { video: policy, status } = this.store.getState();
+    if (!policy || status !== 'live') return;
     await this.camera.turnOn(policy);
   }
 
   /** The device's other camera (front, back). */
   async switchCamera(): Promise<void> {
-    const policy = this.session?.video ?? null;
+    const policy = this.store.getState().video;
     if (policy) await this.camera.switchFacing(policy);
+  }
+
+  /**
+   * The camera's track onto the session's connection, or off it (null), one change at a
+   * time: a turn-off landing while a turn-on is in flight is applied after it, so the
+   * connection never keeps a camera the person turned off (ADR-299 amendment
+   * 2026-12-18). Its minutes count from the change the wire carried to the change that
+   * took it back; the model is told each one in the published words.
+   */
+  private attachVideoTrack(track: MediaStreamTrack | null): Promise<void> {
+    const change = this.videoChanges.then(async () => {
+      const transport = this.transport;
+      if (track === null) {
+        this.store.getState().stopVideoShare(Date.now());
+        await transport?.setVideoTrack?.(null, this.cameraLine('camera_stopped'));
+        return;
+      }
+      if (!transport?.setVideoTrack || this.store.getState().status !== 'live') {
+        throw new Error('live_video_unavailable');
+      }
+      await transport.setVideoTrack(track, this.cameraLine('camera_shared'));
+      this.store.getState().startVideoShare(Date.now());
+    });
+    // The queue outlives a refused change; the caller hears the refusal.
+    this.videoChanges = change.catch(() => undefined);
+    return change;
+  }
+
+  /** A camera notice of the published config, or nothing to say (an older server). */
+  private cameraLine(key: 'camera_shared' | 'camera_stopped'): string | null {
+    return this.config?.camera_lines?.[key] ?? null;
+  }
+
+  /** The camera policy THIS connection honours: a track wire that negotiated no video offers none. */
+  private videoPolicyFor(transport: LiveTransport): LiveVideoInput | null {
+    const policy = this.session?.video ?? null;
+    if (policy && transport.setVideoTrack && !transport.videoTrackReady) return null;
+    return policy;
   }
 
   /** An image reaches the provider only while the session is live: never into a reconnection. */
@@ -769,6 +842,30 @@ export class LiveSessionController {
     void this.transport?.close().catch(() => undefined);
     this.player?.dispose();
     this.release();
+  }
+
+  /**
+   * The page is going away (`pagehide`): no unmount effect runs there, and a
+   * session left open on the server would refuse the person's next start (one
+   * voice session at a time, ADR-301 amendment 2026-12-16) until its cap. Its
+   * end leaves on a request that outlives the page; the turn in progress is not
+   * archived, and a rehearsal closes through its own door.
+   */
+  leavePage(): void {
+    const session = this.session;
+    if (!session || this.ending || session.purpose === 'training') return;
+    this.ending = true;
+    void this.deps.api
+      .post(
+        `/live/sessions/${session.session_id}/end`,
+        {
+          outcome: 'ended',
+          detail: 'page_closed',
+          provider_conversation_id: this.providerConversationId,
+        },
+        { keepalive: true }
+      )
+      .catch(() => undefined);
   }
 
   /** A system permission sheet is part of opening the mic, not a hidden live session. */
@@ -926,6 +1023,9 @@ export class LiveSessionController {
         resumptionHandle: this.handle,
         capabilities: session.capabilities,
         microphone: transport.audio.ownership === 'native' ? (this.mic?.stream ?? null) : null,
+        // A track wire negotiates the camera now, for the person to share it later,
+        // and holds the track to the published pace and edge.
+        video: session.video ?? null,
         // An offer connection: the SDP is exchanged by the API on the person's
         // key, once per credential (the nonce is consumed server-side).
         exchangeOffer:
@@ -944,6 +1044,9 @@ export class LiveSessionController {
       {
         onReady: () => {
           if (!fresh()) return;
+          // What the provider's answer accepted: no camera control where it took none.
+          this.store.getState().setVideo(this.videoPolicyFor(transport));
+          this.openingTimings?.mark('connected');
           this.attempts = 0;
           this.store.getState().apply('setup_complete');
           this.store.getState().setTimeLeft(null);
@@ -1335,6 +1438,7 @@ export class LiveSessionController {
     try {
       // The figures of the card are the server's (exact, ADR-185): the
       // client only says how the session ended — and why, in technical words.
+      const opening = this.openingTimings?.report() ?? null;
       const summary = await this.deps.api.post<LiveEndResponse>(
         `/live/sessions/${session.session_id}/end`,
         {
@@ -1342,6 +1446,7 @@ export class LiveSessionController {
           detail: detail ? detail.slice(0, LIVE_END_DETAIL_MAX_CHARS) : null,
           ...(audioDiagnostics ? { audio_diagnostics: audioDiagnostics } : {}),
           provider_conversation_id: this.providerConversationId,
+          ...(opening ? { opening } : {}),
         }
       );
       if (summary.summary_message_id) {
@@ -1482,15 +1587,22 @@ export class LiveSessionController {
    * one tolls with the clock, so it is checked every second as well.
    */
   private checkBudget(): void {
-    const { rates, budgetEur, meter, liveSince, awakeMs, status } = this.store.getState();
+    const state = this.store.getState();
+    const { rates, budgetEur, meter, liveSince, awakeMs, status } = state;
     if (rates === null || budgetEur === null || !isSessionOpen(status)) return;
     // The time AWAKE: a sleep bills nothing (ADR-329).
-    const awake = awakeMs + (liveSince === null ? 0 : Date.now() - liveSince);
-    const seconds =
+    const now = Date.now();
+    const awake = awakeMs + (liveSince === null ? 0 : now - liveSince);
+    const cost =
       rates.pricing_unit === 'per_1m_tokens'
-        ? undefined
-        : Math.max(providerSeconds(meter) ?? 0, Math.floor(awake / 1000));
-    const cost = meterCost(meter, rates, seconds);
+        ? meterCost(meter, rates)
+        : meterCost(
+            meter,
+            rates,
+            Math.max(providerSeconds(meter) ?? 0, Math.floor(awake / 1000)),
+            // The camera's minutes, on a tariff that prices them (ADR-299 amendment 2026-12-18).
+            sharedVideoSeconds(state.videoSharedMs, state.videoSharedSince, now)
+          );
     if (cost !== null && cost.eur >= budgetEur) void this.end('budget_reached');
   }
 

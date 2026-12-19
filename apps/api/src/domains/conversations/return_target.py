@@ -101,6 +101,17 @@ def annex_of(target: ReturnTarget | None) -> UUID | None:
     return target.conversation_id
 
 
+def origin_of(target: ReturnTarget | None) -> ConversationOrigin | None:
+    """The origin a notice of a run in this target names: the annex's generation; None for Main.
+
+    A notice is published through ``OriginPublication``, which archives it there
+    while that generation lives and in Main once it was reset or deleted.
+    """
+    if target is None or target.revision is None:
+        return None
+    return ConversationOrigin(target.conversation_id, target.revision)
+
+
 async def annex_origin(
     db: AsyncSession, owner_id: UUID, conversation_id: UUID | None
 ) -> ConversationOrigin | None:
@@ -147,6 +158,7 @@ __all__ = [
     "annex_of",
     "annex_origin",
     "annex_origin_columns",
+    "origin_of",
     "origin_target",
     "return_target",
     "selection_of",

@@ -19,7 +19,9 @@ class UserColumnClass(str, Enum):
     """How one ``users`` column behaves at account deletion."""
 
     SCRUBBED = "scrubbed"
-    """Set to None by ``_mark_user_deleted`` and left out of the account export (PII, secrets)."""
+    """Set to None by ``_mark_user_deleted`` (PII, secrets). Its place in the account
+    archive is decided apart, in ``user_column_export``: erased with the account is not
+    withheld from it (ADR-145 amendment 2026-12-16)."""
 
     RETAINED_IDENTITY = "retained_identity"
     """Kept as billing contact (email, full_name — ADR-067)."""
@@ -170,6 +172,7 @@ USER_COLUMNS: dict[str, UserColumnClass] = {
     "document_animations": _PREFERENCE,
     "admin_mcp_disabled_servers": _PREFERENCE,
     "briefing_preferences": _PREFERENCE,
+    "feed_preferences": _PREFERENCE,
     "onboarding_checklist": _PREFERENCE,
     "chat_shortcuts": _PREFERENCE,
     "settings_shortcuts": _PREFERENCE,

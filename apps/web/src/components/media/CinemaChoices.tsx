@@ -17,6 +17,7 @@ import { FilterChip } from '@/components/ui/filter-chip';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { languageOf } from '@/i18n/settings';
+import { Drama, Globe2 } from '@/lib/icons';
 import {
   CINEMA_MODES,
   NOW_SELECTIONS,
@@ -129,7 +130,7 @@ function GenreChips({
   const flip = (id: number) =>
     onGenres(genres.includes(id) ? genres.filter(genre => genre !== id) : [...genres, id]);
   return (
-    <FilterGroup label={t('media.cinema.filters.genres')}>
+    <FilterGroup icon={Drama} label={t('media.cinema.filters.genres')}>
       <FilterChip
         size="compact"
         active={genres.length === 0}
@@ -240,7 +241,7 @@ export function CinemaChoices({
       <FiltersPanel id={panel} open={open && filterable}>
         <GenreChips genreList={genreList} genres={genres} onGenres={setGenres} />
         {/* One control, so no group around it: its own label, written as the groups' are. */}
-        <FilterField label={t('media.cinema.filters.origin')} htmlFor={originField}>
+        <FilterField icon={Globe2} label={t('media.cinema.filters.origin')} htmlFor={originField}>
           <NativeSelect
             id={originField}
             value={cut.origin ?? ''}

@@ -9,9 +9,35 @@ import {
   isMcpApp,
   MCP_CONFIRMATION_CHOICES,
   MCP_DRIVERS,
+  toolsCommon,
   type UserMCPDefaults,
 } from '../mcp-behavior';
-import { mcpBehaviorFixture } from '@/__tests__/fixtures/mcp-behavior';
+import { mcpBehaviorFixture, mcpToolBehaviorFixture } from '@/__tests__/fixtures/mcp-behavior';
+
+describe('what every tool shares (owner request 2026-12-18)', () => {
+  const a = mcpToolBehaviorFixture({ tool_name: 'a', choice: 'never' });
+  const b = mcpToolBehaviorFixture({ tool_name: 'b', choice: 'never', enabled: false });
+
+  it('reads the use and the choice all tools hold, or says they differ', () => {
+    expect(toolsCommon([a, b])).toEqual({ enabled: 'some', choice: 'never' });
+    expect(toolsCommon([a, { ...b, enabled: true }])).toEqual({ enabled: 'all', choice: 'never' });
+    expect(toolsCommon([{ ...a, choice: null }, b])).toEqual({ enabled: 'some', choice: 'mixed' });
+  });
+
+  it('applies what the form changed and did not save yet, first', () => {
+    expect(
+      toolsCommon([a, b], {
+        states: { a: false },
+        choices: { a: null, b: null },
+      })
+    ).toEqual({ enabled: 'none', choice: null });
+  });
+
+  it('never counts a suspended « never » as a choice that applies', () => {
+    // « Never ask » for all must re-arm it: it is no no-op.
+    expect(toolsCommon([a, { ...b, suspended: true }]).choice).toBe('mixed');
+  });
+});
 
 const DEFAULTS: UserMCPDefaults = {
   confirmation_instance: false,

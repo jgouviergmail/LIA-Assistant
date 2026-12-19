@@ -14,6 +14,7 @@
  */
 
 import { useState } from 'react';
+import { useFeedArrivalReturn } from '@/components/feed/FeedVisit';
 import type { Language } from '@/i18n/settings';
 import { ArrowLeft, ClipboardList } from '@/lib/icons';
 
@@ -81,10 +82,14 @@ function AccountMeetingPage({ lng, id, onBack, onOpenMeeting }: MeetingDetailWor
   const page = meetingListPage(searchParams.get('page'));
   const query = meetingListQuery(searchParams.get('q'));
   const listHref = withOrigin(`/dashboard/meetings${meetingListSearch(page, query)}`, origin);
+  // A meeting a card of the feed opened goes back to the feed, at the card (ADR-422 amendment
+  // 2026-12-17).
+  const feed = useFeedArrivalReturn();
   const navigateBack = () => {
     if (onBack) onBack();
-    else router.push(listHref);
+    else router.push(feed?.href ?? listHref);
   };
+  const backLabel = feed && !onBack ? feed.label : t('meetings.detail.back');
   const openMeeting = (target: string) => {
     if (onOpenMeeting) onOpenMeeting(target);
     else router.push(`/dashboard/meetings/${target}`);
@@ -114,7 +119,7 @@ function AccountMeetingPage({ lng, id, onBack, onOpenMeeting }: MeetingDetailWor
         title={t('meetings.detail.not_found')}
         reason="no-data"
         action={{
-          label: t('meetings.detail.back'),
+          label: backLabel,
           onClick: () => navigateBack(),
           icon: ArrowLeft,
         }}
@@ -131,7 +136,7 @@ function AccountMeetingPage({ lng, id, onBack, onOpenMeeting }: MeetingDetailWor
       <div>
         <Button type="button" variant="ghost" size="sm" onClick={() => navigateBack()}>
           <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" />
-          {t('meetings.detail.back')}
+          {backLabel}
         </Button>
       </div>
 

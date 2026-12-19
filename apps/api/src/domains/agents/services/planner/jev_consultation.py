@@ -16,18 +16,25 @@ from src.domains.agents.context.runtime_context import runtime_context_if_runnin
 from src.domains.agents.registry.catalogue import get_tool_category, manifest_allows_mode
 from src.domains.agents.services.planner.consultation_paths import (
     READ_PATHS,
+    SELECTION_KEY,
+    STEERING_KEY,
     ReadPath,
     consultation_question,
+    steering_question,
 )
 from src.domains.agents.services.planner.planner_utils import build_plan_from_steps
 from src.domains.agents.services.planner.planning_result import PlanningResult
 from src.domains.agents.services.smart_catalogue_service import FilteredCatalogue
-from src.domains.llm_config.jev_gates import gate_passes
+from src.domains.llm_config.jev_fallback_agreement import (
+    UnappliedAnswer,
+    compare_with_fallback,
+)
+from src.domains.llm_config.jev_gates import gate_passes, judged_absent
 from src.domains.llm_config.jev_registry import JevUsage
 from src.domains.llm_config.jev_statistics_sink import count_jev_outcome
 from src.infrastructure.llm.decision_types import DecisionAttempt
 from src.infrastructure.llm.jev_debug_store import record_action
-from src.infrastructure.llm.jev_runtime import choose_with_jev
+from src.infrastructure.llm.jev_runtime import choose_many_with_jev
 from src.infrastructure.observability.metrics_jev import (
     jev_decision_duration_seconds,
 )
@@ -67,14 +74,58 @@ def _accepted_path(
     paths: dict[str, ReadPath],
     usage: JevUsage,
 ) -> ReadPath | None:
+    """The listing both keys admit, or None: the planner keeps the turn.
+
+    Two keys, both declared gates an administrator can move (``jev_gates``): the listing
+    chosen with enough confidence, and the request judged NOT to dictate its own
+    assessment. An answer that came back without either concludes nothing.
+    """
     answer = attempt.answer
+    steering = attempt.nouls.get(STEERING_KEY)
     if (
         attempt.outcome != "success"
         or answer is None
+        or steering is None
         or not gate_passes(attempt.thresholds, usage, "path", answer.confidence)
+        or not judged_absent(attempt.thresholds, usage, STEERING_KEY, steering.noul)
     ):
         return None
     return paths.get(answer.choice)
+
+
+def _unserved_path(
+    attempt: DecisionAttempt, paths: dict[str, ReadPath], usage: JevUsage
+) -> UnappliedAnswer | None:
+    """The listing JEV chose and the two keys did not serve: the planner decides instead.
+
+    Read only for an attempt ``_accepted_path`` did not accept. An abstention (« other »)
+    and a key that names no offered listing leave nothing to compare.
+    """
+    answer = attempt.answer
+    path = paths.get(answer.choice) if answer is not None else None
+    if attempt.outcome != "success" or answer is None or path is None:
+        return None
+    # The compared term: the tool the listing calls.
+    return UnappliedAnswer(usage, "path", answer.confidence, path.tool)
+
+
+def compare_with_plan(unapplied: UnappliedAnswer | None, result: PlanningResult) -> None:
+    """File the tool the planner called alone beside the listing that was not served.
+
+    What is compared is the TOOL, called alone: a plan of several steps, of none, or of
+    another tool would not have been answered by the fixed listing. The parameters are
+    not compared — one the planner adds may or may not narrow the listing — so an
+    agreement here is a necessary condition, never a proof. A planning that produced no
+    plan decided nothing and files nothing.
+
+    Args:
+        unapplied: The listing not served, or ``None`` when there is none to compare.
+        result: What the planner answered for the same request.
+    """
+    if not result.success or result.plan is None:
+        return
+    steps = result.plan.steps
+    compare_with_fallback(unapplied, steps[0].tool_name if len(steps) == 1 else None)
 
 
 async def _record_outcome(
@@ -132,7 +183,20 @@ async def try_consultation_plan(
     catalogue: FilteredCatalogue,
     *,
     journal_context: str,
-) -> PlanningResult | None:
+) -> tuple[PlanningResult | None, UnappliedAnswer | None]:
+    """Serve a fixed, authorized listing when both keys admit it; else keep the planner.
+
+    Args:
+        intelligence: The turn's analysis; only a plain single-domain read is eligible.
+        config: The turn's config (run id, plan building).
+        catalogue: The catalogue the turn may use, after every exclusion.
+        journal_context: The turn's journal context, part of what the question reads.
+
+    Returns:
+        The one-step plan of the listing served, else ``None`` beside the listing the
+        keys did not serve — to hand to ``compare_with_plan`` once the planner has
+        answered — when JEV chose one.
+    """
     context = runtime_context_if_running()
     from src.domains.agents.services.planner.jev_bounded_consultation import (
         bounded_paths,
@@ -142,17 +206,17 @@ async def try_consultation_plan(
 
     bounded = wants_bounded_path(intelligence)
     if context is None or not eligible_query(intelligence, bounded=bounded):
-        return None
+        return None, None
     anchor = now_utc()
     candidates = bounded_paths(intelligence, context.timezone, anchor) if bounded else None
     paths = available_paths(intelligence, catalogue, candidates)
     if not paths:
-        return None
+        return None, None
     question = bounded_question(paths) if bounded else consultation_question(paths)
     usage = JevUsage.CONSULTATION_BOUNDED if bounded else JevUsage.CONSULTATION_PATH
     request = intelligence.to_serializable_dict()
     started = perf_counter()
-    attempt = await choose_with_jev(
+    attempt = await choose_many_with_jev(
         usage=usage,
         user_id=context.user_id,
         run_id=run_id_of(config, "unknown"),
@@ -169,13 +233,14 @@ async def try_consultation_plan(
                 },
             },
         ),
-        question=question,
+        # Both keys in ONE request: the second is never a second call nor a second charge.
+        questions={SELECTION_KEY: question, STEERING_KEY: steering_question()},
     )
     answer = attempt.answer
     selected = _accepted_path(attempt, paths, usage)
     await _record_outcome(context.user_id, attempt, selected, usage, started)
     if selected is None:
-        return None
+        return None, _unserved_path(attempt, paths, usage)
     # Reuse the same plan type and validators as generated plans. No execution or
     # approval is performed here; every parameter comes from a reviewed constant.
     from src.domains.agents.orchestration.plan_schemas import ExecutionStep, StepType
@@ -196,4 +261,7 @@ async def try_consultation_plan(
     )
     assert answer is not None
     plan.metadata["jev_path"] = answer.choice
-    return PlanningResult(plan=plan, success=True, used_template=True, filtered_catalogue=catalogue)
+    served = PlanningResult(
+        plan=plan, success=True, used_template=True, filtered_catalogue=catalogue
+    )
+    return served, None

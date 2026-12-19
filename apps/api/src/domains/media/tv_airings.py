@@ -34,7 +34,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.constants import MEDIA_AIRINGS_MAX
-from src.domains.media.countries import country
 from src.domains.media.models import MediaTitleMatch, MediaTvBroadcast, MediaTvChannel
 from src.domains.media.schemas import TvAiringResponse
 from src.domains.media.tv_guide import (
@@ -44,8 +43,7 @@ from src.domains.media.tv_guide import (
     guide_snapshot,
     match_join,
 )
-from src.domains.media.tv_ingestion import note_guide_read, refresh_tv_source
-from src.infrastructure.async_utils import safe_fire_and_forget
+from src.domains.media.tv_ingestion import note_read_and_refresh
 
 logger = structlog.get_logger(__name__)
 
@@ -191,18 +189,6 @@ async def read_airings(
     return GuideAirings(films, covered_until, undecided_from)
 
 
-async def _note_read(code: str) -> None:
-    """Record a read of the guide and start the ONE refresh it is owed (the guide's rule)."""
-    if country(code) is None:
-        return
-    try:
-        if await note_guide_read(code):
-            safe_fire_and_forget(refresh_tv_source(code))
-    except (SQLAlchemyError, OSError) as exc:
-        # The read itself still runs: what the guide holds is what it says.
-        logger.warning("media_guide_read_unrecorded", country=code, error_type=type(exc).__name__)
-
-
 async def airings_of(
     country_code: str, tmdb_ids: Sequence[int], *, limit: int = MEDIA_AIRINGS_MAX
 ) -> GuideAirings | None:
@@ -217,7 +203,7 @@ async def airings_of(
         ``read_airings``'s answer; ``None`` also when the read failed (logged by its kind),
         so that a reader says « not known », never « nowhere ».
     """
-    await _note_read(country_code)
+    await note_read_and_refresh(country_code)
     try:
         async with guide_snapshot() as db:
             return await read_airings(

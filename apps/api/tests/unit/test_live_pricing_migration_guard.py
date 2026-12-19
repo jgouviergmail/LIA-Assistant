@@ -44,8 +44,18 @@ _AUDIO_MIGRATION = "2026_09_19_1500-f1a3c5e7b9d2_live_audio_pricing.py"
 #: ``TARIFFS`` rows: the seed's one audio block names their models too.
 _LATER_AUDIO_PAIRS: tuple[str, ...] = (
     "2026_12_04_2100-d4f7a2c9e1b3_seed_gemini_4_live_and_qwen4.py",
+    "2026_12_17_0300-7f3e2b9c5d14_seed_gemini_live_1_duplex_and_realtime_1_mini.py",
 )
 _SEED = _API_ROOT.parents[1] / "infrastructure" / "database" / "seeds" / "llm_pricing_seed.sql"
+#: Later migrations that RENAME a row an earlier one wrote (``RENAMED``, old name first):
+#: the seed holds the row under its new name, the earlier migration under the old one.
+_LATER_RENAMES: tuple[str, ...] = (
+    "2026_12_17_0500-5c1d8e3a7b29_gpt_transcribe_and_s3_pro_free.py",
+)
+#: The later migration that says which live rows SEE (``SEEING_MODELS``): the live camera
+#: reads ``supports_vision`` (ADR-299 amendment 2026-12-18), so the seed holds « yes » where
+#: an earlier migration inserted the row blind.
+_LATER_VISION = "2026_12_19_0010-d8f3d6a7cb97_a_live_model_sees_by_its_catalogue_row.py"
 
 _SEED_TARIFF = re.compile(
     r"^\s*\('(?P<model>[^']+)',\s*(?P<input>[0-9.]+),\s*(?P<cached>NULL|[0-9.]+),\s*"
@@ -89,6 +99,13 @@ def _retired_by_a_later_migration(file_name: str) -> set[str]:
     }
 
 
+def _seed_name(model_name: str) -> str:
+    """The name the seed holds a migrated row under: its last rename, or its own."""
+    for file_name in _LATER_RENAMES:
+        model_name = _load_migration(file_name).RENAMED.get(model_name, model_name)
+    return model_name
+
+
 def _deactivated_by_a_later_migration(file_name: str) -> set[str]:
     """The CATALOGUE rows a later migration deactivated (``RETIRED_CATALOGUE``): ``is_active`` false in the seed."""
     return {
@@ -96,6 +113,11 @@ def _deactivated_by_a_later_migration(file_name: str) -> set[str]:
         for name in _later_migrations(file_name)
         for model_name in getattr(_load_migration(name), "RETIRED_CATALOGUE", ())
     }
+
+
+def _seen_since() -> frozenset[str]:
+    """The live rows the later vision correction says take images."""
+    return frozenset(_load_migration(_LATER_VISION).SEEING_MODELS)
 
 
 def _decimal_or_none(raw: str) -> float | None:
@@ -115,8 +137,9 @@ def test_every_migrated_catalogue_row_equals_the_seed_row(file_name: str) -> Non
     module = _load_migration(file_name)
     seed_rows = {row["model_name"]: row for row in _catalogue_rows()}
     deactivated = _deactivated_by_a_later_migration(file_name)
+    seeing = _seen_since()
     for model_name, (provider, _tariff) in module.LIVE_MODELS.items():
-        seed_row = seed_rows[model_name]
+        seed_row = seed_rows[_seed_name(model_name)]
         assert seed_row["provider"] == provider, model_name
         declared = {
             **module.CATALOGUE_DEFAULTS,
@@ -131,6 +154,10 @@ def test_every_migrated_catalogue_row_equals_the_seed_row(file_name: str) -> Non
                 # in production; the seed says so.
                 assert seed_row[column] == "false", model_name
                 continue
+            if column == "supports_vision" and _seed_name(model_name) in seeing:
+                # The later correction says the row sees: the camera reads it, the seed says so.
+                assert seed_row[column] == "true", model_name
+                continue
             expected = "NULL" if value is None else str(value).lower()
             assert seed_row[column] == expected, (model_name, column)
 
@@ -142,7 +169,7 @@ def test_every_migrated_tariff_equals_the_seed_bundle_row_at_its_date(file_name:
     for model_name, (_provider, tariff) in module.LIVE_MODELS.items():
         if model_name in _retired_by_a_later_migration(file_name):
             continue  # a later migration retired this row on purpose; its own history test holds it
-        bundle = rows[(model_name, module.EFFECTIVE_FROM)]
+        bundle = rows[(_seed_name(model_name), module.EFFECTIVE_FROM)]
         assert bundle.group("unit") == tariff["unit"], model_name
         assert float(bundle.group("input")) == tariff["input"], model_name
         assert _decimal_or_none(bundle.group("cached")) == tariff["cached"], model_name
@@ -274,6 +301,32 @@ def test_every_migrated_retirement_date_is_the_seeds(file_name: str) -> None:
             stated[name] = None if date == "NULL" else date.strip("'")
     for model_name, deprecation_date in getattr(module, "DEPRECATIONS", {}).items():
         assert stated.get(model_name) == deprecation_date, model_name
+
+
+#: The live models offered on a token tariff WITH a cache price, each with the day its
+#: vendor's page was read to state ONE discount for every modality. The meter bills a
+#: cached token of any modality at the text pair's ratio (``live/pricing.cache_ratio``):
+#: a vendor whose audio cache is discounted otherwise (OpenAI's realtime models: text
+#: 4.00 cached 0.40, audio 32.00 cached 0.40) would be billed wrong by it.
+_ONE_CACHE_DISCOUNT_READ: dict[str, str] = {"gemini-live-1": "2026-12-17"}
+
+
+def test_a_cache_price_on_an_offered_live_tariff_was_read_as_one_discount() -> None:
+    """A live model is offered on tokens when the seed pairs it with audio; one whose
+    active tariff gains a cache price is declared here once its vendor was read, or the
+    meter would apply a ratio nobody checked to its audio and its video."""
+    seed = _SEED.read_text(encoding="utf-8")
+    block = _SEED_AUDIO_BLOCK.search(seed)
+    assert block is not None
+    paired = set(re.findall(r"'([^']+)'", block.group("names")))
+    cached = {
+        row.group("model")
+        for row in _seed_tariffs()
+        if row.group("active") == "true"
+        and row.group("cached") != "NULL"
+        and row.group("model") in paired
+    }
+    assert cached == set(_ONE_CACHE_DISCOUNT_READ)
 
 
 def test_the_fish_retirement_dates_are_the_vendors_announcements() -> None:

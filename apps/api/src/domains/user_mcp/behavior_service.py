@@ -10,6 +10,7 @@ The caller commits.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from typing import NoReturn
 from uuid import UUID
 
 import structlog
@@ -191,26 +192,54 @@ class MCPBehaviorService:
         Raises:
             StructuredValidationError: The last catalogue lists no such tool.
         """
+        return await self.set_tool_choices(
+            server_id, user, {tool_name: choice}, loc=["body", "tool_name"]
+        )
+
+    async def set_tool_choices(
+        self,
+        server_id: UUID,
+        user: User,
+        choices: Mapping[str, ToolChoice | None],
+        *,
+        loc: list[str] | None = None,
+    ) -> ServerBehavior:
+        """Record the person's choices for several tools, whole or not at all.
+
+        Every name is checked against the last catalogue BEFORE anything is written: one it
+        does not list refuses the batch, and the caller commits nothing.
+
+        Args:
+            server_id: The server.
+            user: The person, owner of the server.
+            choices: Choices by raw tool name; None returns a tool to the levels below.
+            loc: Where a refused name sits in the request (the batch's own key by default).
+
+        Returns:
+            The synthesis with the choices applied.
+
+        Raises:
+            StructuredValidationError: The last catalogue lists no tool of one of the names.
+        """
         server = await self.servers.get_with_ownership_check(server_id, user.id)
-        tool = catalogue_tool(await self.inputs(server), tool_name)
-        if tool is None:
-            raise_structured_validation_error(
-                error_type="tool_not_in_catalogue",
-                loc=["body", "tool_name"],
-                msg="The server's last catalogue lists no tool of this name.",
-                input_value=None,
-                ctx={},
-            )
-        if choice is None:
-            await self.choices.clear_choice(server.id, tool_name)
-        else:
-            await self.choices.set_choice(
-                server.id, tool_name, choice, declaration_fingerprint(tool)
-            )
+        inputs = await self.inputs(server)
+        listed = {name: catalogue_tool(inputs, name) for name in choices}
+        for name, tool in listed.items():
+            if tool is None:
+                _refuse_unlisted_tool(loc or ["body", "choices", name])
+        for name, choice in choices.items():
+            tool = listed[name]
+            if choice is None:
+                await self.choices.clear_choice(server.id, name)
+            elif tool is not None:
+                await self.choices.set_choice(
+                    server.id, name, choice, declaration_fingerprint(tool)
+                )
         logger.info(
-            "mcp_tool_choice_recorded",
+            "mcp_tool_choices_recorded",
             server_id=str(server.id),
-            choice=choice.value if choice else "default",
+            tools=len(choices),
+            choices=sorted({choice.value if choice else "default" for choice in choices.values()}),
         )
         return describe_server_behavior(await self.inputs(server), user.mcp_hitl_required)
 
@@ -232,18 +261,71 @@ class MCPBehaviorService:
         Raises:
             StructuredValidationError: Switching off a tool the last catalogue does not list.
         """
+        return await self.set_tools_enabled(
+            server_id, user, {tool_name: enabled}, loc=["body", "tool_name"]
+        )
+
+    async def set_tools_enabled(
+        self,
+        server_id: UUID,
+        user: User,
+        states: Mapping[str, bool],
+        *,
+        loc: list[str] | None = None,
+    ) -> ServerBehavior:
+        """Switch several tools of the person's server off or back on, whole or not at all.
+
+        A tool is switched off only if the last catalogue lists it, checked for every name
+        BEFORE anything is written; back on, any name (one the server stopped listing can
+        be cleared).
+
+        Args:
+            server_id: The server.
+            user: The person, owner of the server.
+            states: States by raw tool name: False switches off, True back on.
+            loc: Where a refused name sits in the request (the batch's own key by default).
+
+        Returns:
+            The synthesis with the states applied.
+
+        Raises:
+            StructuredValidationError: Switching off a tool the last catalogue does not list.
+        """
         server = await self.servers.get_with_ownership_check(server_id, user.id)
-        if enabled:
-            await self.disables.enable(server.id, tool_name)
-        else:
-            if catalogue_tool(await self.inputs(server), tool_name) is None:
-                raise_structured_validation_error(
-                    error_type="tool_not_in_catalogue",
-                    loc=["body", "tool_name"],
-                    msg="The server's last catalogue lists no tool of this name.",
-                    input_value=None,
-                    ctx={},
-                )
-            await self.disables.disable(server.id, tool_name)
-        logger.info("mcp_tool_state_recorded", server_id=str(server.id), enabled=enabled)
+        switched_off = [name for name, enabled in states.items() if not enabled]
+        if switched_off:
+            inputs = await self.inputs(server)
+            for name in switched_off:
+                if catalogue_tool(inputs, name) is None:
+                    _refuse_unlisted_tool(loc or ["body", "states", name])
+        for name, enabled in states.items():
+            if enabled:
+                await self.disables.enable(server.id, name)
+            else:
+                await self.disables.disable(server.id, name)
+        logger.info(
+            "mcp_tool_states_recorded",
+            server_id=str(server.id),
+            switched_on=len(states) - len(switched_off),
+            switched_off=len(switched_off),
+        )
         return describe_server_behavior(await self.inputs(server), user.mcp_hitl_required)
+
+
+def _refuse_unlisted_tool(loc: list[str]) -> NoReturn:
+    """Refuse a name the server's last catalogue does not list (a renamed tool's choice
+    would apply to nothing).
+
+    Args:
+        loc: Where the name sits in the request.
+
+    Raises:
+        StructuredValidationError: Always.
+    """
+    raise_structured_validation_error(
+        error_type="tool_not_in_catalogue",
+        loc=loc,
+        msg="The server's last catalogue lists no tool of this name.",
+        input_value=None,
+        ctx={},
+    )

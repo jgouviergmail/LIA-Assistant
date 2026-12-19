@@ -272,7 +272,9 @@ describe('the host in the lobby', () => {
           lng="en"
         />
       );
-    expect(screen.getByRole('status', { name: 'settings.peers.recipients.loading' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'settings.peers.recipients.loading' })
+    ).toBeInTheDocument();
     peers.state = { recipients: [], loading: false, error: new Error('down') };
     again();
     expect(screen.getByRole('alert')).toHaveTextContent('settings.peers.recipients.load_error');

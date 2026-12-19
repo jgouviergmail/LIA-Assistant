@@ -32,8 +32,7 @@ export function discussionTitleIn(
 
 /** Where a notification landed, when it is not the discussion on screen. */
 export type NotificationPlace =
-  | { readonly kind: 'main' }
-  | { readonly kind: 'discussion'; readonly id: string };
+  { readonly kind: 'main' } | { readonly kind: 'discussion'; readonly id: string };
 
 /** The discussion on screen, as the chat knows it. */
 export interface ShownDiscussion {

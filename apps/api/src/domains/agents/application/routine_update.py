@@ -51,6 +51,14 @@ async def prepare_routine_update(
     changes = ScheduledActionUpdate.model_validate(
         validated.changes.model_dump(mode="json", exclude_unset=True)
     )
+    # Where it runs, resolved where the person sees it and frozen with the card:
+    # the confirmed write then names the very discussion the card named.
+    resolved = await source.resolve_target_change(actor_id, changes)
+    if resolved:
+        changes = changes.model_copy(update=resolved)
+        validated = validated.model_copy(
+            update={"changes": validated.changes.model_copy(update=resolved)}
+        )
     previous = RoutineUpdateValues(
         expected=routine_snapshot(row),
         user_timezone=row.user_timezone,

@@ -34,11 +34,13 @@ from src.core.constants import (
 from src.core.conversation_target import ConversationOrigin
 from src.core.field_names import FIELD_CONVERSATION_ID
 from src.core.i18n_proactive import ProactiveMessages
+from src.domains.conversations.return_target import ReturnTarget
 from src.infrastructure.scheduler.scheduled_action_notices import (
     RoutineNotice,
     claim_quota_notice,
     failure_notice,
     notify_result,
+    send_approval_notification,
     send_routine_notice,
 )
 
@@ -187,6 +189,40 @@ class TestARoutineNotice:
             )
 
         assert dispatcher.dispatch.await_args.kwargs["origin"] == origin
+
+
+class TestAProposalIsFiledWhereItsRoutineRuns:
+    """ADR-378 amendment 2026-12-18: its click runs in the routine's discussion."""
+
+    async def _propose(self, where: ReturnTarget | None) -> dict[str, Any]:
+        dispatcher = MagicMock(dispatch=AsyncMock(return_value=MagicMock(durably_delivered=True)))
+        action = _routine()
+        action.action_prompt = "Résume mes mails"
+        with patch(
+            "src.infrastructure.proactive.notification.NotificationDispatcher",
+            return_value=dispatcher,
+        ):
+            await send_approval_notification(
+                MagicMock(), user=_owner(), action=action, user_language="fr", where=where
+            )
+        return dict(dispatcher.dispatch.await_args.kwargs)
+
+    async def test_in_a_side_discussion_it_is_filed_there_and_its_link_opens_it(self) -> None:
+        annex = uuid.uuid4()
+        sent = await self._propose(ReturnTarget(annex, 2))
+
+        assert sent["origin"] == ConversationOrigin(annex, 2)
+        link = (
+            f"({settings.frontend_url}/dashboard/chat?conversation={annex}"
+            "&intent=R%C3%A9sume%20mes%20mails)"
+        )
+        assert link in sent["content"]
+
+    async def test_in_main_it_names_no_discussion(self) -> None:
+        sent = await self._propose(None)
+
+        assert sent["origin"] is None
+        assert f"({settings.frontend_url}/dashboard/chat?intent=R%C3%A9sume" in sent["content"]
 
 
 _CHANNELS = "src.infrastructure.scheduler.scheduled_action_notices.send_notification_to_channels"

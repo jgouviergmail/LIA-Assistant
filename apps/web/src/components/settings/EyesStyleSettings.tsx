@@ -5,7 +5,12 @@ import { useId, useState, useSyncExternalStore } from 'react';
 import { Eye, Palette } from '@/lib/icons';
 
 import { EyesFace } from '@/components/eyes/EyesFace';
-import { EYE_STYLE_IDS, isRigEyeStyle, type EyeStyleId } from '@/components/eyes/eye-styles';
+import {
+  EYE_STYLE_IDS,
+  isModelEyeStyle,
+  isRigEyeStyle,
+  type EyeStyleId,
+} from '@/components/eyes/eye-styles';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { OptionCard } from '@/components/ui/option-card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -34,13 +39,15 @@ function StylePreviews({
   maleLabel: string;
   large?: boolean;
 }) {
-  const hasGenderVariants = !isRigEyeStyle(id);
+  // A 3D companion is the same for both: one face says it.
+  const shared = isModelEyeStyle(id);
+  const hasGenderVariants = !shared && !isRigEyeStyle(id);
   return (
     <div
       className={cn('flex min-h-20 items-center justify-center gap-3', large && 'min-h-28 gap-4')}
       aria-hidden="true"
     >
-      {(['female', 'male'] as const).map((variant, index) => (
+      {(shared ? (['male'] as const) : (['female', 'male'] as const)).map((variant, index) => (
         <div
           key={variant}
           className={cn('flex w-14 flex-col items-center gap-1', large && 'w-16 gap-2')}

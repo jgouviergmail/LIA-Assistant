@@ -318,7 +318,9 @@ describe('OperationsCredential', () => {
 
       // Whoever holds the credential's state read it again: nothing is set here any more.
       rerender(
-        panel(state({ configured: false, kind: null, source: null, usable: false, updated_at: null }))
+        panel(
+          state({ configured: false, kind: null, source: null, usable: false, updated_at: null })
+        )
       );
       await act(async () => {});
 

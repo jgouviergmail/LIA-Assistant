@@ -12,11 +12,7 @@
  */
 
 export type ProductFunnelEvent =
-  | 'landing_view'
-  | 'signup_started'
-  | 'demo_started'
-  | 'pwa_install_prompt'
-  | 'pwa_installed';
+  'landing_view' | 'signup_started' | 'demo_started' | 'pwa_install_prompt' | 'pwa_installed';
 
 /**
  * Bounded mission identifiers of the multi-mission guided showroom — the
@@ -68,10 +64,7 @@ export type VitalMetric = 'lcp' | 'cls';
  * they wait — never content. The exact mirror of the backend CLIENT_TIMING_METRICS.
  */
 export type ClientTiming =
-  | 'chat_first_token'
-  | 'dashboard_first_card'
-  | 'dashboard_all_cards'
-  | 'dashboard_text';
+  'chat_first_token' | 'dashboard_first_card' | 'dashboard_all_cards' | 'dashboard_text';
 
 /**
  * The backend's bound on a measurement (`value <= 120`), a timing's or a vital's. A longer

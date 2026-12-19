@@ -389,12 +389,7 @@ export interface TrainingMailComposition {
   poll_seconds: number;
 }
 export type TrainingMailImportStatus =
-  | 'ready'
-  | 'checking'
-  | 'withdrawn'
-  | 'saved'
-  | 'unknown'
-  | 'unavailable';
+  'ready' | 'checking' | 'withdrawn' | 'saved' | 'unknown' | 'unavailable';
 export interface TrainingMailImportAuthority {
   status: TrainingMailImportStatus;
   canSave: boolean;

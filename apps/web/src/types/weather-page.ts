@@ -7,9 +7,11 @@
  * `null`, never a guessed zero. Labels are the client's: the payload carries codes.
  */
 import type { CardStatus, OfficialAlertsData } from '@/types/briefing';
+import type { RunCost } from '@/lib/run-cost';
 
 /** Where the place comes from: the fresh last known position, or the home address. */
-export type WeatherPlaceSource = 'last_known' | 'home';
+/** Where the read place comes from: `live` is the browser's position, for that read alone. */
+export type WeatherPlaceSource = 'last_known' | 'home' | 'live';
 
 export interface WeatherPagePlace {
   name: string | null;
@@ -94,6 +96,8 @@ interface WeatherReading<T> {
   error_code: string | null;
   generated_at: string;
   data: T | null;
+  /** What the reading's act cost the platform (`RunCost`); null when nothing was read. */
+  cost: RunCost | null;
 }
 
 export type WeatherPageResponse = WeatherReading<WeatherPageData>;

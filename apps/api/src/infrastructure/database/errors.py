@@ -29,8 +29,25 @@ message may contain any word a row does.
 from collections.abc import Iterator
 from typing import Literal
 
-from sqlalchemy.exc import DBAPIError, IntegrityError, StatementError
+from asyncpg.exceptions import InterfaceError, PostgresError
+from sqlalchemy.exc import DBAPIError, IntegrityError, SQLAlchemyError, StatementError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+#: Every failure a write that must never fail its caller (an informational stamp) can meet
+#: on its way to the database. A statement, a lock wait or a session ends in a
+#: ``SQLAlchemyError``, but SQLAlchemy's asyncpg dialect does not translate what OPENING a
+#: connection raises (measured 2026-12-18, SQLAlchemy 2.0.54, asyncpg 0.31.0): an
+#: unreachable server raises ``ConnectionRefusedError`` (an ``OSError``, as a connect
+#: timeout is), a server that refuses raises asyncpg's own ``PostgresError``
+#: (``InvalidPasswordError``, ``TooManyConnectionsError``, ``CannotConnectNowError``), a
+#: client-side failure its ``InterfaceError``. ``CancelledError`` is none of them: a
+#: cancellation still reaches the caller.
+DATABASE_FAILURES: tuple[type[Exception], ...] = (
+    SQLAlchemyError,
+    OSError,
+    PostgresError,
+    InterfaceError,
+)
 
 #: The labels of ``db_query_errors_total{error_type}``.
 DatabaseErrorKind = Literal[

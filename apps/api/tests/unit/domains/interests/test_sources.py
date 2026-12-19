@@ -7,6 +7,7 @@ from src.core.i18n_proactive import ProactiveMessages
 from src.domains.agents.display.plain_text import markdown_links_to_plain
 from src.domains.interests.sources import (
     build_sources_block,
+    sources_block_links,
     sources_block_urls,
     without_sources_block,
 )
@@ -74,6 +75,27 @@ class TestReadingTheBlockBack:
     )
     def test_a_message_sent_without_a_block_linked_nothing(self, content: str) -> None:
         assert sources_block_urls(content) == []
+        assert sources_block_links(content) == []
+
+    @pytest.mark.parametrize("language", ["en", "fr", "zh-CN"])
+    def test_each_link_is_read_back_named_by_its_site_the_first_one_included(
+        self, language: str
+    ) -> None:
+        urls = ["https://www.example.org/a", "https://example.net/b"]
+        delivered = "The message." + build_sources_block(urls, language=language, max_links=3)
+
+        # The first link follows the block's label: its name is still its site alone.
+        assert sources_block_links(delivered) == [
+            ("example.org", "https://www.example.org/a"),
+            ("example.net", "https://example.net/b"),
+        ]
+
+    def test_a_link_that_is_no_web_address_is_never_read_back(self) -> None:
+        delivered = (
+            "The message.\n\nSources: [ok.org](https://ok.org/a) · [bad](javascript:alert(1)http)"
+        )
+
+        assert sources_block_links(delivered) == [("ok.org", "https://ok.org/a")]
 
 
 @pytest.mark.unit

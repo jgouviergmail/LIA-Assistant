@@ -100,8 +100,9 @@ retain their explicit save boundary. See [the assistance contract](TOOL_ASSISTS.
 
 ### Native decision diagnostics have a different lifetime
 
-An optional JEV decision records a bounded, encrypted per-account trace in
-Redis: the submitted question and context preview, the provider's validated
+An optional JEV decision made for a discussion whose debug panel is open records a bounded,
+encrypted trace in Redis, filed under that discussion in the account's own namespace: the
+submitted question and context preview, the provider's validated
 answer, the consumer's actual choice or fallback, duration and known cost.
 [JEV's diagnostic model](../../apps/api/src/infrastructure/llm/jev_debug_models.py)
 owns the count and age limits. These traces support the

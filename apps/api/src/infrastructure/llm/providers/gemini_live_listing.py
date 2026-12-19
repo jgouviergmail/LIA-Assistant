@@ -12,6 +12,12 @@ transcription, a translation and a robotics model carry
 ``bidiGenerateContent``), and no structural field tells them apart — a purpose
 word in the name does.
 
+Measured 2026-12-17: the listing states NO action for the two newest live models,
+though one of them, ``gemini-live-1``, opens on ``BidiGenerateContent`` (its
+setup accepted on the Constrained socket that day). The missing method is then
+supplied by a declaration, exact name by exact name
+(``LIVE_BIDI_MODELS_LISTED_WITHOUT_ACTION``), never inferred from a name.
+
 The SDK client is built per call on the PERSON's key and never kept (the
 singleton rule).
 """
@@ -21,7 +27,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Any
 
-from src.core.constants import LIVE_BIDI_METHOD, LIVE_NON_CONVERSATIONAL_MODEL_WORDS
+from src.core.constants import (
+    LIVE_BIDI_METHOD,
+    LIVE_BIDI_MODELS_LISTED_WITHOUT_ACTION,
+    LIVE_NON_CONVERSATIONAL_MODEL_WORDS,
+)
 
 
 def gemini_client_of(api_key: str, *, api_version: str | None = None) -> Any:
@@ -73,9 +83,12 @@ def is_conversational_live_model(name: str, actions: list[str]) -> bool:
         actions: Its ``supported_actions``.
 
     Returns:
-        True for a model the connector may offer.
+        True for a model the connector may offer: one serving the live method,
+        listed with it or declared to serve it though listed without
+        (``LIVE_BIDI_MODELS_LISTED_WITHOUT_ACTION``), and named for no other
+        purpose than a conversation.
     """
-    if LIVE_BIDI_METHOD not in actions:
+    if LIVE_BIDI_METHOD not in actions and name not in LIVE_BIDI_MODELS_LISTED_WITHOUT_ACTION:
         return False
     lowered = name.lower()
     return not any(word in lowered for word in LIVE_NON_CONVERSATIONAL_MODEL_WORDS)

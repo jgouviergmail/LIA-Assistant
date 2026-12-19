@@ -52,6 +52,7 @@ from src.domains.image_generation.providers.base import (
 from src.domains.image_generation.providers.keys import require_provider_key
 from src.domains.image_generation.sizing import ImageSize
 from src.infrastructure.observability.logging import get_logger
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = get_logger(__name__)
 
@@ -89,6 +90,7 @@ class GeminiImageClient(ImageGenerationClient):
         """
         api_key = require_provider_key(_PROVIDER)
         self._http = httpx.AsyncClient(
+            verify=shared_http1_tls_context(),
             base_url=GEMINI_API_BASE_URL,
             timeout=llm_call_timeout_seconds(IMAGE_GENERATION_LLM_TYPE),
             transport=transport,

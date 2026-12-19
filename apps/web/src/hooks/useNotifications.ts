@@ -23,6 +23,7 @@ import { useStore } from 'zustand';
 import { useSmsNotificationSignals } from '@/hooks/useSmsNotificationSignals';
 import { useNewsNotificationSignals } from '@/hooks/useNewsNotificationSignals';
 import { NEWS_CHANGED } from '@/lib/news/notification';
+import { LIVE_SESSION_ENDED, receiveLiveSessionEnded } from '@/lib/live/ended-elsewhere';
 import { SMS_RECEIVED, type SmsReceivedSignal } from '@/lib/sms/notification';
 import type { ReminderSnoozeOffer } from '@/lib/reminder-firing';
 import { z } from '@/lib/zod';
@@ -55,9 +56,7 @@ export type NotificationType =
 
 /** The thread's own sync signals (ADR-320) — never shown as notifications. */
 type ConversationSignalType =
-  | 'conversation_updated'
-  | 'conversation_reset'
-  | 'conversation_metadata';
+  'conversation_updated' | 'conversation_reset' | 'conversation_metadata';
 export interface ConversationSignal {
   type: ConversationSignalType;
   conversation_id: string;
@@ -533,6 +532,11 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
           }
           if (data.type === SMS_RECEIVED) {
             receiveSms(data);
+            return;
+          }
+          if (data.type === LIVE_SESSION_ENDED) {
+            // A Live session's books closed: the page holding it cuts its connection.
+            receiveLiveSessionEnded(data);
             return;
           }
           if (data.type === COMPANION_WEATHER_SIGNAL) {

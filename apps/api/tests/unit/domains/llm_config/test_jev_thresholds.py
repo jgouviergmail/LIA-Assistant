@@ -130,7 +130,8 @@ async def test_the_snapshot_freezes_the_resolved_thresholds(enabled: bool) -> No
     ):
         snapshot = await load_jev_snapshot(EMAIL)
     assert snapshot.thresholds["priority"] == Decimal("0.55")
-    assert snapshot.thresholds["category"] == Decimal("0.80")
+    # A gate nothing was stored for freezes at its declared default.
+    assert snapshot.thresholds["category"] == gate_defaults(EMAIL)["category"]
 
 
 async def test_every_attempt_carries_its_snapshot_thresholds() -> None:

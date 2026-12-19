@@ -41,6 +41,9 @@ def settings_response(
                 dependencies=value.dependencies,
             )
             for key, value in SOURCE_REGISTRY.items()
+            # A switch for a source this instance does not mount would command nothing; a
+            # consent already stored stays in the policy above.
+            if value.feature_flag is None or getattr(settings, value.feature_flag, False)
         ),
         producer_enabled=(
             settings.proactive_discussions_enabled if producer_enabled is None else producer_enabled

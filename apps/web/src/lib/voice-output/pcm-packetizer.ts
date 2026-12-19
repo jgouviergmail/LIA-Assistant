@@ -8,7 +8,7 @@ export class PcmPacketizer {
       throw new Error('voice_invalid_pcm_packet');
     }
     const packets: Uint8Array[] = [];
-    for (let offset = 0; offset < bytes.length; ) {
+    for (let offset = 0; offset < bytes.length;) {
       const size = Math.min(this.pending.length - this.length, bytes.length - offset);
       this.pending.set(bytes.subarray(offset, offset + size), this.length);
       this.length += size;

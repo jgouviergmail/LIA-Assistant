@@ -58,7 +58,12 @@ describe('chatReducer — MERGE_SERVER_PAGE while an answer streams (ADR-385)', 
       timestamp: AT,
       metadata: { message_db_id: 'u1' },
     };
-    const streaming: Message = { id: 'client-a', role: 'assistant', content: 'Look', timestamp: AT };
+    const streaming: Message = {
+      id: 'client-a',
+      role: 'assistant',
+      content: 'Look',
+      timestamp: AT,
+    };
     const state = frozenState({
       status: 'streaming',
       streaming: { ...initialChatState.streaming, currentMessageId: 'client-a' },
@@ -67,7 +72,12 @@ describe('chatReducer — MERGE_SERVER_PAGE while an answer streams (ADR-385)', 
 
     const next = chatReducer(state, {
       type: 'MERGE_SERVER_PAGE',
-      payload: { messages: [{ ...historyRow('u1', 'user'), content: 'Restaurants?' }, historyRow('note', 'user')] },
+      payload: {
+        messages: [
+          { ...historyRow('u1', 'user'), content: 'Restaurants?' },
+          historyRow('note', 'user'),
+        ],
+      },
     });
 
     expect(next.messages.map(m => m.id)).toEqual(['client-u', 'note', 'client-a']);

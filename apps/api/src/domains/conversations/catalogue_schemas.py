@@ -8,11 +8,9 @@ from src.core.constants import (
     CONVERSATION_REVISION_MAX,
     CONVERSATION_TITLE_MAX_LENGTH,
     CONVERSATION_TITLE_PATTERN,
-    CONVERSATION_TITLE_WHITESPACE,
 )
-from src.core.i18n_api_messages import APIMessages
-from src.core.text_clip import has_visible_text
 from src.domains.conversations.schemas import ConversationResponse
+from src.domains.conversations.titles import readable_title, trimmed_title
 
 
 class _TitleGrammar(BaseModel):
@@ -24,15 +22,13 @@ class _TitleGrammar(BaseModel):
     @classmethod
     def normalize_title(cls, value: object, info: ValidationInfo) -> object:
         """Apply the published length bound to the trimmed value, never coerce types."""
-        return value.strip(CONVERSATION_TITLE_WHITESPACE) if isinstance(value, str) else value
+        return trimmed_title(value)
 
     @field_validator("title", check_fields=False)
     @classmethod
     def require_visible_title(cls, value: str | None, info: ValidationInfo) -> str | None:
         """Reject an unreadable title without altering international writing."""
-        if value is not None and not has_visible_text(value):
-            raise ValueError(APIMessages.conversation_title_required())
-        return value
+        return readable_title(value)
 
 
 class ConversationTitleInput(_TitleGrammar):

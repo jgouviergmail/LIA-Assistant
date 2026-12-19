@@ -790,7 +790,7 @@ export function publicScreenshotRoutes(eventCards = '', dayAnswer = ''): MockRou
       url: '**/api/v1/system-settings/debug-panel-status',
       json: { enabled: false, user_access_available: true },
     },
-    { url: '**/api/v1/debug/jev', json: { calls: [], limit: 30, retention_seconds: 3600 } },
+    { url: '**/api/v1/debug/jev?*', json: { calls: [], limit: 30, retention_seconds: 3600 } },
     { url: '**/api/v1/voice/ticket', json: { ticket: 'public-demo-ticket', ttl_seconds: 60 } },
     { url: '**/api/v1/admin/llm-config/types', json: { configs: llmSlots } },
     {

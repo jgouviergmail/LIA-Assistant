@@ -14,14 +14,7 @@
 import { LIVE_RECONNECT_ATTEMPTS } from '@/lib/constants';
 
 export type LiveStatus =
-  | 'idle'
-  | 'minting'
-  | 'connecting'
-  | 'live'
-  | 'reconnecting'
-  | 'standby'
-  | 'ending'
-  | 'ended';
+  'idle' | 'minting' | 'connecting' | 'live' | 'reconnecting' | 'standby' | 'ending' | 'ended';
 
 export type LiveEvent =
   | 'start'

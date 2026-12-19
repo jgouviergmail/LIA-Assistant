@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, SquareKanban, Tags } from '@/lib/icons';
 import { toast } from 'sonner';
+import { useFeedArrivalReturn } from '@/components/feed/FeedVisit';
 
 import { Button } from '@/components/ui/button';
 import { SectionHeader } from '@/components/ui/section-header';
@@ -123,6 +124,7 @@ function AccountWorkboardPage({
   // form (`/dashboard/workboard/<id>`), which the backend puts in every ticket
   // notification; `?ticket=` is what the board itself writes.
   const open = embedded ? embeddedTicket : (initialTicketId ?? params.get('ticket'));
+  const feedReturn = useFeedArrivalReturn();
   const creation = useTicketCreation({
     lng,
     peers,
@@ -310,8 +312,11 @@ function AccountWorkboardPage({
         // Closing the panel re-reads the board: whatever the person did in it
         // — answered a confirmation, changed a column — the board behind must
         // already show it when the dialog goes (owner feedback, 2026-09-09).
+        // A ticket a card of the feed opened goes back to the feed, at the card
+        // (ADR-422 amendment 2026-12-17).
         onClose={() => {
-          openTicket(null);
+          if (feedReturn) router.push(feedReturn.href, { scroll: false });
+          else openTicket(null);
           void board.refetch();
         }}
         onPatch={(id, body) => settle(board.patch(id, body))}

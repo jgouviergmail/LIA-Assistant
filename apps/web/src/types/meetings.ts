@@ -7,13 +7,7 @@
 
 /** Lifecycle of a meeting — the durable job state (`uploading`: a file arriving in chunks). */
 export type MeetingStatus =
-  | 'uploading'
-  | 'recording'
-  | 'interrupted'
-  | 'stopped'
-  | 'processing'
-  | 'ready'
-  | 'failed';
+  'uploading' | 'recording' | 'interrupted' | 'stopped' | 'processing' | 'ready' | 'failed';
 
 /** Where a processing meeting stands. */
 export type MeetingStage = 'normalizing' | 'transcribing' | 'synthesizing' | 'indexing';

@@ -4,7 +4,7 @@
 Proactive notifications allow LIA to **take the initiative** to contact you with useful information:
 
 **🧠 How it works:**
-• LIA continuously analyzes fourteen data sources (calendar, weather, emails, tasks, interests, memories, journals, health signals, SMS, birthdays, open loops, departure, habits, workboard)
+• LIA continuously analyzes your data sources (calendar, weather, emails, tasks, interests, memories, journals, health signals, SMS, birthdays, open loops, departure, habits, workboard, Focus, Theatre, Media, News)
 • An LLM **intelligently decides** whether there's something useful to tell you
 • The message is rewritten with your **personality** and in your **language**, at your local time
 • It starts from where your conversation stands, in a few simple words, so that it never drops in out of nowhere — except an urgent alert, such as the time to leave, which goes straight to the point
@@ -34,7 +34,7 @@ Weather while you travel is set under **Settings › Preferences › Location**.
 
 ## What data sources are used?
 
-LIA aggregates **fourteen sources** in parallel to decide whether to notify you. Each has its own switch, and the settings panel says for each one whether it is connected:
+LIA aggregates the sources below in parallel to decide whether to notify you. Each has its own switch, and the settings panel says for each one whether it is connected:
 
 **📅 Calendar** — upcoming events (next few hours); needs an active calendar connector (Google, Apple or Microsoft)
 **📧 Emails** — today's unread, urgent or actionable emails; needs an active email connector
@@ -50,6 +50,11 @@ LIA aggregates **fourteen sources** in parallel to decide whether to notify you.
 **🚗 Departure** — when to leave for a meeting, from your calendar
 **🧭 Habits** — a learned routine whose usual time passed without your asking, once a habit profile exists
 **📋 Workboard** — the tickets LIA holds for you
+**⏱️ Focus** and **🎭 Theatre** — how many sessions you had this week and how long, never what was said or written in them
+**📺 Media** — tonight's picks on TV, at the cinema and in streaming (titles, channel, hour); where your instance offers Media. That a film from your list airs tonight is told by its own alert, not here
+**📰 News** — the unread articles your followed sources published in the last day (titles only); where your instance offers News and you follow a source
+
+Focus, Theatre, Media and News are **background**: there is something in them every day, so none of them ever interrupts you on its own. LIA mentions a programme or an article only when it meets one of your interests, a memory or your agenda.
 
 **📊 Indicators:** a **green badge** for each connected source, a **grey badge** with a note for the others; a source that depends on another says which one you switched off.
 
@@ -228,7 +233,7 @@ A **proactive discussion** is a personal conversation LIA starts with you of its
 
 **Where to turn it on:** **Settings › Features › Proactive discussions**, off until you switch on **Allow LIA to start a discussion**. There you choose:
 • your **discussion hours** (the window may cross midnight) and a **maximum per day**, or no limit; **Pause** stops them for as many hours as the button states (24 by default; your administrator sets the length)
-• the **allowed data**: each source is its own switch, a new source stays off, and a source LIA cannot reach is never read
+• the **allowed data**: each source is its own switch, a new source stays off, and a source LIA cannot reach is never read. Two of them are about what you keep: **Films and series to watch** (your Media lists) and **Kept articles** (the articles you saved in News, never your whole feed) — LIA reads an intention there, never proof that you watched or read. They appear only where your instance offers Media and News
 • the **sensitive topics** (health, personal relationships, finances, grief, intimacy), which LIA may take into account on top of the source's permission: all of them are allowed by default unless your administrator chose otherwise, and you untick any LIA must never use (an account that had already chosen keeps its choice)
 • the **Topics to avoid** you asked for, which you can allow again
 

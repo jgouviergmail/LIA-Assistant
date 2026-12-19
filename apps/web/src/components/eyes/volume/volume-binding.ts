@@ -25,7 +25,7 @@ import { crownOpacity } from './crown-fit';
 import { scarfOpacity } from './scarf-fit';
 import { readVolumeMask } from './volume-mask';
 import { bodySurfaceProfile } from './volume-distance';
-import { releaseNativeContext } from './context-lifetime';
+import { openNativeContext, releaseNativeContext } from './context-lifetime';
 import { volumeFringeMask, withSoftFringe } from './volume-fringe';
 import { withLimbSkin } from './limb-skin';
 
@@ -75,23 +75,6 @@ export function bindVolumeProjection(
   return () => {
     if (projections.get(root) === project) projections.delete(root);
   };
-}
-
-function nativeContext(canvas: HTMLCanvasElement): WebGLRenderingContext | null {
-  if (typeof WebGLRenderingContext === 'undefined') return null;
-  try {
-    return canvas.getContext('webgl', {
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: true,
-      depth: true,
-      stencil: false,
-      preserveDrawingBuffer: false,
-      powerPreference: 'low-power',
-    });
-  } catch {
-    return null;
-  }
 }
 
 export function bindBodyVolume(
@@ -218,7 +201,7 @@ export function bindBodyVolume(
     }
     if (!mask) return;
     if (graphics === undefined) {
-      nativeGl = nativeContext(canvas);
+      nativeGl = openNativeContext(canvas);
       gl = nativeGl;
     } else gl = graphics;
     if (!gl) {

@@ -60,7 +60,8 @@ function waitMinutes(facts: Readonly<Record<string, unknown>>): number | null {
  */
 export function mediaAiRefusal(error: unknown): MediaAiRefusal {
   if (error instanceof MediaAiRequestError) {
-    if (error.code === CAPABILITY_DISABLED_CODE) return { key: 'media.ai.errors.switched_off', retryable: false };
+    if (error.code === CAPABILITY_DISABLED_CODE)
+      return { key: 'media.ai.errors.switched_off', retryable: false };
     if (error.reason === 'failed' && isCode(error.code)) {
       return { key: `media.ai.errors.${error.code}`, retryable: RETRYABLE.has(error.code) };
     }

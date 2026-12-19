@@ -1,13 +1,14 @@
 // THROWAWAY PROBE (agenda weather, 2026-11-26): measures each band cell and weather line.
 import { test, waitForHydration } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
+import { E2E_NOW } from '../fixtures/clock';
 
 const TODAY = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Paris',
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
-}).format(new Date());
+}).format(E2E_NOW);
 
 function shifted(days: number): string {
   const day = new Date(`${TODAY}T12:00:00Z`);

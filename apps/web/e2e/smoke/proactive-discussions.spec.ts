@@ -41,6 +41,8 @@ const sources = [
   'sms',
   'focus',
   'theatre',
+  'watchlist',
+  'news',
 ];
 
 // The panel is read in both themes: its figures and badges must hold in the dark too.

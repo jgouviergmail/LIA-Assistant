@@ -3,7 +3,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { publishApplicationResources } from '@/lib/application-resources';
 import type { SmsMessage, SmsSendResult, SmsSendingStatus } from '@/types/sms';
 
-const { get, post, config } = vi.hoisted(() => ({
+const { get, post, config, toast } = vi.hoisted(() => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), message: vi.fn() },
   get: vi.fn(),
   post: vi.fn(),
   config: {
@@ -14,6 +15,7 @@ const { get, post, config } = vi.hoisted(() => ({
   },
 }));
 vi.mock('@/hooks/useAppConfig', () => ({ useAppConfig: () => ({ config: config.current }) }));
+vi.mock('sonner', () => ({ toast }));
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({
     user: {
@@ -137,7 +139,13 @@ it('does not retain a focused message after its source has been erased', async (
 });
 
 /** A received SMS from a number, sending offered and on: the answer goes to that number. */
-function answerable(props: { reply?: boolean; onReplyClosed?: () => void } = {}) {
+function answerable(
+  props: {
+    reply?: boolean;
+    onReplyClosed?: () => void;
+    onAnswered?: (result: SmsSendResult) => void;
+  } = {}
+) {
   config.current = {
     features: { sms_enabled: true },
     capabilities: { sms: { enabled: true }, sms_sending: { enabled: true } },
@@ -159,39 +167,35 @@ async function answer(text: string) {
   fireEvent.click(submit);
 }
 
-it('closes the answer a notification opened once it is handed over, and says what became of it', async () => {
+it('hands an answered message back to the page, what became of it said by a notice', async () => {
   post.mockResolvedValue(handedOver);
   const onReplyClosed = vi.fn();
-  answerable({ reply: true, onReplyClosed });
+  const onAnswered = vi.fn();
+  answerable({ reply: true, onReplyClosed, onAnswered });
   await answer('Oui !');
 
-  const outcomes = await screen.findByRole('list', { name: 'sms.send.outcomes_label' });
+  await waitFor(() => expect(onAnswered).toHaveBeenCalledWith(handedOver));
   expect(post).toHaveBeenCalledTimes(1);
-  expect(outcomes).toHaveTextContent(LINE);
-  expect(outcomes).toHaveTextContent('sms.state.emailed');
-  // The field and its send button leave: nothing of the answer stands over the screen.
+  // « handed to your iPhone », never « sent »: said once, by the answer's notice.
+  expect(toast.success).toHaveBeenCalledWith('sms.state.emailed');
+  // The field and its send button leave; nothing of the answer stays over the screen.
   expect(screen.queryByLabelText('sms.send.message_label')).toBeNull();
   expect(screen.queryByRole('button', { name: 'sms.send.reply_action' })).toBeNull();
-  // The focus the send button held lands on what became of the answer, never on the page.
-  await waitFor(() => expect(outcomes.parentElement).toHaveFocus());
-  expect(onReplyClosed).toHaveBeenCalledTimes(1);
-
-  // Answering again is the message's own « Reply »: an empty field, the last outcome withdrawn.
-  fireEvent.click(screen.getByRole('button', { name: 'sms.send.reply_open' }));
-  expect(screen.getByLabelText('sms.send.message_label')).toHaveValue('');
   expect(screen.queryByRole('list', { name: 'sms.send.outcomes_label' })).toBeNull();
+  expect(onReplyClosed).toHaveBeenCalledTimes(1);
 });
 
 it('closes an answer opened by its own « Reply » once it is handed over', async () => {
   post.mockResolvedValue(handedOver);
-  answerable();
+  const onAnswered = vi.fn();
+  answerable({ onAnswered });
   // ONE reply door on the message a notification opens: its own, under the text, never the
   // list's icon beside the deletion as well.
   expect(await screen.findAllByRole('button', { name: /sms\.send\.reply_open/ })).toHaveLength(1);
   fireEvent.click(await screen.findByRole('button', { name: 'sms.send.reply_open' }));
   await answer('Oui !');
 
-  expect(await screen.findByRole('list', { name: 'sms.send.outcomes_label' })).toBeVisible();
+  await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
   expect(screen.queryByLabelText('sms.send.message_label')).toBeNull();
 });
 

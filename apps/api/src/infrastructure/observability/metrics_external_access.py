@@ -17,11 +17,39 @@ from src.domains.external_access import errors
 from src.domains.external_access.views import TurnStatus
 from src.infrastructure.observability.series_at_zero import export_at_zero
 
-#: The routes of the device door.
-ROUTES: Final = ("submit", "observe", "cancel")
-#: What a request ended as: a status, or ``error`` for a refusal before the turn.
-STATUSES: Final = (*(member.value for member in TurnStatus), "error")
-#: Every refusal code the door says, and ``other`` for one it does not name.
+#: The routes of the plain-text door, then those of the Live door (spec 2026-12-15 § 5.6).
+ROUTES: Final = (
+    "submit",
+    "observe",
+    "cancel",
+    "live_start",
+    "live_tool",
+    "live_turn",
+    "live_extend",
+    "live_credential",
+    "live_end",
+)
+#: A Live door request that was answered (its answer is JSON, not a turn's status).
+STATUS_OK: Final = "ok"
+#: What a request ended as: a turn's status, ``ok`` for an answered Live door request, or
+#: ``error`` for a refusal before anything ran.
+STATUSES: Final = (*(member.value for member in TurnStatus), STATUS_OK, "error")
+#: The Live service's refusals the Live door can meet (``live/errors.py``), said by their code.
+LIVE_REFUSAL_CODES: Final = (
+    "connector_missing",
+    "session_in_progress",
+    "instance_busy",
+    "mint_rate_limited",
+    "model_unpriced",
+    "mode_unsupported",
+    "device_wire_unsupported",
+    "agent_unpublished",
+    "agent_draft_pending",
+    "provider_refused",
+    "session_not_found",
+    "session_expired",
+)
+#: Every refusal code the doors say, and ``other`` for one they do not name.
 REFUSAL_CODES: Final = (
     errors.KEY_REFUSED,
     errors.DISABLED,
@@ -40,6 +68,7 @@ REFUSAL_CODES: Final = (
     errors.DISCUSSION_CREATION_CLOSED,
     errors.DISCUSSION_CHANGED,
     *sorted(errors.CEILING_CODES),
+    *LIVE_REFUSAL_CODES,
     "error",
     "other",
 )
@@ -50,15 +79,16 @@ DISPENSED_ACTS: Final = tuple(act.value for act in Act)
 
 external_access_requests_total = Counter(
     "external_access_requests_total",
-    "Requests of the person's own devices by route (submit, observe, cancel) and by what "
-    "they ended as: a request status, or error for a refusal before the turn.",
+    "Requests of the person's own devices by route (submit, observe, cancel, and the Live "
+    "door's live_*) and by what they ended as: a request status, ok for an answered Live door "
+    "request, or error for a refusal before anything ran.",
     ["route", "status"],
 )
 
 external_access_refusals_total = Counter(
     "external_access_refusals_total",
-    "Requests of the person's own devices refused before any turn, by code "
-    "(external_access_key_refused: a missing, unknown or revoked key).",
+    "Requests of the person's own devices refused before any turn or by the Live service, by "
+    "code (external_access_key_refused: a missing, unknown or revoked key).",
     ["code"],
 )
 
@@ -95,9 +125,11 @@ def refusal_code(code: str) -> str:
 __all__ = [
     "DISPENSED_ACTS",
     "KEY_EVENTS",
+    "LIVE_REFUSAL_CODES",
     "REFUSAL_CODES",
     "ROUTES",
     "STATUSES",
+    "STATUS_OK",
     "external_access_dispensed_total",
     "external_access_keys_total",
     "external_access_refusals_total",

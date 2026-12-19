@@ -25,6 +25,10 @@ withholds:
    tool (:func:`is_offerable_read_only`). A ``standard`` or ``full`` key is not filtered
    here: its confirmations are the card's (external access, spec 2026-11-29).
 
+Steps 3 to 5 are the PERSON's own conditions, and they have one door,
+:func:`without_person_withdrawals`: a voice, which declares its tools outside any turn,
+asks it too, so no surface offers a person what another withholds from them.
+
 What it knows about a source it keeps is said there too: a category tool no
 provider of the account serves is offered as a COPY carrying that category
 (``ToolManifest.unserved_category``), which the planner's catalogue entry
@@ -33,7 +37,7 @@ publishes (ADR-390 qualification).
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -69,24 +73,15 @@ async def build_turn_catalogue(
     # Resolved at call time, as the request path always resolved them: the
     # stream's characterization harness substitutes them on their own modules.
     from src.core.context import build_request_tool_manifests
-    from src.domains.agents.application.discovery import filter_application_manifests
     from src.domains.agents.services.planner_capability_filter import (
         without_disabled_capability_tools,
     )
-    from src.domains.agents.tools.admin_gate import without_admin_only_tools
-    from src.domains.agents.tools.connector_requirements import (
-        unserved_category_tools,
-        without_unconnected_tools,
-    )
+    from src.domains.agents.tools.connector_requirements import unserved_category_tools
 
     offered = await without_disabled_capability_tools(
         build_request_tool_manifests(registry), registry
     )
-    permitted = await without_admin_only_tools(offered, user_id)
-    connected = without_unconnected_tools(permitted, active_connector_types)
-    consented = await without_unconsented_sms(connected, user_id, active_connector_types)
-    analysed = await without_unanalysed_inbox(consented, user_id)
-    allowed = await filter_application_manifests(analysed, user_id)
+    allowed = await without_person_withdrawals(offered, user_id, active_connector_types)
     # A category tool nothing of the account serves stays offered (its « no provider
     # is connected » is the honest answer); the turn's COPY says so, the registry's
     # manifest being every account's.
@@ -102,6 +97,42 @@ async def build_turn_catalogue(
     if reads_only():
         return [manifest for manifest in catalogue if is_offerable_read_only(manifest)]
     return catalogue
+
+
+async def without_person_withdrawals(
+    manifests: Sequence[ToolManifest],
+    user_id: UUID,
+    active_connector_types: Collection[str] | None,
+) -> list[ToolManifest]:
+    """A catalogue minus what THIS person's own conditions withhold (steps 3 to 5).
+
+    The one door for whatever depends on the account rather than on the instance: an
+    administrator's family, a connector the account lacks, the SMS conditions, the inbox
+    analysis the person left off, an application operation the account may not use. A turn
+    applies it to its catalogue; a voice applies it to the tools it would declare
+    (``telephony/live_tools.available_live_tools``), so a condition added here reaches
+    both. Each condition reads the account only when a tool it guards is on offer.
+
+    Args:
+        manifests: The tools on offer so far, in their order.
+        user_id: The account they are offered to.
+        active_connector_types: The account's active connector types; None when
+            unknown — then no connector is claimed missing.
+
+    Returns:
+        The manifests the person's conditions leave, in the same order.
+    """
+    # Resolved at call time, like the rest of the turn's catalogue: the stream's
+    # characterization harness substitutes them on their own modules.
+    from src.domains.agents.application.discovery import filter_application_manifests
+    from src.domains.agents.tools.admin_gate import without_admin_only_tools
+    from src.domains.agents.tools.connector_requirements import without_unconnected_tools
+
+    permitted = await without_admin_only_tools(manifests, user_id)
+    connected = without_unconnected_tools(permitted, active_connector_types)
+    consented = await without_unconsented_sms(connected, user_id, active_connector_types)
+    analysed = await without_unanalysed_inbox(consented, user_id)
+    return await filter_application_manifests(analysed, user_id)
 
 
 def is_offerable_read_only(manifest: ToolManifest) -> bool:

@@ -142,8 +142,7 @@ export function useWeatherAlertHistory(enabled = true) {
 
 /** Why a preview read nothing (the API's 422 reason), or a generic failure. */
 export type PreviewOutcome =
-  | { kind: 'read'; preview: WeatherAlertPreview }
-  | { kind: 'refused'; reason: string };
+  { kind: 'read'; preview: WeatherAlertPreview } | { kind: 'refused'; reason: string };
 
 const PREVIEW_REFUSALS = new Set(['nothing_watched', 'no_place', 'weather_withheld', 'inactive']);
 

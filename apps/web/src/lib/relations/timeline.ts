@@ -11,6 +11,7 @@
 
 import type {
   ExchangedEmail,
+  PeerMessageDirection,
   RelationCall,
   RelationContext,
   RelationMemory,
@@ -50,6 +51,12 @@ export interface TimelineEntry {
   text: string | null;
   /** A second, quieter line (a call's summary, a mail's excerpt). */
   detail: string | null;
+  /**
+   * Which way an exchange went, from the person's side: what they received from the
+   * relation, or sent to it. Null for a record that is no exchange (a memory, a
+   * commitment, a meeting): there is no side to state.
+   */
+  direction: PeerMessageDirection | null;
 }
 
 interface Projection {
@@ -57,7 +64,14 @@ interface Projection {
   id: string | undefined;
   text: string | null;
   detail: string | null;
+  direction: PeerMessageDirection | null;
 }
+
+/** An SMS's side, in the words every other exchange of the card uses. */
+const SMS_DIRECTION: Record<SmsLine['direction'], PeerMessageDirection> = {
+  in: 'received',
+  out: 'sent',
+};
 
 /** How each kind reads, keyed by kind: a new kind cannot ship without its wording. */
 const PROJECTIONS: { [K in TimelineKind]: (item: RelationTimelineItem) => Projection } = {
@@ -65,25 +79,47 @@ const PROJECTIONS: { [K in TimelineKind]: (item: RelationTimelineItem) => Projec
     id: open_loop?.id,
     text: open_loop?.subject ?? null,
     detail: null,
+    direction: null,
   }),
+  // LIA placed every call (an outbound call, `telephony/models.py`): the person sent it,
+  // as the calls section of the card says.
   call: ({ call }) => ({
     id: call?.id,
     text: call?.objective ?? null,
     detail: call?.summary ?? null,
+    direction: call ? 'sent' : null,
   }),
-  memory: ({ memory }) => ({ id: memory?.id, text: memory?.content ?? null, detail: null }),
+  memory: ({ memory }) => ({
+    id: memory?.id,
+    text: memory?.content ?? null,
+    detail: null,
+    direction: null,
+  }),
   peer_message: ({ peer_message }) => ({
     id: peer_message?.id,
     text: peer_message?.content ?? null,
     detail: null,
+    direction: peer_message?.direction ?? null,
   }),
-  sms: ({ sms }) => ({ id: sms?.id, text: sms?.body ?? null, detail: null }),
+  sms: ({ sms }) => ({
+    id: sms?.id,
+    text: sms?.body ?? null,
+    detail: null,
+    direction: sms ? SMS_DIRECTION[sms.direction] : null,
+  }),
 };
 
 /** A record of the card, as its section words it. */
 export function entryOf(item: RelationTimelineItem): TimelineEntry {
-  const { id, text, detail } = PROJECTIONS[item.kind](item);
-  return { key: `${item.kind}:${id ?? item.at}`, kind: item.kind, at: item.at, text, detail };
+  const { id, text, detail, direction } = PROJECTIONS[item.kind](item);
+  return {
+    key: `${item.kind}:${id ?? item.at}`,
+    kind: item.kind,
+    at: item.at,
+    text,
+    detail,
+    direction,
+  };
 }
 
 function emailEntry(email: ExchangedEmail): TimelineEntry | null {
@@ -94,6 +130,7 @@ function emailEntry(email: ExchangedEmail): TimelineEntry | null {
     at: email.occurred_at,
     text: email.subject,
     detail: email.excerpt,
+    direction: email.direction,
   };
 }
 
@@ -105,6 +142,7 @@ function eventEntry(event: SharedEvent): TimelineEntry | null {
     at: event.starts_at,
     text: event.summary,
     detail: null,
+    direction: null,
   };
 }
 

@@ -161,8 +161,25 @@ export interface ScheduledAction {
    * creation on calls, a switch onto calls). Never kept in the list.
    */
   new_webhook_secret?: string | null;
+  /**
+   * Where it runs (ADR-378 amendment 2026-12-18), as the discussion is NOW.
+   * Optional because a cached payload predating the field must still parse:
+   * absent reads as Main.
+   */
+  target_discussion?: RoutineDiscussion;
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * The discussion a routine runs in: Main, a side discussion that exists (under
+ * its current name), or one created — or recreated once deleted — under `title`
+ * at the routine's next run.
+ */
+export interface RoutineDiscussion {
+  state: 'main' | 'live' | 'to_create' | 'to_recreate';
+  id: string | null;
+  title: string | null;
 }
 
 /** A routine's address and its newly drawn secret, shown this once (ADR-386). */
@@ -191,6 +208,10 @@ export interface ScheduledActionCreate {
   execution_mode?: ExecutionMode;
   /** The MCP servers its runs confirm for themselves (spec D9); omitted = none. */
   mcp_preapproved_servers?: string[];
+  /** A side discussion to run in, by id; both target fields omitted = Main. */
+  target_conversation_id?: string;
+  /** A name: the side discussion bearing it, else one created at the first run. */
+  target_conversation_title?: string;
 }
 
 /**
@@ -207,6 +228,12 @@ export interface ScheduledActionUpdate {
   execution_mode?: ExecutionMode;
   /** Omitted = unchanged; null clears the pre-approval (spec D9). */
   mcp_preapproved_servers?: string[] | null;
+  /**
+   * The discussion PAIR: sending either replaces both (the other reads as null),
+   * both null = Main again, both omitted = unchanged.
+   */
+  target_conversation_id?: string | null;
+  target_conversation_title?: string | null;
 }
 
 /** One instant of the current week, carried by the routine itself. */

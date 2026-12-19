@@ -16,6 +16,7 @@ export type WorldWorkspace =
   | 'focus'
   | 'alerts'
   | 'sms'
+  | 'spaces'
   | 'registers';
 export type SceneActivity =
   | { kind: 'arcade'; id: CabinetId }
@@ -57,7 +58,9 @@ export const ACTIVITY_CATALOGUE = {
   'arcade-four-in-row': { kind: 'arcade', id: 'arcade-four-in-row' },
   'arcade-reversi': { kind: 'arcade', id: 'arcade-reversi' },
   appearance: { kind: 'world', id: 'appearance' },
-  knowledge: { kind: 'native', token: 'rag-spaces' },
+  // The knowledge spaces have no settings section any more (owner request 2026-12-18):
+  // the library opens their screen, as the desk opens the workboard.
+  knowledge: { kind: 'workspace', id: 'spaces' },
   'open-loops': { kind: 'native', token: 'open-loops' },
   workboard: { kind: 'workspace', id: 'workboard' },
   focus: { kind: 'workspace', id: 'focus' },

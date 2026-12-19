@@ -26,6 +26,7 @@ import {
 import type { CabinetView, GameOutcome, GameView } from '../../src/features/world/game-protocol';
 import { FRESH_SNAPSHOT_MS } from '../../src/features/world/movement';
 import en from '../../locales/en/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 const CABINET: CabinetId = 'arcade-tic-tac-toe';
 const TITLE = en.world.arcade.games.tic_tac_toe.title;
@@ -72,7 +73,7 @@ function ticTacToeDesk(ownerId: string) {
   const game = (): GameView | null => {
     if (round === null) return null;
     const outcome = result();
-    const now = Date.now() / 1000;
+    const now = suiteNow() / 1000;
     return {
       cabinet: CABINET,
       round_id: round,

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { civilDateInstant } from '@/lib/civil-date-instant';
 import { SEARCH_DEBOUNCE_MS } from '@/lib/constants';
 import { getIntlLocale, type Language } from '@/i18n/settings';
+import { CalendarDays } from '@/lib/icons';
 import type { SmsQuery } from '@/types/sms';
 import { ListControls, ListField, ListFilters, ListSearch } from '@/components/ui/list-toolbar';
 
@@ -82,7 +83,12 @@ export function SmsSearchForm({
       >
         <ListControls>
           {BOUNDS.map(bound => (
-            <ListField key={bound} htmlFor={`${id}-${bound}`} label={t(`sms.${bound}`)}>
+            <ListField
+              key={bound}
+              icon={CalendarDays}
+              htmlFor={`${id}-${bound}`}
+              label={t(`sms.${bound}`)}
+            >
               <Input
                 id={`${id}-${bound}`}
                 type="date"

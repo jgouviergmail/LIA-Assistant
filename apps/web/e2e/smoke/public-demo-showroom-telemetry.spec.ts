@@ -17,6 +17,12 @@
  */
 
 import { expect, test } from '@playwright/test';
+import { pinSuiteClock } from '../fixtures/clock';
+
+// This journey builds its page without the shared fixture: it pins the suite's present itself.
+test.beforeEach(async ({ context }) => {
+  await pinSuiteClock(context);
+});
 
 // Pin the browser locale so the French role-name selectors are deterministic.
 test.use({ locale: 'fr-FR' });

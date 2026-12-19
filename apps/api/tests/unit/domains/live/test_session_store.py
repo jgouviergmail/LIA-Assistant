@@ -76,6 +76,20 @@ def test_the_record_round_trip_is_equality_over_every_field() -> None:
     assert LiveSessionRecord.from_json(json.dumps(bare)).mode == "delegated"
 
 
+def test_the_key_that_opened_a_session_round_trips_and_reads_none_when_absent() -> None:
+    # Spec 2026-12-15 § 5.3: a session an Audio Direct key opened is driven by that key alone,
+    # so the key must survive every read; a browser session, and a record written before the
+    # field existed, name none.
+    grant = uuid.uuid4()
+    opened_by_key = replace(_record(uuid.uuid4()), mode="direct", external_grant_id=grant)
+    back = LiveSessionRecord.from_json(opened_by_key.to_json())
+    assert back == opened_by_key and back.external_grant_id == grant
+    assert LiveSessionRecord.from_json(_record(uuid.uuid4()).to_json()).external_grant_id is None
+    bare = json.loads(_record(uuid.uuid4()).to_json())
+    del bare["external_grant_id"]
+    assert LiveSessionRecord.from_json(json.dumps(bare)).external_grant_id is None
+
+
 async def test_rewrite_keeps_the_record_under_its_claim_with_its_remaining_life(
     store: LiveSessionStore, redis: FakeRedis
 ) -> None:

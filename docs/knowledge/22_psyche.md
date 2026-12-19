@@ -46,7 +46,7 @@ Your system's reduced-motion preference keeps all of this still.
 
 ## How does an animated companion differ from a personality?
 
-The companion is the visual style you choose: BIP and the other native designs are original. Expressions follow activity and the answer's tone. Personality controls the way LIA converses; it is not an avatar. Native companions move from prepared drawings, so their hidden sides are approximations. Animation needs no image-generation call, and reduced or static display remains available.
+The companion is the visual style you choose: BIP and the other native designs are original. Expressions follow activity and the answer's tone. Personality controls the way LIA converses; it is not an avatar. Native companions move from prepared drawings, so their hidden sides are approximations. Bip 3D is the exception: a real 3D model, with every side of it there. Animation needs no image-generation call, and reduced or static display remains available.
 
 ## Which psyche settings can I change?
 

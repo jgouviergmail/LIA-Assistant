@@ -389,6 +389,33 @@ def write_json(path: Path, value: object) -> None:
     path.write_text(dump_json(value), encoding="utf-8", newline="\n")
 
 
+def misformatted(data_dir: Path) -> list[Path]:
+    """The data files not byte for byte in the layout :func:`dump_json` writes.
+
+    A script writing an entry through ``json.dumps`` passes every check of the data and
+    reds ``pnpm format:check`` (measured five times by 2026-12-15): ``--write`` puts the
+    files back, the check names them. Bytes, not text: Prettier refuses a CRLF file too.
+    """
+    candidates = sorted(data_dir.glob("*.json")) + sorted((data_dir / "text").glob("*.json"))
+    return [
+        path
+        for path in candidates
+        if path.read_bytes() != dump_json(json.loads(path.read_bytes())).encode("utf-8")
+    ]
+
+
+def reformat(data_dir: Path) -> list[Path]:
+    """Rewrite the misformatted data files in the one layout, their content unchanged.
+
+    Returns:
+        The files rewritten.
+    """
+    fixed = misformatted(data_dir)
+    for path in fixed:
+        write_json(path, json.loads(path.read_bytes()))
+    return fixed
+
+
 # --------------------------------------------------------------------------- data
 
 
@@ -928,6 +955,14 @@ def render(page: str, maps: Maps, tree: Tree, docs_dir: Path) -> str:
 # --------------------------------------------------------------------------- entry point
 
 
+def _shown(path: Path, root: Path) -> str:
+    """A path as a finding names it: from the repository root when it lies under it."""
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("root", nargs="?", type=Path, default=ROOT, help="repository root")
@@ -966,6 +1001,9 @@ def main(argv: list[str] | None = None) -> int:
     data_dir = (args.data_dir or root / DATA_DIR).resolve()
     docs_dir = (args.docs_dir or root / DOCS_DIR).resolve()
     icons_path = docs_dir / "templates" / "icons.json"
+    if args.write:
+        for path in reformat(data_dir):
+            print(f"  formatted {_shown(path, root)}")
     tree = load_tree(root, args.include_unstaged)
     maps = load_maps(data_dir, icons_path)
 
@@ -1016,10 +1054,16 @@ def main(argv: list[str] | None = None) -> int:
             out.write_text(html, encoding="utf-8", newline="\n")
         elif not out.exists() or out.read_text(encoding="utf-8") != html:
             drifted.append(f"{DOCS_DIR}/{spec['file']}")
+    unformatted = [] if args.write else [_shown(p, root) for p in misformatted(data_dir)]
     if drifted:
         print("=== LIVING MAPS: generated files out of date ===")
         for f in drifted:
             print(f"  {f} differs from what the data renders — run `task docs:maps`")
+    if unformatted:
+        print("=== LIVING MAPS: data files out of Prettier's layout ===")
+        for f in unformatted:
+            print(f"  {f} is not as `dump_json` writes it — run `task docs:maps`")
+    if drifted or unformatted:
         return 1
     counts = repo_facts(tree)
     verb = "written" if args.write else "up to date"

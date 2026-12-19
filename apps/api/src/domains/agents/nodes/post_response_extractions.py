@@ -27,6 +27,8 @@ from src.domains.agents.context.runtime_context import (
     runtime_extraction_revision,
     runtime_user_id_str,
 )
+from src.domains.agents.nodes.react_context import last_user_text
+from src.domains.agents.services.jev_psyche_appraisal import observe_psyche_appraisal
 from src.domains.agents.services.memory_extractor import extract_memories_background
 from src.domains.agents.services.open_loop_extractor import extract_open_loops_background
 from src.domains.interests.services import extract_interests_background
@@ -56,6 +58,7 @@ if TYPE_CHECKING:
     from langchain_core.runnables import RunnableConfig
 
     from src.domains.agents.models import MessagesState
+    from src.domains.psyche.engine import PsycheAppraisal
 
 logger = structlog.get_logger(__name__)
 
@@ -184,6 +187,34 @@ def _schedule_open_loop_extraction(
             error_type=type(e).__name__,
             exc_info=True,
         )
+
+
+def _schedule_appraisal_observation(
+    state: MessagesState,
+    user_id: str,
+    run_id: str,
+    final_content: str,
+    appraisal: PsycheAppraisal | None,
+) -> None:
+    """Hold the self-report against an independent reading, in the background (ADR-325).
+
+    Nothing is scheduled for an answer that declared no self-report.
+    """
+    if appraisal is None:
+        return
+    safe_fire_and_forget(
+        observe_psyche_appraisal(
+            user_id=user_id,
+            run_id=run_id,
+            person_message=last_user_text(state),
+            assistant_answer=final_content,
+            appraisal=appraisal,
+            extraction_revision=runtime_extraction_revision(),
+        ),
+        name=f"psyche_appraisal_{user_id}_{run_id[:8]}",
+        run_id=run_id,
+        independent_of_graph=True,
+    )
 
 
 def _schedule_post_response_extractions(
@@ -531,6 +562,7 @@ def _schedule_post_response_extractions(
                 user_id=user_id,
                 has_appraisal=psyche_appraisal is not None,
             )
+            _schedule_appraisal_observation(state, user_id, run_id, final_content, psyche_appraisal)
     except Exception as e:
         _record_extraction(KIND_PSYCHE, OUTCOME_ERROR)
         logger.error(

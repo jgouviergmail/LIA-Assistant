@@ -10,6 +10,7 @@
  */
 import * as React from 'react';
 
+import type { LucideIcon } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 
 import { FieldFrame, useFieldA11y } from './field';
@@ -17,6 +18,8 @@ import { silencedWhileHeld, useHeldDisabled } from './held-disabled';
 
 export interface NativeSelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
+  /** A title icon before the label's words (`FieldFrame`). */
+  labelIcon?: LucideIcon;
   error?: string;
 }
 
@@ -25,6 +28,7 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProps>(
     {
       className,
       label,
+      labelIcon,
       error,
       id,
       'aria-describedby': describedBy,
@@ -62,7 +66,13 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProps>(
     );
     if (!label && !error) return control;
     return (
-      <FieldFrame label={label} fieldId={fieldId} error={error} errorId={errorId}>
+      <FieldFrame
+        label={label}
+        labelIcon={labelIcon}
+        fieldId={fieldId}
+        error={error}
+        errorId={errorId}
+      >
         {control}
       </FieldFrame>
     );

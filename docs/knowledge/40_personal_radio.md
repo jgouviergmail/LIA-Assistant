@@ -37,7 +37,7 @@ The **Opening** and the **Sign-off** belong to the station. When LIA sends you a
 
 ## What can the radio say about my own day?
 
-In **Settings › Radio › Your life on air**, each source has its own switch, and a source switched off is **never read**, not merely left unsaid: appointments, reminders, tasks, commitments, workboard tickets, birthdays, unread and sent e-mails, what LIA did for you, the weather, health, meetings, LIA's notifications, people to get back to, knowledge spaces, kept answers and the conversation under way. Each switch says what it reads.
+In **Settings › Radio › Your life on air**, each source has its own switch, and a source switched off is **never read**, not merely left unsaid: appointments, reminders, tasks, commitments, workboard tickets, birthdays, unread and sent e-mails, what LIA did for you, the weather, health, meetings, LIA's notifications, people to get back to, knowledge spaces, kept answers and the conversation under way. Each switch says what it reads. Where your instance offers Media and News, two more appear: **Tonight on your screens** (what you keep and that airs tonight, then a TV, cinema and streaming pick — titles, never a synopsis) and **Your News** (how many articles await you, never an article).
 
 Your day airs in the **Personal journal**: set that programme to **Never** and nothing personal is read at all. With **Listening in company** — for one session on the Radio page, or by default under **Listening** — nothing about you airs: only the weather is read, for the opening.
 

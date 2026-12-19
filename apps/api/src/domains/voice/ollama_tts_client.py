@@ -51,6 +51,7 @@ from src.infrastructure.observability.metrics_voice import (
     voice_tts_latency_seconds,
     voice_tts_requests_total,
 )
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -132,7 +133,9 @@ class OllamaTTSClient:
         self._root = root
         self._url = f"{root}{OLLAMA_SPEECH_PATH}"
         self._timeout_seconds = timeout_seconds or _DEFAULT_TIMEOUT_SECONDS
-        self._http_client = httpx.AsyncClient(timeout=self._timeout_seconds)
+        self._http_client = httpx.AsyncClient(
+            verify=shared_http1_tls_context(), timeout=self._timeout_seconds
+        )
         # What the MODEL names, read once for this client's life (a turn, a
         # programme): facts of the model, never of a request or a person.
         self._voices: frozenset[str] | None = None

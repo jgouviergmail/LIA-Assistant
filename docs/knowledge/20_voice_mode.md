@@ -48,7 +48,7 @@ the voice holds the conversation; every request for data or action is handed to 
 
 **🎧 Live session** — the voice delegates: each thing you ask becomes a chat turn of yours, run by LIA while you speak, with confirmations for anything that acts and every answer drawn in the thread. This is the mode that can DO things.
 
-**🎯 Direct live session** — the voice reads your data itself, without going through the chat: your agenda, mails, contacts, tasks, places, the weather, what LIA remembers — the domains you allow in **Settings → My phone**, the same switches as the phone. It acts on nothing: a request is noted, and at the end everything you said is relayed to the conversation as a message from you, which LIA answers. It buys latency, not economy: the tools' declarations are re-billed on every turn by the provider, about nine times the text prompt of a delegated session in our measurement. Offered only where the model's wire carries a tool schema (GPT-Live does not).
+**🎯 Direct live session** — the voice reads your data itself, without going through the chat: your agenda, mails, contacts, tasks, places, the weather, what LIA remembers, your past exchanges and, where your instance offers Media and News, the TV guide, films, series and your News — the domains you allow in **Settings → My phone**, the same switches as the phone. It acts on nothing: a request is noted, and at the end everything you said is relayed to the conversation as a message from you, which LIA answers. It buys latency, not economy: the tools' declarations are re-billed on every turn by the provider, about nine times the text prompt of a delegated session in our measurement. Offered only where the model's wire carries a tool schema (GPT-Live does not).
 
 ## What does a Live session cost, and who pays?
 
@@ -132,8 +132,8 @@ Yes, when your administrator sets it up: an Ollama server your instance runs can
 
 ## Can I show LIA my camera during a Live session?
 
-Yes, when the session's model can see: in a Live session, the **Show my camera to LIA** button beside the microphone turns your camera on — the webcam of a computer, the camera of a phone. Off at every start, it sends still images (one a second at most) and only while you talk with LIA; a preview and a red dot show that it is on, and on a phone you can switch to the other camera. It stops when the session goes to sleep, when you leave the page, if the connection is interrupted (one press turns it back on), and at the end.
+Yes, when the session's model can see: in a Live session, the **Show my camera to LIA** button beside the microphone turns your camera on — the webcam of a computer, the camera of a phone. Off at every start, it sends what it sees only while you talk with LIA — still images (one a second at most) or, with a model that takes live video, a video stream; a preview and a red dot show that it is on, and on a phone you can switch to the other camera. It stops when the session goes to sleep, when you leave the page, if the connection is interrupted (one press turns it back on), and at the end.
 
-**💶 Cost:** the images are billed by your Live provider on your own key, at its image rate, and the session's meter includes them. The camera is offered only for a model that sees and whose image rate is known.
+**💶 Cost:** the camera is billed by your Live provider on your own key — at its image rate, or for each minute you share it with a model billed by the minute — and the session's meter includes it. The camera is offered only for a model that sees and whose camera rate is known.
 
 **📱 Apps:** in the Android app, the camera arrives with the app's next update.

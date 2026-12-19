@@ -380,13 +380,19 @@ function RichContextSwitch({
 // The domains the phone may read for this person (lot 8)
 // ---------------------------------------------------------------------------
 
-/** The memories domain reads as `context` in the register; the person knows it as memory. */
-const MEMORY_DOMAIN = 'context';
+/**
+ * Two domains wear a name of this screen's rather than the register's. What LIA
+ * remembers reads as `context` there, and the person knows it as memory; `memory` is
+ * offered a voice for the search of what was SAID, which the register's own label
+ * (« long-term memory ») would confuse with the first.
+ */
+const DOMAIN_LABEL_KEYS: Readonly<Record<string, string>> = {
+  context: 'settings.telephony.identity.domain_memory',
+  memory: 'settings.telephony.identity.domain_exchanges',
+};
 
 function domainLabelKey(domain: string): string {
-  return domain === MEMORY_DOMAIN
-    ? 'settings.telephony.identity.domain_memory'
-    : `treatments.domains.${domain}`;
+  return DOMAIN_LABEL_KEYS[domain] ?? `treatments.domains.${domain}`;
 }
 
 function DomainsPanel({
@@ -402,11 +408,16 @@ function DomainsPanel({
 }) {
   const { t } = useTranslation(lng);
   const disabled = new Set(identity.disabled_domains);
+  const listed = new Set(identity.available_domains);
+  // A choice about a domain this instance does not serve today is kept as it is: the
+  // server lists the domains a voice lookup reads HERE, and the person's record
+  // outlives a family the deployment unmounted.
+  const kept = identity.disabled_domains.filter(domain => !listed.has(domain));
   const toggle = (domain: string, on: boolean) => {
     const next = new Set(disabled);
     if (on) next.delete(domain);
     else next.add(domain);
-    void onChange(identity.available_domains.filter(d => next.has(d)));
+    void onChange([...kept, ...identity.available_domains.filter(d => next.has(d))]);
   };
   const rows = identity.available_domains.map(domain => ({
     domain,

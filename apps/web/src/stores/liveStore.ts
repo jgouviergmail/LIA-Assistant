@@ -96,6 +96,13 @@ export interface LiveStore {
   liveSince: number | null;
   /** The completed awake stretches (ms): the clock measures time AWAKE (ADR-329). */
   awakeMs: number;
+  /**
+   * The completed stretches (ms) the person's camera was shared on a wire that carries it
+   * as a track: what a time-billed tariff prices the camera by (ADR-299 amendment 2026-12-18).
+   */
+  videoSharedMs: number;
+  /** Epoch ms the current sharing stretch began; null while the camera is not on the wire. */
+  videoSharedSince: number | null;
   /** Epoch ms the session went to sleep; null while awake. */
   standbySince: number | null;
   /** Epoch ms an unbroken sleep ends the session (``expired``). */
@@ -158,6 +165,10 @@ export interface LiveStore {
   reportUsage: (report: LiveUsageReport) => void;
   /** The session became live: the meter's clock starts once per awake stretch, never on a reconnection. */
   markLive: (at: number) => void;
+  /** The wire carries the camera from `at`: its minutes count (idempotent while shared). */
+  startVideoShare: (at: number) => void;
+  /** The camera left the wire at `at`: the stretch is banked (a no-op when none runs). */
+  stopVideoShare: (at: number) => void;
   /** The connection closed for a standby: the awake time and the connection's seconds are banked. */
   enterStandby: (sleep: { at: number; deadline: number }) => void;
   /** A wake opens a new connection. */
@@ -201,6 +212,8 @@ const INITIAL = {
   meter: EMPTY_METER,
   liveSince: null,
   awakeMs: 0,
+  videoSharedMs: 0,
+  videoSharedSince: null as number | null,
   standbySince: null as number | null,
   standbyDeadline: null as number | null,
   standbys: 0,
@@ -269,8 +282,13 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
   setVendorBill: bill => set({ vendorBill: bill }),
   reportUsage: report => set(state => ({ meter: accumulateUsage(state.meter, report) })),
   markLive: at => set(state => (state.liveSince === null ? { liveSince: at } : state)),
+  startVideoShare: at =>
+    set(state => (state.videoSharedSince === null ? { videoSharedSince: at } : state)),
+  stopVideoShare: at =>
+    set(state => (state.videoSharedSince === null ? state : bankVideoShare(state, at))),
   enterStandby: ({ at, deadline }) =>
     set(state => ({
+      ...bankVideoShare(state, at),
       status: transition(state.status, 'standby'),
       awakeMs: state.awakeMs + (state.liveSince === null ? 0 : Math.max(0, at - state.liveSince)),
       liveSince: null,
@@ -294,7 +312,9 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
   refuseWake: code => set({ wakeRefusal: { code } }),
   clearWakeRefusal: () => set({ wakeRefusal: null }),
   finish: (outcome, error = null, detail = null) =>
-    set({
+    set(state => ({
+      // The camera left with the connection: its minutes stop with the session.
+      ...bankVideoShare(state, Date.now()),
       lastActivity: null,
       status: 'ended',
       voiceState: 'idle',
@@ -314,10 +334,24 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
       // The controller released the camera before the end; no stream outlives it.
       video: null,
       camera: CAMERA_OFF,
-    }),
+    })),
   acknowledge: () => set({ outcome: null, error: null, detail: null }),
   reset: () => set(INITIAL),
 }));
+
+/** The sharing stretch running at `at`, banked: the camera's minutes stop counting. */
+function bankVideoShare(
+  state: Pick<LiveStore, 'videoSharedMs' | 'videoSharedSince'>,
+  at: number
+): Pick<LiveStore, 'videoSharedMs' | 'videoSharedSince'> {
+  if (state.videoSharedSince === null) {
+    return { videoSharedMs: state.videoSharedMs, videoSharedSince: null };
+  }
+  return {
+    videoSharedMs: state.videoSharedMs + Math.max(0, at - state.videoSharedSince),
+    videoSharedSince: null,
+  };
+}
 
 /**
  * True while a live session claims the microphone (ADR-258's one-owner rule):

@@ -107,6 +107,7 @@ def server_to_response(
         managed_item=server.managed_item,
         platform_available=platform_available if server.managed_by else None,
         last_connected_at=server.last_connected_at,
+        last_used_at=server.last_used_at,
         last_error=server.last_error,
         created_at=server.created_at,
         updated_at=server.updated_at,

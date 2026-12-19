@@ -41,6 +41,7 @@ def test_series_has_one_irregular_result_key_and_complete_manifest_chain() -> No
         "get_series_details_tool",
         "get_series_watchlist_tool",
         "update_series_watchlist_tool",
+        "get_series_creators_works_tool",
     }
     assert set(agents["series_agent"].tools) == expected
     assert "list_stream_films_tool" in agents["film_agent"].tools

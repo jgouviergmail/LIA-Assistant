@@ -32,15 +32,7 @@ import type { Actor, Point, WorldDefinition } from './types';
 export type FolkId = `keeper.${VenueId}` | `resident.${ResidentId}`;
 /** What a character wears or carries, drawn with its body (`art/quarter-folk.ts`). */
 export type FolkKit =
-  | 'none'
-  | 'apron'
-  | 'guitar'
-  | 'brush'
-  | 'map'
-  | 'book'
-  | 'laptop'
-  | 'bags'
-  | 'leash';
+  'none' | 'apron' | 'guitar' | 'brush' | 'map' | 'book' | 'laptop' | 'bags' | 'leash';
 /** What a character's hands do at its post or on its round. */
 export type FolkWork =
   | 'tend'

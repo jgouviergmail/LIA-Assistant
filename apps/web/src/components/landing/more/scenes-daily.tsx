@@ -1,6 +1,6 @@
 /**
  * Scenes of section 05 — "Day to day": customizable briefing grid, the home
- * page filling in card by card, starter
+ * page filling in card by card, the feed open at once on its kept copy, starter
  * checklist with its micro-celebration, empty-chat starters, PWA install, the
  * notice that names an SMS's sender while the phone's stays content-free, a
  * ticket history naming both ends of every hand-over, a first look that marks
@@ -166,6 +166,54 @@ function ProgressiveHomeScene({ active }: SceneProps) {
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+type FeedKeptPhase = 'kept' | 'fresh' | 'settled';
+const FEED_KEPT_STEPS: readonly TimelineStep<FeedKeptPhase>[] = [
+  { at: 0, state: 'kept' },
+  { at: 1600, state: 'fresh' },
+  { at: 3000, state: 'settled' },
+];
+
+/** The kinds the scene's feed shows, one icon each. */
+const FEED_KEPT_ROWS = [Mail, CalendarClock, Sun] as const;
+
+/**
+ * The feed opens on the copy the last visit kept in the browser (ADR-422 amendment
+ * 2026-12-19): its cards are there at once, then the page's own read updates them
+ * without a sign — no skeleton, no spinner; a new card simply takes the top.
+ */
+function FeedOpensAtOnceScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(FEED_KEPT_STEPS, { active });
+  const fresh = phase !== 'kept';
+  return (
+    <div className={cn(STAGE, 'justify-center')}>
+      <div className="w-full max-w-[210px] space-y-1.5">
+        <div
+          className={cn(
+            'flex items-center gap-1.5 overflow-hidden rounded-md border border-primary/30 bg-primary/5 px-2 transition-all duration-500 ease-out motion-reduce:transition-none',
+            fresh ? 'max-h-8 py-1.5 opacity-100' : 'max-h-0 py-0 opacity-0'
+          )}
+        >
+          <Sparkles className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+          <SkeletonLine w="w-1/2" className="h-1.5" />
+          <MiniChip className="ml-auto px-1.5 py-0.5 text-px-9">{labels.new}</MiniChip>
+        </div>
+        {FEED_KEPT_ROWS.map((Icon, index) => (
+          <div
+            key={index}
+            className={cn(
+              'flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1.5 transition-opacity duration-500 ease-out motion-reduce:transition-none',
+              fresh && index === FEED_KEPT_ROWS.length - 1 ? 'opacity-0' : 'opacity-100'
+            )}
+          >
+            <Icon className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <SkeletonLine w={index === 1 ? 'w-3/5' : 'w-2/3'} className="h-1.5" />
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -1977,7 +2025,9 @@ function MicTapHoldScene({ active, labels }: SceneProps) {
         <span
           className={cn(
             'flex h-9 w-9 items-center justify-center rounded-lg border transition-all duration-300',
-            listening || wake ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border bg-background text-muted-foreground',
+            listening || wake
+              ? 'border-primary/50 bg-primary/10 text-primary'
+              : 'border-border bg-background text-muted-foreground',
             pressed && 'scale-90',
             phase === 'hold' && 'ring-4 ring-primary/30'
           )}
@@ -2023,6 +2073,7 @@ export const DAILY_SCENES: Readonly<Record<string, SceneComponent>> = {
   unread_banner: UnreadBannerScene,
   briefing_custom: BriefingCustomScene,
   progressive_home: ProgressiveHomeScene,
+  feed_opens_at_once: FeedOpensAtOnceScene,
   drag_with_guests: DragWithGuestsScene,
   card_actions: CardActionsScene,
   folded_settings: FoldedSettingsScene,

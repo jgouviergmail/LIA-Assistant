@@ -167,13 +167,7 @@ export function RowActionIcon({
  */
 const COMPACT_SQUARE = 'h-7 w-7';
 
-export function RowActions({
-  actions,
-  menuLabel,
-  compact,
-  phoneOnly,
-  className,
-}: RowActionsProps) {
+export function RowActions({ actions, menuLabel, compact, phoneOnly, className }: RowActionsProps) {
   const pinned = actions.filter(action => action.pinned);
   const folded = actions.filter(action => !action.pinned);
   return (

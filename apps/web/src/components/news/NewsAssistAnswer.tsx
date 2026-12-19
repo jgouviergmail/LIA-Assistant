@@ -352,22 +352,24 @@ function Facts({ value, lng, passages }: LayoutProps) {
 
 /**
  * What the model adds of its own to a part: set apart from what is quoted, under words that
- * say whose these are and what they are worth. One frame per kind, since each has its limit.
+ * say whose these are and what they are worth. ONE frame per part (owner request 2026-12-18:
+ * five frames in a row read as a wall), each kind inside it under its own words and its own
+ * limit, since each kind has its limit.
  */
 function Insights({ items }: { items: readonly NewsAIInsight[] }) {
   const { t } = useTranslation();
   const kinds = INSIGHT_ORDER.filter(kind => items.some(item => item.kind === kind));
   return (
-    <>
+    <div className="divide-y divide-dashed rounded-lg border border-dashed bg-background">
       {kinds.map(kind => (
         <div
           key={kind}
           role="group"
           aria-label={t(`news.ai.insights.${kind}`)}
-          className="space-y-1.5 rounded-lg border border-dashed bg-background px-3 py-2"
+          className="space-y-1.5 px-3 py-2.5"
         >
-          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <BrainCircuit className="size-3.5 shrink-0" aria-hidden="true" />
+          <p className="flex items-center gap-1.5 text-xs font-semibold">
+            <BrainCircuit className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
             {t(`news.ai.insights.${kind}`)}
           </p>
           <ul className="space-y-1.5">
@@ -384,7 +386,7 @@ function Insights({ items }: { items: readonly NewsAIInsight[] }) {
           </p>
         </div>
       ))}
-    </>
+    </div>
   );
 }
 
@@ -439,10 +441,13 @@ function WebNote({ value, quoted }: { value: NewsAssistView; quoted: boolean }) 
   );
 }
 
-/** A part's sub-heading: a dimension of the context, a block of the information. */
+/**
+ * A part's sub-heading: a dimension of the context, a block of the information. Read in the
+ * text's own colour and case (owner request 2026-12-18): small grey capitals were skimmed over.
+ */
 function SubHeading({ icon: Icon, title }: { icon: LucideIcon; title: string }) {
   return (
-    <h5 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <h5 className="flex items-center gap-1.5 text-sm font-semibold">
       <Icon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
       {title}
     </h5>
@@ -537,8 +542,10 @@ function ExplanationPart({ group, ...layout }: LayoutProps & { group: NewsExplan
     body = <Pieces points={group.points} insights={group.insights} {...layout} />;
   }
   return (
-    <section className="space-y-3">
-      <h4 className="flex items-center gap-2 text-sm font-semibold">
+    // Each part a section of its own, under a rule: the three parts read as three, not as
+    // one column of paragraphs (owner request 2026-12-18).
+    <section className="space-y-3 border-t pt-4 first:border-t-0 first:pt-0">
+      <h4 className="flex items-center gap-2 text-base font-semibold">
         <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
         {t(`news.ai.parts.${group.part}`)}
       </h4>

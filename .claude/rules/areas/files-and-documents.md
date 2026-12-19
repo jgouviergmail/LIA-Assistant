@@ -1,0 +1,24 @@
+---
+paths:
+  - "apps/api/src/domains/{attachments,rag_spaces,document_ocr,document_generation,bookmarks,meetings,interactive_pages,peers}/**"
+  - "apps/api/src/domains/agents/tools/text_window.py"
+  - "apps/api/src/domains/shared/markdown_literal.py"
+  - "apps/api/src/infrastructure/database/owner_lock.py"
+  - "apps/api/src/core/map_tile_providers.py"
+---
+
+# Files, documents, kept answers and meetings
+
+`ADR-NNN` means `docs/architecture/ADR-NNN-*.md`. Each line says what to know before changing this area; read the named document before designing there. Claude Code loads this file when a session reads, writes or edits a file its paths cover.
+
+- **Kept answers** (ADR-282, `docs/technical/BOOKMARKS.md`): a bookmark is a COPY: `message_id` / `conversation_id` are `SET NULL` and serve the toggle alone, so a reset never touches it; the request is resolved server-side under `visible_only`; keeping twice answers 200 (partial unique index); `BOOKMARKS_MAX_PER_USER` is published; `PlatformCapability.BOOKMARKS` guards the `POST` alone.
+- **Kept answers in their space** (ADR-291): projected into a per-account space found by ROLE (`rag_spaces.kind = 'bookmarks'`); the bookmark stays the record, the state is derived (`bookmarks/projection.py`); a projection is claimed first (`claim_for_projection`) and gates leave honest states (`disabled`, `deferred`, `error`). HTML becomes text through `html_to_markdown` alone. A managed document refuses a move or a delete by ONE table (`MANAGED_DOCUMENT_CODES`); a space managed by role is not deletable by hand.
+- **Meetings** (ADR-258, ADR-259, `docs/technical/MEETINGS.md`): the meeting row is the durable job, two audio sources behind one interface, a `TemplateRef` rather than a row, ONE precedence for the format, a `transcript` section rewritten part by part, a reformat never a « copy ».
+- **Generated files** (ADR-279): `origin` names the producer on a closed vocabulary, undeclared is never generated; the reset removes `origins={upload}` only; `capability_dependencies(ATTACHMENTS)` sits on `POST /attachments/upload` alone; an unreadable deadline reads as PAST; `reason` is `expired | conversation_reset | user_deleted`.
+- **Keeping a file** (ADR-319): a kept file has no deadline (`attachments.expires_at IS NULL`), a CHECK keeps every upload's; two ceilings (`GENERATED_ASSETS_KEEP_MAX_FILES`, `GENERATED_ASSETS_KEEP_MAX_MB`) under ONE per-account advisory lock (`infrastructure/database/owner_lock.py`); history restates each card from its row (`attachments/card_lifetimes.py`).
+- **Sharing an image** (ADR-316): the click is the confirmation; two daily quotas under an advisory lock; a copy, a gallery row and a ledger row in one transaction. A third party's words in someone else's chat are quoted LITERALLY (`domains/shared/markdown_literal`), by numeric character references, never backslashes.
+- **A document attached from a space** (ADR-295, `docs/technical/ATTACHMENTS_INTEGRATION.md`): a COPY (`attachments/knowledge_copy.py`), paused space or not, from `ready` documents alone (`GET /rag-spaces/documents`, mounted BEFORE `/{space_id}`); a cut is stated to the model; hint labels through `normalize_language`.
+- **A document's words go through ONE door** (ADR-400): `rag_spaces/document_reading` above the format readers (`rag_spaces/extraction`), its pictures transcribed page by page by the `document_ocr` slot (`domains/document_ocr`); a space refuses past `DOCUMENT_OCR_MAX_PAGES`, a waited reading names the pages it left; out of turn, `rag_spaces/ocr_accounting` bills and files it. A document is read whole by stated windows (`agents/tools/text_window`), never a fixed cut.
+- **Drive folders** (ADR-297): a linked folder is a TREE, walked by ONE bounded walk (`rag_spaces/drive_walk.py`) shared by the sync and the preflight, which states the exact figures past `rag_drive_sync_confirm_threshold`; the walked set travels with the source (`rag_drive_sources.folder_ids`); a nested link is refused.
+- **A page the model writes** (ADR-370, `docs/technical/INTERACTIVE_PAGES.md`): it runs in a `srcDoc` frame alone, `sandbox="allow-scripts allow-forms"`, the policy the document's prefix (`frame_policy.with_leading_policy`), naming no host but the declared map tile sources, for images (`core/map_tile_providers.py`); it embeds no document; the bridge hears a height, a failure and what the policy refused; read back it waits for a click; the model reads its title, never the page. Making goes to the domain with no skill, using stays the skill (`effective_skill_name`).
+- **Document craft** (ADR-274): the renderer owns the form, the model the meaning: it says what a thing IS, the renderer draws it natively; nothing overflows by construction (`fit.py`, a full-width glyph is one em); every incoherence is repaired; ONE predicate switches contents, numbering and part breaks. Corpus: `task documents:corpus:measure`.

@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, chatRoutes, expectMultipartFile, waitForHydration } from '../fixtures';
+import { suiteIso } from '../fixtures/clock';
 
 const command = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const space = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -10,14 +11,14 @@ for (const { width, lost } of [{ width: 1280, lost: false }, { width: 320, lost:
     await page.setViewportSize({ width, height: 900 });
     await authenticate(); await mockApi(chatRoutes([]));
     let attempts = 0; let accepted = false;
-    const expires = new Date(Date.now() + 300_000).toISOString();
+    const expires = suiteIso(300_000);
     const interaction = { interaction_id: command, kind: 'device', expires_at: expires };
     const receipt = { success: true, phase: 'committed', committed: true, no_op: false, error_code: null, interaction: null,
       values: { document_id: command, space_id: space, upload_accepted: true, status: 'pending', indexing_completed: false } };
     await mockApi([
       { url: '**/api/v1/conversations/me/messages*', handler: async route => { await route.fulfill({ json: {
         messages: [{ id: '00000000-0000-4000-8000-000000001001', role: 'assistant', content: 'La destination est confirmée. Choisissez le fichier dans ce navigateur.',
-          created_at: new Date().toISOString(), message_metadata: { application_interactions: [{ command_id: command }] } }],
+          created_at: suiteIso(), message_metadata: { application_interactions: [{ command_id: command }] } }],
         conversation_id: conversation, total_count: 1, has_more: false, next_cursor: null,
       } }); } },
       { url: `**/api/v1/application-commands/${command}`, handler: async route => { await route.fulfill({ json: {

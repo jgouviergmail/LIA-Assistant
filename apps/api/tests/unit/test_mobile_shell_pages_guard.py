@@ -154,3 +154,26 @@ class TestTheConfiguredStateKeepsWhatTheJsonDeclares:
             "that MainActivity's Builder path does not carry — they vanish the "
             "moment a server URL is stored"
         )
+
+    def test_the_builder_defaults_that_differ_follow_the_parsed_file(self) -> None:
+        """What the JSON does NOT declare is resolved differently by the Builder too.
+
+        Read in Capacitor 8.7.1 and 9.2.0 (`CapConfig`): the Builder logs by
+        default, the parsed file only in a debug build — and `Bridge` logs each
+        plugin call WITH its data, so a release build would have written an
+        OAuth address, a push configuration and a photo in base64 to the log.
+        The Builder also leaves the WebView unfocused where the file focuses it.
+        Both are carried from `CapConfig.loadDefault`, which resolves them the
+        way the unconfigured state does.
+        """
+        activity = self.ACTIVITY.read_text(encoding="utf-8")
+
+        assert "CapConfig declared = CapConfig.loadDefault(this);" in activity
+        for carried in (
+            ".setLoggingEnabled(declared.isLoggingEnabled())",
+            ".setInitialFocus(declared.isInitialFocus())",
+        ):
+            assert carried in activity, (
+                f"MainActivity's Builder no longer carries {carried} — the configured "
+                "state would fall back to the Builder's own default"
+            )

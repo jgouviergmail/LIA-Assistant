@@ -68,7 +68,9 @@ describe('ToolCapacityFields', () => {
     'lets a tool-calling %s model declare deferred loading',
     async provider => {
       const { user } = renderWithProviders(<Harness initial={formOf({ provider })} />);
-      const toggle = screen.getByRole('switch', { name: `${PREFIX}.supports_deferred_tools_label` });
+      const toggle = screen.getByRole('switch', {
+        name: `${PREFIX}.supports_deferred_tools_label`,
+      });
 
       expect(toggle).toBeEnabled();
       expect(toggle).toHaveAccessibleDescription(`${PREFIX}.supports_deferred_tools_hint`);

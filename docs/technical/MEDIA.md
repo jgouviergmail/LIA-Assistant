@@ -74,6 +74,8 @@ Paris and New York clocks).
 | `worklist_offers.py` | Where a kept Stream work can be watched: the availability cache first, then a bounded number of missing observations per call (`MEDIA_WATCHLIST_OFFER_READS_MAX`, `MEDIA_WATCHLIST_OFFER_CONCURRENCY`), each `known`, `pending` or `unknown`; no session is held across a provider read. |
 | `tonight.py`, `stream_tonight.py` | Tonight's picks, ONE implementation: prime-time broadcasts, the cinema's best rated, kept films airing in the evening, and at most one Stream film and one series from a fresh cached selection. |
 | `airing_alerts.py` | What one tick tells one person: hours, due airing, claim, words, push. The sweep: `infrastructure/scheduler/media_airing_alerts_runs.py`. |
+| `people.py` | A work's makers (a film's directors, a series' creators, those TMDB names by id) and each one's TMDB page — biography and works, an adult work never — cached per person and language: ONE door, read by « Why watch it » and « Films of the director ». |
+| `makers.py`, `makers_api.py` | « Films of the director » (ADR-401 amendment 2026-12-17): each maker's works the latest first (`release_order`, the one order), cut at `MEDIA_MAKER_WORKS_MAX` with the exact total, genres named for the kinds shown; a page TMDB could not read is `unavailable`, never « no work ». Route `GET /media/works/{kind}/{tmdb_id}/makers`, read once asked. |
 | `ai/` | The AI door (`door.py`), its structured call (`llm.py`), four features (`tonight.py`, `search.py`, `why.py`, the translation in `answers.py`), refusal codes (`errors.py`), routes under `/media/ai`. |
 | `router.py`, `schemas.py`, `models.py`, `views.py` | Routes under `/api/v1/media`, their schemas, the tables, the view vocabularies. |
 
@@ -229,7 +231,7 @@ not the reader's. A reminder is the person's native reminder (its wall time foll
   framing, and a shared detail heading/trailer action. Catalogue filters are folded;
   Stream's saved list counts only its type filter. A return to browsing keeps the selected
   catalogue view and filters. Dated offer groups precede the longer Stream synopsis and
-  credits. A title search is asked by Enter, with no button of its own (2026-12-05); closing its results returns focus to « Filters »; « Why watch it » compiles what specialised sites say of a work and its makers' careers on TMDB, each point held to its page (ADR-401 amendment 2026-12-05 (b)); completing a TV reminder
+  credits. A title search is asked by Enter, with no button of its own (2026-12-05); closing its results returns focus to « Filters »; « Why watch it » compiles what specialised sites say of a work and its makers' careers on TMDB, each point held to its page (ADR-401 amendment 2026-12-05 (b)); « Films of the director » (« Works of the creator » for a series) is a fold, closed on arrival, whose first opening lists each maker's works on the lists' own shelf (it folds again, and reopens on what was read), a poster opening its work in place of the sheet, the sheet back at its top and its title holding the keyboard (`WorkMakers.tsx`, `media-opener.ts`, ADR-401 amendment 2026-12-17); completing a TV reminder
   returns it to the calendar action within the dialog, through the shared focus keeper.
   The three sections share `MediaQueryBar` and `MediaQueryControls`: modes, selection where
   applicable, then search, AI and filters. Cinema and Stream use the same explicit title-search
@@ -279,6 +281,12 @@ not the reader's. A reminder is the person's native reminder (its wall time foll
   `film_card.py`, their words in `core/i18n_media_cards.py`, drawn by `lia-cards-media.css`.
   Stream adds `list_stream_films_tool`, `list_stream_series_tool`, `search_series_tool`,
   `get_series_details_tool`, `get_series_watchlist_tool` and `update_series_watchlist_tool`.
+  « Films of the director » adds `get_film_directors_works_tool` (film agent) and
+  `get_series_creators_works_tool` (series agent), from a work's TMDB id
+  (`agents/tools/media_makers_tools.py`, manifests in `agents/media/makers_manifests.py`): the
+  works apart by kind (`films`, `series`, each a card of its kind), a work two makers made once
+  (`made_by`), the makers with their status, exact total and cut; the voice does not hold them
+  (a TMDB id is a handle it cannot name).
   Both engines consume the same manifests, typed registry items, context serialization and
   source projection. No new graph node or model slot is introduced for the series domain.
 - **Credits**: a broadcast keeps the roles the page can name, in its order
@@ -294,6 +302,18 @@ not the reader's. A reminder is the person's native reminder (its wall time foll
   its evening. The shared media clock marks running and finished broadcasts without removing a
   focused row. The cinema poster opens its exact film (`?tab=cinema&film=<id>`), even outside the
   current listing; the dialog reads that identity before offering to keep a film with no preview.
+- **Tonight for ONE person, and who reads it** (ADR-423): `person_tonight.read_person_tonight` is
+  the section's door for a person — their country and zone (`person_place.py`, which the feed
+  reads too), their favourite channels, their Stream choices, the titles they keep. It reads the
+  operator's switch at call time, the person's choices on a session closed before any other read,
+  and NOTES no read of the guide. The home card reads it, then asks the airings door for the kept
+  films (which is what keeps a guide refreshed while someone looks); the heartbeat reads it and
+  stops there (`heartbeat/media_context.py`): it tells the evening's picks, never that a kept film
+  airs — the airing alert's to tell. The radio tells the home card's own section. A proactive
+  discussion may start from the kept titles themselves (`media/discussion_source.py`, the list's
+  own table, a consent off by default): an intention to watch, never a viewing. On the voice the
+  guide, the cinema, the Stream and the lists are searchable; a detail read needs an identifier no
+  voice can say.
   Guide, personal list and preferences links continue the journey. Cache-eligible for
   `SECTION_MEDIA_TTL_SECONDS` (TMDB is a slow source the progressive load never waits for), with
   no additional provider/model reads on the home. Source failures and partial counts stay explicit.

@@ -92,6 +92,22 @@ until you delete it. Pausing collection preserves existing articles. The dashboa
 card reads the same feed and does not fetch publishers or start AI work merely because
 you open it.
 
+## Where else does LIA use my News?
+
+Each use has its own switch, and none of them fetches a publisher or asks a model to
+read your feed:
+
+- **by voice**, in Live direct (on the phone or in the browser), LIA can search your
+  articles and tell you their titles and previews: **Settings → My phone**;
+- **your radio** can tell how many articles await you, never an article itself:
+  **Settings › Radio › Your life on air**;
+- **proactive notifications** look at the unread articles of the last day; one is
+  mentioned only when it meets one of your interests, a memory or your agenda, never on
+  its own: **Settings › Features › Proactive notifications**;
+- **proactive discussions** can start from the articles you **saved**, never from your
+  whole feed, once you allow that source;
+- **the feed** and **routines** that watch the news read the same articles.
+
 ## What does News spend?
 
 Model work follows your News allowance and the platform's usage limits. Opening an

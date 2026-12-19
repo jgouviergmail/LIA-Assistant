@@ -13,13 +13,16 @@ import { describe, it, expect } from 'vitest';
 import {
   EYE_STYLE_IDS,
   HYBRID_EYE_STYLE_IDS,
+  MODEL_EYE_STYLE_IDS,
   RIG_EYE_STYLE_IDS,
   EYE_STYLE_RENDERERS,
   DEFAULT_EYE_STYLE,
   DEFAULT_RIG_EYE_STYLE,
+  isModelEyeStyle,
   isValidEyeStyle,
   isRigEyeStyle,
 } from '@/components/eyes/eye-styles';
+import { MODELS } from '@/components/eyes/model/catalogue';
 import { STYLE_GEOMETRY } from '@/components/eyes/rig/poses';
 import enTranslations from '../../../../locales/en/translation.json';
 import frTranslations from '../../../../locales/fr/translation.json';
@@ -67,7 +70,7 @@ describe('eye-style registry', () => {
       itTranslations,
       zhTranslations,
     ]) {
-      for (const id of HYBRID_EYE_STYLE_IDS) {
+      for (const id of [...HYBRID_EYE_STYLE_IDS, ...MODEL_EYE_STYLE_IDS]) {
         expect(translations.eyes.styles[id].name).toBeTruthy();
         expect(translations.eyes.styles[id].description).toBeTruthy();
       }
@@ -78,7 +81,8 @@ describe('eye-style registry', () => {
   it('has unique ids and contains the default', () => {
     expect(new Set(EYE_STYLE_IDS).size).toBe(EYE_STYLE_IDS.length);
     expect(EYE_STYLE_IDS).toContain(DEFAULT_EYE_STYLE);
-    expect(EYE_STYLE_IDS).toHaveLength(14);
+    expect(EYE_STYLE_IDS).toHaveLength(15);
+    expect(MODEL_EYE_STYLE_IDS).toEqual(['bip3d']);
     expect(HYBRID_EYE_STYLE_IDS).toEqual([
       'spirit',
       'moss',
@@ -122,6 +126,19 @@ describe('eye-style registry', () => {
       expect(EYE_STYLE_RENDERERS[id]).toBe('hybrid');
       expect(isRigEyeStyle(id)).toBe(false);
     }
+  });
+
+  it('a 3D companion is a renderer of its own, never the default, playing a drawn character', () => {
+    const eyesCss = readEyesCss();
+    for (const id of MODEL_EYE_STYLE_IDS) {
+      expect(EYE_STYLE_RENDERERS[id]).toBe('model');
+      expect(isModelEyeStyle(id)).toBe(true);
+      expect(isRigEyeStyle(id)).toBe(false);
+      expect(id).not.toBe(DEFAULT_EYE_STYLE);
+      expect(HYBRID_EYE_STYLE_IDS).toContain(MODELS[id].acting);
+    }
+    expect(isModelEyeStyle('bip')).toBe(false);
+    expect(eyesCss).toContain('.lia-model-layer {');
   });
 
   it('the stylesheet declares no silhouette radius at all any more', () => {

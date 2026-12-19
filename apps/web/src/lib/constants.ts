@@ -424,6 +424,13 @@ export const VOICE_MODE_ENABLED_KEY = 'voice_mode_enabled';
  * an account's meeting, hence its place in the SEC-035 purge registry.
  */
 export const MEETING_RECORDER_STATE_KEY = 'lia_meeting_recorder';
+/**
+ * LocalStorage prefix of the feed the page last showed, one entry per account
+ * (`<prefix><user id>`), so the next visit shows it at once (ADR-422 amendment
+ * 2026-12-19). It names its account: it leaves at logout, when the session
+ * ends and when another account signs in (`OWNED_LOCAL_STORAGE_PREFIXES`).
+ */
+export const FEED_KEPT_STORAGE_PREFIX = 'lia_feed_kept:';
 /** News command identities only; no article or question text is stored in the browser. */
 export const NEWS_COMMANDS_STORAGE_KEY = 'lia_news_commands';
 export const NEWS_COMMANDS_MAX = 512;
@@ -568,6 +575,14 @@ export const GEOLOCATION_REACTIVATION_DISMISSED_KEY = 'geolocation_reactivation_
  * this one just avoids pointless network calls it would reject anyway.
  */
 export const LAST_LOCATION_PUSH_THROTTLE_MS = 30 * 60 * 1000;
+
+/**
+ * The decimals of the position the weather page sends with its read (owner 2026-12-14): two,
+ * about a kilometre — the weather of a place, never of a doorstep. The page reads again only
+ * when that point changes, so a GPS that wanders by a few metres costs no new reading, and the
+ * server never receives more of the person's position than its weather needs.
+ */
+export const WEATHER_LIVE_POSITION_DECIMALS = 2;
 
 /**
  * Touch padding tolerance (px) for push-to-talk touch move cancellation.

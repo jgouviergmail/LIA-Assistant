@@ -162,3 +162,19 @@ class TestUseAndRemoval:
         assert await repo.delete_for_user(other.id, mine.id) is False
         assert await repo.delete_for_user(user.id, mine.id) is True
         assert await repo.count_for_user(user.id) == 0
+
+    async def test_revoking_all_takes_every_grant_of_the_account_and_only_its_own(
+        self, async_session: AsyncSession
+    ) -> None:
+        user, other = await _user(async_session), await _user(async_session)
+        repo = EgressGrantRepository(async_session)
+        for host in ("a.example.org", "b.example.org", "c.example.org"):
+            await repo.upsert(user.id, host, share_turn_data=False)
+        await repo.upsert(other.id, "a.example.org", share_turn_data=True)
+
+        # The exact number revoked, in ONE statement: nothing left behind, nobody else's.
+        assert await repo.delete_all_for_user(user.id) == 3
+        assert await repo.count_for_user(user.id) == 0
+        assert await repo.scopes_for_user(other.id) == {"a.example.org": True}
+        # Nothing left: revoking again says so with zero, never a failure.
+        assert await repo.delete_all_for_user(user.id) == 0

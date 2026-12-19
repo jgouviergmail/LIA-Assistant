@@ -41,6 +41,8 @@ CONSULTATION_RECORDERS: Final[dict[str, str]] = {
     "proactive_discussion_rebuild": "domains/proactive_discussions/consultations.py",
     "sms_identity": "domains/sms/identity_directory.py",
     "briefing": "domains/briefing/service.py",
+    # The feed (ADR-422): each update files what it read, once.
+    "feed": "domains/feed/service.py",
     "relation_debrief": "domains/relations/overview/consultations.py",
     # The sweep's sources; the conversation's last exchanges a notification that is not
     # urgent opens from are filed on the same surface by the door both notifications

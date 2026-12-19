@@ -57,6 +57,7 @@ WEB_SIGNAL_ROUTES: Mapping[ChannelSignal, str] = {
     ChannelSignal.COMPANION_WEATHER: "stores/companionEnvironmentStore.ts:COMPANION_WEATHER_SIGNAL",
     ChannelSignal.MAIL_ANALYSIS: "stores/mailAnalysisStore.ts:MAIL_ANALYSIS_SIGNAL",
     ChannelSignal.SMS_RECEIVED: "lib/sms/notification.ts:SMS_RECEIVED",
+    ChannelSignal.LIVE_SESSION_ENDED: "lib/live/ended-elsewhere.ts:LIVE_SESSION_ENDED",
 }
 
 

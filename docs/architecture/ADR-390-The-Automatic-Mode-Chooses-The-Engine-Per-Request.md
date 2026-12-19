@@ -338,6 +338,74 @@ turns to the loop, the engine that answered them.
 - A refusal's facts reached the warning on a real call: `vendor_status=403`,
   `vendor_request_id=log_…`, no word of the vendor's (ADR-413 amendment, decision 4).
 
+### Amendment, 2026-12-15: a number that only limits a lookup, and one named item, stay with the pipeline
+
+**The one round that widens the lane, on the owner's decision.** The corpus's rule is that a
+failed criterion narrows the pipeline's lane and never widens it. Production said the lane was
+narrower than the labelled cases showed: over thirty days and three accounts the automatic
+mode sent 32 user turns to the loop for a computed figure (a median of 86 s, EUR 0.135 a turn
+on average) and 17 for open-ended work, against 22 s and EUR 0.022 for a pipeline turn, and
+17 % and 24 % of those two judgements fell between 0.20 and 0.80. Read in the development
+database with the owner's agreement, the requests behind both reasons were plain lookups: a
+number that only LIMITS what is returned (« my 3 latest files »), all the details or a summary
+of ONE named item, what LIA knows of one named person. The criterion of the open-ended question
+listed « everything about X »; the computed one said nothing of a limit.
+
+**Decision.** Two criteria change, no margin does (`jev_execution_mode_computed_question`,
+`jev_execution_mode_open_ended_question`):
+
+- a number in the request that only limits how many items are returned is no figure to work
+  out; a ranking by count or by amount stays one, whatever number of places it asks for;
+- all the details of, or a summary of, ONE item the request names is a lookup of that item,
+  and so is asking what the assistant knows of one named person, place or thing. A review of
+  an OPEN set — a period, several matters — stays open-ended work.
+
+The shapes, their adverse pairs and both validations join the corpus (L01-L77) with a declared
+acceptance for both properties.
+
+**Measured, in two rounds** (the judgement:
+[the qualification record](../technical/JEV_SEMANTIC_QUALIFICATION.md)). The first froze the
+open-ended side beside a limit clause quoting « the top five ». The cold review of the same
+day showed that clause reading a ranking to work out as a limit — a ranking by amount reached
+the pipeline on every draw, where no adverse pair of the corpus asked for a ranking with a
+number of places — and the computed side was chosen again among five wordings, on calibration
+alone. With what ships: no leak on any corpus, old or new; on the cases the previous wording
+was read on, the plannable draws kept for the pipeline rise from 79 % to 86 % on calibration
+and from 76 % to 85 % on validation; eighteen requests written after the second freeze keep
+every limit lookup in the lane and every ranking with the loop, the nearest read 0.44 against
+the 0.20 margin.
+
+**Read end to end**, as the acceptance asks of a wider lane
+(`scripts/agents/measure_engine_choice_turns.py`, proof account, the corpus's memories,
+reminders and tickets seeded then removed): eight requests — seven of the three families,
+among them two limits on LIA's own records, and one figure whose numbers are all written —
+each a real turn in the pipeline, in the loop, then in « auto ».
+
+- Every expected fact was stated in the three series (15 of 15 each, read by patterns, not by
+  a judge), and both limited requests listed their two items and no more in every engine: on
+  these shapes the pipeline loses nothing the loop would have found.
+- With the previous wording six of the eight went to the loop on every draw of the judgement;
+  with what ships all eight are judged plannable on 40 draws of 40.
+- A pipeline turn read 61,000 input tokens for EUR 0.0047 of model spend, a loop turn 193,000
+  for EUR 0.0084.
+- The two limited requests were played again, three more times each, in discussions of their
+  own: over the five passes, 20 turns in the pipeline and 10 in the loop, every one complete
+  and at its limit, in a median of 14 s for the pipeline and 28 s for the loop.
+- In « auto », six ran in the pipeline (`direct`). Two went to the loop BEFORE the judgement,
+  on the analysis's own `reference`: it had resolved a reference in the request, once in the
+  first message of a discussion. That rule is not this amendment's: the code sends any
+  reference the analysis resolved, which is wider than « what an earlier turn showed », and
+  `reference` is the first reason production enters the loop for.
+
+**Not shown.** These eight read LIA's own records and public sources. A limit on a personal
+provider (a mailbox, a drive) or on a third-party MCP source was not replayed (no live proof on
+a consumer account); a source whose answer nothing describes still goes to the loop (amendment
+2026-12-12), whatever this judgement reads. A tool that takes no limit returns its page and the
+answer keeps the limit: it did on the thirty turns read here, and nothing enforces it. The
+waits of the three series are not compared beyond the two limited requests: they ran one after
+the other over one cache. The 86 s of production belong to turns that do more than these
+eight.
+
 ## Left, and said
 
 - The judgement reads the request alone, never the conversation: a follow-up whose shape lives in an

@@ -15,7 +15,9 @@ describe('a door of the learning store', () => {
   it('answers a bodiless success as done, never as a failure', async () => {
     remove.mockResolvedValueOnce(undefined);
     const reread = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(() => useStoreDoor<{ revision: number }, void>('DELETE', 'Probe', reread));
+    const { result } = renderHook(() =>
+      useStoreDoor<{ revision: number }, void>('DELETE', 'Probe', reread)
+    );
 
     let answer: Awaited<ReturnType<typeof result.current.send>> = { ok: false };
     await act(async () => {
@@ -28,10 +30,14 @@ describe('a door of the learning store', () => {
   });
 
   it('keeps a refusal to say, never throws it, and reads again all the same', async () => {
-    const refused = new ApiError('gone', 404, { detail: { error_code: 'language_entry_unavailable' } });
+    const refused = new ApiError('gone', 404, {
+      detail: { error_code: 'language_entry_unavailable' },
+    });
     remove.mockRejectedValueOnce(refused);
     const reread = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(() => useStoreDoor<{ revision: number }, void>('DELETE', 'Probe', reread));
+    const { result } = renderHook(() =>
+      useStoreDoor<{ revision: number }, void>('DELETE', 'Probe', reread)
+    );
 
     let answer: Awaited<ReturnType<typeof result.current.send>> = { ok: true, value: undefined };
     await act(async () => {

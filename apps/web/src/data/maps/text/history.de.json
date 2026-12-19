@@ -1805,8 +1805,8 @@
     },
     "342": {
       "title": "Eine vom Betreiber aktivierte Avatar-Kampagne zur Laufzeit",
-      "summary": "Eine standardmäßig leere Serveroption stellt BIP beim nächsten authentifizierten Besuch je Browser-Ursprung vor. Eine explizite Kennung ändert nur Stil und Marker; Sichtbarkeit, Größe, Positionen und spätere manuelle Auswahl bleiben erhalten. Keine Avatar-Spalte wird dem Konto hinzugefügt. Web Locks koordiniert verfügbare Tabs; ohne diese API garantiert das Neulesen des neuesten Datensatzes keine gleichzeitige Transaktion. Abschalten stoppt neue Anwendungen, stellt frühere Auswahl nicht wieder her und erreicht keine Offline-Geräte.",
-      "src": "3a65c19d433e"
+      "summary": "Eine standardmäßig leere Serveroption stellt beim nächsten authentifizierten Besuch je Browser-Ursprung den Avatar-Stil vor, den sie nennt (standardmäßig BIP). Eine explizite Kennung ändert nur Stil und Marker; Sichtbarkeit, Größe, Positionen und spätere manuelle Auswahl bleiben erhalten. Keine Avatar-Spalte wird dem Konto hinzugefügt. Web Locks koordiniert verfügbare Tabs; ohne diese API garantiert das Neulesen des neuesten Datensatzes keine gleichzeitige Transaktion. Abschalten stoppt neue Anwendungen, stellt frühere Auswahl nicht wieder her und erreicht keine Offline-Geräte.",
+      "src": "906a71bbee7e"
     },
     "343": {
       "title": "Das Porträt liest das ganze Material, und seine Kurzfassung ist eine Synthese",
@@ -1980,8 +1980,8 @@
     },
     "378": {
       "title": "Die Hauptunterhaltung bleibt bestehen und jede Unterhaltung hat ihren eigenen Laufzeitkontext",
-      "summary": "Eine Schaltfläche öffnet die Hauptunterhaltung und benannte Unterhaltungen mit eigenem Verlauf und eigener Anzeige. Automatische Nachrichten landen in der Hauptunterhaltung. Einstellungen und Gelerntes gelten für das ganze Konto. Beim Zurücksetzen oder Löschen wird die gewählte Laufzeitgeneration stillgelegt und ihre Bereinigung nachverfolgt. Ein mitten in der Arbeit beendeter Prozess blockiert nichts mehr: PostgreSQL bezeugt, dass er tot ist, und was er hielt, gibt der Nächste frei, der es braucht.",
-      "src": "9533597a7c92"
+      "summary": "Eine Schaltfläche öffnet die Hauptunterhaltung und benannte Unterhaltungen mit eigenem Verlauf und eigener Anzeige. Automatische Nachrichten landen in der Hauptunterhaltung, außer denen einer Routine, die ihre Unterhaltung nennt (bei der ersten Ausführung angelegt, nach dem Löschen neu angelegt). Einstellungen und Gelerntes gelten für das ganze Konto. Beim Zurücksetzen oder Löschen wird die gewählte Laufzeitgeneration stillgelegt und ihre Bereinigung nachverfolgt. Ein mitten in der Arbeit beendeter Prozess blockiert nichts mehr: PostgreSQL bezeugt, dass er tot ist, und was er hielt, gibt der Nächste frei, der es braucht.",
+      "src": "2e83a81cd8a7"
     },
     "379": {
       "title": "Eine aufgelistete E-Mail sagt, ob sie beantwortet wurde",
@@ -2192,6 +2192,26 @@
       "title": "Die Bilder und Videos eines Werkzeugs, an ihrem Platz in der Antwort",
       "summary": "Wenn ein Werkzeug Fotos, Videos oder ein Diagramm zurückbringt (ein MCP-Server wie YouTube oder AllTrails, eine Websuche), zeigt LIA sie in seiner Antwort, neben dem, was sie veranschaulichen: Das Modell, das die Antwort schreibt, wählt, welche es zeigt, wo und in welcher Größe, vom Vorschaubild bis zur vollen Breite. Die Anzeige passt sich deinem Bildschirm an, auch dem Telefon; ein einzelnes Bild wird ganz gezeigt, ein Video öffnet sich auf seiner Website. Sie zu zeigen kostet keinen zusätzlichen Aufruf.",
       "src": "23aae1d80ba2"
+    },
+    "422": {
+      "title": "Der Feed: alles Neue in einer Liste von Karten",
+      "summary": "Eine Seite zwischen Start und Chat versammelt, was es in LIA Neues für dich gibt — wichtige E-Mails, Termine, Aufgaben, SMS, Wetter, TV, News, Meetings, Gesundheit, Benachrichtigungen und was dir deine Kontakte schicken —, die zuletzt hinzugefügte Karte zuerst und die Arten gemischt. Eine Aktualisierung in deinem Rhythmus liest die Anbieter und vermerkt das Neue; eine Anzeige liest alles andere erneut, sodass ein gelöschtes Element sofort verschwindet. Kein Modell wird aufgerufen, und solange der Feed geschlossen ist, wird nichts gelesen.",
+      "src": "3d74970f9669"
+    },
+    "423": {
+      "title": "Medien und News überall, wo LIA von sich aus spricht, und eine Sperre für den nächsten Bereich",
+      "summary": "Am Telefon und im Live-Direktmodus kann LIA jetzt im TV-Programm, bei Filmen, Serien, deinen News und deinen früheren Gesprächen nachsehen; dein Radio sagt, was heute Abend auf deinen Bildschirmen läuft und wie viele Artikel auf dich warten; Benachrichtigungen und Gespräche können von dem ausgehen, was du dir zum Ansehen oder Lesen vorgemerkt hast. Ein TV-Tipp oder ein Artikel stört dich nie für sich allein: Er muss zu einem deiner Interessen, einer Erinnerung oder deinem Kalender passen. Und künftig muss jeder neue Bereich sagen, was jede dieser Funktionen mit ihm macht, sonst startet LIA nicht.",
+      "src": "23b1a38b67ca"
+    },
+    "424": {
+      "title": "Dein Begleiter spricht mit LIA im Live-Direktmodus, mit einem eigenen Schlüssel",
+      "summary": "Ein Gerät von dir, etwa der LIA-Begleiter, kann jetzt laut ein echtes Gespräch mit LIA führen, wie im Live-Direktmodus der App: Es schaut in deinen Kalender, deine Mails oder Notizen, während es mit dir spricht, und was ihr euch gesagt habt, wird danach zu deiner eigenen Nachricht. Es folgt dem Anbieter und dem Modell, die du in LIA für den Live-Modus gewählt hast, und kann anzeigen, was das Gespräch kostet. Ein neuer Bereich der Einstellungen, „Externer Zugriff (Audio Direct)“, erstellt seinen Schlüssel; wird er widerrufen, hört das Gerät sofort auf. Wer mit dem Gerät spricht, während es zuhört, spricht in deinem Namen: Der Bereich sagt es.",
+      "src": "e8474faca1eb"
+    },
+    "425": {
+      "title": "Ein Begleiter in echtem 3D, vom selben Motor bewegt",
+      "summary": "Bip 3D ist ein neuer Begleiter neben Bip und für beide Geschlechter derselbe: ein echtes 3D-Modell, dessen Körper, Gesten, Schirm, Schal und Eiskrone Volumen haben. Er spielt dieselben Stimmungen und Szenen wie die gezeichneten Begleiter, weil er denselben Motor liest, und sein Mund bleibt ein einziger Strich, der sich biegt und nie öffnet. Kann ein Gerät nicht in 3D zeichnen, bleibt ein Standbild des Modells stehen. Die anderen Begleiter folgen einer nach dem anderen.",
+      "src": "f012cff1eb25"
     }
   }
 }

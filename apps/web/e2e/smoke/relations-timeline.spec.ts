@@ -9,6 +9,7 @@
  * « Older » follows the cursor until the API says nothing is left.
  */
 import { test, expect } from '../fixtures';
+import { keepShot } from '../fixtures/evidence';
 import { relationTimelinePage, relationsData } from '../fixtures/relations';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
 
@@ -89,15 +90,18 @@ for (const { device, viewport } of DEVICES) {
       const panelId = await toggle.getAttribute('aria-controls');
       const timeline = page.locator(`[id="${panelId}"]`);
       const rows = timeline.getByRole('listitem');
-      // The kind leads each row as text (no icon), then when, then the words.
+      // The kind leads each row as text (no icon); an exchange then says which way it
+      // went, as its section does (owner request 2026-12-18); then when, then the words.
+      // A meeting and a commitment are no exchange: they state no side.
       await expect(rows).toHaveText([
-        /^Rendez-vous[\s\S]*Visite du chantier/,
-        /^Email[\s\S]*Devis pour la terrasse[\s\S]*chiffrage révisé/,
-        /^Message[\s\S]*sera en retard/,
-        /^Message[\s\S]*Texte non conservé/,
-        /^Appel[\s\S]*Anniversaire surprise[\s\S]*Il est partant/,
-        /^Engagement[\s\S]*Rendre la perceuse/,
+        /^Rendez-vous(?![\s\S]*(Reçu|Envoyé))[\s\S]*Visite du chantier/,
+        /^Email\s*Reçu[\s\S]*Devis pour la terrasse[\s\S]*chiffrage révisé/,
+        /^Message\s*Reçu[\s\S]*sera en retard/,
+        /^Message\s*Envoyé[\s\S]*Texte non conservé/,
+        /^Appel\s*Envoyé[\s\S]*Anniversaire surprise[\s\S]*Il est partant/,
+        /^Engagement(?![\s\S]*(Reçu|Envoyé))[\s\S]*Rendre la perceuse/,
       ]);
+      await keepShot(timeline, `relations-timeline-directions-${device}.png`);
       await expect(timeline.getByRole('heading', { name: 'À venir' })).toBeVisible();
       expect(asked).toEqual(['']);
 

@@ -9,7 +9,9 @@ import type {
   MCPStrategyPreview,
   MCPToolChoice,
   MCPToolConfirmationRequest,
+  MCPToolConfirmationsRequest,
   MCPToolStateRequest,
+  MCPToolStatesRequest,
 } from '@/lib/mcp-behavior';
 
 const ENDPOINT = '/mcp/servers';
@@ -78,12 +80,21 @@ export function useMCPToolChoice() {
     componentName: 'MCPToolChoice',
     retainResponse: false,
   });
+  const { mutate: putToolChoices } = useApiMutation<MCPToolConfirmationsRequest, MCPServerBehavior>(
+    { method: 'PUT', componentName: 'MCPToolChoice', retainResponse: false }
+  );
   const setToolChoice = useCallback(
     (serverId: string, toolName: string, choice: MCPToolChoice | null) =>
       putToolChoice(`${ENDPOINT}/${serverId}/tool-confirmations`, { tool_name: toolName, choice }),
     [putToolChoice]
   );
-  return { setToolChoice };
+  /** Several tools' choices in ONE request, written whole or not at all (2026-12-18). */
+  const setToolChoices = useCallback(
+    (serverId: string, choices: Record<string, MCPToolChoice | null>) =>
+      putToolChoices(`${ENDPOINT}/${serverId}/tool-confirmations/batch`, { choices }),
+    [putToolChoices]
+  );
+  return { setToolChoice, setToolChoices };
 }
 
 /**
@@ -96,10 +107,21 @@ export function useMCPToolState() {
     componentName: 'MCPToolState',
     retainResponse: false,
   });
+  const { mutate: putToolStates } = useApiMutation<MCPToolStatesRequest, MCPServerBehavior>({
+    method: 'PUT',
+    componentName: 'MCPToolState',
+    retainResponse: false,
+  });
   const setToolState = useCallback(
     (serverId: string, toolName: string, enabled: boolean) =>
       putToolState(`${ENDPOINT}/${serverId}/tool-states`, { tool_name: toolName, enabled }),
     [putToolState]
   );
-  return { setToolState };
+  /** Several tools switched in ONE request, written whole or not at all (2026-12-18). */
+  const setToolStates = useCallback(
+    (serverId: string, states: Record<string, boolean>) =>
+      putToolStates(`${ENDPOINT}/${serverId}/tool-states/batch`, { states }),
+    [putToolStates]
+  );
+  return { setToolState, setToolStates };
 }

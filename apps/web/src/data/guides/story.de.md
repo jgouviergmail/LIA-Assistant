@@ -4,24 +4,24 @@
 
 **Version**: 3.0
 **Datum**: 2026-11-14
-**Anwendung**: LIA v7.0.0
+**Anwendung**: LIA v7.1.0
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
 
 ## 1. Das Wesentliche
 
-LIA ist ein vollständiger Multi-Agenten-KI-Assistent. Sie verfügt über Fachkonnektoren, spricht, erinnert sich, verbindet ihre Nutzer untereinander und arbeitet in sechs Sprachen. Ich habe sie als persönliches Projekt entworfen, ihre Entwicklung geleitet und betreibe sie fortlaufend in Produktion.
+LIA ist ein vollständiger Multi-Agenten-KI-Assistent. Sie verfügt über Fachkonnektoren, spricht, erinnert sich, verbindet ihre Nutzer untereinander und arbeitet in sechs Sprachen, im Browser, unter iOS und Android und auf einem kleinen ESP32-S3-Begleiter. Ich habe sie als persönliches Projekt entworfen, ihre Entwicklung geleitet und betreibe sie fortlaufend in Produktion.
 
 Fast der gesamte Code wurde von einer KI geschrieben. Meine Arbeit bestand darin, sie zu führen: mit einem schriftlichen Engineering-Regelwerk, mit automatischen Prüfungen, die alles Nicht-Konforme blockieren, mit einem Review jeder Änderung und mit regelmäßigen Audits. Das Ergebnis lässt sich messen: Das letzte technische Audit kommt über 24 Bereiche hinweg auf **7,9/10**. Das Repository ist Open Source, und der vollständige Audit-Bericht ist öffentlich, mit seinen Stärken und Schwächen, zu denen ich stehe.
 
 | Indikator | Wert |
 | --- | --- |
 | Code, geschrieben von einer KI, die geführt, in einen Rahmen eingebunden und kontrolliert wurde | **≈ 100 %** |
-| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.558.280** |
-| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **116.486** |
-| Dokumentierte Architekturentscheidungen (ADR) | **418** |
-| In regelmäßigem Rhythmus gelieferte Versionen | **303** |
+| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.590.370** |
+| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **118.441** |
+| Dokumentierte Architekturentscheidungen (ADR) | **422** |
+| In regelmäßigem Rhythmus gelieferte Versionen | **304** |
 | Sprachen, mit automatisch geprüfter Parität | **6** |
 | Technisches Audit über 24 Bereiche | **7,9/10** |
 
@@ -64,7 +64,7 @@ Die gemeinsame Welt gibt der Assistentin Orte: eine Bibliothek für das Wissen, 
 
 Ein Assistent sollte auch Raum lassen, Dinge selbst zu erledigen. Werkzeuge nutzt dieselben verbundenen Dienste, doch was man dort von Hand tut, ruft kein Modell auf und zählt nicht als LIAs Handlung; worum ein Klick sie bittet, bleibt ein Vorschlag, nachverfolgt und dem berechnet, der darum gebeten hat. Delegation und direkte Kontrolle können eine Oberfläche teilen, solange erkennbar bleibt, wer entschieden, wer gehandelt und was genehmigt wurde.
 
-Hier sind drei strukturelle Entscheidungen, unter den 418 dokumentierten.
+Hier sind drei strukturelle Entscheidungen, unter den 422 dokumentierten.
 
 Die erste betrifft die **Souveränität**: Ich wollte keine irreversible Abhängigkeit von einem Anbieter. Die KI-Modelle (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity und lokale Modelle über Ollama) laufen alle über dieselbe Abstraktion, sodass sich für jeden Einsatzzweck der Anbieter per einfacher Konfiguration wechseln lässt, mit Kostenvergleich. Bei den Diensten sind Google, Apple und Microsoft in jeder Kategorie austauschbar, ob E-Mail, Kalender oder Kontakte. Selbsthosting gibt die Kontrolle über den Server: Die Kontodaten liegen auf der Instanz, und die Zugangsdaten der Konnektoren sind verschlüsselt. Die externen Dienste, die die Person wählt, erhalten trotzdem die Daten, die sie für ihren Teil der Anfrage brauchen.
 

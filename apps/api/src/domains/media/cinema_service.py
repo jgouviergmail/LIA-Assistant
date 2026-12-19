@@ -525,6 +525,27 @@ async def read_work_genres(kind: WorkKind, language: Language) -> tuple[Genre, .
     return cached.genres
 
 
+async def read_genre_names(kind: WorkKind, language: Language) -> Mapping[int, str]:
+    """TMDB's genres of one namespace by id, named in the person's language, for display.
+
+    Cinema's cached reference: what TMDB could name is named, a partial reference included
+    (a list naming its works' genres shows what it can).
+
+    Args:
+        kind: The namespace: a film's genres or a series'.
+        language: The person's language.
+
+    Returns:
+        Each genre's name by its TMDB id.
+
+    Raises:
+        CinemaUnavailable: The instance's TMDB connector does not serve.
+        TmdbError: TMDB did not answer.
+    """
+    reference = await _genres_reference(kind, language, strict=False)
+    return {genre.id: genre.name for genre in reference.genres}
+
+
 async def _genres_reference(kind: WorkKind, language: Language, *, strict: bool) -> _CachedGenres:
     """Share source/cache identity while distinguishing displayable from complete references."""
     await ensure_tmdb_available()

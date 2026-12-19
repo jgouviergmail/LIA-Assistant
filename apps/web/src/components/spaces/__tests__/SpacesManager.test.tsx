@@ -56,7 +56,7 @@ describe('knowledge-space filtering in both native doors', () => {
       ],
       total: 3,
     });
-    const { user } = renderWithProviders(<SpacesManager variant="page" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     await screen.findByText('Paused managed');
     await user.click(screen.getByRole('button', { name: 'spaces.list.only_active' }));
     expect(screen.queryByText('Paused managed')).not.toBeInTheDocument();
@@ -70,61 +70,56 @@ describe('knowledge-space filtering in both native doors', () => {
     expect(screen.getByText('Active personal')).toBeInTheDocument();
   });
 
-  it.each(['page', 'section'] as const)(
-    'keeps the managed filter and query when a favorite moves bands in %s',
-    async variant => {
-      let managed = space({ kind: 'bookmarks', name: 'Saved answers' });
-      const personal = space({ id: 'personal', name: 'Personal' });
-      get.mockImplementation(async () => ({ spaces: [managed, personal], total: 2 }));
-      patch.mockImplementation(async (_path: string, payload: { is_favorite: boolean }) => {
-        managed = { ...managed, is_favorite: payload.is_favorite };
-        return managed;
-      });
-      const { user } = renderWithProviders(<SpacesManager variant={variant} />);
-      await screen.findByText('Saved answers');
-      await user.click(screen.getByRole('button', { name: 'spaces.managed.hint' }));
-      expect(screen.queryByText('Personal')).not.toBeInTheDocument();
-      await user.type(screen.getByRole('searchbox'), 'saved');
-      await waitFor(() =>
-        expect(get).toHaveBeenLastCalledWith(
-          '/rag-spaces',
-          expect.objectContaining({ params: expect.objectContaining({ q: 'saved' }) })
-        )
-      );
-      const star = await screen.findByRole('button', { name: 'spaces.favorite_add' });
-      star.focus();
-      await user.keyboard(' ');
-      const favorites = await screen.findByRole('region', { name: 'spaces.favorites_title' });
-      expect(within(favorites).getByText('Saved answers')).toBeInTheDocument();
-      expect(patch).toHaveBeenCalledWith('/rag-spaces/space-1', { is_favorite: true }, undefined);
-      expect(screen.getByRole('searchbox')).toHaveValue('saved');
-      expect(screen.getByRole('button', { name: 'spaces.managed.hint' })).toHaveAttribute(
-        'aria-pressed',
-        'true'
-      );
-      await waitFor(() =>
-        expect(screen.getByRole('button', { name: 'spaces.favorite_remove' })).toHaveFocus()
-      );
-      await user.keyboard(' ');
-      await waitFor(() =>
-        expect(
-          screen.queryByRole('region', { name: 'spaces.favorites_title' })
-        ).not.toBeInTheDocument()
-      );
+  it('keeps the managed filter and query when a favorite moves bands', async () => {
+    let managed = space({ kind: 'bookmarks', name: 'Saved answers' });
+    const personal = space({ id: 'personal', name: 'Personal' });
+    get.mockImplementation(async () => ({ spaces: [managed, personal], total: 2 }));
+    patch.mockImplementation(async (_path: string, payload: { is_favorite: boolean }) => {
+      managed = { ...managed, is_favorite: payload.is_favorite };
+      return managed;
+    });
+    const { user } = renderWithProviders(<SpacesManager />);
+    await screen.findByText('Saved answers');
+    await user.click(screen.getByRole('button', { name: 'spaces.managed.hint' }));
+    expect(screen.queryByText('Personal')).not.toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox'), 'saved');
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(
+        '/rag-spaces',
+        expect.objectContaining({ params: expect.objectContaining({ q: 'saved' }) })
+      )
+    );
+    const star = await screen.findByRole('button', { name: 'spaces.favorite_add' });
+    star.focus();
+    await user.keyboard(' ');
+    const favorites = await screen.findByRole('region', { name: 'spaces.favorites_title' });
+    expect(within(favorites).getByText('Saved answers')).toBeInTheDocument();
+    expect(patch).toHaveBeenCalledWith('/rag-spaces/space-1', { is_favorite: true }, undefined);
+    expect(screen.getByRole('searchbox')).toHaveValue('saved');
+    expect(screen.getByRole('button', { name: 'spaces.managed.hint' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'spaces.favorite_remove' })).toHaveFocus()
+    );
+    await user.keyboard(' ');
+    await waitFor(() =>
       expect(
-        within(screen.getByRole('region', { name: 'spaces.others_title' })).getByText(
-          'Saved answers'
-        )
-      ).toBeInTheDocument();
-    }
-  );
+        screen.queryByRole('region', { name: 'spaces.favorites_title' })
+      ).not.toBeInTheDocument()
+    );
+    expect(
+      within(screen.getByRole('region', { name: 'spaces.others_title' })).getByText('Saved answers')
+    ).toBeInTheDocument();
+  });
 
   it('keeps the confirmed preference and reports a failed favorite write', async () => {
     const { toast } = await import('sonner');
     const notify = vi.spyOn(toast, 'error');
     get.mockResolvedValue({ spaces: [space()], total: 1 });
     patch.mockRejectedValue(new Error('offline'));
-    const { user } = renderWithProviders(<SpacesManager variant="page" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     await user.click(await screen.findByRole('button', { name: 'spaces.favorite_add' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith('spaces.favorite_error'));
     expect(screen.getByRole('button', { name: 'spaces.favorite_add' })).toHaveAttribute(
@@ -136,34 +131,31 @@ describe('knowledge-space filtering in both native doors', () => {
     ).not.toBeInTheDocument();
     notify.mockRestore();
   });
-  it.each(['page', 'section'] as const)(
-    'keeps filters usable with no matches in %s',
-    async variant => {
-      const { user } = renderWithProviders(<SpacesManager variant={variant} />);
-      const search = screen.getByRole('searchbox', { name: 'spaces.list.search_name' });
-      await user.selectOptions(
-        screen.getByRole('combobox', { name: 'spaces.list.field' }),
-        'filename'
-      );
-      await user.type(search, 'été');
-      await waitFor(() =>
-        expect(get).toHaveBeenLastCalledWith(
-          '/rag-spaces',
-          expect.objectContaining({
-            params: { q: 'été', field: 'filename', sort: 'name' },
-          })
-        )
-      );
-      expect(await screen.findByText('spaces.list.no_matches')).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'spaces.list.clear' }));
-      await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue(''));
-      expect(await screen.findByText('spaces.empty_title')).toBeInTheDocument();
-    }
-  );
+  it('keeps filters usable with no matches', async () => {
+    const { user } = renderWithProviders(<SpacesManager />);
+    const search = screen.getByRole('searchbox', { name: 'spaces.list.search_name' });
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'spaces.list.field' }),
+      'filename'
+    );
+    await user.type(search, 'été');
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(
+        '/rag-spaces',
+        expect.objectContaining({
+          params: { q: 'été', field: 'filename', sort: 'name' },
+        })
+      )
+    );
+    expect(await screen.findByText('spaces.list.no_matches')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'spaces.list.clear' }));
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue(''));
+    expect(await screen.findByText('spaces.empty_title')).toBeInTheDocument();
+  });
 
   it('states a failed read and lets the person retry without claiming an empty collection', async () => {
     get.mockRejectedValueOnce(new Error('offline'));
-    const { user } = renderWithProviders(<SpacesManager variant="section" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     expect(await screen.findByRole('alert')).toHaveTextContent('spaces.list.load_error');
     expect(screen.queryByText('spaces.empty_title')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'common.retry' }));
@@ -171,10 +163,10 @@ describe('knowledge-space filtering in both native doors', () => {
   });
 
   it('clears search and pending forms when the account changes', async () => {
-    const view = renderWithProviders(<SpacesManager variant="page" />);
+    const view = renderWithProviders(<SpacesManager />);
     await view.user.type(screen.getByRole('searchbox'), 'private');
     auth.user = { id: 'another-owner' };
-    view.rerender(<SpacesManager variant="page" />);
+    view.rerender(<SpacesManager />);
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(await screen.findByText('spaces.empty_title')).toBeInTheDocument();
   });
@@ -192,37 +184,34 @@ function toggleableSpaces(initial: RAGSpace[]) {
 }
 
 describe('a space switched in the list is re-read in place (owner report 2026-11-26)', () => {
-  it.each(['page', 'section'] as const)(
-    'keeps the card, its switch and the focus while the list is re-read in %s',
-    async variant => {
-      const current = toggleableSpaces([space()]);
-      const reread = Promise.withResolvers<void>();
-      let reads = 0;
-      get.mockImplementation(async () => {
-        reads += 1;
-        if (reads > 1) await reread.promise;
-        return current();
-      });
-      const { user } = renderWithProviders(<SpacesManager variant={variant} />);
-      const toggle = await screen.findByRole('switch', { name: 'spaces.activate' });
-      toggle.focus();
-      await user.keyboard(' ');
+  it('keeps the card, its switch and the focus while the list is re-read', async () => {
+    const current = toggleableSpaces([space()]);
+    const reread = Promise.withResolvers<void>();
+    let reads = 0;
+    get.mockImplementation(async () => {
+      reads += 1;
+      if (reads > 1) await reread.promise;
+      return current();
+    });
+    const { user } = renderWithProviders(<SpacesManager />);
+    const toggle = await screen.findByRole('switch', { name: 'spaces.activate' });
+    toggle.focus();
+    await user.keyboard(' ');
 
-      // The confirmed answer shows at once; the re-read for the server's order is held.
-      await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
-      await waitFor(() => expect(reads).toBe(2));
-      expect(screen.getByRole('switch')).toBe(toggle);
-      expect(toggle).toHaveFocus();
-      expect(screen.getByText('Research')).toBeInTheDocument();
-      expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true');
+    // The confirmed answer shows at once; the re-read for the server's order is held.
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.getByRole('switch')).toBe(toggle);
+    expect(toggle).toHaveFocus();
+    expect(screen.getByText('Research')).toBeInTheDocument();
+    expect(screen.getByRole('list')).toHaveAttribute('aria-busy', 'true');
 
-      reread.resolve();
-      await waitFor(() => expect(screen.getByRole('list')).not.toHaveAttribute('aria-busy'));
-      expect(screen.getByRole('switch')).toBe(toggle);
-      expect(toggle).toHaveFocus();
-      expect(toggle).toHaveAttribute('aria-checked', 'true');
-    }
-  );
+    reread.resolve();
+    await waitFor(() => expect(screen.getByRole('list')).not.toHaveAttribute('aria-busy'));
+    expect(screen.getByRole('switch')).toBe(toggle);
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+  });
 
   it('marks only the switch whose change is being saved as busy', async () => {
     toggleableSpaces([space({ id: 'a', name: 'Alpha' }), space({ id: 'b', name: 'Beta' })]);
@@ -236,7 +225,7 @@ describe('a space switched in the list is re-read in place (owner report 2026-11
       await saved.promise;
       return answer?.(...args);
     });
-    const { user } = renderWithProviders(<SpacesManager variant="page" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     await screen.findByText('Beta');
     const [alpha, beta] = screen.getAllByRole('switch');
     alpha.focus();
@@ -254,7 +243,7 @@ describe('a space switched in the list is re-read in place (owner report 2026-11
       space({ id: 'b', name: 'Beta', is_active: true }),
     ]);
     get.mockImplementation(async () => current());
-    const { user } = renderWithProviders(<SpacesManager variant="page" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     await screen.findByText('Beta');
     await user.click(screen.getByRole('button', { name: 'spaces.list.only_active' }));
     const [alpha, beta] = screen.getAllByRole('switch');
@@ -267,7 +256,7 @@ describe('a space switched in the list is re-read in place (owner report 2026-11
   it('hands the focus to the active filter when the last active space leaves the view', async () => {
     const current = toggleableSpaces([space({ id: 'a', name: 'Alpha', is_active: true })]);
     get.mockImplementation(async () => current());
-    const { user } = renderWithProviders(<SpacesManager variant="page" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     await screen.findByText('Alpha');
     const onlyActive = screen.getByRole('button', { name: 'spaces.list.only_active' });
     await user.click(onlyActive);
@@ -281,7 +270,7 @@ describe('a space switched in the list is re-read in place (owner report 2026-11
     media.phone = true;
     const current = toggleableSpaces([space({ id: 'a', name: 'Alpha', is_active: true })]);
     get.mockImplementation(async () => current());
-    const { user } = renderWithProviders(<SpacesManager variant="page" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     await screen.findByText('Alpha');
     // The « Active » chip lives in the filters' fold, closed again once chosen.
     const fold = screen.getByText('common.filters');
@@ -305,7 +294,7 @@ describe('a space switched in the list is re-read in place (owner report 2026-11
     const notify = vi.spyOn(toast, 'error');
     get.mockResolvedValue({ spaces: [space()], total: 1 });
     patch.mockRejectedValue(new Error('offline'));
-    const { user } = renderWithProviders(<SpacesManager variant="page" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     const toggle = await screen.findByRole('switch', { name: 'spaces.activate' });
     toggle.focus();
     await user.keyboard(' ');
@@ -322,7 +311,7 @@ describe('a space switched in the list is re-read in place (owner report 2026-11
     remove.mockImplementation(async (path: string) => {
       stored = stored.filter(item => path !== `/rag-spaces/${item.id}`);
     });
-    const { user } = renderWithProviders(<SpacesManager variant="page" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     await screen.findByText('Beta');
     const [alphaCard, betaCard] = screen.getAllByRole('link');
     await user.click(within(alphaCard).getAllByRole('button', { name: 'common.delete' })[0]);
@@ -341,7 +330,7 @@ describe('a space switched in the list is re-read in place (owner report 2026-11
       stored = { ...stored, is_favorite: true };
       return stored;
     });
-    const { user } = renderWithProviders(<SpacesManager variant="page" />);
+    const { user } = renderWithProviders(<SpacesManager />);
     const star = await screen.findByRole('button', { name: 'spaces.favorite_add' });
     star.focus();
     await user.keyboard(' ');

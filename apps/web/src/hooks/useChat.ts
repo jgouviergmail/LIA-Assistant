@@ -334,7 +334,11 @@ export const useChat = ({
   debugPanelVisible = false,
   selection: requestedSelection,
   visible = true,
-}: { debugPanelVisible?: boolean; selection?: ConversationSelection; visible?: boolean } = {}): UseChatReturn => {
+}: {
+  debugPanelVisible?: boolean;
+  selection?: ConversationSelection;
+  visible?: boolean;
+} = {}): UseChatReturn => {
   // The host keys this controller by owner + discussion + revision. In-flight
   // callbacks retain that coordinate throughout a Live session or a view switch.
   const [selection] = useState(() => (requestedSelection ? { ...requestedSelection } : undefined));
@@ -491,9 +495,11 @@ export const useChat = ({
     (error: Error): string => {
       if (error instanceof ChatStreamError) {
         const run = error.activeRun;
-        const elsewhere = run && (selection
-          ? run.conversation_id !== selection.conversation_id
-          : run.conversation_kind === 'secondary');
+        const elsewhere =
+          run &&
+          (selection
+            ? run.conversation_id !== selection.conversation_id
+            : run.conversation_kind === 'secondary');
         if (elsewhere && run.conversation_id) {
           const title = run.conversation_kind === 'main' ? t('chat.discussions.main') : run.title;
           return t('chat.discussions.foreign_busy', { title });

@@ -59,6 +59,8 @@ SIMPLE_SOURCES: tuple[tuple[str, str], ...] = (
     ("birthdays", "upcoming_birthdays"),
     ("open_loops", "open_loops"),
     ("habits", "habits"),
+    ("media", "tonight_on_screens"),
+    ("news", "news_feed"),
 )
 
 #: The windows that read LIA's OWN past notifications: they never announce.

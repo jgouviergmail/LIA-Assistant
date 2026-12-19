@@ -31,7 +31,7 @@ pytestmark = pytest.mark.unit
 
 #: model → (provider, kind, pricing unit or None for unpriced)
 _CATALOGUE: dict[str, tuple[str, str, str | None]] = {
-    "s2.1-pro-free": ("fishaudio", "tts", "per_1m_tokens"),
+    "s3-pro-free": ("fishaudio", "tts", "per_1m_tokens"),
     "eleven_v4": ("elevenlabs", "tts", "per_1m_tokens"),
     "edge-tts": ("edge", "tts", None),
     "scribe_v2": ("elevenlabs", "audio", "per_audio_hour"),
@@ -96,7 +96,7 @@ class TestAcceptedConfigurations:
     @pytest.mark.parametrize(
         ("llm_type", "provider", "model"),
         [
-            ("voice_tts", "fishaudio", "s2.1-pro-free"),
+            ("voice_tts", "fishaudio", "s3-pro-free"),
             ("radio_voice", "elevenlabs", "eleven_v4"),
             ("voice_tts", "edge", "edge-tts"),  # the free engine needs no tariff
             ("voice_transcription", "elevenlabs", "scribe_v2"),
@@ -117,7 +117,7 @@ class TestAcceptedConfigurations:
         refuse_unserved_speech_model("voice_tts", provider, None)
 
     def test_a_chat_slot_is_not_this_rules(self) -> None:
-        refuse_unserved_speech_model("response", "fishaudio", "s2.1-pro-free")
+        refuse_unserved_speech_model("response", "fishaudio", "s3-pro-free")
 
     def test_without_evidence_nothing_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(
@@ -258,7 +258,7 @@ class TestAServerHeldCatalogue:
 
     @pytest.mark.parametrize(
         ("llm_type", "provider", "model"),
-        [("voice_tts", "fishaudio", "s2.1-pro-free"), ("response", "ollama", "qwen-local")],
+        [("voice_tts", "fishaudio", "s3-pro-free"), ("response", "ollama", "qwen-local")],
     )
     async def test_no_server_is_asked_for_another_provider_or_another_kind_of_slot(
         self, monkeypatch: pytest.MonkeyPatch, llm_type: str, provider: str, model: str

@@ -97,3 +97,41 @@ réponse à cette question.
 Un bandeau sous l'en-tête garde, sur chaque page, ce que la personne n'a pas encore lu ; la page
 « Alertes » reste l'historique complet, que le bandeau désigne (« Toutes les alertes »). Le bandeau
 ne fait que pointer : lire un avis ne retire rien des alertes.
+
+## Amendement du 2026-12-18 — le chiffre du jour
+
+Demande du propriétaire : chaque section dit aussi combien de ses éléments sont datés du jour.
+La même lecture unique le publie (`today` dans `GET /notifications/hub-counts`), et chaque
+section le tire de la MÊME instruction que son total : `count(*)` et
+`count(*) FILTER (WHERE instant ∈ jour)` sur les lignes de sa page
+(`infrastructure/database/day_tally.py`). Les deux chiffres ne peuvent donc pas décrire deux
+ensembles (ADR-185).
+
+- **L'instant est celui que la ligne affiche** : la remise d'un message relayé, la création d'une
+  notification, d'une proposition ou d'une ouverture de discussion, la réception d'un SMS, la prise
+  d'une alerte météo, la sonnerie d'un rappel en attente, la prochaine exécution d'une routine
+  armée (activée et active : une routine en pause reste dans le total, jamais dans le jour),
+  l'échéance d'un ticket qui « a besoin de moi ».
+- **Le jour est celui de la personne** : ses deux minuits, dans son fuseau
+  (`core/local_day.local_day_bounds`), jamais ceux du serveur ni d'UTC. Prouvé à Auckland, où
+  minuit tombe à 11 h UTC la veille.
+- **Le chiffre du jour ne se montre qu'à côté du total avec lequel il a été lu** : jamais pendant
+  une recherche, jamais une fois que la lecture propre de la section donne un autre total (une
+  suppression depuis). C'est un badge qui ne porte que le nombre, juste devant celui du total
+  (demande du propriétaire du même jour, après une première version en pastille « N aujourd'hui »
+  sous le sous-titre) : quelques chiffres de large, il laisse au titre sa place sur un téléphone.
+  Il porte la couleur du thème EN PLEIN, à côté du total teinté : le vert (`success`) dit un état,
+  et c'est la densité, non une teinte de plus, qui distingue les deux nombres dans chacun des cinq
+  thèmes (chiffre sur fond plein : au moins 6,0:1 en clair, sombre et OLED, la paire des boutons
+  pleins). Un vert essayé d'abord a été écarté pour cette raison (choix du propriétaire).
+  Zéro ne se dessine pas : le badge marque un jour où il s'est passé quelque chose, et sa seule
+  présence distingue les sections d'un coup d'œil ; un zéro devant chaque section calme noyait
+  celles qui avaient quelque chose. Le total, lui, s'affiche à zéro (règle du 2026-08-04). Chaque badge montre son nombre et dit sa
+  phrase (« 2 aujourd'hui », « 12 au total ») : un lecteur d'écran l'entend, le survol l'affiche,
+  car deux nombres nus côte à côte ne se distingueraient pas (`Disclosure`, `badgeLabel` et
+  `leadingBadgeLabel`). La météo officielle, lue en direct chez le fournisseur, n'a ni total ni
+  jour.
+- **Un jour finit** : la réponse porte `today.ends_at`, le prochain minuit de la personne, et une
+  page restée ouverte relit les compteurs trente secondes après (`useHubCounts`) — « aujourd'hui »
+  ne montre jamais la veille. Un instant déjà passé, ou plus lointain qu'une journée de 25 h, dit
+  une horloge du poste en désaccord avec celle du serveur : jamais une raison de relire en boucle.

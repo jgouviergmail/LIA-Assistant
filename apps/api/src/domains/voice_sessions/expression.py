@@ -42,6 +42,13 @@ STRANGER_CUES: Final[frozenset[Cue]] = (DELIVERY_CUES | EVENT_CUES) - {
     Cue.WHISPERING,
     Cue.LAUGHS,
 }
+#: The person's cues an agent's PALETTE names. ElevenLabs keeps at most
+#: ``ELEVENLABS_AGENT_PALETTE_MAX`` suggested tags (« List should have at most
+#: 20 items after validation, not 23 », measured 2026-12-17: every write of the
+#: whole vocabulary was refused since the persona cues joined it). The owner
+#: left out three cues of pace and volume, close to ``calm`` and ``whispering``
+#: (2026-12-17); the voice's mandate still offers every one of PERSON_CUES.
+PERSON_PALETTE_CUES: Final[frozenset[Cue]] = PERSON_CUES - {Cue.SOFT, Cue.SLOW, Cue.RUSHED}
 #: The TTS families that perform audio tags while their expressive mode is on
 #: (vendor: « automatically disabled for non-v3 models »; v4 Turbo turns it on).
 _TAG_ENGINES: Final[tuple[str, ...]] = ("eleven_v3", "eleven_v4")
@@ -142,6 +149,7 @@ def expression_of(dialect: CueDialect) -> VoiceExpression:
 
 __all__ = [
     "PERSON_CUES",
+    "PERSON_PALETTE_CUES",
     "STRANGER_CUES",
     "VoiceExpression",
     "agent_dialect",

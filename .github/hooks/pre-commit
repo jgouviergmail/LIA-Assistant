@@ -309,134 +309,22 @@ else
     print_info "No migration files staged, skipping migration check"
 fi
 
-# 5. .env.example sync check (only if Python files are staged)
+# 5. .env.example completeness (only if Python files are staged)
+# ONE implementation, scripts/audit/env_example_refs.py, also run on every
+# tracked file by `task lint:hygiene` (CI, ci:fast): inline here alone, the
+# check saw only the staged files and refused the v3.6.0, v6.0.0 and v7.0.0
+# commits after the long gates. The locations whose environment is not the
+# instance's (migrations, tests, probes, instruments, the browser service, the
+# host kit...) are declared there, each with its reason. Read in the commit's
+# own index.
 if [ -n "$PYTHON_FILES" ]; then
     echo ""
     print_info "Checking .env.example completeness..."
-
-    if [ -f ".env.example" ]; then
-        # Extract setting names from .env.example (lines like KEY=value, ignoring comments)
-        ENV_KEYS=$(grep -E "^[A-Z_]+=" .env.example | sed 's/=.*//' | sort -u)
-
-        # A MIGRATION is not configuration. It runs once, during an upgrade,
-        # and the environment it reads is by construction a LEGACY one: ADR-278
-        # retired OLLAMA_NUM_CTX and its migration reads the variable only to
-        # carry a deployment's old value onto the new column. Declaring such a
-        # name in .env.example would tell a fresh self-hoster to set something
-        # that no longer does anything — the opposite of what this check is for.
-        # A variable a migration reads AND runtime code reads is still caught,
-        # because the runtime file stays in the scan.
-        SCANNED_PY=$(echo "$PYTHON_FILES" | grep -v "alembic/versions/" || true)
-        # A TEST HARNESS reads test configuration, not instance settings.
-        # Test endpoints are selected explicitly for disposable infrastructure;
-        # .env.test supplies no TEST_REDIS_URL default. Exclude test files by
-        # location, never names such as TEST_*: a runtime read of the same
-        # variable must still require documentation in .env.example.
-        SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '(^|/)tests/' || true)
-        # A PROBE is not configuration either. `apps/api/scripts/<domain>/probe*.py`
-        # measures a provider on a key the OPERATOR hands the script for one run
-        # (`LIVE_PROBE_API_KEY`, the ElevenLabs key of a throwaway agent) and
-        # prints anonymous figures; the API never reads those names. Listing
-        # them in .env.example would invite a self-hoster to paste a real key
-        # for a script only a measurement runs (2026-09-20).
-        SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE "apps/api/scripts/[a-z_]+/probe[a-z_]*[.]py$" || true)
-        # A REPOSITORY INSTRUMENT is not configuration either. `scripts/audit/`
-        # holds what a developer or the CI runs against the repository — the
-        # documentation audits, the findings register, the dependency watch,
-        # the diff coverage — and each reads ITS runner's environment: GitHub's
-        # `GITHUB_ACTIONS`, the base `DIFF_COVERAGE_BASE` the CI hands the diff
-        # coverage (it aborted the v3.6.0 commit, 2026-10-24). An instance never
-        # reads them; a runtime read of the same name is still caught, because
-        # the runtime file stays in the scan.
-        SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '^scripts/audit/' || true)
-        # A QUALIFICATION HARNESS is not configuration either.
-        # `docs/superpowers/qualification/<date>-<subject>/` keeps the scripts a
-        # dated measurement ran, as its evidence: an instance never imports them,
-        # and what they set is their own run's environment (the tokenizer cache
-        # of the 2026-11-25 native-semantics qualification, which aborted the
-        # v6.0.0 commit). A runtime read of the same name is still caught,
-        # because the runtime file stays in the scan.
-        SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '^docs/superpowers/qualification/' || true)
-        # A SERVICE given none of the instance's environment is not configured by
-        # it either. The browser service (ADR-059 amendment (h)) runs the API's
-        # image with ONLY what compose writes into its container — by design, so
-        # that a renderer that escaped finds no secret — and its entry point
-        # reads that alone: literals of compose, so a value in `.env` reaches
-        # nothing, and `.env.example` forbids BROWSER_CHROMIUM_EXECUTABLE in so
-        # many words. The one an operator chooses (BROWSER_CHROMIUM_SANDBOX) is
-        # compose's substitution and stays declared there; what the API reads
-        # (the endpoint file, the engine) goes through its settings. It aborted
-        # the v7.0.0 commit. A runtime read of the same name is still caught,
-        # because every other runtime file stays in the scan.
-        SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '^apps/api/src/infrastructure/browser/server[.]py$' || true)
-        # The HOST KIT is not the instance either (ADR-408): it runs on the host,
-        # under the operator's account, never in a container of LIA's, and reads
-        # no variable an operator sets — the two it reads (the approved commands,
-        # the hook log) its own runner wrote for one run (`lia_ops/cli.py`), like
-        # the sandbox's per-run tokens below. It aborted the v7.0.0 commit.
-        SCANNED_PY=$(echo "$SCANNED_PY" | grep -vE '^infrastructure/claude-cli/host/' || true)
-
-        # Search for os.environ / os.getenv references in those files.
-        # Two shapes reach this scan and only one names a variable directly:
-        #   os.environ.get("OLLAMA_BASE_URL")   -> the literal IS the name
-        #   os.environ.get(OLLAMA_BASE_URL_ENV) -> a CONSTANT holding the name
-        # Reporting the constant's identifier as a missing variable is a false
-        # positive (it aborted a release commit on 2026-09-05); dropping the
-        # unquoted shape instead would go blind to that call. So the identifier
-        # is resolved to the literal the repository declares for it.
-        QUOTED_REFS=$(echo "$SCANNED_PY" | xargs -r grep -ohE '(os\.environ\[|os\.getenv\(|environ\.get\()"([A-Z][A-Z_0-9]+)"' 2>/dev/null | grep -oE '"[A-Z][A-Z_0-9]+"' | tr -d '"' | sort -u || true)
-        CONST_REFS=$(echo "$SCANNED_PY" | xargs -r grep -ohE '(os\.environ\[|os\.getenv\(|environ\.get\()[A-Z][A-Z_0-9]+' 2>/dev/null | grep -oE '[A-Z][A-Z_0-9]+$' | sort -u || true)
-        RESOLVED_REFS=""
-        for const in $CONST_REFS; do
-            value=$(grep -rhoE "^${const}(: *[A-Za-z]+)? *= *\"[A-Z][A-Z_0-9]+\"" apps/api/src scripts 2>/dev/null | grep -oE '"[A-Z][A-Z_0-9]+"' | tr -d '"' | head -1)
-            if [ -n "$value" ]; then
-                RESOLVED_REFS="$RESOLVED_REFS $value"
-            else
-                # Unresolvable: keep reporting it rather than losing the check.
-                RESOLVED_REFS="$RESOLVED_REFS $const"
-            fi
-        done
-        # A per-run TOKEN is not configuration either. ADR-298 mints one
-        # `LIA_KEY_<CONNECTOR>` token per network run of the sandbox
-        # (PYTHON_SANDBOX_EGRESS_TOKEN_ENV_PREFIX in core/constants.py): the
-        # API writes it into the CHILD container's environment and the proxy
-        # swaps it for the person's key. The reads the scan finds are the
-        # sandbox scripts the probe runs and the prompt line a test pins —
-        # never the API's own environment — and listing such a name in
-        # .env.example would invite a self-hoster to paste a real key where
-        # the design exists to keep it out.
-        # A golden file's regeneration switch (`<NAME>_GOLDEN_WRITE=1 pytest …`)
-        # is a developer knob read by ONE test to rewrite the file it pins —
-        # never a setting of a running instance.
-        # A GitHub token (`GITHUB_TOKEN` on a runner, `GH_TOKEN` for the GitHub
-        # CLI) is the CI's or the developer's own credential, read by a
-        # repository tool — the dependency watch reads the GitHub API with it
-        # (ADR-331) — and never by a running instance: listing it in
-        # .env.example would invite a self-hoster to paste a token LIA never reads.
-        NEW_ENV_REFS=$(printf '%s\n' $QUOTED_REFS $RESOLVED_REFS | sed '/^$/d' | grep -v '^LIA_KEY_' | grep -v '_GOLDEN_WRITE$' | grep -vE '^(GITHUB_TOKEN|GH_TOKEN)$' | sort -u)
-
-        if [ -n "$NEW_ENV_REFS" ]; then
-            MISSING_VARS=""
-            for var in $NEW_ENV_REFS; do
-                if ! echo "$ENV_KEYS" | grep -q "^${var}$"; then
-                    MISSING_VARS="$MISSING_VARS $var"
-                fi
-            done
-
-            if [ -n "$MISSING_VARS" ]; then
-                print_error "Environment variables referenced in code but missing from .env.example:"
-                for var in $MISSING_VARS; do
-                    echo "    - $var"
-                done
-                echo ""
-                echo "    Add them to .env.example with a default or placeholder value."
-                FAILED=1
-            else
-                print_success ".env.example is up to date"
-            fi
-        else
-            print_success ".env.example check passed (no new env refs)"
-        fi
+    if on_commit_index python scripts/audit/env_example_refs.py; then
+        print_success ".env.example is up to date"
+    else
+        print_error "Environment variables referenced in code but missing from .env.example (above)"
+        FAILED=1
     fi
 fi
 
@@ -492,24 +380,24 @@ else
     print_info "apps/web/tsconfig.json not staged, skipping its dist-dir check"
 fi
 
-# 7. AGENTS.md mirror (only if CLAUDE.md or AGENTS.md is in the commit)
+# 7. AGENTS.md mirrors (only if a CLAUDE.md, an AGENTS.md or an area rule is in the commit)
 # A commit with no Python file skips the unit guard above, so one touching CLAUDE.md
-# alone only met the mirror check in CI. The pair is judged in the commit's own index:
+# alone only met the mirror check in CI. The files are judged in the commit's own index:
 # a mirror regenerated but not staged would still leave stale.
-MIRROR_FILES=$(on_commit_index git diff --cached --name-only | grep -E "^(CLAUDE|AGENTS)\.md$" || true)
+MIRROR_FILES=$(on_commit_index git diff --cached --name-only | grep -E "(^|/)(CLAUDE|AGENTS)\.md$|^\.claude/rules/areas/" || true)
 
 if [ -n "$MIRROR_FILES" ]; then
     echo ""
-    print_info "Checking the AGENTS.md mirror..."
+    print_info "Checking the AGENTS.md mirrors..."
 
     if on_commit_index python scripts/audit/agents_mirror.py --staged; then
-        print_success "AGENTS.md mirrors CLAUDE.md"
+        print_success "Every AGENTS.md mirrors what it is generated from"
     else
-        print_error "AGENTS.md does not mirror CLAUDE.md"
+        print_error "An AGENTS.md does not mirror what it is generated from"
         FAILED=1
     fi
 else
-    print_info "CLAUDE.md and AGENTS.md not staged, skipping mirror check"
+    print_info "No CLAUDE.md, AGENTS.md or area rule staged, skipping mirror check"
 fi
 
 # 8. Final verdict

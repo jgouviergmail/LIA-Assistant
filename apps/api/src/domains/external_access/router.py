@@ -16,36 +16,31 @@ from typing import Final, Literal
 import structlog
 from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import PlainTextResponse
 from fastapi.routing import APIRoute
 
 from src.core.config import settings
 from src.core.constants import CHAT_MESSAGE_MAX_LENGTH, EXTERNAL_ACCESS_IDEMPOTENCY_KEY_MAX_CHARS
 from src.core.exceptions import BaseAPIException
-from src.core.i18n_external_access import external_access_sentence
 from src.domains.external_access import errors
 from src.domains.external_access.authentication import authenticate_key
+from src.domains.external_access.device_route import (
+    count_device_request,
+    language_of,
+    remember_language,
+    render_invalid,
+)
 from src.domains.external_access.principal import ExternalPrincipal
 from src.domains.external_access.text_rendering import (
-    HEADER_ERROR,
     HEADER_STATUS,
-    STATUS_ERROR,
     render_refusal,
     render_view,
 )
 from src.domains.external_access.turns import ExternalTurnService, Location, SubmitCommand
 from src.domains.external_access.views import TurnStatus
 from src.domains.ingestion.parser import IngestionBodyError, read_bounded_body
-from src.infrastructure.observability.metrics_external_access import (
-    external_access_refusals_total,
-    external_access_requests_total,
-    refusal_code,
-)
 
 logger = structlog.get_logger(__name__)
 
-#: Where the person's language is kept for the refusals rendered after the key is read.
-_LANGUAGE_STATE: Final = "external_access_language"
 #: The query parameters each route reads; any other is refused, named.
 _SUBMIT_PARAMETERS: Final = frozenset(
     {"discussion", "create", "wait", "mode", "lat", "lon", "accuracy"}
@@ -72,10 +67,10 @@ class PlainTextRoute(APIRoute):
             try:
                 response = await original(request)
             except BaseAPIException as error:
-                response = render_refusal(error, language=_language(request))
+                response = render_refusal(error, language=language_of(request))
             except RequestValidationError as error:
-                response = _invalid(error, _language(request))
-            _count(route, response)
+                response = render_invalid(error, language_of(request))
+            count_device_request(route, response)
             return response
 
         return handle
@@ -90,33 +85,6 @@ _ROUTE_LABELS: Final = {
 }
 
 
-def _language(request: Request) -> str | None:
-    language = getattr(request.state, _LANGUAGE_STATE, None)
-    return language if isinstance(language, str) else None
-
-
-def _count(route: str, response: Response) -> None:
-    status_label = response.headers.get(HEADER_STATUS, STATUS_ERROR)
-    external_access_requests_total.labels(route=route, status=status_label).inc()
-    if status_label in (STATUS_ERROR, TurnStatus.REFUSED.value):
-        code = response.headers.get(HEADER_ERROR, STATUS_ERROR)
-        external_access_refusals_total.labels(code=refusal_code(code)).inc()
-
-
-def _invalid(error: RequestValidationError, language: str | None) -> PlainTextResponse:
-    names = sorted({str(issue.get("loc", ("", ""))[-1]) for issue in error.errors()})
-    logger.info("external_access_request_invalid", fields=names)
-    return PlainTextResponse(
-        external_access_sentence(errors.REQUEST_INVALID, language),
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        headers={
-            "Cache-Control": "no-store",
-            HEADER_STATUS: STATUS_ERROR,
-            HEADER_ERROR: errors.REQUEST_INVALID,
-        },
-    )
-
-
 router = APIRouter(prefix="/assistant", tags=["External access"], route_class=PlainTextRoute)
 
 
@@ -125,7 +93,7 @@ async def external_principal(
 ) -> ExternalPrincipal:
     """Who calls, from the key alone; the person's language kept for what follows."""
     principal = await authenticate_key(authorization)
-    setattr(request.state, _LANGUAGE_STATE, principal.language)
+    remember_language(request, principal.language)
     return principal
 
 

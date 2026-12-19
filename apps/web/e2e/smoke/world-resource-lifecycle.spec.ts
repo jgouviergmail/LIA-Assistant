@@ -4,6 +4,7 @@ import { enterWorld, revealWorldActions, revealWorldControls } from '../fixtures
 import { retainedWorldTextureMiB, WORLD_ART_TEXTURE_BUDGET_MIB } from '../fixtures/world-art';
 import { installInertWorldAdmission } from '../fixtures/world-session';
 import fr from '../../locales/fr/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 const periodicReads = new Set([
   'GET /api/v1/agents/runs/active',
@@ -93,7 +94,7 @@ test('world resources: the texture budget holds through two lighting cycles in o
   mockApi,
 }, info) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.clock.install();
+  await page.clock.install({ time: suiteNow() });
   const user = await authenticate();
   await installInertWorldAdmission(page, user.id);
   let hour = '15';

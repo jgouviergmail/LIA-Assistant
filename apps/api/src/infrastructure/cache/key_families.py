@@ -107,6 +107,9 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     "content:classification": KeyScope.USER_CACHE,
     "relations:context:v2": KeyScope.USER_CACHE,
     "briefing:v2": KeyScope.USER_CACHE,
+    # The feed (ADR-422): the provider answers its last update kept, its update claim and
+    # the refresh button's floor — a reading of a moment, rebuilt by the next update.
+    "feed:v1": KeyScope.USER_CACHE,
     # The companion's newest present weather (ADR-294, 2026-11-13): an hour at most.
     "companion:weather": KeyScope.USER_CACHE,
     # The sun at the person's place (ADR-294, 2026-12-11): until the last kept day has set.

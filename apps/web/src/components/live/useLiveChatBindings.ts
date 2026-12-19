@@ -2,7 +2,8 @@
 
 /**
  * How the live session talks to the chat (ADR-299, spec A3): the chat's own
- * `sendMessage`, and a read of the LAST answer once the stream ended. Refs,
+ * `sendMessage`, and a read of the LAST answer LIA wrote once the stream
+ * ended — never a line of the voice's own exchange (`isVoiceTurn`). Refs,
  * because the messages change on every token and the bridge needs them only
  * at the instant the stream resolves — reading them through a closure would
  * hand the bridge the thread as it was when the session started.
@@ -24,6 +25,7 @@ import { useEffect, useMemo, useReducer, useRef } from 'react';
 import type { SendOptions } from '@/hooks/useChat';
 import type { LiveChatBindings } from '@/lib/live/session-controller';
 import { hitlAwaitsUser } from '@/lib/chat-surfaces';
+import { isLiveSummary, isVoiceTurn } from '@/lib/live/live-message';
 import type { Message } from '@/types/chat';
 import type { HitlCardStatus } from '@/types/hitl';
 import type { ConversationSelection } from '@/types/conversation';
@@ -47,13 +49,28 @@ function registerOf(message: Message | undefined): string | null {
 }
 
 /**
- * The last assistant row's text, whether it is a question waiting for the
+ * A row LIA wrote. The voice's own lines are not: a voice that keeps talking
+ * while LIA works (measured 2026-12-17, a Fish Audio realtime agent filling
+ * the wait every few seconds) appends them AFTER the delegated turn's bubble,
+ * and the last of them would be handed back to it as LIA's answer. Nor is the
+ * session's closing card.
+ */
+function isLiaAnswer(message: Message): boolean {
+  return (
+    message.role === 'assistant' &&
+    !isVoiceTurn(message.metadata) &&
+    !isLiveSummary(message.metadata)
+  );
+}
+
+/**
+ * The last row LIA wrote: its text, whether it is a question waiting for the
  * person, and the register it was said in (the voice's delivery note).
  */
 export function readLastAnswer(messages: readonly Message[], hitlStatus: HitlCardStatus): Answer {
   let last: Message | undefined;
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role === 'assistant') {
+    if (isLiaAnswer(messages[i])) {
       last = messages[i];
       break;
     }

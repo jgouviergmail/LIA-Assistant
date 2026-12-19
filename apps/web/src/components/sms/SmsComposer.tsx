@@ -233,8 +233,8 @@ function MessageField({
 }
 
 /**
- * What became of each recipient: « handed to your iPhone », never « sent ». Also read where an
- * answer closes once handed over (`SmsFocusedMessage`): one list says it everywhere.
+ * What became of each recipient: « handed to your iPhone », never « sent » — the state's words
+ * (`smsStateKey`), the ones an answer's notice says once it leaves (`SmsReply`).
  */
 export function SmsSendOutcomes({ result }: { result: SmsSendResult }) {
   const { t } = useTranslation();

@@ -57,10 +57,13 @@ describe('BrowserLiveView (ADR-403)', () => {
     const image = screen.getByAltText('The page on example.org, live');
     image.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tap the page on example.org where you would click' }), {
-      clientX: 50,
-      clientY: 75,
-    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tap the page on example.org where you would click' }),
+      {
+        clientX: 50,
+        clientY: 75,
+      }
+    );
 
     expect(live.tap).toHaveBeenCalledWith(0.25, 0.75);
   });

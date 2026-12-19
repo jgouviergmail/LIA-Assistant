@@ -23,10 +23,12 @@ const ALL: SettingsSearchAvailability = {
   peersEnabled: true,
   sandboxEgressEnabled: true,
   externalAccessEnabled: true,
+  externalAudioAccessEnabled: true,
   browserEnabled: true,
   liveEnabled: true,
   radioEnabled: true,
   mediaEnabled: true,
+  feedEnabled: true,
   newsEnabled: true,
   channelsEnabled: true,
   psycheEnabled: true,
@@ -57,6 +59,16 @@ describe('buildSettingsShellModel', () => {
       'eyes-style',
       'psyche',
     ]);
+  });
+
+  it('places LIA journal right after LIA psyche, beside the other entries about LIA', () => {
+    const identity = buildSettingsShellModel(ALL)
+      .find(tab => tab.tab === 'features')
+      ?.groups.find(group => group.key === 'identity_memory');
+    const tokens = identity?.sections.map(section => section.token) ?? [];
+    const psyche = tokens.indexOf('psyche');
+    expect(psyche).toBeGreaterThanOrEqual(0);
+    expect(tokens[psyche + 1]).toBe('journals');
   });
 
   it('keeps page order and covers every available section for a regular user', () => {

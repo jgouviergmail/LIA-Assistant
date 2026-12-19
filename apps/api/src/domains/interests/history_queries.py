@@ -16,12 +16,13 @@ from src.domains.shared.display_queries import (
 from src.domains.shared.display_query import DisplayQuery
 
 
+def interest_history_rows(user_id: UUID) -> Select[tuple[UUID]]:
+    """The history's rows: the ONE filter its count and the hub's « today » tally share."""
+    return select(InterestNotification.id).where(InterestNotification.user_id == user_id)
+
+
 def interest_history_count_statement(user_id: UUID) -> Select[tuple[int]]:
-    return (
-        select(func.count())
-        .select_from(InterestNotification)
-        .where(InterestNotification.user_id == user_id)
-    )
+    return select(func.count()).select_from(interest_history_rows(user_id).subquery())
 
 
 class InterestHistoryRepository(BaseRepository[InterestNotification]):

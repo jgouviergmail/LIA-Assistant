@@ -124,9 +124,9 @@ describe('linkSegments', () => {
     });
 
     it('finds several, in order', () => {
-      expect(linksOf('https://a.example.org then www.b.example.org').map(item => item.href)).toEqual(
-        ['https://a.example.org/', 'https://www.b.example.org/']
-      );
+      expect(
+        linksOf('https://a.example.org then www.b.example.org').map(item => item.href)
+      ).toEqual(['https://a.example.org/', 'https://www.b.example.org/']);
     });
   });
 

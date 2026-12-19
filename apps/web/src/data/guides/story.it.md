@@ -4,24 +4,24 @@
 
 **Versione**: 3.0
 **Data**: 2026-11-14
-**Applicazione**: LIA v7.0.0
+**Applicazione**: LIA v7.1.0
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
 
 ## 1. L'essenziale
 
-LIA è un assistente IA multi-agente completo. Ha connettori di business, parla, ricorda, mette in contatto i suoi utenti tra loro e funziona in sei lingue. L'ho progettata, ne ho diretto lo sviluppo e la gestisco in produzione in modo continuativo, come progetto personale.
+LIA è un assistente IA multi-agente completo. Ha connettori di business, parla, ricorda, mette in contatto i suoi utenti tra loro e funziona in sei lingue, nel browser, su iOS e Android, e su un piccolo compagno ESP32-S3. L'ho progettata, ne ho diretto lo sviluppo e la gestisco in produzione in modo continuativo, come progetto personale.
 
 La quasi totalità del codice è stata scritta da un'IA. Il mio lavoro è stato dirigerla: un referenziale di ingegneria scritto, controlli automatici che bloccano ciò che non è conforme, una revisione di ogni modifica e audit regolari. Il risultato si misura: l'ultimo audit tecnico dà **7,9/10** su 24 perimetri. Il repository è open source, e il rapporto completo dell'audit è pubblico, con i suoi punti di forza e le sue debolezze, che faccio miei.
 
 | Indicatore | Valore |
 | --- | --- |
 | Codice scritto da un'IA, diretta, inquadrata e controllata | **≈ 100 %** |
-| Righe di codice sorgente (esclusi i test), suddivise in una settantina di pacchetti di dominio backend | **1.558.280** |
-| Test automatizzati inventariati, in suite adatte al commit e al rilascio | **116.486** |
-| Decisioni di architettura documentate (ADR) | **418** |
-| Versioni rilasciate a ritmo regolare | **303** |
+| Righe di codice sorgente (esclusi i test), suddivise in una settantina di pacchetti di dominio backend | **1.590.370** |
+| Test automatizzati inventariati, in suite adatte al commit e al rilascio | **118.441** |
+| Decisioni di architettura documentate (ADR) | **422** |
+| Versioni rilasciate a ritmo regolare | **304** |
 | Lingue, con una parità verificata automaticamente | **6** |
 | Audit tecnico su 24 perimetri | **7,9/10** |
 
@@ -64,7 +64,7 @@ Il mondo condiviso dà all'assistente dei luoghi: una biblioteca per le conoscen
 
 Volevo anche che un assistente lasciasse spazio alle cose fatte in prima persona. Strumenti utilizza gli stessi servizi collegati, ma un gesto a mano non chiama modelli e non viene registrato come un atto di LIA; ciò che un clic le chiede resta una proposta, tracciata e fatturata a chi l’ha chiesta. Delega e controllo diretto possono condividere un’interfaccia se resta chiaro chi ha deciso, chi ha agito e che cosa è stato approvato.
 
-Ecco tre decisioni strutturanti, tra le 418 documentate.
+Ecco tre decisioni strutturanti, tra le 422 documentate.
 
 La prima riguarda la **sovranità**: non volevo alcuna dipendenza irreversibile da un fornitore. I modelli di IA (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity e modelli locali con Ollama) passano tutti per una stessa astrazione, così ogni utilizzo può cambiare fornitore con una semplice configurazione, con il confronto dei costi. Quanto ai servizi, Google, Apple e Microsoft sono intercambiabili per ogni categoria, che si tratti di posta, agenda o contatti. L'auto-hosting dà il controllo del server: i dati dell'account sono conservati sull'istanza e le credenziali dei connettori sono cifrate. I servizi remoti che la persona sceglie ricevono comunque i dati utili alla loro parte della richiesta.
 

@@ -40,8 +40,6 @@ describe('the download address of one discussion', () => {
   it('goes through the API origin, never a path relative to the page', () => {
     // A relative URL only works behind a reverse proxy that re-routes /api/v1.
     expect(discussionExportUrl(null)).toBe(apiEndpointUrl('/conversations/me/export'));
-    expect(discussionExportUrl(discussion())).toContain(
-      apiEndpointUrl('/conversations/me/export')
-    );
+    expect(discussionExportUrl(discussion())).toContain(apiEndpointUrl('/conversations/me/export'));
   });
 });

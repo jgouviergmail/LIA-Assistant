@@ -14,6 +14,9 @@
  *
  * A row is titled by WHEN it happened (`RelationWhen`), its kind written as
  * text — no icon leads a line — and its words 6px below (`SectionRowTitle`).
+ * An exchange says which way it went (owner request 2026-12-18): received from
+ * the relation or sent to it, in the toned badge the card's own sections wear,
+ * so a row reads the same in its section and on the line of time.
  */
 
 import { useId, useState } from 'react';
@@ -29,6 +32,7 @@ import {
   SectionRows,
 } from '@/components/relations/CollapsibleSection';
 import { RelationWhen } from '@/components/relations/RelationWhen';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -43,6 +47,7 @@ import {
   type ProviderEntries,
   type TimelineEntry,
 } from '@/lib/relations/timeline';
+import { directionTone } from '@/lib/status-tone';
 import { cn } from '@/lib/utils';
 
 function TimelineRow({ entry }: { entry: TimelineEntry }) {
@@ -53,6 +58,11 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
         <span className="text-px-11 font-semibold text-foreground">
           {t(`relations.timeline.kind.${entry.kind}`)}
         </span>
+        {entry.direction && (
+          <Badge variant={directionTone(entry.direction)} size="sm">
+            {t(`relations.peer_message_${entry.direction}`)}
+          </Badge>
+        )}
         <RelationWhen start={entry.at} />
       </SectionRowTitle>
       {/* Worded as its section words it: only a relayed message past its
@@ -205,13 +215,7 @@ export function RelationTimelineSection({
       }}
     >
       {opened && (
-        <TimelineBody
-          name={name}
-          detail={detail}
-          context={context}
-          provider={provider}
-          lng={lng}
-        />
+        <TimelineBody name={name} detail={detail} context={context} provider={provider} lng={lng} />
       )}
     </CollapsibleSection>
   );

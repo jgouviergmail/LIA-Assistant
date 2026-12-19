@@ -7,7 +7,10 @@
  *   no camera — never retried in silence;
  * - a start that lands after a stop is released at once: no light left on;
  * - switching reopens the other side; a camera that goes away is said off;
- * - a second press while one is opening opens nothing more.
+ * - a second press while one is opening opens nothing more;
+ * - on a wire that carries it as a track (amendment 2026-12-18), the camera's
+ *   track goes on the connection, no image is encoded, and every release takes
+ *   it back; a connection that takes no camera turns it off as unavailable.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,8 +26,18 @@ const POLICY: LiveVideoInput = {
   resolution: 'medium',
 };
 
-// jsdom has no MediaStream: a bare one stands in, its identity all the preview reads.
-beforeEach(() => vi.stubGlobal('MediaStream', class {}));
+/** The camera's video track, as a track wire hands it to the connection. */
+const CAMERA_TRACK = { kind: 'video', id: 'camera' } as MediaStreamTrack;
+
+/** jsdom has no MediaStream: one holding its tracks stands in, all a preview and a wire read. */
+class FakeMediaStream {
+  constructor(private readonly tracks: MediaStreamTrack[] = []) {}
+  getVideoTracks(): MediaStreamTrack[] {
+    return this.tracks;
+  }
+}
+
+beforeEach(() => vi.stubGlobal('MediaStream', FakeMediaStream));
 afterEach(() => vi.unstubAllGlobals());
 
 type FakeCapture = CameraCapture & { stopped: boolean };
@@ -32,7 +45,7 @@ type FakeCapture = CameraCapture & { stopped: boolean };
 /** A camera the browser opened on the side asked: its stream, and whether it was released. */
 function aCapture(facing: CameraFacing = 'user', facingReported = true): FakeCapture {
   const capture: FakeCapture = {
-    stream: new MediaStream(),
+    stream: new MediaStream([CAMERA_TRACK]),
     facing,
     facingReported,
     stopped: false,
@@ -48,7 +61,14 @@ interface Opened {
   capture: FakeCapture;
 }
 
-function harness(options: { cameras?: number } = {}) {
+function harness(
+  options: {
+    cameras?: number;
+    asTrack?: boolean;
+    attach?: (track: MediaStreamTrack | null) => Promise<void>;
+  } = {}
+) {
+  const attached: Array<MediaStreamTrack | null> = [];
   const views: LiveCameraView[] = [];
   const opened: Opened[] = [];
   const pending: Array<{
@@ -71,6 +91,11 @@ function harness(options: { cameras?: number } = {}) {
       }),
     countCameras: async () => options.cameras ?? 1,
     send: jpeg => sent.push(jpeg),
+    carriesTrack: () => options.asTrack ?? false,
+    attach: async track => {
+      attached.push(track);
+      await options.attach?.(track);
+    },
     publish: view => views.push(view),
   });
   /** The browser answers the oldest pending request with a camera on the side asked. */
@@ -88,7 +113,7 @@ function harness(options: { cameras?: number } = {}) {
     next.reject(error);
     await vi.waitFor(() => expect(views.at(-1)?.status).toBe('off'));
   };
-  return { camera, views, opened, pending, sent, grant, refuse };
+  return { camera, views, opened, pending, sent, attached, grant, refuse };
 }
 
 describe('LiveCamera', () => {
@@ -108,8 +133,10 @@ describe('LiveCamera', () => {
       refusal: null,
     });
     // The images go where the session sends them.
-    h.opened[0].options.onFrame(new ArrayBuffer(3));
+    h.opened[0].options.onFrame?.(new ArrayBuffer(3));
     expect(h.sent).toHaveLength(1);
+    // An image wire: no track is handed to the connection.
+    expect(h.attached).toEqual([]);
   });
 
   it('offers no switch where the open camera says nothing of its side, as a desktop webcam', async () => {
@@ -219,5 +246,79 @@ describe('LiveCamera', () => {
     expect(capture.stopped).toBe(true);
     expect(h.views.at(-1)?.status).toBe('off');
     expect(h.camera.status).toBe('off');
+  });
+
+  describe('on a wire that carries it as a track (amendment 2026-12-18)', () => {
+    it('hands its track to the connection, encodes no image, and takes it back when off', async () => {
+      const h = harness({ asTrack: true, cameras: 2 });
+      const turning = h.camera.turnOn(POLICY);
+      const capture = await h.grant();
+      await turning;
+
+      expect(h.opened[0].options.onFrame).toBeUndefined();
+      expect(h.attached).toEqual([CAMERA_TRACK]);
+      expect(h.views.at(-1)).toMatchObject({ status: 'on', stream: capture.stream });
+
+      h.camera.stop();
+
+      // Off the connection, and the light off.
+      expect(h.attached).toEqual([CAMERA_TRACK, null]);
+      expect(capture.stopped).toBe(true);
+      expect(h.views.at(-1)?.status).toBe('off');
+    });
+
+    it('is turned off as unavailable where the connection takes no camera', async () => {
+      const h = harness({
+        asTrack: true,
+        attach: async track => {
+          if (track !== null) throw new Error('live_video_unavailable');
+        },
+      });
+      const turning = h.camera.turnOn(POLICY);
+      const capture = await h.grant();
+      await turning;
+
+      expect(capture.stopped).toBe(true);
+      expect(h.views.at(-1)).toEqual({ ...CAMERA_OFF, refusal: 'unavailable' });
+      expect(h.attached).toEqual([CAMERA_TRACK, null]);
+    });
+
+    it('takes the track back when turned off while it was being attached', async () => {
+      let carried: () => void = () => {};
+      const attaching = new Promise<void>(resolve => {
+        carried = resolve;
+      });
+      const h = harness({
+        asTrack: true,
+        attach: track => (track === null ? Promise.resolve() : attaching),
+      });
+      const turning = h.camera.turnOn(POLICY);
+      const capture = aCapture();
+      h.pending.shift()?.resolve(capture);
+      await vi.waitFor(() => expect(h.attached).toEqual([CAMERA_TRACK]));
+
+      h.camera.stop();
+      carried();
+      await turning;
+
+      expect(h.attached).toEqual([CAMERA_TRACK, null]);
+      expect(capture.stopped).toBe(true);
+      expect(h.views.at(-1)?.status).toBe('off');
+    });
+
+    it('switches sides on the same connection: the old track back, the new one on', async () => {
+      const h = harness({ asTrack: true, cameras: 2 });
+      const turning = h.camera.turnOn(POLICY);
+      const front = await h.grant();
+      await turning;
+
+      const switching = h.camera.switchFacing(POLICY);
+      await h.grant();
+      await switching;
+
+      expect(front.stopped).toBe(true);
+      expect(h.attached).toEqual([CAMERA_TRACK, null, CAMERA_TRACK]);
+      expect(h.views.at(-1)).toMatchObject({ status: 'on', facing: 'environment' });
+    });
   });
 });

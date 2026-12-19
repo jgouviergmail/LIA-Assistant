@@ -58,11 +58,13 @@ def _repo(tmp_path: Path, text: str, **overrides: object) -> Path:
     baseline = tmp_path / budget.BASELINE_REL
     baseline.parent.mkdir(parents=True, exist_ok=True)
     data = {
+        "area_max_chars": 400,
         "block_max_chars": 50,
         "headroom_bytes": 10,
         "max_bytes": 1000,
         "raises": [],
         "long_blocks": [],
+        "oversized": [],
     } | overrides
     baseline.write_text(json.dumps(data), encoding="utf-8", newline="\n")
     return tmp_path
@@ -336,6 +338,153 @@ class TestCommandLine:
         monkeypatch.setattr(sys, "stderr", console)
 
         assert budget.main(["budget", str(root)]) == 1
+
+
+def _write_at(root: Path, rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _area(root: Path, paths: list[str] | None, *lines: str, name: str = "voice.md") -> str:
+    """Write an area rule; ``paths=None`` writes one with no front matter."""
+    front = (
+        ""
+        if paths is None
+        else "---\npaths:\n" + "".join(f'  - "{p}"\n' for p in paths) + "---\n\n"
+    )
+    rel = f"{budget.agent_rules.AREA_DIR}/{name}"
+    _write_at(root, rel, front + "# Voice\n\n" + "".join(line + "\n" for line in lines))
+    return rel
+
+
+class TestAreaRules:
+    """A pointer for one area loads with that area's code, or the check says why not."""
+
+    def test_a_rule_loading_with_its_code_passes(self, tmp_path: Path) -> None:
+        root = _repo(tmp_path, "- short\n")
+        _write_at(root, "src/voice/spoken.py", "x\n")
+        _area(root, ["src/voice/**"], "- a rule on `voice/spoken.py`")
+
+        assert budget.check(root).problems == ()
+
+    def test_a_rule_without_paths_fails(self, tmp_path: Path) -> None:
+        """Without paths a rule loads at every session start: the cost it exists to avoid."""
+        root = _repo(tmp_path, "- short\n")
+        _area(root, None, "- a rule")
+
+        outcome = budget.check(root)
+
+        assert len(outcome.problems) == 1 and "declares no paths" in outcome.problems[0]
+
+    def test_a_pattern_matching_nothing_fails(self, tmp_path: Path) -> None:
+        """A directory renamed under a rule silently stops it loading."""
+        root = _repo(tmp_path, "- short\n")
+        _area(root, ["src/gone/**"], "- a rule")
+
+        outcome = budget.check(root)
+
+        assert len(outcome.problems) == 1 and "matches no tracked file" in outcome.problems[0]
+
+    def test_braces_expand(self, tmp_path: Path) -> None:
+        root = _repo(tmp_path, "- short\n")
+        _write_at(root, "src/live/x.py", "x\n")
+        _area(root, ["src/{voice,live}/**"], "- a rule on `live/x.py`")
+
+        assert budget.check(root).problems == ()
+
+    def test_a_line_naming_code_its_paths_miss_fails(self, tmp_path: Path) -> None:
+        root = _repo(tmp_path, "- short\n")
+        _write_at(root, "src/voice/a.py", "x\n")
+        _write_at(root, "src/live/x.py", "x\n")
+        _area(root, ["src/voice/**"], "- a rule on `live/x.py`")
+
+        outcome = budget.check(root)
+
+        assert len(outcome.problems) == 1 and "none under its paths" in outcome.problems[0]
+
+    def test_a_line_naming_no_code_passes(self, tmp_path: Path) -> None:
+        root = _repo(tmp_path, "- short\n")
+        _write_at(root, "src/voice/a.py", "x\n")
+        _area(root, ["src/voice/**"], "- a rule on nothing", "- on `docs/x.md`")
+        _write_at(root, "docs/x.md", "x\n")
+
+        assert budget.check(root).problems == ()
+
+    def test_a_rule_past_the_size_a_window_receives_whole_fails(self, tmp_path: Path) -> None:
+        root = _repo(tmp_path, "- short\n", area_max_chars=60)
+        _write_at(root, "src/voice/a.py", "x\n")
+        _area(root, ["src/voice/**"], "- a rule", "- and another rule")
+
+        outcome = budget.check(root)
+
+        assert len(outcome.problems) == 1 and "over 60" in outcome.problems[0]
+
+    def test_a_long_block_in_a_rule_fails_then_can_be_admitted(self, tmp_path: Path) -> None:
+        root = _repo(tmp_path, "- short\n")
+        _write_at(root, "src/voice/a.py", "x\n")
+        _area(root, ["src/voice/**"], "- " + "x" * 60)
+
+        outcome = budget.check(root)
+        assert len(outcome.problems) == 1 and "--allow" in outcome.problems[0]
+
+        budget.allow_block(root, "- xxx", _REASON)
+
+        assert budget.check(root).problems == ()
+
+    def test_the_standing_instructions_beside_them_are_not_area_rules(self, tmp_path: Path) -> None:
+        """The owner's local rules sit in .claude/rules/; only areas/ is checked."""
+        root = _repo(tmp_path, "- short\n")
+        _write_at(root, ".claude/rules/automations.md", "- " + "x" * 600 + "\n")
+
+        assert budget.check(root).problems == ()
+
+
+class TestOversized:
+    """A CLAUDE.md loaded on demand stays whole in a 200K window, or is recorded."""
+
+    def _nested(self, root: Path, chars: int) -> None:
+        _write_at(root, budget.agent_rules.PAIRS[1][0], "x" * (chars - 1) + "\n")
+
+    def test_an_unrecorded_file_past_the_size_fails(self, tmp_path: Path) -> None:
+        root = _repo(tmp_path, "- short\n", area_max_chars=100)
+        self._nested(root, 120)
+
+        outcome = budget.check(root)
+
+        assert len(outcome.problems) == 1 and "Split it" in outcome.problems[0]
+
+    def test_a_recorded_file_passes_and_may_not_grow(self, tmp_path: Path) -> None:
+        entry = {"file": budget.agent_rules.PAIRS[1][0], "chars": 120, "reason": _REASON}
+        root = _repo(tmp_path, "- short\n", area_max_chars=100, oversized=[entry])
+        self._nested(root, 120)
+        assert budget.check(root).problems == ()
+
+        self._nested(root, 130)
+
+        outcome = budget.check(root)
+        assert len(outcome.problems) == 1 and "grew" in outcome.problems[0]
+
+    def test_update_lowers_a_record_then_drops_it(self, tmp_path: Path) -> None:
+        entry = {"file": budget.agent_rules.PAIRS[1][0], "chars": 150, "reason": _REASON}
+        root = _repo(tmp_path, "- short\n", area_max_chars=100, oversized=[entry])
+        self._nested(root, 120)
+
+        budget.update(root)
+        assert _baseline(root)["oversized"][0]["chars"] == 120
+
+        self._nested(root, 90)
+        budget.update(root)
+        assert _baseline(root)["oversized"] == []
+
+    def test_a_record_that_no_longer_applies_fails(self, tmp_path: Path) -> None:
+        entry = {"file": budget.agent_rules.PAIRS[1][0], "chars": 150, "reason": _REASON}
+        root = _repo(tmp_path, "- short\n", area_max_chars=100, oversized=[entry])
+        self._nested(root, 90)
+
+        outcome = budget.check(root)
+
+        assert len(outcome.problems) == 1 and "--update" in outcome.problems[0]
 
 
 def test_the_repository_keeps_to_its_budget() -> None:

@@ -1862,7 +1862,11 @@ function PageFreshnessScene({ active, labels }: SceneProps) {
           </span>
         </div>
       </div>
-      <Cursor className={cn(phase === 'pointed' ? 'left-[71%] top-[66%]' : 'left-[86%] top-[96%] opacity-0')} />
+      <Cursor
+        className={cn(
+          phase === 'pointed' ? 'left-[71%] top-[66%]' : 'left-[86%] top-[96%] opacity-0'
+        )}
+      />
     </div>
   );
 }

@@ -1,15 +1,16 @@
 /** Historical portraits paint once; they own no clock or live subscriptions. */
-import { createRigWriter } from './apply';
 import { createEyeRig, type RigPose } from './runtime';
 import type { RigCharacterId } from './acting-profile';
+import type { CreateRigWriter } from './writer';
 
 export function bindStaticPortrait(
   element: HTMLElement,
+  createWriter: CreateRigWriter,
   pose: RigPose,
   characterId?: RigCharacterId
 ) {
   const rig = createEyeRig({ initial: pose, characterId, reducedMotion: true });
-  const writer = createRigWriter(element);
+  const writer = createWriter(element);
   const wake = () => {
     rig.settle();
     writer.write(rig.values());

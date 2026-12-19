@@ -228,9 +228,12 @@ class HitlResponseClassifier:
         classification_start = time.time()
 
         # Optional semantic shortcut has only one authority: total withdrawal.
-        from src.domains.agents.services.hitl.jev_rejection import try_reject_all
+        from src.domains.agents.services.hitl.jev_rejection import (
+            compare_with_classifier,
+            try_reject_all,
+        )
 
-        rejection = await try_reject_all(user_response, action_context)
+        rejection, refused_rejection = await try_reject_all(user_response, action_context)
         if rejection is not None:
             hitl_classification_method_total.labels(method="jev", decision="REJECT").inc()
             hitl_classification_duration_seconds.labels(method="jev").observe(
@@ -362,6 +365,7 @@ class HitlResponseClassifier:
                 # an EDIT through the caller's error fallback (dev logs, 2026-09-19).
                 hitl_clarification_fallback_total.labels(reason=fallback_reason).inc()
 
+            compare_with_classifier(refused_rejection, classification.decision)
             return classification
 
         except Exception as e:

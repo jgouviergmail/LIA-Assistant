@@ -20,6 +20,7 @@ from src.domains.agents.application.routine_create_schemas import (
     RoutineCreationValues,
 )
 from src.domains.agents.application.routine_spec import ROUTINE_CREATE_OPERATION
+from src.domains.scheduled_actions.discussion_target import choose_discussion
 from src.domains.scheduled_actions.schemas import ScheduledActionCreate
 from src.domains.scheduled_actions.service import ScheduledActionService, validate_routine_creation
 from src.domains.users.models import User
@@ -39,6 +40,16 @@ async def prepare_routine_creation(
     timezone = actor.timezone or DEFAULT_USER_DISPLAY_TIMEZONE
     validate_routine_creation(
         ScheduledActionCreate.model_validate(validated.model_dump(mode="json")), timezone
+    )
+    # Where it runs, resolved where the person sees it and frozen with the card.
+    target_id, target_title = await choose_discussion(
+        db,
+        actor_id,
+        conversation_id=validated.target_conversation_id,
+        title=validated.target_conversation_title,
+    )
+    validated = validated.model_copy(
+        update={"target_conversation_id": target_id, "target_conversation_title": target_title}
     )
     identity = command_id or uuid4()
     patch = RoutineCreatePatch(

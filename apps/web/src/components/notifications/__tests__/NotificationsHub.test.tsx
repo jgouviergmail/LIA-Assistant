@@ -76,6 +76,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 import { ApiError } from '@/lib/api-client';
+import type { HubCounts } from '@/hooks/useHubCounts';
 
 import { NotificationsHub } from '../NotificationsHub';
 
@@ -111,7 +112,7 @@ function fetched(): string[] {
  * counts share one mocked hook, and an order-based stub would silently drift
  * the day a section moves.
  */
-function answerHubCounts(counts: Record<string, number>) {
+function answerHubCounts(counts: Partial<HubCounts>) {
   useApiQuery.mockImplementation((endpoint: string) =>
     endpoint === '/notifications/hub-counts'
       ? { data: counts, loading: false, error: null, refetch: vi.fn() }
@@ -315,6 +316,10 @@ describe('NotificationsHub', () => {
 });
 
 describe('what the badge colour says', () => {
+  // A known total is drawn inside its pill and said in words beside it: the tint is
+  // the pill's, the figure's parent.
+  const pillOf = (figure: HTMLElement) => figure.parentElement?.className ?? '';
+
   it('tints the pill of a section that holds something', () => {
     // "How many" is the second question. The first is "is there anything
     // here?", and a grey pill on both an empty and a full section answered
@@ -323,8 +328,8 @@ describe('what the badge colour says', () => {
 
     renderWithProviders(<NotificationsHub lng="fr" />);
 
-    expect(screen.getByText('12').className).toMatch(/bg-primary/);
-    expect(screen.getByText('7').className).toMatch(/bg-primary/);
+    expect(pillOf(screen.getByText('12'))).toMatch(/bg-primary/);
+    expect(pillOf(screen.getByText('7'))).toMatch(/bg-primary/);
   });
 
   it('tints a zero too — an empty section is a fact, not another kind of thing', () => {
@@ -335,9 +340,34 @@ describe('what the badge colour says', () => {
 
     renderWithProviders(<NotificationsHub lng="fr" />);
 
-    for (const pill of screen.getAllByText('0')) {
-      expect(pill.className).toMatch(/bg-primary/);
+    for (const figure of screen.getAllByText('0')) {
+      expect(pillOf(figure)).toMatch(/bg-primary/);
     }
+  });
+
+  it('says, folded, how many entries of a section are dated today (2026-12-18)', () => {
+    answerHubCounts({
+      peer_messages: 0,
+      proactive: 12,
+      interests: 0,
+      reminders: 7,
+      scheduled: 0,
+      today: { proactive: 2, reminders: 0 },
+    });
+
+    renderWithProviders(<NotificationsHub lng="fr" />);
+
+    // The title also names the section in the toolbar's filter: the summary's one.
+    const summary = (key: string) =>
+      screen
+        .getAllByText(`notifications_hub.sections.${key}.title`)
+        .map(node => node.closest('summary'))
+        .find(node => node !== null);
+    expect(summary('proactive')).toHaveTextContent('notifications_hub.today_count');
+    // Nothing dated today: no badge, so the ones shown stand out.
+    expect(summary('reminders')).not.toHaveTextContent('notifications_hub.today_count');
+    // No day read for it (an older API, a failed source): nothing said.
+    expect(summary('interests')).not.toHaveTextContent('notifications_hub.today_count');
   });
 
   it('leaves the UNKNOWN state neutral — it is not a count', () => {

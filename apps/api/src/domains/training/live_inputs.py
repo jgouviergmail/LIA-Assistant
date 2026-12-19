@@ -52,4 +52,5 @@ def private_inputs(
         trigger_tokens=trigger,
         target_tokens=target,
         resumable=False,
+        language=language,
     )

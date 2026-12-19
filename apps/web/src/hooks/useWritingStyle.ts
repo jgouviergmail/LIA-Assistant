@@ -26,8 +26,7 @@ const COMPONENT = 'useWritingStyle';
 
 /** How a click on « learn » ended: the server's answer, or what refused it. */
 export type WritingStyleLearnResult =
-  | { answered: true; learning: WritingStyleLearning }
-  | { answered: false; error: unknown };
+  { answered: true; learning: WritingStyleLearning } | { answered: false; error: unknown };
 
 export interface UseWritingStyleReturn {
   style: WritingStyle | undefined;

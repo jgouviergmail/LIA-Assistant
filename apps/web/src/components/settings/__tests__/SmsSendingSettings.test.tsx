@@ -212,12 +212,11 @@ it.each(['en', 'fr'] as const)(
     await open(language);
     const fold = await unfold(text.title);
     expect(within(fold).getByText(text.intro)).toBeVisible();
-    expect(within(fold).getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      text.steps.write,
-      text.steps.mail,
-      text.steps.shortcut,
-      text.steps.handed,
-    ]);
+    expect(
+      within(fold)
+        .getAllByRole('listitem')
+        .map(item => item.textContent)
+    ).toEqual([text.steps.write, text.steps.mail, text.steps.shortcut, text.steps.handed]);
     expect(
       within(fold).getByText(
         fill(text.connector_ready, { provider: text.providers.google, address: 'me@example.com' })
@@ -433,9 +432,7 @@ it('aims the test only at a typed number and states its hand-off as handed over,
     recipient: '+33612345678',
     idempotency_key: expect.any(String),
   });
-  expect(
-    await within(fold).findByText(`+33612345678 · ${en.sms.state.emailed}`)
-  ).toBeVisible();
+  expect(await within(fold).findByText(`+33612345678 · ${en.sms.state.emailed}`)).toBeVisible();
 });
 
 it('keeps the switch off, focused and explained when the server refuses to turn sending on', async () => {
@@ -666,7 +663,7 @@ it('opens the fold on what comes next once sending is on: the code and the Short
   expect(toggle).toHaveFocus();
 });
 
-it('opens the fold by itself on an address that is not the mailbox\'s own', async () => {
+it("opens the fold by itself on an address that is not the mailbox's own", async () => {
   served = sendingStatus({
     enabled: true,
     has_code: true,

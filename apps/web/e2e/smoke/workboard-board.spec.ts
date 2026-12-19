@@ -23,6 +23,7 @@
  */
 import { scanPage } from '../a11y/scan';
 import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
+import { E2E_NOW } from '../fixtures/clock';
 
 const TICKET_ID = '8f0e1d2c-1111-4000-8000-000000000001';
 
@@ -271,7 +272,7 @@ test.describe('the workboard', () => {
     // fact twice and wrapped. The change alone is drawn, the wording read to the ear, and
     // the stamp drops the year it need not say.
     await authenticate({ language: 'fr' });
-    const at = (hour: number) => new Date(new Date().getFullYear(), 0, 5, hour, 30).toISOString();
+    const at = (hour: number) => new Date(new Date(E2E_NOW).getFullYear(), 0, 5, hour, 30).toISOString();
     const events = [
       { kind: 'status_changed', payload: { from: 'todo', to: 'in_progress' }, at: at(9) },
       { kind: 'priority_changed', payload: { from: 'low', to: 'high' }, at: at(10) },

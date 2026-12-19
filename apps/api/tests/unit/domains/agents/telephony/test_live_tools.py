@@ -29,6 +29,7 @@ import src.domains.agents.telephony.live_tools as mod
 from src.core.config import settings
 from src.core.mail_reply_state import REPLY_STATE_KEY, ReplyMessage, ReplyState, ReplyStatus
 from src.domains.agents.registry.catalogue import ParameterConstraint, ParameterSchema, ToolCategory
+from src.domains.agents.services.analysis.domain_availability import FLAG_GATED_DOMAINS
 from src.domains.agents.telephony.live_provisioning import ensure_vendor_live_tools
 from src.domains.agents.telephony.live_tools import (
     NATIVE_LOOKUPS,
@@ -92,6 +93,8 @@ _DOMAINS = {
     "get_route_matrix_tool": "route",
     "get_tasks_tool": "task",
     "list_hue_lights_tool": "hue",
+    "search_memories_tool": "memory",
+    "list_sms_tool": "sms",
 }
 
 
@@ -158,6 +161,14 @@ def _catalogue() -> list[_Manifest]:
             description="Durations between several origins and destinations.\n\nMore.",
             parameters=[_param("origins", "array", required=True)],
         ),
+        # The catalogue reads a spoken adapter answers in their place: mounted, so the
+        # adapters exist; never derived beside them.
+        _Manifest(
+            "search_memories_tool",
+            tool_category="search",
+            parameters=[_param("query", required=True)],
+        ),
+        _Manifest("list_sms_tool", tool_category="search"),
     ]
 
 
@@ -218,6 +229,51 @@ def test_native_lookups_recall_the_person_s_memories() -> None:
     assert recall.name in tool_descriptions()
 
 
+#: The longest description a voice vendor accepts, on a tool or on one of its parameters:
+#: Fish Audio refuses a longer one (422 ``too_long``, measured 2026-12-16) — and with it the
+#: whole set, so the conversation. The strictest of the three wires that carry tools:
+#: ElevenLabs and Gemini accepted 529 characters the same day.
+VOICE_DESCRIPTION_MAX_CHARS = 500
+
+
+@pytest.mark.unit
+def test_every_description_the_voice_sends_fits_the_strictest_vendor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Measured 2026-12-16 on a throwaway Fish Audio agent: one parameter of 529 characters
+    (the films' origin) refused the 74 tools whole. Every description a declaration carries,
+    the tool's and each nested one, fits the strictest wire."""
+    from src.domains.agents.registry.agent_registry import AgentRegistry
+    from src.domains.agents.registry.catalogue_loader import initialize_catalogue
+
+    for flag in set(FLAG_GATED_DOMAINS.values()):  # every gate open: the whole catalogue
+        monkeypatch.setattr(settings, flag, True)
+    registry = AgentRegistry()
+    initialize_catalogue(registry)
+    monkeypatch.setattr(mod, "get_global_registry", lambda: registry)
+    specs = derive_live_tool_specs(
+        registry.list_tool_manifests(), domain_of=lambda m: mod.domain_of(m, registry)
+    )
+    # A guard that reads no gated family guards nothing: the families behind a flag are in.
+    assert {"list_cinema_films_tool", "search_news_tool"} <= {s.name for s in specs}
+    too_long: list[str] = []
+
+    def walk(node: object, path: str) -> None:
+        if isinstance(node, dict):
+            text = node.get("description")
+            if isinstance(text, str) and len(text) > VOICE_DESCRIPTION_MAX_CHARS:
+                too_long.append(f"{path} ({len(text)})")
+            for key, value in node.items():
+                walk(value, f"{path}.{key}")
+        elif isinstance(node, list):
+            for index, value in enumerate(node):
+                walk(value, f"{path}[{index}]")
+
+    for spec in specs:
+        walk(mod.function_declaration(spec), spec.name)
+    assert specs and too_long == []
+
+
 @pytest.mark.unit
 def test_the_real_catalogue_yields_the_person_s_services() -> None:
     """Measured against the real manifests: the services the owner named
@@ -267,10 +323,15 @@ def test_the_real_catalogue_yields_the_person_s_services() -> None:
         assert absent not in names, absent
     served = {s.domain for s in specs}
     assert served <= set(PHONE_DOMAINS)
-    # Every domain the person can switch is served by a tool — except the
-    # telephony calls list, whose tool registers only under the telephony
-    # flag (off in the unit environment).
-    assert set(PHONE_DOMAINS) - served <= {"telephony"}
+    # Every domain the voice offers is served by a tool — except the families this
+    # environment does not mount, read from the table that says which flag mounts
+    # each (the every-gate-open boot test holds the whole list).
+    unmounted = {
+        domain for domain, flag in FLAG_GATED_DOMAINS.items() if not getattr(settings, flag, False)
+    }
+    assert set(PHONE_DOMAINS) - served <= unmounted
+    # What was SAID is searched by voice; what LIA remembers keeps its spoken door.
+    assert "search_conversations_tool" in names and "search_memories_tool" not in names
     assert_live_tools_completeness(manifests, registry=registry)
     assert len(specs) >= 40
 
@@ -322,6 +383,21 @@ def test_completeness_refuses_a_section_the_surface_does_not_declare(
         mod, "NATIVE_LOOKUPS", (LiveToolSpec("recall_memories", "context", "nowhere", (), True),)
     )
     with pytest.raises(RuntimeError, match="nowhere"):
+        assert_live_tools_completeness(_catalogue())
+
+
+@pytest.mark.unit
+def test_completeness_holds_the_sections_of_every_surface_a_lookup_files_under(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A lookup files under its HOST's surface: ``availability`` is the phone's alone, so a
+    lookup filed there would be a section a direct live session never declared."""
+    monkeypatch.setattr(
+        mod,
+        "NATIVE_LOOKUPS",
+        (LiveToolSpec("recall_memories", "context", "availability", (), True),),
+    )
+    with pytest.raises(RuntimeError, match="'availability' is not on the live_session surface"):
         assert_live_tools_completeness(_catalogue())
 
 
@@ -447,13 +523,21 @@ async def test_availability_hides_what_no_connector_of_the_account_serves(
 
     asked: list[object] = []
 
-    async def _unconnected(user_id: object) -> frozenset[str]:
+    async def _connected_to_nothing_that_serves_it(
+        manifests: list[Any], user_id: object
+    ) -> list[Any]:
+        # The turn's door, asked for this account (its own conditions are proved
+        # through the real door in ``test_voice_rule.py``).
         asked.append(user_id)
-        return frozenset({"get_events_tool"})
+        return [manifest for manifest in manifests if manifest.name != "get_events_tool"]
+
+    class _Registry:
+        def list_tool_manifests(self) -> list[Any]:
+            return _catalogue()
 
     monkeypatch.setattr(mod, "tools_hidden_by_capabilities", _hidden)
-    monkeypatch.setattr(mod, "get_global_registry", lambda: object())
-    monkeypatch.setattr(mod, "unconnected_tools_of", _unconnected)
+    monkeypatch.setattr(mod, "get_global_registry", lambda: _Registry())
+    monkeypatch.setattr(mod, "without_person_withdrawals", _connected_to_nothing_that_serves_it)
     person = uuid4()
 
     offered = await available_live_tools(user_id=person)

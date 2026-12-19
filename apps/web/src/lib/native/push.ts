@@ -49,19 +49,81 @@ interface ShellPush {
   registerPush(config: PushConfig & { language: string }): Promise<NativeEnrolment>;
 }
 
+/** What the shell's plugin may offer this module; an older binary offers less. */
+interface ShellPushPlugin {
+  registerPush?: ShellPush['registerPush'];
+  get?(): Promise<unknown>;
+}
+
+/** A shell's notification permission, in the page's own vocabulary (`NotificationPermission`). */
+export type ShellNotificationPermission = 'granted' | 'denied' | 'default';
+
+const SHELL_NOTIFICATION_PERMISSIONS: readonly ShellNotificationPermission[] = [
+  'granted',
+  'denied',
+  'default',
+];
+
 /**
- * Read the shell's push capability, if this is running inside one.
+ * The shell's plugin, if this is running inside one.
  *
  * Deliberately not imported from `@capacitor/core`: the bridge injects
  * `window.Capacitor` at document start, and adding a native dependency to a
  * bundle that is first and foremost a website would be paying for it on every
  * page load in every browser.
  */
-function shellPush(): ShellPush | null {
+function shellPlugin(): ShellPushPlugin | undefined {
   const plugins = (window as unknown as { Capacitor?: { Plugins?: Record<string, unknown> } })
     .Capacitor?.Plugins;
-  const plugin = plugins?.LiaShell as ShellPush | undefined;
-  return plugin && typeof plugin.registerPush === 'function' ? plugin : null;
+  return plugins?.LiaShell as ShellPushPlugin | undefined;
+}
+
+/** Read the shell's push capability, if this is running inside one. */
+function shellPush(): ShellPush | null {
+  const plugin = shellPlugin();
+  const registerPush = plugin?.registerPush;
+  return plugin && typeof registerPush === 'function'
+    ? { registerPush: config => registerPush.call(plugin, config) }
+    : null;
+}
+
+/**
+ * Ask the shell whether its host may show this app's notifications.
+ *
+ * A WebView has no `Notification`, so the permission a browser page reads is
+ * not there to read: the shell says it in `get()` (`permissions.notifications`,
+ * since 2026-12-19). Without it the settings switch could never show a device
+ * that IS enrolled. An older shell says nothing, and nothing is what this
+ * returns: `null`, never a guess.
+ *
+ * @returns The shell's answer; `null` outside a shell, from an older one, or
+ *   when it does not answer.
+ */
+export async function nativeNotificationPermission(): Promise<ShellNotificationPermission | null> {
+  if (!isNativeShell()) return null;
+  const plugin = shellPlugin();
+  const get = plugin?.get;
+  if (typeof get !== 'function') return null;
+  try {
+    return reportedNotificationPermission(await get.call(plugin));
+  } catch (error) {
+    // Unknown, never refused: the caller falls back on what it knows.
+    logger.debug('Native push: shell permission unreadable', {
+      component: 'nativePush',
+      error: error instanceof Error ? error.message : 'unknown',
+    });
+    return null;
+  }
+}
+
+/** The notification permission a `get()` answer carries, if it carries a known one. */
+function reportedNotificationPermission(answer: unknown): ShellNotificationPermission | null {
+  if (typeof answer !== 'object' || answer === null || !('permissions' in answer)) return null;
+  const { permissions } = answer;
+  if (typeof permissions !== 'object' || permissions === null || !('notifications' in permissions))
+    return null;
+  const { notifications } = permissions;
+  return SHELL_NOTIFICATION_PERMISSIONS.find(permission => permission === notifications) ?? null;
 }
 
 /**

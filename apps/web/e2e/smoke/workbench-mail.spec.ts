@@ -40,6 +40,7 @@ import {
   expectUnder,
   wordStartOf,
 } from './phone-lines';
+import { E2E_NOW, suiteIso } from '../fixtures/clock';
 
 const RAIL = {
   tools: ['mail', 'calendar', 'tasks', 'contacts', 'files', 'lights'].map(tool =>
@@ -104,7 +105,7 @@ const FOLDERS = {
   ],
 };
 
-const NOW = Date.now();
+const NOW = E2E_NOW;
 const hoursAgo = (hours: number) => new Date(NOW - hours * 3600_000).toISOString();
 
 const ROWS = [
@@ -2805,8 +2806,8 @@ for (const { complete, signatureReady } of [
               body,
               html,
               draft_id: null,
-              server_now: new Date().toISOString(),
-              expires_at: new Date(Date.now() + 600_000).toISOString(),
+              server_now: suiteIso(),
+              expires_at: suiteIso(600_000),
               poll_seconds: 30,
             },
           }),

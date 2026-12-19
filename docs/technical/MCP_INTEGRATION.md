@@ -968,6 +968,26 @@ in any mode; the MCP Apps proxy refuses a call to it; the behaviour synthesis
 `PUT /mcp/servers/{id}/tool-states`; the assistant may switch a tool off, never on. The list
 filters servers by state (« active » / « inactive »), client-side over the listing.
 
+**Every tool at once** (owner request 2026-12-18): `PUT /mcp/servers/{id}/tool-states/batch`
+(`{states: {tool: bool}}`) and `PUT /mcp/servers/{id}/tool-confirmations/batch`
+(`{choices: {tool: always | never | null}}`) write several tools in ONE transaction, whole or not
+at all: every name is checked against the last catalogue before anything is written (off and a
+choice need a listed tool, on any name), a batch is bounded by `MCP_MAX_TOOLS_PER_SERVER`, and the
+per-tool routes delegate to the same service method. The page offers « use all / use none » and
+« always / never / by default » in the Tools dialog, « What it will do » (written at once, a
+choice that asks less listed first) and the server's form, where they are candidates like the
+rest — `tool_states` is previewed (`BehaviorPreviewRequest`) and saved with the form.
+
+**Last used** (owner request 2026-12-18, migration `054a81f4e24f`): `user_mcp_servers.last_used_at`
+is when LIA last called one of the server's tools and the server ANSWERED — a result or a tool
+error it returned, never a call refused unsent (`MCPDeclarationChangedError`), a « too many
+requests » (`MCPRateLimitError`) or one that did not reach an answer. The pool tells its port
+`on_tool_answered` (installed in `startup/integrations.py`), and `domains/user_mcp/use_stamp.py`
+stamps the row after the call, never across it: one atomic `GREATEST` in a session of its own,
+under `MCP_SERVER_USE_STAMP_LOCK_TIMEOUT_MS`, `updated_at` left as it is, a busy row skipped
+(the API-key stamp's doctrine, ADR-304). The list sorts by it (never used last) and by
+`tool_count`; the card states it beside « last connected » (the catalogue's last read).
+
 ### Product icons
 
 `domains/user_mcp/icon_lookup.py` decides, per server, the icon the card draws: a known

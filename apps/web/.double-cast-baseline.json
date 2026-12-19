@@ -1,10 +1,9 @@
 {
   "_comment": "Double-assertion ratchet (audit AC-037). PER-FILE frozen counts of `as unknown as` / `as any as` over src and e2e. A file may only DECREASE; a new file starts at zero. --update lowers counts and never raises or adds one.",
-  "total": 99,
+  "total": 98,
   "perFile": {
     "e2e/a11y/scan.ts": 1,
     "e2e/smoke/chat-conversation-sync.spec.ts": 2,
-    "e2e/smoke/chat-live-session-openai.spec.ts": 1,
     "src/__tests__/setup.ts": 1,
     "src/app/api/rag-upload/[spaceId]/route.test.ts": 1,
     "src/components/capabilities/__tests__/constellation-figure.test.ts": 1,

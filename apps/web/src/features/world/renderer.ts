@@ -911,9 +911,9 @@ export class WorldRenderer {
       );
       return;
     }
-    if (
-      !(bip && this.lia?.draw(c, p, actor, time, this.reducedMotion, this.umbrella(actor, true)))
-    ) {
+    if (!(
+      bip && this.lia?.draw(c, p, actor, time, this.reducedMotion, this.umbrella(actor, true))
+    )) {
       const phase = actor.walking && !this.reducedMotion ? Math.floor(actor.phase) % 8 : 0;
       const tone = publicTint(alias ?? actor.label ?? this.labels.player);
       const { heading, interaction } =

@@ -18,7 +18,7 @@ function label(key: string): string {
   return value;
 }
 const baseRoutes: MockRoute[] = [
-  { url: '**/api/runtime-ui', json: { avatarStyleRolloutId: null } },
+  { url: '**/api/runtime-ui', json: { avatarStyleRolloutId: null, avatarStyleRollout: null } },
   { url: '**/api/v1/notifications/broadcasts/unread', json: { broadcasts: [] } },
   { url: '**/api/v1/agents/runs/active', json: { active: false } },
   {

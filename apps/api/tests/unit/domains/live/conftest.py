@@ -29,7 +29,9 @@ def live_work_boundary(detached_live_work: None) -> None:
 GEMINI_LIVE_PRICE = CachedModelPrice(
     input_unit_price=0.75,
     output_unit_price=4.5,
-    cached_input_unit_price=0.0,
+    # What the cache loader writes when the tariff declares no cache price: the
+    # input rate itself -- no discount (3.8 Live has no cache price).
+    cached_input_unit_price=0.75,
     pricing_unit="per_1m_tokens",
     audio_input_unit_price=3.0,
     audio_output_unit_price=12.0,

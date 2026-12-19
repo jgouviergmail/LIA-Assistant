@@ -314,8 +314,24 @@ function Readings({
         )
       ) : null}
       {group || classify ? (
-        // Side by side where the page is wide: the articles stay on the first screen.
+        // Side by side where the page is wide: the articles stay on the first screen. The
+        // person's own subjects first — on the left, or above on a phone — then the events
+        // several sources tell (owner, 2026-12-15); the reading order is the drawn one.
         <div className={cn('grid min-w-0 gap-5', group && classify && 'lg:grid-cols-2 lg:gap-8')}>
+          {classify ? (
+            <Part icon={Tags} title={t('news.ai.subjects_title')}>
+              {classify.shown ? (
+                <>
+                  <Subjects value={classify.shown} lng={lng} topics={topics} />
+                  <NewsAssistFacts value={classify.shown} lng={lng} />
+                </>
+              ) : (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {waiting(classify)}
+                </p>
+              )}
+            </Part>
+          ) : null}
           {group ? (
             <Part icon={Waypoints} title={t('news.ai.events_title')}>
               {group.shown ? (
@@ -331,20 +347,6 @@ function Readings({
               ) : (
                 <p role="status" className="text-sm text-muted-foreground">
                   {waiting(group)}
-                </p>
-              )}
-            </Part>
-          ) : null}
-          {classify ? (
-            <Part icon={Tags} title={t('news.ai.subjects_title')}>
-              {classify.shown ? (
-                <>
-                  <Subjects value={classify.shown} lng={lng} topics={topics} />
-                  <NewsAssistFacts value={classify.shown} lng={lng} />
-                </>
-              ) : (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {waiting(classify)}
                 </p>
               )}
             </Part>

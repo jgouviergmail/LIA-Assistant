@@ -224,10 +224,15 @@ INTERFACE_TABLES = {
         "",
     ),
     # The domains the phone may read, named as the screen names them: the
-    # register's own domain names, memories (« context ») as « Mémoire ».
+    # register's own domain names, memories (« context ») as « Mémoire » and the
+    # search of what was said (« memory ») as « Échanges passés » — the two
+    # names `TelephonyIdentitySection` gives them (`DOMAIN_LABEL_KEYS`).
     "phone.domain": (
         "treatments.domains",
-        {"context": "settings.telephony.identity.domain_memory"},
+        {
+            "context": "settings.telephony.identity.domain_memory",
+            "memory": "settings.telephony.identity.domain_exchanges",
+        },
         "",
     ),
     "workboard.status": ("workboard.columns", {}, ""),

@@ -15,6 +15,7 @@ import type {
   RhythmCommand,
   RhythmCreate,
 } from '../../src/types/focus';
+import { suiteIso } from '../fixtures/clock';
 
 const intervalId = '00000000-0000-4000-8000-0000000000f1';
 const rhythmId = '00000000-0000-4000-8000-0000000000d1';
@@ -30,7 +31,7 @@ const REFUSALS: Readonly<Record<string, { status: number; code: string }>> = {
 function prepared(): FocusInterval {
   return {
     duration: { elapsed_seconds: 0, planned_seconds: 1500 },
-    created_at: new Date().toISOString(),
+    created_at: suiteIso(),
     saved: false,
     session: { id: intervalId, title: 'Write the project introduction' },
     id: intervalId,
@@ -42,7 +43,7 @@ function prepared(): FocusInterval {
     deadline_at: null,
     paused_at: null,
     ended_at: null,
-    expires_at: new Date(Date.now() + 86400000).toISOString(),
+    expires_at: suiteIso(86400000),
     ticket_id: null,
     content: {
       intention: 'Write the project introduction',
@@ -56,7 +57,7 @@ function prepared(): FocusInterval {
 function workspace(): FocusWorkspace {
   const current = prepared();
   return {
-    server_now: new Date().toISOString(),
+    server_now: suiteIso(),
     can_create: true,
     can_coach: false,
     current,
@@ -106,7 +107,7 @@ function rhythm(overrides: Partial<FocusRhythm> = {}): FocusRhythm {
     membership: 'joined',
     duration_seconds: 1500,
     deadline_at: null,
-    valid_until: new Date(Date.now() + 600000).toISOString(),
+    valid_until: suiteIso(600000),
     admission_closed: false,
     participants: [],
     ...overrides,
@@ -157,7 +158,7 @@ test('a host opens a session, invites and starts, and each invitation says what 
       json: {
         resource_id: rhythmId,
         grant: 'inert-fixture',
-        expires_at: new Date(Date.now() + 600000).toISOString(),
+        expires_at: suiteIso(600000),
       },
     },
     {
@@ -344,7 +345,7 @@ test('a guest reads who invites them, consents to join and starts with the remai
     rhythm({
       revision: 3,
       state: 'running',
-      deadline_at: new Date(Date.now() + 1200000).toISOString(),
+      deadline_at: suiteIso(1200000),
       participants: [host, me],
     }),
   ];

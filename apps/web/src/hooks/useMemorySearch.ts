@@ -69,10 +69,7 @@ interface PartPage<Item> {
  * @param first - The part's first page; undefined while none landed.
  * @param more - What was read after a first page.
  */
-function partPage<Item>(
-  first: Page<Item> | undefined,
-  more: Further<Item> | null
-): PartPage<Item> {
+function partPage<Item>(first: Page<Item> | undefined, more: Further<Item> | null): PartPage<Item> {
   if (!first) return { found: undefined, continued: null, shown: 0, total: 0 };
   const continued = more?.after === first ? more : null;
   if (!continued)

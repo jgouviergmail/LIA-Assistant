@@ -18,7 +18,7 @@ from src.domains.agents.registry.catalogue import (
 ROUTINE_RUN_MANIFEST = ToolManifest(
     name="execute_lia_routine_tool",
     agent="setting_agent",
-    description="Prepare exact human confirmation to request one immediate owned Studio routine trigger. Read its current id and configuration first. No reservation or execution before confirmation. After approval, the source worker waits for the confirming chat turn to finish and uses the exact approved configuration, current account authority and platform switch. It retains condition, future-approval, pending-question and quota checks: a condition may be unmet, an approval notification may be proposed, or a limit may refuse work. The accepted launch is not completed execution. May incur the existing LLM costs/retries; inspect the routine's week/settings for the actual outcome. An ongoing execution conflicts. Never replay uncertain launch automatically.",
+    description="Prepare exact human confirmation to request one immediate owned Studio routine trigger. Read its current id and configuration first. No reservation or execution before confirmation. After approval, the source worker waits for the confirming chat turn to finish and uses the exact approved configuration, current account authority and platform switch. It retains condition, future-approval, pending-question and quota checks: a condition may be unmet, an approval notification may be proposed, or a limit may refuse work. The accepted launch is not completed execution. May incur the existing LLM costs/retries; inspect the routine's week/settings for the actual outcome. An ongoing execution conflicts. Never replay uncertain launch automatically. A run asked here answers in this discussion, whichever discussion its scheduled runs go to.",
     parameters=[
         ParameterSchema(
             name="selection",
@@ -120,7 +120,7 @@ ROUTINE_DELETE_MANIFEST = ToolManifest(
 ROUTINE_CREATE_MANIFEST = ToolManifest(
     name="create_lia_routine_tool",
     agent="setting_agent",
-    description="Prepare exact human confirmation to create an owned Studio routine, time-based or condition-based. Use the Studio recurrence and condition contracts; exactly one clock. Configuration includes the full instruction, approval requirement for future triggers, and execution mode. The account timezone is resolved before preview and must remain current. Creation starts no run now; future executions follow the confirmed configuration and existing quotas and may incur LLM costs. No database write before confirmation. To duplicate a routine, read its configuration and prepare a distinct creation with the requested title.",
+    description="Prepare exact human confirmation to create an owned Studio routine, time-based or condition-based. Use the Studio recurrence and condition contracts; exactly one clock. Configuration includes the full instruction, approval requirement for future triggers, execution mode, and the discussion its scheduled runs go to (Main unless one is named). The account timezone is resolved before preview and must remain current. Creation starts no run now; future executions follow the confirmed configuration and existing quotas and may incur LLM costs. No database write before confirmation. To duplicate a routine, read its configuration and prepare a distinct creation with the requested title.",
     parameters=[
         ParameterSchema(
             name="configuration",
@@ -145,7 +145,7 @@ ROUTINE_CREATE_MANIFEST = ToolManifest(
 ROUTINE_READ_MANIFEST = ToolManifest(
     name="get_lia_routines_tool",
     agent="setting_agent",
-    description="Read the current account's routine Studio settings or computed current week in bounded pages. Settings include the prompt, recurrence or condition, approval requirement, execution mode, enabled/error state, clock metadata and next occurrences. Week contains the actual scheduler slots and recorded outcomes. Use an optional owned routine id to narrow the result. Continue with after_id=next_cursor, which names the last routine actually shown. Pages use stable id order, distinct from the UI's next-trigger order. Never infer an absent run or zero from incomplete results. This read never starts a routine or accesses its private condition-fact ledger.",
+    description="Read the current account's routine Studio settings or computed current week in bounded pages. Settings include the prompt, recurrence or condition, approval requirement, execution mode, the discussion its scheduled runs go to, enabled/error state, clock metadata and next occurrences. Week contains the actual scheduler slots and recorded outcomes. Use an optional owned routine id to narrow the result. Continue with after_id=next_cursor, which names the last routine actually shown. Pages use stable id order, distinct from the UI's next-trigger order. Never infer an absent run or zero from incomplete results. This read never starts a routine or accesses its private condition-fact ledger.",
     parameters=[
         ParameterSchema(
             name="query",

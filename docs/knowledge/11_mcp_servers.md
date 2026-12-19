@@ -238,7 +238,7 @@ The rule is the same for every server — yours or your administrator's — and 
 In **Settings › MCP Servers**, at three levels, from the most general to the most precise:
 • **🌐 Your strategy**: “Always ask” before every MCP tool, or “Follow its declarations” — LIA then asks only for the tools the server announces as modifying or deleting. An account that never chose follows the instance's default
 • **🖥️ Each server**: like your strategy, always, or according to its declarations
-• **🔧 Each tool**: “Always ask” or “Never ask” — the latter, shown in red, means LIA uses the tool without asking you, as if you had said yes; the act is still recorded in the **Actions** register. You choose it in **What it will do** or in the server's form
+• **🔧 Each tool**: “Always ask” or “Never ask” — the latter, shown in red, means LIA uses the tool without asking you, as if you had said yes; the act is still recorded in the **Actions** register. You choose it in **What it will do** or in the server's form; **Always ask**, **Never ask** and **Default**, above the list of tools, make the same choice for all of them at once, what LIA would stop asking you about shown first
 
 The **What it will do** button shows, mode by mode and tool by tool, whether LIA will ask, when (before the call, or before a dedicated agent's task) and why. Before any change that would make LIA ask less, the page lists what LIA would no longer ask about: nothing is locked, you stay responsible for your settings.
 
@@ -275,7 +275,7 @@ Composio gives access to more than two thousand apps (Gmail, Slack, Notion, GitH
 
 ## Can I switch off one tool of an MCP server?
 
-Yes, on every MCP server of yours: open its **Tools**, each tool has its own switch, beside the words *LIA uses it* (the same switches stand in **What it will do**). A tool switched off is never offered to LIA again, in any mode, until you switch it back on — even when the server changes its list of tools. LIA can switch a tool off for you in the chat, never back on. The list of servers has a search and two filters, **Active** and **Inactive**, each with the number of servers it keeps.
+Yes, on every MCP server of yours: open its **Tools**, each tool has its own switch, beside the words *LIA uses it* (the same switches stand in **What it will do**). A tool switched off is never offered to LIA again, in any mode, until you switch it back on — even when the server changes its list of tools. **Use all** and **Use none** set every tool at once, in **Tools**, in **What it will do** and in **Edit** — where, like the rest of the form, the change applies once saved. LIA can switch a tool off for you in the chat, never back on. The list of servers has a search and two filters, **Active** and **Inactive**, each with the number of servers it keeps. **Sort by** orders it by name, newest first, by **Last used** — when LIA last called one of a server's tools and the server answered, also shown on each card; a server not used yet comes last — or by **Number of tools**.
 
 ## Why does LIA tell me that an MCP server changed?
 

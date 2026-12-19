@@ -1,7 +1,7 @@
 # Native Android & iOS Apps
 
 ## Is there a mobile app for Android or iPhone?
-Yes — one official app per store, and it works with **any** self-hosted LIA server. At first launch you type your server's address (HTTPS required); the app then loads your server's own interface, so every web improvement reaches it instantly with no store update. The web app and the app installed from the browser keep working — the native apps are an addition, never a replacement.
+Yes — one official app per store, and it works with **any** self-hosted LIA server. At first launch you type your server's address (HTTPS required); the app then loads your server's own interface, so every web improvement reaches it instantly with no store update. The web app and the app installed from the browser keep working — the native apps are an addition, never a replacement. Tapping a notification opens its page, and on Android the back button walks back through the app's history instead of leaving it.
 
 ## How do I sign in from the mobile app?
 

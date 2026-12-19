@@ -97,13 +97,7 @@ export type PowerTier = 'low' | 'medium' | 'high';
 /** Kind of model an LLM type expects. Drives the ?kinds= query param when
  * the frontend fetches /llm-config/metadata. */
 export type LLMModelKind =
-  | 'chat'
-  | 'image'
-  | 'audio'
-  | 'realtime'
-  | 'tts'
-  | 'embedding'
-  | 'decision';
+  'chat' | 'image' | 'audio' | 'realtime' | 'tts' | 'embedding' | 'decision';
 
 export interface LLMTypeInfo {
   llm_type: string;

@@ -287,12 +287,7 @@ export function useRelationsOverview() {
  * status the type cannot represent is a lie the compiler stops checking.
  */
 export type ContextStatus =
-  | 'ok'
-  | 'empty'
-  | 'not_configured'
-  | 'error'
-  | 'no_address'
-  | 'not_requested';
+  'ok' | 'empty' | 'not_configured' | 'error' | 'no_address' | 'not_requested';
 
 export interface ContactValue {
   value: string;
@@ -613,13 +608,7 @@ export function useOverviewScope() {
 
 /** What the API says about one relationship's debrief. */
 export type DebriefStatus =
-  | 'absent'
-  | 'building'
-  | 'ready'
-  | 'stale'
-  | 'failed'
-  | 'empty'
-  | 'disabled';
+  'absent' | 'building' | 'ready' | 'stale' | 'failed' | 'empty' | 'disabled';
 
 /** The synthesis itself, written by the model in the reader's language. */
 export interface DebriefBody {

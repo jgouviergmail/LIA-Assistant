@@ -48,7 +48,9 @@ import {
   UserPlus,
   type LucideIcon,
 } from '@/lib/icons';
+import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useFeedArrivalReturn } from '@/components/feed/FeedVisit';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -221,6 +223,10 @@ export function MessageReader(props: MessageReaderProps) {
   const { t } = useTranslation(lng);
   const back = useRef<HTMLButtonElement>(null);
   const view = useTextView(props);
+  // A mail a card of the feed opened goes back to the feed, at every width (ADR-422 amendment
+  // 2026-12-17): from `xl` the reader has no way back of its own.
+  const feed = useFeedArrivalReturn();
+  const router = useRouter();
 
   useEffect(() => {
     if (focusOnOpen) back.current?.focus();
@@ -270,11 +276,11 @@ export function MessageReader(props: MessageReaderProps) {
         <Button
           ref={back}
           variant="ghost"
-          onClick={onClose}
-          className="min-w-0 gap-1 px-2 xl:hidden"
+          onClick={feed ? () => router.push(feed.href, { scroll: false }) : onClose}
+          className={cn('min-w-0 gap-1 px-2', !feed && 'xl:hidden')}
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          <span className="min-w-0 max-w-[12rem] truncate">{backLabel}</span>
+          <span className="min-w-0 max-w-[12rem] truncate">{feed?.label ?? backLabel}</span>
         </Button>
         {/* From `xl` the reader always shows a message (the list's first unless one is asked):
             there is nothing to close it to, and Escape gives the list the keyboard back. */}

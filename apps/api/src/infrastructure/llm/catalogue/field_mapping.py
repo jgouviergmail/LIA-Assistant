@@ -82,6 +82,9 @@ class RegistryFacts:
 # on the database row exactly like every other provider (ADR-244).
 # Jev 1.14 checked 2026-10-26 on the same page: the same 64k per-request / 32k
 # per-question contexts, text input (images are not production-ready), same price.
+# Jev 1.16 checked 2026-12-18 on the same page and its changelog: the same two
+# contexts, images and the long context still opt-in « Danger Zone » headers the
+# native client does not send, same standard price.
 _JEV_FACTS = RegistryFacts(
     max_input_tokens=32_000,
     supports_tools=False,
@@ -96,6 +99,7 @@ _JEV_FACTS = RegistryFacts(
 _VENDOR_CAPABILITIES: dict[tuple[str, str], RegistryFacts] = {
     ("typesafe", "jev-1.13.0"): _JEV_FACTS,
     ("typesafe", "jev-1.14.0"): _JEV_FACTS,
+    ("typesafe", "jev-1.16.0"): _JEV_FACTS,
 }
 
 

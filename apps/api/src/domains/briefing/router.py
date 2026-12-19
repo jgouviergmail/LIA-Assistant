@@ -18,7 +18,7 @@ run in parallel (SQLAlchemy AsyncSession is not concurrent-safe).
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +46,7 @@ from src.domains.briefing.schemas import (
 )
 from src.domains.briefing.service import BriefingService, build_briefing_windows
 from src.domains.briefing.weather_page_schemas import (
+    LivePosition,
     OfficialAlertsPageData,
     OfficialAlertsPageResponse,
     WeatherDaysData,
@@ -104,15 +105,26 @@ async def get_cached_weather(
 )
 async def get_weather_page(
     response: Response,
+    lat: float | None = Query(
+        None, ge=-90, le=90, description="The browser's latitude, with lon: this read alone"
+    ),
+    lon: float | None = Query(
+        None, ge=-180, le=180, description="The browser's longitude, with lat: this read alone"
+    ),
     current_user: User = Depends(get_current_active_session),
 ) -> WeatherReading[WeatherPageData]:
     """The conditions, the next 24 hours, the provider's days, the official alerts.
 
     Read live at each call (the days and the alerts are cached per place for
     every account); billed to the person, recorded in the consultation register.
+    A browser's position (``lat`` and ``lon``, both or neither) is read where the
+    person is for this read alone, never stored (owner 2026-12-14).
     """
     response.headers["Cache-Control"] = "private, no-store"
-    return await read_weather_page(current_user)
+    if (lat is None) != (lon is None):
+        raise_invalid_input("lat and lon go together")
+    live = LivePosition(lat=lat, lon=lon) if lat is not None and lon is not None else None
+    return await read_weather_page(current_user, live)
 
 
 @router.get(

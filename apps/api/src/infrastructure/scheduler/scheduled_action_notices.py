@@ -42,6 +42,7 @@ from src.core.field_names import FIELD_CONVERSATION_ID, FIELD_TOAST
 from src.core.i18n_drafts import label_separator
 from src.core.i18n_proactive import ProactiveMessages
 from src.domains.agents.display.plain_text import plain_text_for_notification
+from src.domains.conversations.return_target import ReturnTarget, annex_of, origin_of
 from src.domains.conversations.run_answers import answer_of_run
 from src.domains.notifications.preferences import push_data_flag
 from src.domains.shared.notification_events import NotificationEvent
@@ -199,6 +200,7 @@ async def send_approval_notification(
     user: UserProfile,
     action: ScheduledAction,
     user_language: str,
+    where: ReturnTarget | None = None,
 ) -> None:
     """Propose-first notification (N-07): a markdown [Run it now](?intent=) link.
 
@@ -212,8 +214,17 @@ async def send_approval_notification(
         user: The routine's owner.
         action: The routine waiting for its owner's click.
         user_language: The owner's backend-canonical language.
+        where: The discussion the routine runs in (ADR-378 amendment
+            2026-12-18): the proposal is filed there and its link opens it, so
+            the run it starts is that discussion's. None: Main.
     """
-    intent_url = f"{settings.frontend_url}/dashboard/chat?intent={quote(action.action_prompt)}"
+    annex = annex_of(where)
+    chat = (
+        CHAT_DISCUSSION_LINK_TEMPLATE.format(conversation_id=annex) + "&"
+        if annex is not None
+        else "/dashboard/chat?"
+    )
+    intent_url = f"{settings.frontend_url}{chat}intent={quote(action.action_prompt)}"
     await _dispatch(
         db,
         user=user,
@@ -222,6 +233,7 @@ async def send_approval_notification(
         kind="proposal",
         metadata={"approval_proposal": True},
         user_language=user_language,
+        origin=origin_of(where),
     )
 
 
@@ -284,6 +296,8 @@ class TickEnd:
     told only of something new, and the run declared it had nothing new."""
     run_id: str | None = None
     """The run that answered: the banner's notice points at the answer it archived."""
+    where: ReturnTarget | None = None
+    """Where the run answered, when it ran; None: where the tick started (ADR-378)."""
 
 
 async def owed_notice(ended: TickEnd, user_id: uuid.UUID) -> RoutineNotice | None:

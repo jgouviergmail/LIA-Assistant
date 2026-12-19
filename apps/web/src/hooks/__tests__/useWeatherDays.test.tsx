@@ -44,6 +44,7 @@ function reading(days: WeatherPageDay[]): WeatherDaysResponse {
     error_code: null,
     generated_at: '2026-11-26T05:00:00Z',
     data: { place: { name: 'Annecy', source: 'home' }, days },
+    cost: null,
   };
 }
 

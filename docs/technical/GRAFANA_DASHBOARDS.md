@@ -2,7 +2,7 @@
 
 **Document de reference technique - Observabilite Production avec Grafana**
 
-> **Version 6.0** | 2026-12-04 | 35 dashboards, 982 panels (rows excluded)
+> **Version 6.0** | 2026-12-04 | 35 dashboards, 990 panels (rows excluded)
 
 ---
 

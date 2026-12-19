@@ -25,7 +25,7 @@ from src.domains.peers.constants import (
     PEER_MESSAGE_DIRECTION_SENT,
     PEER_UNKNOWN_DISPLAY_NAME,
 )
-from src.domains.peers.history_queries import delivered_with_peer
+from src.domains.peers.history_queries import delivered_rows, delivered_with_peer
 from src.domains.peers.models import (
     PeerAccessLog,
     PeerBlock,
@@ -39,6 +39,7 @@ from src.domains.peers.models import (
 from src.domains.peers.schemas import PeerConnectionProfile, PeerMessageActivity
 from src.domains.shared.aggregates import NameActivity
 from src.domains.users.models import User
+from src.infrastructure.database.day_tally import DayTally, DayWindow, read_day_tally
 from src.infrastructure.database.keyset import Keyset, older_than
 
 logger = structlog.get_logger(__name__)
@@ -732,14 +733,20 @@ class PeersRepository(BaseRepository[PeerConnection]):
         Returns:
             Exact number of delivered messages, in both directions.
         """
-        counterpart, clauses = delivered_with_peer(user_id)
-        stmt = (
-            select(func.count())
-            .select_from(PeerMessage)
-            .join(User, User.id == counterpart)
-            .where(*clauses)
-        )
+        stmt = select(func.count()).select_from(delivered_rows(user_id).subquery())
         return int((await self.db.execute(stmt)).scalar() or 0)
+
+    async def tally_delivered_messages(self, user_id: UUID, day: DayWindow) -> DayTally:
+        """The timeline's exact total and how many were delivered on the person's ``day``.
+
+        Args:
+            user_id: The caller.
+            day: The person's local day, as instants.
+
+        Returns:
+            Both figures, from one statement over the timeline's own rows.
+        """
+        return await read_day_tally(self.db, delivered_rows(user_id), PeerMessage.delivered_at, day)
 
     async def list_delivered_message_activity(
         self,

@@ -1,10 +1,10 @@
 /**
- * Single source of truth for the "/more" small-attentions page: 147 cards in
+ * Single source of truth for the "/more" small-attentions page: 148 cards in
  * 6 moment sections, each card carrying one lucide icon and the list of
  * translated micro-labels its animated scene needs.
  *
  * ANTI-REGRESSION CONTRACT: the guard test
- * `__tests__/more-content-coverage.test.ts` asserts the structure (147 unique
+ * `__tests__/more-content-coverage.test.ts` asserts the structure (148 unique
  * cards, icon/scene-label completeness), the level contract (keys disjoint
  * from the editorial landing's REQUIRED_FEATURE_KEYS — this page presents
  * craft, one level below capabilities), and the i18n content (every
@@ -96,6 +96,7 @@ import {
   Ruler,
   Reply,
   RotateCcw,
+  Rows3,
   ScrollText,
   SearchX,
   Send,
@@ -274,6 +275,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
     cards: [
       'briefing_custom',
       'progressive_home',
+      'feed_opens_at_once',
       'drag_with_guests',
       'card_actions',
       'alerts_hub',
@@ -485,6 +487,7 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   step_counts: ListOrdered,
   shared_with: Share2,
   progressive_home: SquareDashed,
+  feed_opens_at_once: Rows3,
   named_wait: Timer,
   send_undo: Undo2,
   page_waits: MousePointerClick,
@@ -640,6 +643,7 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   step_counts: ['found', 'read', 'failed'],
   shared_with: ['shared'],
   progressive_home: [],
+  feed_opens_at_once: ['new'],
   named_wait: ['server', 'slow', 'skipped'],
   send_undo: ['sending', 'undo'],
   page_waits: ['start'],

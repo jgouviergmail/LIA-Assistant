@@ -13,6 +13,7 @@ from imap_tools.errors import MailboxLoginError
 from src.core.config import settings
 from src.core.i18n_apple_connections import MessageKind, connection_message
 from src.domains.connectors.models import ConnectorType
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 _Probe = Callable[[str, str], Awaitable[tuple[bool, str]]]
@@ -69,7 +70,9 @@ async def _caldav(apple_id: str, app_password: str) -> tuple[bool, str]:
 async def _carddav(apple_id: str, app_password: str) -> tuple[bool, str]:
     try:
         async with httpx.AsyncClient(
-            auth=(apple_id, app_password), timeout=settings.apple_connection_timeout
+            verify=shared_http1_tls_context(),
+            auth=(apple_id, app_password),
+            timeout=settings.apple_connection_timeout,
         ) as client:
             response = await client.request(
                 "PROPFIND",

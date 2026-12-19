@@ -18,7 +18,7 @@ const { useMCPBehaviorPreview, useMCPToolChoice, previews, choices } = vi.hoiste
   useMCPBehaviorPreview: vi.fn(),
   useMCPToolChoice: vi.fn(),
   previews: { previewServer: vi.fn(), previewStrategy: vi.fn() },
-  choices: { setToolChoice: vi.fn() },
+  choices: { setToolChoice: vi.fn(), setToolChoices: vi.fn() },
 }));
 vi.mock('@/hooks/useMCPServerBehavior', () => ({ useMCPBehaviorPreview, useMCPToolChoice }));
 const { toast } = vi.hoisted(() => ({
@@ -46,6 +46,7 @@ beforeEach(() => {
   useMCPToolChoice.mockReturnValue(choices);
   previews.previewServer.mockResolvedValue({ behavior: undefined, questions_lost: [] });
   choices.setToolChoice.mockResolvedValue(undefined);
+  choices.setToolChoices.mockResolvedValue(undefined);
 });
 
 describe('useMCPToolChoiceFlow', () => {
@@ -141,5 +142,55 @@ describe('useMCPToolChoiceFlow', () => {
 
     expect(previews.previewServer).toHaveBeenCalledTimes(1);
     expect(choices.setToolChoice).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useMCPToolChoiceFlow — every tool at once (owner request 2026-12-18)', () => {
+  it('previews one choice for every tool together, then writes it in ONE request', async () => {
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.chooseAll(['delete_note', 'read_note'], 'always');
+    });
+
+    expect(previews.previewServer).toHaveBeenCalledWith('s1', {
+      tool_choices: { delete_note: 'always', read_note: 'always' },
+    });
+    expect(choices.setToolChoices).toHaveBeenCalledWith('s1', {
+      delete_note: 'always',
+      read_note: 'always',
+    });
+    expect(choices.setToolChoice).not.toHaveBeenCalled();
+    expect(onApplied).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists everything LIA would stop asking about, once, and writes only once confirmed', async () => {
+    previews.previewServer.mockResolvedValue({ behavior: undefined, questions_lost: LOSSES });
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.chooseAll(['delete_note', 'read_note'], 'never');
+    });
+    expect(result.current.pending?.losses).toEqual(LOSSES);
+    expect(choices.setToolChoices).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.confirm();
+    });
+    expect(choices.setToolChoices).toHaveBeenCalledWith('s1', {
+      delete_note: 'never',
+      read_note: 'never',
+    });
+  });
+
+  it('asks nothing for an empty list of tools', async () => {
+    const { result } = setup();
+
+    await act(async () => {
+      await result.current.chooseAll([], null);
+    });
+
+    expect(previews.previewServer).not.toHaveBeenCalled();
+    expect(choices.setToolChoices).not.toHaveBeenCalled();
   });
 });

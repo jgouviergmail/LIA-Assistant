@@ -11,25 +11,27 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import UUID, uuid4
 
 import pytest
 
 from src.core.config import settings
 from src.core.exceptions import ResourceNotFoundError, StructuredValidationError
+from src.domains.user_mcp.behavior_router import (
+    get_server_behavior,
+    preview_confirmation_strategy,
+    preview_server_behavior,
+    set_tool_confirmation,
+    set_tool_confirmations,
+)
 from src.domains.user_mcp.behavior_schemas import (
     BehaviorPreviewRequest,
     StrategyPreviewRequest,
     ToolConfirmationRequest,
+    ToolConfirmationsRequest,
 )
-from src.domains.user_mcp.router import (
-    get_server_behavior,
-    preview_confirmation_strategy,
-    preview_server_behavior,
-    router,
-    set_tool_confirmation,
-)
+from src.domains.user_mcp.router import router
 from src.domains.user_mcp.tool_choice_repository import UserMCPToolChoiceRepository
 from src.domains.user_mcp.tool_disable_repository import UserMCPToolDisableRepository
 from src.infrastructure.mcp.catalogue_snapshot import build_snapshot, snapshot_to_jsonb
@@ -235,6 +237,71 @@ class TestAToolsOwnChoice:
             ToolConfirmationRequest(tool_name="", choice=ToolChoice.ALWAYS)
         with pytest.raises(ValueError):
             ToolConfirmationRequest(tool_name="read_note")  # type: ignore[call-arg]
+
+
+class TestSeveralToolsChoices:
+    """« Always / never / by default » for every tool (owner request 2026-12-18): one commit."""
+
+    async def _call(self, choices: dict[str, ToolChoice | None]) -> Any:
+        row = _row()
+        self.row = row
+        self.db = MagicMock()
+        self.db.commit = AsyncMock()
+        self.recorded, self.cleared = AsyncMock(), AsyncMock()
+        with (
+            patch(
+                "src.domains.user_mcp.router.UserMCPServerService.get_with_ownership_check",
+                AsyncMock(return_value=row),
+            ),
+            patch.object(UserMCPToolChoiceRepository, "set_choice", self.recorded),
+            patch.object(UserMCPToolChoiceRepository, "clear_choice", self.cleared),
+        ):
+            return await set_tool_confirmations(
+                row.id,
+                ToolConfirmationsRequest(choices=choices),
+                _user(None),  # type: ignore[arg-type]
+                self.db,
+            )
+
+    async def test_every_listed_tool_takes_the_choice_against_its_declaration(self) -> None:
+        await self._call({"delete_note": ToolChoice.NEVER, "read_note": ToolChoice.NEVER})
+
+        assert self.recorded.await_args_list == [
+            call(self.row.id, "delete_note", ToolChoice.NEVER, declaration_fingerprint(_TOOLS[0])),
+            call(self.row.id, "read_note", ToolChoice.NEVER, declaration_fingerprint(_TOOLS[1])),
+        ]
+        self.cleared.assert_not_awaited()
+        self.db.commit.assert_awaited_once()
+
+    async def test_null_returns_every_tool_to_the_levels_below(self) -> None:
+        await self._call({"delete_note": None, "read_note": None})
+
+        assert self.cleared.await_args_list == [
+            call(self.row.id, "delete_note"),
+            call(self.row.id, "read_note"),
+        ]
+        self.db.commit.assert_awaited_once()
+
+    async def test_one_unlisted_name_refuses_the_whole_batch_and_writes_nothing(self) -> None:
+        with pytest.raises(StructuredValidationError):
+            await self._call({"read_note": ToolChoice.ALWAYS, "renamed_tool": ToolChoice.ALWAYS})
+
+        self.recorded.assert_not_awaited()
+        self.cleared.assert_not_awaited()
+        self.db.commit.assert_not_awaited()
+
+    def test_the_request_is_strict_and_bounded(self) -> None:
+        with pytest.raises(ValueError):
+            ToolConfirmationsRequest(choices={})
+        with pytest.raises(ValueError):
+            ToolConfirmationsRequest(choices={"read_note": "sometimes"})  # type: ignore[dict-item]
+        with pytest.raises(ValueError):
+            ToolConfirmationsRequest(
+                choices={
+                    f"tool_{i}": ToolChoice.ALWAYS
+                    for i in range(settings.mcp_max_tools_per_server + 1)
+                }
+            )
 
 
 class TestTheStrategyPreview:

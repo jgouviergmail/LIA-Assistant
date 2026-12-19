@@ -20,6 +20,7 @@ did, 2026-09-30).
 
 from src.domains.users.user_data_map_authority import AUTHORITY_TABLE_RULES
 from src.domains.users.user_data_map_billing import BILLING_TABLE_RULES
+from src.domains.users.user_data_map_feed import FEED_TABLE_RULES
 from src.domains.users.user_data_map_global import GLOBAL_TABLE_RULES
 from src.domains.users.user_data_map_language import LANGUAGE_TABLE_RULES
 from src.domains.users.user_data_map_news import NEWS_TABLE_RULES
@@ -66,6 +67,7 @@ TABLE_RULES: dict[str, TableRule] = {
     **TRAINING_TABLE_RULES,
     **LANGUAGE_TABLE_RULES,
     **NEWS_TABLE_RULES,
+    **FEED_TABLE_RULES,
     "usage_persistence_batches": TableRule(
         data_class=TableDataClass.BILLING_RETAINED,
         export=ExportPolicy.EXCLUDED,

@@ -72,7 +72,9 @@ describe('AdminConnectorsSection — rendering', () => {
   it('shows the loading placeholder while the config loads', () => {
     stub([], true);
     renderWithProviders(<AdminConnectorsSection lng="en" />);
-    expect(screen.getByRole('status', { name: 'settings.admin.connectors.loading' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'settings.admin.connectors.loading' })
+    ).toBeInTheDocument();
   });
 
   it('treats a connector without config as enabled', () => {

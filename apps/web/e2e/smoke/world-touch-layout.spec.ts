@@ -5,6 +5,7 @@ import { scanPage } from '../a11y/scan';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { cssPixels } from '../native/layout';
 import en from '../../locales/en/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -41,7 +42,7 @@ for (const peersEnabled of [false, true]) {
         },
       },
     ]);
-    const now = Date.now() / 1000;
+    const now = suiteNow() / 1000;
     await mockApi([
       {
         url: '**/api/v1/world/messages/read',

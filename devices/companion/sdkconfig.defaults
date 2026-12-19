@@ -1,0 +1,97 @@
+# LIA companion - build defaults. The generated sdkconfig lives in the build tree
+# (tools/idf.ps1), so this file is the only configuration under version control.
+
+CONFIG_IDF_TARGET="esp32s3"
+
+# --- Flash and partitions (ESP32-S3R8: 16 MB quad flash) ---
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# --- CPU and memory (8 MB octal PSRAM) ---
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+# Small allocations stay internal; large ones go to PSRAM.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=256
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
+CONFIG_ESP32S3_DATA_CACHE_64KB=y
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
+CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# TLS buffers in PSRAM: a handshake (about 40 KB) no longer fragments internal memory, which
+# the Wi-Fi and, later, the voice need (measured: largest internal block 94 KB -> 55 KB after
+# one handshake with internal buffers).
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+
+# --- Power: the processor slows to APP_POWER_LOW_FREQ_MHZ while both cores rest, at its full
+# speed whenever either runs anything (sys/power.h). Measured at rest (2026-12-19, with
+# CONFIG_PM_PROFILING in a measurement build, never in this one): 61 % of the time at 80 MHz,
+# every frame on time. No automatic light sleep: the console's USB link, the 60 Hz drawing and
+# the 100 Hz sensors stand in its way, to be measured first.
+CONFIG_PM_ENABLE=y
+
+# --- RTOS ---
+CONFIG_FREERTOS_HZ=1000
+# The LiveKit SDK's timers run in the timer task: the SDK's examples give it this stack.
+CONFIG_FREERTOS_TIMER_TASK_STACK_DEPTH=4096
+
+# --- Voice (LiveKit SDK, T9: the settings its examples declare required on every board) ---
+# WebRTC: DTLS keys the SRTP the audio travels in.
+CONFIG_MBEDTLS_SSL_PROTO_DTLS=y
+CONFIG_MBEDTLS_SSL_DTLS_SRTP=y
+# The signalling WebSocket.
+CONFIG_ESP_WS_CLIENT_ENABLE_DYNAMIC_BUFFER=y
+CONFIG_ESP_WS_CLIENT_SEPARATE_TX_LOCK=y
+# Internal RAM for the voice (plan T10, step 5): linking the voice stack costs 33 KB of it,
+# measured with `idf.py size-components`; a joined room left 7.8 KB free at its lowest. Code
+# that need not run from IRAM goes back to flash (ESP-IDF's guide to minimizing RAM): FreeRTOS's
+# and the ring buffer's non-ISR functions, and the Wi-Fi's speed optimizations (a voice is
+# ~50 kbit/s).
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+# The WebSocket's opening request carries the room's token in a header: measured 2026-12-16, a
+# Fish Audio token is ~3.5 KB and the request 3,850 bytes, over the 1,024 default. Sized for the
+# longest credential the device accepts (LIA_CREDENTIAL_MAX) and its request around it; freed
+# once the connection is up.
+CONFIG_WS_BUFFER_SIZE=10240
+CONFIG_WS_DYNAMIC_BUFFER=y
+CONFIG_LWIP_SNTP_MAX_SERVERS=2
+# Not taken from the examples: CONFIG_IDF_EXPERIMENTAL_FEATURES (nothing of the voice's chain
+# depends on it, measured on ESP-IDF 5.5.6's and the components' Kconfig).
+# Not taken from the examples: CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP. Measured on the device
+# (2026-12-16): it switches the Wi-Fi to more static buffers and leaves LESS internal memory
+# after start (100 KB free, largest block 59 KB, against 137 KB and 94 KB without it).
+
+# --- Console over the native USB port ---
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# --- Resilience: a hang or a crash restarts the device ---
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=8
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
+CONFIG_ESP_BROWNOUT_DET=y
+# ... and its cause is kept: the crash's image (every task, its registers and stack) in the
+# coredump partition, until the next crash. A restart nobody watched (2026-12-17: after a
+# conversation, with no serial capture) left nothing to read. The device says the summary at each
+# start; `idf.py coredump-info` reads the whole. Its own messages are left out (~5 KB of internal
+# memory, the scarcest); its stack is a dedicated internal one (tasks have PSRAM stacks).
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
+CONFIG_ESP_COREDUMP_LOGS=n
+
+# --- Each task's share of each core, logged once a minute (sys/cpu_census): a conversation
+# filled one core past its whole twice on 2026-12-16 while the other idled; a budget is measured,
+# never guessed. The run-time counter reads esp_timer at each switch of task.
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
+CONFIG_FREERTOS_VTASKLIST_INCLUDE_COREID=y

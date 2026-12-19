@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * A named group of fields, carrying the theme icon its title owes.
  *
@@ -17,6 +19,13 @@
  * alternate at every level, owner rule 2026-11-08). The panel wraps the
  * fieldset, which keeps its legend in the flow.
  *
+ * `FormSectionBands` sets every title inside it on a band of the accent's 15 %
+ * tint, for a long form whose groups must read apart (owner request
+ * 2026-12-18, the routine form); `design-contrast.guard.test.ts` measures its
+ * words on that tint. It is ambient, not a prop: a group a generic editor
+ * renders (the schedule editor, which the reminders mount too) takes the band
+ * without knowing who mounted it, and keeps its plain title everywhere else.
+ *
  * It resolves no string of its own: it has no domain, therefore no vocabulary
  * — the caller passes an already-translated title, the way `Skeleton` takes
  * its label (`apps/web/CLAUDE.md`).
@@ -24,7 +33,19 @@
 
 import type { LucideIcon } from '@/lib/icons';
 import { cn } from '@/lib/utils';
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
+
+/** Whether the groups below are set on bands; none by default. */
+const BandsContext = createContext(false);
+
+/**
+ * Sets the title of every `FormSection` inside it on a band.
+ *
+ * @param props.children - The form whose groups must read apart.
+ */
+export function FormSectionBands({ children }: { children: ReactNode }) {
+  return <BandsContext.Provider value={true}>{children}</BandsContext.Provider>;
+}
 
 export interface FormSectionProps {
   /** The group's icon. Decorative: it repeats the title. */
@@ -39,12 +60,21 @@ export interface FormSectionProps {
   surface?: 'nested';
 }
 
+/** The legend's look: a panel's ruled heading, a band, or the plain title. */
+function legendClasses(surface: FormSectionProps['surface'], banded: boolean): string {
+  if (surface === 'nested') {
+    // A panel's title heads its fields: a step above their labels, ruled off them.
+    return 'mb-4 flex w-full items-center gap-2 border-b pb-3 text-base font-semibold text-foreground';
+  }
+  if (banded) {
+    // Full ink on the tint: the band marks a new group, the words keep their contrast.
+    return 'mb-4 flex w-full items-center gap-2 rounded-lg bg-primary/15 px-3 py-2 text-sm font-semibold text-foreground';
+  }
+  return 'mb-3 flex items-center gap-2 text-sm font-medium text-foreground';
+}
+
 export function FormSection({ icon: Icon, title, children, className, surface }: FormSectionProps) {
-  // A panel's title heads its fields: a step above their labels, ruled off them.
-  const legend =
-    surface === 'nested'
-      ? 'mb-4 flex w-full items-center gap-2 border-b pb-3 text-base font-semibold text-foreground'
-      : 'mb-3 flex items-center gap-2 text-sm font-medium text-foreground';
+  const legend = legendClasses(surface, useContext(BandsContext));
   // `min-w-0`: a fieldset is sized by its widest unbreakable content by default
   // (`min-inline-size: min-content`), so one long address inside it pushed the whole group,
   // its buttons included, past its card on a phone (measured 2026-12-01, News sources).

@@ -13,6 +13,7 @@ import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
 import { HOME_TIMEZONE, homeBriefing, homeRoutes } from '../fixtures/dashboard-home';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { scanPage } from '../a11y/scan';
+import { keepShot } from '../fixtures/evidence';
 import { awaitStyledPage, expectNoOverflow, prepareTheme } from './overflow-report';
 import type { WeatherPageResponse } from '../../src/types/weather-page';
 
@@ -23,6 +24,8 @@ function weatherAnswer(): WeatherPageResponse {
     status: 'ok',
     error_code: null,
     generated_at: NOW,
+    // The reading billed one Google Weather request (`RunCost`, the chat meter's figures).
+    cost: { tokens_in: 0, tokens_out: 0, tokens_cache: 0, google_requests: 1, cost_eur: 0.004275 },
     data: {
       place: { name: 'Saint-Rémy-en-Bouzemont-Saint-Genest-et-Isson', source: 'last_known' },
       today_iso: '2026-11-20',
@@ -170,6 +173,8 @@ for (const sample of [
     await mockApi(weatherRoutes);
     await openWeather(page, sample.lng);
 
+    // The page closes on what its reading cost, as a chat answer does (owner, 2026-12-14).
+    await expect(page.getByText(/1 GOOGLE/)).toBeVisible();
     await expectNoOverflow(page, `weather page @${sample.width} ${sample.theme}`);
     const { blocking, summary } = await scanPage(
       page,
@@ -177,8 +182,43 @@ for (const sample of [
       `weather page @${sample.width} ${sample.theme}`
     );
     expect(blocking, summary).toEqual([]);
+    await keepShot(page, `weather-${sample.width}-${sample.theme}.png`, { fullPage: true });
   });
 }
+
+test('reads where the browser is, once, with no home and nothing remembered', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  // The browser's geolocation on in LIA, a position the browser gives (owner, 2026-12-14): the
+  // page sends it with its ONE reading, rounded to the place, never stored.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await authenticate({ language: 'en' });
+  const asked: string[] = [];
+  const answer = weatherAnswer();
+  const live: WeatherPageResponse = answer.data
+    ? { ...answer, data: { ...answer.data, place: { ...answer.data.place, source: 'live' } } }
+    : answer;
+  await mockApi([
+    {
+      url: /\/api\/v1\/briefing\/weather(\?[^/]*)?$/,
+      handler: async route => {
+        asked.push(route.request().url());
+        await route.fulfill({ json: live });
+      },
+    },
+  ]);
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ latitude: 45.899123, longitude: 6.129876 });
+  await page.addInitScript(key => localStorage.setItem(key, 'true'), 'geolocation_enabled');
+  await openWeather(page, 'en');
+
+  await expect(page.getByText('Your current position', { exact: true })).toBeVisible();
+  expect(asked).toHaveLength(1);
+  const sent = new URL(asked[0]).searchParams;
+  expect([sent.get('lat'), sent.get('lon')]).toEqual(['45.9', '6.13']);
+});
 
 test('the header offers the weather, and an hour is chosen by keyboard', async ({
   page,

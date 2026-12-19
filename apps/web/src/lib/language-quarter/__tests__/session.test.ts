@@ -264,7 +264,11 @@ describe('turnActions', () => {
 });
 
 describe('coachAwaited', () => {
-  const answer = (index: number, grade: DrillAnswer['grade'], verdict: DrillAnswer['verdict'] = null) => ({
+  const answer = (
+    index: number,
+    grade: DrillAnswer['grade'],
+    verdict: DrillAnswer['verdict'] = null
+  ) => ({
     index,
     given: 'x',
     grade,
@@ -274,11 +278,17 @@ describe('coachAwaited', () => {
   });
 
   it('asks the coach once a translation waits and nothing graded it yet', () => {
-    expect(coachAwaited(session({ phase: 'review', drill_answers: [answer(0, 'exact'), answer(1, 'pending')] }))).toBe(true);
+    expect(
+      coachAwaited(
+        session({ phase: 'review', drill_answers: [answer(0, 'exact'), answer(1, 'pending')] })
+      )
+    ).toBe(true);
   });
 
   it('asks nothing once every translation has its verdict, or before the answers are in', () => {
-    expect(coachAwaited(session({ phase: 'review', drill_answers: [answer(1, 'pending', 'partial')] }))).toBe(false);
+    expect(
+      coachAwaited(session({ phase: 'review', drill_answers: [answer(1, 'pending', 'partial')] }))
+    ).toBe(false);
     expect(coachAwaited(session({ phase: 'practising', drill_answers: [] }))).toBe(false);
   });
 });

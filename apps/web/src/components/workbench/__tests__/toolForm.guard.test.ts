@@ -57,7 +57,9 @@ describe('the forms of the Tools', () => {
 
   it('keeps its exceptions true', () => {
     for (const name of WORDLESS_CANCEL) {
-      expect(files.find(file => file.name === name)?.text).toContain("aria-label={t('common.cancel')}");
+      expect(files.find(file => file.name === name)?.text).toContain(
+        "aria-label={t('common.cancel')}"
+      );
     }
   });
 });

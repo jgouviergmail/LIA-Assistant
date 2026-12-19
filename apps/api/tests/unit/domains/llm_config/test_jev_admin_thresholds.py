@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from src.domains.llm_config import jev_admin as module
 from src.domains.llm_config.jev_admin import JevThresholdUpdate
+from src.domains.llm_config.jev_gates import gate_defaults
 from src.domains.llm_config.jev_registry import JevUsage
 from src.domains.llm_config.jev_settings import JevRouting
 from src.domains.system_settings.models import SystemSettingKey
@@ -115,14 +116,16 @@ async def test_get_reports_each_gate_and_whether_it_stays_qualified() -> None:
     by_usage = {status.usage: status for status in settings.usages}
     email = by_usage[EMAIL]
     assert not email.qualified
-    assert {gate.key: gate.value for gate in email.gates} == {
-        "category": 0.8,
-        "priority": 0.5,
-        "alert": 0.8,
-        "reply_expected": 0.3,
-    }
+    # The stored value replaces its gate alone; every other one reads its declared default.
+    declared = {key: float(value) for key, value in gate_defaults(EMAIL).items()}
+    assert declared["priority"] != 0.5
+    assert {gate.key: gate.value for gate in email.gates} == {**declared, "priority": 0.5}
     priority = next(gate for gate in email.gates if gate.key == "priority")
-    assert (priority.default, priority.minimum, priority.maximum) == (0.8, 0.5, 1.0)
+    assert (priority.default, priority.minimum, priority.maximum) == (
+        declared["priority"],
+        0.5,
+        1.0,
+    )
     assert by_usage[JevUsage.MEETING_TEMPLATE].qualified
     assert (
         by_usage[JevUsage.OBSERVE_MEMORY].gates == []

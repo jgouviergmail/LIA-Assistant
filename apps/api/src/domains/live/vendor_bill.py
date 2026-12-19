@@ -30,7 +30,7 @@ from src.core.constants import (
 )
 from src.core.i18n import resolve_language
 from src.domains.connectors.models import ConnectorType
-from src.domains.live.providers import PROVIDERS, VendorBilling
+from src.domains.live.providers import VendorBilling, provider_by_id
 from src.domains.live.schemas import LiveVendorBill
 
 if TYPE_CHECKING:
@@ -73,6 +73,7 @@ async def fetch_vendor_bill(
         record.provider,
         conversation_ids,
         expected_model=record.model if record.purpose == "training" else None,
+        model=record.model,
     )
 
 
@@ -83,19 +84,19 @@ async def fetch_provider_bill(
     conversation_ids: list[str],
     *,
     expected_model: str | None = None,
+    model: str | None = None,
 ) -> LiveVendorBill | None:
     """Read a bill from immutable provider coordinates, including after cache release.
 
     Credential reads finish their transaction before waiting on the vendor.
-    A private rehearsal supplies its isolated agent as the ownership check.
+    A private rehearsal supplies its isolated agent as the ownership check. The
+    session's model decides the wire (``model``, else the checked one): a
+    connector's tariff-billed model (Fish Audio's Realtime API) has no vendor bill.
     """
     distinct = [cid for cid in dict.fromkeys(conversation_ids) if cid]
     if not distinct:
         return None
-    provider = next(
-        (candidate for candidate in PROVIDERS.values() if candidate.provider_id == provider_id),
-        None,
-    )
+    provider = provider_by_id(provider_id, model or expected_model)
     if provider is None or not isinstance(provider, VendorBilling):
         return None
     try:

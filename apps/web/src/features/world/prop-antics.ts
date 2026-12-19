@@ -29,15 +29,7 @@ export const STILL: Readonly<Motion> = Object.freeze({
 });
 export type Antic = 'hop' | 'shake' | 'squash' | 'sway' | 'spin' | 'tip' | 'bob';
 export type Burst =
-  | 'dust'
-  | 'leaves'
-  | 'stars'
-  | 'drops'
-  | 'bug'
-  | 'eyes'
-  | 'spores'
-  | 'sparks'
-  | 'feathers';
+  'dust' | 'leaves' | 'stars' | 'drops' | 'bug' | 'eyes' | 'spores' | 'sparks' | 'feathers';
 /** What each pokeable kind does, and what flies off it. */
 export const NUDGES: Partial<Record<PropKind, { antic: Antic; burst: Burst }>> = {
   rock: { antic: 'hop', burst: 'bug' },

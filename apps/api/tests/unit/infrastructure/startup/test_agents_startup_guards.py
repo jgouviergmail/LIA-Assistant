@@ -172,6 +172,55 @@ async def test_boot_refuses_an_unnameable_consultation(
         await startup_agents.init_agent_registry(None, scheduler)
 
 
+@pytest.mark.parametrize("telephony_enabled", [True, False])
+async def test_boot_refuses_a_voice_list_nobody_could_serve_whatever_the_telephony_flag(
+    scheduler: MagicMock,
+    no_store: AbstractContextManager[AsyncMock],
+    monkeypatch: pytest.MonkeyPatch,
+    telephony_enabled: bool,
+) -> None:
+    """A direct live session reads the same derived list and is not gated by telephony.
+
+    The guard sat inside the telephony block: an instance with the live mode on and the
+    phone off declared its voice tools from a list nothing had held complete.
+    """
+    monkeypatch.setattr(startup_agents.settings, "telephony_enabled", telephony_enabled)
+    with (
+        no_store,
+        patch(
+            "src.domains.agents.telephony.live_tools.assert_live_tools_completeness",
+            side_effect=RuntimeError("x_tool: nothing describes it to the vendor"),
+        ),
+        pytest.raises(StartupCompletenessError, match="Voice lookups incomplete"),
+    ):
+        await startup_agents.init_agent_registry(None, scheduler)
+
+
+async def test_the_boot_publishes_the_voice_domains_this_instance_serves(
+    scheduler: MagicMock,
+    no_store: AbstractContextManager[AsyncMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The person's settings offer a switch per SERVED domain: a family the deployment
+    does not mount (Media and News are off by default) is none of them."""
+    from src.domains.agents.telephony import live_tools
+    from src.domains.shared import phone_domains
+
+    monkeypatch.setattr(phone_domains, "_served", None)
+    monkeypatch.setattr(live_tools, "_SPECS", None)
+    monkeypatch.setattr(startup_agents.settings, "media_enabled", False)
+    monkeypatch.setattr(startup_agents.settings, "news_enabled", False)
+
+    with no_store:
+        registry = await startup_agents.init_agent_registry(None, scheduler)
+
+    assert registry is not None
+    served = phone_domains.served_phone_domains()
+    assert set(served) == {spec.domain for spec in live_tools.live_tool_specs()}
+    assert {"email", "event", "context"} <= set(served)
+    assert not {"broadcast", "film", "series", "news_article"} & set(served)
+
+
 async def test_boot_succeeds_on_the_real_catalogue(
     scheduler: MagicMock, no_store: AbstractContextManager[AsyncMock]
 ) -> None:

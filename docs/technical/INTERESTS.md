@@ -465,6 +465,11 @@ l'article rapporte, média, date, empreinte du titre) ; elle n'écrit rien.
   le même centre dans la semaine). Elle ne part pas vide : la migration garde, pour chaque
   message plus ancien, les adresses qu'il liait (`sources.sources_block_urls`), sous la clé
   qu'une recherche calcule aujourd'hui (`stories.story_item_key`).
+- **Ce que ces empreintes ne voient pas** : le même événement sous le titre d'un autre média,
+  raconté pour un autre centre. L'usage JEV `story_repeat`, éteint par défaut, l'OBSERVE sans
+  rien retenir : chaque histoire choisie est confrontée aux derniers messages de la personne,
+  et les répétitions possibles sont comptées dans les statistiques d'administration
+  ([JEV_INTEGRATION.md](JEV_INTEGRATION.md), « Histoire déjà racontée »).
 - L'horizon est `INTEREST_STORY_MAX_AGE_DAYS` (7) ; le rédacteur voit au plus
   `INTEREST_STORIES_PER_TELLING` histoires (6), la plus récente d'abord.
 - **Durée de la mémoire** : une seule lecture pour les deux flux

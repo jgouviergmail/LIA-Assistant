@@ -26,14 +26,7 @@ import type { SettledReplyStatus } from '@/lib/mail-reply-state';
 
 /** The `Badge` variants this module is allowed to return. */
 export type BadgeTone =
-  | 'default'
-  | 'alert'
-  | 'secondary'
-  | 'success'
-  | 'destructive'
-  | 'warning'
-  | 'info'
-  | 'outline';
+  'default' | 'alert' | 'secondary' | 'success' | 'destructive' | 'warning' | 'info' | 'outline';
 
 const NEUTRAL: BadgeTone = 'secondary';
 

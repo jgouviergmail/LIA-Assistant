@@ -20,14 +20,22 @@ and a different wire on every count, which is what the protocol is for:
   has a LANGUAGE of its own (``openai_voices``): a session in a practised
   language speaks with one the vendor declares for it;
 - **no VAD configuration, no resumption**: the provider decides the turns,
-  and a dropped connection is a new session (a fork is a new id).
+  and a dropped connection is a new session (a fork is a new id);
+- **a model that sees takes the camera as a TRACK** of the same connection
+  (GPT-Live-1.2, read 2026-12-18; whether a model sees is its catalogue row's
+  ``supports_vision``): the browser negotiates a send-only video
+  transceiver in its offer and puts the camera on it and off it with no new
+  offer, so the setup carries nothing of the camera (ADR-299 amendment
+  2026-12-18).
 """
 
 from __future__ import annotations
 
 import secrets
+from collections.abc import Mapping
 from dataclasses import asdict, replace
 from datetime import datetime
+from types import MappingProxyType
 from typing import Any, Final
 
 from src.core.config import settings
@@ -40,6 +48,7 @@ from src.core.reasoning_profiles import resolve_reasoning_profile
 from src.core.training import VoiceGender
 from src.domains.connectors.models import ConnectorType
 from src.domains.live.mandate import live_lines, sample_greeting
+from src.domains.live.model_vision import model_sees
 from src.domains.live.preferences import LivePreferences
 from src.domains.live.providers.openai_live_socket import (
     OpenAiLiveRefused,
@@ -54,6 +63,7 @@ from src.domains.live.providers.openai_voices import (
 )
 from src.domains.live.providers.protocol import (
     AudioTransport,
+    CredentialHolder,
     LanguageVoice,
     LiveBilling,
     LiveConnection,
@@ -113,6 +123,7 @@ class OpenAiLiveProvider:
     #: The models are what the tariff table names.
     billing: LiveBilling = "tariff"
     audio_transports: tuple[AudioTransport, ...] = ("webrtc",)
+    wires: Mapping[AudioTransport, str] = MappingProxyType({"webrtc": "openai-live-rtc"})
     #: Each voice has a language and a regional influence of its own (the vendor's table).
     voice_language: VoiceLanguageBinding = "bound"
 
@@ -161,8 +172,18 @@ class OpenAiLiveProvider:
         return tuple(resolve_reasoning_profile(_REASONING_PROVIDER, model).levels)
 
     def capabilities_of(self, model: str) -> LiveModelCapabilities:
-        """The documented row of the family; ``thinking`` is the ladder's word."""
-        return replace(_CAPABILITIES, thinking=bool(self.thinking_levels_of(model)))
+        """The family's documented row; ``thinking`` the ladder's word, ``video_input`` the catalogue's.
+
+        The WebRTC connection carries a camera track for any model; whether the model
+        takes it is its catalogue row's ``supports_vision`` (ADR-299 amendment
+        2026-12-18). GPT-Live-1.2's model page, read 2026-12-18: « Input modalities:
+        audio, text, video »; GPT-Live-1 and 1.1 take audio and text alone.
+        """
+        return replace(
+            _CAPABILITIES,
+            thinking=bool(self.thinking_levels_of(model)),
+            video_input=model_sees(model),
+        )
 
     async def expression_dialect(self, api_key: str, model: str) -> CueDialect:
         """Native audio: the delivery is said in words, no cue is offered (ADR-373)."""
@@ -199,6 +220,7 @@ class OpenAiLiveProvider:
         *,
         expires_at: datetime,
         connect_deadline_at: datetime,
+        holder: CredentialHolder = "page",
     ) -> LiveCredential:
         """LIA's own single-use nonce: the provider mints nothing for a WebRTC session.
 

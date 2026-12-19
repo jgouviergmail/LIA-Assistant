@@ -28,3 +28,10 @@ def test_gemini_4_live_offers_no_level_either() -> None:
     profile = resolve_reasoning_profile("gemini_live", "gemini-4-live")
     assert profile.levels == ()
     assert profile.source == "unknown"
+
+
+def test_gemini_live_1_offers_no_level_either() -> None:
+    """The same two lifecycles as Gemini 4 Live (read 2026-12-17): the fast mode alone."""
+    profile = resolve_reasoning_profile("gemini_live", "gemini-live-1")
+    assert profile.levels == ()
+    assert profile.source == "unknown"

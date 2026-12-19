@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { SelectionTarget } from 'superdoc/ui';
 import {
+  nativeDrawnTarget,
   nativePointAt,
   nativeRangeSelected,
   nativeWordTarget,
@@ -225,6 +226,48 @@ it('widens what a finger drew to whole words, and a bare caret to its word', () 
   expect(nativeWordTarget(range([1, 7], [2, 18]), 'other text', map, paragraphs)).toBeNull();
   expect(nativeWordTarget(range([3, 1], [3, 1]), '', map, paragraphs)).toBeNull();
   expect(nativeWordTarget(null, '', map, paragraphs)).toBeNull();
+});
+
+it('draws from the pressed word to the point the finger reached, the word kept in either direction', () => {
+  const map = [1, 2, 3].map(id => ({ node_id: `C000000${id}`, block_id: id, start: 0, end: 30 }));
+  const point = (block: number, offset: number) =>
+    ({ kind: 'text', blockId: `C000000${block}`, offset }) as const;
+  const story = { kind: 'story', storyType: 'body' } as const;
+  // « document » pressed in the second paragraph.
+  const pressed: SelectionTarget = {
+    kind: 'selection',
+    story,
+    start: point(2, 15),
+    end: point(2, 23),
+  };
+  // Forwards, to the next paragraph: from the word's start to the finger.
+  expect(nativeDrawnTarget(pressed, point(3, 4), map)).toEqual({
+    kind: 'selection',
+    story,
+    start: point(2, 15),
+    end: point(3, 4),
+  });
+  // Backwards, earlier in its paragraph or in the paragraph before: the word's end stays.
+  expect(nativeDrawnTarget(pressed, point(2, 3), map)).toEqual({
+    kind: 'selection',
+    story,
+    start: point(2, 3),
+    end: point(2, 23),
+  });
+  expect(nativeDrawnTarget(pressed, point(1, 20), map)).toMatchObject({
+    start: point(1, 20),
+    end: point(2, 23),
+  });
+  // Back inside the word: what is left is widened to the word when the finger lifts.
+  expect(nativeDrawnTarget(pressed, point(2, 18), map)).toMatchObject({
+    start: point(2, 15),
+    end: point(2, 18),
+  });
+  // A paragraph the page does not bind cannot be ordered: it is taken as reached forward.
+  expect(nativeDrawnTarget(pressed, point(9, 2), map)).toMatchObject({
+    start: point(2, 15),
+    end: point(9, 2),
+  });
 });
 
 it('finds the paragraph of the page a place of the saved text stands in', () => {

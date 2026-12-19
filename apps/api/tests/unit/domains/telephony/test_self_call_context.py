@@ -398,3 +398,35 @@ async def test_the_agenda_reads_every_owned_calendar_soonest_first(
     assert "invitation" in lines[0] and "famille-0" in lines[1]
     assert len(lines) == ctx._MAX_LINES_PER_SECTION
     assert not any("not-mine" in line for line in lines)
+
+
+@pytest.mark.unit
+async def test_each_section_read_is_timed_in_one_line_of_facts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Latency lot 0 (2026-12-16): what each section cost, failed ones included,
+    # in milliseconds under their keys — never a word of what they read.
+    from structlog.testing import capture_logs
+
+    _capture_recorder(monkeypatch)
+    # The builder's own start, then a (start, end) pair per section, then its end.
+    ticks = iter([0.0, 0.0, 0.25, 0.25, 1.75, 1.75, 1.80, 1.80])
+    monkeypatch.setattr(ctx.time, "monotonic", lambda: next(ticks, 1.80))
+    with capture_logs() as logs:
+        await build_owner_context(
+            uuid4(),
+            language="en",
+            rich_context_enabled=True,
+            fetchers=_fetchers(
+                memories=["a private memory"],
+                agenda=RuntimeError("calendar down"),
+                reminders=["call the bank"],
+            ),
+            surface="live_session",
+        )
+    [line] = [entry for entry in logs if entry["event"] == "owner_context_read"]
+    assert line["surface"] == "live_session"
+    assert line["section_ms"] == {"memories": 250, "agenda": 1500, "reminders": 50}
+    assert line["failed"] == ["agenda"]
+    assert line["total_ms"] == 1800
+    assert "private" not in str(line) and "bank" not in str(line)

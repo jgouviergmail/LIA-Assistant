@@ -36,7 +36,7 @@ const OPENERS = new RegExp(
 const ADDRESS_BODY = /[^\s<>"]*/y;
 /** What, just before an opener, says it is the middle of a word, a host or an address. */
 const INSIDE_A_WORD = /[\p{L}\p{N}_.\-/@]/u;
-const CLOSING_MARKS = new Set('.,;:!?\'’”»]}');
+const CLOSING_MARKS = new Set(".,;:!?'’”»]}");
 const WWW = 'www.';
 /** `www.example.org`: fewer labels than this is a word that starts with « www. ». */
 const WWW_HOST_MIN_LABELS = 3;

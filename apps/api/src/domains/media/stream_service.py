@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 
 from redis.exceptions import RedisError
@@ -346,6 +347,63 @@ async def read_title_search(
     result = await request_title_search(user_id, request_id, text=text, query=query, limit=limit)
     kick_drain()
     return result
+
+
+#: A region's catalogue as a reader outside the Stream page may know it.
+CatalogueState = Literal["ready", "preparing", "deferred", "unavailable"]
+
+
+async def prepare_catalogue(*, country: str, language: Language) -> CatalogueState:
+    """Ask for a region's catalogue as the Stream page's first read does, reading no page of it.
+
+    For a reader of the catalogue outside its page (the feed's update, owner 2026-12-14: the
+    first of the two pages visited prepares it): an absent or stale catalogue is scheduled on
+    the registered drain, a fresh one is left as it is. Never awaits the build.
+
+    Args:
+        country: The region.
+        language: The catalogue's language.
+
+    Returns:
+        ``ready`` (fresh), ``preparing`` (queued or running), ``deferred`` (the admission could
+        not take it now) or ``unavailable`` (Stream is not served).
+    """
+    now = datetime.now(UTC)
+    try:
+        await ensure_stream_available()
+        authority = await stream_authority()
+        snapshot = await read_snapshot(authority.redis, country=country, language=language)
+        if snapshot is not None and snapshot.is_fresh(now):
+            return "ready"
+        job = StreamJobKey(kind="catalogue", country=country, language=language)
+        read = await _schedule(authority, job, now, refresh_completed=snapshot is not None)
+    except CinemaUnavailable:
+        return "unavailable"
+    except AdmissionLost, RedisError:
+        return "deferred"
+    return "preparing" if read.status == "preparing" else "deferred"
+
+
+async def catalogue_preparing(*, country: str, language: Language) -> bool:
+    """Whether a region's catalogue build is queued or running now; never schedules one.
+
+    What « being prepared » may say of a catalogue still absent: a build actually under way.
+
+    Args:
+        country: The region.
+        language: The catalogue's language.
+
+    Returns:
+        ``True`` while its build is queued or running.
+    """
+    try:
+        authority = await stream_authority()
+        state = await authority.state(
+            StreamJobKey(kind="catalogue", country=country, language=language)
+        )
+    except AdmissionLost, RedisError:
+        return False
+    return state is not None and state.status in ("queued", "running")
 
 
 async def peek_stream_snapshot(*, country: str, language: Language) -> StreamSnapshot | None:

@@ -44,12 +44,7 @@ export type RewriteTone = 'fix' | 'shorter' | 'formal' | 'warm';
 
 /** What a text is for (`text.WritingKind`). */
 export type WritingKind =
-  | 'event_description'
-  | 'task_notes'
-  | 'contact_notes'
-  | 'auto_reply'
-  | 'signature'
-  | 'document';
+  'event_description' | 'task_notes' | 'contact_notes' | 'auto_reply' | 'signature' | 'document';
 
 /** What every answer carries. */
 export interface AssistAnswer {

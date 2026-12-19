@@ -28,7 +28,12 @@ import {
   getDeviceType,
   isIOSPWA,
 } from '@/lib/firebase';
-import { enrolNativePush, type NativeEnrolment } from '@/lib/native/push';
+import {
+  enrolNativePush,
+  nativeNotificationPermission,
+  type NativeEnrolment,
+  type ShellNotificationPermission,
+} from '@/lib/native/push';
 import { isNativeShell } from '@/lib/native/shell';
 
 export type FCMPermissionStatus = NotificationPermission | 'unsupported' | 'not-configured';
@@ -112,6 +117,11 @@ export function useFCMToken(): UseFCMTokenReturn {
   const { isCurrent } = useApplicationAccountLifetime(ownerId);
   const [token, setToken] = useApplicationAccountState<string | null>(ownerId, null);
   const [reportedPermission, setPermissionStatus] = useState<FCMPermissionStatus | null>(null);
+  // What the shell says of its own notification permission, asked on mount and
+  // on every refresh: each instance of this hook asks, so the settings screen
+  // and the enrolment prompt agree. `null` until it answers, and from an older
+  // shell that says nothing.
+  const [shellPermission, setShellPermission] = useState<ShellNotificationPermission | null>(null);
   const hydrated = useHydrated();
   const [isLoading, setIsLoading] = useApplicationAccountState(ownerId, false);
   const [error, setError] = useApplicationAccountState<string | null>(ownerId, null);
@@ -133,20 +143,21 @@ export function useFCMToken(): UseFCMTokenReturn {
   const isConfigured = typeof window !== 'undefined' && (isFirebaseConfigured() || inShell);
   const isiOSPWA = typeof window !== 'undefined' && isIOSPWA();
 
-  const browserPermission: FCMPermissionStatus = !hydrated
-    ? 'default'
-    : !isSupported
-      ? 'unsupported'
-      : !isConfigured
-        ? 'not-configured'
-        : inShell
-          ? 'default'
-          : getNotificationPermission();
-  const permissionStatus = reportedPermission ?? browserPermission;
+  const permissionStatus =
+    reportedPermission ??
+    knownPermission({
+      hydrated,
+      isSupported,
+      isConfigured,
+      inShell,
+      stated: shellPermission,
+      devices: registeredTokens,
+    });
 
   /**
    * Fetch registered tokens from backend.
-   * Also re-checks browser permission status to sync state across components.
+   * Also re-checks the permission — the browser's, or the shell's by asking
+   * it — so that every instance of this hook agrees after another one enrols.
    */
   const refreshTokensVerified = useCallback(async (): Promise<boolean> => {
     if (!isCurrent()) return false;
@@ -157,12 +168,16 @@ export function useFCMToken(): UseFCMTokenReturn {
         if (isSupported && isConfigured && !inShell) {
           setPermissionStatus(getNotificationPermission());
         }
-        const response = await apiClient.get<{ tokens: RegisteredToken[] }>(
-          '/notifications/tokens'
-        );
+        // A shell is asked again on every read, beside the devices: a local
+        // bridge call. Outside a shell nothing is asked, and the answer is null.
+        const [response, stated] = await Promise.all([
+          apiClient.get<{ tokens: RegisteredToken[] }>('/notifications/tokens'),
+          nativeNotificationPermission(),
+        ]);
         if (!isCurrent()) return false;
         if (request !== latestRead.current.sequence)
           return (await latestRead.current.result) ?? false;
+        setShellPermission(stated);
         const devices = response.tokens ?? [];
         setRegisteredTokens(devices);
         logger.debug('FCM: Tokens refreshed', {
@@ -195,12 +210,15 @@ export function useFCMToken(): UseFCMTokenReturn {
   const release = useCallback(() => {}, []);
   useApplicationResourceSync(ownerId, 'notification_devices', refreshOwnedDevices, release);
 
-  // Fetch registered tokens when permission is granted
+  // A browser reads its devices once its permission is granted. A shell reads
+  // them once mounted: its permission is learnt only by asking it, which the
+  // read does — and what that answer changes must not read them again.
+  const readsDevices = inShell ? hydrated : permissionStatus === 'granted';
   useEffect(() => {
-    if (permissionStatus === 'granted') {
+    if (readsDevices) {
       refreshTokens();
     }
-  }, [permissionStatus, refreshTokens]);
+  }, [readsDevices, refreshTokens]);
 
   /**
    * Request notification permission and register FCM token.
@@ -364,6 +382,39 @@ export function useFCMToken(): UseFCMTokenReturn {
     unregisterToken,
     refreshTokens,
   };
+}
+
+/** What decides the permission this page knows before anything reports a new one. */
+interface PermissionGround {
+  hydrated: boolean;
+  isSupported: boolean;
+  isConfigured: boolean;
+  inShell: boolean;
+  /** The shell's own word (`LiaShell.get()`); null before it answers, or from an older shell. */
+  stated: ShellNotificationPermission | null;
+  /** The account's registered devices, as last read. */
+  devices: RegisteredToken[];
+}
+
+/**
+ * The notification permission this page knows without asking for one.
+ *
+ * A browser reads its own. A shell's is the shell's word: a WebView has no
+ * `Notification` to read. An older shell gives none, and then the one fact the
+ * page holds stands for it: an active token of this platform is registered —
+ * what the settings screen already reads as this device — and a shell hands one
+ * over only with the permission granted.
+ */
+function knownPermission(ground: PermissionGround): FCMPermissionStatus {
+  if (!ground.hydrated) return 'default';
+  if (!ground.isSupported) return 'unsupported';
+  if (!ground.isConfigured) return 'not-configured';
+  if (!ground.inShell) return getNotificationPermission();
+  if (ground.stated) return ground.stated;
+  const enrolledHere = ground.devices.some(
+    device => device.is_active && device.device_type === getDeviceType()
+  );
+  return enrolledHere ? 'granted' : 'default';
 }
 
 type PushAcquisition =

@@ -49,9 +49,9 @@
     },
     "f.external_access": {
       "name": "Externer Zugriff (API)",
-      "role": "Deine eigenen Geräte sprechen mit LIA im Klartext über einen persönlichen Schlüssel: Siri und Kurzbefehle auf dem iPhone, eine Android-App, ein ESP32, ein Server. Eine so gesendete Nachricht ist ein Gesprächszug wie jeder andere, und eine Bestätigung wird immer in LIA gegeben. Nur der Hashwert eines Schlüssels wird gespeichert; ein Schlüssel wird mit einem Griff widerrufen, und der Schalter des Betreibers schließt die Tür, ohne etwas zu löschen.",
+      "role": "Deine eigenen Geräte sprechen mit LIA im Klartext über einen persönlichen Schlüssel: Siri und Kurzbefehle auf dem iPhone, eine Android-App, ein ESP32, ein Server. Eine so gesendete Nachricht ist ein Gesprächszug wie jeder andere, und eine Bestätigung wird immer in LIA gegeben. Nur der Hashwert eines Schlüssels wird gespeichert; ein Schlüssel wird mit einem Griff widerrufen, und der Schalter des Betreibers schließt die Tür, ohne etwas zu löschen. Mit Audio Direct hält ein Gerät wie der LIA-Begleiter auch deine direkte Live-Sitzung laut, mit einem eigenen Schlüssel.",
       "goal": "LIA von jedem Gerät aus erreichen, ohne eine App zu installieren.",
-      "src": "834552de733c"
+      "src": "2b359271085f"
     },
     "f.routing": {
       "name": "Verständnis der Anfrage",
@@ -287,6 +287,12 @@
       "goal": "Auf einen Blick wissen, wo du stehst.",
       "src": "28bd35aaac51"
     },
+    "f.feed": {
+      "name": "Der Feed",
+      "role": "Was es in LIA Neues für dich gibt, in einer einzigen Liste von Karten: wichtige E-Mails, Termine, Aufgaben, SMS, Erinnerungen, Wetter, TV, Filme, News, Meetings, Tickets, Gesundheit, Benachrichtigungen, Routinen und was dir deine Kontakte schicken, die zuletzt hinzugefügte Karte zuerst. Kein Modell wird aufgerufen; eine entfernte Karte findest du in den Einstellungen wieder.",
+      "goal": "Auf einen Blick sehen, was sich seit deinem letzten Besuch geändert hat.",
+      "src": "6eb2aad19ffb"
+    },
     "f.routines": {
       "name": "Routinen",
       "role": "Geplante Aktionen, wiederkehrend oder an Bedingungen geknüpft — darunter die Beobachtung einer erwarteten E-Mail —, mit dem Verlauf der Woche. Eine Bedingung kann auch auf das warten, was LIA selbst aufbewahrt (News, SMS, Gesundheit, Tickets), oder auf den Geburtstag eines Kontakts.",
@@ -328,6 +334,12 @@
       "role": "Echtzeitstimme mit deinem eigenen Schlüssel: Der direkte Modus liest Daten, ohne zu handeln; der delegierte Modus übergibt jede Anfrage an den Chat und seine Bestätigungen. Standby schließt die Anbieter-Verbindung. Ein Modell, das sehen kann, schaut auch durch deine Kamera, wenn du sie einschaltest.",
       "goal": "Natürlich sprechen, ohne Freigabe oder Nachvollziehbarkeit zu verlieren.",
       "src": "94c48c7ea456"
+    },
+    "f.companion": {
+      "name": "ESP32-S3-Begleiter",
+      "role": "Ein kleiner AMOLED-Bildschirm auf dem Schreibtisch: zwei lebendige Augen, die blinzeln, sich umsehen, auf Berührung und Bewegung reagieren, und eine Taste, die deine direkte Live-Sitzung laut öffnet, mit einem eigenen Audio-Direct-Schlüssel. Die Stimme liest und handelt nie; am Ende wird das Gespräch zu deinem Beitrag in LIA, wo alles, was handelt, um Bestätigung bittet. Die Firmware ist offen; das Gerät behält nur seine Einstellungen.",
+      "goal": "Mit LIA sprechen und sie auf deinem Schreibtisch leben sehen, ohne einen Bildschirm zu öffnen.",
+      "src": "06821d8968cb"
     },
     "f.telephony": {
       "name": "Telefon",
@@ -415,9 +427,9 @@
     },
     "f.nativeavatar": {
       "name": "Animierte native Begleiter",
-      "role": "Du wählst einen Stil und seine angebotenen Varianten im nativen Katalog. Emotionen, Blick und Accessoires folgen der Aktivität und dem verfügbaren Kontext. Das Volumen ist ein angenähertes Relief der Frontalzeichnung; wenn Darstellung oder Ressourcen keine Animation zulassen, übernimmt die feste Zeichnung.",
+      "role": "Du wählst einen Stil und seine angebotenen Varianten im nativen Katalog. Emotionen, Blick und Accessoires folgen der Aktivität und dem verfügbaren Kontext. Bip 3D ist ein echtes 3D-Modell; das Volumen der anderen ist ein angenähertes Relief ihrer Zeichnung. Wenn Darstellung oder Ressourcen keine Animation zulassen, übernimmt ein festes Bild.",
       "goal": "Eine eigenständige Präsenz, die LIAs Zustand ausdrückt und deine Anzeigeauswahl respektiert.",
-      "src": "798cc7462f28"
+      "src": "0cb57fb27b76"
     },
     "f.sms": {
       "name": "Meine SMS",

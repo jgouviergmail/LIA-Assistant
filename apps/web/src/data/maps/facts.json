@@ -1,7 +1,7 @@
 {
-  "version": "7.0.0",
-  "releaseDate": "2026-12-13",
-  "releases": 303,
+  "version": "7.1.0",
+  "releaseDate": "2026-12-19",
+  "releases": 304,
   "milestones": [
     {
       "version": "1.0.0",
@@ -306,10 +306,14 @@
     {
       "version": "7.0.0",
       "date": "2026-12-13"
+    },
+    {
+      "version": "7.1.0",
+      "date": "2026-12-19"
     }
   ],
-  "domains": 75,
-  "infra": 62,
+  "domains": 76,
+  "infra": 63,
   "adrFiles": {
     "1": "ADR-001-LangGraph-Orchestration.md",
     "2": "ADR-002-BFF-Pattern-Authentication.md",
@@ -728,6 +732,10 @@
     "418": "ADR-418-The-Person-Dispenses-LIA-From-Asking-Act-By-Act-And-Target-By-Target.md",
     "419": "ADR-419-The-Persons-Vault.md",
     "420": "ADR-420-External-Access-Speaks-As-The-Person-In-Plain-Text.md",
-    "421": "ADR-421-The-Answer-Places-Its-Media-And-The-Response-Model-Sizes-Them.md"
+    "421": "ADR-421-The-Answer-Places-Its-Media-And-The-Response-Model-Sizes-Them.md",
+    "422": "ADR-422-The-Feed-An-Update-Registers-A-Display-Reads-Again.md",
+    "423": "ADR-423-Every-Agent-Domain-Is-Decided-On-Every-Surface.md",
+    "424": "ADR-424-Audio-Direct-A-Device-Key-Opens-The-Persons-Live-Direct-Session.md",
+    "425": "ADR-425-A-Companion-Can-Be-A-Real-3D-Model-Read-From-The-Same-Rig.md"
   }
 }

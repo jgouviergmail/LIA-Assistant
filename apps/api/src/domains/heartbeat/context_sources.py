@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import get_settings
 from src.core.time_utils import resolve_user_timezone
 from src.domains.conversations.models import Conversation, ConversationMessage
+from src.domains.heartbeat.other_surfaces import window_kinds
 from src.domains.heartbeat.schemas import WeatherChange
 from src.domains.shared.consultation_surfaces import SourceNotOpened
 from src.domains.shared.private_sessions import (
@@ -38,16 +39,9 @@ from src.domains.workboard.notifications import excerpt_of
 
 logger = structlog.get_logger(__name__)
 
-# P10 — extended anti-redundancy window: archived proactive messages from
-# other surfaces, mapped metadata ``type`` → compact kind label for the
-# decision prompt. Heartbeat and interest notifications are NOT listed here:
-# they have their own dedicated windows (double-counting would dilute both).
-_OTHER_PROACTIVE_METADATA_KINDS: dict[str, str] = {
-    "proactive_reminder": "reminder",
-    "proactive_phone_call": "phone_call",
-}
-
-# Per-source row cap for the extended window (3 sources → ≤ 9 lines of prompt).
+# Per-source row cap for the extended anti-redundancy window (P10): the archived
+# messages its declaration reads (``other_surfaces``) and the routines that ran,
+# at most 9 lines of prompt.
 _OTHER_NOTIFICATIONS_LIMIT_PER_SOURCE = 3
 
 
@@ -571,9 +565,10 @@ async def fetch_recent_other_notifications(
     """Fetch proactive messages delivered by OTHER surfaces in the window.
 
     Two indexed queries, merged most-recent-first:
-    - Archived proactive conversation messages (fired reminders and
-      telephony call reports — ``message_metadata.type`` is set by the
-      NotificationDispatcher archive path).
+    - The archived messages the window's declaration reads
+      (``other_surfaces.window_kinds``: a fired reminder, a call report, an
+      alert, a discussion LIA opened…), each by the stamp its writer puts in
+      ``message_metadata.type``.
     - Scheduled-action executions (their results are archived as regular
       chat messages by ``stream_chat_response``, so the reliable signal
       is ``ScheduledAction.last_executed_at`` + title).
@@ -593,8 +588,9 @@ async def fetch_recent_other_notifications(
     cutoff = datetime.now(UTC) - timedelta(days=settings.heartbeat_recent_window_days)
     user_tz = resolve_user_tz(user)
     rows: list[tuple[datetime, str, str]] = []
+    kinds = window_kinds()
 
-    # 1. Archived proactive messages (reminders, phone-call reports)
+    # 1. Archived messages of the other surfaces the window reads
     result = await db.execute(
         select(
             ConversationMessage.created_at,
@@ -605,16 +601,14 @@ async def fetch_recent_other_notifications(
         .where(
             Conversation.user_id == user_id,
             ConversationMessage.created_at >= cutoff,
-            ConversationMessage.message_metadata["type"].astext.in_(
-                list(_OTHER_PROACTIVE_METADATA_KINDS)
-            ),
+            ConversationMessage.message_metadata["type"].astext.in_(list(kinds)),
         )
         .order_by(ConversationMessage.created_at.desc())
         .limit(_OTHER_NOTIFICATIONS_LIMIT_PER_SOURCE * 2)
     )
     for row in result.all():
         meta_type = (row.message_metadata or {}).get("type", "")
-        kind = _OTHER_PROACTIVE_METADATA_KINDS.get(meta_type, "proactive")
+        kind = kinds.get(meta_type, "proactive")
         rows.append((row.created_at, kind, (row.content or "")[:_EXCERPT]))
 
     # 2. Scheduled-action executions (title names the delivered topic)

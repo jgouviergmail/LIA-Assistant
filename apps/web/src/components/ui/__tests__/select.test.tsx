@@ -45,7 +45,6 @@ describe('Select (closed trigger)', () => {
     renderWithProviders(build({ disabled: true }));
     expect(screen.getByRole('combobox', { name: 'Fruit' })).toBeDisabled();
   });
-
 });
 
 function busyList(busy: boolean, onValueChange = vi.fn()) {

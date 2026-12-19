@@ -3,13 +3,7 @@
 import { Sparkles, Link2, MessageCircleHeart, Brain, Bell, Terminal, Heart } from '@/lib/icons';
 
 export type IllustrationType =
-  | 'welcome'
-  | 'connectors'
-  | 'personality'
-  | 'memory'
-  | 'interests'
-  | 'notifications'
-  | 'examples';
+  'welcome' | 'connectors' | 'personality' | 'memory' | 'interests' | 'notifications' | 'examples';
 
 interface OnboardingIllustrationProps {
   type: IllustrationType;

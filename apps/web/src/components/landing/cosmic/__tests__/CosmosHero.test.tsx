@@ -52,6 +52,14 @@ describe('CosmosHero — promise and registration note', () => {
     expect(queryByText('landing.hero.home_value')).not.toBeInTheDocument();
   });
 
+  it('says where LIA runs right under the tagline (owner, 2026-12-19)', async () => {
+    const { getByText } = render(await CosmosHero({ lng: 'fr' }));
+    const tagline = getByText('landing.hero.subtitle_top');
+    const platforms = getByText('landing.hero.platforms');
+    expect(platforms.tagName).toBe('P');
+    expect(tagline.nextElementSibling).toBe(platforms);
+  });
+
   it('ends on its three proof items: no code link, no registration note (owner, 2026-12-05)', async () => {
     const { getByText, queryByText } = render(await CosmosHero({ lng: 'fr' }));
     for (const proof of ['proof_origin', 'proof_accounts', 'proof_control']) {

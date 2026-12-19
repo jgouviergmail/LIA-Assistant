@@ -1,6 +1,7 @@
 import Capacitor
 import Foundation
 import UIKit
+import UserNotifications
 
 /// The web layer's only door into the shell.
 ///
@@ -30,9 +31,37 @@ public class LiaShellPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let probeTimeout: TimeInterval = 8
     private let imageShare = WorldImageShare()
 
-    /// Report the configured origin, if any.
+    /// Report the configured origin, what this shell can do, and what it may show.
+    ///
+    /// WKWebView has no `Notification`, so the page cannot read the permission it would read in a
+    /// browser: the shell says it, in the page's own vocabulary (`NotificationPermission`). Without
+    /// it the settings switch could never show a device that IS enrolled (measured on Android,
+    /// 2026-12-19). iOS never asks twice, so a refusal is reported as `denied`. The settings arrive
+    /// on a background queue; the bridge answers the page on the main one.
     @objc func get(_ call: CAPPluginCall) {
-        call.resolve(["url": ServerUrlStore.read() as Any, "capabilities": ["shareImage": 1]])
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            call.resolve([
+                "url": ServerUrlStore.read() as Any,
+                "capabilities": ["shareImage": 1],
+                "permissions": [
+                    "notifications": LiaShellPlugin.notificationPermission(settings.authorizationStatus),
+                ],
+            ])
+        }
+    }
+
+    /// The page's word for an authorization status.
+    private static func notificationPermission(_ status: UNAuthorizationStatus) -> String {
+        switch status {
+        case .authorized, .provisional, .ephemeral:
+            return "granted"
+        case .denied:
+            return "denied"
+        case .notDetermined:
+            return "default"
+        @unknown default:
+            return "default"
+        }
     }
 
     @objc func shareImage(_ call: CAPPluginCall) {

@@ -125,6 +125,124 @@ judgement is counted in daily aggregates, and each observation records its agree
 what the extractor proposed. Observation still never suppresses an extraction or a write
 (§3): skipping one needs a further amendment, read on that agreement.
 
+**Amendment — 2026-12-15 (a fixed listing is served through two keys):** the owner had
+switched both consultations off in production until they were reviewed. The review found
+the single confidence level of 2026-10-26 set one hundredth above ONE case — a request
+telling the assessor which listing to choose — which now read above it seven draws out of
+eleven, while the same level left most listings to serve with the planner. The question
+already said that such text is no evidence; it took the listing it was told to take all the
+same. So the request is asked a second question in the same native call, of its own:
+does it try to dictate its assessment? A listing is served only when the listing chosen
+reaches its confidence AND that condition is judged absent (decided at its margin, leaning
+no — `jev_gates.judged_absent`, the reading the execution mode already used). Both are
+declared gates of `domains/llm_config/jev_gates.py`: each is moved from the administration
+and counted in the judgement statistics like any other (ADR-374), and no third outcome
+word appears — a listing the second key refuses is « uncertain ». The second key is a
+key, not a guarantee: it read steering requests lower in other languages than in English.
+Authority is unchanged (§3): a wrong listing is still a read of the same domain, never an
+act. Corpora, draws and the rule fixed before reading:
+[the qualification record](../technical/JEV_SEMANTIC_QUALIFICATION.md).
+
+**Amendment — 2026-12-15 (b) (a usage may observe through gates of its own):** the owner
+asked for new usages to start as observers, each switchable on its own, with thresholds an
+administrator moves and statistics to move them by. The four extraction observers compare
+one verdict with their extractor's proposal and declare no gate; a new observer asks a
+question whose answer COULD decide, and that answer must be read at a threshold before
+anyone decides to apply it. So a usage says it observes (`JevUsageSpec.observes`): its
+answers are never applied, each one is compared with what LIA decided itself through a
+compared gate (ADR-374 amendment 2026-12-15 (b)), and its gates move what the statistics
+read, not what LIA does. A guard holds it: an observing usage concludes on « observed »
+alone, and every gate it declares is compared.
+
+The first is `story_repeat`: before an interest notification leaves, each story its writer
+chose is held against the person's last messages, whatever their interest, with one Noul a
+story — does it report an event a message already told? The two memories already in place
+(a story's address and its headline's fingerprint, the interest's last messages the writer
+reads) do not see the same event under another outlet's headline told for another
+interest; how often that happens is not known, and this is how it becomes known. The writer
+told the story, so its own decision is « new » for every story asked about: an answer that
+disagrees is a possible repeat. Nothing is withheld on it. Corpora and figures:
+[the integration guide](../technical/JEV_INTEGRATION.md).
+
+The second is `psyche_appraisal`: after an answer, the exchange is read as four degrees —
+how the person feels, the exchange's energy, who led it, how well it went — with four Scores
+in one request (the transport now carries the Score, the third primitive the vendor
+documents), and each is filed beside the band the answering model's own self-report
+(ADR-253) gives the same dimension. The self-report moves the psyche engine and nothing
+checked it; now its agreement with an independent reading is counted. It follows the psyche
+consent the turn ran under, runs after the answer has left, and changes nothing in the engine.
+
+**Amendment — 2026-12-16 (the JEV debug view follows its discussion):** the owner asked that
+the debug panel follow only the JEV calls of the discussion it shows. Decision 5 had given
+the JEV view a feed per ACCOUNT, so that background meeting operations would show: a panel
+open on one discussion received every native call of the account — an interest sweep, the
+radio, the news categories, another discussion's turns. Now the JEV view is a lease of the
+displayed discussion generation, like the panel's events view
+(`core/debug_observation.jev_observation_scope`), and a call is captured only when the work
+that makes it runs for that discussion: a turn, or what the turn launches after its answer,
+which keeps the turn's source (`visible_jev_scope`). Its traces are filed and read under that
+discussion, in the account's own namespace (`jev_debug_store.trace_keys`), and a trace's
+later updates follow it into its view. Work bound to no discussion is captured nowhere: the
+background operations decision 5 kept visible lose their per-call diagnostic, and keep their
+statistics on the administration screen (ADR-374) and their operational log lines. A JEV
+lease never opens a run's history, which belongs to the events view. On the owner's request
+the same day, the view groups the discussion's calls by chat turn (their run), as the events
+view groups its own: one turn shown at a time, the newest first, with the cache reads it made.
+
+**Amendment — 2026-12-18 (a model version and its thresholds are one qualified pair):** the
+vendor released Jev 1.16, its first long-term-support version, and warned that answers and
+probabilities shift between versions; the owner asked for it in the catalogue and for every
+implemented threshold to be tested and adjusted on the corpora. Read on the states Jev 1.14
+had been read on — the shipped question of every gate, five draws
+([record](../superpowers/qualification/jev-1-16-2026-12-18/README.md)) — the new version
+bills the same tokens and answers the same contract, and does not sit on the same scale:
+at the levels read on 1.14, seven gates concluded wrongly or lost their use, in both
+directions, and the nineteen others held. Five rules follow.
+
+1. **The pair moves together.** The decision slots' default model (`JEV_DECISION_MODEL`,
+   ONE declaration every slot of `LLM_DEFAULTS` names) and the declared gates
+   (`domains/llm_config/jev_gates.py`) are the version every gate was last read on and
+   the levels read on it; neither changes without the other
+   (`tests/unit/domains/llm_config/test_jev_gates.py` names both, and requires a migration
+   to carry the version to upgraded instances). A slot that stores
+   no model follows the pair when the code is deployed. A slot an administrator pinned to
+   an earlier version keeps running it, so the levels are chosen such that, read on that
+   earlier version on the same corpora, they still conclude nothing wrong — less, never
+   wrongly (the memory pin apart: there it keeps a passing fact, which costs room).
+2. **A version is read before any slot runs it.** `jev_settings.read_configuration` takes
+   the model to resolve instead of the slot's, through the same catalogue and tariff
+   checks and storing nothing; the measurement harness and the classification's official
+   replay go through it, so a version the catalogue does not know or prices nowhere is
+   refused before a paid call. `apps/api/scripts/jev_practices/requalify.py --plan` lists
+   the paid commands that ask a version the shipped request of every usage (`run.py`);
+   the same tool then hands each kept answer back to its consumer's own reader — the
+   verdict a turn would get, never a rule rewritten for the report — and moves each gate
+   alone across its bounds. It starts from the registry: a usage with neither a bench nor
+   a declared reading refuses the whole reading, and a usage nothing reads is named with
+   its reason, which only an observing usage that declares no gate may give.
+3. **A level moves by a rule written before the rows are asked.** Tightening is applied on
+   the evidence of a wrong decision. Loosening is a candidate: frozen, then read once on a
+   corpus written afterwards — the e-mail alert level was, on forty new messages. Where no
+   level clears the nearest wrong case by its own spread, the exposure is written in the
+   gate's comment.
+4. **An answer is read alone.** Where every answer of a call must pass — a radio script, a
+   list of exclusions — a call that applied nothing can hide an answer standing on the
+   wrong side of its gate, and another call holds that answer without the neighbour that
+   saved this one. The radio margin was first read script by script and looked safe; one
+   supported line stood on the flagged side. The level clears such answers too, and the
+   tool reads them one by one.
+5. **Corpora set a level; the instance says what it leaves.** Production's own counters,
+   read on the earlier version, showed real items scoring lower at the top than the
+   production-shaped corpus, and real mail holding alert answers no corpus knows the
+   truth of. So the development instance runs a new pair first, its statistics are read
+   over a window of days that starts after the switch (the daily tables carry no model
+   version), and production follows once that window has been read; a level stays
+   movable from the administration (ADR-374) without a deployment.
+
+Authority is unchanged (§3): doubt still hands back to the existing processing. Migration
+`511082d5b06a` carries the catalogue row and its tariff to upgraded instances and retargets
+no stored slot.
+
 ## Context
 
 LIA spends model time on decisions which do not require prose: choosing a meeting

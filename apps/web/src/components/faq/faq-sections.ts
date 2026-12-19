@@ -42,6 +42,7 @@ import {
   Plug,
   RadioSet,
   Repeat,
+  Rows3,
   ScrollText,
   Send,
   Server,
@@ -100,6 +101,7 @@ export const FAQ_SECTION_ICONS: Record<string, LucideIcon> = {
   privacy: Shield,
   other: HelpCircle,
   today: Sunrise,
+  feed: Rows3,
   weather: CloudSun,
   telegram: Send,
   external_access: Smartphone,
@@ -118,6 +120,7 @@ export const FAQ_SECTION_ICONS: Record<string, LucideIcon> = {
 export const FAQ_SECTIONS = [
   'getting_started',
   'today',
+  'feed',
   'weather',
   'chat',
   'world',

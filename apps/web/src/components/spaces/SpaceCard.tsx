@@ -3,7 +3,7 @@
 import { useTranslation } from 'react-i18next';
 import { Library, Pencil, ShieldCheck, Star, Trash2 } from '@/lib/icons';
 import { ExpandableDescription } from '@/components/ui/expandable-description';
-import { Card, CardContent, CardHeader, type CardProps } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { RowActions, type RowAction } from '@/components/ui/row-actions';
 import { SpaceActivationToggle } from './SpaceActivationToggle';
@@ -24,7 +24,6 @@ interface SpaceCardProps {
   favoriting?: boolean;
   /** THIS space's activation is being saved: its switch is busy. */
   toggling?: boolean;
-  surface?: CardProps['surface'];
 }
 
 export function SpaceCard({
@@ -36,7 +35,6 @@ export function SpaceCard({
   onToggleFavorite,
   favoriting,
   toggling,
-  surface = 'primary',
 }: SpaceCardProps) {
   const { t, i18n } = useTranslation();
   // A space another domain manages by role (meetings, kept answers): the
@@ -60,7 +58,6 @@ export function SpaceCard({
 
   return (
     <Card
-      surface={surface}
       variant="interactive"
       className="group flex h-full min-w-0 flex-col cursor-pointer"
       role="link"

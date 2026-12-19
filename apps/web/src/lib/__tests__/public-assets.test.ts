@@ -18,6 +18,15 @@ it('reads an anonymous same-origin static body without consuming or authenticati
     })
   );
 });
+it('reads the shapes of a 3D companion, raw bytes like any other asset', async () => {
+  const response = new Response(new Uint8Array([76, 73, 65, 51]));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response)
+  );
+  const { signal } = new AbortController();
+  expect(await readPublicAssetResponse('/avatars/bip3d/v1/model.bin', signal)).toBe(response);
+});
 it.each([
   'https://other.test/sound.mp3',
   '//other.test/sound.mp3',

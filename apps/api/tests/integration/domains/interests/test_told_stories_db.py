@@ -64,6 +64,32 @@ def _story(slug: str) -> InterestStory:
     return story
 
 
+async def test_the_last_messages_are_the_persons_whatever_the_interest(
+    async_session: AsyncSession,
+    owner: User,
+    interests: InterestRepository,
+    ledger: InterestNotificationRepository,
+) -> None:
+    """What a new story is held against: newest first, across interests, within the window,
+    without the rows that kept no message, and never another person's."""
+    other = await _person(async_session)
+    probes = await interests.create(user_id=owner.id, topic="probes", category="science")
+    chess = await interests.create(user_id=owner.id, topic="chess", category="other")
+    theirs = await interests.create(user_id=other.id, topic="probes", category="science")
+    await _told(ledger, owner, probes, content="Told two days ago.", days_ago=2)
+    await _told(ledger, owner, chess, content="Told yesterday.", days_ago=1)
+    await _told(ledger, owner, chess, content="Told long ago.", days_ago=40)
+    await _told(ledger, owner, probes, content=None, days_ago=0)
+    await _told(ledger, other, theirs, content="Told to someone else.", days_ago=0)
+
+    since = NOW - timedelta(days=30)
+    assert await ledger.get_recent_messages(owner.id, since=since, limit=10) == (
+        "Told yesterday.",
+        "Told two days ago.",
+    )
+    assert await ledger.get_recent_messages(owner.id, since=since, limit=1) == ("Told yesterday.",)
+
+
 async def _told(
     ledger: InterestNotificationRepository,
     user: User,

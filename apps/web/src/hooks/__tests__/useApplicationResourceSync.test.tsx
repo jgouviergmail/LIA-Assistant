@@ -16,9 +16,7 @@ describe('application resource invalidation', () => {
     act(() => {
       publishApplicationResources('one', new Set(['chat_shortcuts']));
     });
-    await waitFor(() =>
-      expect(warning).toHaveBeenCalledWith('common.refresh_failed')
-    );
+    await waitFor(() => expect(warning).toHaveBeenCalledWith('common.refresh_failed'));
     expect(reset).not.toHaveBeenCalled();
     act(() => {
       publishApplicationResources('one', new Set(['chat_shortcuts']));

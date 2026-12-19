@@ -40,9 +40,10 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, NamedTuple
+from zoneinfo import ZoneInfo
 
 from src.core.time_utils import now_utc
-from src.domains.briefing.constants import SECTION_FOR_YOU
+from src.domains.briefing.constants import SECTION_FOR_YOU, SECTION_NEWS
 from src.domains.briefing.schemas import (
     AgendaData,
     BirthdaysData,
@@ -52,10 +53,14 @@ from src.domains.briefing.schemas import (
     ForYouData,
     HealthData,
     MailsData,
+    MediaData,
     RemindersData,
     TasksData,
     WeatherData,
 )
+from src.domains.media.schemas import TvBroadcastResponse, TvChannelResponse
+from src.domains.media.tv_genres import TvGenre
+from src.domains.news.overview import NewsOverview
 from src.domains.radio.constants import FACT_KEY_MAX_CHARS, FACT_TEXT_MAX_CHARS
 from src.domains.radio.facts import FactKind, RadioFact, Sensitivity
 from src.domains.shared.commercial_content import is_commercial_content
@@ -87,7 +92,22 @@ class PersonalSource(StrEnum):
     #: The week in the private workspaces (owner rule 2026-11-18): counts, time, titles.
     FOCUS = "focus"
     THEATRE = "theatre"
+    #: Tonight on the listener's screens: the Media card's own picks (TV, cinema, streaming).
+    MEDIA = "media"
+    #: What waits in the listener's own News — a count. Never ``news``: that names the
+    #: station's newsroom, whose articles are another material (``facts.ALLOWED_KINDS``).
+    NEWS_FEED = "news_feed"
 
+
+#: The sources whose FEATURE a deployment may not mount, and the flag that mounts it: the
+#: settings offer no switch for a source the instance can never read (``options``). A source
+#: absent from this table is offered on every instance — the older ones predate it, and each
+#: one's reader answers for a feature switched off (``SourceNotOpened``, a section the
+#: briefing reports as not configured).
+SOURCE_FEATURE_FLAGS: Final[dict[PersonalSource, str]] = {
+    PersonalSource.MEDIA: "media_enabled",
+    PersonalSource.NEWS_FEED: "news_enabled",
+}
 
 #: The sources of the personal corner (the things to note); every other one makes the day.
 CORNER_SOURCES: Final[frozenset[PersonalSource]] = frozenset(
@@ -101,6 +121,7 @@ CORNER_SOURCES: Final[frozenset[PersonalSource]] = frozenset(
         PersonalSource.CONVERSATION,
         PersonalSource.FOCUS,
         PersonalSource.THEATRE,
+        PersonalSource.NEWS_FEED,
     }
 )
 
@@ -150,6 +171,9 @@ MAX_PER_SOURCE: Final[dict[PersonalSource, int]] = {
     # One summary each: the week, its identical titles told once.
     PersonalSource.FOCUS: 1,
     PersonalSource.THEATRE: 1,
+    # An evening, not a programme guide: what the listener keeps, then one of each screen.
+    PersonalSource.MEDIA: 4,
+    PersonalSource.NEWS_FEED: 1,
 }
 
 
@@ -308,6 +332,75 @@ def _weather(data: WeatherData) -> Iterator[PersonalDraft]:
     )
 
 
+def _airing(
+    lead: str, broadcast: TvBroadcastResponse, channel: TvChannelResponse, zone: ZoneInfo
+) -> PersonalDraft:
+    """One airing: its title, the guide's own genre, its channel, its hour on the guide's clock.
+
+    The clock is SAID (« Paris time »): a guide is its country's, and a listener living
+    elsewhere would hear the wrong hour from a bare one. Never the synopsis — a third
+    party's long text has no place in the listener's pack.
+    """
+    genre = (
+        "" if broadcast.genre is TvGenre.OTHER else f" ({broadcast.genre.value.replace('_', ' ')})"
+    )
+    city = zone.key.rsplit("/", 1)[-1].replace("_", " ")
+    text = (
+        f'{lead}: "{broadcast.title}"{genre} on {channel.name} '
+        f"at {broadcast.start_at.astimezone(zone):%H:%M} ({city} time)"
+    )
+    # The guide's own key of a broadcast: an airing both kept and picked is ONE fact.
+    key = f"screen:tv:{broadcast.channel_id}:{broadcast.start_at.isoformat()}"
+    return PersonalDraft(FactKind.SCREEN, text, key, Sensitivity.PERSONAL)
+
+
+def _media(data: MediaData) -> Iterator[PersonalDraft]:
+    """Tonight on the listener's screens: what they keep first, then one of each screen."""
+    zone = ZoneInfo(data.zone)
+    kept = [
+        _airing("A film the listener keeps airs tonight", airing.broadcast, airing.channel, zone)
+        for airing in data.kept
+    ]
+    told = {draft.key for draft in kept}
+    picks = [
+        draft
+        for draft in (
+            _airing("On TV tonight", pick.broadcast, pick.channel, zone) for pick in data.broadcasts
+        )
+        if draft.key not in told
+    ]
+    yield from kept
+    yield from picks[:1]
+    if data.film is not None:
+        rating = data.film.vote_average
+        rated = f", rated {round(rating, 1)} out of 10" if rating is not None else ""
+        text = f'Best-rated film now showing at the cinema: "{data.film.title}"{rated}'
+        yield PersonalDraft(
+            FactKind.SCREEN, text, f"screen:cinema:{data.film.tmdb_id}", Sensitivity.PERSONAL
+        )
+    for pick in data.stream.picks:
+        # An observed offer, never a promise of access: a suggestion, said as one.
+        what = "series" if pick.work.ref.kind == "tv" else "film"
+        text = f'Streaming suggestion: the {what} "{pick.work.title}"'
+        if pick.source == "kept":
+            text += ", which the listener keeps to watch"
+        key = f"screen:stream:{pick.work.ref.kind}:{pick.work.ref.tmdb_id}"
+        yield PersonalDraft(FactKind.SCREEN, text, key, Sensitivity.PERSONAL)
+    yield from picks[1:]
+
+
+def _news_feed(data: NewsOverview) -> Iterator[PersonalDraft]:
+    """The listener's own News, as ONE count: an article never enters a personal pack."""
+    unread = data.page.unread
+    if data.collection == "disabled" or not unread:
+        return
+    # The feed's own exact figure, keyed by it: the same count is never told twice.
+    text = (
+        f"Unread articles in the listener's News: {unread} (followed sources: {data.sources.total})"
+    )
+    yield PersonalDraft(FactKind.READING, text, f"reading:news:{unread}", Sensitivity.PERSONAL)
+
+
 def _read[T](
     section: CardSection, kind: type[T], render: Callable[[T], Iterator[PersonalDraft]]
 ) -> Iterator[PersonalDraft]:
@@ -325,16 +418,24 @@ _READERS: Final[dict[PersonalSource, Callable[[CardsBundle], Iterator[PersonalDr
     PersonalSource.MAILS: lambda cards: _read(cards.mails, MailsData, _mails),
     PersonalSource.HEALTH: lambda cards: _read(cards.health, HealthData, _health),
     PersonalSource.WEATHER: lambda cards: _read(cards.weather, WeatherData, _weather),
+    PersonalSource.MEDIA: lambda cards: _read(cards.media, MediaData, _media),
+    PersonalSource.NEWS_FEED: lambda cards: _read(cards.news, NewsOverview, _news_feed),
 }
 
 
 #: The sources the Today Briefing reads — the others come from the radio's readers.
 BRIEFING_SOURCES: Final[frozenset[PersonalSource]] = frozenset(_READERS)
 
-#: Source names match the briefing's sections, except commitments (its For You card).
+#: The sources whose name is not their briefing section's: commitments are its For You
+#: card, and the listener's News its ``news`` card.
+_SECTION_OF: Final[dict[PersonalSource, str]] = {
+    PersonalSource.COMMITMENTS: SECTION_FOR_YOU,
+    PersonalSource.NEWS_FEED: SECTION_NEWS,
+}
+
+#: The briefing section each of those sources is read from.
 BRIEFING_SECTIONS: Final[dict[PersonalSource, str]] = {
-    source: SECTION_FOR_YOU if source is PersonalSource.COMMITMENTS else source.value
-    for source in BRIEFING_SOURCES
+    source: _SECTION_OF.get(source, source.value) for source in BRIEFING_SOURCES
 }
 
 

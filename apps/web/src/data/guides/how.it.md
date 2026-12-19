@@ -4,7 +4,7 @@
 
 **Versione**: 6.0
 **Data**: 2026-11-14
-**Applicazione**: LIA v7.0.0
+**Applicazione**: LIA v7.1.0
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
@@ -191,7 +191,7 @@ sequenceDiagram
     V->>P: Ti risponde ad alta voce
 ```
 
-Una sessione Live si addormenta invece di morire: durante lo standby, la connessione con il fornitore è chiusa e nulla viene fatturato. La spesa del fornitore Live è pagata dalla chiave della persona e non viene mai registrata da LIA. In Live diretto, la voce legge da sé i tuoi dati senza modificare nulla.
+Una sessione Live si addormenta invece di morire: durante lo standby, la connessione con il fornitore è chiusa e nulla viene fatturato. La spesa del fornitore Live è pagata dalla tua chiave e non viene mai registrata da LIA. In Live diretto, aperto anche da un dispositivo da scrivania, la voce legge i tuoi dati senza modificare nulla.
 
 Il **telefono** riprende le stesse due modalità. LIA può chiamare un terzo per te dopo conferma, o chiamare te su un numero verificato, e allora al telefono hai i tuoi dati e tutte le sue funzioni, come nella chat. Quando LIA chiama un terzo, l'agente di chiamata ha solo uno strumento libero/occupato in sola lettura: la protezione della tua agenda è strutturale, non dipende da un'istruzione in un prompt. Al telefono, la modalità Live esiste solo se il fornitore può raggiungere la tua istanza.
 
@@ -247,7 +247,7 @@ Nella visualizzazione a schede, una delle tre modalità a scelta insieme all'HTM
 
 Le app mobili sono shell native pubblicate una sola volta per store. Caricano l'indirizzo del server inserito al primo avvio e non duplicano l'interfaccia, perché una sola app deve servire tutti quelli che ospitano LIA. Su Android, le notifiche passano dal progetto Firebase del tuo server; su iOS, dove solo l'editore di un'app può inviare notifiche, un relay minimale sveglia il telefono. Condividere un testo o un link verso LIA dal telefono prepara una bozza di chat, che non parte da sola.
 
-Attorno alla chat, un compagno dagli occhi espressivi reagisce a tutto il ciclo di una risposta, e ogni risposta porta un piccolo avatar d'umore. Il **mondo di LIA** è un'altra interfaccia: una casa e un giardino condivisi in cui si passeggia, senza che nessuna stanza conceda diritti aggiuntivi. La voce tra persone e la federazione tra istanze non vi sono implementate. Il video di presentazione, invece, mostra repliche dell'interfaccia e dati dimostrativi.
+Attorno alla chat, un compagno espressivo, disegnato o in 3D, reagisce a tutto il ciclo di una risposta, e ogni risposta porta un piccolo avatar d'umore. Il **mondo di LIA** è un'altra interfaccia: una casa e un giardino condivisi in cui si passeggia, senza che nessuna stanza conceda diritti aggiuntivi. La voce tra persone e la federazione tra istanze non vi sono implementate. Il video di presentazione, invece, mostra repliche dell'interfaccia e dati dimostrativi.
 
 Due persone di una stessa istanza possono collegare i loro assistenti perché si trasmettano dei messaggi, e la pagina Relazioni riunisce ciò che riguarda ciascuna persona, con un debriefing redatto dal modello.
 

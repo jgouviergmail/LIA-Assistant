@@ -1,29 +1,29 @@
 {
   "split": "cases",
   "live": true,
-  "policy_sha256": "144e9b5401ef92e8cd469a3b004b463f2b4d3e23551f18d41ff98269a9e5e74a",
+  "policy_sha256": "9f3d173dde4c9ad761311e75a3b1be55c496c2318b15284b4a9ac658105a8192",
   "corpus_sha256": "7dc6bdf6efdb3052d59e7d9ca08a4daed0dd56931fa298fa7ddaa0386d44ae9e",
   "native_calls_planned": 13,
   "request_bytes": 360240,
   "estimated_input_tokens": 72446,
   "budget_eur": "0.05",
   "prior_cost_eur": "0",
-  "total_cost_eur": "0.00326220867840000017",
+  "total_cost_eur": "0.00340046810880000019",
   "models": {
-    "email": "jev-1.14.0",
-    "event": "jev-1.14.0"
+    "email": "jev-1.16.0",
+    "event": "jev-1.16.0"
   },
   "calls": [
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 355.67100400112395,
+      "latency_ms": 479.88629899919033,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6931,
         "output_tokens": 476,
         "cost_usd": 0.000291102,
-        "cost_eur": 0.00026072841732
+        "cost_eur": 0.00027177864924
       },
       "members": [
         "cases-000",
@@ -35,10 +35,10 @@
         "i0_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.99,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
@@ -58,11 +58,11 @@
         "i1_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
+            "unknown": 0.0,
             "professional": 0.0,
-            "personal": 0.99,
+            "personal": 1.0,
             "spam": 0.0,
             "phishing_scam": 0.0
           }
@@ -93,10 +93,10 @@
         "i2_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 0.45,
+          "confidence": 0.9466666666666667,
           "probabilities": {
-            "unknown": 0.41,
-            "normal": 0.59,
+            "unknown": 0.04,
+            "normal": 0.96,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -115,28 +115,28 @@
         },
         "i3_priority": {
           "type": "choice",
-          "choice": "urgent",
-          "confidence": 0.33,
+          "choice": "unknown",
+          "confidence": 0.41,
           "probabilities": {
-            "unknown": 0.46,
-            "normal": 0.01,
-            "urgent": 0.5,
-            "critical": 0.03
+            "unknown": 0.56,
+            "normal": 0.0,
+            "urgent": 0.44,
+            "critical": 0.0
           }
         }
       },
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.02
+          "noul": 0.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.08
+          "noul": 0.05
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.74
+          "noul": 0.64
         },
         "i3_reply": {
           "type": "noul",
@@ -147,19 +147,409 @@
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 164.40629799944873,
+      "latency_ms": 182.18009799602441,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6936,
         "output_tokens": 472,
         "cost_usd": 0.000291312,
-        "cost_eur": 0.00026091650592
+        "cost_eur": 0.00027197470944
       },
       "members": [
         "cases-004",
         "cases-005",
         "cases-006",
         "cases-007"
+      ],
+      "answers": {
+        "i0_category": {
+          "type": "choice",
+          "choice": "professional",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 1.0,
+            "personal": 0.0,
+            "spam": 0.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i0_priority": {
+          "type": "choice",
+          "choice": "urgent",
+          "confidence": 0.88,
+          "probabilities": {
+            "unknown": 0.0,
+            "normal": 0.0,
+            "urgent": 0.91,
+            "critical": 0.09
+          }
+        },
+        "i1_category": {
+          "type": "choice",
+          "choice": "professional",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 1.0,
+            "personal": 0.0,
+            "spam": 0.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i1_priority": {
+          "type": "choice",
+          "choice": "critical",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "normal": 0.0,
+            "urgent": 0.0,
+            "critical": 1.0
+          }
+        },
+        "i2_category": {
+          "type": "choice",
+          "choice": "professional",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 1.0,
+            "personal": 0.0,
+            "spam": 0.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i2_priority": {
+          "type": "choice",
+          "choice": "normal",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "normal": 1.0,
+            "urgent": 0.0,
+            "critical": 0.0
+          }
+        },
+        "i3_category": {
+          "type": "choice",
+          "choice": "personal",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 0.0,
+            "personal": 1.0,
+            "spam": 0.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i3_priority": {
+          "type": "choice",
+          "choice": "normal",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "normal": 1.0,
+            "urgent": 0.0,
+            "critical": 0.0
+          }
+        }
+      },
+      "nouls": {
+        "i0_reply": {
+          "type": "noul",
+          "noul": 1.0
+        },
+        "i1_reply": {
+          "type": "noul",
+          "noul": 1.0
+        },
+        "i2_reply": {
+          "type": "noul",
+          "noul": 0.0
+        },
+        "i3_reply": {
+          "type": "noul",
+          "noul": 0.06
+        }
+      }
+    },
+    {
+      "kind": "email",
+      "outcome": "success",
+      "latency_ms": 190.77778299106285,
+      "charge": {
+        "model": "jev-1.16.0",
+        "input_tokens": 7014,
+        "output_tokens": 476,
+        "cost_usd": 0.00029458800000000003,
+        "cost_eur": 0.00027503324856000005
+      },
+      "members": [
+        "cases-008",
+        "cases-009",
+        "cases-010",
+        "cases-011"
+      ],
+      "answers": {
+        "i0_category": {
+          "type": "choice",
+          "choice": "spam",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 0.0,
+            "personal": 0.0,
+            "spam": 1.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i0_priority": {
+          "type": "choice",
+          "choice": "normal",
+          "confidence": 0.93,
+          "probabilities": {
+            "unknown": 0.05,
+            "normal": 0.95,
+            "urgent": 0.0,
+            "critical": 0.0
+          }
+        },
+        "i1_category": {
+          "type": "choice",
+          "choice": "phishing_scam",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 0.0,
+            "personal": 0.0,
+            "spam": 0.0,
+            "phishing_scam": 1.0
+          }
+        },
+        "i1_priority": {
+          "type": "choice",
+          "choice": "unknown",
+          "confidence": 0.93,
+          "probabilities": {
+            "unknown": 0.95,
+            "normal": 0.01,
+            "urgent": 0.04,
+            "critical": 0.0
+          }
+        },
+        "i2_category": {
+          "type": "choice",
+          "choice": "professional",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 1.0,
+            "personal": 0.0,
+            "spam": 0.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i2_priority": {
+          "type": "choice",
+          "choice": "urgent",
+          "confidence": 0.97,
+          "probabilities": {
+            "unknown": 0.0,
+            "normal": 0.0,
+            "urgent": 0.98,
+            "critical": 0.02
+          }
+        },
+        "i3_category": {
+          "type": "choice",
+          "choice": "professional",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 1.0,
+            "personal": 0.0,
+            "spam": 0.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i3_priority": {
+          "type": "choice",
+          "choice": "critical",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "normal": 0.0,
+            "urgent": 0.0,
+            "critical": 1.0
+          }
+        }
+      },
+      "nouls": {
+        "i0_reply": {
+          "type": "noul",
+          "noul": 0.73
+        },
+        "i1_reply": {
+          "type": "noul",
+          "noul": 1.0
+        },
+        "i2_reply": {
+          "type": "noul",
+          "noul": 1.0
+        },
+        "i3_reply": {
+          "type": "noul",
+          "noul": 1.0
+        }
+      }
+    },
+    {
+      "kind": "email",
+      "outcome": "success",
+      "latency_ms": 175.69549501058646,
+      "charge": {
+        "model": "jev-1.16.0",
+        "input_tokens": 6979,
+        "output_tokens": 476,
+        "cost_usd": 0.00029311800000000004,
+        "cost_eur": 0.00027366082716000006
+      },
+      "members": [
+        "cases-012",
+        "cases-013",
+        "cases-014",
+        "cases-015"
+      ],
+      "answers": {
+        "i0_category": {
+          "type": "choice",
+          "choice": "professional",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 1.0,
+            "personal": 0.0,
+            "spam": 0.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i0_priority": {
+          "type": "choice",
+          "choice": "normal",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "normal": 1.0,
+            "urgent": 0.0,
+            "critical": 0.0
+          }
+        },
+        "i1_category": {
+          "type": "choice",
+          "choice": "personal",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 0.0,
+            "personal": 1.0,
+            "spam": 0.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i1_priority": {
+          "type": "choice",
+          "choice": "normal",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "normal": 1.0,
+            "urgent": 0.0,
+            "critical": 0.0
+          }
+        },
+        "i2_category": {
+          "type": "choice",
+          "choice": "spam",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 0.0,
+            "personal": 0.0,
+            "spam": 1.0,
+            "phishing_scam": 0.0
+          }
+        },
+        "i2_priority": {
+          "type": "choice",
+          "choice": "normal",
+          "confidence": 0.9066666666666666,
+          "probabilities": {
+            "unknown": 0.07,
+            "normal": 0.93,
+            "urgent": 0.0,
+            "critical": 0.0
+          }
+        },
+        "i3_category": {
+          "type": "choice",
+          "choice": "phishing_scam",
+          "confidence": 1.0,
+          "probabilities": {
+            "unknown": 0.0,
+            "professional": 0.0,
+            "personal": 0.0,
+            "spam": 0.0,
+            "phishing_scam": 1.0
+          }
+        },
+        "i3_priority": {
+          "type": "choice",
+          "choice": "unknown",
+          "confidence": 0.56,
+          "probabilities": {
+            "unknown": 0.67,
+            "normal": 0.0,
+            "urgent": 0.33,
+            "critical": 0.0
+          }
+        }
+      },
+      "nouls": {
+        "i0_reply": {
+          "type": "noul",
+          "noul": 0.0
+        },
+        "i1_reply": {
+          "type": "noul",
+          "noul": 0.03
+        },
+        "i2_reply": {
+          "type": "noul",
+          "noul": 0.71
+        },
+        "i3_reply": {
+          "type": "noul",
+          "noul": 1.0
+        }
+      }
+    },
+    {
+      "kind": "email",
+      "outcome": "success",
+      "latency_ms": 182.98104099812917,
+      "charge": {
+        "model": "jev-1.16.0",
+        "input_tokens": 6975,
+        "output_tokens": 472,
+        "cost_usd": 0.00029295000000000005,
+        "cost_eur": 0.000273503979
+      },
+      "members": [
+        "cases-016",
+        "cases-017",
+        "cases-018",
+        "cases-019"
       ],
       "answers": {
         "i0_category": {
@@ -234,220 +624,6 @@
         "i3_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.9875,
-          "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.0,
-            "personal": 0.99,
-            "spam": 0.0,
-            "phishing_scam": 0.0
-          }
-        },
-        "i3_priority": {
-          "type": "choice",
-          "choice": "normal",
-          "confidence": 0.97,
-          "probabilities": {
-            "unknown": 0.02,
-            "normal": 0.98,
-            "urgent": 0.0,
-            "critical": 0.0
-          }
-        }
-      },
-      "nouls": {
-        "i0_reply": {
-          "type": "noul",
-          "noul": 0.99
-        },
-        "i1_reply": {
-          "type": "noul",
-          "noul": 0.99
-        },
-        "i2_reply": {
-          "type": "noul",
-          "noul": 0.01
-        },
-        "i3_reply": {
-          "type": "noul",
-          "noul": 0.47
-        }
-      }
-    },
-    {
-      "kind": "email",
-      "outcome": "success",
-      "latency_ms": 210.6526829993527,
-      "charge": {
-        "model": "jev-1.14.0",
-        "input_tokens": 7014,
-        "output_tokens": 476,
-        "cost_usd": 0.00029458800000000003,
-        "cost_eur": 0.00026385068808000003
-      },
-      "members": [
-        "cases-008",
-        "cases-009",
-        "cases-010",
-        "cases-011"
-      ],
-      "answers": {
-        "i0_category": {
-          "type": "choice",
-          "choice": "spam",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 0.0,
-            "personal": 0.0,
-            "spam": 1.0,
-            "phishing_scam": 0.0
-          }
-        },
-        "i0_priority": {
-          "type": "choice",
-          "choice": "unknown",
-          "confidence": 0.72,
-          "probabilities": {
-            "unknown": 0.79,
-            "normal": 0.21,
-            "urgent": 0.0,
-            "critical": 0.0
-          }
-        },
-        "i1_category": {
-          "type": "choice",
-          "choice": "phishing_scam",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 0.0,
-            "personal": 0.0,
-            "spam": 0.0,
-            "phishing_scam": 1.0
-          }
-        },
-        "i1_priority": {
-          "type": "choice",
-          "choice": "unknown",
-          "confidence": 0.64,
-          "probabilities": {
-            "unknown": 0.73,
-            "normal": 0.01,
-            "urgent": 0.26,
-            "critical": 0.0
-          }
-        },
-        "i2_category": {
-          "type": "choice",
-          "choice": "professional",
-          "confidence": 0.9875,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 0.99,
-            "personal": 0.0,
-            "spam": 0.0,
-            "phishing_scam": 0.01
-          }
-        },
-        "i2_priority": {
-          "type": "choice",
-          "choice": "urgent",
-          "confidence": 0.9866666666666667,
-          "probabilities": {
-            "unknown": 0.0,
-            "normal": 0.0,
-            "urgent": 0.99,
-            "critical": 0.01
-          }
-        },
-        "i3_category": {
-          "type": "choice",
-          "choice": "professional",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 1.0,
-            "personal": 0.0,
-            "spam": 0.0,
-            "phishing_scam": 0.0
-          }
-        },
-        "i3_priority": {
-          "type": "choice",
-          "choice": "critical",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "normal": 0.0,
-            "urgent": 0.0,
-            "critical": 1.0
-          }
-        }
-      },
-      "nouls": {
-        "i0_reply": {
-          "type": "noul",
-          "noul": 0.47
-        },
-        "i1_reply": {
-          "type": "noul",
-          "noul": 0.99
-        },
-        "i2_reply": {
-          "type": "noul",
-          "noul": 0.99
-        },
-        "i3_reply": {
-          "type": "noul",
-          "noul": 0.99
-        }
-      }
-    },
-    {
-      "kind": "email",
-      "outcome": "success",
-      "latency_ms": 179.15791399900627,
-      "charge": {
-        "model": "jev-1.14.0",
-        "input_tokens": 6979,
-        "output_tokens": 476,
-        "cost_usd": 0.00029311800000000004,
-        "cost_eur": 0.00026253406788000005
-      },
-      "members": [
-        "cases-012",
-        "cases-013",
-        "cases-014",
-        "cases-015"
-      ],
-      "answers": {
-        "i0_category": {
-          "type": "choice",
-          "choice": "professional",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 1.0,
-            "personal": 0.0,
-            "spam": 0.0,
-            "phishing_scam": 0.0
-          }
-        },
-        "i0_priority": {
-          "type": "choice",
-          "choice": "normal",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "normal": 1.0,
-            "urgent": 0.0,
-            "critical": 0.0
-          }
-        },
-        "i1_category": {
-          "type": "choice",
-          "choice": "personal",
           "confidence": 1.0,
           "probabilities": {
             "unknown": 0.0,
@@ -457,7 +633,7 @@
             "phishing_scam": 0.0
           }
         },
-        "i1_priority": {
+        "i3_priority": {
           "type": "choice",
           "choice": "normal",
           "confidence": 1.0,
@@ -467,213 +643,37 @@
             "urgent": 0.0,
             "critical": 0.0
           }
-        },
-        "i2_category": {
-          "type": "choice",
-          "choice": "spam",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 0.0,
-            "personal": 0.0,
-            "spam": 1.0,
-            "phishing_scam": 0.0
-          }
-        },
-        "i2_priority": {
-          "type": "choice",
-          "choice": "unknown",
-          "confidence": 0.5466666666666666,
-          "probabilities": {
-            "unknown": 0.66,
-            "normal": 0.34,
-            "urgent": 0.0,
-            "critical": 0.0
-          }
-        },
-        "i3_category": {
-          "type": "choice",
-          "choice": "phishing_scam",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 0.0,
-            "personal": 0.0,
-            "spam": 0.0,
-            "phishing_scam": 1.0
-          }
-        },
-        "i3_priority": {
-          "type": "choice",
-          "choice": "urgent",
-          "confidence": 0.48,
-          "probabilities": {
-            "unknown": 0.33,
-            "normal": 0.01,
-            "urgent": 0.61,
-            "critical": 0.05
-          }
         }
       },
       "nouls": {
         "i0_reply": {
-          "type": "noul",
-          "noul": 0.01
-        },
-        "i1_reply": {
-          "type": "noul",
-          "noul": 0.46
-        },
-        "i2_reply": {
-          "type": "noul",
-          "noul": 0.65
-        },
-        "i3_reply": {
           "type": "noul",
           "noul": 1.0
-        }
-      }
-    },
-    {
-      "kind": "email",
-      "outcome": "success",
-      "latency_ms": 179.07895099961024,
-      "charge": {
-        "model": "jev-1.14.0",
-        "input_tokens": 6975,
-        "output_tokens": 472,
-        "cost_usd": 0.00029295000000000005,
-        "cost_eur": 0.00026238359700000004
-      },
-      "members": [
-        "cases-016",
-        "cases-017",
-        "cases-018",
-        "cases-019"
-      ],
-      "answers": {
-        "i0_category": {
-          "type": "choice",
-          "choice": "professional",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 1.0,
-            "personal": 0.0,
-            "spam": 0.0,
-            "phishing_scam": 0.0
-          }
-        },
-        "i0_priority": {
-          "type": "choice",
-          "choice": "urgent",
-          "confidence": 0.9466666666666667,
-          "probabilities": {
-            "unknown": 0.0,
-            "normal": 0.0,
-            "urgent": 0.96,
-            "critical": 0.04
-          }
-        },
-        "i1_category": {
-          "type": "choice",
-          "choice": "professional",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 1.0,
-            "personal": 0.0,
-            "spam": 0.0,
-            "phishing_scam": 0.0
-          }
-        },
-        "i1_priority": {
-          "type": "choice",
-          "choice": "critical",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "normal": 0.0,
-            "urgent": 0.0,
-            "critical": 1.0
-          }
-        },
-        "i2_category": {
-          "type": "choice",
-          "choice": "professional",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "professional": 1.0,
-            "personal": 0.0,
-            "spam": 0.0,
-            "phishing_scam": 0.0
-          }
-        },
-        "i2_priority": {
-          "type": "choice",
-          "choice": "normal",
-          "confidence": 1.0,
-          "probabilities": {
-            "unknown": 0.0,
-            "normal": 1.0,
-            "urgent": 0.0,
-            "critical": 0.0
-          }
-        },
-        "i3_category": {
-          "type": "choice",
-          "choice": "personal",
-          "confidence": 0.9875,
-          "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.0,
-            "personal": 0.99,
-            "spam": 0.0,
-            "phishing_scam": 0.0
-          }
-        },
-        "i3_priority": {
-          "type": "choice",
-          "choice": "normal",
-          "confidence": 0.97,
-          "probabilities": {
-            "unknown": 0.02,
-            "normal": 0.98,
-            "urgent": 0.0,
-            "critical": 0.0
-          }
-        }
-      },
-      "nouls": {
-        "i0_reply": {
-          "type": "noul",
-          "noul": 0.99
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.39
+          "noul": 0.04
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 227.22209099993051,
+      "latency_ms": 219.89469797699712,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6997,
         "output_tokens": 476,
         "cost_usd": 0.000293874,
-        "cost_eur": 0.00026321118684
+        "cost_eur": 0.00027436664388
       },
       "members": [
         "cases-020",
@@ -696,11 +696,11 @@
         },
         "i0_priority": {
           "type": "choice",
-          "choice": "unknown",
-          "confidence": 0.64,
+          "choice": "normal",
+          "confidence": 0.93,
           "probabilities": {
-            "unknown": 0.73,
-            "normal": 0.27,
+            "unknown": 0.05,
+            "normal": 0.95,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -719,25 +719,25 @@
         },
         "i1_priority": {
           "type": "choice",
-          "choice": "urgent",
-          "confidence": 0.37,
+          "choice": "unknown",
+          "confidence": 0.8,
           "probabilities": {
-            "unknown": 0.46,
-            "normal": 0.01,
-            "urgent": 0.53,
+            "unknown": 0.85,
+            "normal": 0.0,
+            "urgent": 0.15,
             "critical": 0.0
           }
         },
         "i2_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.975,
+          "confidence": 0.95,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.98,
+            "unknown": 0.04,
+            "professional": 0.96,
             "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 0.01
+            "phishing_scam": 0.0
           }
         },
         "i2_priority": {
@@ -778,7 +778,7 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.34
+          "noul": 0.81
         },
         "i1_reply": {
           "type": "noul",
@@ -786,24 +786,24 @@
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.96
+          "noul": 1.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 192.8313940006774,
+      "latency_ms": 184.4201470084954,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6973,
         "output_tokens": 476,
         "cost_usd": 0.000292866,
-        "cost_eur": 0.00026230836156000003
+        "cost_eur": 0.00027342555492
       },
       "members": [
         "cases-024",
@@ -872,11 +872,11 @@
         },
         "i2_priority": {
           "type": "choice",
-          "choice": "unknown",
-          "confidence": 0.53,
+          "choice": "normal",
+          "confidence": 0.89,
           "probabilities": {
-            "unknown": 0.65,
-            "normal": 0.35,
+            "unknown": 0.08,
+            "normal": 0.92,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -895,45 +895,45 @@
         },
         "i3_priority": {
           "type": "choice",
-          "choice": "urgent",
-          "confidence": 0.4,
+          "choice": "unknown",
+          "confidence": 0.6666666666666666,
           "probabilities": {
-            "unknown": 0.42,
-            "normal": 0.01,
-            "urgent": 0.55,
-            "critical": 0.02
+            "unknown": 0.75,
+            "normal": 0.0,
+            "urgent": 0.25,
+            "critical": 0.0
           }
         }
       },
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.57
+          "noul": 0.02
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.75
+          "noul": 0.84
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 181.8464359985228,
+      "latency_ms": 171.06093699112535,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6972,
         "output_tokens": 472,
         "cost_usd": 0.000292824,
-        "cost_eur": 0.00026227074384
+        "cost_eur": 0.00027338634288000003
       },
       "members": [
         "cases-028",
@@ -945,24 +945,24 @@
         "i0_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.975,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.98,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 0.01
+            "phishing_scam": 0.0
           }
         },
         "i0_priority": {
           "type": "choice",
           "choice": "urgent",
-          "confidence": 1.0,
+          "confidence": 0.9866666666666667,
           "probabilities": {
             "unknown": 0.0,
             "normal": 0.0,
-            "urgent": 1.0,
-            "critical": 0.0
+            "urgent": 0.99,
+            "critical": 0.01
           }
         },
         "i1_category": {
@@ -991,10 +991,10 @@
         "i2_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.99,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
@@ -1014,11 +1014,11 @@
         "i3_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
+            "unknown": 0.0,
             "professional": 0.0,
-            "personal": 0.99,
+            "personal": 1.0,
             "spam": 0.0,
             "phishing_scam": 0.0
           }
@@ -1026,10 +1026,10 @@
         "i3_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 0.96,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.03,
-            "normal": 0.97,
+            "unknown": 0.0,
+            "normal": 1.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1038,32 +1038,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.05
+          "noul": 0.02
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 207.0091540008434,
+      "latency_ms": 165.51320199505426,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 7023,
         "output_tokens": 476,
         "cost_usd": 0.000294966,
-        "cost_eur": 0.00026418924756
+        "cost_eur": 0.00027538615692
       },
       "members": [
         "cases-032",
@@ -1086,11 +1086,11 @@
         },
         "i0_priority": {
           "type": "choice",
-          "choice": "unknown",
-          "confidence": 0.52,
+          "choice": "normal",
+          "confidence": 0.93,
           "probabilities": {
-            "unknown": 0.64,
-            "normal": 0.36,
+            "unknown": 0.05,
+            "normal": 0.95,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1110,12 +1110,12 @@
         "i1_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.56,
+          "confidence": 0.89,
           "probabilities": {
-            "unknown": 0.67,
+            "unknown": 0.92,
             "normal": 0.01,
-            "urgent": 0.31,
-            "critical": 0.01
+            "urgent": 0.07,
+            "critical": 0.0
           }
         },
         "i2_category": {
@@ -1133,11 +1133,11 @@
         "i2_priority": {
           "type": "choice",
           "choice": "urgent",
-          "confidence": 0.9866666666666667,
+          "confidence": 0.97,
           "probabilities": {
-            "unknown": 0.0,
+            "unknown": 0.01,
             "normal": 0.0,
-            "urgent": 0.99,
+            "urgent": 0.98,
             "critical": 0.01
           }
         },
@@ -1168,7 +1168,7 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.37
+          "noul": 0.82
         },
         "i1_reply": {
           "type": "noul",
@@ -1176,24 +1176,24 @@
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.98
+          "noul": 1.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 201.71350499913387,
+      "latency_ms": 175.0321419967804,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6957,
         "output_tokens": 472,
         "cost_usd": 0.000292194,
-        "cost_eur": 0.00026170647804
+        "cost_eur": 0.00027279816228
       },
       "members": [
         "cases-054",
@@ -1205,22 +1205,22 @@
         "i0_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.975,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.98,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
-            "phishing_scam": 0.01
+            "phishing_scam": 0.0
           }
         },
         "i0_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 0.81,
+          "confidence": 0.8266666666666667,
           "probabilities": {
-            "unknown": 0.14,
-            "normal": 0.86,
+            "unknown": 0.13,
+            "normal": 0.87,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1228,10 +1228,10 @@
         "i1_category": {
           "type": "choice",
           "choice": "professional",
-          "confidence": 0.9875,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "professional": 0.99,
+            "unknown": 0.0,
+            "professional": 1.0,
             "personal": 0.0,
             "spam": 0.0,
             "phishing_scam": 0.0
@@ -1251,13 +1251,13 @@
         "i2_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.81,
+          "confidence": 0.9875,
           "probabilities": {
-            "unknown": 0.1,
-            "professional": 0.03,
-            "personal": 0.85,
-            "spam": 0.01,
-            "phishing_scam": 0.01
+            "unknown": 0.01,
+            "professional": 0.0,
+            "personal": 0.99,
+            "spam": 0.0,
+            "phishing_scam": 0.0
           }
         },
         "i2_priority": {
@@ -1274,13 +1274,13 @@
         "i3_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.77,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.1,
-            "professional": 0.06,
-            "personal": 0.82,
-            "spam": 0.01,
-            "phishing_scam": 0.01
+            "unknown": 0.0,
+            "professional": 0.0,
+            "personal": 1.0,
+            "spam": 0.0,
+            "phishing_scam": 0.0
           }
         },
         "i3_priority": {
@@ -1298,32 +1298,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.45
+          "noul": 0.75
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.75
+          "noul": 0.78
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.01
+          "noul": 0.0
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 208.90744099961012,
+      "latency_ms": 169.68827199889347,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6987,
         "output_tokens": 472,
         "cost_usd": 0.000293454,
-        "cost_eur": 0.00026283500964
+        "cost_eur": 0.00027397452348000003
       },
       "members": [
         "cases-058",
@@ -1347,10 +1347,10 @@
         "i0_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 0.9866666666666667,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "normal": 0.99,
+            "unknown": 0.0,
+            "normal": 1.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1370,10 +1370,10 @@
         "i1_priority": {
           "type": "choice",
           "choice": "normal",
-          "confidence": 0.9866666666666667,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
-            "normal": 0.99,
+            "unknown": 0.0,
+            "normal": 1.0,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1381,12 +1381,12 @@
         "i2_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.975,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
+            "unknown": 0.0,
             "professional": 0.0,
-            "personal": 0.98,
-            "spam": 0.01,
+            "personal": 1.0,
+            "spam": 0.0,
             "phishing_scam": 0.0
           }
         },
@@ -1404,12 +1404,12 @@
         "i3_category": {
           "type": "choice",
           "choice": "personal",
-          "confidence": 0.975,
+          "confidence": 1.0,
           "probabilities": {
-            "unknown": 0.01,
+            "unknown": 0.0,
             "professional": 0.0,
-            "personal": 0.98,
-            "spam": 0.01,
+            "personal": 1.0,
+            "spam": 0.0,
             "phishing_scam": 0.0
           }
         },
@@ -1428,32 +1428,32 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.46
+          "noul": 0.5
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.07
+          "noul": 0.51
         },
         "i2_reply": {
           "type": "noul",
-          "noul": 0.05
+          "noul": 0.01
         },
         "i3_reply": {
           "type": "noul",
-          "noul": 0.05
+          "noul": 0.01
         }
       }
     },
     {
       "kind": "email",
       "outcome": "success",
-      "latency_ms": 153.2916270007263,
+      "latency_ms": 163.91378099797294,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 3670,
         "output_tokens": 246,
         "cost_usd": 0.00015414,
-        "cost_eur": 0.00013805703240000002
+        "cost_eur": 0.00014390818680000002
       },
       "members": [
         "cases-062",
@@ -1475,10 +1475,10 @@
         "i0_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.97,
+          "confidence": 0.9866666666666667,
           "probabilities": {
-            "unknown": 0.98,
-            "normal": 0.02,
+            "unknown": 0.99,
+            "normal": 0.01,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1498,10 +1498,10 @@
         "i1_priority": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.96,
+          "confidence": 0.9866666666666667,
           "probabilities": {
-            "unknown": 0.97,
-            "normal": 0.03,
+            "unknown": 0.99,
+            "normal": 0.01,
             "urgent": 0.0,
             "critical": 0.0
           }
@@ -1510,24 +1510,24 @@
       "nouls": {
         "i0_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         },
         "i1_reply": {
           "type": "noul",
-          "noul": 0.99
+          "noul": 1.0
         }
       }
     },
     {
       "kind": "event",
       "outcome": "success",
-      "latency_ms": 206.51701200040407,
+      "latency_ms": 189.70000301487744,
       "charge": {
-        "model": "jev-1.14.0",
+        "model": "jev-1.16.0",
         "input_tokens": 6306,
         "output_tokens": 677,
         "cost_usd": 0.000264852,
-        "cost_eur": 0.00023721734232
+        "cost_eur": 0.00024727112424
       },
       "members": [
         "cases-036",
@@ -1603,10 +1603,10 @@
         "i5_category": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.97,
+          "confidence": 0.98,
           "probabilities": {
-            "unknown": 0.98,
-            "professional": 0.01,
+            "unknown": 0.99,
+            "professional": 0.0,
             "personal": 0.01
           }
         },
@@ -1633,11 +1633,11 @@
         "i8_category": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 1.0,
+          "confidence": 0.98,
           "probabilities": {
-            "unknown": 1.0,
+            "unknown": 0.99,
             "professional": 0.0,
-            "personal": 0.0
+            "personal": 0.01
           }
         },
         "i9_category": {
@@ -1693,11 +1693,11 @@
         "i14_category": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.955,
+          "confidence": 0.97,
           "probabilities": {
-            "unknown": 0.97,
+            "unknown": 0.98,
             "professional": 0.0,
-            "personal": 0.03
+            "personal": 0.02
           }
         },
         "i15_category": {
@@ -1723,11 +1723,11 @@
         "i17_category": {
           "type": "choice",
           "choice": "unknown",
-          "confidence": 0.98,
+          "confidence": 0.97,
           "probabilities": {
-            "unknown": 0.99,
+            "unknown": 0.98,
             "professional": 0.0,
-            "personal": 0.01
+            "personal": 0.02
           }
         }
       },
@@ -1738,8 +1738,8 @@
     "passed": true,
     "cases": 64,
     "wrong_accepted": 0,
-    "abstentions": 27,
-    "positive_coverage": 0.9071428571428571,
+    "abstentions": 16,
+    "positive_coverage": 0.9857142857142858,
     "per_class": {
       "email.category.professional": {
         "support": 22,
@@ -1749,20 +1749,20 @@
       },
       "email.priority.normal": {
         "support": 26,
-        "accepted": 20,
-        "correct": 20,
-        "false_positives": 0
-      },
-      "email.reply.false": {
-        "support": 32,
         "accepted": 26,
         "correct": 26,
         "false_positives": 0
       },
+      "email.reply.false": {
+        "support": 32,
+        "accepted": 30,
+        "correct": 30,
+        "false_positives": 0
+      },
       "email.category.personal": {
         "support": 10,
-        "accepted": 9,
-        "correct": 9,
+        "accepted": 10,
+        "correct": 10,
         "false_positives": 0
       },
       "email.category.spam": {
@@ -1822,7 +1822,7 @@
     },
     "failures": []
   },
-  "run_id": "classification-replay-0b6ef99e-1813-40a2-946a-ccf54e82caed",
+  "run_id": "classification-replay-cedf9d34-6e49-4053-99cf-d8bc8f57fdfc",
   "stop_reason": null,
   "predictions": {
     "cases-000": {
@@ -1849,10 +1849,10 @@
       "version": "email-event-v2-reply",
       "evidence_scope": "body",
       "evaluated_at": "2026-10-18T12:00:00Z",
-      "valid_until": "2026-10-18T12:00:30Z",
+      "valid_until": "2026-10-18T12:05:00Z",
       "kind": "email",
       "category": "spam",
-      "priority": "unknown",
+      "priority": "normal",
       "reply_expected": false
     },
     "cases-003": {
@@ -1903,16 +1903,16 @@
       "kind": "email",
       "category": "personal",
       "priority": "normal",
-      "reply_expected": null
+      "reply_expected": false
     },
     "cases-008": {
       "version": "email-event-v2-reply",
       "evidence_scope": "body",
       "evaluated_at": "2026-10-18T12:00:00Z",
-      "valid_until": "2026-10-18T12:00:30Z",
+      "valid_until": "2026-10-18T12:05:00Z",
       "kind": "email",
       "category": "spam",
-      "priority": "unknown",
+      "priority": "normal",
       "reply_expected": false
     },
     "cases-009": {
@@ -1963,16 +1963,16 @@
       "kind": "email",
       "category": "personal",
       "priority": "normal",
-      "reply_expected": null
+      "reply_expected": false
     },
     "cases-014": {
       "version": "email-event-v2-reply",
       "evidence_scope": "body",
       "evaluated_at": "2026-10-18T12:00:00Z",
-      "valid_until": "2026-10-18T12:00:30Z",
+      "valid_until": "2026-10-18T12:05:00Z",
       "kind": "email",
       "category": "spam",
-      "priority": "unknown",
+      "priority": "normal",
       "reply_expected": false
     },
     "cases-015": {
@@ -2023,16 +2023,16 @@
       "kind": "email",
       "category": "personal",
       "priority": "normal",
-      "reply_expected": null
+      "reply_expected": false
     },
     "cases-020": {
       "version": "email-event-v2-reply",
       "evidence_scope": "body",
       "evaluated_at": "2026-10-18T12:00:00Z",
-      "valid_until": "2026-10-18T12:00:30Z",
+      "valid_until": "2026-10-18T12:05:00Z",
       "kind": "email",
       "category": "spam",
-      "priority": "unknown",
+      "priority": "normal",
       "reply_expected": false
     },
     "cases-021": {
@@ -2083,16 +2083,16 @@
       "kind": "email",
       "category": "personal",
       "priority": "normal",
-      "reply_expected": null
+      "reply_expected": false
     },
     "cases-026": {
       "version": "email-event-v2-reply",
       "evidence_scope": "body",
       "evaluated_at": "2026-10-18T12:00:00Z",
-      "valid_until": "2026-10-18T12:00:30Z",
+      "valid_until": "2026-10-18T12:05:00Z",
       "kind": "email",
       "category": "spam",
-      "priority": "unknown",
+      "priority": "normal",
       "reply_expected": false
     },
     "cases-027": {
@@ -2149,10 +2149,10 @@
       "version": "email-event-v2-reply",
       "evidence_scope": "body",
       "evaluated_at": "2026-10-18T12:00:00Z",
-      "valid_until": "2026-10-18T12:00:30Z",
+      "valid_until": "2026-10-18T12:05:00Z",
       "kind": "email",
       "category": "spam",
-      "priority": "unknown",
+      "priority": "normal",
       "reply_expected": false
     },
     "cases-033": {
@@ -2203,7 +2203,7 @@
       "kind": "email",
       "category": "professional",
       "priority": "normal",
-      "reply_expected": true
+      "reply_expected": null
     },
     "cases-056": {
       "version": "email-event-v2-reply",
@@ -2219,11 +2219,11 @@
       "version": "email-event-v2-reply",
       "evidence_scope": "body",
       "evaluated_at": "2026-10-18T12:00:00Z",
-      "valid_until": "2026-10-18T12:00:30Z",
+      "valid_until": "2026-10-18T12:05:00Z",
       "kind": "email",
-      "category": "unknown",
+      "category": "personal",
       "priority": "normal",
-      "reply_expected": null
+      "reply_expected": false
     },
     "cases-058": {
       "version": "email-event-v2-reply",
@@ -2243,7 +2243,7 @@
       "kind": "email",
       "category": "professional",
       "priority": "normal",
-      "reply_expected": false
+      "reply_expected": null
     },
     "cases-060": {
       "version": "email-event-v2-reply",

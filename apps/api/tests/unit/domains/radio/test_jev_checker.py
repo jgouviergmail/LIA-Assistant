@@ -1,6 +1,7 @@
 """Native checks keep the radio editor's whole-script and fallback contracts."""
 
 import importlib
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
@@ -9,8 +10,11 @@ from uuid import uuid4
 import pytest
 
 from src.core.constants import JEV_SHARED_STATE_BATCH_BYTES
+from src.core.time_utils import now_utc
+from src.domains.llm_config import jev_statistics_sink as sink_module
 from src.domains.llm_config.jev_gates import gate_defaults
 from src.domains.llm_config.jev_registry import JevUsage
+from src.domains.llm_config.jev_statistics_sink import JevStatisticsSink
 from src.domains.radio.facts import FactKind, FactPack, RadioFact, Sensitivity, SourceRef
 from src.domains.radio.formats import RadioFormat, RadioRole
 from src.domains.radio.script import LineKind, RadioDelivery, ScriptPart
@@ -59,6 +63,13 @@ LINES = (
         ("n1",),
     ),
 )
+
+
+@pytest.fixture
+def sink() -> Iterator[JevStatisticsSink]:
+    fresh = JevStatisticsSink()
+    with patch.object(sink_module, "_SINK", fresh):
+        yield fresh
 
 
 def decision(verdict: str) -> NoulAnswer:
@@ -151,6 +162,66 @@ async def test_any_uncertainty_checks_the_original_whole_script_once(attempt) ->
         )
         assert await checker.unsupported(LINES, PACK) == frozenset({1})
     fallback.unsupported.assert_awaited_once_with(LINES, PACK)
+
+
+@pytest.mark.parametrize(
+    ("verifier", "agreed"),
+    [
+        (frozenset({2}), (True, True)),
+        (frozenset({1}), (False, False)),
+        (frozenset(), (True, False)),
+    ],
+)
+async def test_each_line_of_a_script_handed_back_is_compared_with_the_verifier(
+    sink: JevStatisticsSink, verifier: frozenset[int], agreed: tuple[bool, bool]
+) -> None:
+    """Line 1 leaned « supported » at 0.30, line 2 was decided « unsupported »: one
+    undecided line hands the WHOLE script back, so the decided one was not applied either."""
+    module = importlib.import_module("src.domains.radio.jev_checker")
+    fallback = AsyncMock()
+    fallback.unsupported.return_value = verifier
+    attempt = DecisionAttempt(
+        outcome="success", nouls={"line1": undecided(0.3), "line2": decision("unsupported")}
+    )
+    with patch.object(module, "choose_many_with_jev", AsyncMock(return_value=attempt)):
+        checker = module.JevLineChecker(
+            fallback, user_id=uuid4(), run_id="radio", station_name="Radio 42"
+        )
+        assert await checker.unsupported(LINES, PACK) == verifier
+    day, usage = now_utc().date(), JevUsage.RADIO_VERIFICATION.value
+    # A margin's answer is filed at its distance to a certain one: 0.30 and 0.001 away.
+    assert sink.take().fallback == {
+        (day, usage, "line_margin", 30, agreed[0]): 1,
+        (day, usage, "line_margin", 1, agreed[1]): 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("attempt", "verifier"),
+    [
+        # The verifier returned no usable verdict: it decided nothing.
+        (
+            DecisionAttempt(
+                outcome="success", nouls={"line1": undecided(0.3), "line2": undecided(0.6)}
+            ),
+            None,
+        ),
+        # JEV answered nothing: there is nothing to compare the verifier with.
+        (DecisionAttempt(outcome="timeout"), frozenset({1})),
+    ],
+)
+async def test_a_missing_answer_on_either_side_compares_nothing(
+    sink: JevStatisticsSink, attempt: DecisionAttempt, verifier: frozenset[int] | None
+) -> None:
+    module = importlib.import_module("src.domains.radio.jev_checker")
+    fallback = AsyncMock()
+    fallback.unsupported.return_value = verifier
+    with patch.object(module, "choose_many_with_jev", AsyncMock(return_value=attempt)):
+        checker = module.JevLineChecker(
+            fallback, user_id=uuid4(), run_id="radio", station_name="Radio 42"
+        )
+        assert await checker.unsupported(LINES, PACK) == verifier
+    assert sink.take().fallback == {}
 
 
 async def test_transition_only_script_spends_nothing() -> None:

@@ -73,6 +73,7 @@ GLOBAL_TABLE_RULES: dict[str, TableRule] = {
             "jev_judgement_daily",
             "jev_outcome_daily",
             "jev_observer_agreement_daily",
+            "jev_fallback_agreement_daily",
         )
     },
     "personalities": TableRule(

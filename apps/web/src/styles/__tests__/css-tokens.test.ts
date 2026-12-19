@@ -40,7 +40,9 @@ function tokensOf(text: string): { read: string[]; defined: string[] } {
 function undefinedTokens(texts: string[]): string[] {
   const tokens = texts.map(tokensOf);
   const defined = new Set(tokens.flatMap(token => token.defined));
-  return [...new Set(tokens.flatMap(token => token.read))].filter(name => !defined.has(name)).sort();
+  return [...new Set(tokens.flatMap(token => token.read))]
+    .filter(name => !defined.has(name))
+    .sort();
 }
 
 describe('CSS tokens', () => {

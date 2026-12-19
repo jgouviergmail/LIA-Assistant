@@ -40,6 +40,19 @@ export const LIVE_PROVIDERS: readonly LiveProviderInfo[] = [
  */
 export const LIVE_PORTAL_VOICE = 'agent';
 
+/**
+ * How a voice of the list reads: its name (or the title of a library voice whose
+ * name is an id, Fish Audio's Realtime API), then the provider's own description.
+ */
+export function liveVoiceText(voice: {
+  name: string;
+  characteristic: string;
+  label?: string | null;
+}): string {
+  const name = voice.label || voice.name;
+  return voice.characteristic ? `${name} — ${voice.characteristic}` : name;
+}
+
 export function liveProviderLabel(id: string): string {
   return LIVE_PROVIDERS.find(p => p.id === id)?.label ?? id;
 }

@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
+import { keepShot } from '../fixtures/evidence';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
 import type { UserMCPServer } from '../../src/hooks/useUserMCPServers';
 import type {
@@ -47,6 +48,8 @@ const server: UserMCPServer = {
   tool_count: 2,
   tools: [],
   last_connected_at: stamp,
+  // When LIA last used it (owner request 2026-12-18): stated on its card.
+  last_used_at: stamp,
   last_error: null,
   created_at: stamp,
   updated_at: stamp,
@@ -259,6 +262,8 @@ for (const width of [1280, 320]) {
     ]);
     await page.goto('/en/dashboard/settings?section=mcp-servers');
     await awaitStyledPage(page, 'mcp server behavior');
+    // The list's orders, last use and number of tools included (owner request 2026-12-18).
+    await keepShot(page, `mcp-list-${width}.png`, { fullPage: true });
 
     // What it will do, from its card: tool by tool, why LIA asks.
     await cardAction(page, width, 'What it will do');
@@ -282,7 +287,14 @@ for (const width of [1280, 320]) {
     ).toBeVisible();
     const driver = form.getByRole('group', { name: 'Who drives this server' });
     await expect(driver.getByRole('radio', { name: 'LIA uses its tools directly' })).toBeChecked();
-    await expect(form.getByRole('switch')).toHaveCount(0);
+    // The iterative switch is gone: the only switches left are the tools' own use, with
+    // their bulk actions under « Its tools » (owner request 2026-12-18).
+    await expect(form.getByRole('switch', { name: /^(?!Use the tool )/ })).toHaveCount(0);
+    const useAll = form.getByRole('button', { name: 'Use all' });
+    await expect(useAll).toBeVisible();
+    // The dialog scrolls: the capture shows « Its tools » and its bulk actions.
+    await useAll.scrollIntoViewIfNeeded();
+    await keepShot(form, `mcp-edit-tools-${width}.png`);
 
     await confirmation.getByText('Always ask', { exact: true }).click();
     await expect(

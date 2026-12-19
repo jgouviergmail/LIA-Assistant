@@ -4,11 +4,12 @@ import asyncio
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import SecretStr
 
+from src.core.debug_observation import jev_observation_scope
 from src.domains.chat.service import TrackingContext
 from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
 from src.domains.llm_config.jev_settings import DecisionConfiguration, JevSnapshot
@@ -26,6 +27,8 @@ from src.infrastructure.llm.typesafe_client import (
     NoulAnswer,
     NoulCriteria,
     NoulQuestion,
+    ScoreAnswer,
+    ScoreQuestion,
     TypeSafeError,
 )
 from tests.helpers.billing_records import pending_calls
@@ -39,7 +42,7 @@ pytestmark = pytest.mark.unit
 async def test_hiding_panel_skips_capture_for_new_and_inflight_decisions() -> None:
     owner = uuid4()
     question = ChoiceQuestion(instructions="Select", criteria={"a": "A", "b": "B"})
-    with observing() as probe:
+    with observing(owner_id=owner) as probe:
 
         async def start() -> JevCallTrace | None:
             return await native.begin_trace(
@@ -68,7 +71,10 @@ async def test_hiding_panel_skips_capture_for_new_and_inflight_decisions() -> No
 async def test_every_usage_keeps_each_call_and_every_answer_without_changing_its_bill(
     usage: JevUsage, visible: bool, batch_size: int
 ) -> None:
-    """The registry drives the census, across both primitives and repeated calls."""
+    """The registry drives the census, across the three primitives and repeated calls.
+
+    A call is kept for the discussion whose work makes it, whatever its run.
+    """
     owner = uuid4()
     run_id = "outside-the-observed-chat"
     tracker = TrackingContext(run_id, owner, "jev_decision", None, auto_commit=False)
@@ -77,10 +83,12 @@ async def test_every_usage_keeps_each_call_and_every_answer_without_changing_its
     condition = NoulQuestion(
         instructions="Is it supported?", criteria=NoulCriteria(true="Supported", false="Unknown")
     )
+    degree = ScoreQuestion(instructions="How warm?", criteria=["Cold", "Mild", "Hot"])
+    primitives: tuple[DecisionQuestion, ...] = (choice, condition, degree)
     questions: dict[str, DecisionQuestion] = (
         {"selection": choice}
         if batch_size == 1
-        else {f"q{index}": choice if index % 2 == 0 else condition for index in range(batch_size)}
+        else {f"q{index}": primitives[index % 3] for index in range(batch_size)}
     )
     answer = ChoiceAnswer(type="choice", choice="a", confidence=1, probabilities={"a": 1, "b": 0})
     counters = DecisionUsage(input_tokens=100, output_tokens=2)
@@ -92,9 +100,16 @@ async def test_every_usage_keeps_each_call_and_every_answer_without_changing_its
         for key, question in questions.items()
         if isinstance(question, NoulQuestion)
     }
+    scores = {
+        key: ScoreAnswer(
+            type="score", score=1.9, confidence=0.8, probabilities={"0": 0.0, "1": 0.1, "2": 0.9}
+        )
+        for key, question in questions.items()
+        if isinstance(question, ScoreQuestion)
+    }
     single_provider = AsyncMock(return_value=ChoiceResult(config.model, answer, counters))
     batch_provider = AsyncMock(
-        return_value=ChoiceBatchResult(config.model, choices, counters, nouls)
+        return_value=ChoiceBatchResult(config.model, choices, counters, nouls, scores)
     )
     with (
         patch.object(runtime, "enforce_usage_limit", AsyncMock()) as guard,
@@ -103,7 +118,7 @@ async def test_every_usage_keeps_each_call_and_every_answer_without_changing_its
         patch("src.infrastructure.llm.typesafe_client.TypeSafeClient.choose", single_provider),
         patch("src.infrastructure.llm.typesafe_client.TypeSafeClient.choose_many", batch_provider),
         patch.object(native, "_question_facts", wraps=native._question_facts) as projection,
-        observing("unrelated-chat-run") as probe,
+        observing("unrelated-chat-run", owner_id=owner) as probe,
     ):
         probe.visible = visible
         attempts = [
@@ -121,7 +136,10 @@ async def test_every_usage_keeps_each_call_and_every_answer_without_changing_its
     assert batch_provider.await_count == (2 if batch_size == 5 else 0)
     assert guard.await_count == len(attempts) == len(pending_calls(tracker)) == 2
     assert all(attempt.outcome == "success" for attempt in attempts)
-    assert all({*attempt.answers, *attempt.nouls} == set(questions) for attempt in attempts)
+    assert all(
+        {*attempt.answers, *attempt.nouls, *attempt.scores} == set(questions)
+        for attempt in attempts
+    )
     assert projection.call_count == (2 * batch_size if visible else 0)
     saved = [JevCallTrace.model_validate_json(body) for body in probe.bodies]
     traces = {entry.id: entry for entry in saved}
@@ -168,6 +186,8 @@ async def test_one_native_call_exposes_its_actual_branch(
         started_at=datetime.now(UTC),
         requested_model="jev-1.13.0",
         context=context_preview("synthetic transcript"),
+        # As captured in the view of a discussion whose work ran the selection.
+        scope=jev_observation_scope(UUID(int=2), 1),
     )
     tracker = TrackingContext("meeting-run", owner, "meeting", None, auto_commit=False)
     config = DecisionConfiguration("jev-1.13.0", 2, SecretStr("never-in-debug"), PRICE)

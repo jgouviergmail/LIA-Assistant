@@ -13,6 +13,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { renderWithProviders, screen } from '@/__tests__/test-utils';
+import { CalendarDays, Search } from '@/lib/icons';
 import { Input } from '../input';
 import { Label } from '../label';
 
@@ -42,5 +43,33 @@ describe('Label', () => {
     expect(className).toMatch(/\bflex\b/);
     // tailwind-merge must drop the conflicting base display, not stack both.
     expect(className).not.toMatch(/\bblock\b/);
+  });
+
+  it('leads its words with a title icon, decorative, its name staying the words', () => {
+    renderWithProviders(
+      <>
+        <Label htmlFor="period" icon={CalendarDays}>
+          Period
+        </Label>
+        <Input id="period" />
+      </>
+    );
+    const label = screen.getByText('Period');
+    // On the words' own line: the icon and the words share a row.
+    expect(label.className).toMatch(/\bflex\b/);
+    const icon = label.firstElementChild;
+    expect(icon?.tagName.toLowerCase()).toBe('svg');
+    // A title icon is never grey (owner rule 2026-08-05) and never read.
+    expect(icon).toHaveClass('text-primary');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('textbox', { name: 'Period' })).toBeInTheDocument();
+  });
+
+  it('is the field’s own label when a field is given a title icon', () => {
+    renderWithProviders(<Input label="Search" labelIcon={Search} />);
+    const icon = screen.getByText('Search').firstElementChild;
+    expect(icon?.tagName.toLowerCase()).toBe('svg');
+    expect(icon).toHaveClass('text-primary');
+    expect(screen.getByRole('textbox', { name: 'Search' })).toBeInTheDocument();
   });
 });

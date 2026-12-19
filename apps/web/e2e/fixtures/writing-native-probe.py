@@ -148,8 +148,10 @@ def main() -> None:
                     bold.append(visible(run))
             style = paragraph.find(f"{WORD}pPr/{WORD}pStyle")
             alignment = paragraph.find(f"{WORD}pPr/{WORD}jc")
+            # The paragraph's own numbering: its list instance, "0" or none when it is in no list.
+            numbering = paragraph.find(f"{WORD}pPr/{WORD}numPr/{WORD}numId")
             sys.stdout.write(
-                f"{paragraph.get(W14 + 'paraId', '')}\t{encoded(visible(paragraph))}\t{encoded(''.join(bold))}\t{style.get(WORD + 'val', '') if style is not None else ''}\t{alignment.get(WORD + 'val', '') if alignment is not None else ''}\n"
+                f"{paragraph.get(W14 + 'paraId', '')}\t{encoded(visible(paragraph))}\t{encoded(''.join(bold))}\t{style.get(WORD + 'val', '') if style is not None else ''}\t{alignment.get(WORD + 'val', '') if alignment is not None else ''}\t{numbering.get(WORD + 'val', '') if numbering is not None else ''}\n"
             )
 
 

@@ -23,6 +23,7 @@ from src.domains.briefing import media_card
 from src.domains.briefing.card_content import _has_content
 from src.domains.briefing.exceptions import ConnectorNotConfiguredError
 from src.domains.connectors.clients.tmdb_client import TmdbError
+from src.domains.media import person_tonight
 from src.domains.media.cinema_service import CinemaUnavailable
 from src.domains.media.schemas import GuideState, TvAiringResponse
 from src.domains.media.stream_api import work_response
@@ -148,12 +149,14 @@ def card(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         answer: GuideAirings | None = held["airings"]
         return answer
 
-    monkeypatch.setattr(media_card, "is_capability_enabled", enabled)
-    monkeypatch.setattr(media_card, "get_db_context", a_session)
-    monkeypatch.setattr(media_card, "load_preferences", load_preferences)
-    monkeypatch.setattr(media_card, "kept_work_refs", kept_work_refs)
+    # The person's evening is the section's own door's to read (``media/person_tonight``);
+    # the airings door, which notes that someone looks at the guide, stays the card's.
+    monkeypatch.setattr(person_tonight, "is_capability_enabled", enabled)
+    monkeypatch.setattr(person_tonight, "get_db_context", a_session)
+    monkeypatch.setattr(person_tonight, "load_preferences", load_preferences)
+    monkeypatch.setattr(person_tonight, "kept_work_refs", kept_work_refs)
+    monkeypatch.setattr(person_tonight, "now_utc", lambda: NOW)
     monkeypatch.setattr(media_card, "airings_of", airings_of)
-    monkeypatch.setattr(media_card, "now_utc", lambda: NOW)
     return held
 
 

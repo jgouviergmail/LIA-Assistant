@@ -277,19 +277,41 @@ async function isSessionValid(sessionCookie: string): Promise<boolean> {
   }
 }
 
-async function isNativeUploadWaiting(cookie: string, command: string, spaceId: string): Promise<boolean> {
+async function isNativeUploadWaiting(
+  cookie: string,
+  command: string,
+  spaceId: string
+): Promise<boolean> {
   try {
-    const result = await requestUpstream(`${API_URL_SERVER}/api/v1/application-commands/${command}`, {
-      method: 'GET', headers: { cookie: `${SESSION_COOKIE_NAME}=${cookie}` }, timeoutMs: AUTH_CHECK_TIMEOUT_MS,
-    });
+    const result = await requestUpstream(
+      `${API_URL_SERVER}/api/v1/application-commands/${command}`,
+      {
+        method: 'GET',
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${cookie}` },
+        timeoutMs: AUTH_CHECK_TIMEOUT_MS,
+      }
+    );
     if (result.status !== 200) return false;
     const status = applicationCommandStatusSchema.safeParse(JSON.parse(result.body));
-    if (!status.success || status.data.operation_id !== 'knowledge_document.upload' ||
-      status.data.command_id !== command || status.data.phase !== 'waiting' || status.data.interaction?.kind !== 'device') return false;
-    const selected = documentUploadSelectionSchema.safeParse(status.data.outcome?.values.document_to_upload);
-    return selected.success && selected.data.space.id === spaceId &&
-      Date.parse(status.data.expires_at) > Date.now();
-  } catch { return false; }
+    if (
+      !status.success ||
+      status.data.operation_id !== 'knowledge_document.upload' ||
+      status.data.command_id !== command ||
+      status.data.phase !== 'waiting' ||
+      status.data.interaction?.kind !== 'device'
+    )
+      return false;
+    const selected = documentUploadSelectionSchema.safeParse(
+      status.data.outcome?.values.document_to_upload
+    );
+    return (
+      selected.success &&
+      selected.data.space.id === spaceId &&
+      Date.parse(status.data.expires_at) > Date.now()
+    );
+  } catch {
+    return false;
+  }
 }
 
 export async function POST(
@@ -304,7 +326,10 @@ export async function POST(
     return errorResponse(400, 'Invalid space id');
   }
   const command = request.nextUrl.searchParams.get('application_command');
-  if (command !== null && (!SPACE_ID_UUID_RE.test(command) || request.headers.get('x-lia-file-confirmed') !== 'true')) {
+  if (
+    command !== null &&
+    (!SPACE_ID_UUID_RE.test(command) || request.headers.get('x-lia-file-confirmed') !== 'true')
+  ) {
     return errorResponse(400, 'Invalid file confirmation');
   }
 
@@ -369,17 +394,22 @@ function forwardUpload(
   spaceId: string,
   command: string | null
 ): Promise<UpstreamResult> {
-  const targetUrl = command === null
-    ? `${API_URL_SERVER}/api/v1/rag-spaces/${encodeURIComponent(spaceId)}/documents`
-    : `${API_URL_SERVER}/api/v1/application-commands/${encodeURIComponent(command)}/document-upload`;
-  return requestUpstream(targetUrl, {
-    method: 'POST',
-    headers: {
-      'content-type': request.headers.get('content-type') || 'application/octet-stream',
-      'content-length': String(body.byteLength),
-      cookie: `${SESSION_COOKIE_NAME}=${sessionCookie}`,
-      ...(command === null ? {} : { 'x-lia-file-confirmed': 'true' }),
+  const targetUrl =
+    command === null
+      ? `${API_URL_SERVER}/api/v1/rag-spaces/${encodeURIComponent(spaceId)}/documents`
+      : `${API_URL_SERVER}/api/v1/application-commands/${encodeURIComponent(command)}/document-upload`;
+  return requestUpstream(
+    targetUrl,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': request.headers.get('content-type') || 'application/octet-stream',
+        'content-length': String(body.byteLength),
+        cookie: `${SESSION_COOKIE_NAME}=${sessionCookie}`,
+        ...(command === null ? {} : { 'x-lia-file-confirmed': 'true' }),
+      },
+      timeoutMs: UPSTREAM_TIMEOUT_MS,
     },
-    timeoutMs: UPSTREAM_TIMEOUT_MS,
-  }, body);
+    body
+  );
 }

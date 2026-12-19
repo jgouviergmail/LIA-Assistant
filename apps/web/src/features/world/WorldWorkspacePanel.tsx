@@ -43,6 +43,10 @@ const Registers = dynamic(
 const Sms = dynamic(() => import('@/components/sms/SmsArchive').then(m => m.SmsArchive), {
   loading: WorkspaceSkeleton,
 });
+const Spaces = dynamic(
+  () => import('@/components/spaces/SpacesManager').then(m => m.SpacesManager),
+  { loading: WorkspaceSkeleton }
+);
 const FocusedSms = dynamic(
   () => import('@/components/sms/SmsFocusedMessage').then(m => m.SmsFocusedMessage),
   { loading: WorkspaceSkeleton }
@@ -147,6 +151,8 @@ function WorkspaceContent({
       ) : (
         <Sms lng={lng} />
       );
+    case 'spaces':
+      return <Spaces />;
   }
 }
 

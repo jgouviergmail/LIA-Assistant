@@ -26,8 +26,9 @@
 
 import { useTranslation } from 'react-i18next';
 
+import { RoutineDiscussionLine } from '@/components/settings/RoutineDiscussionLine';
 import { Badge } from '@/components/ui/badge';
-import type { TriggerKind } from '@/hooks/useScheduledActions';
+import type { RoutineDiscussion, TriggerKind } from '@/hooks/useScheduledActions';
 import { formatInstant } from '@/lib/format-instant';
 import { lifecycleTone } from '@/lib/status-tone';
 
@@ -38,6 +39,8 @@ export interface ScheduledActionRow {
   trigger_kind: TriggerKind;
   next_trigger_at: string | null;
   schedule_display: string;
+  /** Where it runs (ADR-378 amendment 2026-12-18); absent reads as Main. */
+  target_discussion?: RoutineDiscussion;
 }
 
 export function ScheduledActionsList({
@@ -73,6 +76,10 @@ export function ScheduledActionsList({
             <p className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
               {action.schedule_display}
             </p>
+            {/* Where it runs, as on its card in the settings; nothing for Main. */}
+            <div className="mt-1">
+              <RoutineDiscussionLine discussion={action.target_discussion} />
+            </div>
             {/* Only a schedule announces a run: a condition's trigger is a check,
                 a webhook routine's a call (ADR-322, ADR-386). */}
             {action.is_enabled && action.trigger_kind === 'time' && (

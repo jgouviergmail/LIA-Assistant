@@ -7,6 +7,7 @@ import {
   observesSubframeDownloads,
   waitForHydration,
 } from '../fixtures';
+import { suiteIso } from '../fixtures/clock';
 
 const command = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const conversation = '00000000-0000-4000-8000-00000000c001';
@@ -77,7 +78,7 @@ for (const exported of [
       await mockApi(chatRoutes([]));
       let confirmed = false;
       let attempts = 0;
-      const expires = new Date(Date.now() + 300_000).toISOString();
+      const expires = suiteIso(300_000);
       await mockApi([
         {
           url: '**/api/v1/agents/hitl/pending',
@@ -87,7 +88,7 @@ for (const exported of [
                 ? null
                 : {
                     message_id: 'hitl-download-e2e',
-                    interrupt_ts: new Date().toISOString(),
+                    interrupt_ts: suiteIso(),
                     generated_question:
                       'Confirmer le téléchargement de cette archive personnelle dans le navigateur d’origine ?',
                     action_requests: [
@@ -132,7 +133,7 @@ for (const exported of [
                         id: '00000000-0000-4000-8000-000000001001',
                         role: 'assistant',
                         content: 'Votre navigateur peut maintenant demander cette archive.',
-                        created_at: new Date().toISOString(),
+                        created_at: suiteIso(),
                         message_metadata: { application_interactions: refs },
                       },
                     ]

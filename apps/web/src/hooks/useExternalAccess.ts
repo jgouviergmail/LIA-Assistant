@@ -4,17 +4,17 @@
  * External access in the settings (spec 2026-11-29, Part 1): read the view, turn the person's
  * switch, create, rotate, change and revoke keys.
  *
- * `GET /external-access` is the account's (`useApplicationAccountQuery`). Every act is
- * followed by a re-read in place: what is shown stays until the answer lands. An act answers
- * how it went and never rejects; a second act while one is on its way changes nothing.
- * Creating, rotating and changing a key's level ask for a recent re-authentication
- * (`useStepUpGuard`); a just-made secret lives in this hook's state alone, never in storage.
+ * `GET /external-access` is the account's (`useApplicationAccountQuery`). Every act goes through
+ * the device-key machinery (`useDeviceKeyActs`): one at a time, followed by a re-read in place,
+ * answering how it went and never rejecting. Creating, rotating and changing a key's level ask
+ * for a recent re-authentication; a just-made secret lives in that hook's state alone, never in
+ * storage.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback } from 'react';
 
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
-import { useStepUpGuard } from '@/hooks/useStepUpGuard';
+import { useDeviceKeyActs } from '@/hooks/useDeviceKeyActs';
 import type {
   ExternalAccessAct,
   ExternalAccessKey,
@@ -26,7 +26,6 @@ import type {
 
 const VIEW = '/external-access';
 const COMPONENT = 'ExternalAccessSettings';
-const DONE: ExternalAccessAct = { done: true };
 
 function keyPath(keyId: string, suffix = ''): string {
   return `${VIEW}/keys/${encodeURIComponent(keyId)}${suffix}`;
@@ -57,13 +56,10 @@ export interface ExternalAccessState {
 }
 
 export function useExternalAccess(mounted = true): ExternalAccessState {
-  const [acting, setActing] = useState(false);
-  // What a second click reads: state would still say « free » until the next render.
-  const actingNow = useRef(false);
-  const [secret, setSecret] = useState<string | null>(null);
   const query = useApplicationAccountQuery<ExternalAccessView>(VIEW, COMPONENT, mounted);
   const { data: view, refetch } = query;
-  const { guard, stepUpOpen, onVerified, onCancel } = useStepUpGuard();
+  const keys = useDeviceKeyActs(refetch);
+  const { act, issue, guard } = keys;
   const { mutate: post } = useApiMutation<unknown, IssuedExternalAccessKey>({
     method: 'POST',
     componentName: COMPONENT,
@@ -79,34 +75,6 @@ export function useExternalAccess(mounted = true): ExternalAccessState {
     componentName: COMPONENT,
     retainResponse: false,
   });
-
-  const act = useCallback(
-    async (send: () => Promise<unknown>): Promise<ExternalAccessAct> => {
-      if (actingNow.current) return DONE;
-      actingNow.current = true;
-      setActing(true);
-      try {
-        await send();
-      } catch (error) {
-        return { done: false, error };
-      } finally {
-        actingNow.current = false;
-        setActing(false);
-      }
-      // A re-read that fails keeps what is shown; the query says the failure (`error`).
-      await refetch().catch(() => undefined);
-      return DONE;
-    },
-    [refetch]
-  );
-
-  const issue = useCallback(
-    async (send: () => Promise<IssuedExternalAccessKey | undefined>) => {
-      const issued = await guard(send);
-      if (issued?.secret) setSecret(issued.secret);
-    },
-    [guard]
-  );
 
   const setEnabled = useCallback(
     (enabled: boolean) => act(() => patch(`${VIEW}/preferences`, { enabled })),
@@ -134,16 +102,15 @@ export function useExternalAccess(mounted = true): ExternalAccessState {
     (keyId: string) => act(() => remove(keyPath(keyId))),
     [act, remove]
   );
-  const clearSecret = useCallback(() => setSecret(null), []);
 
   return {
     view,
     loading: query.loading,
     refreshing: view !== undefined && query.refreshing,
     error: query.error,
-    acting,
-    secret,
-    clearSecret,
+    acting: keys.acting,
+    secret: keys.secret,
+    clearSecret: keys.clearSecret,
     setEnabled,
     createKey,
     rotateKey,
@@ -151,6 +118,6 @@ export function useExternalAccess(mounted = true): ExternalAccessState {
     setConcise,
     revokeKey,
     retry: query.refetchVerified,
-    stepUp: { open: stepUpOpen, onVerified, onCancel },
+    stepUp: keys.stepUp,
   };
 }

@@ -156,8 +156,9 @@ test.describe('dashboard header reachability', () => {
           const group = menu.getByRole('menuitem', { name: 'S’entraîner', exact: true });
           await expect(group).toHaveAttribute('aria-expanded', 'false');
           expect((await group.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-          // Eight doors of their own, and the three rubrics folded among them.
-          await expect(destinations).toHaveCount(8);
+          // Nine doors of their own (the feed since 2026-12-14, ADR-422), and the three rubrics
+          // folded among them.
+          await expect(destinations).toHaveCount(9);
           await expect(
             menu.getByRole('menuitem', { name: /^(S’informer|Documenter|S’entraîner)$/ })
           ).toHaveCount(3);
@@ -167,7 +168,7 @@ test.describe('dashboard header reachability', () => {
           const members = menu.getByRole('group', { name: 'S’entraîner', exact: true });
           await expect(members).toBeVisible();
           await expect(members.locator('a[role="menuitem"]')).toHaveCount(4);
-          await expect(destinations).toHaveCount(12);
+          await expect(destinations).toHaveCount(13);
           for (const destination of await destinations.all()) {
             await expect(destination).toHaveAccessibleName(/\S+/);
             await expect(destination.locator('svg[aria-hidden="true"]')).toBeVisible();
@@ -300,7 +301,8 @@ test.describe('dashboard header reachability', () => {
         };
       });
 
-      expect(row.destinations, `${width}px — destinations drawn`).toBe(11);
+      // Nine destinations and three rubrics (the feed since 2026-12-14, ADR-422).
+      expect(row.destinations, `${width}px — destinations drawn`).toBe(12);
       expect(row.labels, `${width}px — destinations showing a label`).toEqual([]);
       expect(row.untitled, `${width}px — controls without a tooltip`).toEqual([]);
       expect(row.unnamed, `${width}px — destinations without a name`).toBe(0);
@@ -339,8 +341,8 @@ test.describe('dashboard header reachability', () => {
     await page.setViewportSize({ width: 1184, height: 800 });
     await expect(row).toBeVisible();
     await expect(menu).toBeHidden();
-    // Eight destinations and the three rubrics (owner, 2026-12-02).
-    await expect(row.locator('[data-dock-item]')).toHaveCount(11);
+    // Nine destinations and the three rubrics (owner, 2026-12-02; the feed, ADR-422).
+    await expect(row.locator('[data-dock-item]')).toHaveCount(12);
   });
 
   /**

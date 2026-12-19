@@ -40,19 +40,23 @@ export function formatClock(seconds: number): string {
  * @param elapsed Seconds the session spent awake (the clock; standbys excluded).
  * @param budgetEur The connector's ceiling, or null.
  * @param locale The person's locale, for the figures.
+ * @param videoSeconds Seconds the camera was shared, priced by a duration-billed tariff.
  */
 export function describeMeter(
   meter: LiveMeter,
   rates: LiveRates,
   elapsed: number,
   budgetEur: number | null,
-  locale: Language
+  locale: Language,
+  videoSeconds = 0
 ): LiveMeterView {
   const durationBilled = rates.pricing_unit !== 'per_1m_tokens';
   // A duration-billed model: the wall clock ticks every second, the
   // provider's own count corrects it upward when it arrives.
   const seconds = durationBilled ? Math.max(providerSeconds(meter) ?? 0, elapsed) : 0;
-  const cost = meterCost(meter, rates, durationBilled ? seconds : undefined);
+  const cost = durationBilled
+    ? meterCost(meter, rates, seconds, videoSeconds)
+    : meterCost(meter, rates);
   const totals = meterTotals(meter);
   return {
     durationBilled,

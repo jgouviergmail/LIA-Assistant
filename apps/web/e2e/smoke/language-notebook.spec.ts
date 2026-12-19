@@ -34,6 +34,7 @@ import type {
   TrainingRun,
   TrainingRunRequest,
 } from '../../src/types/training';
+import { suiteIso, suiteNow } from '../fixtures/clock';
 
 const LQ = en.languageQuarter;
 const PAST = '2026-11-01T08:00:00Z';
@@ -46,7 +47,7 @@ function notebookStore(initial: NotebookEntry[]) {
   const entries = [...initial];
   const reviews: ReviewRequest[] = [];
   const due = () =>
-    entries.filter(entry => entry.status !== 'known' && Date.parse(entry.due_at) <= Date.now());
+    entries.filter(entry => entry.status !== 'known' && Date.parse(entry.due_at) <= suiteNow());
   const find = (url: string) => {
     const id = new URL(url).pathname.split('/')[5];
     const entry = entries.find(item => item.id === id);
@@ -420,7 +421,7 @@ test('an exercise set is written on request, answered at once, graded, then corr
           json: {
             resource_id: id,
             grant: 'fixture',
-            expires_at: new Date(Date.now() + 60000).toISOString(),
+            expires_at: suiteIso(60000),
           },
         }),
     },

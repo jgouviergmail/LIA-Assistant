@@ -15,6 +15,9 @@ export class UploadRequest {
   open = vi.fn();
   setRequestHeader = vi.fn();
   data: FormData | null = null;
-  send = vi.fn((data: FormData) => { this.data = data; UploadRequest.sent.push(this); });
+  send = vi.fn((data: FormData) => {
+    this.data = data;
+    UploadRequest.sent.push(this);
+  });
   abort = vi.fn(() => this.onabort?.());
 }

@@ -44,6 +44,7 @@ def _row(oauth_metadata: dict[str, Any] | None) -> Any:
         iterative_mode=False,
         react_expand_iterative=None,
         last_connected_at=None,
+        last_used_at=None,
         last_error=None,
         created_at=now,
         updated_at=now,

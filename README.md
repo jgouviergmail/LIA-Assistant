@@ -18,7 +18,7 @@
 </p>
 
 I built LIA because I wanted to pick up a conversation without piecing its context together again.
-This free, open-source, self-hosted AI assistant brings your emails, meeting notes and open commitments into view, then helps you prepare the next step. The software is free; hosting and connected services may incur costs.
+This free, open-source, self-hosted AI assistant brings your emails, meeting notes and open commitments into view, then helps you prepare the next step — in your browser, on iOS and Android, and on a small ESP32-S3 companion on your desk. The software is free; hosting and connected services may incur costs.
 
 Personal AI assistants take several approaches. Agents such as OpenClaw and Hermes Agent offer command execution and automation, with configuration aimed at people comfortable operating their own tools. OpenClaw also supports individual sign-in, shared sessions and roles for several users. [Its multi-user documentation](https://docs.openclaw.ai/concepts/multi-user) describes those boundaries.
 
@@ -234,7 +234,7 @@ Every capability below is documented in an architecture decision record (ADR) or
 | [Talk to it](#talk-to-it)                          | Chat, voice, live sessions, radio and a companion that feels present   |
 | [Connect your world](#connect-your-world)          | Your accounts, documents, home, health, tools and skills               |
 | [Act, under your control](#act-under-your-control) | Orchestration, approvals, calls, creation and browser work             |
-| [Stay informed](#stay-informed)                    | Weather and its alerts, TV, cinema and Stream, News in your language   |
+| [Stay informed](#stay-informed)                    | The feed, the weather, TV, cinema and Stream, News in your language    |
 | [Document](#document)                              | Meeting minutes, the workboard, knowledge spaces and tracked writing   |
 | [Anticipate](#anticipate)                          | Timely suggestions, routines, reminders and a daily briefing           |
 | [Remember](#remember)                              | Memory, journals, people and saved work                                |
@@ -381,7 +381,7 @@ the supported surfaces and secure continuation contract.
 
 - Through your own ElevenLabs + Twilio connector, calls to third parties require confirmation before dialing. You review the recipient, number and objective; instructions bound the mandate, calendar access exposes free/busy information, and the call is not recorded. The post-call summary and available usage information remain reviewable ([ADR-127](docs/architecture/ADR-127-Agentic-Telephony.md), [TELEPHONY](docs/technical/TELEPHONY.md)).
 - **The phone as a channel:** LIA calls _you_ on a number you declared and verified by a spoken code, with no confirmation card, the chat's own context and your configured personality on the line.
-- The voice agent reads everything the chat reads through the same read-only tools (mails, calendar, tasks, contacts, files, places, weather, memory — one switch per domain, yours) and acts on nothing.
+- The voice agent reads everything the chat reads through the same read-only tools (mails, calendar, tasks, contacts, files, places, weather, memory, past exchanges, the TV guide, films, news — one switch per domain, yours) and acts on nothing.
 - What you say comes back as your own message, with drafts to confirm in the chat, ten relay verdicts and one bill per call for what LIA spent, shown on the call's report in the chat ([ADR-290](docs/architecture/ADR-290-Phone-As-A-Channel-Owner-Calls.md)).
 - Since ADR-301 a voice session has a **mode**, and the policy follows it whatever the line. In _Live_ (the default), each request is a chat turn of yours handled while you speak; a question LIA asks is the answer, and the next request resumes the run that asked. In _Live direct_, the voice reads and the words are relayed at the end. Phone and browser share one closing; the effective mode is derived and published, and the browser's direct session is relayed like a call ([ADR-301](docs/architecture/ADR-301-Voice-Sessions-One-Policy-Per-Mode.md)).
 
@@ -409,9 +409,24 @@ the supported surfaces and secure continuation contract.
 </details>
 
 <details>
-<summary><strong>Stay informed — the weather, TV, cinema, Stream and News in your language</strong></summary>
+<summary><strong>Stay informed — the feed, the weather, TV, cinema, Stream and News in your language</strong></summary>
 
 ### Stay informed
+
+#### The feed
+
+- One page between Home and Chat lists as cards what is new for you across LIA — important mail,
+  events, tasks, SMS, reminders, birthdays, weather and its alerts, TV, cinema, streaming, News,
+  meetings, tickets, health, LIA's initiatives and discussions, interests, routine runs and what your
+  peers sent — newest first, the kinds interleaved. An update registers occurrence keys, a display
+  reads LIA's own records again: nothing is copied, an erasure leaves at once, no model runs
+  ([ADR-422](docs/architecture/ADR-422-The-Feed-An-Update-Registers-A-Display-Reads-Again.md),
+  [FEED](docs/technical/FEED.md)).
+- Yours to shape: filters, a tint per kind, an interval from 15 minutes to a day, a depth up to
+  thirty days, a card removed with Undo, the cost of a paid read on the cards it feeds; a search
+  by what the cards show, and a card opened leads back to the feed, at the card.
+- It opens at once on the copy your last visit left in the browser, then updates without a sign;
+  that copy leaves with your session.
 
 #### Weather
 
@@ -448,6 +463,8 @@ Your country's TV guide, films in cinemas and a streaming selection, in your lan
 - **Why watch it?** compiles what specialised film sites say of a work — its reception, the
   anecdotes of its making — and its director's career on TMDB, every point quoting the page it
   comes from; an answer already written is served at once and costs nothing.
+- **Films by the director:** a film's directors and a series' creators, with their works newest
+  first, each poster opening its sheet; the assistant reads the same door, nothing billed.
 
 An opt-in section: guides come from XMLTV sources declared per country and checked on programmes
 at a fixed hour; Cinema and Stream use the instance's TMDB key. See [Media](docs/technical/MEDIA.md)
@@ -514,7 +531,7 @@ A ticket has a lifecycle, a holder and a result ([ADR-276](docs/architecture/ADR
 
 #### Knowledge spaces
 
-- Personal document bases in 20+ formats with hybrid search (pgvector cosine + BM25), Google Drive and OneDrive folder sync, a Gmail label as a source, and a system space that indexes the product's own help corpus so LIA can explain itself — drawn from the in-app FAQ, whose 680 questions cover every feature a person can use, in six languages.
+- Personal document bases in 20+ formats with hybrid search (pgvector cosine + BM25), Google Drive and OneDrive folder sync, a Gmail label as a source, and a system space that indexes the product's own help corpus so LIA can explain itself — drawn from the in-app FAQ, whose 694 questions cover every feature a person can use, in six languages.
 - Scanned PDFs, photos of pages and Word files of pasted scans are read by OCR, their cost shown on the document; a document that cannot be indexed says why in your language.
 - Search spaces by their name or a file's, sort them by name, recency, file count or activity, and keep favourites in their own group at the top of the list: a favourite changes the list, never what retrieval reads.
 - Any indexed document, paused space or not, attaches to a chat message as a copy from the composer's « + » ([ADR-295](docs/architecture/ADR-295-Knowledge-Documents-As-Message-Attachments.md), [GUIDE_RAG_SPACES](docs/guides/GUIDE_RAG_SPACES.md), [ADR-055](docs/architecture/ADR-055-RAG-Spaces-Architecture.md), [ADR-058](docs/architecture/ADR-058-System-RAG-Spaces.md)).
@@ -557,7 +574,7 @@ and [ADR-398](docs/architecture/ADR-398-Writing-Proposals-Need-Revision-Authorit
 
 #### The heartbeat
 
-- LIA takes the initiative when it is worth it: calendar, mail, tasks, weather changes, interests, memories, habits and the workboard are aggregated, a cheap structured decision says whether to speak, at your local time, and a second pass writes it in your voice and language, opening from where your conversation stands unless it is urgent; the departure advice is a kept plan said once inside its window ([ADR-407](docs/architecture/ADR-407-An-Interest-Notification-Tells-A-Story-And-A-Score-Follows-Reactions.md), [ADR-261](docs/architecture/ADR-261-Push-Driven-Heartbeat-Wake-And-Incremental-Drive-Sync.md)).
+- LIA takes the initiative when it is worth it: calendar, mail, tasks, weather changes, interests, memories, habits, the workboard and, as background that never interrupts you on its own, the evening's programmes and your unread news ([ADR-423](docs/architecture/ADR-423-Every-Agent-Domain-Is-Decided-On-Every-Surface.md)) are aggregated, a cheap structured decision says whether to speak, at your local time, and a second pass writes it in your voice and language, opening from where your conversation stands unless it is urgent; the departure advice is a kept plan said once inside its window ([ADR-407](docs/architecture/ADR-407-An-Interest-Notification-Tells-A-Story-And-A-Score-Follows-Reactions.md), [ADR-261](docs/architecture/ADR-261-Push-Driven-Heartbeat-Wake-And-Incremental-Drive-Sync.md)).
 - Each source has a switch that says whether it is connected, you set the window and the channels — there is no daily quota: every pass of the window reaches the decision, bounded by the cooldowns ([ADR-328](docs/architecture/ADR-328-Heartbeat-Without-A-Daily-Quota.md)) —, rate every notification, and every pass files what it read in your registers ([HEARTBEAT_AUTONOME](docs/technical/HEARTBEAT_AUTONOME.md), [GUIDE_HEARTBEAT](docs/guides/GUIDE_HEARTBEAT_PROACTIVE_NOTIFICATIONS.md)).
 
 #### Discussions it opens
@@ -574,6 +591,7 @@ and [ADR-398](docs/architecture/ADR-398-Writing-Proposals-Need-Revision-Authorit
 
 - A scheduled routine or reminder uses the timezone-aware recurrence engine ("every three days", "the 2nd Tuesday of the month"). A reminder that rang can be postponed from its chat card or Telegram keyboard without moving the recurring series. **Stop** ends the series and prevents its future occurrences.
 - A condition routine has no schedule: it is checked at the system's cadence for its source and records a run only when it fires. A weather condition always reads Google Weather and fires only on a change due within the next hours, above a published precipitation threshold, the run told the hour, the day and the source.
+- A routine runs in the discussion it names: Main, an existing one kept by identity, or a new one created at its first run and recreated if deleted; a run asked in the chat answers there ([ADR-378](docs/architecture/ADR-378-Permanent-Main-And-Isolated-Discussion-Runtimes.md)).
 - A condition can watch a public web page: the system reads it with no model, at its own cadence, and the routine runs when new lines appear — a price, a stock notice, a date ([ADR-387](docs/architecture/ADR-387-A-Watched-Page-Is-Read-Without-A-Model.md)).
 - A condition can also wait on what LIA keeps itself, with no model — an article of the person's News, an SMS received, a health measure reaching a level, a Workboard ticket waiting on them or late — or on a contact's birthday coming, read from the contact book. Each reads through its own feature's door and gates, so a feature switched off reads « not configured », never « nothing new » ([ADR-322](docs/architecture/ADR-322-One-Clock-Per-Routine.md)).
 - A third clock starts a routine on another system's signed call: its own address, a secret shown once, an HMAC-SHA256 signature, a call stored before it is acknowledged and read as another system's words, never as instructions ([ADR-386](docs/architecture/ADR-386-A-Signed-Call-Starts-A-Routine.md), [ROUTINE_WEBHOOKS](docs/technical/ROUTINE_WEBHOOKS.md)).
@@ -641,8 +659,10 @@ The home page opens on the date and LIA's living face, then aggregates your sour
 - A real-time session on a live model the person connects with their own key (Gemini Live over a WebSocket, GPT-Live over WebRTC, or an ElevenLabs or Fish Audio agent whose voice stays on its portal, [ADR-393](docs/architecture/ADR-393-Fish-Audio-Is-A-Second-Voice-Vendor-Behind-Two-Seams.md)).
 - The Live provider connection carries audio directly between the browser and provider. With the optional avatar enabled, LIA's spoken output also passes through the API-controlled Simli relay; its provider token stays encrypted server-side.
 - In supported Live configurations, the voice model can delegate a data request or action to the chat engine. The delegated turn uses the graph’s approvals, registers and quotas and appears in the thread. Concurrent speech, interruption and delegation behavior depend on the provider, model and mode.
-- A provider declares its wire and the seam never branches on its name.
+- A provider declares its wire and the seam never branches on its name: Fish Audio's Realtime model runs without an agent over a WebSocket opened by a single-use token bound to the page, and Gemini Live 1 joins Gemini's wire.
+- One voice session at a time: Live, Live direct, a device, a rehearsal and a phone call exclude each other, a start is refused and never a session cut, and « End this session » frees what blocks; every phase of an opening is measured ([ADR-301](docs/architecture/ADR-301-Voice-Sessions-One-Policy-Per-Mode.md)).
 - A direct session holds the read-only tools itself and acts on nothing.
+- GPT-Live-1.2 sees through a track of its WebRTC connection, the camera billed per shared minute; a model sees by its catalogue row and every live tariff states its camera price.
 - With a model that sees, the person can show LIA their camera — a computer's webcam, a phone's front or back camera: still images, one a second at most, only while the session is live, off at every start and released at standby, billed on the person's key at the vendor's image rate and offered only where that rate is known ([ADR-299](docs/architecture/ADR-299-Live-Voice-Mode-Two-Intelligences-One-Seam.md)).
 - Every voice of the person — Live, Live direct, a call with them and the chat's spoken comment — speaks in the personality they chose, facts untouched; on an ElevenLabs agent LIA writes the expression palette that fits, its own greeting and exactly the session's tools, and a call to a third party stays cordial ([ADR-373](docs/architecture/ADR-373-The-Personality-Governs-The-Voice.md)).
 - A silence puts the session on standby instead of ending it: the provider connection closes and nothing is billed until the phrase or a tap wakes it into a new connection; only the person ends a session ([ADR-329](docs/architecture/ADR-329-Live-Standby-And-Multilingual-Wake-Word.md)).
@@ -662,6 +682,11 @@ The home page opens on the date and LIA's living face, then aggregates your sour
 The complete native catalogue uses original designs and contextual expressions.
 Reviewed offline artwork supplies bounded body relief, while the shared rig
 owns head pose, eyes, brows, mouth and the limbs each design actually has.
+**Bip 3D is the first one modelled in real 3D**, the same for both genders: its body,
+gestures, umbrella, scarf and crown of ice have volume, it is moved by that same rig,
+and it greets visitors on the public home page
+([ADR-425](docs/architecture/ADR-425-A-Companion-Can-Be-A-Real-3D-Model-Read-From-The-Same-Rig.md),
+[COMPANION_3D](docs/technical/COMPANION_3D.md)).
 Arms, wrists and feet join listening, thought, speech and body scenes, with
 breath-led settling, planted support and articulation calibrated for each variant.
 Scenes coordinate preparation, action and recovery; cold-weather scarves are
@@ -685,7 +710,8 @@ for projection and performance limits.
 
 - Six languages end to end (UI, approvals, notifications, Telegram, skills).
 - A bidirectional Telegram channel with OTP linking, readable replies, photos and documents, generated files, optional spoken answers, localized approval keyboards and the same stop and waiting-message controls as the chat ([GUIDE_TELEGRAM](docs/guides/GUIDE_TELEGRAM_INTEGRATION.md)).
-- Native Android and iOS shells that load _your_ server, with native push and the sign-in flow Google permits ([ADR-246](docs/architecture/ADR-246-Native-Push-And-Wake-Relay.md), [GUIDE_MOBILE_ANDROID](docs/guides/GUIDE_MOBILE_ANDROID.md), [GUIDE_MOBILE_IOS](docs/guides/GUIDE_MOBILE_IOS.md)).
+- **A companion on your desk:** an ESP32-S3 board with an AMOLED screen, two living eyes and a button, opens your own Live direct session with a key of its own (Settings › External access (Audio Direct)), on the provider you chose; its firmware lives in [`devices/companion`](devices/companion/README.md) ([ADR-424](docs/architecture/ADR-424-Audio-Direct-A-Device-Key-Opens-The-Persons-Live-Direct-Session.md), [GUIDE_COMPANION_DEVICE](docs/guides/GUIDE_COMPANION_DEVICE.md)).
+- Native Android and iOS shells on Capacitor 9 that load _your_ server — a notification tap opens its page, the back button walks the history — with native push and the sign-in flow Google permits ([ADR-246](docs/architecture/ADR-246-Native-Push-And-Wake-Relay.md), [GUIDE_MOBILE_ANDROID](docs/guides/GUIDE_MOBILE_ANDROID.md), [GUIDE_MOBILE_IOS](docs/guides/GUIDE_MOBILE_IOS.md)).
 - Notifications without Google, in the free ntfy app: on a public server or on the instance's own, which the installer offers; a notice by default, the full text if you choose it ([ADR-391](docs/architecture/ADR-391-Ntfy-Brings-The-Notifications-To-Any-Device.md), [NTFY](docs/technical/NTFY.md)).
 - Every kind of event chooses its channels — push, toast and banner — and a banner under the header keeps what you have not read, the companion's badge its exact count ([ADR-406](docs/architecture/ADR-406-Each-Event-Has-Its-Channels-And-A-Banner-Keeps-The-Unread.md), [NOTIFICATIONS_FLOW](docs/technical/NOTIFICATIONS_FLOW.md)).
 - Your own devices talk to LIA in plain text over REST — a Siri Shortcut, an Android automation, an ESP32 — each with its own revocable key, read only, standard or complete, the turn running as yours, in your main discussion and under your ceilings; the administrator chooses to open it ([ADR-420](docs/architecture/ADR-420-External-Access-Speaks-As-The-Person-In-Plain-Text.md), [EXTERNAL_ACCESS](docs/technical/EXTERNAL_ACCESS.md)).
@@ -741,7 +767,7 @@ for projection and performance limits.
 - An iterative mode where a dedicated agent reads a complex server's docs before calling it ([MCP_INTEGRATION](docs/technical/MCP_INTEGRATION.md)).
 - A gallery of known vendor-hosted servers opens the form already filled, each with its icon and how it signs in; the catalogue ships no credential, and the same key works from the chat.
 - The apps of your own Composio project become personal MCP servers: browse its catalogue, connect an app, authorize it on Composio's page and choose its tools, LIA asking before it acts; a platform that becomes unusable leaves its servers inert, never deleted ([ADR-413](docs/architecture/ADR-413-A-Personal-MCP-Server-May-Be-Managed-By-A-Platform.md), [MCP_INTEGRATION](docs/technical/MCP_INTEGRATION.md)).
-- Any tool of a personal server can be switched off, and a server whose tools change tells you once.
+- Any tool of a personal server can be switched off, every tool of a server set at once (used or not, always or never asked), the list sorted by last use or number of tools, and a server whose tools change tells you once.
 - Choose confirmations for your account, each server and each tool, and inspect **What it will do** before changing them. A dedicated agent asks once before a task when one of its tools needs approval, then completes that task. Only the settings page can reduce confirmations; an explicit “never ask” is suspended when the tool's declaration changes ([ADR-368](docs/architecture/ADR-368-The-Person-Decides-When-LIA-Asks-Before-An-MCP-Tool.md)).
 - A provider's cooldown is shared across workers for that person's server, so another concurrent request cannot restart a wait the service already imposed.
 - What a personal server offers is kept as a snapshot every worker shares and served while it is revalidated, so a message waits for none of your servers; one that must be asked again is prepared in parallel under a ceiling and named when it is slow, and a call checks the declaration it relies on before it is sent ([ADR-366](docs/architecture/ADR-366-Personal-MCP-Catalogue-Snapshot-Served-While-Revalidated-Verified-At-Use.md)).
@@ -791,7 +817,7 @@ for projection and performance limits.
 #### Your data, by construction
 
 - Credentials are encrypted with Fernet. Logs keep facts, never the words of the people they concern; the guard checks the value rather than the field name ([ADR-317](docs/architecture/ADR-317-A-Log-Line-Carries-Facts-Never-The-Words.md)).
-- A full-account GDPR export is available ([ADR-145](docs/architecture/ADR-145-Account-Export.md)). External content keeps its provenance through compaction, and its envelope holds in every spelling ([ADR-167](docs/architecture/ADR-167-Content-Trust-Registry.md)); mail servers present a verified certificate before any login.
+- A full-account GDPR export carries every personal column and every per-account file root, each decided by a guard — your phone, home, last position, photo and portrait, meeting recordings and the skills you wrote ([ADR-145](docs/architecture/ADR-145-Account-Export.md)). External content keeps its provenance through compaction, and its envelope holds in every spelling ([ADR-167](docs/architecture/ADR-167-Content-Trust-Registry.md)); mail servers present a verified certificate before any login.
 - A vault keeps the logins the server signs you in with, sealed with AES-GCM bound to your account, a password never read back, the code of an authenticator app typed only into the field made for it ([ADR-419](docs/architecture/ADR-419-The-Persons-Vault.md)).
 - Skill scripts run in a throwaway container. Automated backups have a tested one-command restore ([ADR-109](docs/architecture/ADR-109-PostgreSQL-Backup-Strategy.md), [SECURITY](docs/technical/SECURITY.md)).
 
@@ -1410,7 +1436,7 @@ The chat's debug panel observes a turn live while it is open, on a transport of 
 ### Observability
 
 - **Optional execution panel**: a chronological view of observed calls, outcomes, timings and recorded spend, with desktop and mobile layouts. Capture belongs to the visible panel; hiding it stops local work and retires its bounded server lease. Missing observations and partial history are stated explicitly; opening the panel starts no model call ([debug panel](docs/technical/DEBUG_PANEL.md)).
-- **Prometheus**: 710 custom metrics (agents, LLM, infrastructure), labelled by route template — a name or a search in an address never becomes a series. A metric nobody can see is a metric nobody acts on: every one must be wired to a Grafana panel, a recording rule or an alert, and a shrink-only ratchet fails the build on a newly blind metric — and the reverse holds: every panel reads a series something produces.
+- **Prometheus**: 715 custom metrics (agents, LLM, infrastructure), labelled by route template — a name or a search in an address never becomes a series. A metric nobody can see is a metric nobody acts on: every one must be wired to a Grafana panel, a recording rule or an alert, and a shrink-only ratchet fails the build on a newly blind metric — and the reverse holds: every panel reads a series something produces.
 - **Grafana**: 35 dashboards, including product-value and radio cockpits · **Loki**: structured JSON logs that keep facts, never people's words, shipped by Grafana Alloy ([ADR-317](docs/architecture/ADR-317-A-Log-Line-Carries-Facts-Never-The-Words.md)) · **Tempo**: distributed tracing, spans named by the route template · **Langfuse**: LLM tracing with prompt versions. The whole stack runs on supported versions, pinned by digest.
 - **Linked signals, a pipeline that watches itself**: a log line opens its trace, a trace its logs and metrics, a latency point its exemplar; Loki, Alloy, Tempo and Grafana are scraped on closed keep-lists and `LogsNotDelivered` fires when lines go missing; every dashboard opens on seven days (logs and traces on four hours) behind one shared menu — [ADR-333](docs/architecture/ADR-333-Linked-Signals-And-A-Pipeline-That-Watches-Itself.md).
 - **Probes**: liveness (`GET /health`) split from readiness (`GET /ready`, 503 unless PostgreSQL **and** Redis answer) — [ADR-115](docs/architecture/ADR-115-Liveness-Readiness-Probes.md).
@@ -1557,7 +1583,7 @@ docs/                     # Architecture, technical documents, guides, runbooks,
 | Backend       | Python 3.14 · FastAPI 0.163.2 · Pydantic 2.14.3 · SQLAlchemy 2.0.59 · Alembic                                         | REST API, SSE streaming, validation, async ORM, migrations        |
 | Orchestration | LangGraph 1.2.14 · LangChain 1.3.15 · `mcp` SDK (Streamable HTTP)                                                     | Multi-agent graph, LLM abstraction, Model Context Protocol        |
 | Data          | PostgreSQL 16 + pgvector · Redis 7.4                                                                                  | Data, checkpoints, vector search · cache, sessions, locks         |
-| Frontend      | Node.js 24 LTS · Next.js 16.4.5 · React 19.3.1 · TypeScript · TailwindCSS · Radix UI · TanStack Query · react-i18next | App Router UI, accessible primitives, server state, six languages |
+| Frontend      | Node.js 24 LTS · Next.js 16.5.2 · React 19.3.1 · TypeScript · TailwindCSS · Radix UI · TanStack Query · react-i18next | App Router UI, accessible primitives, server state, six languages |
 | Voice         | ONNX Runtime Web (wake word) · sherpa-onnx (offline Whisper) · Edge TTS · OpenAI · ElevenLabs · Gemini · Fish Audio   | In-browser detection, server transcription, speech synthesis      |
 | Observability | Prometheus · Grafana · Loki · Alloy · Tempo · Langfuse · structlog                                                    | Metrics, dashboards, logs, traces, LLM tracing                    |
 | Delivery      | Docker (multi-arch amd64/arm64) · GitHub Actions · Task                                                               | Images, CI/CD, one build tool for every command                   |
@@ -1718,7 +1744,7 @@ Instrumentation and caching are in place — per-node message windowing, LLM con
 
 ### Architecture Decision Records
 
-418 ADR files (ADR-001 through ADR-421 — ADR-008 has no separate file and ADR-349 remains reserved) record every major architectural decision with its context, the alternatives and, increasingly, the production measurement that motivated it. Three to start with, and [the full index](docs/architecture/ADR_INDEX.md):
+422 ADR files (ADR-001 through ADR-425 — ADR-008 has no separate file and ADR-349 remains reserved) record every major architectural decision with its context, the alternatives and, increasingly, the production measurement that motivated it. Three to start with, and [the full index](docs/architecture/ADR_INDEX.md):
 
 - [ADR-070: ReAct Execution Mode](docs/architecture/ADR-070-ReAct-Execution-Mode.md) — why two execution modes rather than one
 - [ADR-263: Execution Authority Chain and Effect Register](docs/architecture/ADR-263-Execution-Authority-Chain-And-Effect-Register.md) — how every act is claimed, closed and recorded
@@ -1741,10 +1767,10 @@ The [full story](https://lia.jeyswork.com/story) covers the method, trade-offs a
 
 |                                |                                          |                                         |                                                      |
 | ------------------------------ | ---------------------------------------- | --------------------------------------- | ---------------------------------------------------- |
-| **75** backend domain packages | **1,558,280** source lines (excl. tests) | **116,486** inventoried automated tests | **418** ADRs                                         |
-| **303** versions shipped       | **6 languages**, parity enforced in CI   | **710** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
+| **76** backend domain packages | **1,590,370** source lines (excl. tests) | **118,441** inventoried automated tests | **422** ADRs                                         |
+| **304** versions shipped       | **6 languages**, parity enforced in CI   | **715** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
 
-Source-line figure: 1,558,280 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-13). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
+Source-line figure: 1,590,370 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-19). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
 
 - **The full story** — method, trade-offs, results and what remains to be done, weaknesses included: [lia.jeyswork.com/story](https://lia.jeyswork.com/story)
 - **The audit itself** — the method, executed evidence, open work and full report: [docs/audit/](docs/audit/README.md)
@@ -1752,10 +1778,10 @@ Source-line figure: 1,558,280 physical lines in Python, TypeScript, JavaScript a
 </details>
 
 <details>
-<summary><strong>Latest release — The Tools at your fingertip</strong></summary>
+<summary><strong>Latest release — One LIA, wherever you are</strong></summary>
 
 <p align="center">
-  <strong>Version 7.0.0</strong> — <strong>Open to your world, still in your hands.</strong> The apps of your Composio project and your own devices in plain text, four memories you can see and set, a vault the server signs you in from, a browser that hands you the wheel and carries on, acts you dispense from asking one target at a time, notifications on the channels you choose, and a reply to any answer — 13 December 2026.
+  <strong>Version 7.1.0</strong> — <strong>One LIA, wherever you are.</strong> A companion on your desk that opens your own Live session with a key of its own, a feed of everything new that opens at once, GPT-Live-1.2 seeing through your camera, one voice session at a time, routines that run in the discussion you name and an export that carries everything that is yours — 19 December 2026.
 </p>
 
 [Full changelog](CHANGELOG.md)

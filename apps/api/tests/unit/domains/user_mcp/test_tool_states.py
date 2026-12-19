@@ -11,18 +11,23 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import UUID, uuid4
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import StructuredValidationError
-from src.domains.user_mcp.behavior import BehaviorInputs, describe_server_behavior
-from src.domains.user_mcp.behavior_schemas import ToolStateRequest
+from src.domains.user_mcp.behavior import BehaviorInputs, describe_server_behavior, server_preview
+from src.domains.user_mcp.behavior_router import set_tool_state, set_tool_states
+from src.domains.user_mcp.behavior_schemas import (
+    BehaviorPreviewRequest,
+    ToolStateRequest,
+    ToolStatesRequest,
+)
 from src.domains.user_mcp.models import UserMCPServer
-from src.domains.user_mcp.router import set_tool_state
 from src.domains.user_mcp.tool_choice_repository import UserMCPToolChoiceRepository
 from src.domains.user_mcp.tool_disable_repository import UserMCPToolDisableRepository
 from src.domains.users.models import User
@@ -147,6 +152,89 @@ class TestTheRoute:
 
         self.enable.assert_awaited_once_with(self.row.id, "vanished_tool")
         self.db.commit.assert_awaited_once()
+
+
+class TestSeveralToolsAtOnce:
+    """« Use them all / use none » (owner request 2026-12-18): one request, one commit."""
+
+    async def _call(self, states: dict[str, bool], disabled_after: frozenset[str]) -> Any:
+        row = _row()
+        db = MagicMock(spec=AsyncSession)
+        db.commit = AsyncMock()
+        self.row, self.db = row, db
+        self.disable, self.enable = AsyncMock(), AsyncMock()
+        with (
+            patch(
+                "src.domains.user_mcp.router.UserMCPServerService.get_with_ownership_check",
+                AsyncMock(return_value=row),
+            ),
+            patch.object(UserMCPToolChoiceRepository, "choices_for", AsyncMock(return_value={})),
+            patch.object(
+                UserMCPToolDisableRepository,
+                "disabled_for",
+                AsyncMock(return_value={row.id: disabled_after} if disabled_after else {}),
+            ),
+            patch.object(UserMCPToolDisableRepository, "disable", self.disable),
+            patch.object(UserMCPToolDisableRepository, "enable", self.enable),
+        ):
+            return await set_tool_states(row.id, ToolStatesRequest(states=states), _user(), db)
+
+    async def test_every_listed_tool_is_switched_off_in_one_commit(self) -> None:
+        behavior = await self._call(
+            {"delete_note": False, "read_note": False}, frozenset({"delete_note", "read_note"})
+        )
+
+        assert self.disable.await_args_list == [
+            call(self.row.id, "delete_note"),
+            call(self.row.id, "read_note"),
+        ]
+        self.db.commit.assert_awaited_once()
+        assert all(tool.enabled is False for tool in behavior.tools)
+
+    async def test_one_name_the_catalogue_does_not_list_refuses_the_whole_batch(self) -> None:
+        with pytest.raises(StructuredValidationError):
+            await self._call({"delete_note": False, "renamed_tool": False}, frozenset())
+
+        self.disable.assert_not_awaited()
+        self.db.commit.assert_not_awaited()
+
+    async def test_any_name_can_be_switched_back_on_with_the_others(self) -> None:
+        await self._call({"vanished_tool": True, "read_note": True}, frozenset())
+
+        assert self.enable.await_args_list == [
+            call(self.row.id, "vanished_tool"),
+            call(self.row.id, "read_note"),
+        ]
+        self.db.commit.assert_awaited_once()
+
+    def test_the_batch_is_bounded_by_what_a_catalogue_may_hold(self) -> None:
+        ceiling = settings.mcp_max_tools_per_server
+        with pytest.raises(ValidationError):
+            ToolStatesRequest(states={f"tool_{i}": True for i in range(ceiling + 1)})
+        with pytest.raises(ValidationError):
+            ToolStatesRequest(states={})
+        with pytest.raises(ValidationError):
+            ToolStatesRequest(states={"": True})
+        assert len(ToolStatesRequest(states={f"t{i}": True for i in range(ceiling)}).states) == (
+            ceiling
+        )
+
+
+class TestACandidateState:
+    """The form switches tools before saving: the preview judges them as a run would."""
+
+    def test_a_candidate_state_is_previewed_and_nothing_else_moves(self) -> None:
+        preview = server_preview(
+            _inputs(disabled=frozenset({"read_note"})),
+            False,
+            BehaviorPreviewRequest(tool_states={"delete_note": False, "read_note": True}),
+        )
+
+        by_name = {tool.tool_name: tool for tool in preview.behavior.tools}
+        assert by_name["delete_note"].enabled is False
+        assert by_name["read_note"].enabled is True
+        # A tool switched off runs no more: never a question lost.
+        assert preview.questions_lost == []
 
 
 class TestTheSynthesisAgreesWithTheRun:

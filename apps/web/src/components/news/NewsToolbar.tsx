@@ -34,6 +34,15 @@ import { getIntlLocale, languageOf, type Language } from '@/i18n/settings';
 import type { TextTranslator } from '@/i18n/types';
 import { formatDate } from '@/lib/format';
 import {
+  BookOpenCheck,
+  CalendarDays,
+  CalendarRange,
+  Hash,
+  Languages,
+  Newspaper,
+  Tags,
+} from '@/lib/icons';
+import {
   NEWS_CATEGORIES,
   chosenNewsCategories,
   newsCategoryKey,
@@ -178,7 +187,7 @@ function PeriodFilter({ filters, onFilters }: Pick<NewsToolbarProps, 'filters' |
   const shown = picking ? 'custom' : filters.period;
   return (
     <>
-      <FilterGroup label={t('news.filters.period')}>
+      <FilterGroup icon={CalendarRange} label={t('news.filters.period')}>
         {NEWS_PERIODS.map(period => (
           <FilterChip
             key={period}
@@ -194,7 +203,7 @@ function PeriodFilter({ filters, onFilters }: Pick<NewsToolbarProps, 'filters' |
       </FilterGroup>
       {shown === 'custom' ? (
         <div className="grid gap-3 sm:max-w-[23rem] sm:grid-cols-2">
-          <FilterField label={t('news.filters.from')} htmlFor={`${id}-from`}>
+          <FilterField icon={CalendarDays} label={t('news.filters.from')} htmlFor={`${id}-from`}>
             <Input
               id={`${id}-from`}
               type="date"
@@ -203,7 +212,7 @@ function PeriodFilter({ filters, onFilters }: Pick<NewsToolbarProps, 'filters' |
               onChange={event => onFilters({ period: 'custom', from: event.target.value })}
             />
           </FilterField>
-          <FilterField label={t('news.filters.to')} htmlFor={`${id}-to`}>
+          <FilterField icon={CalendarDays} label={t('news.filters.to')} htmlFor={`${id}-to`}>
             <Input
               id={`${id}-to`}
               type="date"
@@ -284,7 +293,7 @@ export function NewsToolbar({
       <AppliedFilters filters={applied} onClear={reset} />
       <FiltersPanel id={panel} open={open}>
         {feed ? (
-          <FilterGroup label={t('news.filters.read')}>
+          <FilterGroup icon={BookOpenCheck} label={t('news.filters.read')}>
             {NEWS_READ_CHOICES.map(read => (
               <FilterChip
                 key={read}
@@ -298,7 +307,7 @@ export function NewsToolbar({
         ) : null}
         <PeriodFilter filters={filters} onFilters={onFilters} />
         {sources.length > 0 ? (
-          <FilterGroup label={t('news.filters.sources')}>
+          <FilterGroup icon={Newspaper} label={t('news.filters.sources')}>
             {sources.map(source => (
               <FilterChip
                 key={source.id}
@@ -312,7 +321,7 @@ export function NewsToolbar({
           </FilterGroup>
         ) : null}
         {followed.length > 0 ? (
-          <FilterGroup label={t('news.filters.topics')}>
+          <FilterGroup icon={Hash} label={t('news.filters.topics')}>
             {followed.map(topic => (
               <FilterChip
                 key={topic.id}
@@ -327,7 +336,7 @@ export function NewsToolbar({
         ) : null}
         {/* A filter already in the address stays drawn, so that it can be taken away. */}
         {feed && (categoriesOffered || filters.categories.length > 0) ? (
-          <FilterGroup label={t('news.filters.categories')}>
+          <FilterGroup icon={Tags} label={t('news.filters.categories')}>
             {NEWS_CATEGORIES.map(category => (
               <FilterChip
                 key={category}
@@ -350,7 +359,11 @@ export function NewsToolbar({
         ) : null}
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           <div className="w-full sm:w-[17.25rem]">
-            <FilterField label={t('news.filters.language')} htmlFor={`${panel}-language`}>
+            <FilterField
+              icon={Languages}
+              label={t('news.filters.language')}
+              htmlFor={`${panel}-language`}
+            >
               <NativeSelect
                 id={`${panel}-language`}
                 value={filters.source_language}

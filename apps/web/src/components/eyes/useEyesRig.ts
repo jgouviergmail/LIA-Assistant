@@ -38,8 +38,8 @@ import { voiceLevel } from '@/lib/audio/voice-envelope';
 import { createRigWriter } from '@/components/eyes/rig/apply';
 import { bindBodyMotion } from './rig/body-motion-binding';
 import { bindStaticPortrait } from './rig/static-portrait';
-import { setBodyVolumeVisibility, setBodyVolumeReducedMotion } from './volume/volume-binding';
 import type { RigCharacterId } from './rig/acting-profile';
+import type { CreateRigWriter } from './rig/writer';
 import {
   releaseFrames,
   requestFrames,
@@ -129,6 +129,9 @@ export interface UseEyesRigOptions {
   idleScale?: number;
   /** A material/attachment change reuses this rig and requests its existing writer once. */
   appearanceKey?: string;
+  /** Who shows the frames: the page's own drawing, unless the host brings another reader.
+   * Its identity must be stable: a new one binds the rig again. */
+  createWriter?: CreateRigWriter;
 }
 
 /**
@@ -152,6 +155,7 @@ export function useEyesRig(options: UseEyesRigOptions) {
     life = true,
     motionEnabled = true,
     staticPose = false,
+    createWriter = createRigWriter,
   } = options;
 
   const elementRef = useRef<HTMLSpanElement | null>(null);
@@ -190,6 +194,7 @@ export function useEyesRig(options: UseEyesRigOptions) {
     if (staticPose) {
       const portrait = bindStaticPortrait(
         element,
+        createWriter,
         initialRef.current.pose,
         initialRef.current.characterId
       );
@@ -247,7 +252,7 @@ export function useEyesRig(options: UseEyesRigOptions) {
     const unsubscribeSignals = useEyesSignalsStore.subscribe(syncContext);
     const unsubscribeLive = useLiveStore.subscribe(syncContext);
     const unsubscribeEnvironment = useCompanionEnvironmentStore.subscribe(syncContext);
-    const writer = createRigWriter(element);
+    const writer = createWriter(element);
     rigRef.current = rig;
     writer.write(rig.values());
 
@@ -265,9 +270,10 @@ export function useEyesRig(options: UseEyesRigOptions) {
       // A long frame is integrated whole, in slices the beats survive, and
       // drawn ONCE: the write is what costs, never the integration.
       const awake = stepInSlices(delta, integrate);
-      writer.write(rig.values());
+      const travelling = writer.write(rig.values(), delta);
       const scene = rig.sketchClock().scene ?? '';
       if (element.dataset.scene !== scene) element.dataset.scene = scene;
+      if (travelling) return 'active';
       if (!awake) return 'stop';
       return rig.isSettling() ? 'active' : 'idle';
     };
@@ -283,7 +289,7 @@ export function useEyesRig(options: UseEyesRigOptions) {
     const stopVisibility = observeRigVisibility(element, nextVisible => {
       visible = nextVisible;
       element.dataset.rigVisible = String(nextVisible);
-      setBodyVolumeVisibility(element, nextVisible);
+      writer.setVisible(nextVisible);
       if (!visible) {
         rig.pauseLifeFor(1500);
         releaseFrames(step);
@@ -304,14 +310,14 @@ export function useEyesRig(options: UseEyesRigOptions) {
         : null;
     const onMotionPreference = (event: MediaQueryListEvent) => {
       rig.setReducedMotion(!motionEnabled || event.matches);
-      setBodyVolumeReducedMotion(element, !motionEnabled || event.matches);
+      writer.setReducedMotion(!motionEnabled || event.matches);
       wake();
     };
     media?.addEventListener('change', onMotionPreference);
 
     return () => {
       element.dataset.rigVisible = 'false';
-      setBodyVolumeVisibility(element, false);
+      writer.setVisible(false);
       media?.removeEventListener('change', onMotionPreference);
       stopVisibility();
       unbindBodyMotion();
@@ -325,7 +331,7 @@ export function useEyesRig(options: UseEyesRigOptions) {
       wakeRef.current = null;
       rigRef.current = null;
     };
-  }, [motionEnabled, staticPose, options.allowSleep]);
+  }, [motionEnabled, staticPose, options.allowSleep, createWriter]);
 
   // --- Pose: expression, style and mood family.
   useEffect(() => {

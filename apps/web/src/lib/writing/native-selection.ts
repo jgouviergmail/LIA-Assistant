@@ -125,6 +125,32 @@ export function nativePointAt(place: WritingPlace, anchors: readonly Anchor[]): 
     : null;
 }
 
+/**
+ * The range a finger draws from the word it pressed to the point it has reached, whichever
+ * comes first in the document: the pressed word stays inside it either way, as on any phone.
+ * The two are ordered by the paragraphs the page binds; a point the page cannot place is taken
+ * as reached forward.
+ */
+export function nativeDrawnTarget(
+  pressed: SelectionTarget,
+  reached: SelectionPoint,
+  anchors: readonly Anchor[]
+): SelectionTarget {
+  const story = pressed.story && { story: pressed.story };
+  const ends = endpoints(pressed);
+  if (!ends || reached.kind !== 'text') {
+    return { kind: 'selection', start: pressed.start, end: reached, ...story };
+  }
+  const [start, end] = ends;
+  const order = (point: TextPoint) => anchors.findIndex(anchor => anchor.node_id === point.blockId);
+  const [at, from] = [order(reached), order(start)];
+  const before =
+    at >= 0 && from >= 0 && (at < from || (at === from && reached.offset < start.offset));
+  return before
+    ? { kind: 'selection', start: reached, end, ...story }
+    : { kind: 'selection', start, end: reached, ...story };
+}
+
 /** A text range the editor shows selected: its endpoints differ, or it quotes characters. */
 export function nativeRangeSelected(target: SelectionTarget | null, quoted: string): boolean {
   if (!target) return false;

@@ -57,6 +57,35 @@ The option is intentionally public configuration. No credential, user identity,
 provider configuration or mutable administrator operation is exposed by the route.
 Disabling it is an operational choice, not a rollback of user preferences.
 
+## Amendment 2026-12-19 — a campaign names its style
+
+Owner request, 2026-12-19: force every user's avatar to Bip 3D in production. The
+campaign could only select BIP — point 4 wrote `bip` in the store — so the one
+operator lever on the avatar could not reach the 3D companion of
+[ADR-425](ADR-425-A-Companion-Can-Be-A-Real-3D-Model-Read-From-The-Same-Rig.md).
+
+1. `AVATAR_STYLE_ROLLOUT_STYLE`, a second non-secret, server-only web runtime
+   option beside the identifier, names the style the campaign selects: an id of
+   the avatar registry (`apps/web/src/components/eyes/eye-styles.ts`). Empty
+   selects BIP, the meaning every campaign had before. A style the registry does
+   not know disables the campaign instead of spending its identifier on another
+   look.
+2. `GET /api/runtime-ui` answers
+   `{ avatarStyleRolloutId, avatarStyleRollout: { id, style } | null }`
+   ([`lib/runtime-ui.ts`](../../apps/web/src/lib/runtime-ui.ts)). A page reads
+   `avatarStyleRollout`. `avatarStyleRolloutId` stays for the pages built before
+   this amendment, which apply BIP to any identifier they read: it is set only
+   when the campaign selects BIP, so a page left open across the deployment never
+   spends a Bip 3D campaign on BIP; reloaded, it reads the new form.
+3. The store writes the campaign's style and its marker in one write, as before.
+   The identifier stays the only marker, so a new style needs a new identifier:
+   a browser that applied an identifier never applies it again (point 6),
+   whatever style it names later.
+4. Nothing else moves: the application's default stays `bip` (ADR-425), and an
+   ordinary installation sets neither option (deployment contract test). A
+   production campaign lives in the deployment's own environment file, never in a
+   template.
+
 ## Qualification and sources
 
 Behavioral tests cover persistence after manual choices, preservation of display
@@ -68,7 +97,10 @@ checks empty examples and runtime web-only wiring.
 - [Store](../../apps/web/src/stores/eyesWidgetStore.ts)
 - [Lifecycle hook](../../apps/web/src/hooks/useAvatarStyleRollout.ts)
 - [Runtime route](../../apps/web/src/app/api/runtime-ui/route.ts)
+- [Campaign reading](../../apps/web/src/lib/runtime-ui.ts)
 - [Hook tests](../../apps/web/src/hooks/__tests__/useAvatarStyleRollout.test.tsx)
+- [Store tests](../../apps/web/src/stores/__tests__/eyesWidgetRollout.test.ts)
+- [Route tests](../../apps/web/src/app/api/runtime-ui/route.test.ts)
 - [Deployment contract](../../apps/api/tests/unit/test_avatar_style_rollout_contract.py)
 
 These are local source/runtime-unit checks. Real-browser multitab qualification

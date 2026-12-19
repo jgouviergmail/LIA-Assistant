@@ -106,7 +106,6 @@ function driveLevels(state: PsycheStateSummary) {
   return { curiosity: state.drive_curiosity ?? 0, engagement: state.drive_engagement ?? 0 };
 }
 
-
 /** One-shot particle burst — cleared when the last (most delayed) particle ends. */
 function BurstParticles({ glyph, onDone }: { glyph: string; onDone: () => void }) {
   return (
@@ -257,10 +256,7 @@ function PsycheTooltip({ state }: { state: PsycheStateSummary }) {
  * at the mounted ones. A snapshot without psyche is skipped by the mood — the
  * mood before it stays the previous one — while the emotion remembers « none ».
  */
-function useSnapshotTransitions(
-  psycheState: PsycheStateSummary | null | undefined,
-  live: boolean
-) {
+function useSnapshotTransitions(psycheState: PsycheStateSummary | null | undefined, live: boolean) {
   const [pinging, setPinging] = useState(false);
   const moodLabel = psycheState?.mood_label ?? null;
   const [previousMood, setPreviousMood] = useState(moodLabel);

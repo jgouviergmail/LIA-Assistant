@@ -96,7 +96,9 @@ describe('the grants that hold', () => {
       )[0]
     );
 
-    await waitFor(() => expect(http.del).toHaveBeenCalledWith('/act-authorizations/grant-1', expect.anything()));
+    await waitFor(() =>
+      expect(http.del).toHaveBeenCalledWith('/act-authorizations/grant-1', expect.anything())
+    );
     expect(await screen.findByText(`${S}.empty`)).toBeVisible();
   });
 

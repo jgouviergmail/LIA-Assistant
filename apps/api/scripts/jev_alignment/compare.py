@@ -162,11 +162,14 @@ async def consultation() -> list[Item]:
         ("calibration", "jev_bounded_cases.json"),
         ("holdout", "jev_gate_holdout.json"),
         ("holdout", "jev_bounded_holdout.json"),
+        # Written after the two-key rule was chosen (2026-12-15): judged on it alone.
+        ("fresh", "jev_consultation_fresh.json"),
     )
     for split, name in corpora:
         for case in _load(FIXTURES / name)["consultation"]:
             qi = QueryIntelligence(
-                original_query=case["query"],
+                # A real turn carries the person's own words beside the analyzer's English.
+                original_query=case.get("native", case["query"]),
                 english_query=case["query"],
                 immediate_intent="search",
                 immediate_confidence=0.99,
@@ -196,7 +199,7 @@ async def consultation() -> list[Item]:
             with (
                 patch.object(jev_consultation, "runtime_context_if_running", return_value=context),
                 patch.object(jev_consultation, "available_paths", return_value=paths),
-                patch.object(jev_consultation, "choose_with_jev", capture.one),
+                patch.object(jev_consultation, "choose_many_with_jev", capture.many),
                 patch.object(jev_consultation, "_record_outcome", _noop),
             ):
                 await jev_consultation.try_consultation_plan(qi, {}, catalogue, journal_context="")
@@ -212,7 +215,8 @@ async def consultation() -> list[Item]:
                     f"{name}:{case['id']}",
                     split,
                     call["state"],
-                    {"selection": _dump(question)},
+                    # The whole shipped request: the listing chosen and its second key.
+                    {key: _dump(asked) for key, asked in call["questions"].items()},
                     cand.consultation(offered),
                     candidate_state=cand.consultation_state(call["state"]),
                     gold={"expected": case["expected"], "bounded": bounded},

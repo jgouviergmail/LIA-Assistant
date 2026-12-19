@@ -822,8 +822,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   // The `?? state` fallback preserves the former `default:` branch for an
   // out-of-contract action dispatched at runtime (e.g. an untyped test).
   const handler = ACTION_HANDLERS[action.type] as
-    | ((s: ChatState, a: ChatAction) => ChatState)
-    | undefined;
+    ((s: ChatState, a: ChatAction) => ChatState) | undefined;
   return handler ? handler(state, action) : state;
 }
 

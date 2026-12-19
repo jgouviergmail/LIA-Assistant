@@ -71,16 +71,18 @@ describe('DocumentSettings', () => {
     expect(within(animations).getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByRole('radio', { name: OPTION('illustrations', 'auto') })).toBeChecked();
     expect(screen.getByRole('radio', { name: OPTION('animations', 'never') })).toBeChecked();
-    expect(screen.getByRole('radio', { name: OPTION('animations', 'presented') })).not.toBeChecked();
+    expect(
+      screen.getByRole('radio', { name: OPTION('animations', 'presented') })
+    ).not.toBeChecked();
   });
 
   it('describes each group and each option with its own sentence', () => {
     useAuth.mockReturnValue(authed());
     renderWithProviders(<DocumentSettings lng="en" />);
 
-    expect(screen.getByRole('group', { name: `${PREFIX}.illustrations.label` })).toHaveAccessibleDescription(
-      `${PREFIX}.illustrations.hint`
-    );
+    expect(
+      screen.getByRole('group', { name: `${PREFIX}.illustrations.label` })
+    ).toHaveAccessibleDescription(`${PREFIX}.illustrations.hint`);
     for (const choice of ['auto', 'on_request', 'never']) {
       expect(
         screen.getByRole('radio', { name: OPTION('illustrations', choice) })

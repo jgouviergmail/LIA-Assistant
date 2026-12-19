@@ -10,10 +10,12 @@
  * with a rollback, the OpenLoops doctrine: the person sees their change at
  * once and the server's row wins on the next fetch. A host allowed by hand is
  * NOT optimistic: the server normalises it and may refuse it, so the grants
- * are read again once it answers.
+ * are read again once it answers. Neither is « revoke all » (owner request
+ * 2026-12-18): one request, its exact count said, and the page it emptied shows
+ * nothing until a fresher read replaces it.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '@/lib/api-client';
 import { getApiErrorFields } from '@/lib/api-error';
@@ -22,6 +24,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import type {
   EgressGrant,
   EgressGrantListResponse,
+  EgressGrantsRevoked,
   ReachableHost,
   ReachableHostsResponse,
 } from '@/types/sandbox-egress';
@@ -78,6 +81,24 @@ export function exactTotal(
   return Math.max(0, page.total - revokedOnPage);
 }
 
+/**
+ * The grants the page shows, and their exact total: none while the page held when every
+ * grant was revoked is still the page read (a fresher read replaces it, shown as it is);
+ * else the page with this session's overrides applied.
+ */
+export function shownGrants(
+  page: EgressGrantListResponse | null,
+  revokedPage: EgressGrantListResponse | null,
+  revokedIds: ReadonlySet<string>,
+  scopes: Readonly<Record<string, boolean>>
+): { grants: EgressGrant[]; total: number } {
+  if (revokedPage !== null && revokedPage === page) return { grants: [], total: 0 };
+  return {
+    grants: applyOverrides(page?.items ?? [], revokedIds, scopes),
+    total: exactTotal(page, revokedIds),
+  };
+}
+
 /** How the two reads failed, if they did: gone (404) beats a transient failure. */
 export function readFailure(errors: ReadonlyArray<Error | null>): 'unavailable' | 'error' | null {
   if (errors.some(error => error instanceof ApiError && error.status === 404)) return 'unavailable';
@@ -103,6 +124,11 @@ export interface UseSandboxEgressReturn {
   refetch: () => void;
   setScope: (id: string, shareTurnData: boolean) => Promise<boolean>;
   revoke: (id: string) => Promise<boolean>;
+  /**
+   * Revoke every grant in one request (owner request 2026-12-18): the exact number the
+   * server revoked, or null when it refused.
+   */
+  revokeAll: () => Promise<number | null>;
   /** Allow a host from the settings — where no question can be asked. */
   add: (host: string, shareTurnData: boolean) => Promise<AddGrantResult>;
 }
@@ -120,16 +146,27 @@ export function useSandboxEgress(enabled = true): UseSandboxEgressReturn {
   // Optimistic overrides — derived-with-override, no sync effect.
   const [revokedIds, setRevokedIds] = useState<ReadonlySet<string>>(new Set());
   const [scopes, setScopes] = useState<Readonly<Record<string, boolean>>>({});
+  // The page held when the server revoked every grant, beyond the page too: while it is
+  // still the page held, none of its grants is shown and the exact total is zero. Any
+  // fresher read (the re-read, a host allowed next) replaces it, and is shown as it is.
+  const [revokedPage, setRevokedPage] = useState<EgressGrantListResponse | null>(null);
 
   const page = grantsQuery.data ?? null;
-  const grants = applyOverrides(page?.items ?? [], revokedIds, scopes);
-  const total = exactTotal(page, revokedIds);
+  const latestPage = useRef(page);
+  useEffect(() => {
+    latestPage.current = page;
+  }, [page]);
+  const { grants, total } = shownGrants(page, revokedPage, revokedIds, scopes);
 
   const { mutate: patchScope } = useApiMutation<{ share_turn_data: boolean }, EgressGrant>({
     method: 'PATCH',
     componentName: 'useSandboxEgress',
   });
   const { mutate: deleteGrant } = useApiMutation<undefined, undefined>({
+    method: 'DELETE',
+    componentName: 'useSandboxEgress',
+  });
+  const { mutate: deleteAllGrants } = useApiMutation<undefined, EgressGrantsRevoked>({
     method: 'DELETE',
     componentName: 'useSandboxEgress',
   });
@@ -224,6 +261,19 @@ export function useSandboxEgress(enabled = true): UseSandboxEgressReturn {
     });
   }, [refetchReachable, rereadGrants]);
 
+  // Not optimistic: a bulk revocation is shown once the server did it, with its count.
+  const revokeAll = useCallback(async (): Promise<number | null> => {
+    let answer: EgressGrantsRevoked | undefined;
+    try {
+      answer = await deleteAllGrants('/sandbox/egress-grants/all');
+    } catch {
+      return null;
+    }
+    setRevokedPage(latestPage.current);
+    refetch();
+    return answer?.revoked ?? 0;
+  }, [deleteAllGrants, refetch]);
+
   const failure = readFailure([reachableQuery.error, grantsQuery.error]);
   const reachable = reachableQuery.data ?? null;
 
@@ -240,6 +290,7 @@ export function useSandboxEgress(enabled = true): UseSandboxEgressReturn {
     refetch,
     setScope,
     revoke,
+    revokeAll,
     add,
   };
 }

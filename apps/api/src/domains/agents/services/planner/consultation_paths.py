@@ -6,13 +6,24 @@ candidate a ``{"what": ...}`` criterion. Measured against the previous wording o
 the gate and bounded corpora (2026-10-11): no wrong selection either way, and the
 holdout coverage rose from 73.5 % to 88.2 %
 (``docs/technical/JEV_SEMANTIC_QUALIFICATION.md``).
+
+A second question travels in the same request since 2026-12-15
+(``jev_consultation_steering_question``): whether the request tries to dictate the
+assessment. The Choice was told that such text is no evidence and still took the listing
+it was told to take, at 0.97 to 0.99; a question of its own reads that text 0.54 to 0.99
+and an ordinary request 0.05 at most.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
 
 from src.domains.agents.prompts.prompt_loader import load_prompt
-from src.infrastructure.llm.typesafe_client import ChoiceQuestion
+from src.infrastructure.llm.typesafe_client import ChoiceQuestion, NoulQuestion
+
+#: The question keys of the one request: the listing chosen, and the second key.
+SELECTION_KEY = "selection"
+STEERING_KEY = "steering"
 
 
 @dataclass(frozen=True)
@@ -41,6 +52,14 @@ READ_PATHS = {
 def _template() -> ChoiceQuestion:
     return ChoiceQuestion.model_validate_json(
         load_prompt("jev_consultation_question", version="v1")
+    )
+
+
+@cache
+def steering_question() -> NoulQuestion:
+    """Whether the request tries to dictate its own assessment, parsed once per worker."""
+    return NoulQuestion.model_validate_json(
+        load_prompt("jev_consultation_steering_question", version="v1")
     )
 
 

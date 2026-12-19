@@ -33,7 +33,10 @@ function readManifest(): Manifest {
 
 function words(lang: (typeof LANGS)[number]): Record<string, unknown> {
   const bundle = JSON.parse(
-    readFileSync(path.resolve(__dirname, `../../../../../locales/${lang}/translation.json`), 'utf-8')
+    readFileSync(
+      path.resolve(__dirname, `../../../../../locales/${lang}/translation.json`),
+      'utf-8'
+    )
   ) as { landing: { integrations: Record<string, unknown> } };
   return bundle.landing.integrations;
 }
@@ -69,7 +72,9 @@ describe('integrations data', () => {
     for (const entry of Object.values(readManifest().marks)) {
       if (!entry.file.endsWith('.svg')) continue;
       const text = readFileSync(path.join(PUBLIC, 'integrations/v1', entry.file), 'utf-8');
-      expect(text.toLowerCase(), entry.file).not.toMatch(/<script|javascript:|\son[a-z]+=|<foreignobject/);
+      expect(text.toLowerCase(), entry.file).not.toMatch(
+        /<script|javascript:|\son[a-z]+=|<foreignobject/
+      );
     }
   });
 
@@ -107,11 +112,14 @@ describe('integrations data', () => {
   it.each(LANGS)('has every word of the section in %s', lang => {
     const section = words(lang);
     for (const key of ['title', 'sub', 'standards_label', 'list_label', 'note']) {
-      expect(typeof section[key] === 'string' && (section[key] as string).length > 0, key).toBe(true);
+      expect(typeof section[key] === 'string' && (section[key] as string).length > 0, key).toBe(
+        true
+      );
     }
     for (const family of INTEGRATION_FAMILY_IDS) {
       const block = section[family] as Record<string, string>;
-      for (const key of ['title', 'legend', 'body']) expect(block[key]?.length, `${family}.${key}`).toBeGreaterThan(0);
+      for (const key of ['title', 'legend', 'body'])
+        expect(block[key]?.length, `${family}.${key}`).toBeGreaterThan(0);
     }
     expect((section.composio as Record<string, string>).stat_label.length).toBeGreaterThan(0);
     const devices = section.devices as Record<string, string>;

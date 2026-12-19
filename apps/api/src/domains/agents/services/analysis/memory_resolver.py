@@ -39,7 +39,10 @@ from pydantic import Field
 from src.core.config import settings as app_settings
 from src.core.llm_config_helper import get_llm_config_for_agent, llm_call_timeout_seconds
 from src.domains.agents.prompts.prompt_loader import load_prompt
-from src.domains.agents.services.analysis.jev_memory_presence import choose_no_memory_references
+from src.domains.agents.services.analysis.jev_memory_presence import (
+    choose_no_memory_references,
+    compare_with_extraction,
+)
 from src.domains.agents.services.memory_reference_resolution_service import (
     ResolvedReferences,
 )
@@ -205,7 +208,8 @@ class MemoryResolver:
             return []
 
         try:
-            if await choose_no_memory_references(query):
+            absent, refused_absence = await choose_no_memory_references(query)
+            if absent:
                 return []
             prompt_template = load_prompt("memory_reference_extraction_prompt", version="v1")
             prompt_text = prompt_template.format(query=query)
@@ -229,6 +233,7 @@ class MemoryResolver:
             )
 
             references = result.references if result else []
+            compare_with_extraction(refused_absence, references)
 
             if references:
                 logger.info(

@@ -26,6 +26,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+import { Globe2, Drama } from '@/lib/icons';
 import {
   AppliedFilters,
   FILTERS_BUTTON_FOCUS,
@@ -57,10 +58,10 @@ function Bar({ clearLabel }: { clearLabel?: string }) {
         onClear={() => setApplied([])}
       />
       <FiltersPanel id={id} open={open}>
-        <FilterGroup label="Genres">
+        <FilterGroup icon={Drama} label="Genres">
           <button type="button">Sport</button>
         </FilterGroup>
-        <FilterField label="Country" htmlFor="country">
+        <FilterField icon={Globe2} label="Country" htmlFor="country">
           <select id="country">
             <option>France</option>
           </select>
@@ -78,24 +79,27 @@ describe('a list’s filter bar', () => {
   it.each([
     ['en', en.common],
     ['fr', fr.common],
-  ])('names its button, its count and its applied chips in the reader’s language (%s)', (lng, common) => {
-    language.value = lng;
-    renderWithProviders(<Bar />);
-    const button = screen.getByRole('button', { name: new RegExp(`^${common.filters}`) });
-    expect(button).toHaveAttribute('aria-expanded', 'false');
-    // Said once, as a sentence: the visible figure is not read a second time.
-    expect(button).toHaveAccessibleName(
-      `${common.filters} ${common.filters_applied_other.replace('{{count}}', '2')}`
-    );
-    expect(button.querySelector('span[aria-hidden="true"]')).toHaveTextContent(/^2$/);
-    const applied = screen.getByRole('group', { name: common.filters_applied_label });
-    expect(
-      within(applied).getByRole('button', {
-        name: common.filters_remove.replace('{{name}}', 'Sport'),
-      })
-    ).toHaveAttribute('aria-pressed', 'true');
-    expect(within(applied).getByRole('button', { name: common.filters_reset })).toBeVisible();
-  });
+  ])(
+    'names its button, its count and its applied chips in the reader’s language (%s)',
+    (lng, common) => {
+      language.value = lng;
+      renderWithProviders(<Bar />);
+      const button = screen.getByRole('button', { name: new RegExp(`^${common.filters}`) });
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      // Said once, as a sentence: the visible figure is not read a second time.
+      expect(button).toHaveAccessibleName(
+        `${common.filters} ${common.filters_applied_other.replace('{{count}}', '2')}`
+      );
+      expect(button.querySelector('span[aria-hidden="true"]')).toHaveTextContent(/^2$/);
+      const applied = screen.getByRole('group', { name: common.filters_applied_label });
+      expect(
+        within(applied).getByRole('button', {
+          name: common.filters_remove.replace('{{name}}', 'Sport'),
+        })
+      ).toHaveAttribute('aria-pressed', 'true');
+      expect(within(applied).getByRole('button', { name: common.filters_reset })).toBeVisible();
+    }
+  );
 
   it('opens its panel as a named region, with its groups and labelled fields', async () => {
     const { user } = renderWithProviders(<Bar />);
@@ -103,6 +107,26 @@ describe('a list’s filter bar', () => {
     await user.click(screen.getByRole('button', { name: new RegExp(`^${en.common.filters}`) }));
     const panel = screen.getByRole('region', { name: en.common.filters });
     expect(within(panel).getByRole('group', { name: 'Genres' })).toBeVisible();
+    expect(within(panel).getByRole('combobox', { name: 'Country' })).toBeVisible();
+  });
+
+  it('leads every group and field title with its icon, in the theme colour, never read', async () => {
+    const { user } = renderWithProviders(<Bar />);
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${en.common.filters}`) }));
+    const panel = screen.getByRole('region', { name: en.common.filters });
+    // A title always carries an icon, never grey (owner rule 2026-08-05, generalised to
+    // every filter title 2026-12-18); it decorates: the names stay the words alone.
+    const group = within(panel).getByRole('group', { name: 'Genres' });
+    const field = within(panel).getByText('Country').closest('label');
+    for (const title of [group, field]) {
+      const icon = title?.querySelector('svg');
+      expect(icon).not.toBeNull();
+      expect(icon).toHaveClass('text-primary');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+    }
+    // The icon comes BEFORE the words, on the title's own line.
+    const groupTitle = within(group).getByText('Genres');
+    expect(groupTitle.firstElementChild?.tagName.toLowerCase()).toBe('svg');
     expect(within(panel).getByRole('combobox', { name: 'Country' })).toBeVisible();
   });
 
@@ -119,9 +143,9 @@ describe('a list’s filter bar', () => {
     // The caller's own words for « clear », when its list has some.
     await user.click(screen.getByRole('button', { name: 'Show everything' }));
     expect(screen.queryByRole('group', { name: en.common.filters_applied_label })).toBeNull();
-    expect(
-      screen.getByRole('button', { name: en.common.filters })
-    ).toHaveAccessibleName(en.common.filters);
+    expect(screen.getByRole('button', { name: en.common.filters })).toHaveAccessibleName(
+      en.common.filters
+    );
   });
 
   it('marks its button as where the keyboard goes once the last chip is gone', () => {

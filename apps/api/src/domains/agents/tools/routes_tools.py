@@ -86,6 +86,7 @@ from src.infrastructure.observability.metrics_agents import (
     agent_tool_duration_seconds,
     agent_tool_invocations,
 )
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
 
 logger = structlog.get_logger(__name__)
 
@@ -537,7 +538,9 @@ async def _resolve_destination(
             },
         }
 
-        async with httpx.AsyncClient(timeout=settings.http_timeout_places_api) as client:
+        async with httpx.AsyncClient(
+            verify=shared_http1_tls_context(), timeout=settings.http_timeout_places_api
+        ) as client:
             response = await client.post(url, headers=headers, json=body)
             response.raise_for_status()
             results = response.json()

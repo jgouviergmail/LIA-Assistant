@@ -21,11 +21,13 @@ import type {
   SmsSendingStatus,
 } from '@/types/sms';
 
-const { get, post, config } = vi.hoisted(() => ({
+const { get, post, config, toast } = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
   config: { current: {} as object },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), message: vi.fn() },
 }));
+vi.mock('sonner', () => ({ toast }));
 vi.mock('@/hooks/useAppConfig', () => ({ useAppConfig: () => ({ config: config.current }) }));
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'owner', timezone: 'Europe/Paris' } }),
@@ -326,12 +328,90 @@ describe('SmsReply', () => {
         <SmsReply lng="en" name="Maman" received={{ ...received, sender: 'Maman' }} />
       </SmsSendingProvider>
     );
-    expect(screen.getByRole('combobox', { name: en.sms.send.recipients_label })).toHaveValue(
+    expect(await screen.findByRole('combobox', { name: en.sms.send.recipients_label })).toHaveValue(
       'Maman'
     );
     await waitFor(() =>
       expect(get.mock.calls.some(call => call[1]?.params?.q === 'Maman')).toBe(true)
     );
+  });
+
+  it('answers a name its contacts know by ONE line with that line already chosen', async () => {
+    // What an iPhone gives for a contact it knows is a name: the answer's contact stands
+    // validated, shown with its line, ready to send (owner, 2026-12-14).
+    get.mockImplementation(async (path: string, options?: { params?: { q?: string } }) => {
+      if (path !== '/sms/recipients') throw new Error(`unexpected read: ${path}`);
+      return {
+        query: options?.params?.q ?? '',
+        suggestions: [{ name: 'Maman', line: ALICE }],
+        typed: null,
+        truncated: false,
+      };
+    });
+    await draw(
+      <SmsSendingProvider value={status}>
+        <SmsReply lng="en" name="Maman" received={{ ...received, sender: 'Maman' }} />
+      </SmsSendingProvider>
+    );
+    const chosen = await screen.findByRole('list', { name: en.sms.send.recipients_label });
+    expect(chosen).toHaveTextContent('Maman');
+    expect(chosen).toHaveTextContent(ALICE);
+    expect(screen.getByRole('combobox', { name: en.sms.send.recipients_label })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    fireEvent.change(screen.getByLabelText(en.sms.send.message_label), {
+      target: { value: 'Oui !' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.sms.send.reply_action }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post.mock.calls[0][1]).toMatchObject({ recipients: [ALICE], in_reply_to: 'in-1' });
+  });
+
+  it('chooses nothing when the name finds several lines, or a list the server cut', async () => {
+    for (const found of [
+      {
+        suggestions: [
+          { name: 'Maman', line: ALICE },
+          { name: 'Maman', line: '+33698765432' },
+        ],
+        truncated: false,
+      },
+      { suggestions: [{ name: 'Maman', line: ALICE }], truncated: true },
+    ]) {
+      get.mockImplementation(async (path: string, options?: { params?: { q?: string } }) => {
+        if (path !== '/sms/recipients') throw new Error(`unexpected read: ${path}`);
+        return { query: options?.params?.q ?? '', typed: null, ...found };
+      });
+      await draw(
+        <SmsSendingProvider value={status}>
+          <SmsReply lng="en" name="Maman" received={{ ...received, sender: 'Maman' }} />
+        </SmsSendingProvider>
+      );
+      // Never a guess: the field opens on the search for the person to choose.
+      expect(
+        await screen.findByRole('combobox', { name: en.sms.send.recipients_label })
+      ).toHaveValue('Maman');
+      expect(screen.queryByRole('list', { name: en.sms.send.recipients_label })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('says what became of an answer once it leaves, then lets its surface close it', async () => {
+    const onSent = vi.fn();
+    await draw(
+      <SmsSendingProvider value={status}>
+        <SmsReply lng="en" name="Alice" received={received} onSent={onSent} />
+      </SmsSendingProvider>
+    );
+    fireEvent.change(screen.getByLabelText(en.sms.send.message_label), {
+      target: { value: 'Oui !' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en.sms.send.reply_action }));
+
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    // « handed to your iPhone », never « sent »: the state's own words.
+    expect(toast.success).toHaveBeenCalledWith(en.sms.state.emailed);
   });
 
   it('writes to the line of a thread that only holds sent SMS, answering nothing', async () => {

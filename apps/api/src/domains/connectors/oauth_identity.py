@@ -10,6 +10,8 @@ from uuid import UUID
 import httpx
 import jwt
 
+from src.infrastructure.utils.tls_context import shared_http1_tls_context
+
 _JWKS_URLS = {
     "google": "https://www.googleapis.com/oauth2/v3/certs",
     "microsoft": "https://login.microsoftonline.com/common/discovery/v2.0/keys",
@@ -29,7 +31,9 @@ async def fetch_provider_keys(provider: str) -> dict[str, Any]:
     url = _JWKS_URLS.get(provider)
     if url is None:
         raise ValueError("Unsupported OAuth provider")
-    async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        verify=shared_http1_tls_context(), timeout=10, follow_redirects=False
+    ) as client:
         response = await client.get(url)
         response.raise_for_status()
         keys: dict[str, Any] = response.json()

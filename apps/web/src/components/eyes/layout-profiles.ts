@@ -2,7 +2,7 @@
 import type { CSSProperties } from 'react';
 import type { SpiritVariant } from '@/components/spirit/catalogue';
 import type { CompanionCharacter } from '@/components/spirit/companion-catalogue';
-import type { EyeStyleId } from './eye-styles';
+import type { DrawnEyeStyleId } from './eye-styles';
 import { MONITOR_SCREEN } from './monitor-geometry';
 import { volumeProfile, VOLUME_SOURCE_EM } from './volume/volume-geometry';
 import { scarfFrame, type ScarfFit } from './volume/scarf-fit';
@@ -116,6 +116,7 @@ const FLAKE_YS = {
   monitor: { male: 0.449, female: 0.449 },
 } as const satisfies Record<AvatarLayoutFamily, Record<SpiritVariant, number>>;
 
+/** A 3D model has no landmark here: its props are placed in its own space (`model/scene`). */
 const STYLE_FAMILY = {
   cozmo: 'monitor',
   capsules: 'monitor',
@@ -131,10 +132,10 @@ const STYLE_FAMILY = {
   bip: 'bip',
   boulon: 'boulon',
   oscar: 'oscar',
-} as const satisfies Record<EyeStyleId, AvatarLayoutFamily>;
+} as const satisfies Record<DrawnEyeStyleId, AvatarLayoutFamily>;
 
 export function avatarLayoutProfile(
-  style: EyeStyleId | 'monitor',
+  style: DrawnEyeStyleId | 'monitor',
   variant: SpiritVariant
 ): AvatarLayoutProfile {
   const family = style === 'monitor' ? style : STYLE_FAMILY[style];

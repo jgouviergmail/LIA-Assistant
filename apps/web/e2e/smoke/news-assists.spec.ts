@@ -416,6 +416,15 @@ for (const width of [390, 1280]) {
     const subjects = essentials.getByRole('region', { name: 'Your topics in the feed' });
     await expect(subjects.getByText('Energy', { exact: true })).toBeVisible();
     await expect(subjects.getByText(/financed by the grid fund/)).toBeVisible();
+    // The person's topics first — the left column on a wide page, above on a phone — then the
+    // events several sources tell (owner, 2026-12-15).
+    const [topicsBox, eventsBox] = [await subjects.boundingBox(), await events.boundingBox()];
+    if (width >= 1280) {
+      expect(topicsBox!.x + topicsBox!.width).toBeLessThanOrEqual(eventsBox!.x + 1);
+      expect(Math.abs(topicsBox!.y - eventsBox!.y)).toBeLessThan(2);
+    } else {
+      expect(topicsBox!.y + topicsBox!.height).toBeLessThanOrEqual(eventsBox!.y + 1);
+    }
     expect(sent).toHaveLength(0);
     await keepShot(page, `news-essentials-${width}.png`, { fullPage: true });
 

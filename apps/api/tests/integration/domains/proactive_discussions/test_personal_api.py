@@ -4,6 +4,7 @@ import pytest
 
 from src.core.config import settings
 from src.core.session_dependencies import get_current_active_session
+from src.domains.proactive_discussions.registry import SOURCE_REGISTRY
 from src.domains.shared.discussion_sources import SourceKey
 from src.main import app
 
@@ -26,6 +27,12 @@ async def test_settings_and_context_are_visible_while_producer_is_off(
     monkeypatch,
 ):
     monkeypatch.setattr(settings, "proactive_discussions_enabled", False, raising=False)
+    # A source whose section the instance does not mount is not offered (its ceiling, e.g.
+    # `media_enabled`, defaults off): mount every one, so the vocabulary is the expectation
+    # whatever the environment the suite runs in.
+    for definition in SOURCE_REGISTRY.values():
+        if definition.feature_flag is not None:
+            monkeypatch.setattr(settings, definition.feature_flag, True, raising=False)
     response = await async_client.get("/api/v1/proactive-discussions/settings")
     assert response.status_code == 200, response.text
     assert response.headers["cache-control"] == "no-store"

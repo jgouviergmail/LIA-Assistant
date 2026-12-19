@@ -17,6 +17,7 @@ import type { PublicActor } from '../../src/features/world/protocol';
 import type { WorldMailbox } from '../../src/features/world/message-protocol';
 import { PUBLIC_THREAD } from '../../src/features/world/public-message-protocol';
 import en from '../../locales/en/translation.json';
+import { suiteNow } from '../fixtures/clock';
 
 const PEER = '5010c2c2-4bd0-4d21-9c08-b4502db25001';
 /** What a phone keyboard leaves visible of an 844 px window. */
@@ -25,7 +26,7 @@ const VISIBLE = 464;
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
 function mailbox(ownerId: string): WorldMailbox {
-  const now = Date.now() / 1000;
+  const now = suiteNow() / 1000;
   return {
     server_time: now,
     ttl_seconds: 1800,

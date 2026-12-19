@@ -49,8 +49,7 @@ function bodyLabels(tree: HastParent): (string | undefined)[][] {
     (tr as HastParent).children.map(
       cell =>
         (cell as { properties?: Record<string, unknown> }).properties?.dataLabel as
-          | string
-          | undefined
+          string | undefined
     )
   );
 }

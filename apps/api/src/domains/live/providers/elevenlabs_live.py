@@ -44,8 +44,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Mapping
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
+from types import MappingProxyType
 from typing import Any, Final
 
 import httpx
@@ -81,6 +83,7 @@ from src.domains.live.providers.agent_tool_sets import (
 )
 from src.domains.live.providers.protocol import (
     AudioTransport,
+    CredentialHolder,
     LanguageVoice,
     LiveBilling,
     LiveConnection,
@@ -109,7 +112,7 @@ from src.domains.telephony.workspace_tools import (
 from src.domains.voice.cue_prompt import palette
 from src.domains.voice.expressive_cues import CueDialect, dialect_named
 from src.domains.voice_sessions.expression import (
-    PERSON_CUES,
+    PERSON_PALETTE_CUES,
     agent_dialect,
     expression_of,
     palette_block,
@@ -342,6 +345,9 @@ class ElevenLabsLiveProvider:
     billing: LiveBilling = "vendor"
     #: The socket by default; the SDK's LiveKit tracks where the browser asks for them.
     audio_transports: tuple[AudioTransport, ...] = ("websocket", "webrtc")
+    wires: Mapping[AudioTransport, str] = MappingProxyType(
+        {"websocket": "elevenlabs-agent-ws", "webrtc": "elevenlabs-agent-rtc"}
+    )
     #: « The accent […] comes from the voice » (the vendor): a voice carries its language.
     voice_language: VoiceLanguageBinding = "bound"
 
@@ -563,6 +569,7 @@ class ElevenLabsLiveProvider:
         *,
         expires_at: datetime,
         connect_deadline_at: datetime,
+        holder: CredentialHolder = "page",
     ) -> LiveCredential:
         """A one-conversation credential for the agent, on the person's key.
 
@@ -894,7 +901,7 @@ def _expression_patches(
         persona = {"agent": {"prompt": {"ignore_default_personality": True}}}
         patches.append(("persona", {"conversation_config": persona}))
     if expression_of(dialect) == "cues":
-        tts = palette_block(agent, palette(dialect, PERSON_CUES))
+        tts = palette_block(agent, palette(dialect, PERSON_PALETTE_CUES))
         if tts is not None:
             patches.append(("palette", {"conversation_config": {"tts": tts}}))
     return patches

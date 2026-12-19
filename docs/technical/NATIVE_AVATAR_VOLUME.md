@@ -14,6 +14,7 @@ occlusion or real-device performance.
 
 The architectural decision is
 [ADR-340](../architecture/ADR-340-Native-Avatar-Volume-From-Reviewed-Offline-Art.md).
+Bip 3D uses none of it: it is a real model ([COMPANION_3D.md](COMPANION_3D.md)).
 The wider avatar behaviour and artwork are documented in
 [Spirit avatar](SPIRIT_AVATAR.md) and
 [ADR-294](../architecture/ADR-294-A-Face-That-Never-Plays-The-Same-Twice.md).
