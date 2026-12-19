@@ -276,11 +276,12 @@ dix minutes : c'est un détecteur de blocage, pas un objectif de performance. Da
 le job, `faulthandler_timeout` borne chaque test : au-delà, la pile de chaque thread
 est écrite et le test échoue au lieu de geler la suite.
 
-Relevé du 16 novembre 2026 sur les six derniers CI réussis de `main` : jusqu’à
-[83,2 minutes pour les unités backend](https://github.com/jgouviergmail/LIA-Assistant/actions/runs/42728956027),
-[77,6 minutes pour l’intégration et 26,7 minutes pour le frontend](https://github.com/jgouviergmail/LIA-Assistant/actions/runs/43653811680).
-Les budgets correspondants dans [le workflow CI](../../.github/workflows/ci.yml)
-sont redimensionnés à environ deux fois ces durées, selon AC-033a.
+Relevé du 19 décembre 2026 sur les six derniers CI réussis de `main` : jusqu’à
+[115,1 minutes pour les unités backend et 32,5 minutes pour le frontend](https://github.com/jgouviergmail/LIA-Assistant/actions/runs/47594976023),
+[128,2 minutes pour l’intégration](https://github.com/jgouviergmail/LIA-Assistant/actions/runs/49269746785).
+Les budgets des deux suites backend dans [le workflow CI](../../.github/workflows/ci.yml)
+sont redimensionnés à environ deux fois ces durées, selon AC-033a ; celui du frontend
+tient déjà le double de la sienne.
 
 Les jobs archivent les rapports avec `actions/upload-artifact`, épinglée au
 commit déclaré dans le workflow : `backend-coverage` contient le
