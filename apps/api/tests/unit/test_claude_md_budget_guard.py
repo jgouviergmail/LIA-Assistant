@@ -380,7 +380,8 @@ class TestAreaRules:
     def test_a_pattern_matching_nothing_fails(self, tmp_path: Path) -> None:
         """A directory renamed under a rule silently stops it loading."""
         root = _repo(tmp_path, "- short\n")
-        _area(root, ["src/gone/**"], "- a rule")
+        _write_at(root, "src/voice/a.py", "x\n")
+        _area(root, ["src/voice/**", "src/gone/**"], "- a rule on `voice/a.py`")
 
         outcome = budget.check(root)
 
@@ -421,18 +422,61 @@ class TestAreaRules:
 
         assert len(outcome.problems) == 1 and "none under its paths" in outcome.problems[0]
 
-    def test_a_line_naming_no_code_passes(self, tmp_path: Path) -> None:
-        root = _repo(tmp_path, "- short\n")
-        _write_at(root, "src/voice/a.py", "x\n")
-        _area(root, ["src/voice/**"], "- a rule on nothing", "- on `docs/x.md`")
-        _write_at(root, "docs/x.md", "x\n")
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "- a rule on nothing",
+            "- on `docs/x.md`",
+            "- on `spoken.py`",
+            "- see `CLAUDE.md`",
+            "- on `voice/gone.member`",
+        ],
+    )
+    def test_a_line_naming_no_code_fails(self, tmp_path: Path, line: str) -> None:
+        """A line of an area rule points at its area's code; prose alone points at nothing.
 
-        assert budget.check(root).problems == ()
+        Documentation anchors nothing, a bare file name is a guess and the root's Markdown is
+        documentation. Until 2026-12-20 such a line passed: 64 of 214 named no file.
+        """
+        root = _repo(tmp_path, "- short\n")
+        _write_at(root, "src/voice/spoken.py", "x\n")
+        _write_at(root, "docs/x.md", "x\n")
+        _area(root, ["src/voice/**"], line)
+
+        outcome = budget.check(root)
+
+        assert len(outcome.problems) == 1 and "names no code" in outcome.problems[0]
+
+    @pytest.mark.parametrize(
+        ("token", "path"),
+        [
+            ("sms/sending.send_sms", "src/sms/sending.py"),
+            ("habits/consumption.py::load_profile", "src/habits/consumption.py"),
+            ("docker-compose.dev.yml", "docker-compose.dev.yml"),
+            ("web/Dockerfile.prod", "apps/web/Dockerfile.prod"),
+        ],
+    )
+    def test_a_member_a_root_file_or_an_unlisted_suffix_names_its_file(
+        self, tmp_path: Path, token: str, path: str
+    ) -> None:
+        """A member after its module, a root file and a suffix the table lacks name their file.
+
+        None of these was read before 2026-12-20, so ten lines naming their module or the
+        compose file read as prose.
+        """
+        root = _repo(tmp_path, "- short\n")
+        _write_at(root, path, "x\n")
+        _write_at(root, "src/other/b.py", "x\n")
+        _area(root, ["src/other/**"], f"- a rule on `{token}`")
+
+        outcome = budget.check(root)
+
+        assert len(outcome.problems) == 1 and "none under its paths" in outcome.problems[0]
 
     def test_a_rule_past_the_size_a_window_receives_whole_fails(self, tmp_path: Path) -> None:
         root = _repo(tmp_path, "- short\n", area_max_chars=60)
         _write_at(root, "src/voice/a.py", "x\n")
-        _area(root, ["src/voice/**"], "- a rule", "- and another rule")
+        _area(root, ["src/voice/**"], "- a rule on `voice/a.py`", "- another on `voice/a.py`")
 
         outcome = budget.check(root)
 
@@ -441,12 +485,12 @@ class TestAreaRules:
     def test_a_long_block_in_a_rule_fails_then_can_be_admitted(self, tmp_path: Path) -> None:
         root = _repo(tmp_path, "- short\n")
         _write_at(root, "src/voice/a.py", "x\n")
-        _area(root, ["src/voice/**"], "- " + "x" * 60)
+        _area(root, ["src/voice/**"], "- `voice/a.py` " + "x" * 60)
 
         outcome = budget.check(root)
         assert len(outcome.problems) == 1 and "--allow" in outcome.problems[0]
 
-        budget.allow_block(root, "- xxx", _REASON)
+        budget.allow_block(root, "- `voice/a.py` xxx", _REASON)
 
         assert budget.check(root).problems == ()
 

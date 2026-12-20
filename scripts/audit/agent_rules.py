@@ -26,6 +26,9 @@ Contract
   root in Claude Code's syntax: ``**`` spans directories, ``{a,b}`` expands.
 * Its body names code in backticks, never by a relative link: the mirror copies it
   into the root ``AGENTS.md``, where a link relative to its folder would break.
+* Each of its list items names the code it governs, in a form
+  :meth:`CodeIndex.named_by` reads: a path or its tail, a module or a directory, a
+  member of a module, or a file at the repository root by its name.
 
 Standard library only.
 """
@@ -73,6 +76,9 @@ _RELATIVE_LINK = re.compile(r"\[[^\]]*\]\((?!https?://|mailto:|#)([^)\s]+)\)")
 _FILE_SUFFIX = re.compile(
     r"\.(?:py|ts|tsx|js|mjs|json|md|txt|yaml|yml|sh|ps1|html|sql|toml|css|java|swift|c|h)$"
 )
+#: What follows a module in a token naming one of its members: ``send_sms`` in
+#: ``sms/sending.send_sms``, ``load_profile`` in ``habits/consumption.py::load_profile``.
+_MEMBER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _BRACES = re.compile(r"\{([^{}]*)\}")
 
 
@@ -189,27 +195,65 @@ class CodeIndex:
         for path in self.files:
             by_name.setdefault(path.rsplit("/", 1)[-1], []).append(path)
         self._by_name = by_name
+        # A file at the root has no tail to tell it from a guess, so its own name names
+        # it; the root's Markdown is documentation, like ``docs/``.
+        self._root_files = frozenset(
+            path for path in self.files if "/" not in path and not path.endswith(".md")
+        )
 
     def named_by(self, text: str) -> set[str]:
         """The code files the backticked tokens of ``text`` name.
 
         A token names a file when it is that file's path or a tail of it
-        (``domains/voice/spoken.py``), or a module or directory a file sits in
-        (``connectors/instance_search``).
+        (``domains/voice/spoken.py``, ``web/Dockerfile.prod``), a module or directory a
+        file sits in (``connectors/instance_search``), or a member of a module
+        (``sms/sending.send_sms``, ``habits/consumption.py::load_profile``). A bare file
+        name is ambiguous and names nothing, unless it is a file at the repository root
+        (``docker-compose.dev.yml``).
         """
         found: set[str] = set()
         for token in _TICK.findall(text):
-            name = token.strip().rstrip("/")
-            if "/" not in name or name.startswith(("/", ".")) or any(c in name for c in " {*"):
-                continue
-            if _FILE_SUFFIX.search(name):
-                for path in self._by_name.get(name.rsplit("/", 1)[-1], ()):
-                    if path == name or path.endswith("/" + name):
-                        found.add(path)
-                continue
-            needle = "/" + name
-            for path in self.files:
-                padded = "/" + path
-                if needle + "/" in padded or needle + "." in padded:
-                    found.add(path)
+            found |= self._resolve(token.strip().rstrip("/"))
         return found
+
+    def _resolve(self, name: str) -> set[str]:
+        """The files one token names: as written, else as the module of a member."""
+        if "/" not in name:
+            return {name} if name in self._root_files else set()
+        if name.startswith(("/", ".")) or any(c in name for c in " {*"):
+            return set()
+        for spelling in _module_spellings(name):
+            named = self._path_or_module(spelling)
+            if named:
+                return named
+        return set()
+
+    def _path_or_module(self, name: str) -> set[str]:
+        """The file a path or its tail names, else the files a module or directory holds."""
+        exact = {
+            path
+            for path in self._by_name.get(name.rsplit("/", 1)[-1], ())
+            if path == name or path.endswith("/" + name)
+        }
+        if exact or _FILE_SUFFIX.search(name):
+            return exact
+        needle = "/" + name
+        return {
+            path for path in self.files if needle + "/" in "/" + path or needle + "." in "/" + path
+        }
+
+
+def _module_spellings(name: str) -> list[str]:
+    """A token, then the module of the member it names after that module.
+
+    ``sms/sending.send_sms`` gives ``sms/sending``, ``habits/consumption.py::load`` gives
+    ``habits/consumption.py``; a file's own suffix is never read as a member.
+    """
+    spellings = [name]
+    module = name.split("::", 1)[0]
+    if module != name:
+        spellings.append(module)
+    head, _, member = module.rpartition(".")
+    if "/" in head and _MEMBER.match(member) and not _FILE_SUFFIX.search(module):
+        spellings.append(head)
+    return spellings

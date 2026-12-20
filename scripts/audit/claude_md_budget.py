@@ -26,8 +26,10 @@ Read from ``scripts/audit/claude_md_budget.json``:
   on a default configuration holds the commands, the conduct and the principles.
   The check is on the order, so a repair moves a section rather than cuts one;
 * every area rule declares ``paths:``, each of its patterns matches a tracked file,
-  and each of its lines that names code names at least one file its paths cover: a
-  pointer loads with the code it is about, or the check says where it went astray;
+  and each of its lines names the code it governs, at least one file its paths cover:
+  a pointer loads with the code it is about, or the check says where it went astray.
+  A line naming no code is refused too: prose alone points at nothing a session
+  could open, and a line that holds everywhere belongs in ``CLAUDE.md``;
 * an area rule, or a ``CLAUDE.md`` other than the root one, stays under
   ``area_max_chars``: Claude Code loads those on demand and, past that size in a
   200K window, hands a session only their start. ``oversized`` records the files
@@ -228,7 +230,7 @@ def _code_files(root: Path) -> frozenset[str]:
 
 
 def _area_problems(root: Path, rules: list[agent_rules.AreaRule]) -> list[str]:
-    """Say where an area rule would never load, or would load away from its lines."""
+    """Say where a rule never loads, loads away from its lines, or has a line naming no code."""
     if not rules:
         return []
     files = _code_files(root)
@@ -252,10 +254,17 @@ def _area_problems(root: Path, rules: list[agent_rules.AreaRule]) -> list[str]:
         for block in blocks_of(rule.body):
             if not _LIST_ITEM.match(block.text):
                 continue
+            line = block.line + rule.body_line - 1
             named = index.named_by(block.text)
-            if named and not any(agent_rules.covers(every, path) for path in named):
+            if not named:
                 problems.append(
-                    f"{rule.rel}:{block.line + rule.body_line - 1} names {len(named)} file(s), "
+                    f"{rule.rel}:{line} names no code: «{block.start}…». Name in backticks "
+                    "the file it governs, one its paths cover (a path, a module or one of its "
+                    f"members), or move the line to {SOURCE} if it holds everywhere"
+                )
+            elif not any(agent_rules.covers(every, path) for path in named):
+                problems.append(
+                    f"{rule.rel}:{line} names {len(named)} file(s), "
                     f"none under its paths: «{block.start}…». Move the line to the area whose "
                     "paths cover them, or add the file it is about to paths"
                 )
