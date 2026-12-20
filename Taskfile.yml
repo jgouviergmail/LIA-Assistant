@@ -1483,8 +1483,9 @@ tasks:
         platforms: [linux, darwin]
       # CLAUDE.md is read whole at every session: its size and the length of a
       # block are a stated budget. A justified addition lifts them with one
-      # sentence (`task docs:budget`); what stops here is the unstated one. The
-      # area rules (.claude/rules/areas/) are held to load with the code they name.
+      # sentence (`task docs:budget`); what stops here is the unstated one. Each
+      # line of an area rule (.claude/rules/areas/) names the code it governs and
+      # loads with it.
       - cmd: apps/api/.venv/Scripts/python scripts/audit/claude_md_budget.py
         platforms: [windows]
       - cmd: apps/api/.venv/bin/python scripts/audit/claude_md_budget.py
@@ -1515,6 +1516,12 @@ tasks:
       - cmd: apps/api/.venv/Scripts/python scripts/audit/doc_language.py --include-unstaged
         platforms: [windows]
       - cmd: apps/api/.venv/bin/python scripts/audit/doc_language.py --include-unstaged
+        platforms: [linux, darwin]
+      # An area rule's line names its code and its paths match files: a line about
+      # a module still to be staged reads « names no code » on the index alone.
+      - cmd: apps/api/.venv/Scripts/python scripts/audit/claude_md_budget.py --include-unstaged
+        platforms: [windows]
+      - cmd: apps/api/.venv/bin/python scripts/audit/claude_md_budget.py --include-unstaged
         platforms: [linux, darwin]
 
   docs:language:update:

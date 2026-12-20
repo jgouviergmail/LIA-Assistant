@@ -21,6 +21,7 @@ from types import ModuleType
 
 import pytest
 
+from tests._git_sandbox import run_git
 from tests._repo_paths import repo_root_or_skip
 
 REPO_ROOT = repo_root_or_skip()
@@ -500,6 +501,47 @@ class TestAreaRules:
         _write_at(root, ".claude/rules/automations.md", "- " + "x" * 600 + "\n")
 
         assert budget.check(root).problems == ()
+
+
+class TestCommitPreview:
+    """A file still to be staged is judged as the next commit will see it, when asked.
+
+    The index is a fresh clone's verdict, so a line about a module written in the same lot
+    read « names no code » until ``git add``. ``lint:docs:preview`` and the session's own
+    end-of-turn check ask for the commit instead (2026-12-21: two lines of another lot).
+    """
+
+    def _lot_in_progress(self, root: Path) -> Path:
+        """A repository whose rule names a module written after the last ``git add``."""
+        _repo(root, "- short\n")
+        _write_at(root, "src/voice/a.py", "x\n")
+        _area(root, ["src/voice/**", "src/live/**"], "- on `voice/a.py`", "- on `live/b.py`")
+        run_git(root, "init", "-q")
+        run_git(root, "add", "-A")
+        _write_at(root, "src/live/b.py", "x\n")
+        return root
+
+    def test_the_index_cannot_see_the_file_to_be_staged(self, tmp_path: Path) -> None:
+        outcome = budget.check(self._lot_in_progress(tmp_path))
+
+        assert len(outcome.problems) == 2
+        assert any("«src/live/**» matches no tracked file" in p for p in outcome.problems)
+        assert any("names no code: «- on `live/b.py`" in p for p in outcome.problems)
+
+    def test_the_preview_judges_it_as_the_commit_will(self, tmp_path: Path) -> None:
+        root = self._lot_in_progress(tmp_path)
+
+        assert budget.check(root, include_unstaged=True).problems == ()
+        assert budget.main(["budget", str(root), "--include-unstaged"]) == 0
+
+    def test_the_preview_never_sees_an_ignored_file(self, tmp_path: Path) -> None:
+        """An ignored file is in no commit: a line naming it names nothing in either verdict."""
+        root = self._lot_in_progress(tmp_path)
+        _write_at(root, ".gitignore", "src/live/\n")
+
+        outcome = budget.check(root, include_unstaged=True)
+
+        assert any("names no code: «- on `live/b.py`" in p for p in outcome.problems)
 
 
 class TestOversized:

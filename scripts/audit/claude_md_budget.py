@@ -45,8 +45,13 @@ command and one sentence, and the sentence stays in the baseline for the reviewe
 ``headroom_bytes``, lowers each recorded length and removes the entries that no longer
 apply. It never raises anything.
 
+Which files exist is read from the git index, so the verdict is a fresh clone's.
+``--include-unstaged`` reads the next commit instead (the index plus what ``git add -A``
+would stage, as ``doc_audit`` reads it): a line naming a file still to be staged, or a
+pattern covering one, is then judged as the commit will be (``task lint:docs:preview``).
+
 Usage (from the repository root):
-    python scripts/audit/claude_md_budget.py [REPO_ROOT]
+    python scripts/audit/claude_md_budget.py [REPO_ROOT] [--include-unstaged]
         [--update | --raise REASON | --allow START REASON]
 
 Standard library only. Imports its siblings ``agent_rules`` and ``doc_audit`` by name:
@@ -216,9 +221,17 @@ def _on_demand_sizes(root: Path, rules: list[agent_rules.AreaRule]) -> dict[str,
 _NOT_WALKED = frozenset({".git", "node_modules", ".venv", "__pycache__", ".next", "dist"})
 
 
-def _code_files(root: Path) -> frozenset[str]:
-    """The files a pattern may match: the git index, or the disk outside a checkout."""
-    tracked = tracked_paths(root)
+def _code_files(root: Path, *, include_unstaged: bool = False) -> frozenset[str]:
+    """The files a pattern may match: the git index, or the disk outside a checkout.
+
+    Args:
+        root: Repository root.
+        include_unstaged: Read the next commit rather than the git index.
+
+    Returns:
+        POSIX paths from the repository root.
+    """
+    tracked = tracked_paths(root, include_unstaged=include_unstaged)
     if tracked is not None:
         return tracked[0]
     found: set[str] = set()
@@ -229,11 +242,13 @@ def _code_files(root: Path) -> frozenset[str]:
     return frozenset(found)
 
 
-def _area_problems(root: Path, rules: list[agent_rules.AreaRule]) -> list[str]:
+def _area_problems(
+    root: Path, rules: list[agent_rules.AreaRule], *, include_unstaged: bool = False
+) -> list[str]:
     """Say where a rule never loads, loads away from its lines, or has a line naming no code."""
     if not rules:
         return []
-    files = _code_files(root)
+    files = _code_files(root, include_unstaged=include_unstaged)
     index = agent_rules.CodeIndex(files)
     problems: list[str] = []
     for rule in rules:
@@ -299,11 +314,12 @@ def _oversized_problems(
     return problems
 
 
-def check(root: Path) -> Outcome:
+def check(root: Path, *, include_unstaged: bool = False) -> Outcome:
     """Compare ``CLAUDE.md`` and the area rules with their budget.
 
     Args:
         root: Repository root.
+        include_unstaged: Judge which files exist on the next commit rather than the index.
 
     Returns:
         The size, the ceiling, and one sentence per problem, each naming its repair.
@@ -344,7 +360,7 @@ def check(root: Path) -> Outcome:
             "Lock the gain: task docs:budget -- --update"
         )
     problems.extend(_window_problems(root, budget))
-    problems.extend(_area_problems(root, rules))
+    problems.extend(_area_problems(root, rules, include_unstaged=include_unstaged))
     problems.extend(_oversized_problems(root, budget, rules))
     return Outcome(size, budget["max_bytes"], tuple(problems))
 
@@ -496,6 +512,11 @@ def main(argv: list[str]) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("root", nargs="?", default=".", help="repository root")
+    parser.add_argument(
+        "--include-unstaged",
+        action="store_true",
+        help="judge the next commit (the index plus what `git add -A` would stage)",
+    )
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--update", action="store_true", help="tighten; never loosens")
     action.add_argument("--raise", dest="raise_reason", metavar="REASON", help="lift the ceiling")
@@ -515,7 +536,7 @@ def main(argv: list[str]) -> int:
             block = allow_block(root, args.allow[0], args.allow[1])
             print(f"claude_md_budget: admitted «{block.start}…» at {len(block.text)} characters")
             return 0
-        outcome = check(root)
+        outcome = check(root, include_unstaged=args.include_unstaged)
     except (OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
