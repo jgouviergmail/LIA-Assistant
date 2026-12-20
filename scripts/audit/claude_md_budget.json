@@ -47,11 +47,5 @@
     }
   ],
   "long_blocks": [],
-  "oversized": [
-    {
-      "file": "apps/web/CLAUDE.md",
-      "chars": 43022,
-      "reason": "The frontend conventions passed the size a 200K-window session receives whole before files loaded on demand had a budget; split them by area of the web app to clear this entry."
-    }
-  ]
+  "oversized": []
 }

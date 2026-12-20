@@ -740,6 +740,11 @@ A pointer that matters to one area lives in `.claude/rules/areas/`: Claude Code 
 - [Workboard](.claude/rules/areas/workboard.md): `workboard`.
 - [Platform, connectors, accounts and devices](.claude/rules/areas/platform.md): `feature_switches`, `feed`, `auth`, `external_access`, `vault`.
 - [Operations and observability](.claude/rules/areas/operations.md): `devops`, `diagnostics`, `observability`, `claude-cli`.
-- [Web surfaces](.claude/rules/areas/web.md): the web's landing, face and shortcuts.
+- [Web surfaces](.claude/rules/areas/web.md): the web's landing, public pages and shortcuts.
+- [The web's controls, panels and states](.claude/rules/areas/web-ui.md): every `.tsx`, `components`, `app`, `features`, `styles`.
+- [The chat: its thread, its answers and their cards](.claude/rules/areas/web-chat.md): `components/chat`, the cards' sheets, the answer's Markdown.
+- [The companion: face, body and 3D models](.claude/rules/areas/web-companion.md): `components/eyes`, `spirit`, `avatars`, the 3D models.
+- [The web inside the native shells](.claude/rules/areas/web-native.md): `lib/native`, `csp.ts`, `apps/mobile`.
+- [Building and serving the web app](.claude/rules/areas/web-build.md): Tailwind's sources, the tsconfigs, the dev loop.
 - [Personal radio](.claude/rules/areas/radio.md): `radio`.
 - [Personal MCP servers](.claude/rules/areas/mcp.md): `infrastructure/mcp`, `user_mcp`.

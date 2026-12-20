@@ -403,6 +403,24 @@ class TestAreaRules:
 
         assert len(outcome.problems) == 1 and "none under its paths" in outcome.problems[0]
 
+    @pytest.mark.parametrize("name", ["cards.css", "Shell.java", "Shell.swift", "eyes.c", "eyes.h"])
+    def test_a_stylesheet_or_a_native_source_is_code_a_line_names(
+        self, tmp_path: Path, name: str
+    ) -> None:
+        """A rule about a stylesheet, a shell's class or the firmware anchors on it like on a module.
+
+        These suffixes were missing (2026-12-20): such a line named nothing, so a web rule
+        about the cards' sheets passed whatever its paths covered.
+        """
+        root = _repo(tmp_path, "- short\n")
+        _write_at(root, "src/voice/a.py", "x\n")
+        _write_at(root, f"src/other/{name}", "x\n")
+        _area(root, ["src/voice/**"], f"- a rule on `other/{name}`")
+
+        outcome = budget.check(root)
+
+        assert len(outcome.problems) == 1 and "none under its paths" in outcome.problems[0]
+
     def test_a_line_naming_no_code_passes(self, tmp_path: Path) -> None:
         root = _repo(tmp_path, "- short\n")
         _write_at(root, "src/voice/a.py", "x\n")

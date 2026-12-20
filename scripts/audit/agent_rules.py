@@ -68,7 +68,11 @@ _NOT_CODE = ("docs/", "apps/api/tests/", "apps/web/tests/", "apps/web/e2e/")
 _FRONT_MATTER = "---"
 _TICK = re.compile(r"`([^`\n]+)`")
 _RELATIVE_LINK = re.compile(r"\[[^\]]*\]\((?!https?://|mailto:|#)([^)\s]+)\)")
-_FILE_SUFFIX = re.compile(r"\.(?:py|ts|tsx|js|mjs|json|md|txt|yaml|yml|sh|ps1|html|sql|toml)$")
+#: Every language the repository's code is written in: a stylesheet, a native shell's class or the
+#: companion firmware's source is code a rule may govern, and a token naming it anchors the rule.
+_FILE_SUFFIX = re.compile(
+    r"\.(?:py|ts|tsx|js|mjs|json|md|txt|yaml|yml|sh|ps1|html|sql|toml|css|java|swift|c|h)$"
+)
 _BRACES = re.compile(r"\{([^{}]*)\}")
 
 
