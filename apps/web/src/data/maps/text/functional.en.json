@@ -337,9 +337,9 @@
     },
     "f.companion": {
       "name": "ESP32-S3 companion",
-      "role": "A small AMOLED screen on the desk: two living eyes that blink, look around, react to touch and to being moved, and a button that opens your Live direct session out loud, with an Audio Direct key of its own. The voice reads and never acts; at the end the exchange becomes your turn in LIA, where anything that acts asks for confirmation. The firmware is open; the device keeps nothing but its settings.",
-      "goal": "Talk to LIA and watch it live on your desk, with no screen to open.",
-      "src": "06821d8968cb"
+      "role": "A small AMOLED screen in a connected medallion: two living eyes that blink, look around, react to touch and to being moved, and a button that opens your Live direct session out loud, with an Audio Direct key of its own. The voice reads and never acts; at the end the exchange becomes your turn in LIA, where anything that acts asks for confirmation. The firmware is open; the device keeps nothing but its settings.",
+      "goal": "Talk to LIA and watch it live on your connected medallion, with no screen to open.",
+      "src": "85f63ce04e1e"
     },
     "f.telephony": {
       "name": "Phone",

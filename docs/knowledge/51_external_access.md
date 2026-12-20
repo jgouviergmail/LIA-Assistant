@@ -84,7 +84,7 @@ Audio Direct key send a text message.
 
 ## What is the LIA companion, and how do I get one?
 
-A small desk device that is LIA's face and voice: a **Waveshare ESP32-S3-Touch-AMOLED-1.8** board,
+A small connected medallion that is LIA's face and voice: a **Waveshare ESP32-S3-Touch-AMOLED-1.8** board,
 with two living white eyes on black and a button that opens a spoken conversation.
 
 • **What it does**: the BOOT button, or a double tap on the screen, opens your Live direct session on

@@ -191,7 +191,7 @@ sequenceDiagram
     V->>P: Te responde en voz alta
 ```
 
-Una sesión Live se duerme en lugar de morir: durante el reposo, la conexión con el proveedor está cerrada y no se factura nada. El gasto del proveedor Live lo paga tu clave y LIA nunca lo registra. En Live directo, abierto también desde un dispositivo de escritorio, la voz lee tus datos sin modificar nada.
+Una sesión Live se duerme en lugar de morir: durante el reposo, la conexión con el proveedor está cerrada y no se factura nada. El gasto del proveedor Live lo paga tu clave y LIA nunca lo registra. En Live directo, abierto también desde un medallón conectado, la voz lee tus datos sin modificar nada.
 
 El **teléfono** retoma los mismos dos modos. LIA puede llamar a un tercero por ti tras una confirmación, o llamarte a ti a un número verificado, y entonces tienes al teléfono tus datos y todas sus funciones, como en el chat. Cuando LIA llama a un tercero, el agente de llamada solo tiene una herramienta libre/ocupado en solo lectura: la protección de tu agenda es estructural, no depende de una instrucción en un prompt. Al teléfono, el modo Live solo existe si el proveedor puede acceder a tu instancia.
 

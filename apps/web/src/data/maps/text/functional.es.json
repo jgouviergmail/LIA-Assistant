@@ -337,9 +337,9 @@
     },
     "f.companion": {
       "name": "Compañero ESP32-S3",
-      "role": "Una pequeña pantalla AMOLED sobre el escritorio: dos ojos vivos que parpadean, miran a su alrededor, reaccionan al tacto y al movimiento, y un botón que abre tu sesión Live directa en voz alta, con su propia clave Audio Direct. La voz lee y nunca actúa; al final, el intercambio se convierte en tu turno en LIA, donde todo lo que actúa pide confirmación. El firmware es abierto; el dispositivo solo guarda sus ajustes.",
-      "goal": "Hablar con LIA y verla vivir en tu escritorio, sin abrir ninguna pantalla.",
-      "src": "06821d8968cb"
+      "role": "Una pequeña pantalla AMOLED en un medallón conectado: dos ojos vivos que parpadean, miran a su alrededor, reaccionan al tacto y al movimiento, y un botón que abre tu sesión Live directa en voz alta, con su propia clave Audio Direct. La voz lee y nunca actúa; al final, el intercambio se convierte en tu turno en LIA, donde todo lo que actúa pide confirmación. El firmware es abierto; el dispositivo solo guarda sus ajustes.",
+      "goal": "Hablar con LIA y verla vivir en tu medallón conectado, sin abrir ninguna pantalla.",
+      "src": "85f63ce04e1e"
     },
     "f.telephony": {
       "name": "Teléfono",

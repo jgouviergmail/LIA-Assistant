@@ -191,7 +191,7 @@ sequenceDiagram
     V->>P: Il te répond à voix haute
 ```
 
-Une session Live s'endort au lieu de mourir : pendant la veille, la connexion au fournisseur est fermée et rien ne se facture. Payée par ta clé, la dépense du fournisseur Live n'est jamais enregistrée par LIA. En Live direct, ouvert aussi d'un appareil de bureau, la voix lit tes données sans rien modifier.
+Une session Live s'endort au lieu de mourir : pendant la veille, la connexion au fournisseur est fermée et rien ne se facture. Payée par ta clé, la dépense du fournisseur Live n'est jamais enregistrée par LIA. En Live direct, ouvert aussi d'un médaillon connecté, la voix lit tes données sans rien modifier.
 
 Le **téléphone** reprend les mêmes deux modes. LIA peut appeler un tiers pour toi après confirmation, ou t'appeler toi sur un numéro vérifié, et tu as alors au téléphone tes données et toutes ses fonctions, comme dans le chat. Quand LIA appelle un tiers, l'agent d'appel n'a qu'un outil libre/occupé en lecture seule : la protection de ton agenda est structurelle, elle ne dépend pas d'une consigne dans un prompt. Au téléphone, le mode Live n'existe que si le fournisseur peut joindre ton instance.
 

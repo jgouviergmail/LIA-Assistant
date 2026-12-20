@@ -191,7 +191,7 @@ sequenceDiagram
     V->>P: It answers you out loud
 ```
 
-A Live session falls asleep instead of dying: during standby, the connection to the provider is closed and nothing is billed. Paid by your key, the Live provider's spend is never recorded by LIA. In Live direct, opened from a desk device too, the voice only reads your data.
+A Live session falls asleep instead of dying: during standby, the connection to the provider is closed and nothing is billed. Paid by your key, the Live provider's spend is never recorded by LIA. In Live direct, opened from a connected medallion too, the voice only reads your data.
 
 The **phone** takes up the same two modes. LIA can call a third party for you after confirmation, or call you on a verified number, and you then have your data and all her functions on the phone, as in the chat. When LIA calls a third party, the calling agent has only a read-only free/busy tool: the protection of your calendar is structural, it does not depend on an instruction in a prompt. On the phone, Live mode exists only if the provider can reach your instance.
 

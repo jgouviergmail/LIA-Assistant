@@ -23,7 +23,7 @@
 
 ## 1. What it is — and what it is not
 
-A small AMOLED board that is LIA's face and voice on a desk: two white eyes on black, alive at
+A small AMOLED board that is LIA's face and voice, in a connected medallion: two white eyes on black, alive at
 all times, and a button that opens a voice conversation with LIA.
 
 - **A Live direct session of the person's account**, opened with a key of its own (an Audio Direct

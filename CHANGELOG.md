@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [7.1.0] - 2026-12-19
 
 **One LIA, wherever you are.** In a browser, on iOS and Android, and now on a small ESP32-S3 board
-on your desk: a companion with two living eyes that opens a Live conversation with its own key, on
+in a connected medallion: a companion with two living eyes that opens a Live conversation with its own key, on
 the provider you chose. A new page, the feed, gathers what is new for you across LIA in one list of
 cards that opens at once. GPT-Live-1.2 sees through your camera, Fish Audio's Realtime model and
 Gemini Live 1 join the voices, and only one voice session runs at a time. Routines run in the
@@ -17,7 +17,7 @@ model, and your data export carries everything that is yours.
 
 ### Added
 
-#### 📟 A companion on your desk
+#### 📟 A connected medallion
 
 - 🔑 **Audio Direct** (ADR-424): **Settings › External access (Audio Direct)** makes a device key, and
   nothing else — no level, no option. A device holding it opens the person's own Live direct session

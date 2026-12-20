@@ -1,6 +1,6 @@
 # `devices/companion` — the companion device's firmware
 
-LIA's face and voice on a desk: a Waveshare ESP32-S3-Touch-AMOLED-1.8 showing two living eyes,
+LIA's face and voice in a connected medallion: a Waveshare ESP32-S3-Touch-AMOLED-1.8 showing two living eyes,
 and a button that opens a Live direct session of the person's account with the key made for the
 device in LIA (Settings › External access (Audio Direct)), on the account's Live choice.
 

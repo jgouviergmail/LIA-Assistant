@@ -191,7 +191,7 @@ sequenceDiagram
     V->>P: Ti risponde ad alta voce
 ```
 
-Una sessione Live si addormenta invece di morire: durante lo standby, la connessione con il fornitore è chiusa e nulla viene fatturato. La spesa del fornitore Live è pagata dalla tua chiave e non viene mai registrata da LIA. In Live diretto, aperto anche da un dispositivo da scrivania, la voce legge i tuoi dati senza modificare nulla.
+Una sessione Live si addormenta invece di morire: durante lo standby, la connessione con il fornitore è chiusa e nulla viene fatturato. La spesa del fornitore Live è pagata dalla tua chiave e non viene mai registrata da LIA. In Live diretto, aperto anche da un medaglione connesso, la voce legge i tuoi dati senza modificare nulla.
 
 Il **telefono** riprende le stesse due modalità. LIA può chiamare un terzo per te dopo conferma, o chiamare te su un numero verificato, e allora al telefono hai i tuoi dati e tutte le sue funzioni, come nella chat. Quando LIA chiama un terzo, l'agente di chiamata ha solo uno strumento libero/occupato in sola lettura: la protezione della tua agenda è strutturale, non dipende da un'istruzione in un prompt. Al telefono, la modalità Live esiste solo se il fornitore può raggiungere la tua istanza.
 

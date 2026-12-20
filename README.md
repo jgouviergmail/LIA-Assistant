@@ -18,7 +18,7 @@
 </p>
 
 I built LIA because I wanted to pick up a conversation without piecing its context together again.
-This free, open-source, self-hosted AI assistant brings your emails, meeting notes and open commitments into view, then helps you prepare the next step — in your browser, on iOS and Android, and on a small ESP32-S3 companion on your desk. The software is free; hosting and connected services may incur costs.
+This free, open-source, self-hosted AI assistant brings your emails, meeting notes and open commitments into view, then helps you prepare the next step — in your browser, on iOS and Android, and on a small ESP32-S3 connected medallion. The software is free; hosting and connected services may incur costs.
 
 Personal AI assistants take several approaches. Agents such as OpenClaw and Hermes Agent offer command execution and automation, with configuration aimed at people comfortable operating their own tools. OpenClaw also supports individual sign-in, shared sessions and roles for several users. [Its multi-user documentation](https://docs.openclaw.ai/concepts/multi-user) describes those boundaries.
 
@@ -69,7 +69,7 @@ Source-line figure: 1,590,370 physical lines in Python, TypeScript, JavaScript a
 <summary><strong>Latest release — One LIA, wherever you are</strong></summary>
 
 <p align="center">
-  <strong>Version 7.1.0</strong> — <strong>One LIA, wherever you are.</strong> A companion on your desk that opens your own Live session with a key of its own, a feed of everything new that opens at once, GPT-Live-1.2 seeing through your camera, one voice session at a time, routines that run in the discussion you name and an export that carries everything that is yours — 19 December 2026.
+  <strong>Version 7.1.0</strong> — <strong>One LIA, wherever you are.</strong> A connected medallion that opens your own Live session with a key of its own, a feed of everything new that opens at once, GPT-Live-1.2 seeing through your camera, one voice session at a time, routines that run in the discussion you name and an export that carries everything that is yours — 19 December 2026.
 </p>
 
 [Full changelog](CHANGELOG.md)
@@ -761,7 +761,7 @@ for projection and performance limits.
 
 - Six languages end to end (UI, approvals, notifications, Telegram, skills).
 - A bidirectional Telegram channel with OTP linking, readable replies, photos and documents, generated files, optional spoken answers, localized approval keyboards and the same stop and waiting-message controls as the chat ([GUIDE_TELEGRAM](docs/guides/GUIDE_TELEGRAM_INTEGRATION.md)).
-- **A companion on your desk:** an ESP32-S3 board with an AMOLED screen, two living eyes and a button, opens your own Live direct session with a key of its own (Settings › External access (Audio Direct)), on the provider you chose; its firmware lives in [`devices/companion`](devices/companion/README.md) ([ADR-424](docs/architecture/ADR-424-Audio-Direct-A-Device-Key-Opens-The-Persons-Live-Direct-Session.md), [GUIDE_COMPANION_DEVICE](docs/guides/GUIDE_COMPANION_DEVICE.md)).
+- **A connected medallion:** an ESP32-S3 board with an AMOLED screen, two living eyes and a button, opens your own Live direct session with a key of its own (Settings › External access (Audio Direct)), on the provider you chose; its firmware lives in [`devices/companion`](devices/companion/README.md) ([ADR-424](docs/architecture/ADR-424-Audio-Direct-A-Device-Key-Opens-The-Persons-Live-Direct-Session.md), [GUIDE_COMPANION_DEVICE](docs/guides/GUIDE_COMPANION_DEVICE.md)).
 - Native Android and iOS shells on Capacitor 9 that load _your_ server — a notification tap opens its page, the back button walks the history — with native push and the sign-in flow Google permits ([ADR-246](docs/architecture/ADR-246-Native-Push-And-Wake-Relay.md), [GUIDE_MOBILE_ANDROID](docs/guides/GUIDE_MOBILE_ANDROID.md), [GUIDE_MOBILE_IOS](docs/guides/GUIDE_MOBILE_IOS.md)).
 - Notifications without Google, in the free ntfy app: on a public server or on the instance's own, which the installer offers; a notice by default, the full text if you choose it ([ADR-391](docs/architecture/ADR-391-Ntfy-Brings-The-Notifications-To-Any-Device.md), [NTFY](docs/technical/NTFY.md)).
 - Every kind of event chooses its channels — push, toast and banner — and a banner under the header keeps what you have not read, the companion's badge its exact count ([ADR-406](docs/architecture/ADR-406-Each-Event-Has-Its-Channels-And-A-Banner-Keeps-The-Unread.md), [NOTIFICATIONS_FLOW](docs/technical/NOTIFICATIONS_FLOW.md)).

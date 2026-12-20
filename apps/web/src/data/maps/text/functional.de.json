@@ -337,9 +337,9 @@
     },
     "f.companion": {
       "name": "ESP32-S3-Begleiter",
-      "role": "Ein kleiner AMOLED-Bildschirm auf dem Schreibtisch: zwei lebendige Augen, die blinzeln, sich umsehen, auf Berührung und Bewegung reagieren, und eine Taste, die deine direkte Live-Sitzung laut öffnet, mit einem eigenen Audio-Direct-Schlüssel. Die Stimme liest und handelt nie; am Ende wird das Gespräch zu deinem Beitrag in LIA, wo alles, was handelt, um Bestätigung bittet. Die Firmware ist offen; das Gerät behält nur seine Einstellungen.",
-      "goal": "Mit LIA sprechen und sie auf deinem Schreibtisch leben sehen, ohne einen Bildschirm zu öffnen.",
-      "src": "06821d8968cb"
+      "role": "Ein kleiner AMOLED-Bildschirm in einem vernetzten Medaillon: zwei lebendige Augen, die blinzeln, sich umsehen, auf Berührung und Bewegung reagieren, und eine Taste, die deine direkte Live-Sitzung laut öffnet, mit einem eigenen Audio-Direct-Schlüssel. Die Stimme liest und handelt nie; am Ende wird das Gespräch zu deinem Beitrag in LIA, wo alles, was handelt, um Bestätigung bittet. Die Firmware ist offen; das Gerät behält nur seine Einstellungen.",
+      "goal": "Mit LIA sprechen und sie auf deinem vernetzten Medaillon leben sehen, ohne einen Bildschirm zu öffnen.",
+      "src": "85f63ce04e1e"
     },
     "f.telephony": {
       "name": "Telefon",
