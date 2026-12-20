@@ -308,12 +308,25 @@ def named_by(relative: str, command_lines: Iterable[str]) -> str | None:
     return None
 
 
+def _add_write_bit(path: str) -> None:
+    """Give the owner write permission on a path, taking no other permission away.
+
+    Windows reads the write bit as the read-only attribute. On POSIX a mode of
+    ``S_IWRITE`` alone would replace every other bit: what a partial deletion leaves
+    behind could no longer be read, or a directory listed or crossed, by its owner. A
+    link is left alone, since ``chmod`` would follow it out of the tree.
+    """
+    mode = os.lstat(path).st_mode
+    if not stat.S_ISLNK(mode):
+        os.chmod(path, stat.S_IMODE(mode) | stat.S_IWRITE)
+
+
 def _rmtree(path: str, failures: _Failures) -> None:
     """shutil.rmtree, read-only files retried writable, every failure counted."""
 
     def retry(function: Callable[[str], object], failed: str, _error: object) -> None:
         try:
-            os.chmod(failed, stat.S_IWRITE)
+            _add_write_bit(failed)
             function(failed)
         except OSError:
             failures.count += 1
@@ -327,7 +340,7 @@ def _unlink(path: str, failures: _Failures) -> None:
         os.unlink(path)
     except OSError:
         try:
-            os.chmod(path, stat.S_IWRITE)
+            _add_write_bit(path)
             os.unlink(path)
         except OSError:
             failures.count += 1

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import stat
 import sys
 import time
 from collections.abc import Sequence
@@ -162,3 +163,20 @@ def test_a_deletion_that_leaves_something_behind_is_reported_partial(
     assert removal.errors >= 1
     assert removal.remaining
     assert locked.exists()
+
+
+def test_a_retry_adds_the_write_bit_and_takes_no_other_permission_away(tmp_path: Path) -> None:
+    # A mode of S_IWRITE alone left, on Linux, a survivor nobody could read and a folder
+    # nobody could cross (the CI runner, not root, found `locked.bin` gone). Windows reads
+    # the bit as the read-only attribute, which this clears all the same.
+    tool = _load_tool()
+    folder = tmp_path / "kept"
+    folder.mkdir()
+    read_only = _file(folder / "read-only.txt")
+    read_only.chmod(stat.S_IREAD)
+    for path in (folder, read_only):
+        before = stat.S_IMODE(os.stat(path).st_mode)
+        tool._add_write_bit(str(path))
+        after = stat.S_IMODE(os.stat(path).st_mode)
+        assert after & before == before, (path.name, oct(before), oct(after))
+        assert after & stat.S_IWRITE, (path.name, oct(after))
