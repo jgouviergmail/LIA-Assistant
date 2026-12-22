@@ -161,7 +161,7 @@ langgraph-checkpoint==4.4.1  # 4.4.1 is a SECURITY floor: GHSA-p437-qqcj-92cc (a
 langgraph-prebuilt==1.1.0  # Pinné explicitement (transitif de langgraph, reproductibilité builds)
 langgraph-checkpoint-postgres==3.1.3  # delta-history walk fix (3.1.2); 3.1.1 carried the PYSEC-2026-3635 namespace-leak fix; 3.1.3 is a SECURITY floor: GHSA-6hmw-9432-67qq (namespace labels containing '.' reached other namespaces in the Postgres store)
 tiktoken==0.13.0
-orjson>=3.12.0  # Native PostgreSQL Store deserializer contract; already transitively locked
+orjson>=3.13.0  # Native PostgreSQL Store deserializer contract; already transitively locked
 
 # Hybrid Memory Search - BM25 keyword matching combined with semantic search
 rank-bm25==0.2.2  # Okapi BM25 algorithm for keyword-based retrieval
