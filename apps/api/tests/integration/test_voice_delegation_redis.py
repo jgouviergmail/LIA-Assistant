@@ -93,28 +93,30 @@ async def test_two_requests_join_the_old_writer_before_the_newest_runs(
     monkeypatch.setattr(stream_gates, "usage_limit_error_chunk", allowed)
     monkeypatch.setattr(stream_gates, "capture_location_fire_and_forget", lambda *_: None)
     monkeypatch.setattr(bridge, "SUPERSEDE_POLL_SECONDS", 0.02)
-    monkeypatch.setattr(settings, "voice_delegation_lease_wait_seconds", 5)
+    # The order of the two writers is what is proven, not a delay: the bounds outlast a
+    # database that answers nothing for a few seconds, as a CI machine's disk does.
+    monkeypatch.setattr(settings, "voice_delegation_lease_wait_seconds", 30)
     request = DelegationRequest(
         session=session,
         request_id="first",
         request="first",
         spoken_text=None,
-        wait_seconds=10,
+        wait_seconds=60,
     )
     first = asyncio.create_task(delegate(request, context=context))
     second: asyncio.Task[bridge.DelegationResult] | None = None
     try:
-        await asyncio.wait_for(started.wait(), 5)
+        await asyncio.wait_for(started.wait(), 30)
         second = asyncio.create_task(
             delegate(replace(request, request_id="second", request="second"), context=context)
         )
-        await asyncio.wait_for(closing.wait(), 5)
+        await asyncio.wait_for(closing.wait(), 30)
         async with AsyncSession(async_engine) as db:
             busy = await ConversationExecutionRepository(db).snapshot_for_owner(session.user_id)
             assert busy is not None and busy.stream_id == admissions[0].stream_id
         assert len(admissions) == 1
         joined.set()
-        first_result, second_result = await asyncio.wait_for(asyncio.gather(first, second), 10)
+        first_result, second_result = await asyncio.wait_for(asyncio.gather(first, second), 60)
         assert first_result.outcome is DelegationOutcome.SUPERSEDED
         assert second_result.outcome is DelegationOutcome.ANSWERED
         assert second_result.text == "done second"
