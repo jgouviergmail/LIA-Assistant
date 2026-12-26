@@ -75,6 +75,22 @@ after 7 days regardless of the requested TTL — the sync job re-issues them.
 The heartbeat's `history.list` delta (lot G) stays the actual reader; push
 only makes the caches fresh sooner.
 
+### Replacing the push token
+
+The token is a shared secret in the subscription's URL, so whoever writes that URL writes the
+token. It opens no mailbox: it lets a caller have a notification accepted, which can wake LIA for
+nothing or, with an inflated `historyId`, have the real ones read as stale. Replace it whenever it was
+seen in clear:
+
+1. Write a new value (`openssl rand -hex 32`) under `GMAIL_PUBSUB_PUSH_TOKEN` in `.env.prod`, then
+   deploy: the API reads it at startup, and the recreated containers leave with their Docker logs.
+2. In Google Cloud (Pub/Sub → Subscriptions → the Gmail subscription → Edit), set the same value
+   after `?token=` in the endpoint URL.
+
+Between the two, deliveries carry the old value: they are answered 200 and ignored
+(`gmail_push_bad_token`). No mail is missed: polling still reads it, and the next accepted
+delivery carries a newer `historyId`.
+
 ## OneDrive — a Graph subscription (ADR-369, lot 11)
 
 OneDrive rides the same switch (`PUSH_CHANNELS_ENABLED`), the same sweep and the same drain: one
