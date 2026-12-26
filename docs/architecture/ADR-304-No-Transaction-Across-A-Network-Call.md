@@ -197,3 +197,22 @@ through the shield: delivered once, it lets SQLAlchemy's own shielded terminatio
 connection cleanly — only AnyIO's re-delivery defeated it. 0 errors out of 20 on the same
 replay; `tests/integration/infrastructure/test_mcp_auth_transport_cancellation_pg.py` proves
 it on PostgreSQL with that pool, and fails on the production message without the shield.
+
+## Amendment 2026-12-26 — a live connector's save asks the provider with nothing locked
+
+Saving a live connector's settings (`live/connector_preference_commands.py`) locked the account
+and the connector, then read the API key and probed the provider before it wrote. Two defects
+followed. Reading the key stamps « last used » on that same connector row from a session of its
+own (`connectors/api_key_use.py`): the save waited on ITSELF until the stamp's bound (500 ms),
+lost the stamp, and counted one `lock_timeout` — production over seven days: four, all on
+`PUT /live/connectors/{provider}`, each one an alert. And every other writer of the account
+waited as long as the vendor took to answer.
+
+The state is now read under its locks and released; the key is read and its transaction ended;
+the provider answers with nothing held; then the state is locked again and compared before the
+write. The key judged must still be the key stored, an approved state must still be the one
+approved, and the operator's authority is asked after each lock. The settings are merged into
+what is stored at the write, so a stamp or a reflex saved meanwhile is kept. The « last used »
+stamp left the digest of an approved state: using a key is not changing a setting.
+`tests/integration/domains/live/test_connector_settings_lock_scope.py` proves it on PostgreSQL:
+both rows can be locked by another session during the probe, and no bound is reached.
