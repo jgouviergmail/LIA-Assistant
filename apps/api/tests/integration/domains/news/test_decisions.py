@@ -1,5 +1,6 @@
 """Durable News runs file one native decision, including paid failures and uncertain endings."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 import httpx
@@ -19,7 +20,6 @@ from src.infrastructure.scheduler.news_decisions import file_news_decision, reco
 from tests.helpers.committed_users import commit_owner
 from tests.integration.domains.news.test_budget import plan, priced_news, request
 from tests.integration.domains.news.test_native_receipts import usage
-from tests.integration.domains.news.test_storage import NOW
 
 pytestmark = pytest.mark.integration
 __all__ = ["priced_news"]
@@ -32,10 +32,13 @@ async def test_register_records_the_observed_outcome_once(
     committed_user_ids: list[UUID],
     ending: str,
 ) -> None:
+    # The register measures the run up to the row's own `updated_at`, which reads the real
+    # clock: a fixed start would outgrow the INTEGER milliseconds column after 24.8 days.
+    now = datetime.now(UTC)
     owner = await commit_owner(async_engine, committed_user_ids)
     async with AsyncSession(async_engine) as db:
-        receipt = await NewsAdmission(db).admit_plan(owner, request(), plan(), now=NOW)
-        claim = await NewsJobsRepository(db).claim_job(receipt.job_id, now=NOW)
+        receipt = await NewsAdmission(db).admit_plan(owner, request(), plan(), now=now)
+        claim = await NewsJobsRepository(db).claim_job(receipt.job_id, now=now)
         assert claim is not None
         await db.commit()
 
@@ -52,9 +55,9 @@ async def test_register_records_the_observed_outcome_once(
 
     if ending == "unknown":
         with pytest.raises(httpx.ReadTimeout):
-            await run_news_unit(claim, invoke=invoke, reconcile=reconcile_news_call, now=NOW)
+            await run_news_unit(claim, invoke=invoke, reconcile=reconcile_news_call, now=now)
     else:
-        await run_news_unit(claim, invoke=invoke, reconcile=reconcile_news_call, now=NOW)
+        await run_news_unit(claim, invoke=invoke, reconcile=reconcile_news_call, now=now)
     await recover_news_decisions()
     await file_news_decision(receipt.job_id)
     async with AsyncSession(async_engine) as db:
