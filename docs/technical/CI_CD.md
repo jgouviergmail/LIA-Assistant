@@ -873,6 +873,7 @@ from the file: rows missing, pins stale).
 | `path-scurry@>=3 <3.0.2` | GHSA-86h8-372j-hxmj (low): `stream()` and `iterate()` followed symbolic links despite `follow: false` once the realpath cache was warm. Reached through glob 14 (`rimraf`), found by the dependency watch on 2026-12-03 | v6.1.0 (2026-12-03) |
 | `semver@>=6 <6.3.2` | GHSA-rfgr-cjwv-66j6 (medium: a regular-expression denial of service in range parsing): the patched release of the 6.x line the lockfile holds, found by the dependency watch on 2026-12-19; the same floor is an exact `overrides` entry of `tools/lia-motion/package.json`. Remove when every dependant declares the patched release | v7.1.0 (2026-12-19) |
 | `semver@>=7 <7.8.6` | GHSA-rfgr-cjwv-66j6 (medium: a regular-expression denial of service in range parsing): the patched release of the 7.x line the lockfile holds, found by the dependency watch on 2026-12-19; the same floor is an exact `overrides` entry of `tools/lia-motion/package.json`. Remove when every dependant declares the patched release | v7.1.0 (2026-12-19) |
+| `parse5@>=7 <8.1.1` | CVE-2026-133245 (high): two consecutive low surrogates in HTML threw a `RangeError` out of the parser. Reached through `rehype-raw` (`hast-util-raw`), so a chat answer carrying them stopped rendering, and through jsdom (tests). `hast-util-raw` 9.2.2 and `hast-util-from-html` 2.1.0, which declare parse5 8, move with it. Found by the CI's Trivy scan. Remove when no dependant declares a range below 8.1.1 | 2026-12-26 |
 | `es-toolkit`                                      | GHSA-9qjg-mfqr-5gqq and GHSA-mc5p-3gj7-h877 (high), GHSA-2h47-xrv3-xpjm and GHSA-hmqc-2jxx-4392: prototype pollution and code injection in its `compat` helpers, found by the dependency watch. Reached through `mermaid` and `recharts`, on the 1.x line both declare. |
 
 The 27 October 2026 release security update raises the manifest floors for
@@ -979,6 +980,11 @@ advisories (PYSEC-2026-4403 to 4406, critical, unpatched in every release throug
 acceptance: no path LIA runs reaches them (psycopg decodes and writes the PostgreSQL Store with the standard
 library; measured on the real Store, put, get, search and list make no orjson call), and the dependency watch
 now reads such a skip at OSV and asks for its removal once a release fixes it.
+
+On 26 December 2026 two advisories blocked every pull request. `parse5` takes a floor of 8.1.1 (the register
+above). `pip-audit` skips GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, `pillow`), unpatched in 13.0.0, the latest
+release, with its dated acceptance: it needs an `ImageMath` division, which neither LIA nor what it installs
+beside Pillow calls.
 
 **Muted gates** — what silences a dependency gate is a dated decision, never a date in a
 table cell. An advisory with no installable fix, or a demonstrably unaffected dependency caught

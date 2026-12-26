@@ -2733,11 +2733,13 @@ tasks:
       # `task deps:watch` reads each one at OSV and asks for its removal once it
       # names no locked version (ADR-331). orjson: four advisories unpatched in
       # every release, reached by no path LIA runs (measured 2026-12-13).
+      # pillow (GHSA-rr9w-vmjp-9cg9): ImageMath alone, which LIA never calls.
       - >-
         {{.UV}} tool run --from pip-audit=={{.PIP_AUDIT_VERSION}} pip-audit --desc --disable-pip
         -r requirements.lock.txt -r requirements-dev.lock.txt -r requirements-sandbox.lock.txt
         --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
         --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
+        --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   security:scan:frontend:
     desc: Audit the pnpm lockfile (a high or critical advisory fails)

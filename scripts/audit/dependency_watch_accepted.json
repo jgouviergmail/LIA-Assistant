@@ -126,6 +126,15 @@
     "review_by": "2027-01-31"
   },
   {
+    "kind": "advisory",
+    "subject": "pip:pillow@13.0.0",
+    "ref": "GHSA-rr9w-vmjp-9cg9",
+    "where": "apps/api/requirements-dev.lock.txt, apps/api/requirements-sandbox.lock.txt, apps/api/requirements.lock.txt, scripts/wake-word/requirements-gpu.lock.txt",
+    "reason": "CVE-2026-137940: an ImageMath integer divide or modulo of INT32_MIN by -1, on a mode-I image a crafted TIFF can carry, stops the process with SIGFPE. No release fixes it: 13.0.0 is the latest on PyPI (read 2026-12-26). Neither LIA's code nor its two dependants of Pillow (pillow-heif 1.7.0, python-pptx 1.0.2, their wheels read) names ImageMath. A skill's own script in the sandbox may call it: only that isolated run would stop. pip-audit skips it by its GHSA (Taskfile security:scan:backend); lifted by the release that fixes it, as a floor in requirements.txt and requirements-sandbox.txt.",
+    "owner": "maintainer",
+    "review_by": "2027-01-31"
+  },
+  {
     "kind": "end-of-life",
     "subject": "python 3.10",
     "reason": "The self-host installer's floor (ADR-215): it runs on a bare host's own Python, and Ubuntu 22.04 ships 3.10 with standard support until 2027-06-01. The application itself runs 3.14.",
