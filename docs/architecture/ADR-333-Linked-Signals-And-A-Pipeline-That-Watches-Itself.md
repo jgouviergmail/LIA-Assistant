@@ -201,3 +201,24 @@ tested: they left the next day, with what only they read (ADR-107, amendment
 2026-12-04). It keeps
 event counters drawn as per-second rates where they already were; counting them per
 interval everywhere would change how four hundred graphs read.
+
+## Amendment 2026-12-26 — Tempo computes the metrics Grafana asks it for
+
+Grafana's Traces Drilldown answered « localblocks processor not found »: it draws
+everything from TraceQL metrics (`{} | rate()`), which Tempo computes on the blocks of
+the metrics generator's `local-blocks` processor. `tempo.yml` gave that processor its
+directory (`traces_storage`) and never enabled it.
+
+- **`local-blocks` is enabled, on every span and flushed to storage.** Reproduced and
+  compared on Tempo 2.10.8, the pinned version, with this file: enabling the processor
+  alone silences the error and lies twice. It keeps root and server spans only (100
+  database spans out of 120 missing), and past `query_backend_after` (30 minutes) the
+  query answers 200 with no series, since storage holds none of its blocks.
+  `filter_server_spans: false` and `flush_to_storage: true` close both.
+- **Cost.** A second copy of the spans under the same seven days. After a minute at 300 spans per
+  second: 224 MB resident against 150 MB without it, measured on x86, not on the
+  production host, whose container is capped at 768 MB.
+- **What it does not do.** A query covers three hours at most (Tempo's default, kept);
+  the traces recorded before the change have no metrics; dashboard 06 keeps reading the
+  span metrics in Prometheus, which have no such limit. Tempo 3.0 removes this
+  processor (grafana/tempo#6555): that upgrade has to move off it.

@@ -233,7 +233,7 @@ Dashboard le plus riche en panels avec le 07. Headlines de couts (jour, mois, pr
 
 Observabilite unifiee. Volume de logs par niveau, recherche par `run_id` ou `user_id`, vue traces distribuees via Tempo, correlation metrique-vers-log et trace-vers-log. Section jobs background (scheduler). Aides a la recherche (templates LogQL et TraceQL).
 
-Les traces : la duree des spans serveur de l'API (P50/P95/P99) et leur volume par route lisent les **span metrics** que le metrics generator de Tempo ecrit dans Prometheus (`traces_spanmetrics_latency_bucket`, `traces_spanmetrics_calls_total`) — toute plage, sans la limite de 3 h des metriques TraceQL, que l'instance ne calcule d'ailleurs pas (pas de processeur `local-blocks`) ; le tableau liste les 100 dernieres traces serveur de l'API (TraceQL `{ resource.service.name = "lia-api" && kind = server }`). Les trois panels d'avant interrogeaient des spans `router*`/`response*` que rien n'emet et une syntaxe que Tempo refuse (2026-10-03). Une requete HTTP est UN span serveur : l'API n'emet plus de span par message ASGI (`http send`, un par morceau de flux SSE, 88 % de ses spans), et Grafana ne se trace plus lui-meme (59 % de tout ce que Tempo stockait).
+Les traces : la duree des spans serveur de l'API (P50/P95/P99) et leur volume par route lisent les **span metrics** que le metrics generator de Tempo ecrit dans Prometheus (`traces_spanmetrics_latency_bucket`, `traces_spanmetrics_calls_total`) — toute plage, sans la limite de 3 h par requete des metriques TraceQL, que l'instance calcule depuis le 2026-12-26 pour Traces Drilldown (processeur `local-blocks`) ; le tableau liste les 100 dernieres traces serveur de l'API (TraceQL `{ resource.service.name = "lia-api" && kind = server }`). Les trois panels d'avant interrogeaient des spans `router*`/`response*` que rien n'emet et une syntaxe que Tempo refuse (2026-10-03). Une requete HTTP est UN span serveur : l'API n'emet plus de span par message ASGI (`http send`, un par morceau de flux SSE, 88 % de ses spans), et Grafana ne se trace plus lui-meme (59 % de tout ce que Tempo stockait).
 
 **Datasources** : Prometheus + Loki + Tempo.
 
@@ -481,6 +481,7 @@ Verifier que :
 2. Tempo est en cours d'execution et accessible
 3. La datasource Tempo est configuree dans Grafana avec l'UID `tempo`
 4. Pour les panels de duree et de volume : le metrics generator de Tempo ecrit bien dans Prometheus (`traces_spanmetrics_calls_total` doit exister ; `remote_write` vers `prometheus:9090` dans `tempo.yml`)
+5. Pour Traces Drilldown et toute requete `| rate()` : `localblocks processor not found` veut dire que le processeur `local-blocks` manque dans `overrides.defaults.metrics_generator.processors` de `tempo.yml`, ou que Tempo n'a pas redemarre depuis ; une plage de plus de 3 h est refusee par Tempo (`query_frontend.metrics.max_duration`)
 
 ### Probleme 6 : Geomap sans donnees (dashboard 17)
 

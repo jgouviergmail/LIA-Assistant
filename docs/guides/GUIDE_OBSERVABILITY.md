@@ -733,6 +733,10 @@ metrics_generator:
         send_exemplars: true
   traces_storage:
     path: /var/tempo/generator/traces
+  processor:
+    local_blocks:
+      filter_server_spans: false
+      flush_to_storage: true
 
 overrides:
   defaults:
@@ -740,6 +744,7 @@ overrides:
       processors:
         - service-graphs
         - span-metrics
+        - local-blocks
 ```
 
 **Key Features**:
@@ -748,6 +753,7 @@ overrides:
 - **Metrics Generator**: Generates RED metrics (Rate, Errors, Duration) from traces
 - **Service Graphs**: Automatic service dependency mapping
 - **Exemplars**: Trace samples attached to metrics (metrics → traces correlation)
+- **TraceQL metrics** (`{} | rate()`, Grafana's Traces Drilldown): computed by the `local-blocks` processor on every span (`filter_server_spans: false`), over the whole retention (`flush_to_storage: true`), at most 3 hours per query (Tempo's default `query_frontend.metrics.max_duration`). They start when the processor does: older traces stay readable, without metrics
 
 #### Trace Attributes
 
@@ -810,6 +816,7 @@ FastAPI's own request telemetry (0.142 and later) is switched off in `main.py` (
 **Disk Usage Estimation**:
 - ~100MB per day for typical trace volume
 - 7 days retention = ~700MB total
+- `local-blocks` flushes a second copy of the spans for TraceQL metrics: plan for up to twice that
 
 ---
 
